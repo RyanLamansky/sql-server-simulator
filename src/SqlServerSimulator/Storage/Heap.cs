@@ -1492,8 +1492,10 @@ internal sealed class Heap(bool sessionPrivate = false)
     /// <see cref="freeLobPages"/> before appending. Empty inputs allocate a
     /// single zero-payload page so the row's pointer is always valid; callers
     /// that want NULL semantics should not call this method at all.
+    /// <paramref name="parked"/> marks the chain's pages
+    /// <see cref="HeapLobPage.IsParked"/>.
     /// </summary>
-    public int AllocateLobChain(ReadOnlySpan<byte> data)
+    public int AllocateLobChain(ReadOnlySpan<byte> data, bool parked = false)
     {
         using var latch = this.EnterLatch();
         var head = AllocateLobPage();
@@ -1504,7 +1506,7 @@ internal sealed class Heap(bool sessionPrivate = false)
             var chunkSize = Math.Min(HeapLobPage.MaxPayload, remaining.Length);
             // WritePayload resets the page's length and clears NextPageIndex,
             // so a recycled page starts clean; the tail terminates at -1.
-            page.WritePayload(remaining[..chunkSize]);
+            page.WritePayload(remaining[..chunkSize], parked);
             remaining = remaining[chunkSize..];
             if (remaining.Length == 0)
                 return head;
@@ -1691,9 +1693,10 @@ internal sealed class Heap(bool sessionPrivate = false)
     internal const int LobScratchStackThreshold = 256;
 
     /// <summary>
-    /// How many LOB pages have been read off this heap, ever: what a
-    /// statement's <c>STATISTICS IO</c> reports as its LOB reads is this
-    /// counter's growth while it ran (<see cref="Parser.IoTableCounts"/>).
+    /// How many LOB pages have been read off this heap, ever, a
+    /// <see cref="HeapLobPage.IsParked"/> one excepted: what a statement's
+    /// <c>STATISTICS IO</c> reports as its LOB reads is this counter's growth
+    /// while it ran (<see cref="Parser.IoTableCounts"/>).
     /// </summary>
     public long LobPagesRead;
 
@@ -1714,7 +1717,8 @@ internal sealed class Heap(bool sessionPrivate = false)
             while (current >= 0 && dest.Length > 0 && current < this.LobPages.Count && this.EndRead(sequence))
             {
                 var page = this.LobPages[current];
-                this.LobPagesRead++;
+                if (!page.IsParked)
+                    this.LobPagesRead++;
                 var payload = page.Payload;
                 if (payload.Length > dest.Length)
                 {

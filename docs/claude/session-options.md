@@ -145,7 +145,10 @@ Probed 2026-09-28 against SQL Server 2025 through the `.vs/edge-probe` different
 - **Order.**
   The most recently first-touched table first, which is real's order for an `INSERT … SELECT` (target first), a nested-loop join (inner first), a `MERGE` (target, `Worktable`, source) and a sort or hash over what it read (`Worktable` first).
 - **Figures.**
-  A scan counts one, a seek one per key it probes except a single lookup of a whole unique key or index, which counts none as on real; a logical read is one heap page the read entered, and a row an `INSERT` writes one more, so a seek that finds nothing reads none where real reads its B-tree's depth; a LOB read is one LOB-chain page decoded.
+  A scan counts one, a seek one per key it probes except a single lookup of a whole unique key or index, which counts none as on real; a logical read is one heap page the read entered, and a row an `INSERT` writes one more, so a seek that finds nothing reads none where real reads its B-tree's depth; a LOB read is one LOB-chain page decoded, save a parked value's ([`heap-storage.md`](heap-storage.md)), which real keeps in its row.
+  `DATALENGTH` decodes a value off its chain, so a `varchar` / `nvarchar` / `varbinary(max)` or `json` value real stores off its row behind an in-row root (over 8,000 bytes, or pushed off to fit) counts its LOB pages where real reads the length off the root and counts none, in the select list and in `WHERE` alike; real counts one for an `xml` value and for any value of a `large value types out of row` table, and the simulator counts at least one there too (probed 2026-12-05 against SQL Server 2025).
+  Closing it takes a length-only read of a stored column, which no column resolver offers: a value reaches an expression only decoded.
+  Page counts are approximate besides: `LEN` of a 100,000-byte value reads 4 LOB pages on real and 13 here, one per chain page.
   Physical and read-ahead reads are always 0: after `DBCC DROPCLEANBUFFERS` real reports a physical read for the first scan, and the simulator, having no disk, has no cold cache to model.
 
 Cost when off: each scan or seek tests `SimulatedDbConnection.StatementIo` once and each row a local for null, and the LOB reader bumps a per-heap counter; the index sqllogictest replay measured no difference (61.0 s / 61.3 s against 60.1 s / 62.9 s with the change stashed).

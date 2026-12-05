@@ -199,10 +199,12 @@ public sealed partial class StatisticsIoTimeTests
 
     /// <summary>
     /// A <c>(max)</c> or <c>xml</c> value of 8,000 bytes or fewer stays in its
-    /// row unless the table sets <c>large value types out of row</c>, so
-    /// reading it reads no LOB page, while a longer value, that option and
-    /// <c>text</c> each read at least one (probed 2026-12-04 against SQL
-    /// Server 2022).
+    /// row unless the table sets <c>large value types out of row</c> or the
+    /// row overflows, so reading it reads no LOB page, while a longer value,
+    /// that option, <c>text</c> and the longer of two values too long to share
+    /// a row each read at least one (probed 2026-12-05 against SQL Server
+    /// 2025). The simulator parks a value past its inline cut off the row,
+    /// which reading doesn't count.
     /// </summary>
     [TestMethod]
     public void Io_MaxValueThatFitsItsRowReadsNoLobPage()
@@ -211,6 +213,7 @@ public sealed partial class StatisticsIoTimeTests
             create table s (v varchar(max)); insert s values (replicate(cast('x' as varchar(max)), 8000));
             create table n (v nvarchar(max)); insert n values (replicate(cast(N'x' as nvarchar(max)), 4000));
             create table x (v xml); insert x values ('<a>' + replicate('x', 100) + '</a>');
+            create table w (a varchar(max), b varchar(max)); insert w values (replicate(cast('a' as varchar(max)), 5000), replicate(cast('b' as varchar(max)), 6000));
             create table l (v varchar(max)); insert l values (replicate(cast('x' as varchar(max)), 8001));
             create table o (v varchar(max)); exec sp_tableoption 'o', 'large value types out of row', 1; insert o values ('x');
             create table t (v text); insert t values ('x');
@@ -219,8 +222,9 @@ public sealed partial class StatisticsIoTimeTests
         AreEqual(Io(1, "s", 1, 1), Run(connection, "select len(v) from s")[1]);
         AreEqual(Io(1, "n", 1, 1), Run(connection, "select len(v) from n")[1]);
         AreEqual(Io(1, "x", 1, 1), Run(connection, "select datalength(v) from x")[1]);
-        foreach (var table in new[] { "l", "o", "t" })
-            MatchesRegex(new Regex(@"lob logical reads [1-9]\d*,"), Run(connection, $"select datalength(v) from {table}")[1]);
+        AreEqual(Io(1, "w", 1, 1), Run(connection, "select len(a) from w")[1]);
+        foreach (var query in new[] { "select len(b) from w", "select len(v) from l", "select datalength(v) from o", "select datalength(v) from t" })
+            MatchesRegex(new Regex(@"lob logical reads [1-9]\d*,"), Run(connection, query)[1]);
     }
 
     [TestMethod]

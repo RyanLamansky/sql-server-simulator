@@ -110,22 +110,26 @@ public sealed class LobChainTests
     }
 
     [TestMethod]
-    public void EncodeRow_VarcharMax_WithHeap_StaysInRowUpToEightThousandBytes()
+    public void EncodeRow_VarcharMax_WithHeap_ParksAValueRealKeepsInItsRowPastTheInlineCut()
     {
         var column = new HeapColumn("v", SqlType.Varchar, maxLength: SqlType.MaxLengthSentinel, nullable: true);
-        var fits = new string('x', 8000);
-        var inRowHeap = new Heap();
-        var inRow = RowEncoder.EncodeRow([column], [SqlValue.FromVarchar(fits)], lobStore: inRowHeap);
-        var offRowHeap = new Heap();
-        _ = RowEncoder.EncodeRow([column], [SqlValue.FromVarchar(fits + "x")], lobStore: offRowHeap);
+        var heap = new Heap();
+        var shortRow = RowEncoder.EncodeRow([column], [SqlValue.FromVarchar(new string('s', RowEncoder.ParkedValueBytes))], lobStore: heap);
+        IsEmpty(heap.LobPages);
 
-        IsEmpty(inRowHeap.LobPages);
-        AreEqual(fits, RowDecoder.DecodeRow([column], inRow, lobStore: null)[0].AsString);
-        HasCount(1, offRowHeap.LobPages);
+        var fits = new string('x', 8000);
+        var parkedRow = RowEncoder.EncodeRow([column], [SqlValue.FromVarchar(fits)], lobStore: heap);
+        _ = RowEncoder.EncodeRow([column], [SqlValue.FromVarchar(fits + "x")], lobStore: heap);
+
+        HasCount(2, heap.LobPages);
+        IsTrue(heap.LobPages[0].IsParked);
+        IsFalse(heap.LobPages[1].IsParked);
+        AreEqual(RowEncoder.ParkedValueBytes, RowDecoder.DecodeRow([column], shortRow, lobStore: null)[0].AsString.Length);
+        AreEqual(fits, RowDecoder.DecodeRow([column], parkedRow, lobStore: heap)[0].AsString);
     }
 
     [TestMethod]
-    public void EncodeRow_TwoMaxValuesOverflowingTheRow_PushesTheLongerOffRow()
+    public void EncodeRow_TwoMaxValuesOverflowingTheRow_PushesTheLongerOffRowAndParksTheOther()
     {
         var heap = new Heap();
         HeapColumn[] columns =
@@ -139,8 +143,11 @@ public sealed class LobChainTests
         var bytes = RowEncoder.EncodeRow(columns, [SqlValue.FromVarchar(a), SqlValue.FromVarchar(b)], lobStore: heap);
 
         IsLessThanOrEqualTo(Heap.MaxRowSize, bytes.Length);
-        HasCount(1, heap.LobPages);
+        HasCount(2, heap.LobPages);
         AreEqual(6000, heap.LobPages[0].PayloadLength);
+        IsFalse(heap.LobPages[0].IsParked);
+        AreEqual(5000, heap.LobPages[1].PayloadLength);
+        IsTrue(heap.LobPages[1].IsParked);
         var decoded = RowDecoder.DecodeRow(columns, bytes, lobStore: heap);
         AreEqual(a, decoded[0].AsString);
         AreEqual(b, decoded[1].AsString);

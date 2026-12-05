@@ -163,8 +163,9 @@ internal sealed class HeapColumn(string name, SqlType type, int? maxLength, bool
     /// <c>image</c> (always off-row) plus the other LOB types and
     /// <c>varchar(MAX)</c>, <c>nvarchar(MAX)</c>, <c>varbinary(MAX)</c> (when
     /// <see cref="MaxLength"/> is the <see cref="SqlType.MaxLengthSentinel"/>),
-    /// whose values stay in the row while they fit (see
-    /// <c>RowEncoder.StoresOffRow</c>).
+    /// whose values real keeps in the row while they fit (see
+    /// <c>RowEncoder.StoresOffRow</c>), the encoder parking a long one off it
+    /// (<c>RowEncoder.ParkedValueBytes</c>).
     /// </summary>
     public bool IsLob => this.Type.IsLob || this.MaxLength == SqlType.MaxLengthSentinel;
 

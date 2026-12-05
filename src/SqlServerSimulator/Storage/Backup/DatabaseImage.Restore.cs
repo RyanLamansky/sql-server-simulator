@@ -336,8 +336,9 @@ partial class DatabaseImage
     /// <summary>Inserts the image's rows straight into the table's heap, as the bacpac loader does: the data is already consistent.</summary>
     internal static void LoadRows(HeapTable table, TableImage image)
     {
-        // The encoder keeps a short (max) value off the row only under this
-        // option, so the backup's setting has to be in place before its rows.
+        // The encoder places a short (max) value by this option, which also
+        // decides whether reading it is a LOB read, so the backup's setting
+        // has to be in place before its rows.
         table.LargeValueTypesOutOfRow = image.LargeValueTypesOutOfRow;
         var columns = table.StoredColumns;
         var values = new SqlValue[columns.Length];

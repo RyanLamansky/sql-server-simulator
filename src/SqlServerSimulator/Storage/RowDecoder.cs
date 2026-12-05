@@ -293,9 +293,9 @@ internal static class RowDecoder
     /// Whether the row holds a value real keeps in the LOB allocation unit
     /// rather than in the row: any <c>text</c>, <c>ntext</c> or <c>image</c>
     /// value, or a <c>(max)</c> or <c>xml</c> one longer than 8,000 bytes. The
-    /// encoder also keeps some shorter values off-row — to fit the row, or
-    /// under <c>large value types out of row</c> — so the length the value
-    /// carries, not where it sits, is what this reads.
+    /// encoder also keeps some shorter values off-row — to fit the row, under
+    /// <c>large value types out of row</c>, or parked — so the length the
+    /// value carries, not where it sits, is what this reads.
     /// </summary>
     public static bool HoldsLobUnitValue(ReadOnlySpan<HeapColumn> schema, ReadOnlySpan<byte> bytes)
     {

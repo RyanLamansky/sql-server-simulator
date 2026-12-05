@@ -4,30 +4,33 @@ using System.Diagnostics;
 namespace SqlServerSimulator.Storage;
 
 /// <summary>
-/// A single 8KB LOB chain page: holds a slice of an oversize variable-length
-/// value (varchar(MAX) / nvarchar(MAX) / varbinary(MAX) / text / ntext /
-/// image) that didn't fit inline in a row. Pages of one chain link forward
-/// via <see cref="NextPageIndex"/>; the row that owns the chain stores the
-/// head page's index plus the value's total length.
+/// A single 8KB LOB chain page: holds a slice of a variable-length value
+/// (varchar(MAX) / nvarchar(MAX) / varbinary(MAX) / text / ntext / image)
+/// that real stores off its row, or that the encoder parks off it. Pages of
+/// one chain link forward via <see cref="NextPageIndex"/>; the row that owns
+/// the chain stores the head page's index plus the value's total length.
 /// </summary>
 /// <remarks>
 /// <para>
 /// Layout (offsets into <see cref="bytes"/>):
 /// <list type="table">
-/// <item><description>[0]      Page type (1 byte). <c>0x02</c> = LOB data page.</description></item>
+/// <item><description>[0]      Page type (1 byte). <c>0x02</c> = LOB data page; <c>0x03</c> = a parked value's page (<see cref="IsParked"/>).</description></item>
 /// <item><description>[1-2]    Payload length on this page (UInt16 LE).</description></item>
 /// <item><description>[3-6]    Next page index in the chain (Int32 LE) — <c>-1</c> if last.</description></item>
-/// <item><description>[7-95]   Reserved (zero) for future header fields.</description></item>
-/// <item><description>[96 .. 96 + payloadLength) Payload bytes.</description></item>
+/// <item><description>[7 .. 7 + payloadLength) Payload bytes.</description></item>
 /// </list>
 /// </para>
 /// <para>
-/// The 96-byte header matches <see cref="HeapPage"/> for layout symmetry,
-/// even though LOB pages don't need the slot directory. Real SQL Server uses
-/// a tree (TEXT_TREE) for very large LOBs; the simulator simplifies to a
-/// linked list — chain walks are O(N) in chain length but the page format
-/// stays page-based and matches the <c>"page-format storage"</c> commitment
-/// in CLAUDE.md.
+/// A page's capacity, <see cref="MaxPayload"/>, is what is left of 8 KB
+/// after a <see cref="HeapPage"/>'s 96-byte header, but the array holds only
+/// the seven header bytes the page reads, since every off-row value takes a
+/// page of its own and a short one would otherwise pay more for the unread
+/// header than for its payload.
+/// </para>
+/// <para>
+/// Real SQL Server uses a tree (TEXT_TREE) for very large LOBs; the
+/// simulator simplifies to a linked list — chain walks are O(N) in chain
+/// length but the page format stays page-based.
 /// </para>
 /// </remarks>
 [DebuggerDisplay("{DebugDisplay(),nq}")]
@@ -35,22 +38,25 @@ internal sealed class HeapLobPage
 {
     public const int PageSize = 8192;
 
-    public const int HeaderSize = 96;
+    /// <summary>The header bytes the page's array holds ahead of its payload.</summary>
+    public const int HeaderSize = 7;
 
-    /// <summary>Largest payload that can fit on a single LOB page (page minus header).</summary>
-    public const int MaxPayload = PageSize - HeaderSize;
+    /// <summary>Largest payload that can fit on a single LOB page: the page minus a <see cref="HeapPage"/>'s header.</summary>
+    public const int MaxPayload = PageSize - HeapPage.HeaderSize;
 
     private const byte LobDataPageType = 0x02;
+
+    private const byte ParkedPageType = 0x03;
 
     /// <summary>
     /// The page's header and payload, in an array no longer than the largest
     /// payload the page has held: a short value kept off-row — a <c>text</c>
-    /// one, or one pushed off to fit its row — costs its own length rather
-    /// than a whole page. A recycled page
-    /// taking a longer payload moves to a longer array; a reader takes the
-    /// array once per access, so one a writer replaces mid-read leaves the
-    /// reader on the old array, as a payload rewritten in place leaves it on
-    /// torn bytes, for its sequence check to discard either way.
+    /// one, one pushed off to fit its row or a parked one — costs its own
+    /// length rather than a whole page. A recycled page taking a longer
+    /// payload moves to a longer array; a reader takes the array once per
+    /// access, so one a writer replaces mid-read leaves the reader on the old
+    /// array, as a payload rewritten in place leaves it on torn bytes, for its
+    /// sequence check to discard either way.
     /// </summary>
     private byte[] bytes = new byte[HeaderSize];
 
@@ -61,6 +67,14 @@ internal sealed class HeapLobPage
     }
 
     public byte PageType => this.bytes[0];
+
+    /// <summary>
+    /// Whether the page holds a value real keeps in its row, which the
+    /// encoder parks off-row only so a read of the row copies less of it
+    /// (<c>RowEncoder.ParkedValueBytes</c>): reading one is no LOB read in
+    /// <c>STATISTICS IO</c>.
+    /// </summary>
+    public bool IsParked => this.bytes[0] == ParkedPageType;
 
     public ushort PayloadLength
     {
@@ -85,11 +99,11 @@ internal sealed class HeapLobPage
 
     /// <summary>
     /// Writes <paramref name="data"/> into this page's payload area, sets
-    /// <see cref="PayloadLength"/>, and clears <see cref="NextPageIndex"/>.
-    /// Caller is responsible for chaining a successor page if the source is
-    /// larger than <see cref="MaxPayload"/>.
+    /// <see cref="PayloadLength"/> and <see cref="IsParked"/>, and clears
+    /// <see cref="NextPageIndex"/>. Caller is responsible for chaining a
+    /// successor page if the source is larger than <see cref="MaxPayload"/>.
     /// </summary>
-    public void WritePayload(ReadOnlySpan<byte> data)
+    public void WritePayload(ReadOnlySpan<byte> data, bool parked)
     {
         if (data.Length > MaxPayload)
             throw new ArgumentException($"Payload of {data.Length} bytes exceeds the per-page maximum of {MaxPayload}.", nameof(data));
@@ -101,6 +115,7 @@ internal sealed class HeapLobPage
             this.bytes = page = longer;
         }
         data.CopyTo(page.AsSpan(HeaderSize));
+        page[0] = parked ? ParkedPageType : LobDataPageType;
         this.PayloadLength = (ushort)data.Length;
         this.NextPageIndex = -1;
     }

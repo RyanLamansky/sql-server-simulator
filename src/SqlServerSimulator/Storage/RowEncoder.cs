@@ -113,7 +113,9 @@ internal static class RowEncoder
     /// (<see cref="HeapColumn.IsLob"/>) value goes off-row up front when
     /// <see cref="StoresOffRow"/> says so, and the other variable-length
     /// values are pushed off-row greedily — largest first — until the
-    /// in-row size fits under <see cref="Heap.MaxRowSize"/>.
+    /// in-row size fits under <see cref="Heap.MaxRowSize"/>; a LOB-eligible
+    /// value still in the row past <see cref="ParkedValueBytes"/> is then
+    /// parked off-row.
     /// When <paramref name="lobStore"/> is null, every variable-length
     /// value stays inline; the row stays self-contained but is bounded by
     /// the 65535-byte var-offset cap.
@@ -193,15 +195,14 @@ internal static class RowEncoder
         // for state that dies with the row. A wider schema falls back to the
         // heap rather than growing the frame without bound.
         var varByteCounts = n <= StackScratchColumns ? stackalloc int[n] : new int[n];
-        // Pre-resolved off-row pointers for values pushed to a chain on
+        // Pre-resolved off-row pointers for values stored in a chain on
         // <paramref name="lobStore"/>: indexed by schema position; entry is
         // (chainHead, totalLength) when the value is non-NULL AND the encoder
-        // chose to store it off-row (always for LOB-eligible columns when a
-        // store is provided; for bounded var columns when the row otherwise
-        // wouldn't fit).
+        // chose to store it off-row (see EncodeRow's summary for when).
         var chainPointers = n <= StackScratchColumns ? stackalloc (int Head, int Length)?[n] : new (int Head, int Length)?[n];
         var bitsInRun = 0;
         var shortBinaryCount = 0;
+        var parkable = false;
 
         for (var i = 0; i < n; i++)
         {
@@ -231,6 +232,7 @@ internal static class RowEncoder
                     varByteCounts[i] = byteCount;
                     varDataLength += byteCount;
                     chainPointers[i] = pointer;
+                    parkable |= pointer is null && byteCount - 1 > ParkedValueBytes && schema[i].IsLob;
                 }
             }
         }
@@ -281,6 +283,24 @@ internal static class RowEncoder
 
             if (totalLength > Heap.MaxRowSize)
                 throw SimulatedSqlException.RowSizeExceedsAllowableMaximum(totalLength, Heap.MaxRowSize);
+        }
+
+        // Parking runs once real's placement is settled, so the push above
+        // weighs every value real keeps in the row, parked or not.
+        if (parkable && lobStore is not null)
+        {
+            for (var i = 0; i < n; i++)
+            {
+                if (chainPointers[i] is not null || values[i].IsNull || !schema[i].IsLob)
+                    continue;
+                var payload = varByteCounts[i] - 1;
+                if (payload <= ParkedValueBytes)
+                    continue;
+                chainPointers[i] = (AllocateChainForValue(schema[i], values[i], lobStore, payload, parked: true), payload);
+                varDataLength -= varByteCounts[i] - VarPointerSize;
+                varByteCounts[i] = VarPointerSize;
+            }
+            totalLength = headerOverhead + varDataLength + trailerLength;
         }
 
         // When no lobStore is provided (projection result rows are the main
@@ -430,15 +450,25 @@ internal static class RowEncoder
     /// measured: a <c>text</c>, <c>ntext</c> or <c>image</c> value always, and
     /// any other one longer than <see cref="RealRecordFormat.MaxInRowValueBytes"/>
     /// or in a table set <c>large value types out of row</c>, where real keeps
-    /// the rest in the row while it fits. Each value kept off-row costs a
-    /// <see cref="HeapLobPage"/> and an array of its own, about 150 bytes on
-    /// top of its payload, which for the short strings of EF Core's default
-    /// <c>nvarchar(max)</c> mapping is several times the payload itself.
+    /// the rest in the row while it fits.
     /// </summary>
     private static bool StoresOffRow(HeapColumn column, int natural, Heap lobStore) =>
         natural > RealRecordFormat.MaxInRowValueBytes
         || column.Type is TextSqlType or NTextSqlType or ImageSqlType
         || lobStore.Owner is { LargeValueTypesOutOfRow: true };
+
+    /// <summary>
+    /// The longest LOB-eligible value the encoder leaves in a row real keeps
+    /// it in; a longer one is parked off-row in a chain of
+    /// <see cref="HeapLobPage.IsParked"/> pages, which <c>STATISTICS IO</c>
+    /// doesn't count. Every read of a row copies the whole row, so a value
+    /// kept in it costs each read its length whether or not the read uses
+    /// it, while one off-row costs a <see cref="HeapLobPage"/> and an array of
+    /// its own, some 60 bytes on top of its payload — several times the
+    /// payload for the short strings of EF Core's default
+    /// <c>nvarchar(max)</c> mapping. The cut is measured: see heap-storage.md.
+    /// </summary>
+    internal const int ParkedValueBytes = 256;
 
     /// <summary>
     /// Encodes <paramref name="value"/> into a scratch buffer and allocates
@@ -448,13 +478,13 @@ internal static class RowEncoder
     /// ones — <c>varchar(MAX)</c> and overflowing bounded values can be
     /// megabytes, so unconditional stackalloc would overflow.
     /// </summary>
-    private static int AllocateChainForValue(HeapColumn column, SqlValue value, Heap lobStore, int payloadLength)
+    private static int AllocateChainForValue(HeapColumn column, SqlValue value, Heap lobStore, int payloadLength, bool parked = false)
     {
         if (payloadLength <= Heap.LobScratchStackThreshold)
         {
             Span<byte> chunk = stackalloc byte[payloadLength];
             _ = column.Type.Encode(value, chunk);
-            return lobStore.AllocateLobChain(chunk);
+            return lobStore.AllocateLobChain(chunk, parked);
         }
 
         var rented = ArrayPool<byte>.Shared.Rent(payloadLength);
@@ -462,7 +492,7 @@ internal static class RowEncoder
         {
             var chunk = rented.AsSpan(0, payloadLength);
             _ = column.Type.Encode(value, chunk);
-            return lobStore.AllocateLobChain(chunk);
+            return lobStore.AllocateLobChain(chunk, parked);
         }
         finally
         {
