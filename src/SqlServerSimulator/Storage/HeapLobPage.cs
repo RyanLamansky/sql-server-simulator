@@ -44,9 +44,9 @@ internal sealed class HeapLobPage
 
     /// <summary>
     /// The page's header and payload, in an array no longer than the largest
-    /// payload the page has held: a short <c>nvarchar(max)</c> value — most of
-    /// what EF Core's default string mapping stores, every one of them off-row
-    /// here — costs its own length rather than a whole page. A recycled page
+    /// payload the page has held: a short value kept off-row — a <c>text</c>
+    /// one, or one pushed off to fit its row — costs its own length rather
+    /// than a whole page. A recycled page
     /// taking a longer payload moves to a longer array; a reader takes the
     /// array once per access, so one a writer replaces mid-read leaves the
     /// reader on the old array, as a payload rewritten in place leaves it on

@@ -131,6 +131,8 @@ An empty table keeps its declared seed.
   Text after the body in the source batch other than trailing whitespace (a `;` ending a view or an inline function — a procedure's stays in its body) is the annotation's `FooterContents`, which the reference's import keeps, so the loader appends it; `Length` equals header + body + footer (probed 2026-10-10 against SQL Server 2025: a sqlpackage export and import of nineteen modules with every ending, each definition matching the simulator's import).
   DacFx's extract drops a definition's trailing line break, and that round trip restored none; a SQL Server 2022 import of a Configured Commerce bacpac restored one for 27 of its 115 modules, procedures and functions only, with nothing in the model telling them apart (`Length`, `CreateOffset`, the SET-option attributes and the body's last token all fail to), so those definitions end two characters short of that import's.
 - **A column's `MaskingFunction` property is its Dynamic Data Masking function**, and a table's `FilegroupForTextImage` relationship its `TEXTIMAGE_ON` filegroup.
+- **A table's `IsLargeValueTypesOutOfRow` and `TextInRowSize` properties are its `sp_tableoption` LOB placement options** (a sqlpackage 170.1 export of SQL Server 2022, 2026-12-04).
+  The loader sets both right after `CREATE TABLE`, ahead of the data, because the first decides whether each short `(max)` value is stored in its row.
 
 ## BCP wire format
 

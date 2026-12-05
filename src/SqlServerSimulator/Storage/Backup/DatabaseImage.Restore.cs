@@ -336,6 +336,9 @@ partial class DatabaseImage
     /// <summary>Inserts the image's rows straight into the table's heap, as the bacpac loader does: the data is already consistent.</summary>
     internal static void LoadRows(HeapTable table, TableImage image)
     {
+        // The encoder keeps a short (max) value off the row only under this
+        // option, so the backup's setting has to be in place before its rows.
+        table.LargeValueTypesOutOfRow = image.LargeValueTypesOutOfRow;
         var columns = table.StoredColumns;
         var values = new SqlValue[columns.Length];
         byte[]? buffer = null;
@@ -368,7 +371,6 @@ partial class DatabaseImage
         table.HeapXmlCompression = image.HeapXmlCompression;
         table.PageCompressed = image.PageCompressed;
         table.TextInRowLimit = image.TextInRowLimit;
-        table.LargeValueTypesOutOfRow = image.LargeValueTypesOutOfRow;
         table.LockOnBulkLoad = image.LockOnBulkLoad;
         table.HeapAllowRowLocks = image.HeapAllowRowLocks;
         table.HeapAllowPageLocks = image.HeapAllowPageLocks;

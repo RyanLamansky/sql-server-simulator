@@ -1209,6 +1209,23 @@ internal static class ModelXmlReader
             // simple-column prefix of HeapTable.Columns.
             result.TableColumnIsAlias[qualifiedName] = [.. columns.Where(c => !c.Computed).Select(c => c.Alias)];
         }
+
+        // DacFx writes the LOB placement options as table properties, and the
+        // first decides where a short (max) value is stored, so both are set
+        // here, ahead of the rows.
+        if (ReadBoolProperty(element, "IsLargeValueTypesOutOfRow", defaultValue: false))
+            ExecuteTableOption(qualifiedName, "large value types out of row", "1", connection);
+        if (ReadStringProperty(element, "TextInRowSize") is { } textInRowSize)
+            ExecuteTableOption(qualifiedName, "text in row", textInRowSize, connection);
+    }
+
+    private static void ExecuteTableOption(string qualifiedName, string option, string value, DbConnection connection)
+    {
+        using var command = connection.CreateCommand();
+#pragma warning disable CA2100 // bacpac content is caller-trusted; the loader is a translator, not an end-user input handler
+        command.CommandText = $"EXEC sp_tableoption N'{qualifiedName.Replace("'", "''", StringComparison.Ordinal)}', '{option}', '{value.Replace("'", "''", StringComparison.Ordinal)}';";
+#pragma warning restore CA2100
+        _ = command.ExecuteNonQuery();
     }
 
     private static void ExecuteCreateTable(string qualifiedName, List<string> columnDdls, DbConnection connection, string placement)

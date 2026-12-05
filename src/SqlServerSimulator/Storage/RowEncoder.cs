@@ -109,10 +109,11 @@ internal static class RowEncoder
     /// <summary>
     /// Encodes a row of values against a column-aware schema. When
     /// <paramref name="lobStore"/> is non-null, the encoder may store
-    /// values off-row in a chain on the store: LOB-eligible columns
-    /// (<see cref="HeapColumn.IsLob"/>) go off-row unconditionally, and
-    /// bounded variable-length columns are pushed off-row greedily — largest
-    /// first — until the in-row size fits under <see cref="Heap.MaxRowSize"/>.
+    /// values off-row in a chain on the store: a LOB-eligible column's
+    /// (<see cref="HeapColumn.IsLob"/>) value goes off-row up front when
+    /// <see cref="StoresOffRow"/> says so, and the other variable-length
+    /// values are pushed off-row greedily — largest first — until the
+    /// in-row size fits under <see cref="Heap.MaxRowSize"/>.
     /// When <paramref name="lobStore"/> is null, every variable-length
     /// value stays inline; the row stays self-contained but is bounded by
     /// the 65535-byte var-offset cap.
@@ -246,10 +247,9 @@ internal static class RowEncoder
 
         // Greedy row-overflow push: when the encoded row would exceed
         // <see cref="Heap.MaxRowSize"/>, repeatedly move the largest still-inline
-        // bounded variable-length value to a chain on <paramref name="lobStore"/>
-        // until the row fits or no more candidates remain. LOB-eligible columns
-        // are already off-row at this point; only bounded varchar/nvarchar/
-        // varbinary inline values are eligible to push.
+        // variable-length value — bounded, or a LOB-eligible one short enough
+        // to have started inline — to a chain on <paramref name="lobStore"/>
+        // until the row fits or no more candidates remain.
         if (lobStore is not null && totalLength > Heap.MaxRowSize)
         {
             while (totalLength > Heap.MaxRowSize)
@@ -403,18 +403,18 @@ internal static class RowEncoder
     /// Computes the encoded byte count for a single variable-length column's
     /// non-NULL value: 1-byte marker + natural inline bytes by default, or
     /// <see cref="VarPointerSize"/> bytes when the value is being stored
-    /// off-row. LOB-eligible columns (<see cref="HeapColumn.IsLob"/>) go
-    /// off-row whenever <paramref name="lobStore"/> is provided; bounded
-    /// var columns start inline and may be moved off-row by the row-overflow
-    /// pass in the caller. The pre-allocated chain pointer is returned via
-    /// <paramref name="pointer"/> so the second pass can write it without
-    /// re-scanning the value.
+    /// off-row. A LOB-eligible column's (<see cref="HeapColumn.IsLob"/>)
+    /// value goes off-row here when <see cref="StoresOffRow"/> says so;
+    /// every other value starts inline and may be moved off-row by the
+    /// row-overflow pass in the caller. The pre-allocated chain pointer is
+    /// returned via <paramref name="pointer"/> so the second pass can write
+    /// it without re-scanning the value.
     /// </summary>
     private static int ComputeVarByteCount(HeapColumn column, SqlValue value, Heap? lobStore, out (int Head, int Length)? pointer)
     {
         var natural = column.Type.GetVariableByteCount(value);
 
-        if (column.IsLob && lobStore is not null)
+        if (column.IsLob && lobStore is not null && StoresOffRow(column, natural, lobStore))
         {
             var head = AllocateChainForValue(column, value, lobStore, natural);
             pointer = (head, natural);
@@ -424,6 +424,21 @@ internal static class RowEncoder
         pointer = null;
         return 1 + natural;
     }
+
+    /// <summary>
+    /// Whether a LOB-eligible column's value goes off-row before the row is
+    /// measured: a <c>text</c>, <c>ntext</c> or <c>image</c> value always, and
+    /// any other one longer than <see cref="RealRecordFormat.MaxInRowValueBytes"/>
+    /// or in a table set <c>large value types out of row</c>, where real keeps
+    /// the rest in the row while it fits. Each value kept off-row costs a
+    /// <see cref="HeapLobPage"/> and an array of its own, about 150 bytes on
+    /// top of its payload, which for the short strings of EF Core's default
+    /// <c>nvarchar(max)</c> mapping is several times the payload itself.
+    /// </summary>
+    private static bool StoresOffRow(HeapColumn column, int natural, Heap lobStore) =>
+        natural > RealRecordFormat.MaxInRowValueBytes
+        || column.Type is TextSqlType or NTextSqlType or ImageSqlType
+        || lobStore.Owner is { LargeValueTypesOutOfRow: true };
 
     /// <summary>
     /// Encodes <paramref name="value"/> into a scratch buffer and allocates

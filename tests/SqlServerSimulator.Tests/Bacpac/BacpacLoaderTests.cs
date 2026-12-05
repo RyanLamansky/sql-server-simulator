@@ -2648,6 +2648,32 @@ public class BacpacLoaderTests
     }
 
     /// <summary>
+    /// The two LOB placement options DacFx writes as table properties
+    /// (<c>IsLargeValueTypesOutOfRow</c> and <c>TextInRowSize</c>, a
+    /// sqlpackage 170.1 export of SQL Server 2022, 2026-12-04) are the
+    /// imported table's, the first in place before its rows load, so a short
+    /// value stays off the row and reading it reads a LOB page.
+    /// </summary>
+    [TestMethod]
+    public void Load_LobPlacementTableOptions_ApplyBeforeTheRows()
+    {
+        using var bacpac = BacpacBuilder.Create()
+            .Table("dbo", "O", t => t.Column("Id", "int").Column("V", "varchar(max)", nullable: true).LargeValueTypesOutOfRow().Row(1, "x"))
+            .Table("dbo", "T", t => t.Column("Id", "int").Column("V", "text", nullable: true).TextInRow(500))
+            .Build();
+        var sim = new Simulation();
+        sim.ImportBacpac(bacpac, out var diag);
+        IsEmpty(diag.Skipped);
+        AreEqual("O:1:0,T:0:500", sim.ExecuteScalar("select string_agg(concat(name, ':', large_value_types_out_of_row, ':', text_in_row_limit), ',') within group (order by name) from sys.tables"));
+
+        using var connection = (SimulatedDbConnection)sim.CreateOpenConnection();
+        var messages = new List<string>();
+        connection.InfoMessage += (_, e) => messages.AddRange(e.Errors.Select(error => error.Message));
+        _ = connection.CreateCommand("set statistics io on; select len(V) from O").ExecuteScalar();
+        MatchesRegex(new System.Text.RegularExpressions.Regex(@"lob logical reads [1-9]\d*,"), string.Join('\n', messages));
+    }
+
+    /// <summary>
     /// A memory-optimized table lands as one, created with its primary key and
     /// given its indexes through ALTER TABLE, in a database whose
     /// MEMORY_OPTIMIZED_DATA filegroup the import gives a container —

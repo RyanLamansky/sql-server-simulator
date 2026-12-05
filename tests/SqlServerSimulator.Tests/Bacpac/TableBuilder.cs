@@ -81,6 +81,30 @@ public sealed class TableBuilder
     private bool memoryOptimized;
 
     /// <summary>
+    /// Sets <c>large value types out of row</c>, which DacFx writes as the
+    /// table's <c>IsLargeValueTypesOutOfRow</c> property.
+    /// </summary>
+    public TableBuilder LargeValueTypesOutOfRow()
+    {
+        largeValueTypesOutOfRow = true;
+        return this;
+    }
+
+    private bool largeValueTypesOutOfRow;
+
+    /// <summary>
+    /// Sets <c>text in row</c> to <paramref name="size"/> bytes, which DacFx
+    /// writes as the table's <c>TextInRowSize</c> property.
+    /// </summary>
+    public TableBuilder TextInRow(int size)
+    {
+        textInRowSize = size;
+        return this;
+    }
+
+    private int textInRowSize;
+
+    /// <summary>
     /// Names the filegroup holding the table's LOB data, DacFx's
     /// <c>FilegroupForTextImage</c> relationship.
     /// </summary>
@@ -255,6 +279,10 @@ public sealed class TableBuilder
             columnsRelationship);
         if (memoryOptimized)
             tableElement.Add(PropertyElement(ns, "IsMemoryOptimized", "True"));
+        if (largeValueTypesOutOfRow)
+            tableElement.Add(PropertyElement(ns, "IsLargeValueTypesOutOfRow", "True"));
+        if (textInRowSize > 0)
+            tableElement.Add(PropertyElement(ns, "TextInRowSize", textInRowSize.ToString(System.Globalization.CultureInfo.InvariantCulture)));
 
         if (partitioning is var (scheme, column))
         {

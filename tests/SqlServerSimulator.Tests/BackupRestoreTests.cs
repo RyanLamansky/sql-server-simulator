@@ -34,6 +34,29 @@ public sealed class BackupRestoreTests
         AreEqual("1:a,2:b", simulation.ExecuteScalar("use d; select string_agg(concat(id, ':', v), ',') within group (order by id) from t"));
     }
 
+    /// <summary>
+    /// A <c>large value types out of row</c> table a restore creates keeps
+    /// its short values off the row as the backed-up one held them, so
+    /// reading one still reads a LOB page.
+    /// </summary>
+    [TestMethod]
+    public void Restore_ToANewName_KeepsALargeValueTypesOutOfRowTablesShortValuesOffRow()
+    {
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery("create database d");
+        _ = simulation.ExecuteNonQuery("use d; create table o (v varchar(max)); exec sp_tableoption 'o', 'large value types out of row', 1; insert o values ('x')");
+        _ = simulation.ExecuteNonQuery("""
+            backup database d to disk = N'd.bak';
+            restore database d2 from disk = N'd.bak' with move N'd' to N'/var/opt/mssql/data/d2.mdf', move N'd_log' to N'/var/opt/mssql/data/d2_log.ldf';
+            """);
+
+        using var connection = (SimulatedDbConnection)simulation.CreateOpenConnection();
+        var messages = new List<string>();
+        connection.InfoMessage += (_, e) => messages.AddRange(e.Errors.Select(error => error.Message));
+        _ = connection.CreateCommand("use d2; set statistics io on; select len(v) from o").ExecuteScalar();
+        MatchesRegex(new System.Text.RegularExpressions.Regex(@"lob logical reads [1-9]\d*,"), string.Join('\n', messages));
+    }
+
     [TestMethod]
     public void ABackupOfMsdb_AsTheSimulationsFirstTouchOfIt_HoldsItsShippedTables()
     {

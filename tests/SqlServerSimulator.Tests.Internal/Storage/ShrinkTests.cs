@@ -54,9 +54,9 @@ public sealed class ShrinkTests
         conn.Open();
         Exec(conn, "create table t (id int not null primary key, v nvarchar(max) not null)");
         for (var id = 1; id <= 20; id++)
-            Exec(conn, $"insert t values ({id}, replicate(N'a', 200))");
+            Exec(conn, $"insert t values ({id}, replicate(cast(N'a' as nvarchar(max)), 5000))");
 
-        IsGreaterThan(0, HeapFor(conn, "t").LobPages.Count, "MAX values should have pushed off-row LOB pages");
+        IsGreaterThan(0, HeapFor(conn, "t").LobPages.Count, "MAX values longer than 8,000 bytes should have gone to off-row LOB pages");
 
         Exec(conn, "delete from t");
         Exec(conn, "dbcc shrinkdatabase (simulated)");

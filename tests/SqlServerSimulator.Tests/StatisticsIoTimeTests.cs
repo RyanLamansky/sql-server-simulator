@@ -197,6 +197,32 @@ public sealed partial class StatisticsIoTimeTests
         AreEqual(Io(1, "h", 1, 1), withoutLob);
     }
 
+    /// <summary>
+    /// A <c>(max)</c> or <c>xml</c> value of 8,000 bytes or fewer stays in its
+    /// row unless the table sets <c>large value types out of row</c>, so
+    /// reading it reads no LOB page, while a longer value, that option and
+    /// <c>text</c> each read at least one (probed 2026-12-04 against SQL
+    /// Server 2022).
+    /// </summary>
+    [TestMethod]
+    public void Io_MaxValueThatFitsItsRowReadsNoLobPage()
+    {
+        using var connection = Open("""
+            create table s (v varchar(max)); insert s values (replicate(cast('x' as varchar(max)), 8000));
+            create table n (v nvarchar(max)); insert n values (replicate(cast(N'x' as nvarchar(max)), 4000));
+            create table x (v xml); insert x values ('<a>' + replicate('x', 100) + '</a>');
+            create table l (v varchar(max)); insert l values (replicate(cast('x' as varchar(max)), 8001));
+            create table o (v varchar(max)); exec sp_tableoption 'o', 'large value types out of row', 1; insert o values ('x');
+            create table t (v text); insert t values ('x');
+            set statistics io on
+            """);
+        AreEqual(Io(1, "s", 1, 1), Run(connection, "select len(v) from s")[1]);
+        AreEqual(Io(1, "n", 1, 1), Run(connection, "select len(v) from n")[1]);
+        AreEqual(Io(1, "x", 1, 1), Run(connection, "select datalength(v) from x")[1]);
+        foreach (var table in new[] { "l", "o", "t" })
+            MatchesRegex(new Regex(@"lob logical reads [1-9]\d*,"), Run(connection, $"select datalength(v) from {table}")[1]);
+    }
+
     [TestMethod]
     public void Io_ConditionReportsAheadOfItsBody()
     {

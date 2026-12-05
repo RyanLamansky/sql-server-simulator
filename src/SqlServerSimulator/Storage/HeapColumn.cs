@@ -158,11 +158,13 @@ internal sealed class HeapColumn(string name, SqlType type, int? maxLength, bool
     public bool IsColumnSet;
 
     /// <summary>
-    /// True for columns whose values flow through LOB-chain storage rather
-    /// than the row's variable section: <c>text</c>, <c>ntext</c>, <c>image</c>
-    /// (always-LOB types) plus <c>varchar(MAX)</c>, <c>nvarchar(MAX)</c>,
-    /// <c>varbinary(MAX)</c> (when <see cref="MaxLength"/> is the
-    /// <see cref="SqlType.MaxLengthSentinel"/>).
+    /// True for columns whose values may flow through LOB-chain storage
+    /// rather than the row's variable section: <c>text</c>, <c>ntext</c>,
+    /// <c>image</c> (always off-row) plus the other LOB types and
+    /// <c>varchar(MAX)</c>, <c>nvarchar(MAX)</c>, <c>varbinary(MAX)</c> (when
+    /// <see cref="MaxLength"/> is the <see cref="SqlType.MaxLengthSentinel"/>),
+    /// whose values stay in the row while they fit (see
+    /// <c>RowEncoder.StoresOffRow</c>).
     /// </summary>
     public bool IsLob => this.Type.IsLob || this.MaxLength == SqlType.MaxLengthSentinel;
 

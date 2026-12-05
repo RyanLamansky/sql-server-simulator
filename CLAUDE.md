@@ -100,7 +100,7 @@ Layout: `Storage/` (pages, types, row encoder/decoder, heap, constraints, lock m
 
 ### Storage
 8KB heap pages; rows are encoded bytes navigated column-by-column without rehydrating.
-Every non-NULL variable-length column carries a 1-byte inline/pointer marker; LOB-eligible types flow through a parallel LOB-page chain, and bounded `varchar/nvarchar/varbinary(N)` start inline, with the largest pushed off-row until the row fits 8060 bytes.
+Every non-NULL variable-length column carries a 1-byte inline/pointer marker; a LOB-eligible value flows through a parallel LOB-page chain when it is `text` / `ntext` / `image`, longer than 8000 bytes or in a `large value types out of row` table, and every other variable-length value starts inline, with the largest pushed off-row until the row fits 8060 bytes.
 Allocation is a flat page list (no IAM/PFS).
 **The scan and encode/decode paths are measured hot spots**: `Heap.EnumerateRowsWithAddress` (every table scan), `RowDecoder.ColumnsFor` / `DecodeColumn`, and the `RowEncoder.EncodeRow` / `EncodeRowInto` overloads carry XML docs saying what not to undo and why.
 Read them before touching those members → [`heap-storage.md`](docs/claude/heap-storage.md).

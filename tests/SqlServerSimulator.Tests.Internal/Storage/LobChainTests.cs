@@ -110,6 +110,43 @@ public sealed class LobChainTests
     }
 
     [TestMethod]
+    public void EncodeRow_VarcharMax_WithHeap_StaysInRowUpToEightThousandBytes()
+    {
+        var column = new HeapColumn("v", SqlType.Varchar, maxLength: SqlType.MaxLengthSentinel, nullable: true);
+        var fits = new string('x', 8000);
+        var inRowHeap = new Heap();
+        var inRow = RowEncoder.EncodeRow([column], [SqlValue.FromVarchar(fits)], lobStore: inRowHeap);
+        var offRowHeap = new Heap();
+        _ = RowEncoder.EncodeRow([column], [SqlValue.FromVarchar(fits + "x")], lobStore: offRowHeap);
+
+        IsEmpty(inRowHeap.LobPages);
+        AreEqual(fits, RowDecoder.DecodeRow([column], inRow, lobStore: null)[0].AsString);
+        HasCount(1, offRowHeap.LobPages);
+    }
+
+    [TestMethod]
+    public void EncodeRow_TwoMaxValuesOverflowingTheRow_PushesTheLongerOffRow()
+    {
+        var heap = new Heap();
+        HeapColumn[] columns =
+        [
+            new("a", SqlType.Varchar, maxLength: SqlType.MaxLengthSentinel, nullable: true),
+            new("b", SqlType.Varchar, maxLength: SqlType.MaxLengthSentinel, nullable: true),
+        ];
+        var a = new string('a', 5000);
+        var b = new string('b', 6000);
+
+        var bytes = RowEncoder.EncodeRow(columns, [SqlValue.FromVarchar(a), SqlValue.FromVarchar(b)], lobStore: heap);
+
+        IsLessThanOrEqualTo(Heap.MaxRowSize, bytes.Length);
+        HasCount(1, heap.LobPages);
+        AreEqual(6000, heap.LobPages[0].PayloadLength);
+        var decoded = RowDecoder.DecodeRow(columns, bytes, lobStore: heap);
+        AreEqual(a, decoded[0].AsString);
+        AreEqual(b, decoded[1].AsString);
+    }
+
+    [TestMethod]
     public void DecodeColumn_LobPointer_WithoutHeap_ThrowsInvalidData()
     {
         var heap = new Heap();
