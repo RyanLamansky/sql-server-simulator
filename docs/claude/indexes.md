@@ -170,6 +170,10 @@ The first seek against a heap builds its buckets from a full scan and activates 
 This kills the per-mutation warm-up: a *mutate-then-seek* loop over a 20 000-row table dropped from ~5.6 ms/iter to ~0.8 ms/iter (the gap widens with table size — a rebuild is O(rows), a replay is O(delta)).
 A never-seeked (write-only) table never activates the journal, so it pays nothing, and the write path's row locking / lock-escalation accounting stay untouched — journaling is a side-append under its own lock, not a change to the mutation itself.
 
+**An entry holds a key and its addresses per distinct key, and a key with one address keeps it inline** (`RidBucket`): the address sits in the key's dictionary entry, as every key of a unique index's does, and a list takes over from the second address.
+Writes change those in place, so a seek copies its addresses out while it holds the cache's gate rather than handing back a view of them.
+With a list per key, a unique `uniqueidentifier` key's entry held about 200 bytes per row, 88 of them the list and its four-slot array; it holds about 130, most of the rest the key's `SqlValue[]` and boxed `Guid` (562,000 rows of a 3.7 GB Configured Commerce export, 112 → 70 MB, Release, measured 2026-12-07).
+
 A full rebuild (traced `CacheBuild`) still happens when the requested prefix differs from the cached one, the journal overflowed its cap so the delta can't be replayed (a large bulk mutation trimmed events the cache needed — `Heap.SeekJournalCapacity`, a sixty-fourth of the rows and never fewer than 512), or the journal was invalidated.
 The cap scales with the table because a replay costs per event about what a rebuild costs per row, so any delta well short of the table replays cheaper; the fixed 512 made a 1,000-row DELETE rolled back over 200k rows rebuild (39–40 ms), where it replays in 2.5–3.5 ms (2026-10-07, real 34 ms).
 A sixteenth looked slower in one sweep on a rolled-back 20k-row joined UPDATE (60 → 90–107 ms), which interleaved re-runs couldn't separate from the host's noise; a sixty-fourth keeps the same win with a quarter of the retained images, and measured even with the fixed cap on that shape.
@@ -721,6 +725,9 @@ The histogram has one step per distinct value up to 200, a leading `NULL` step c
 The MIN-first, MAX-last envelope is load-bearing for DacFx, whose bacpac-export chunker interpolates boundary parameters between adjacent steps and overflows client-side when the MIN anchor is missing.
 A nonclustered index's density vector runs on over the clustered key, unique or not (`a`, then `a, id`).
 
+A build decodes only the statistic's own columns from each row, or the whole row when one of them is computed or a filter reads others (`StoredColumnsAlone`).
+Decoding every column, off-row values included, made the automatic statistic on a 1.2-million-row table's `uniqueidentifier` column over half of the first seek's 10 seconds on a 3.7 GB Configured Commerce export (measured 2026-12-07).
+
 A statistic over a computed key evaluates the key over the rows its filter admits as `CREATE` or `UPDATE STATISTICS` builds it, so a row the expression fails on is that error (Msg 8115 for an overflow) — and `CREATE` leaves the statistic created and unbuilt, as real does, the error ending only its statement (probed 2026-10-06 against SQL Server 2025).
 
 Not modeled yet:
@@ -923,6 +930,7 @@ Three pieces reproduce it, each free in the common case:
   An entry already wider along another index sharing the lead column is left alone rather than rebuilt in turns; which of two such indexes real reads is the optimizer's choice anyway.
 - **A clustered table whose heap has drifted from its key sorts** (`ClusteredScan.OrderSeekCandidates`): a nonclustered seek's candidates there sort by the index key, then the clustered key, then the uniquifier; the clustered entry's `HeapOrdered` flag says when the sort is needed, so a key assigned in insertion order never sorts.
   The flag errs toward false after a rollback until the next ordered walk restores it, which costs those seeks a sort, never their order.
+  It is read off an entry already built, or one built for candidates making up a sixteenth of the table or more; fewer candidates sort instead (`ClusteredScan.HeapFollowsKey`), since after an import or a restore, which seek no key while loading rows, the entry would otherwise be built for the first seek of a few rows — on a 3.7 GB export, a 1.2-million-row table's whole entry, about 240 MB, to order three (measured 2026-12-07).
 
 Which index real reads is the optimizer's, and these orders are only real's when the simulator's choice (the longest equality prefix, keys before indexes) is real's too.
 The main shape where it isn't is an index that doesn't cover the read, below.

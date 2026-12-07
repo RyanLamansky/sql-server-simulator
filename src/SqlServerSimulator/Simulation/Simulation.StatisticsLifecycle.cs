@@ -129,10 +129,20 @@ partial class Simulation
         var counts = new Dictionary<SqlValueKey, (SqlValue Value, long Count)>();
         long nulls = 0, rows = 0, unfiltered = 0;
         SqlValue[]? fullRow = null;
+        var stored = StoredColumnsAlone(table, keyOrdinals, densityOrdinals, filter);
         foreach (var rowBytes in table.Heap.EnumerateRows())
         {
             unfiltered++;
-            fullRow = DecodeFullRowWithComputed(table, rowBytes, batch, ref fullRow);
+            if (stored is null)
+            {
+                fullRow = DecodeFullRowWithComputed(table, rowBytes, batch, ref fullRow);
+            }
+            else
+            {
+                fullRow ??= new SqlValue[table.Columns.Length];
+                foreach (var column in stored)
+                    fullRow[column] = RowDecoder.DecodeColumn(table.StoredColumns, rowBytes, table.StorageOrdinals[column], table.Heap);
+            }
             if (filter is not null && EvaluateIndexFilter(filter, table, fullRow, batch) != true)
                 continue;
             rows++;
@@ -187,6 +197,38 @@ partial class Simulation
             table.Columns[leading].Type.Category == SqlTypeCategory.String,
             table.Columns[leading].Type,
             table.ModificationCount(leading));
+    }
+
+    // The columns a statistic reads when every one is stored and no filter
+    // reads others, so a row decodes only those: the whole row would decode
+    // every other column too, off-row values included, which was most of a
+    // first seek's time on a wide imported table. Null when a computed column
+    // or a filter needs the whole row.
+    private static int[]? StoredColumnsAlone(HeapTable table, int[] keyOrdinals, int[] densityOrdinals, BooleanExpression? filter)
+    {
+        if (filter is not null)
+            return null;
+        var columns = new List<int>(keyOrdinals.Length + densityOrdinals.Length);
+        foreach (var column in keyOrdinals)
+        {
+            if (!Add(column))
+                return null;
+        }
+        foreach (var column in densityOrdinals)
+        {
+            if (!Add(column))
+                return null;
+        }
+        return [.. columns];
+
+        bool Add(int column)
+        {
+            if (table.Columns[column].Computed is not null || table.StorageOrdinals[column] < 0)
+                return false;
+            if (!columns.Contains(column))
+                columns.Add(column);
+            return true;
+        }
     }
 
     private static HistogramStep[] BuildHistogramSteps(SqlType keyType, Dictionary<SqlValueKey, (SqlValue Value, long Count)> counts, long nulls)

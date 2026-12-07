@@ -2031,7 +2031,9 @@ internal sealed partial class BatchContext
         if (key is { } anchored && group.IsRowGroup)
         {
             var heap = table.Heap;
-            rids = HeapSeekCache.For(heap).Seek(heap, table.StoredColumns, heap, group.Ordinals, group.Commons, Normalize(group, anchored)).ToArray();
+            List<(int Page, int Slot)> found = [];
+            _ = HeapSeekCache.For(heap).Seek(heap, table.StoredColumns, heap, group.Ordinals, group.Commons, Normalize(group, anchored), found);
+            rids = [.. found];
         }
         if (this.TakeKeyAnchor(table, group, key, rids, mode))
             this.CountLocksForEscalation(table, 1, exclusive: keyPart != LockMode.Shared, rowsKeyLocked: group.IsRowGroup, index: group);
