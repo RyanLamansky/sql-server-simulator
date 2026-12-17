@@ -1936,17 +1936,22 @@ internal sealed partial class Selection
         // first, and driven off the non-recording resolver because the
         // read-column sink walks these clauses structurally just below.
         foreach (var excluder in fromClause.Excluders)
+        {
+            Reference.MarkBoundColumns(excluder, sources);
             excluder.BindCarryingTypeChecks(parseBatch, resolveColumnType);
+        }
         foreach (var join in joins)
         {
             if (join.OnPredicate is not { } on)
                 continue;
             if (join.ScopeEnd < 0)
             {
+                Reference.MarkBoundColumns(on, sources);
                 on.BindCarryingTypeChecks(parseBatch, resolveColumnType);
                 continue;
             }
             var onScope = sources[join.ScopeStart..join.ScopeEnd];
+            Reference.MarkBoundColumns(on, onScope);
             on.BindCarryingTypeChecks(parseBatch, name => ResolveColumnTypeAcrossSources(onScope, name, scope.OuterTypeResolver));
         }
         // A grouping term names a collation too, and real numbers those slots
@@ -1958,7 +1963,11 @@ internal sealed partial class Selection
         {
             RequireSettledOutputCollation(grouping.TypeCarryingTypeChecks(parseBatch, resolveColumnType), "GROUP BY", groupingOrdinal++);
         }
-        fromClause.Having?.BindCarryingTypeChecks(parseBatch, resolveColumnType);
+        if (fromClause.Having is { } havingPredicate)
+        {
+            Reference.MarkBoundColumns(havingPredicate, sources);
+            havingPredicate.BindCarryingTypeChecks(parseBatch, resolveColumnType);
+        }
 
         if (recordsReads)
         {

@@ -159,6 +159,25 @@ public sealed class ImplicitCoercionTests
         AreEqual(expected, ExecuteScalar($"select {expression}"));
 
     [TestMethod]
+    public void CharIndex_DerivedUntypedNull_PreservesNull()
+    {
+        AreEqual(DBNull.Value, ExecuteScalar("select charindex(d.v, N'abc') from (select NULL as v) d"));
+        AreEqual(0, ExecuteScalar("select count(*) from (select NULL as v where 0=1) d where charindex(d.v, N'abc') > 0"));
+        AreEqual(0, ExecuteScalar("select count(*) from (select NULL as v) d join (select N'abc' as s) x on charindex((d.v), x.s) > 0"));
+        AreEqual(0, ExecuteScalar("select count(*) from (select count(*) as n from (select NULL as v) d group by d.v having charindex(d.v, N'abc') > 0) q"));
+    }
+
+    [TestMethod]
+    [DataRow("cast(NULL as int)")]
+    [DataRow("1")]
+    public void CharIndex_DerivedInteger_StaysStrictEvenWithoutRows(string value)
+    {
+        var ex = Throws<SimulatedSqlException>(() => ExecuteScalar(
+            $"select count(*) from (select {value} as v where 0=1) d where charindex(d.v, N'abc') > 0"));
+        AreEqual(8116, ex.Number);
+    }
+
+    [TestMethod]
     public void CharIndex_NonStringNeedle_StaysStrict()
     {
         // Real SQL Server rejects non-string needle (arg 1); simulator matches.
