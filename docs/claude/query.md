@@ -486,6 +486,9 @@ So the simulator carries its own probed list in `ConstantFolding.FoldedBuiltIns`
 Folding is bottom-up and one non-foldable argument stops it: `ABS(LEN('abc'))` is rejected, `LEN(UPPER('abc'))` and `CONCAT('a', GETDATE())` sort.
 A column, variable or subquery anywhere inside likewise stops it — `IIF(1 = 1, col, 2)`, `CASE WHEN col = 1 THEN 1 ELSE 2 END` and `CASE WHEN EXISTS (SELECT 1) THEN 1 ELSE 2 END` all sort.
 
+A term reading only a derived source's column of bare NULLs (`ORDER BY d.v + 1` or `ORDER BY CHARINDEX(d.v, N'abc')` over `(SELECT NULL AS v) d`) is Msg 408 on real, which folds the column as the NULL keyword it reads as, while a bare `ORDER BY d.v` sorts (probed 2026-12-17 against SQL Server 2025); the simulator sorts all three.
+Not modeled yet.
+
 Detection is `Expression.IsWrittenConstant` = a parse-time mark (set by the built-in dispatcher and the CASE parser when every argument parsed inside came back constant) OR a conservative structural walk over the literal-bearing node types, default false — so a shape neither half recognizes sorts rather than raising.
 
 A term whose *fold itself raises* is no constant to real: `ORDER BY 1/0`, `ORDER BY CAST('a' AS int)` and `ORDER BY POWER(CAST(2 AS int), 40)` stand as sort keys, and the error surfaces when the plan starts — see [runtime constants at plan start](#runtime-constants-at-plan-start).

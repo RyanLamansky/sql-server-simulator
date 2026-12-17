@@ -31,14 +31,9 @@ internal sealed partial class Format : Expression
     public Format(ParserContext context)
     {
         this.value = Parse(context);
-        // A bare NULL value has no type to format (Msg 8116, probed 2026-09-24).
-        if (IsUntypedNullLiteral(this.value))
-            throw SimulatedSqlException.InvalidArgumentDataType("NULL", argumentIndex: 1, "format");
         if (context.Token is not Tokens.Operator { Character: ',' })
             throw SimulatedSqlException.SyntaxErrorNear(context);
         this.format = Parse(context.MoveNextRequiredReturnSelf());
-        if (IsUntypedNullLiteral(this.format))
-            throw SimulatedSqlException.InvalidArgumentDataType("NULL", argumentIndex: 2, "format");
         if (context.Token is Tokens.Operator { Character: ',' })
             this.culture = Parse(context.MoveNextRequiredReturnSelf());
     }
@@ -79,7 +74,13 @@ internal sealed partial class Format : Expression
         // The value's type is settled while compiling, so a refused one raises
         // even where the call is never evaluated (probed 2026-09-25 against
         // SQL Server 2025: COALESCE(1, FORMAT('x', 'N2')) is Msg 8116).
+        // A bare NULL has no type to format, nor to read a format from
+        // (Msg 8116, probed 2026-09-24).
+        if (IsUntypedNullLiteral(this.value))
+            throw SimulatedSqlException.InvalidArgumentDataType("NULL", argumentIndex: 1, "format");
         RejectUnsupportedValueType(this.value.GetSqlType(batch, resolveColumnType));
+        if (IsUntypedNullLiteral(this.format))
+            throw SimulatedSqlException.InvalidArgumentDataType("NULL", argumentIndex: 2, "format");
         _ = StringScalars.RequireStringArgument(this.format, this.format.GetSqlType(batch, resolveColumnType), "format", 2, acceptsLegacyLob: false);
         if (this.culture is not null)
             _ = StringScalars.RequireStringArgument(this.culture, this.culture.GetSqlType(batch, resolveColumnType), "format", 3, acceptsLegacyLob: false);

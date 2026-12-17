@@ -29,9 +29,6 @@ internal sealed class ParseFunction : Expression
     {
         this.tryMode = tryMode;
         this.source = Parse(Cast.RequireSourceBeforeAs(context, tryMode ? "try_parse" : "parse"));
-        // A bare NULL has no type to accept (Msg 8116, probed 2026-09-24).
-        if (IsUntypedNullLiteral(this.source))
-            throw SimulatedSqlException.InvalidArgumentDataType("NULL", 1, "parse");
         Cast.RequireAs(context, tryMode ? "try_parse" : "parse");
         var typeName = context.GetNextRequired<Tokens.Name>();
         (this.targetType, _) = Cast.ParseTargetTypeSpec(context, typeName);
@@ -102,7 +99,9 @@ internal sealed class ParseFunction : Expression
         }
     }
 
-    public override SqlType GetSqlType(BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType) => this.targetType;
+    /// <summary>A bare NULL has no type to accept (Msg 8116, probed 2026-09-24).</summary>
+    public override SqlType GetSqlType(BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType) =>
+        IsUntypedNullLiteral(this.source) ? throw SimulatedSqlException.InvalidArgumentDataType("NULL", 1, "parse") : this.targetType;
 
     internal override string DebugDisplay() => $"{(this.tryMode ? "TRY_PARSE" : "PARSE")}({this.source.DebugDisplay()} AS {this.targetType.SqlServerName})";
 

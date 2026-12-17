@@ -372,6 +372,8 @@ A bare `NULL` keyword is typed `int` as a placeholder (SQL Server has no truly u
 The bare-`NULL` `Value` carries an `IsUntypedNull` flag (distinct from a typed NULL like `@@REMSERVER` or `CAST(NULL AS varchar)`); `COALESCE` / `ISNULL` / `CASE` / `IIF` skip untyped-NULL arms in `SqlType.PromoteBranches` (via `Expression.PromoteValueArms`), so an untyped NULL yields to any typed sibling.
 A NULL with no typed sibling still resolves to `int` (`SELECT NULL` stays `int`), matching real.
 `ISNULL` fixes the result to its first argument's type but yields when that argument is an untyped NULL; it never joint-promotes, so no digit-count sizing applies there (`ISNULL(1, 2.5)` stays `int`).
+A derived source's column holding only bare NULLs (`(SELECT NULL AS v) d`) is that same untyped NULL wherever it is read — from the select list, `WHERE`, `ON`, `GROUP BY`, `HAVING`, a correlated subquery or an `APPLY` — so `COALESCE(d.v, 'z')` is `varchar` and every function slot answers or refuses it exactly as it does the keyword, refusal message included (probed 2026-12-17 against SQL Server 2025 across twenty-six string-function slots and the refusing slots of `SUBSTRING`, `FORMAT`, `HASHBYTES`, `DATE_BUCKET`, `PARSE`, `CERTENCODED` and `CHECKSUM`).
+So a bare-NULL refusal lives in its function's `GetSqlType`, where `Expression.IsUntypedNullLiteral` can see such a column, which also matches real's order: an unresolved name reports ahead of the refusal (`SELECT nocol, HASHBYTES(NULL, 'a')` is Msg 207).
 
 ## String / binary width algebra
 

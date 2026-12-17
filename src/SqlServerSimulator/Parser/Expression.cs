@@ -1581,17 +1581,25 @@ internal abstract class Expression : ExpressionNode
 
     /// <summary>
     /// True when <paramref name="expression"/> is (or wraps, through
-    /// parentheses) the bare untyped <c>NULL</c> keyword. Distinct from
-    /// <see cref="IsBareNullLiteral"/>: this excludes a typed NULL constant
-    /// (<c>@@REMSERVER</c>). Used by the common-type promotion sites so an
-    /// untyped NULL yields to any typed sibling rather than forcing its
-    /// placeholder <see cref="SqlType.Int32"/> onto the result.
+    /// parentheses) the bare untyped <c>NULL</c> keyword, or a reference to a
+    /// derived source's column that holds nothing else, which real types as
+    /// that same NULL wherever it is read (probed 2026-12-17 against SQL Server
+    /// 2025: twenty-six string-function slots, <c>CASE</c>, <c>COALESCE</c> and
+    /// <c>ISNULL</c> each answer a derived NULL column as they answer the
+    /// keyword). Such a reference is known only once its sources are bound
+    /// (<see cref="Reference.ReadsUntypedNull"/>), so a check made while
+    /// parsing sees the keyword alone and needs its bind-time twin.
+    /// Distinct from <see cref="IsBareNullLiteral"/>: this excludes a typed
+    /// NULL constant (<c>@@REMSERVER</c>). Used by the common-type promotion
+    /// sites so an untyped NULL yields to any typed sibling rather than forcing
+    /// its placeholder <see cref="SqlType.Int32"/> onto the result.
     /// </summary>
     internal static bool IsUntypedNullLiteral(Expression expression) => expression switch
     {
         NamedExpression named => IsUntypedNullLiteral(named.Inner),
         Parenthesized p => IsUntypedNullLiteral(p.Wrapped),
         Value v => v.IsUntypedNull,
+        Reference r => r.ReadsUntypedNull,
         _ => false,
     };
 

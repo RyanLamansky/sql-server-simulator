@@ -112,14 +112,7 @@ internal sealed class CharIndex : Expression
 
     public override SqlType GetSqlType(BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType)
     {
-        var needleType = StringScalars.BindArgument(needle, batch, resolveColumnType, "charindex");
-        // CHARINDEX accepts a derived untyped NULL, but rejects CAST(NULL AS int)
-        // even on an empty rowset. Other functions (e.g. SUBSTRING) differ.
-        var operand = needle;
-        while (operand is Parenthesized parens)
-            operand = parens.Wrapped;
-        if (operand is not Reference { ReadsUntypedNull: true })
-            _ = StringScalars.RequireStringArgument(needle, needleType, "charindex", 1, acceptsBinary: true);
+        var needleType = StringScalars.RequireStringArgument(needle, StringScalars.BindArgument(needle, batch, resolveColumnType, "charindex"), "charindex", 1, acceptsBinary: true);
         // The haystack is searched rather than transformed, so it takes no
         // legacy-LOB rejection — but the search still needs a definite
         // collation, so an unresolved one reports from either operand.

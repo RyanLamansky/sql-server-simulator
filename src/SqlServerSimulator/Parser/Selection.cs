@@ -4279,6 +4279,12 @@ internal sealed partial class Selection
         foreach (var excluder in excluders)
             RejectDirectNodesColumnRead(excluder, [], parseBatch.Parser.EnclosingScopes);
 
+        // Every name binds to an enclosing scope, whose column says how it reads.
+        foreach (var expression in expressions)
+            Reference.MarkBoundColumns(expression, [], parseBatch.Parser.EnclosingScopes);
+        foreach (var excluder in excluders)
+            Reference.MarkBoundColumns(excluder, [], parseBatch.Parser.EnclosingScopes);
+
         var parseRuntime = new RuntimeContext(column => throw SimulatedSqlException.InvalidColumnName(column), parseBatch);
         // The WHERE binds too, so a comparison real refuses while compiling —
         // `WHERE CAST(NULL AS int) = CAST(NULL AS date)`, whose NULL operand

@@ -1858,7 +1858,7 @@ internal sealed partial class Selection
         // of typing, whose refusals name the operand's type the same way
         // (`CHECKSUM_AGG(<numeric column>)` is Msg 8117 naming numeric).
         foreach (var expression in expressions)
-            Reference.MarkBoundColumns(expression, sources);
+            Reference.MarkBoundColumns(expression, sources, parseBatch.Parser.EnclosingScopes);
 
         var projectionResolver = recordsReads ? RecordingResolver : resolveColumnType;
         for (var i = 0; i < expressions.Count; i++)
@@ -1937,7 +1937,7 @@ internal sealed partial class Selection
         // read-column sink walks these clauses structurally just below.
         foreach (var excluder in fromClause.Excluders)
         {
-            Reference.MarkBoundColumns(excluder, sources);
+            Reference.MarkBoundColumns(excluder, sources, parseBatch.Parser.EnclosingScopes);
             excluder.BindCarryingTypeChecks(parseBatch, resolveColumnType);
         }
         foreach (var join in joins)
@@ -1946,12 +1946,12 @@ internal sealed partial class Selection
                 continue;
             if (join.ScopeEnd < 0)
             {
-                Reference.MarkBoundColumns(on, sources);
+                Reference.MarkBoundColumns(on, sources, parseBatch.Parser.EnclosingScopes);
                 on.BindCarryingTypeChecks(parseBatch, resolveColumnType);
                 continue;
             }
             var onScope = sources[join.ScopeStart..join.ScopeEnd];
-            Reference.MarkBoundColumns(on, onScope);
+            Reference.MarkBoundColumns(on, onScope, parseBatch.Parser.EnclosingScopes);
             on.BindCarryingTypeChecks(parseBatch, name => ResolveColumnTypeAcrossSources(onScope, name, scope.OuterTypeResolver));
         }
         // A grouping term names a collation too, and real numbers those slots
@@ -1961,11 +1961,12 @@ internal sealed partial class Selection
         var groupingOrdinal = 2;
         foreach (var grouping in fromClause.AllGroupingExpressions)
         {
+            Reference.MarkBoundColumns(grouping, sources, parseBatch.Parser.EnclosingScopes);
             RequireSettledOutputCollation(grouping.TypeCarryingTypeChecks(parseBatch, resolveColumnType), "GROUP BY", groupingOrdinal++);
         }
         if (fromClause.Having is { } havingPredicate)
         {
-            Reference.MarkBoundColumns(havingPredicate, sources);
+            Reference.MarkBoundColumns(havingPredicate, sources, parseBatch.Parser.EnclosingScopes);
             havingPredicate.BindCarryingTypeChecks(parseBatch, resolveColumnType);
         }
 

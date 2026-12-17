@@ -34,15 +34,9 @@ internal sealed class DateBucket : Expression
         if (context.GetNextRequired() is not Operator { Character: ',' })
             throw SimulatedSqlException.SyntaxErrorNear(context);
         this.bucketWidth = Parse(context.MoveNextRequiredReturnSelf());
-        // Neither the width nor the date takes a bare NULL (Msg 8116, probed
-        // 2026-09-24 and, for the width, 2026-10-01 against SQL Server 2025).
-        if (IsUntypedNullLiteral(this.bucketWidth))
-            throw SimulatedSqlException.InvalidArgumentDataType("NULL", 2, "Date_Bucket");
         if (context.Token is not Operator { Character: ',' })
             throw SimulatedSqlException.SyntaxErrorNear(context);
         this.date = Parse(context.MoveNextRequiredReturnSelf());
-        if (IsUntypedNullLiteral(this.date))
-            throw SimulatedSqlException.InvalidArgumentDataType("NULL", 3, "Date_Bucket");
         if (context.Token is Operator { Character: ',' })
             this.origin = Parse(context.MoveNextRequiredReturnSelf());
         if (context.Token is not Operator { Character: ')' })
@@ -121,11 +115,19 @@ internal sealed class DateBucket : Expression
         : type is TimeSqlType ? SqlValue.FromTime(type, TimeSpan.Zero)
         : SqlValue.FromDateTime(DefaultOriginDateTime);
 
-    public override SqlType GetSqlType(BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType) =>
+    public override SqlType GetSqlType(BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType)
+    {
+        // Neither the width nor the date takes a bare NULL (Msg 8116, probed
+        // 2026-09-24 and, for the width, 2026-10-01 against SQL Server 2025).
+        if (IsUntypedNullLiteral(this.bucketWidth))
+            throw SimulatedSqlException.InvalidArgumentDataType("NULL", 2, "Date_Bucket");
+        if (IsUntypedNullLiteral(this.date))
+            throw SimulatedSqlException.InvalidArgumentDataType("NULL", 3, "Date_Bucket");
         // Unlike the other date functions, DATE_BUCKET takes no string for
         // its date, and real spells the function Date_Bucket (probe-confirmed
         // 2026-09-23 against SQL Server 2025).
-        DatePartKinds.RequireDateArgument(this.date, this.date.GetSqlType(batch, resolveColumnType), 3, "Date_Bucket", acceptsString: false, acceptsTime: true);
+        return DatePartKinds.RequireDateArgument(this.date, this.date.GetSqlType(batch, resolveColumnType), 3, "Date_Bucket", acceptsString: false, acceptsTime: true);
+    }
 
     internal override string DebugDisplay() => $"DATE_BUCKET({this.keywordText}, {this.bucketWidth.DebugDisplay()}, {this.date.DebugDisplay()})";
 

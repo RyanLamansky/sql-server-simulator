@@ -36,10 +36,6 @@ internal sealed class Substring : Expression
     public Substring(ParserContext context)
     {
         this.source = Parse(context);
-        // Only the string slot refuses a bare NULL (a NULL start or length
-        // answers NULL), while compiling — probed against SQL Server 2025.
-        if (IsUntypedNullLiteral(this.source))
-            throw SimulatedSqlException.InvalidArgumentDataType("NULL", 1, "substring");
         ExpectArgumentSeparator(context);
         this.start = Parse(context.MoveNextRequiredReturnSelf());
         if (context.Token is Tokens.Operator { Character: ')' })
@@ -121,6 +117,10 @@ internal sealed class Substring : Expression
 
     public override SqlType GetSqlType(BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType)
     {
+        // Only the string slot refuses a bare NULL (a NULL start or length
+        // answers NULL), while compiling — probed against SQL Server 2025.
+        if (IsUntypedNullLiteral(source))
+            throw SimulatedSqlException.InvalidArgumentDataType("NULL", 1, "substring");
         var sourceType = StringScalars.RequireStringArgument(source, source.GetSqlType(batch, resolveColumnType), "substring", 1, acceptsBinary: true);
         this.boundSourceType = sourceType;
         ScalarArguments.RequireNumericSlot(start, batch, resolveColumnType, "substring", 2, NumericSlot.IntegerOrDecimal);

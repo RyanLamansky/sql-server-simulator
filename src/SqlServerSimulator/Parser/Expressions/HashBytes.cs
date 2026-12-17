@@ -32,14 +32,9 @@ internal sealed class HashBytes : Expression
     public HashBytes(ParserContext context)
     {
         this.algorithmArg = Parse(context);
-        // A bare NULL has no type to accept (Msg 8116, probed 2026-09-24).
-        if (IsUntypedNullLiteral(this.algorithmArg))
-            throw SimulatedSqlException.InvalidArgumentDataType("NULL", 1, "hashbytes");
         if (context.Token is not Tokens.Operator { Character: ',' })
             throw SimulatedSqlException.SyntaxErrorNear(context);
         this.inputArg = Parse(context.MoveNextRequiredReturnSelf());
-        if (IsUntypedNullLiteral(this.inputArg))
-            throw SimulatedSqlException.InvalidArgumentDataType("NULL", 2, "hashbytes");
         if (context.Token is not Tokens.Operator { Character: ')' })
             throw SimulatedSqlException.SyntaxErrorNear(context);
     }
@@ -73,7 +68,12 @@ internal sealed class HashBytes : Expression
     /// </summary>
     public override SqlType GetSqlType(BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType)
     {
+        // A bare NULL has no type to accept (Msg 8116, probed 2026-09-24).
+        if (IsUntypedNullLiteral(this.algorithmArg))
+            throw SimulatedSqlException.InvalidArgumentDataType("NULL", 1, "hashbytes");
         _ = StringScalars.RequireStringArgument(this.algorithmArg, this.algorithmArg.GetSqlType(batch, resolveColumnType), "hashbytes", 1, acceptsLegacyLob: false);
+        if (IsUntypedNullLiteral(this.inputArg))
+            throw SimulatedSqlException.InvalidArgumentDataType("NULL", 2, "hashbytes");
         var inputType = this.inputArg.GetSqlType(batch, resolveColumnType);
         VectorArguments.RejectVector(inputType, "hashbytes", 2, 6);
         if (inputType is not (VarbinarySqlType or BinarySqlType or ImageSqlType or NVarcharSqlType or NCharSqlType or NTextSqlType or SystemNameSqlType or VarcharSqlType or CharSqlType or TextSqlType))

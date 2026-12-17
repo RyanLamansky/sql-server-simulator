@@ -25,7 +25,11 @@ internal sealed class Reference : Expression
 
     internal override bool ResultReportsNumeric => this.readsNumericColumn;
 
-    // A derived column can still be an untyped NULL despite its int placeholder.
+    /// <summary>
+    /// Whether the column this reference binds to is a derived source's that
+    /// holds only bare NULLs, which reads as the untyped NULL keyword despite
+    /// its <see cref="SqlType.Int32"/> placeholder; set by <see cref="MarkBoundColumns"/>.
+    /// </summary>
     internal bool ReadsUntypedNull;
 
     /// <summary>The alias type of the column this reference binds to; set by <see cref="MarkBoundColumns"/>.</summary>
@@ -40,19 +44,25 @@ internal sealed class Reference : Expression
 
     /// <summary>
     /// Records on every reference in <paramref name="root"/> what the column of
-    /// <paramref name="sources"/> it binds to says about how it reads: the
-    /// column's alias type, and whether it is numeric-spelled (as
+    /// <paramref name="sources"/> it binds to — or, failing that, of the
+    /// innermost of <paramref name="enclosingScopes"/> that has it — says about
+    /// how it reads: the column's alias type, whether it holds only untyped
+    /// NULLs, and whether it is numeric-spelled (as
     /// <see cref="MarkNumericSpelled"/>). A reference binding to no column
     /// keeps no alias type. A subquery binds in its own scope and isn't
     /// entered.
     /// </summary>
-    internal static void MarkBoundColumns(ExpressionNode root, FromSource[] sources) =>
-        root.Walk(ref sources, static (node, _, ref sources) =>
+    internal static void MarkBoundColumns(ExpressionNode root, FromSource[] sources, List<FromSource[]> enclosingScopes)
+    {
+        var scopes = (sources, enclosingScopes);
+        root.Walk(ref scopes, static (node, _, ref scopes) =>
         {
             if (node is Reference reference)
             {
                 // An unbindable name marks nothing; typing reports it.
-                var column = Selection.TryResolveSourceColumn(sources, reference.ReferencedName) is { } id ? sources[id.Source].Columns[id.Column] : null;
+                var column = BoundColumn(scopes.sources, reference.ReferencedName);
+                for (var level = scopes.enclosingScopes.Count - 1; column is null && level >= 0; level--)
+                    column = BoundColumn(scopes.enclosingScopes[level], reference.ReferencedName);
                 if (column is { SpelledNumeric: true })
                     reference.readsNumericColumn = true;
                 reference.aliasType = column?.AliasType;
@@ -61,6 +71,10 @@ internal sealed class Reference : Expression
             }
             return true;
         });
+
+        static HeapColumn? BoundColumn(FromSource[] sources, MultiPartName name) =>
+            Selection.TryResolveSourceColumn(sources, name) is { } id ? sources[id.Source].Columns[id.Column] : null;
+    }
 
     /// <summary>
     /// Marks every reference in <paramref name="root"/> whose column
