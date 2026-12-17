@@ -25,6 +25,9 @@ internal sealed class Reference : Expression
 
     internal override bool ResultReportsNumeric => this.readsNumericColumn;
 
+    // A derived column can still be an untyped NULL despite its int placeholder.
+    internal bool ReadsUntypedNull;
+
     /// <summary>The alias type of the column this reference binds to; set by <see cref="MarkBoundColumns"/>.</summary>
     private Schemas.AliasType? aliasType;
 
@@ -53,6 +56,7 @@ internal sealed class Reference : Expression
                 if (column is { SpelledNumeric: true })
                     reference.readsNumericColumn = true;
                 reference.aliasType = column?.AliasType;
+                reference.ReadsUntypedNull = column?.IsUntypedNull == true;
                 reference.xmlTyping = column is null ? default : new XmlTyping(column.XmlSchemaCollection, column.XmlDocument);
             }
             return true;
