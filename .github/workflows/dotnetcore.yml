@@ -22,4 +22,13 @@ jobs:
     - name: Build
       run: dotnet build --configuration ${{ matrix.configuration }} --no-restore
     - name: Test
-      run: dotnet test --configuration ${{ matrix.configuration }} --no-build --nologo
+      # A test host with no test starting or finishing for 5 minutes is dumped and killed, naming a test in flight, rather than running silently into the job timeout.
+      run: dotnet test --configuration ${{ matrix.configuration }} --no-build --nologo --blame-hang-timeout 5m --blame-hang-dump-type full --results-directory TestResults
+    - name: Upload Hang Dumps
+      if: failure()
+      uses: actions/upload-artifact@v7
+      with:
+        name: hang-dumps-${{ matrix.configuration }}-attempt-${{ github.run_attempt }}
+        path: TestResults
+        if-no-files-found: ignore
+        retention-days: 7
