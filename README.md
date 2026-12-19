@@ -98,7 +98,19 @@ foreach (var skipped in result.Skipped)
 
 That reporting is worth wiring up: `Skipped` names what the loader couldn't translate at all, `Warnings` what it accepted with reduced fidelity, and together they're a feature-gap report.
 Import is create-only, so a database name already present in the simulation raises `InvalidOperationException`.
-A `Stream` overload covers bacpacs that don't come from a file path.
+A `Stream` overload covers bacpacs that don't come from a file path, though it holds the whole package in memory where a path is read as the import goes.
+
+When a large export is mostly logs or history you don't need, `TableDataFilter` picks which tables' rows to load.
+A table it turns down still exists, just empty, so everything that refers to it keeps working:
+
+```C#
+simulation.ImportBacpac("prod-export.bacpac", out var result, new()
+{
+    TableDataFilter = table => table.Schema != "log" && table.DataLength < 1_000_000_000,
+});
+```
+
+To find out what takes the space, have the filter print each table's name and `DataLength` and return `false`.
 
 ## Backup and restore
 

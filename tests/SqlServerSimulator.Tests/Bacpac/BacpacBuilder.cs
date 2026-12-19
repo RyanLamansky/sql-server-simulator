@@ -769,7 +769,8 @@ public sealed partial class BacpacBuilder
         if (table.RowCount == 0)
             return;
 
-        var entryName = $"Data/{table.SchemaName}.{table.TableName}/TableData-000-00000.BCP";
+        // DacFx percent-encodes each name but leaves its dots as they are.
+        var entryName = $"Data/{Uri.EscapeDataString(table.SchemaName)}.{Uri.EscapeDataString(table.TableName)}/TableData-000-00000.BCP";
         var entry = archive.CreateEntry(entryName);
         using var stream = entry.Open();
         foreach (var row in table.Rows)

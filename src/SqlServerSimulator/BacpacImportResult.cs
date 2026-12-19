@@ -23,7 +23,7 @@ public sealed class BacpacImportResult
     /// align column boundaries correctly. Populated during model.xml
     /// emission, consumed during the data-load pass.
     /// </summary>
-    internal readonly Dictionary<string, bool[]> TableColumnIsAlias = new(StringComparer.OrdinalIgnoreCase);
+    internal readonly Dictionary<string, bool[]> TableColumnIsAlias = new(StringComparer.Ordinal);
 
     /// <summary>
     /// Whether the model declared <c>IsReadOnly=True</c>. The access mode has

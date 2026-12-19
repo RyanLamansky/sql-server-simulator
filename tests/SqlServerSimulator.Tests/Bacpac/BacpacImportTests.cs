@@ -191,6 +191,154 @@ public class BacpacImportTests
         AreEqual(4, sim.ExecuteScalar("SELECT COUNT(*) FROM T"));
     }
 
+    private static BacpacBuilder ParentChildAndLog() => BacpacBuilder.Create()
+        .Table("dbo", "Parent", t => t.Column("Id", "int", identity: true).Row(7).PrimaryKey("PK_Parent", "Id"))
+        .Table("dbo", "Child", t => t
+            .Column("Id", "int").Column("ParentId", "int").Row(1, 7).Row(2, 7)
+            .ForeignKey("FK_Child", ["ParentId"], "dbo", "Parent", ["Id"]))
+        .Table("log", "Event", t => t.Column("Id", "int").Row(1).Row(2).Row(3))
+        .Table("log", "Unused", t => t.Column("Id", "int"))
+        .View("dbo", "Events", "CREATE VIEW [dbo].[Events] AS SELECT Id FROM log.Event");
+
+    [TestMethod]
+    public void TableDataFilter_LeavesTurnedDownTablesEmptyButPresent()
+    {
+        using var bacpac = ParentChildAndLog().Build();
+        var sim = new Simulation();
+        sim.ImportBacpac(bacpac, out var result, new BacpacImportOptions { TableDataFilter = t => t.Schema != "log" });
+
+        AreEqual(0, sim.ExecuteScalar("SELECT COUNT(*) FROM dbo.Events"));
+        AreEqual(1, sim.ExecuteScalar("SELECT COUNT(*) FROM Parent"));
+        AreEqual(2, sim.ExecuteScalar("SELECT COUNT(*) FROM Child"));
+        IsFalse((bool)sim.ExecuteScalar("SELECT is_not_trusted FROM sys.foreign_keys")!);
+        IsEmpty(result.Skipped);
+        AreEqual(3, result.ElementCounts["_DataFile"]);
+        AreEqual(1, result.ElementCounts["_DataFileFiltered"]);
+        AreEqual(3, result.ElementCounts["_DataRows"]);
+    }
+
+    [TestMethod]
+    public void TableDataFilter_SeesEachTableHoldingRowsOnceWithItsSizes()
+    {
+        using var bacpac = ParentChildAndLog().Build();
+        var seen = new List<BacpacTableData>();
+        var sim = new Simulation();
+        sim.ImportBacpac(bacpac, out var result, new BacpacImportOptions
+        {
+            TableDataFilter = t =>
+            {
+                seen.Add(t);
+                return false;
+            },
+        });
+
+        // log.Unused has no rows, so the package holds nothing for it.
+        var sizes = seen.OrderBy(t => t.Name, StringComparer.Ordinal).Select(t => (t.Schema, t.Name, t.DataLength));
+        CollectionAssert.AreEqual(new[] { ("dbo", "Child", 16L), ("log", "Event", 12L), ("dbo", "Parent", 4L) }, sizes.ToArray());
+        IsTrue(seen.TrueForAll(t => t.CompressedLength > 0));
+        IsFalse(result.ElementCounts.ContainsKey("_DataRows"));
+        AreEqual(0, sim.ExecuteScalar("SELECT COUNT(*) FROM Child"));
+        // With no rows on either side, nothing is unchecked.
+        IsFalse((bool)sim.ExecuteScalar("SELECT is_not_trusted FROM sys.foreign_keys")!);
+    }
+
+    [TestMethod]
+    public void TableDataFilter_DistrustsForeignKeysToAnEmptiedTable()
+    {
+        using var bacpac = ParentChildAndLog().Build();
+        var sim = new Simulation();
+        sim.ImportBacpac(bacpac, out _, new BacpacImportOptions { TableDataFilter = t => t.Name != "Parent" });
+
+        IsTrue((bool)sim.ExecuteScalar("SELECT is_not_trusted FROM sys.foreign_keys")!);
+        IsFalse((bool)sim.ExecuteScalar("SELECT is_disabled FROM sys.foreign_keys")!);
+        AreEqual(2, sim.ExecuteScalar("SELECT COUNT(*) FROM Child"));
+        AreEqual(1m, sim.ExecuteScalar("INSERT Parent DEFAULT VALUES; SELECT SCOPE_IDENTITY()"));
+    }
+
+    [TestMethod]
+    public void TableDataFilter_ThatThrows_LeavesNoDatabase()
+    {
+        using var bacpac = ParentChildAndLog().Build();
+        var sim = new Simulation();
+        var options = new BacpacImportOptions { DatabaseName = "x", TableDataFilter = _ => throw new TimeoutException("mine") };
+        AreEqual("mine", Throws<TimeoutException>(() => sim.ImportBacpac(bacpac, out _, options)).Message);
+        IsFalse(SimulationHasDatabase(sim, "x"));
+    }
+
+    [TestMethod]
+    public void TableDataFilter_RunsUnderTheHostsCulture()
+    {
+        using var bacpac = ParentChildAndLog().Build();
+        var expected = System.Globalization.CultureInfo.CurrentCulture;
+        var cultures = new List<System.Globalization.CultureInfo>();
+        new Simulation().ImportBacpac(bacpac, out _, new BacpacImportOptions
+        {
+            TableDataFilter = _ =>
+            {
+                cultures.Add(System.Globalization.CultureInfo.CurrentCulture);
+                return true;
+            },
+        });
+        IsTrue(cultures.TrueForAll(culture => culture.Equals(expected)));
+    }
+
+    // DacFx percent-encodes the names in a data folder but not their dots.
+    [TestMethod]
+    [DataRow("dbo", "Order Details")]
+    [DataRow("dbo", "a.b")]
+    [DataRow("dbo", "end.")]
+    [DataRow("dbo", "pct%20x")]
+    [DataRow("dbo", "sl/ash\\b")]
+    [DataRow("dbo", "é日")]
+    [DataRow("my.sch", "t.u")]
+    [DataRow("s p", "t")]
+    public void ImportBacpac_TableNamesDacFxEncodes_LoadTheirRows(string schema, string table)
+    {
+        using var bacpac = BacpacBuilder.Create()
+            .Table(schema, table, t => t.Column("Id", "int").Row(1).Row(2))
+            .Build();
+        var seen = new List<(string, string)>();
+        var sim = new Simulation();
+        sim.ImportBacpac(bacpac, out var result, new BacpacImportOptions
+        {
+            TableDataFilter = t =>
+            {
+                seen.Add((t.Schema, t.Name));
+                return true;
+            },
+        });
+
+        IsEmpty(result.Skipped);
+        AreEqual((schema, table), seen.Single());
+        AreEqual(2, sim.ExecuteScalar($"SELECT COUNT(*) FROM [{schema}].[{table}]"));
+    }
+
+    [TestMethod]
+    public void ImportBacpac_TablesDifferingOnlyInCase_KeepTheirOwnRows()
+    {
+        using var bacpac = BacpacBuilder.Create()
+            .Table("dbo", "T", t => t.Column("Id", "int").Row(1))
+            .Table("dbo", "t", t => t.Column("Id", "int").Row(2).Row(3))
+            .Build();
+        var sim = new Simulation { ServerCollationName = "Latin1_General_100_CS_AS" };
+        sim.ImportBacpac(bacpac, out var result);
+
+        IsEmpty(result.Skipped);
+        AreEqual(1, sim.ExecuteScalar("SELECT COUNT(*) FROM T"));
+        AreEqual(2, sim.ExecuteScalar("SELECT COUNT(*) FROM t"));
+    }
+
+    [TestMethod]
+    public void ImportBacpac_NameCollision_LeavesTheStreamUnread()
+    {
+        using var bacpac = ParentChildAndLog().Build();
+        var sim = new Simulation();
+        using (sim.CreateDbConnection()) { /* trigger lazy seed */ }
+        _ = Throws<InvalidOperationException>(() => sim.ImportBacpac(bacpac, out _));
+        sim.ImportBacpac(bacpac, out _, new BacpacImportOptions { DatabaseName = "second" });
+        IsTrue(SimulationHasDatabase(sim, "second"));
+    }
+
     /// <summary>
     /// Probes for a database by issuing a three-part-name lookup against
     /// <c>sys.databases</c>. Public-API-only — <c>Simulation.Databases</c>

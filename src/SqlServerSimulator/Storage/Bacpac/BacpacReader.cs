@@ -23,27 +23,18 @@ namespace SqlServerSimulator.Storage.Bacpac;
 internal static class BacpacReader
 {
     /// <summary>
-    /// Loads <paramref name="stream"/> as a bacpac into <paramref name="simulation"/>.
-    /// The input stream is drained into a read-only byte buffer up front so
-    /// the data-load phase can hand each parallel worker its own
-    /// <see cref="ZipArchive"/> view — <see cref="ZipArchive"/> isn't
-    /// thread-safe across entries (its produced sub-streams share the
-    /// archive's underlying-stream cursor), but multiple archives over the
-    /// same read-only buffer are race-free because each
-    /// <see cref="MemoryStream"/> wrapper holds its own cursor.
+    /// Loads a bacpac into <paramref name="simulation"/>.
+    /// <paramref name="openArchive"/> opens the package's bytes afresh, with a
+    /// cursor of its own, each time it is called, so the data-load phase can
+    /// hand each parallel worker its own <see cref="ZipArchive"/> view —
+    /// <see cref="ZipArchive"/> isn't thread-safe across entries (its produced
+    /// sub-streams share the archive's underlying-stream cursor).
     /// </summary>
-    public static void Load(Stream stream, Simulation simulation, Database database, int maxDegreeOfParallelism, BacpacImportResult result)
+    public static void Load(Func<Stream> openArchive, Simulation simulation, Database database, BacpacImportOptions options, BacpacImportResult result)
     {
-        ArgumentNullException.ThrowIfNull(stream);
-        ArgumentNullException.ThrowIfNull(simulation);
-        ArgumentNullException.ThrowIfNull(database);
-        ArgumentNullException.ThrowIfNull(result);
-
-        var buffer = DrainToByteArray(stream);
-
-        // DDL phase: serial. Uses one transient archive over the buffer.
-        using (var ms = new MemoryStream(buffer, writable: false))
-        using (var ddlArchive = new ZipArchive(ms, ZipArchiveMode.Read, leaveOpen: false))
+        // DDL phase: serial. Uses one transient archive.
+        using (var ddlStream = openArchive())
+        using (var ddlArchive = new ZipArchive(ddlStream, ZipArchiveMode.Read))
         {
             var modelEntry = ddlArchive.GetEntry("model.xml")
                 ?? throw new InvalidDataException("bacpac: model.xml entry not found.");
@@ -55,7 +46,8 @@ internal static class BacpacReader
         // main thread. This pass also owns all serial result mutations:
         // _DataFile counter increments and missing-destination Skipped
         // entries.
-        var workItems = BuildTableWorkItems(buffer, database, result);
+        var filteredTables = new List<HeapTable>();
+        var workItems = BuildTableWorkItems(openArchive, database, options.TableDataFilter, filteredTables, result);
         if (workItems.Count == 0)
         {
             ApplyDeferredDatabaseOptions(database, result);
@@ -71,7 +63,7 @@ internal static class BacpacReader
         // optimal scheduling: the heaviest table starts at t=0 and runs
         // alongside everything else.
         var queue = new ConcurrentQueue<TableWorkItem>(workItems);
-        var cap = maxDegreeOfParallelism > 0 ? maxDegreeOfParallelism : Environment.ProcessorCount;
+        var cap = options.MaxDegreeOfParallelism > 0 ? options.MaxDegreeOfParallelism : Environment.ProcessorCount;
         var workerCount = Math.Min(cap, workItems.Count);
         var resultLock = new object();
         var tasks = new Task[workerCount];
@@ -79,14 +71,15 @@ internal static class BacpacReader
         {
             tasks[w] = Task.Run(() =>
             {
-                using var workerStream = new MemoryStream(buffer, writable: false);
-                using var workerArchive = new ZipArchive(workerStream, ZipArchiveMode.Read, leaveOpen: false);
+                using var workerStream = openArchive();
+                using var workerArchive = new ZipArchive(workerStream, ZipArchiveMode.Read);
                 while (queue.TryDequeue(out var work))
                     ProcessTable(workerArchive, work, simulation, database, result, resultLock);
             });
         }
         Task.WaitAll(tasks);
 
+        DistrustForeignKeysTo(filteredTables);
         ApplyDeferredDatabaseOptions(database, result);
     }
 
@@ -102,22 +95,20 @@ internal static class BacpacReader
     }
 
     /// <summary>
-    /// Drains <paramref name="stream"/> into a byte buffer. When the stream
-    /// is seekable, sizes the buffer exactly from <see cref="Stream.Length"/>;
-    /// otherwise grows a <see cref="MemoryStream"/> and snapshots its array.
+    /// Marks each foreign key untrusted whose referenced table the caller's
+    /// filter left empty while its own table holds rows: those rows reference
+    /// keys that aren't there, the state real calls unchecked data.
     /// </summary>
-    private static byte[] DrainToByteArray(Stream stream)
+    private static void DistrustForeignKeysTo(List<HeapTable> filteredTables)
     {
-        if (stream.CanSeek)
+        foreach (var table in filteredTables)
         {
-            var remaining = checked((int)(stream.Length - stream.Position));
-            var buf = new byte[remaining];
-            stream.ReadExactly(buf);
-            return buf;
+            foreach (var key in table.IncomingForeignKeys)
+            {
+                if (key.ChildTable.Heap.RowCount > 0)
+                    key.IsNotTrusted = true;
+            }
         }
-        using var ms = new MemoryStream();
-        stream.CopyTo(ms);
-        return ms.ToArray();
     }
 
     /// <summary>
@@ -142,16 +133,19 @@ internal static class BacpacReader
     /// Walks the archive once, groups BCP entries by destination table,
     /// updates the <c>_DataFile</c> counter, and logs Skipped entries for
     /// data targeting tables that didn't materialize in the DDL phase.
+    /// A table <paramref name="filter"/> turns down joins
+    /// <paramref name="filteredTables"/> instead, its entries counted under
+    /// <c>_DataFileFiltered</c> and never opened.
     /// Returns the list sorted descending by total compressed size so a
     /// dynamic-pull worker queue gets longest-processing-time-first
     /// scheduling for free (the heaviest table starts at t=0).
     /// </summary>
-    private static List<TableWorkItem> BuildTableWorkItems(byte[] buffer, Database database, BacpacImportResult result)
+    private static List<TableWorkItem> BuildTableWorkItems(Func<Stream> openArchive, Database database, Func<BacpacTableData, bool>? filter, List<HeapTable> filteredTables, BacpacImportResult result)
     {
-        var items = new Dictionary<string, TableWorkItem>(StringComparer.OrdinalIgnoreCase);
-        using var ms = new MemoryStream(buffer, writable: false);
-        using var archive = new ZipArchive(ms, ZipArchiveMode.Read, leaveOpen: false);
+        using var stream = openArchive();
+        using var archive = new ZipArchive(stream, ZipArchiveMode.Read);
 
+        var folders = new Dictionary<string, List<ZipArchiveEntry>>(StringComparer.Ordinal);
         foreach (var entry in archive.Entries)
         {
             if (!entry.FullName.StartsWith("Data/", StringComparison.Ordinal)
@@ -162,27 +156,55 @@ internal static class BacpacReader
 
             result.IncrementElementCount("_DataFile");
 
-            if (ParseDataFolderName(entry.FullName) is not (var schemaName, var tableName))
+            var folderEnd = entry.FullName.IndexOf('/', "Data/".Length);
+            if (folderEnd < 0 || !entry.FullName.AsSpan("Data/".Length, folderEnd - "Data/".Length).Contains('.'))
             {
                 result.AddSkipped(new BacpacSkipped("_DataFile", entry.FullName, "Not in a schema.table folder under Data/."));
                 continue;
             }
-            if (!database.Schemas.TryGetValue(schemaName, out var schema)
-                || !schema.HeapTables.TryGetValue(tableName, out var table))
+
+            var folder = entry.FullName["Data/".Length..folderEnd];
+            if (!folders.TryGetValue(folder, out var entries))
+                folders[folder] = entries = [];
+            entries.Add(entry);
+        }
+
+        var items = new Dictionary<HeapTable, TableWorkItem>();
+        foreach (var (folder, entries) in folders)
+        {
+            var (schemaName, tableName, table) = ResolveDataFolder(folder, database);
+
+            if (filter is not null)
             {
-                result.AddSkipped(new BacpacSkipped("_DataFile", entry.FullName,
-                    $"Destination table {schemaName}.{tableName} not found — likely failed to load during DDL phase."));
+                var data = new BacpacTableData(schemaName, tableName, entries.Sum(entry => entry.Length), entries.Sum(entry => entry.CompressedLength));
+                // The filter is the host's code.
+                using var culture = CultureScope.Host();
+                if (!filter(data))
+                {
+                    result.AddToElementCount("_DataFileFiltered", entries.Count);
+                    if (table is not null)
+                        filteredTables.Add(table);
+                    continue;
+                }
+            }
+
+            if (table is null)
+            {
+                foreach (var entry in entries)
+                {
+                    result.AddSkipped(new BacpacSkipped("_DataFile", entry.FullName,
+                        $"Destination table {schemaName}.{tableName} not found — likely failed to load during DDL phase."));
+                }
                 continue;
             }
 
-            var key = schemaName + "." + tableName;
-            if (!items.TryGetValue(key, out var item))
+            if (!items.TryGetValue(table, out var item))
+                items[table] = item = new TableWorkItem(schemaName, tableName, table);
+            foreach (var entry in entries)
             {
-                item = new TableWorkItem(schemaName, tableName, table);
-                items[key] = item;
+                item.EntryNames.Add(entry.FullName);
+                item.TotalCompressedSize += entry.CompressedLength;
             }
-            item.EntryNames.Add(entry.FullName);
-            item.TotalCompressedSize += entry.CompressedLength;
         }
 
         var ordered = items.Values.ToList();
@@ -248,7 +270,7 @@ internal static class BacpacReader
     /// </summary>
     private static int LoadRowsFromBcp(BufferedStream bcpStream, HeapTable table, string schemaName, string tableName, Simulation simulation, Database database, BacpacImportResult result)
     {
-        var qualifiedKey = $"[{schemaName}].[{tableName}]";
+        var qualifiedKey = $"[{schemaName.Replace("]", "]]", StringComparison.Ordinal)}].[{tableName.Replace("]", "]]", StringComparison.Ordinal)}]";
         var columnIsAlias = result.TableColumnIsAlias.TryGetValue(qualifiedKey, out var flags)
             ? flags
             : new bool[table.Columns.Length];
@@ -511,20 +533,30 @@ internal static class BacpacReader
     }
 
     /// <summary>
-    /// Splits <c>Data/&lt;schema&gt;.&lt;table&gt;/TableData-NNN-NNNNN.BCP</c>
-    /// into <c>(schema, table)</c>, or null for an entry outside such a
-    /// folder. The folder name is always two bracketed segments separated by
-    /// a single dot — sub-schema dots aren't a concern here since SQL Server
-    /// schemas can't contain dots in their names.
+    /// The schema and table a <c>Data/</c> folder's name stands for, and the
+    /// table itself when the DDL phase created it.
     /// </summary>
-    private static (string Schema, string Table)? ParseDataFolderName(string entryFullName)
+    /// <remarks>
+    /// DacFx joins the two names with a dot and percent-encodes every
+    /// character a URI reserves, but not a dot inside either name, so
+    /// <c>[Order Details]</c> is <c>dbo.Order%20Details</c> and
+    /// <c>[my.sch].[t.u]</c> is <c>my.sch.t.u</c> (probed 2026-12-19 with a
+    /// sqlpackage 170.4 export of SQL Server 2025). The separator is
+    /// therefore the first dot that splits the name into a table that exists,
+    /// or simply the first dot when none does.
+    /// </remarks>
+    private static (string Schema, string Name, HeapTable? Table) ResolveDataFolder(string folder, Database database)
     {
-        var firstSlash = entryFullName.IndexOf('/', StringComparison.Ordinal);
-        var secondSlash = entryFullName.IndexOf('/', firstSlash + 1);
-        if (secondSlash < 0)
-            return null;
-        var folder = entryFullName[(firstSlash + 1)..secondSlash];
-        var dot = folder.IndexOf('.', StringComparison.Ordinal);
-        return dot < 0 ? null : (folder[..dot], folder[(dot + 1)..]);
+        var name = Uri.UnescapeDataString(folder);
+        var firstDot = name.IndexOf('.', StringComparison.Ordinal);
+        for (var dot = firstDot; dot >= 0; dot = name.IndexOf('.', dot + 1))
+        {
+            if (database.Schemas.TryGetValue(name[..dot], out var schema)
+                && schema.HeapTables.TryGetValue(name[(dot + 1)..], out var table))
+            {
+                return (name[..dot], name[(dot + 1)..], table);
+            }
+        }
+        return (name[..firstDot], name[(firstDot + 1)..], null);
     }
 }

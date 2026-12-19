@@ -196,6 +196,7 @@ public partial class QualityTests
                 ".ctor",
                 nameof(BacpacImportOptions.DatabaseName),
                 nameof(BacpacImportOptions.MaxDegreeOfParallelism),
+                nameof(BacpacImportOptions.TableDataFilter),
                 nameof(Equals),
                 nameof(GetHashCode),
                 nameof(ToString),
@@ -205,6 +206,12 @@ public partial class QualityTests
                 nameof(BacpacImportResult.ElementCounts),
                 nameof(BacpacImportResult.Skipped),
                 nameof(BacpacImportResult.Warnings),
+            ],
+            [typeof(BacpacTableData)] = [
+                nameof(BacpacTableData.CompressedLength),
+                nameof(BacpacTableData.DataLength),
+                nameof(BacpacTableData.Name),
+                nameof(BacpacTableData.Schema),
             ],
             [typeof(BacpacSkipped)] = [
                 ".ctor",

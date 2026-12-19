@@ -14,7 +14,7 @@ public void ImportBacpac(string path, out BacpacImportResult result, BacpacImpor
 public void ImportBacpac(Stream stream, out BacpacImportResult result, BacpacImportOptions? options = null);
 ```
 
-`BacpacImportOptions` carries `string? DatabaseName` (null → derive default per overload) and `int MaxDegreeOfParallelism = -1` (`-1` = `Environment.ProcessorCount`, matching `ParallelOptions`).
+`BacpacImportOptions`' members carry their contracts in their XML docs.
 It's a sealed `record class` so callers can `options with { … }`; passing the whole `options` argument as `null` is equivalent to passing `new BacpacImportOptions()`.
 
 `BacpacImportResult` is public; `BacpacSkipped` is public:
@@ -23,6 +23,19 @@ It's a sealed `record class` so callers can `options with { … }`; passing the 
 - `IReadOnlyDictionary<string, int> ElementCounts` — model.xml census, useful for cross-checking against the source bacpac
 - Internal mutators (`AddSkipped` / `AddWarning` / `IncrementElementCount` / `AddToElementCount`) are loader-only.
 - `TableColumnIsAlias` stays internal.
+
+### Choosing which tables' rows load
+
+`BacpacImportOptions.TableDataFilter` skips a table's **rows**, never the table: a module body binds at CREATE and foreign keys, history links and indexed views name their tables, so leaving a table out would cascade into skips across the schema, while an empty one costs next to nothing.
+In WideWorldImporters one history table, `Warehouse.ColdRoomTemperatures_Archive`, is 195 of the 407 MB of row data.
+A foreign key left pointing from rows into an emptied table turns untrusted, as real marks unchecked data.
+A table turned down isn't a `Skipped` entry, since that list is the feature-gap report callers assert is empty.
+Filtering rows within a table isn't built yet: it would save memory but little time, since each row still has to be decompressed and decoded.
+
+### Reading the package
+
+The path overload opens the file once per worker rather than buffering it, so a package past the 2 GB an array holds imports, and its compressed bytes stay off the heap.
+The stream overload buffers, since a caller's stream has one cursor and may not seek.
 
 ### Default-database & connection routing
 
@@ -50,10 +63,10 @@ The loader is internal and lives in `src/SqlServerSimulator/Storage/Bacpac/`:
 - **`BcpRowReader.cs`** — `*.BCP` → row decoder (the wire-format matrix below)
 - **`Spatial/SpatialBinaryCodec.cs`** — see [`spatial.md`](spatial.md)
 
-The two public types sit at the project root in namespace `SqlServerSimulator`, beside the rest of the public surface rather than in the layer that happens to consume them:
+The public types sit at the project root in namespace `SqlServerSimulator`, beside the rest of the public surface rather than in the layer that happens to consume them:
 
 - **`BacpacImportResult.cs`** — diagnostics carrier, plus `BacpacSkipped`
-- **`BacpacImportOptions.cs`** — target-database-name + parallelism options
+- **`BacpacImportOptions.cs`** — import options, plus `BacpacTableData`
 
 ## Model.xml — 9-phase dispatcher
 
@@ -133,6 +146,11 @@ An empty table keeps its declared seed.
 - **A column's `MaskingFunction` property is its Dynamic Data Masking function**, and a table's `FilegroupForTextImage` relationship its `TEXTIMAGE_ON` filegroup.
 - **A table's `IsLargeValueTypesOutOfRow` and `TextInRowSize` properties are its `sp_tableoption` LOB placement options** (a sqlpackage 170.1 export of SQL Server 2022, 2026-12-04).
   The loader sets both right after `CREATE TABLE`, ahead of the data, because the first decides whether each short `(max)` value is stored in its row.
+
+## Data folder names
+
+DacFx percent-encodes a table's `Data/` folder name but leaves the dots inside either half alone, so `[my.sch].[t.u]` is `my.sch.t.u` and only the model says where the schema ends; `BacpacReader.ResolveDataFolder` reads both.
+A folder is written only for a table holding rows (probed 2026-12-19 with a sqlpackage 170.4 export of SQL Server 2025).
 
 ## BCP wire format
 
