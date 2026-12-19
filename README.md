@@ -79,6 +79,23 @@ SQL Server Management Studio connects and browses: Object Explorer, the query ed
 By default any credentials are accepted; run `CREATE LOGIN` to switch the endpoint to enforced authentication.
 For clients on other machines, `ListenNetworkAsync` binds all interfaces — it requires at least one registered login up front, so an open endpoint can never face a network.
 
+Even a real SQL Server is fooled: add the simulator as a linked server, and four-part names, joins to local tables, `OPENQUERY` and remote procedure calls (with the `rpc out` option on) all reach it.
+Run this on a SQL Server on the same machine as the listener above:
+
+```SQL
+EXEC sp_addlinkedserver @server = 'SIM', @srvproduct = '', @provider = 'MSOLEDBSQL',
+    @datasrc = '127.0.0.1,11433', @provstr = 'TrustServerCertificate=Yes';
+EXEC sp_addlinkedsrvlogin @rmtsrvname = 'SIM', @useself = 'FALSE',
+    @rmtuser = 'dev', @rmtpassword = 'anything';
+GO
+
+-- "simulated" is the database a new Simulation starts with.
+INSERT SIM.simulated.dbo.ExampleRecord VALUES (2);
+SELECT * FROM SIM.simulated.dbo.ExampleRecord;
+```
+
+Writes through the link have to run outside an explicit transaction since distributed transactions aren't built yet.
+
 ## BACPAC import
 
 A simulation can be seeded from a `.bacpac`, the schema-and-data archive SSMS writes under **Tasks → Export Data-tier Application**, and `sqlpackage /Action:Export` produces from the command line.
@@ -177,7 +194,7 @@ Coverage is broad; the compact map below is the shape of it, not the full invent
   `GRANT`/`DENY`/`REVOKE` are enforced for restricted principals at column, object, schema, and database scope — alongside `EXECUTE AS` impersonation, module `WITH EXECUTE AS`, ownership chaining, catalog metadata filtered to a principal's visibility, and `VIEW SERVER STATE`-gated DMVs.
   Row-level security, dynamic data masking, and the master key, certificates, asymmetric and symmetric keys with the functions that encrypt, decrypt and sign with them.
 - **Scale-out shapes.**
-  Multiple databases with cross-database reads and writes, linked servers between simulations, BACPAC import for bootstrapping from a real database, full and differential `BACKUP` / `RESTORE` with log backups, and `BULK INSERT` / `OPENROWSET(BULK …)` over files supplied through `OpenServerFile`.
+  Multiple databases with cross-database reads and writes, linked servers between simulations and from a real SQL Server, BACPAC import for bootstrapping from a real database, full and differential `BACKUP` / `RESTORE` with log backups, and `BULK INSERT` / `OPENROWSET(BULK …)` over files supplied through `OpenServerFile`.
 
 Deeper per-feature notes live under [`docs/claude/`](docs/claude/).
 
