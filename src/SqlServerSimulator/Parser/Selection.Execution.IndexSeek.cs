@@ -4100,15 +4100,14 @@ internal sealed partial class Selection
                 : long.MaxValue;
         foreach (var tuple in CartesianProduct(probesPerColumn))
         {
-            var bucket = cache.Seek(table.Heap, source.StoredSchema, source.LobStore, prefix, commons, new SqlValueKey(tuple), widenTo);
-            if (bucket.Length > gateRows && GivesWay())
+            var found = cache.Seek(table.Heap, source.StoredSchema, source.LobStore, prefix, commons, new SqlValueKey(tuple), candidates, widenTo);
+            if (found > gateRows && GivesWay())
             {
                 IndexSeekDiagnostics.Sink?.Add($"EqualitySpanTooWide({table.Name})");
+                candidates.RemoveRange(candidates.Count - found, found);
                 width = -1;
                 return false;
             }
-            if (bucket.Length != 0)
-                candidates.AddRange(bucket);
         }
 
         OrderByLocator(candidates);

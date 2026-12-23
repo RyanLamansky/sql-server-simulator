@@ -2638,6 +2638,76 @@ public sealed class IndexSeekTests
     }
 
     [TestMethod]
+    public void EqualityOnNonUniqueIndexOfARestoredTable_OrdersItsFewRowsWithoutTheClusteredEntry()
+    {
+        // A restore loads rows with no key check, so nothing has built the
+        // clustered key's entry, and the rows sit in descending id order. The
+        // seek's two rows still come back in id order, sorted by their own
+        // keys, and the clustered seek after it is the one to build the entry.
+        using var c = new Simulation().CreateDbConnection();
+        c.Open();
+        Exec(c, "create database d");
+        Exec(c, """
+            use d;
+            create table t (id int not null primary key clustered, k int not null);
+            create index ix_k on t (k);
+            insert t (id, k) select 101 - value, value % 50 from generate_series(1, 100);
+            backup database d to disk = N'd.bak';
+            restore database d2 from disk = N'd.bak' with move N'd' to N'/var/opt/mssql/data/d2.mdf', move N'd_log' to N'/var/opt/mssql/data/d2_log.ldf';
+            """);
+        Exec(c, "use d2");
+        IndexSeekDiagnostics.Sink = [];
+        try
+        {
+            AreEqual("44,94", Seq(ReadRows(c, "select id from t where k = 7")));
+            Contains("Seek(t)", IndexSeekDiagnostics.Sink);
+            IndexSeekDiagnostics.Sink.Clear();
+            AreEqual("7", Seq(ReadRows(c, "select k from t where id = 44")));
+            Contains("CacheBuild", IndexSeekDiagnostics.Sink);
+        }
+        finally
+        {
+            IndexSeekDiagnostics.Sink = null;
+        }
+    }
+
+    [TestMethod]
+    public void EqualityOnNonUniqueIndexOfARestoredTable_BuildsTheClusteredEntryOnceItsSortsComeToTheTablesRows()
+    {
+        // Fifty seeks of two rows sort the hundred the table holds, so the
+        // last of them builds the clustered key's entry and the clustered seek
+        // after it finds it there. The rows sit in descending id order, which
+        // the entry reports, so a seek past the build still sorts its two.
+        using var c = new Simulation().CreateDbConnection();
+        c.Open();
+        Exec(c, "create database d");
+        Exec(c, """
+            use d;
+            create table t (id int not null primary key clustered, k int not null);
+            create index ix_k on t (k);
+            insert t (id, k) select 101 - value, value % 50 from generate_series(1, 100);
+            backup database d to disk = N'd.bak';
+            restore database d2 from disk = N'd.bak' with move N'd' to N'/var/opt/mssql/data/d2.mdf', move N'd_log' to N'/var/opt/mssql/data/d2_log.ldf';
+            """);
+        Exec(c, "use d2");
+        for (var k = 0; k < 50; k++)
+            HasCount(2, ReadRows(c, $"select id from t where k = {k}"));
+
+        IndexSeekDiagnostics.Sink = [];
+        try
+        {
+            AreEqual("7", Seq(ReadRows(c, "select k from t where id = 44")));
+            Contains("Seek(t)", IndexSeekDiagnostics.Sink);
+            DoesNotContain("CacheBuild", IndexSeekDiagnostics.Sink);
+            AreEqual("44,94", Seq(ReadRows(c, "select id from t where k = 7")));
+        }
+        finally
+        {
+            IndexSeekDiagnostics.Sink = null;
+        }
+    }
+
+    [TestMethod]
     public void EqualityOnOtherIndexedColumnOfAHeap_ReadsTheGroupInTheUniqueKeysOrder()
     {
         // Without a clustered key the index's rows carry no order past status,
@@ -3540,7 +3610,7 @@ public sealed class IndexSeekTests
     }
 
     [TestMethod]
-    public void RemovalReplayedIntoABucket_LeavesASpanAReaderHoldsIntact()
+    public void RemovalReplayedIntoABucket_LeavesTheAddressesASeekCopiedIntact()
     {
         var c = new Simulation().CreateDbConnection();
         c.Open();
@@ -3551,13 +3621,16 @@ public sealed class IndexSeekTests
         var probe = new SqlValueKey([Storage.SqlValue.FromInt32(1)]);
         var cache = HeapSeekCache.For(heap);
 
-        var held = cache.Seek(heap, table.StoredColumns, heap, ordinals, [Storage.SqlType.Int32], probe);
+        List<(int Page, int Slot)> held = [];
+        AreEqual(4, cache.Seek(heap, table.StoredColumns, heap, ordinals, [Storage.SqlType.Int32], probe, held));
         var before = held.ToArray();
         Exec(c, "delete t where id = 2");
-        HasCount(3, cache.Seek(heap, table.StoredColumns, heap, ordinals, [Storage.SqlType.Int32], probe));
+        List<(int Page, int Slot)> after = [];
+        AreEqual(3, cache.Seek(heap, table.StoredColumns, heap, ordinals, [Storage.SqlType.Int32], probe, after));
 
-        // The removal replays into a fresh bucket; shifting the old one in place
-        // would hand the reader still enumerating it a skipped row.
+        // The bucket changes in place, so a seek copies its addresses out
+        // while it holds the cache's gate; a reader handed the bucket itself
+        // would see the removal shift a row past it.
         CollectionAssert.AreEqual(before, held.ToArray());
     }
 }

@@ -60,30 +60,31 @@ internal sealed class HeapSeekCache
 
     // Build / replay / read are serialized: the per-Heap cache is shared
     // across connections, so two readers can seek the same heap at once. What
-    // a read hands back outlives the lock — see Seek for why that's sound.
+    // a read hands back outlives the lock, so it is a copy, or a list or array
+    // a write replaces rather than changes; a key's own addresses are changed
+    // in place, so they are only ever copied out.
     private readonly Lock gate = new();
 
-    // Returns a span over the entry's live bucket, not a copy — hence the
-    // read-only type, which the range / ordered seeks below deliberately don't
-    // share (theirs build a fresh list the caller owns and may reorder). The
-    // span also snapshots pointer and length together, so a concurrent Add
-    // that grows the bucket leaves the reader on the intact old array rather
-    // than racing a List's separate _items / _size reads. `widenTo` names the
-    // full key of the index the seek reads, whose order the candidates follow
-    // (see ResolveEntry).
-    public ReadOnlySpan<(int Page, int Slot)> Seek(
+    // Appends the rows whose key equals `probeKey` to `into`, in the order an
+    // index seek reads them, and returns how many it appended. `widenTo` names
+    // the full key of the index the seek reads, whose order the candidates
+    // follow (see ResolveEntry).
+    public int Seek(
         Heap heap,
         HeapColumn[] schema,
         Heap? lobStore,
         int[] ordinals,
         SqlType[] commons,
         SqlValueKey probeKey,
+        List<(int Page, int Slot)> into,
         int[]? widenTo = null)
     {
         lock (this.gate)
         {
             var entry = this.ResolveEntry(heap, schema, lobStore, ordinals, commons, widenTo: widenTo);
-            return entry.EqualityCandidates(probeKey);
+            var before = into.Count;
+            entry.AppendEqualityCandidates(probeKey, into);
+            return into.Count - before;
         }
     }
 
@@ -130,11 +131,12 @@ internal sealed class HeapSeekCache
         lock (this.gate)
         {
             var entry = this.ResolveEntry(heap, schema, lobStore, ordinals, commons, widenTo: widenTo);
-            var group = entry.EqualityCandidates(prefixKey);
-            if (group.Length <= RangeSliceMinGroupRids)
+            if (entry.EqualityCount(prefixKey) <= RangeSliceMinGroupRids)
             {
                 IndexSeekDiagnostics.Sink?.Add("PrefixRangeGroup");
-                return [.. group];
+                List<(int Page, int Slot)> group = [];
+                entry.AppendEqualityCandidates(prefixKey, group);
+                return group;
             }
 
             IndexSeekDiagnostics.Sink?.Add("PrefixRangeSlice");
@@ -186,7 +188,7 @@ internal sealed class HeapSeekCache
         Heap heap, HeapColumn[] schema, Heap? lobStore, int[] ordinals, SqlType[] commons, SqlValueKey prefixKey)
     {
         lock (this.gate)
-            return this.ResolveEntry(heap, schema, lobStore, ordinals, commons).EqualityCandidates(prefixKey).ToArray();
+            return this.ResolveEntry(heap, schema, lobStore, ordinals, commons).EqualityCandidateArray(prefixKey);
     }
 
     /// <summary>
@@ -234,13 +236,31 @@ internal sealed class HeapSeekCache
     /// Whether ascending heap addresses read the rows in ascending order of the
     /// key <paramref name="ordinals"/>, erring toward false as the entry's
     /// tracking does (a restored or reused address clears it until an ordered
-    /// walk finds the heap in order again).
+    /// walk finds the heap in order again). Without <paramref name="build"/>,
+    /// false where answering would build or rebuild the key's entry, until the
+    /// <paramref name="candidates"/> callers sort on that answer come to the
+    /// heap's row count.
     /// </summary>
-    public bool HeapInKeyOrder(Heap heap, HeapColumn[] schema, int[] ordinals, SqlType[] commons)
+    public bool HeapInKeyOrder(Heap heap, HeapColumn[] schema, int[] ordinals, SqlType[] commons, int candidates, bool build)
     {
         lock (this.gate)
+        {
+            if (!build && !this.ResolvesWithoutRebuild(heap, ordinals, commons))
+            {
+                this.sortedForWantOfEntry += candidates;
+                if (this.sortedForWantOfEntry < heap.RowCount)
+                    return false;
+            }
+            this.sortedForWantOfEntry = 0;
             return this.ResolveEntry(heap, schema, heap, ordinals, commons, traced: false).HeapOrdered;
+        }
     }
+
+    // The candidates HeapInKeyOrder has left its callers to sort since it last
+    // read the key's entry. Sorting a row costs about what building the entry
+    // costs per row, so once these come to the heap's rows the seeks have paid
+    // for the build, and every sort past it would be the dearer choice.
+    private long sortedForWantOfEntry;
 
     /// <summary>
     /// The keys a SERIALIZABLE read of the interval between the (possibly
@@ -314,16 +334,16 @@ internal sealed class HeapSeekCache
     public IEnumerable<(int Page, int Slot, byte[] Bytes)> MatchingRows(
         Heap heap, HeapColumn[] schema, int[] ordinals, SqlType[] commons, SqlValueKey probeKey)
     {
-        List<(int Page, int Slot)> candidates;
+        (int Page, int Slot)[] candidates;
         lock (this.gate)
         {
             var entry = this.ResolveEntry(heap, schema, heap, ordinals, commons);
-            candidates = [.. entry.EqualityCandidates(probeKey)];
+            candidates = entry.EqualityCandidateArray(probeKey);
         }
 
         // A uniqueness probe of a fresh key — every row an insert checks —
         // finds no candidate, and a unique key one: only two can repeat.
-        var seen = candidates.Count > 1 ? new HashSet<(int, int)>() : null;
+        var seen = candidates.Length > 1 ? new HashSet<(int, int)>() : null;
         foreach (var (page, slot) in candidates)
         {
             if (seen is not null && !seen.Add((page, slot)))
@@ -450,7 +470,7 @@ internal sealed class HeapSeekCache
         if (traced)
             IndexSeekDiagnostics.Sink?.Add("CacheBuild");
         var buildGen = heap.ActivateSeekJournal();
-        var buckets = new Dictionary<SqlValueKey, List<(int Page, int Slot)>>();
+        var buckets = new Dictionary<SqlValueKey, RidBucket>();
         var heapOrdered = true;
         SqlValueKey? maxKey = null;
         (int Page, int Slot) lastRid = (-1, -1);
@@ -521,11 +541,75 @@ internal sealed class HeapSeekCache
     }
 
     [MethodImpl(Tiering.OptimizeFirstCall)]
-    private static void AddRid(Dictionary<SqlValueKey, List<(int Page, int Slot)>> buckets, SqlValueKey key, (int Page, int Slot) rid)
+    private static void AddRid(Dictionary<SqlValueKey, RidBucket> buckets, SqlValueKey key, (int Page, int Slot) rid)
     {
-        if (!buckets.TryGetValue(key, out var bucket))
-            buckets[key] = bucket = [];
-        bucket.Add(rid);
+        ref var bucket = ref CollectionsMarshal.GetValueRefOrAddDefault(buckets, key, out var exists);
+        if (exists)
+            _ = bucket.Add(rid);
+        else
+            bucket = new(rid);
+    }
+
+    // One key's row addresses, ascending and never empty: the address itself
+    // while the key has one, as every key of a unique index does, and a list
+    // once it has more, since a list of its own cost such a key 88 bytes
+    // beyond the address. It lives in its dictionary's entry, which a write
+    // changes in place, so a reader copies the addresses out under the gate.
+    private struct RidBucket((int Page, int Slot) only)
+    {
+        private (int Page, int Slot) single = only;
+
+        // Two addresses or more when set, single unused then.
+        private List<(int Page, int Slot)>? many;
+
+        public readonly int Count => this.many?.Count ?? 1;
+
+        public readonly void CopyTo(List<(int Page, int Slot)> destination)
+        {
+            if (this.many is { } list)
+                destination.AddRange(list);
+            else
+                destination.Add(this.single);
+        }
+
+        public readonly (int Page, int Slot)[] ToArray() => this.many is { } list ? [.. list] : [this.single];
+
+        // Puts `rid` in its place, or returns false when it is already listed.
+        public bool Add((int Page, int Slot) rid)
+        {
+            if (this.many is not { } list)
+            {
+                var compared = this.single.CompareTo(rid);
+                if (compared == 0)
+                    return false;
+                this.many = compared < 0 ? [this.single, rid] : [rid, this.single];
+                return true;
+            }
+
+            if (list[^1].CompareTo(rid) < 0)
+            {
+                list.Add(rid);
+                return true;
+            }
+            var at = list.BinarySearch(rid);
+            if (at >= 0)
+                return false;
+            list.Insert(~at, rid);
+            return true;
+        }
+
+        // Takes `rid` out when listed, returning whether that leaves no address.
+        public bool Remove((int Page, int Slot) rid)
+        {
+            if (this.many is not { } list)
+                return this.single == rid;
+            var at = list.BinarySearch(rid);
+            if (at >= 0)
+                list.RemoveAt(at);
+            if (list.Count == 1)
+                (this.single, this.many) = (list[0], null);
+            return false;
+        }
     }
 
     // Orders key tuples component-by-component, comparing only as far as the
@@ -568,10 +652,10 @@ internal sealed class HeapSeekCache
     }
 
     private sealed class CacheEntry(
-        long generation, int[] ordinals, SqlType[] commons, Dictionary<SqlValueKey, List<(int Page, int Slot)>> buckets)
+        long generation, int[] ordinals, SqlType[] commons, Dictionary<SqlValueKey, RidBucket> buckets)
     {
         public long Generation = generation;
-        public readonly Dictionary<SqlValueKey, List<(int Page, int Slot)>> Buckets = buckets;
+        public readonly Dictionary<SqlValueKey, RidBucket> Buckets = buckets;
         public readonly int[] Ordinals = ordinals;
         public readonly SqlType[] Commons = commons;
 
@@ -680,13 +764,37 @@ internal sealed class HeapSeekCache
         // narrow view for that arity) — both O(1) per probe. Either comes back
         // in the order an index seek reads equal keys, by row locator, which
         // is address order here (a bucket keeps its addresses ascending).
-        public ReadOnlySpan<(int Page, int Slot)> EqualityCandidates(SqlValueKey probeKey)
+        public void AppendEqualityCandidates(SqlValueKey probeKey, List<(int Page, int Slot)> into)
         {
             if (probeKey.ComponentCount == this.Ordinals.Length)
-                return this.Buckets.TryGetValue(probeKey, out var bucket) ? CollectionsMarshal.AsSpan(bucket) : [];
+            {
+                if (this.Buckets.TryGetValue(probeKey, out var bucket))
+                    bucket.CopyTo(into);
+            }
+            else if (this.EnsureNarrowView(probeKey.ComponentCount).TryGetValue(probeKey, out var group))
+            {
+                into.AddRange(this.GroupRids(group));
+            }
+        }
+
+        // The candidates above in an array of their own.
+        public (int Page, int Slot)[] EqualityCandidateArray(SqlValueKey probeKey)
+        {
+            if (probeKey.ComponentCount == this.Ordinals.Length)
+                return this.Buckets.TryGetValue(probeKey, out var bucket) ? bucket.ToArray() : [];
             return this.EnsureNarrowView(probeKey.ComponentCount).TryGetValue(probeKey, out var group)
-                ? CollectionsMarshal.AsSpan(this.GroupRids(group))
+                ? [.. this.GroupRids(group)]
                 : [];
+        }
+
+        // How many candidates the above would give.
+        public int EqualityCount(SqlValueKey probeKey)
+        {
+            if (probeKey.ComponentCount == this.Ordinals.Length)
+                return this.Buckets.TryGetValue(probeKey, out var bucket) ? bucket.Count : 0;
+            return this.EnsureNarrowView(probeKey.ComponentCount).TryGetValue(probeKey, out var group)
+                ? this.GroupRids(group).Count
+                : 0;
         }
 
         private Dictionary<SqlValueKey, NarrowGroup> EnsureNarrowView(int arity)
@@ -720,7 +828,7 @@ internal sealed class HeapSeekCache
             foreach (var key in group.Keys)
             {
                 if (this.Buckets.TryGetValue(key, out var bucket))
-                    rids.AddRange(bucket);
+                    bucket.CopyTo(rids);
             }
             return group.Rids = rids;
         }
@@ -827,39 +935,24 @@ internal sealed class HeapSeekCache
         // reads equal keys in (probed 2026-10-10 against SQL Server 2025): an
         // address below the bucket's last — a rolled-back delete's row back at
         // its address, a row an UPDATE moves to this key — goes in at its
-        // place rather than at the end, in a fresh list so a reader still
-        // enumerating the old one keeps an intact one. An address already
-        // listed (a write the building scan saw, replayed) is left alone.
+        // place rather than at the end. An address already listed (a write the
+        // building scan saw, replayed) is left alone.
         private void AddRid(SqlValueKey key, (int Page, int Slot) rid)
         {
             this.keyOrder = null;
             this.keyedOrder = null;
             this.keyedAddresses = null;
             this.walkedKeys = 0;
-            var added = false;
-            if (!this.Buckets.TryGetValue(key, out var bucket))
+            ref var bucket = ref CollectionsMarshal.GetValueRefOrAddDefault(this.Buckets, key, out var exists);
+            var added = !exists;
+            if (added)
             {
-                this.Buckets[key] = bucket = [];
+                bucket = new(rid);
                 _ = this.sortedKeys?.Add(key);
-                added = true;
             }
-
-            var count = bucket.Count;
-            if (count == 0 || bucket[count - 1].CompareTo(rid) < 0)
+            else if (!bucket.Add(rid))
             {
-                bucket.Add(rid);
-            }
-            else
-            {
-                var at = bucket.BinarySearch(rid);
-                if (at >= 0)
-                    return;
-                var listed = CollectionsMarshal.AsSpan(bucket);
-                var placed = new List<(int Page, int Slot)>(count + 1);
-                placed.AddRange(listed[..~at]);
-                placed.Add(rid);
-                placed.AddRange(listed[~at..]);
-                this.Buckets[key] = placed;
+                return;
             }
 
             if (this.narrowViews is not { } views)
@@ -887,11 +980,6 @@ internal sealed class HeapSeekCache
             }
         }
 
-        // A removal short of the bucket's last address goes into a fresh list,
-        // as a placed AddRid does: removing in place would shift the addresses
-        // after it under a reader still enumerating a span over the old one,
-        // which would then skip a live row, where a stale address left in an
-        // old list is only the false positive every reader filters out.
         private void RemoveRid(SqlValueKey key, (int Page, int Slot) rid)
         {
             var order = this.keyOrder;
@@ -904,40 +992,36 @@ internal sealed class HeapSeekCache
             this.keyedOrder = null;
             this.keyedAddresses = null;
             this.walkedKeys = 0;
-            if (this.Buckets.TryGetValue(key, out var bucket))
+            ref var bucket = ref CollectionsMarshal.GetValueRefOrNullRef(this.Buckets, key);
+            if (Unsafe.IsNullRef(ref bucket))
+                return;
+            var emptied = bucket.Remove(rid);
+            if (emptied)
             {
-                var at = bucket.BinarySearch(rid);
-                if (at >= 0)
-                    this.Buckets[key] = bucket = Without(bucket, at);
-                var emptied = bucket.Count == 0;
+                _ = this.Buckets.Remove(key);
+                _ = this.sortedKeys?.Remove(key);
+            }
+
+            if (this.narrowViews is not { } views)
+                return;
+            foreach (var (arity, view) in views)
+            {
+                var prefix = key.Prefix(arity);
+                if (!view.TryGetValue(prefix, out var group))
+                    continue;
                 if (emptied)
                 {
-                    _ = this.Buckets.Remove(key);
-                    _ = this.sortedKeys?.Remove(key);
-                }
-
-                if (this.narrowViews is { } views)
-                {
-                    foreach (var (arity, view) in views)
+                    var keyAt = group.Keys.BinarySearch(key, KeyTupleComparer.Instance);
+                    if (keyAt >= 0)
+                        group.Keys.RemoveAt(keyAt);
+                    if (group.Keys.Count == 0)
                     {
-                        var prefix = key.Prefix(arity);
-                        if (!view.TryGetValue(prefix, out var group))
-                            continue;
-                        if (emptied)
-                        {
-                            var keyAt = group.Keys.BinarySearch(key, KeyTupleComparer.Instance);
-                            if (keyAt >= 0)
-                                group.Keys.RemoveAt(keyAt);
-                            if (group.Keys.Count == 0)
-                            {
-                                _ = view.Remove(prefix);
-                                continue;
-                            }
-                        }
-                        if (group.Rids is { } rids && rids.IndexOf(rid) is >= 0 and var listedAt)
-                            group.Rids = Without(rids, listedAt);
+                        _ = view.Remove(prefix);
+                        continue;
                     }
                 }
+                if (group.Rids is { } rids && rids.IndexOf(rid) is >= 0 and var listedAt)
+                    group.Rids = Without(rids, listedAt);
             }
         }
 
@@ -1003,7 +1087,7 @@ internal sealed class HeapSeekCache
                             pendingRids.Clear();
                         }
                         if (this.Buckets.TryGetValue(key, out var bucket))
-                            pendingRids.AddRange(bucket);
+                            bucket.CopyTo(pendingRids);
                     }
                     if (pending is { } last)
                         result.Add((last, [.. pendingRids]));
@@ -1052,12 +1136,12 @@ internal sealed class HeapSeekCache
         private (int Page, int Slot)[] RidsOf(SqlValueKey prefix)
         {
             if (prefix.ComponentCount == this.Ordinals.Length)
-                return this.Buckets.TryGetValue(prefix, out var bucket) ? [.. bucket] : [];
+                return this.Buckets.TryGetValue(prefix, out var bucket) ? bucket.ToArray() : [];
             List<(int Page, int Slot)> rids = [];
             foreach (var key in this.EnsureSorted().GetViewBetween(prefix, prefix))
             {
                 if (this.Buckets.TryGetValue(key, out var bucket))
-                    rids.AddRange(bucket);
+                    bucket.CopyTo(rids);
             }
             return [.. rids];
         }
@@ -1145,7 +1229,7 @@ internal sealed class HeapSeekCache
                 {
                     if (result.Count + bucket.Count > candidateCap)
                         return null;
-                    result.AddRange(bucket);
+                    bucket.CopyTo(result);
                     for (var i = 0; keys is not null && i < bucket.Count; i++)
                         keys.Add(key);
                 }
