@@ -237,16 +237,30 @@ internal sealed class HeapSeekCache
     /// key <paramref name="ordinals"/>, erring toward false as the entry's
     /// tracking does (a restored or reused address clears it until an ordered
     /// walk finds the heap in order again). Without <paramref name="build"/>,
-    /// false where answering would build or rebuild the key's entry.
+    /// false where answering would build or rebuild the key's entry, until the
+    /// <paramref name="candidates"/> callers sort on that answer come to the
+    /// heap's row count.
     /// </summary>
-    public bool HeapInKeyOrder(Heap heap, HeapColumn[] schema, int[] ordinals, SqlType[] commons, bool build)
+    public bool HeapInKeyOrder(Heap heap, HeapColumn[] schema, int[] ordinals, SqlType[] commons, int candidates, bool build)
     {
         lock (this.gate)
         {
-            return (build || this.ResolvesWithoutRebuild(heap, ordinals, commons))
-                && this.ResolveEntry(heap, schema, heap, ordinals, commons, traced: false).HeapOrdered;
+            if (!build && !this.ResolvesWithoutRebuild(heap, ordinals, commons))
+            {
+                this.sortedForWantOfEntry += candidates;
+                if (this.sortedForWantOfEntry < heap.RowCount)
+                    return false;
+            }
+            this.sortedForWantOfEntry = 0;
+            return this.ResolveEntry(heap, schema, heap, ordinals, commons, traced: false).HeapOrdered;
         }
     }
+
+    // The candidates HeapInKeyOrder has left its callers to sort since it last
+    // read the key's entry. Sorting a row costs about what building the entry
+    // costs per row, so once these come to the heap's rows the seeks have paid
+    // for the build, and every sort past it would be the dearer choice.
+    private long sortedForWantOfEntry;
 
     /// <summary>
     /// The keys a SERIALIZABLE read of the interval between the (possibly

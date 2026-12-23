@@ -2672,6 +2672,42 @@ public sealed class IndexSeekTests
     }
 
     [TestMethod]
+    public void EqualityOnNonUniqueIndexOfARestoredTable_BuildsTheClusteredEntryOnceItsSortsComeToTheTablesRows()
+    {
+        // Fifty seeks of two rows sort the hundred the table holds, so the
+        // last of them builds the clustered key's entry and the clustered seek
+        // after it finds it there. The rows sit in descending id order, which
+        // the entry reports, so a seek past the build still sorts its two.
+        using var c = new Simulation().CreateDbConnection();
+        c.Open();
+        Exec(c, "create database d");
+        Exec(c, """
+            use d;
+            create table t (id int not null primary key clustered, k int not null);
+            create index ix_k on t (k);
+            insert t (id, k) select 101 - value, value % 50 from generate_series(1, 100);
+            backup database d to disk = N'd.bak';
+            restore database d2 from disk = N'd.bak' with move N'd' to N'/var/opt/mssql/data/d2.mdf', move N'd_log' to N'/var/opt/mssql/data/d2_log.ldf';
+            """);
+        Exec(c, "use d2");
+        for (var k = 0; k < 50; k++)
+            HasCount(2, ReadRows(c, $"select id from t where k = {k}"));
+
+        IndexSeekDiagnostics.Sink = [];
+        try
+        {
+            AreEqual("7", Seq(ReadRows(c, "select k from t where id = 44")));
+            Contains("Seek(t)", IndexSeekDiagnostics.Sink);
+            DoesNotContain("CacheBuild", IndexSeekDiagnostics.Sink);
+            AreEqual("44,94", Seq(ReadRows(c, "select id from t where k = 7")));
+        }
+        finally
+        {
+            IndexSeekDiagnostics.Sink = null;
+        }
+    }
+
+    [TestMethod]
     public void EqualityOnOtherIndexedColumnOfAHeap_ReadsTheGroupInTheUniqueKeysOrder()
     {
         // Without a clustered key the index's rows carry no order past status,

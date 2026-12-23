@@ -931,6 +931,8 @@ Three pieces reproduce it, each free in the common case:
 - **A clustered table whose heap has drifted from its key sorts** (`ClusteredScan.OrderSeekCandidates`): a nonclustered seek's candidates there sort by the index key, then the clustered key, then the uniquifier; the clustered entry's `HeapOrdered` flag says when the sort is needed, so a key assigned in insertion order never sorts.
   The flag errs toward false after a rollback until the next ordered walk restores it, which costs those seeks a sort, never their order.
   It is read off an entry already built, or one built for candidates making up a sixteenth of the table or more; fewer candidates sort instead (`ClusteredScan.HeapFollowsKey`), since after an import or a restore, which seek no key while loading rows, the entry would otherwise be built for the first seek of a few rows — on a 3.7 GB export, a 1.2-million-row table's whole entry, about 240 MB, to order three (measured 2026-12-07).
+  The candidates sorted that way are counted, and the entry is built once they come to the table's rows, sorting a row costing about what building the entry costs per row.
+  Without the count, a seek repeated over a table nothing else seeks by its clustered key sorted every time: 10,000 rows of a restored 200,000-row table read in 6.0 ms, where the flag reads them in 2.0 (Release, measured 2026-12-23).
 
 Which index real reads is the optimizer's, and these orders are only real's when the simulator's choice (the longest equality prefix, keys before indexes) is real's too.
 The main shape where it isn't is an index that doesn't cover the read, below.

@@ -172,13 +172,16 @@ internal static class ClusteredScan
     // whether they need it: the entry costs a pass over every row and is kept
     // for the simulation's life, which after an import or a restore, whose
     // rows no key check has seeked, made a seek of three rows build a
-    // 1.2-million-row table's whole entry, about 240 MB.
+    // 1.2-million-row table's whole entry, about 240 MB. Seeks that keep
+    // coming build it all the same, once they have sorted as many rows as the
+    // table holds.
     private const int CandidateShareThatBuildsTheEntry = 16;
 
     // Whether the heap's addresses follow the clustered key, which the seek
     // cache tracks for a key its ordered view serves — every column NOT NULL
     // and ascending — and no other key is taken to. False, so that the caller
-    // sorts, for a few candidates when the key's entry isn't built.
+    // sorts, for a few candidates when the key's entry isn't built and the
+    // sorts so far haven't paid for it.
     private static bool HeapFollowsKey(HeapTable table, int[] ordinals, bool[] descending, int candidates)
     {
         var schema = table.StoredColumns;
@@ -190,7 +193,7 @@ internal static class ClusteredScan
             commons[i] = schema[ordinals[i]].Type;
         }
         var build = candidates >= table.Heap.RowCount / CandidateShareThatBuildsTheEntry;
-        return HeapSeekCache.For(table.Heap).HeapInKeyOrder(table.Heap, schema, ordinals, commons, build);
+        return HeapSeekCache.For(table.Heap).HeapInKeyOrder(table.Heap, schema, ordinals, commons, candidates, build);
     }
 
     // The two seek orders' sort, apart so the comparison's closure is
