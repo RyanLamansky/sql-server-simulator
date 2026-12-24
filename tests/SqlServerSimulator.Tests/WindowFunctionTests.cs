@@ -10,9 +10,7 @@ namespace SqlServerSimulator;
 /// share the post-WHERE buffer + per-partition sort path; the ranking
 /// family additionally tracks tie behavior (RANK skips, DENSE_RANK doesn't,
 /// ROW_NUMBER assigns arbitrary order within ties), and value functions
-/// re-resolve the operand against another row's tuple. <c>LAST_VALUE</c>
-/// isn't covered — its implicit-frame semantic (current row, not partition
-/// last) requires explicit-frame support which the simulator doesn't model.
+/// re-resolve the operand against another row's tuple.
 /// </summary>
 [TestClass]
 public sealed class WindowFunctionTests

@@ -119,13 +119,8 @@ public sealed class StoredProcedureRpcTests
         Contains("boom from proc", ex.Message);
     }
 
-    // FAILING — documents an engine-level fidelity gap, not a wire-path one. A
-    // PRINT inside a stored-procedure body is not surfaced on the connection's
-    // InfoMessage (confirmed identical in-process: the proc body's child batch
-    // never forwards the message to the outer connection). Real SQL Server
-    // delivers proc-body PRINT to the client. Note the contrast with
-    // TopLevelPrint_ViaSpExecuteSql_ReachesInfoMessage below, which passes: the
-    // RPC info-message flush itself works; only proc-body PRINTs are dropped.
+    // A PRINT inside a procedure body reaches the client, as a top-level one
+    // does (TopLevelPrint_ViaSpExecuteSql_ReachesInfoMessage).
     [TestMethod]
     public async Task ProcBodyPrint_ReachesInfoMessage()
     {

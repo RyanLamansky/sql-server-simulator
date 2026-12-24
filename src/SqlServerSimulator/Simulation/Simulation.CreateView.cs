@@ -21,18 +21,15 @@ partial class Simulation
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <strong>WITH-clause options</strong>: <c>SCHEMABINDING</c>,
-    /// <c>ENCRYPTION</c>, and <c>VIEW_METADATA</c> parse-and-ignore. No
-    /// dependency tracking for SCHEMABINDING (so DROP TABLE on a referenced
-    /// table succeeds and the view later fails at call time);
-    /// <c>VIEW_DEFINITION</c> in INFORMATION_SCHEMA.VIEWS still surfaces
-    /// the body text for ENCRYPTION views (real SQL Server returns NULL —
-    /// minor fidelity gap).
+    /// <strong>WITH-clause options</strong>: <c>SCHEMABINDING</c> makes the
+    /// objects the body names refuse the changes it depends on, and
+    /// <c>ENCRYPTION</c> hides the definition text from every surface showing
+    /// it; <c>VIEW_METADATA</c> changes nothing here.
     /// </para>
     /// <para>
-    /// <strong>Trailing <c>WITH CHECK OPTION</c></strong>: parsed and
-    /// recorded on <see cref="View.WithCheckOption"/>; not enforced because
-    /// v1 doesn't support DML through views.
+    /// <strong>Trailing <c>WITH CHECK OPTION</c></strong>: recorded on
+    /// <see cref="View.WithCheckOption"/>, which a write through the view
+    /// answers to (Msg 550).
     /// </para>
     /// <para>
     /// <strong>Probe-confirmed errors</strong> (SQL Server 2025, 2026-05-12):

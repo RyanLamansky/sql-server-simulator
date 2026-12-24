@@ -12,8 +12,8 @@ namespace SqlServerSimulator;
 /// <c>TRIGGER_NESTLEVEL()</c>, and the joined shapes a production body is
 /// built out of — an aliased <c>UPDATE ... FROM ... JOIN INSERTED</c>, an OR
 /// in that join's ON clause, and a set-based <c>INSERT ... SELECT</c> out of
-/// the pseudo-table. INSTEAD OF triggers and DDL triggers are
-/// out of scope for this bundle. All behaviors probe-confirmed against
+/// the pseudo-table. INSTEAD OF triggers have
+/// <see cref="InsteadOfTriggerTests"/>. All behaviors probe-confirmed against
 /// SQL Server 2025.
 /// </summary>
 [TestClass]
@@ -80,7 +80,7 @@ public sealed class TriggerTests
     /// <summary>
     /// Every firing trigger contributes its result sets. Which one goes first
     /// is deliberately not asserted — SQL Server leaves multi-trigger order
-    /// unspecified without <c>sp_settriggerorder</c>, which isn't modeled.
+    /// unspecified without <c>sp_settriggerorder</c>.
     /// </summary>
     [TestMethod]
     public void SeveralTriggers_EachContributeAResultSet()
@@ -984,8 +984,7 @@ public sealed class TriggerTests
         // The OUTPUT is dropped from the shape here: real refuses a
         // client-returning OUTPUT on a table with an enabled trigger
         // (Msg 334), which is exactly why EF switches emit shape once
-        // HasTrigger is declared, and the simulator can't yet express the
-        // OUTPUT … INTO form for MERGE. What this test is for — the INSERT
+        // HasTrigger is declared. What this test is for — the INSERT
         // branch reaching trigger dispatch — doesn't depend on OUTPUT.
         using var connection = Seeded();
         _ = connection.CreateCommand("""

@@ -319,7 +319,6 @@ public sealed class DecimalTests
     public void Cast_DecimalPrecisionAbove28_TypeIsValid_ValuesWithinNetDecimalRangeWork()
     {
         // Simulator allows decimal(29-38) declarations so storage byte-width matches SQL Server.
-        // Values within .NET decimal's ~7.9e28 range round-trip; values above are out of scope.
         AreEqual(1m, ExecuteScalar("select cast(1 as decimal(29, 0))"));
         AreEqual(123.45m, ExecuteScalar("select cast(123.45 as decimal(38, 2))"));
     }

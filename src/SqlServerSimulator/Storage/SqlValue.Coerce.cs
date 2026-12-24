@@ -12,8 +12,7 @@ internal readonly partial struct SqlValue
     /// using <c>checked</c> arithmetic so out-of-range narrowings throw
     /// <see cref="OverflowException"/>. Bit participates as a 0/1 integer
     /// (true=1, false=0; non-zero on the way back is true). Same-typed values
-    /// pass through. NULLs re-type freely (no overflow possible). Cross-
-    /// category coercions (integer↔string) aren't implemented.
+    /// pass through. NULLs re-type freely (no overflow possible).
     /// </summary>
     /// <remarks>
     /// Date/time cross-type conventions (matching SQL Server):

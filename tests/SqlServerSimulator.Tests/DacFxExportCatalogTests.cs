@@ -5,8 +5,8 @@ namespace SqlServerSimulator;
 /// <summary>
 /// Resolution + value tests for the catalog surface added to unblock DacFx's
 /// bacpac export (<c>sqlpackage /Action:Export</c>, the same reverse-engineering
-/// engine SSMS's Export wizard drives): 38 accepted-but-empty unmodeled-feature
-/// views (Service Broker, partitioning, encryption / key management, Always
+/// engine SSMS's Export wizard drives): 38 views a fresh database holds no row
+/// of (Service Broker, partitioning, encryption / key management, Always
 /// Encrypted, Row-Level Security, server audits, external languages / models,
 /// graph edge constraints, …), the projected <c>sys.stats_columns</c>, and the
 /// <c>sys.tables.lock_on_bulk_load</c> column. Shapes / row decisions probe-
@@ -29,9 +29,8 @@ public sealed class DacFxExportCatalogTests
     }
 
     /// <summary>
-    /// Every DacFx-referenced unmodeled-feature view resolves and returns zero
-    /// rows — the accepted-but-empty pattern. Covers the Service Broker views a
-    /// fresh database holds no row of, partitioning, encryption / key mgmt,
+    /// Each such view resolves and returns zero rows. Covers the Service
+    /// Broker views, partitioning, encryption / key mgmt,
     /// Always Encrypted, RLS, audits, external languages / libraries / models,
     /// graph edge constraints, and the remaining index / search / assembly views.
     /// </summary>
@@ -119,8 +118,8 @@ public sealed class DacFxExportCatalogTests
     }
 
     /// <summary>
-    /// sys.types.rule_object_id ships as a constant 0 (rules aren't modeled;
-    /// probe-confirmed real reports 0 for an unbound type). DacFx's UDDT
+    /// sys.types.rule_object_id is 0 for a type no rule is bound to
+    /// (probe-confirmed). DacFx's UDDT
     /// reverse-engineering query INNER JOINs sys.objects ON [st].[rule_object_id],
     /// so an alias type resolves to no legacy-rule row.
     /// </summary>

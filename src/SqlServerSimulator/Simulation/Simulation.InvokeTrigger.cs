@@ -34,10 +34,8 @@ partial class Simulation
     /// affected rows (<see cref="PseudoTableSlot"/>), or, when another
     /// firing holds that pair, a pair materialized for this firing. Re-using the parent's HeapColumn
     /// instances is safe because the pseudo-tables are read-only inside
-    /// the trigger body (DML against <c>inserted</c> / <c>deleted</c>
-    /// would surface Msg 286 in real SQL Server — the simulator's HeapTable
-    /// doesn't have a "read-only" toggle yet, so trigger bodies that
-    /// attempt this would silently succeed; left as a known gap).
+    /// the trigger body: DML against <c>inserted</c> / <c>deleted</c> is
+    /// Msg 286.
     /// </para>
     /// </remarks>
     internal void FireTriggers(

@@ -41,7 +41,7 @@ public class EFCorePrimaryKey
     {
         // EF Core 10 batches multiple Add()s of the same entity type into a
         // single multi-row INSERT statement. SQL Server's auto-commit-mode
-        // statement atomicity (Bundle 1) means a mid-batch PK collision rolls
+        // statement atomicity means a mid-batch PK collision rolls
         // back the entire INSERT — neither the valid rows before nor after
         // the collision land in the table.
         using var context = new TestDbContext(TestDbContext.CreateInventorySimulation()).WithSaved(new Inventory { Sku = "EXISTING", Quantity = 1 });

@@ -723,8 +723,8 @@ partial class Simulation
     /// schema holds — a constraint on any of its tables, or a table, view or
     /// other object, since they share one namespace — with Msg 2714 then
     /// Msg 1750; another schema may hold the same name (probed 2026-09-24
-    /// against SQL Server 2025). A temp table's constraints live in tempdb,
-    /// which isn't modeled as a namespace, so they aren't checked.
+    /// against SQL Server 2025). A temp table's constraint names, which real
+    /// checks across <c>tempdb</c>, aren't checked.
     /// </summary>
     private static void AssertConstraintNameUnique(HeapTable table, string? candidateName)
     {
@@ -1147,9 +1147,8 @@ partial class Simulation
         }
 
         // Apply. For revalidate, the scan runs against each target with
-        // IsDisabled cleared so the FK / CHECK enforcement walks would
-        // normally fire — but we use the AlterAdd-bundle's validation
-        // helpers, which scan independently. Either direction of the toggle
+        // IsDisabled cleared, through the validation helpers ADD CONSTRAINT
+        // uses. Either direction of the toggle
         // advances the constraint's own modify_date (probe-confirmed; the
         // parent table's advances too, through the ALTER TABLE path).
         var toggledAt = context.Batch.CurrentStatement.UtcNow;

@@ -2210,7 +2210,8 @@ internal abstract class BooleanExpression : ExpressionNode
     /// left side returns UNKNOWN; a non-NULL left with no match but a NULL
     /// element in the list returns UNKNOWN (the NULL might have been a
     /// match); a non-NULL left with no match and no NULL element returns
-    /// the negated flag. Subquery form <c>IN (SELECT ...)</c> isn't modeled.
+    /// the negated flag. The subquery form <c>IN (SELECT ...)</c> is an
+    /// expression of its own.
     /// </summary>
     private sealed class InExpression(Expression source, Expression[] candidates, bool negated, bool selfReferenced) : BooleanExpression
     {

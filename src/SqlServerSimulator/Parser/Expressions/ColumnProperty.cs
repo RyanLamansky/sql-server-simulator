@@ -214,7 +214,6 @@ internal sealed class ColumnProperty : Expression
             // A full-text indexed column's type column, or -1 when it has none.
             "FULLTEXTTYPECOLUMN" => isColumn ? FullTextTypeColumn(found) : null,
             "GENERATEDALWAYSTYPE" => isColumn ? (int)column.GeneratedAs : null,
-            // Column sets aren't modeled, so no column is one.
             "ISCOLUMNSET" => isColumn ? Flag(column.IsColumnSet) : null,
             "STATISTICALSEMANTICS" => isColumn ? 0 : null,
             "ISCOMPUTED" => isColumn ? Flag(column.Computed is not null && !column.IsColumnSet) : null,

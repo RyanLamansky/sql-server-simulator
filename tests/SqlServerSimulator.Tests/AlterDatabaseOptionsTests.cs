@@ -5,13 +5,11 @@ namespace SqlServerSimulator;
 /// <summary>
 /// Exercises the parse-and-discard surface for the database-scope
 /// <c>ALTER DATABASE name SET …</c> options the bacpac loader will emit on
-/// import. The semantic effect of these toggles isn't modeled (the simulator
-/// has no recovery model, no query store, no torn-page detector); the test
-/// goal is that each canonical T-SQL shape SqlPackage may emit parses
-/// without throwing. Shapes are probe-confirmed against SQL Server 2025
-/// (2026-05-14). Load-bearing options (COMPATIBILITY_LEVEL, ALLOW_SNAPSHOT_ISOLATION,
-/// READ_COMMITTED_SNAPSHOT) have separate behavior coverage in
-/// <see cref="CompatibilityLevelTests"/> and <see cref="SnapshotIsolationTests"/>.
+/// import. The test goal is that each canonical T-SQL shape SqlPackage may
+/// emit parses without throwing. Shapes are probe-confirmed against SQL Server 2025
+/// (2026-05-14). The options that drive something have behavior coverage of
+/// their own, as in <see cref="CompatibilityLevelTests"/> and
+/// <see cref="SnapshotIsolationTests"/>.
 /// </summary>
 [TestClass]
 public class AlterDatabaseOptionsTests

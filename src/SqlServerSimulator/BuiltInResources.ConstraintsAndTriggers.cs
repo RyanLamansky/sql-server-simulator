@@ -15,10 +15,9 @@ internal static partial class BuiltInResources
         // (SQL Server 2025): name / object_id / parent_class /
         // parent_class_desc / parent_id / type / type_desc / create_date /
         // modify_date / is_disabled / is_instead_of_trigger /
-        // is_not_for_replication. parent_class is always 1
-        // (OBJECT_OR_COLUMN) for DML triggers attached to tables;
-        // DDL triggers (database/server-scoped) use 0 / 100 and aren't
-        // modeled. parent_id is the parent table's object_id.
+        // is_not_for_replication. A DML trigger's parent_class is 1
+        // (OBJECT_OR_COLUMN) and its parent_id the parent table's or view's
+        // object_id; a database DDL trigger's are 0.
         var parentClassObjectColumn = SqlValue.FromByte(1);
         var parentClassObjectColumnDesc = SqlValue.FromNVarchar("OBJECT_OR_COLUMN");
         Sys("triggers",

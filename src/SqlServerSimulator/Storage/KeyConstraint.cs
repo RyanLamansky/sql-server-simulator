@@ -112,9 +112,8 @@ internal sealed class KeyConstraint(KeyConstraintKind kind, string name, int[] s
     /// <c>CLUSTERED</c>). Drives index-id allocation in
     /// <see cref="HeapTable.IndexIdentities"/> — a clustered constraint takes
     /// <c>index_id = 1</c> and suppresses the HEAP row. At most one clustered
-    /// index exists per table (real SQL Server's Msg 1902 invariant; not
-    /// enforced here — an over-declared second clustered entry falls back to a
-    /// nonclustered id).
+    /// index exists per table: the DDL that would declare a second raises
+    /// Msg 1902 or Msg 8112.
     /// </summary>
     public readonly bool IsClustered = isClustered;
 

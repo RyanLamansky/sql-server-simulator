@@ -197,8 +197,8 @@ public sealed class ObjectIdTests
     [TestMethod]
     public void ObjectId_FourPartName_ReturnsNull()
     {
-        // Linked-server names aren't modeled — real SQL Server also returns
-        // NULL for a 4-part name pointing at a non-existent linked server.
+        // A four-part name on a server that isn't linked answers NULL, as on
+        // real.
         using var reader = new Simulation().ExecuteReader("""
             create table foo (id int);
             select object_id('linked.simulated.dbo.foo', 'U') as id

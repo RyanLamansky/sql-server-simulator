@@ -8,8 +8,7 @@ namespace SqlServerSimulator;
 /// <c>HasOne</c>/<c>WithMany</c> emits a FOREIGN KEY constraint in the
 /// SqlServer-flavored CREATE TABLE shape; the simulator's parser + enforcer
 /// handle it on the round-tripped SaveChanges path. Tables are bootstrapped
-/// via raw CREATE TABLE statements (EF Core's <c>EnsureCreated</c> isn't
-/// modeled — see <see cref="EFCoreHiLo"/> for the same pattern).
+/// via raw CREATE TABLE statements, as in <see cref="EFCoreHiLo"/>.
 /// </summary>
 [TestClass]
 public sealed class EFCoreForeignKey

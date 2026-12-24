@@ -5,15 +5,9 @@ using static SqlServerSimulator.Extensions;
 namespace SqlServerSimulator;
 
 /// <summary>
-/// User-facing phase-0 locking surface: SET LOCK_TIMEOUT acceptance, basic
-/// multi-connection sequential DDL/DML, the unchanged single-connection
-/// behavior. The detailed Sch-S/Sch-M / Msg 1222 / Msg 1205 / SPID
-/// allocation tests live in the Internal test project against the
-/// <see cref="LockResource"/> primitive directly — those behaviors are
-/// observable through the SchemaObject lock state but not through pure SQL
-/// in phase 0 (every Sch-S / Sch-M acquisition is intra-statement and
-/// released before the result yields). Phase 1a's X locks will surface
-/// blocking end-to-end through SQL.
+/// Locking as SQL sees it: SET LOCK_TIMEOUT, multi-connection DDL / DML, and
+/// which statements block which. The lock primitive's own tests live in the
+/// Internal test project, against <see cref="LockResource"/> directly.
 /// </summary>
 [TestClass]
 // Every test here hands work to a threadpool thread and then asserts, on a

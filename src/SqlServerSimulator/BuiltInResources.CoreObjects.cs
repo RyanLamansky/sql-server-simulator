@@ -162,9 +162,8 @@ internal static partial class BuiltInResources
             // AS [Replicated]; without the column the whole bag query fails
             // Msg 207 and every Table property errors.
             new("is_replicated", SqlType.Bit, null, true),
-            // BULK INSERT / bcp table-lock behavior isn't modeled, so
-            // lock_on_bulk_load is a constant 0 (the fresh-table default,
-            // probe-confirmed bit non-null on SQL Server 2025). DacFx's
+            // lock_on_bulk_load is what sp_tableoption set, 0 on a fresh
+            // table (probe-confirmed bit non-null on SQL Server 2025). DacFx's
             // bacpac-export reverse-engineering reads
             // CAST([st].[lock_on_bulk_load] AS bit).
             new("lock_on_bulk_load", SqlType.Bit, null, false),
@@ -175,8 +174,8 @@ internal static partial class BuiltInResources
             new("is_schema_published", SqlType.Bit, null, false),
             new("is_published", SqlType.Bit, null, false),
             // Remaining columns DacFx's SqlTable reverse-engineering reads.
-            // text-in-row / large-value storage options, CDC, and Stretch
-            // aren't modeled (constant 0 / false); the temporal history
+            // text-in-row and large-value placement are sp_tableoption's, CDC
+            // and Stretch aren't modeled (constant 0 / false); the temporal history
             // retention triple carries the table's HISTORY_RETENTION_PERIOD on
             // a versioned table — -1 / -1 / INFINITE until one is set — and is
             // NULL on history and non-temporal tables (all probe-confirmed
@@ -395,8 +394,8 @@ internal static partial class BuiltInResources
             // type; default_object_id points at the column's DEFAULT constraint
             // (0 when none); generated_always_type carries the temporal ROW
             // START / END marker; is_hidden reflects a HIDDEN period column.
-            // Encryption (Always Encrypted), FILESTREAM, data masking, graph
-            // tables, and rules aren't modeled, so those columns are NULL / 0.
+            // Encryption (Always Encrypted) and FILESTREAM aren't modeled, so
+            // those columns are NULL / 0.
             new("is_ansi_padded", SqlType.Bit, null, false),
             new("column_encryption_key_id", SqlType.Int32, null, true),
             new("default_object_id", SqlType.Int32, null, false),
@@ -421,7 +420,7 @@ internal static partial class BuiltInResources
             // START / END marker (NOT_APPLICABLE for ordinary columns).
             // encryption_type_desc / column_encryption_key_database_name are
             // Always-Encrypted metadata (unmodeled, NULL); graph_type_desc is
-            // the graph node/edge column-kind text (unmodeled, NULL);
+            // the graph node/edge column-kind text, NULL for another column;
             // vector_base_type the vector element type id (0 for float32).
             new("generated_always_type_desc", nvarchar60Catalog, 60, true),
             new("encryption_type_desc", NVarcharSqlType.Get(64, Collation.Catalog, Coercibility.Implicit), 64, true),

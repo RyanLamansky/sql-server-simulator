@@ -136,12 +136,6 @@ public sealed class RpcParameterTypeTests
         p.Value = value;
     });
 
-    // FAILING — documents a product gap. An xml RPC parameter decodes to
-    // DbType.Xml, which BatchContext.SeedVariables / SqlType.GetByDbType has no
-    // mapping for, so the wire surfaces Msg 50000 "No SqlType mapping for DbType
-    // Xml" instead of round-tripping. Real SQL Server accepts SqlDbType.Xml
-    // parameters. Kept as a round-trip assertion so the gap stays visible; the
-    // in-process oracle can't be used here because it hits the same NotSupported.
     [TestMethod]
     public async Task Xml_Parameter_RoundTrips()
     {

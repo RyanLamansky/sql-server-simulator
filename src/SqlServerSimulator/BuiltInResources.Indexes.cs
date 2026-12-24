@@ -318,9 +318,8 @@ internal static partial class BuiltInResources
         // omits INCLUDE columns (a statistic covers only key columns;
         // probe-confirmed against SQL Server 2025 WWI: stats_columns count
         // per index-backed stat equals the index's is_included_column = 0
-        // count). Auto-created column statistics (_WA_Sys_*) aren't modeled,
-        // so no column-only stats_columns rows appear — same divergence as
-        // sys.stats. Probe-confirmed 4-column shape (SQL Server 2025).
+        // count) — and one row per column of each standalone or auto-created
+        // statistic. Probe-confirmed 4-column shape (SQL Server 2025).
         Sys("stats_columns",
         [
             new("object_id", SqlType.Int32, null, false),
@@ -509,14 +508,12 @@ internal static partial class BuiltInResources
         views["sys.dm_db_xtp_table_memory_stats"].EnforcesJoinOrder = true;
 
         // sys.json_index_paths lists each JSON index's paths as written; its
-        // siblings sys.selective_xml_index_namespaces and sys.vector_indexes
-        // are index-feature views for capabilities the simulator doesn't
-        // model (selective XML index namespaces, DiskANN vector indexes). Each
-        // ships the full
-        // probe-confirmed shape (SQL Server 2025, 2026-07-16) with zero
-        // rows via the shared EmptyCatalogRows — DacFx's bacpac-export
-        // reverse-engineering references them and must resolve to an empty
-        // (not Msg 208) result. See docs/catalog-views.md.
+        // sibling sys.selective_xml_index_namespaces is the view of a feature
+        // the simulator doesn't model, and ships the full probe-confirmed shape
+        // (SQL Server 2025, 2026-07-16) with zero rows via the shared
+        // EmptyCatalogRows — DacFx's bacpac-export reverse-engineering
+        // references it and must resolve to an empty (not Msg 208) result. See
+        // docs/catalog-views.md.
         Sys("json_index_paths",
         [
             new("object_id", SqlType.Int32, null, false),
@@ -1630,8 +1627,8 @@ internal static partial class BuiltInResources
     /// Rows for <c>sys.stats</c>: one per index <see cref="EnumerateSysIndexes"/>
     /// reports, excluding the heap (index_id = 0 has no statistic). stats_id =
     /// index_id and name = index name, matching real SQL Server's index-backing
-    /// statistic. Auto-created column statistics (_WA_Sys_*) aren't modeled, so
-    /// auto_created / user_created are always 0 and no column-only stats appear.
+    /// statistic. The standalone statistics follow, <c>CREATE STATISTICS</c>'s
+    /// with user_created 1 and an auto-created one's (_WA_Sys_*) auto_created 1.
     /// </summary>
     private static IEnumerable<SqlValue[]> EnumerateSysStats(Parser.BatchContext batch, Database database)
     {

@@ -6,10 +6,7 @@ namespace SqlServerSimulator;
 /// Behavioral tests for the <c>COMPRESS</c> / <c>DECOMPRESS</c> gzip scalar
 /// functions. Real SQL Server's pair: COMPRESS wraps any string/binary in a
 /// gzip stream as varbinary(MAX); DECOMPRESS inflates back to bytes. Tests
-/// assert at the byte level — the <c>CAST(varbinary AS nvarchar)</c>
-/// shape WWI's <c>Website.VehicleTemperatures</c> view uses isn't yet
-/// modeled (the bacpac loader captures the view's body as text and only
-/// fails on query, not on CREATE).
+/// assert at the byte level.
 /// </summary>
 [TestClass]
 public sealed class CompressionScalarTests

@@ -7,8 +7,7 @@ namespace SqlServerSimulator;
 /// <c>DateTime.UtcNow</c> in a server-side WHERE predicate emits
 /// <c>GETUTCDATE()</c>, and a <c>HasDefaultValueSql("getutcdate()")</c>-bound
 /// column omitted from the INSERT round-trips a freshly-stamped value back
-/// via <c>OUTPUT INSERTED.[CreatedAt]</c>. Pre-bundle, both paths failed at
-/// parse with "GETUTCDATE not a recognized built-in function".
+/// via <c>OUTPUT INSERTED.[CreatedAt]</c>.
 /// </summary>
 [TestClass]
 public class EFCoreCurrentTime

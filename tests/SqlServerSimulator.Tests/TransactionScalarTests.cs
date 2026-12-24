@@ -5,9 +5,8 @@ namespace SqlServerSimulator;
 /// <summary>
 /// Tests for <c>XACT_STATE()</c> and <c>ROWCOUNT_BIG()</c>: the
 /// transaction-state tristate (smallint, 0/1/-1) and the wide-int
-/// sibling of <c>@@ROWCOUNT</c> (bigint). The simulator doesn't model
-/// the doomed-transaction state, so <c>XACT_STATE</c> only produces
-/// 0 / 1.
+/// sibling of <c>@@ROWCOUNT</c> (bigint). The doomed state is covered in
+/// <see cref="XactAbortTests"/>.
 /// </summary>
 [TestClass]
 public sealed class TransactionScalarTests

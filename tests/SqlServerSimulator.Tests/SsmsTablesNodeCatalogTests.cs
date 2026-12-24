@@ -359,9 +359,9 @@ public sealed class SsmsTablesNodeCatalogTests
     }
 
     /// <summary>
-    /// Compression isn't modeled: every sys.partitions row reports
-    /// data_compression = 0 (NONE) and xml_compression = 0 (OFF), so SMO's
-    /// HasCompressedPartitions probe filter matches nothing.
+    /// A table declared without compression reports data_compression = 0
+    /// (NONE) and xml_compression = 0 (OFF), so SMO's HasCompressedPartitions
+    /// probe filter matches nothing.
     /// </summary>
     [TestMethod]
     public void Partitions_CompressionColumns_ReportNone()
@@ -566,9 +566,8 @@ public sealed class SsmsTablesNodeCatalogTests
 
     /// <summary>
     /// sys.stats emits one row per index sys.indexes reports (excluding the
-    /// heap), with stats_id = index_id and name = index name. Auto-created
-    /// column statistics (_WA_Sys_*) aren't modeled, so no_recompute /
-    /// auto_created are 0 and only index-backing statistics appear.
+    /// heap), with stats_id = index_id and name = index name, no_recompute and
+    /// auto_created 0.
     /// </summary>
     [TestMethod]
     public void Stats_OneRowPerIndex_SharesIndexIdAndName()
@@ -584,8 +583,8 @@ public sealed class SsmsTablesNodeCatalogTests
     }
 
     /// <summary>
-    /// A heap with no indexes has no sys.stats rows — the heap itself carries
-    /// no statistic and column-only auto-stats aren't modeled.
+    /// A heap with no indexes has no sys.stats rows until a query's predicate
+    /// creates one — the heap itself carries no statistic.
     /// </summary>
     [TestMethod]
     public void Stats_HeapTableWithNoIndexes_IsEmpty()
@@ -615,9 +614,8 @@ public sealed class SsmsTablesNodeCatalogTests
     }
 
     /// <summary>
-    /// sys.indexes.compression_delay is NULL for every rowstore index
-    /// (columnstore, which carries a minute delay, isn't modeled) — SMO reads
-    /// it as CAST(i.compression_delay AS int) with no ISNULL wrapper.
+    /// sys.indexes.compression_delay is NULL for every rowstore index — SMO
+    /// reads it as CAST(i.compression_delay AS int) with no ISNULL wrapper.
     /// </summary>
     [TestMethod]
     public void Indexes_CompressionDelay_IsNullForRowstore()

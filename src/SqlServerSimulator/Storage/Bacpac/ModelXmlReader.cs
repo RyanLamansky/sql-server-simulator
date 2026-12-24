@@ -13,12 +13,7 @@ namespace SqlServerSimulator.Storage.Bacpac;
 /// a second object-construction pipeline.
 /// </summary>
 /// <remarks>
-/// <para>Element-type coverage grows as bundles land. The first pass handles
-/// <c>SqlSchema</c> + <c>SqlDatabaseOptions</c> only — proving the
-/// XML → DDL → live-state pipeline end-to-end. Subsequent passes add tables,
-/// constraints, indexes, views, procedures, functions, triggers, permissions,
-/// and extended properties.</para>
-/// <para>Every element type not yet handled is recorded as a
+/// <para>Every element type without an emitter is recorded as a
 /// <see cref="BacpacSkipped"/> entry on <see cref="BacpacImportResult.Skipped"/>
 /// so the caller has a feature-gap report.</para>
 /// </remarks>
@@ -704,9 +699,9 @@ internal static class ModelXmlReader
         // property by property.
         // Collation handled in the caller (Skipped entry on mismatch).
         "Collation" => null,
-        // sp_fulltext_database routes for the full-text-enabled toggle; the
-        // simulator doesn't model the sproc. Emit nothing — the full-text
-        // catalog DDL elements carry the load-bearing wiring.
+        // sp_fulltext_database sets the full-text-enabled toggle, no ALTER
+        // DATABASE option. Emit nothing — the full-text catalog DDL elements
+        // carry the load-bearing wiring.
         "IsFullTextEnabled" => null,
         // Anything else parse-and-discards at the simulator already; we
         // simply don't bother re-emitting it from the loader.
@@ -1858,10 +1853,8 @@ internal static class ModelXmlReader
             {
                 // Use "Deferred:" prefix rather than "Load failed:" so the
                 // resilient-loader AW guard (which fires on "Load failed:")
-                // stays meaningful: known-deferred-feature failures here
-                // are expected (UDF resolution at ALTER TABLE ADD AS, the
-                // unmodeled built-ins JSON_QUERY / DECOMPRESS / etc.), not
-                // regressions.
+                // stays meaningful: a failure here is a column the table's
+                // own CREATE already had to defer.
                 result.AddSkipped(new BacpacSkipped("SqlComputedColumn", columnName, $"Deferred: {ex.GetType().Name}: {ex.Message}"));
             }
         }

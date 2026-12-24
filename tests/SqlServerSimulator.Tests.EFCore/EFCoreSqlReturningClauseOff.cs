@@ -4,15 +4,12 @@ namespace SqlServerSimulator;
 
 /// <summary>
 /// Exercises EF Core's <c>UseSqlOutputClause(false)</c> path, which apps
-/// typically opt into when the target table has an <c>INSTEAD OF</c> trigger
-/// (the simulator doesn't model triggers, but the opt-out is a legitimate
-/// configuration). With the SQL OUTPUT clause disabled for an entity, EF
+/// typically opt into when the target table has an <c>INSTEAD OF</c> trigger.
+/// With the SQL OUTPUT clause disabled for an entity, EF
 /// Core emits a table-variable-based workaround pattern instead of the bare
 /// <c>OUTPUT INSERTED.col</c> form — staging the returned identity through
 /// a <c>DECLARE @inserted TABLE (...)</c> + <c>OUTPUT INSERTED.col INTO @inserted</c>
-/// + <c>SELECT … FROM @inserted</c> sequence. This regression test locks in
-/// the simulator's coverage of that path now that <c>DECLARE @t TABLE</c>
-/// and <c>OUTPUT … INTO @t</c> both ship.
+/// + <c>SELECT … FROM @inserted</c> sequence.
 /// </summary>
 [TestClass]
 public class EFCoreSqlReturningClauseOff
@@ -56,8 +53,7 @@ public class EFCoreSqlReturningClauseOff
     /// clause for the <see cref="Widget"/> entity via
     /// <c>ToTable(t =&gt; t.UseSqlOutputClause(false))</c>. EF Core then emits
     /// the table-variable-based workaround pattern for SaveChanges (the path
-    /// apps with INSTEAD OF triggers configure into; the simulator doesn't
-    /// model triggers but the configuration is still legitimate). Stays on
+    /// apps with INSTEAD OF triggers configure into). Stays on
     /// the bare <c>UseSqlServer</c> code path (no adapter needed for
     /// <see cref="Widget"/>'s int identity column).
     /// </summary>

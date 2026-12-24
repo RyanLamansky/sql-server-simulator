@@ -424,9 +424,6 @@ public sealed class TemporalTableTests
     {
         // Probed: Msg 13536 still fires post-SET-OFF (GENERATED ALWAYS marker
         // persists on the column, independently of the versioning link).
-        // Pre-existing simulator path keys off column-level GeneratedAs and
-        // not on table-level SystemVersioning, so this should pass without
-        // changes — pin it down so future refactors can't regress.
         var simulation = new Simulation();
         simulation.ExecuteBatches(
             CreateTemporalCustomers,
@@ -558,9 +555,7 @@ public sealed class TemporalTableTests
     public void AlterSystemVersioningOn_WithDataConsistencyCheck_Parses()
     {
         // SQL Server's full grammar accepts an optional comma-separated
-        // DATA_CONSISTENCY_CHECK = ON|OFF after HISTORY_TABLE. The simulator
-        // parses but doesn't enforce the consistency check (history rows
-        // are caller-trusted in the loader path).
+        // DATA_CONSISTENCY_CHECK = ON|OFF after HISTORY_TABLE.
         var simulation = new Simulation();
         simulation.ExecuteBatches(
             CreateUnversionedTemporalPair,

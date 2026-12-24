@@ -16,7 +16,7 @@ partial class Simulation
     /// extended forms. The effective sensitivity is resolved here: a
     /// non-updatable query (anything but a single base table with a unique
     /// key) is forced to STATIC, matching SQL Server's silent conversion.
-    /// Cursor variables (<c>DECLARE @c CURSOR</c>) aren't modeled. On entry the
+    /// A cursor variable's <c>SET @c = CURSOR …</c> shares the options. On entry the
     /// cursor is on the <c>DECLARE</c> keyword.
     /// </summary>
     private static void ParseDeclareCursor(BatchContext batch)

@@ -506,11 +506,8 @@ internal abstract class Expression : ExpressionNode
                             }
                             // XML instance-method shape: <expr>.value(...) /
                             // .nodes(...) / .query(...) / .exist(...) /
-                            // .modify(...). Parses cleanly so CREATE VIEW /
-                            // CREATE PROCEDURE bodies that reference XML
-                            // methods can be stored verbatim; runtime
-                            // evaluation throws NotSupportedException (see
-                            // XmlMethodCall.Run).
+                            // .modify(...), dispatched on the method's name
+                            // (see XmlMethodCall).
                             // The json type has one method, the mutator
                             // `.modify`, which only an UPDATE's or a SET's
                             // assignment reaches. Elsewhere real refuses the

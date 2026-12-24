@@ -47,11 +47,9 @@ namespace SqlServerSimulator.Parser.Expressions;
 /// string (probe-captured byte-exact, including the trailing CRLF).
 /// </para>
 /// <para>
-/// Divergence: real SQL Server treats a scale-0 <c>numeric</c>/<c>decimal</c>
-/// argument as a valid substitution type (then fails formatting with the
-/// terse string); the simulator raises Msg 2748 for any decimal/numeric
-/// regardless of scale. Known system-message ids aren't modeled (no
-/// <c>sys.messages</c>).
+/// A <c>numeric</c>/<c>decimal</c> argument is a valid substitution type that
+/// then fails formatting with the terse string. A system message's id answers
+/// as an unregistered one, <c>sys.messages</c> holding none of real's own rows.
 /// </para>
 /// <para>
 /// Reference: https://learn.microsoft.com/en-us/sql/t-sql/functions/formatmessage-transact-sql

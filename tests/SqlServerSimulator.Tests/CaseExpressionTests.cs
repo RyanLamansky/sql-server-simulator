@@ -242,10 +242,7 @@ public sealed class CaseExpressionTests
     [TestMethod]
     public void Case_OneBranchTyped_OneBareNull_Accepted()
     {
-        // One typed branch satisfies Msg 8133. Use int branches because the
-        // simulator currently types bare NULL as int and a varchar typed
-        // branch would collide on Promote (pre-existing fidelity gap that's
-        // orthogonal to Msg 8133).
+        // One typed branch satisfies Msg 8133.
         AreEqual(7, new Simulation().ExecuteScalar(
             "select case when 1=1 then 7 when 1=0 then null else null end"));
     }

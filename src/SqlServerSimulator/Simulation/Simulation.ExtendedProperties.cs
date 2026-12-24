@@ -32,10 +32,7 @@ partial class Simulation
     /// <remarks>
     /// Cursor on entry: first token after the procedure name (or trailing
     /// terminator if no args). Cursor on exit: the trailing terminator.
-    /// Arguments may appear in any order but must be named (the simulator
-    /// doesn't model positional binding for the system sprocs); a positional
-    /// arg falls through to Msg 15600 ("invalid parameter") via the
-    /// argument-name lookup miss.
+    /// Arguments bind by position or by name, named ones in any order.
     /// </remarks>
     private static IEnumerable<SimulatedStatementOutcome> InvokeSpExtendedProperty(BatchContext batch, ExtendedPropertyOp op)
     {

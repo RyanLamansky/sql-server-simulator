@@ -44,10 +44,8 @@ partial class Simulation
     /// <c>CAST</c> would (<c>int</c> for the number and state, <c>nvarchar</c>
     /// for the message), and a NULL one reads as 0 or the empty string. A
     /// negative state is Msg 2756; otherwise only its low byte is kept, so 256
-    /// raises state 0 and 300 state 44. Formatted-message arguments (<c>%d</c> / <c>%s</c>
-    /// placeholders) — real SQL Server's <c>FORMATMESSAGE</c>-style
-    /// substitution — aren't modeled in this bundle; defer to a follow-on
-    /// alongside <c>RAISERROR</c>.
+    /// raises state 0 and 300 state 44. The message takes no substitution
+    /// arguments, so a <c>%d</c> or <c>%s</c> in it is text.
     /// </para>
     /// </remarks>
     private static void ParseThrowStatement(BatchContext batch)

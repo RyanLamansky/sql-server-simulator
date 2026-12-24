@@ -77,17 +77,16 @@ public sealed class BatchErrorContinuationInProcTests
         using var command = connection.CreateCommand("select 10/id from t; select 'after' as tail");
         using var reader = command.ExecuteReader();
 
-        // Divergence (documented, out of scope): the simulator materializes a
-        // SELECT's rows up front, so the divide-by-zero fires before any row is
-        // yielded — real SQL Server streams two rows first. The positional
-        // behavior matches: Read throws, and the reader survives.
+        // The rows ahead of the failing one arrive first, then Read throws,
+        // and the reader survives.
+        var rows = new List<int>();
         var ex = Throws<SimulatedSqlException>(() =>
         {
             while (reader.Read())
-            {
-            }
+                rows.Add(reader.GetInt32(0));
         });
         AreEqual(8134, ex.Number);
+        CollectionAssert.AreEqual(new[] { 5, 10 }, rows);
 
         IsTrue(reader.NextResult());
         IsTrue(reader.Read());

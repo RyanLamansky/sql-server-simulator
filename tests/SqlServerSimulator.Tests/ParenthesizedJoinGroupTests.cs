@@ -216,8 +216,8 @@ public sealed class ParenthesizedJoinGroupTests
     public void SsmsTableDesignerQuery_ReturnsEmptyWithoutError()
     {
         // The exact query SSMS's Table Designer issues — a parenthesized join
-        // group over the partition catalog views. Partitioning isn't modeled, so
-        // the views are empty; the query must parse, run, and return zero rows.
+        // group over the partition catalog views. The database partitions
+        // nothing, so the query must parse, run, and return zero rows.
         using var connection = SeededABCD();
         var rows = ReadRows(connection.CreateCommand("""
             select func.name, func.function_id, func.type, func.fanout, func.boundary_value_on_right,

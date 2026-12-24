@@ -331,8 +331,7 @@ public sealed class CatalogViewTests
     [TestMethod]
     public void SysSchemas_DropSchemaNotModeled()
     {
-        // Sanity: DROP SCHEMA isn't modeled (existing limitation). Schemas
-        // can only be added; the thirteen fixed schemas are always there.
+        // The thirteen fixed schemas are always there.
         using var conn = new Simulation().CreateDbConnection();
         conn.Open();
         using var cmd = conn.CreateCommand();

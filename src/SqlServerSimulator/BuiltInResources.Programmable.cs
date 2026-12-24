@@ -16,8 +16,7 @@ internal static partial class BuiltInResources
         void Iso(string name, HeapColumn[] columns, Func<Parser.BatchContext, Database, IEnumerable<SqlValue[]>> rows) =>
             views["INFORMATION_SCHEMA." + name] = new CatalogView(name, columns, rows);
         // INFORMATION_SCHEMA.TABLES: ISO-standard 4-column shape. TABLE_TYPE
-        // is 'BASE TABLE' for every user table; 'VIEW' (not modeled) would be
-        // the other shipped value.
+        // is 'BASE TABLE' for a user table and 'VIEW' for a view.
         var baseTable = SqlValue.FromVarchar("BASE TABLE");
         var viewTableType = SqlValue.FromVarchar("VIEW");
         Iso("TABLES",
@@ -113,9 +112,9 @@ internal static partial class BuiltInResources
             new("is_cursor_ref", SqlType.Bit, null, false),
             new("has_default_value", SqlType.Bit, null, false),
             new("is_xml_document", SqlType.Bit, null, false),
-            // default_value is a first-class sql_variant matching real SQL
-            // Server; always a NULL sql_variant here (the simulator doesn't
-            // track parameter default values).
+            // default_value is a sql_variant holding a CLR module parameter's
+            // declared default, and NULL for a Transact-SQL one, whatever its
+            // default.
             new("default_value", SqlType.SqlVariant, null, true),
             new("xml_collection_id", SqlType.Int32, null, false),
             new("is_readonly", SqlType.Bit, null, false),
@@ -146,9 +145,8 @@ internal static partial class BuiltInResources
         SysP("system_parameters", unionParameterColumns, ["object_id"], static (_, _, filter) => EnumerateSystemParameters(filter));
 
         // sys.views: per-view rows. Load-bearing subset of real SQL Server's
-        // sys.views shape — object_id / name / schema_id / with_check_option /
-        // is_date_correlation_view. Other documented columns (principal_id,
-        // is_replicated, has_replication_filter, etc.) aren't modeled.
+        // sys.views shape. Replication and ledger aren't modeled, so their
+        // columns are constants.
         Sys("views",
         [
             new("object_id", SqlType.Int32, null, false),
@@ -268,13 +266,11 @@ internal static partial class BuiltInResources
         ], (_, database) => EnumerateNumberedProcedureParameters(database));
 
         // INFORMATION_SCHEMA.ROUTINES: ISO-shape view listing both procedures
-        // and functions. The simulator ships the load-bearing column subset:
-        // ROUTINE_CATALOG / SCHEMA / NAME / TYPE / DATA_TYPE. For procedures
+        // and functions, in real's 51 columns. For procedures
         // DATA_TYPE is NULL (procs have no scalar return type); for scalar
         // UDFs it carries the return type's family name; for inline TVFs it
         // is 'TABLE'. ROUTINE_DEFINITION carries the module source text
-        // (nvarchar(4000), truncated like SQL Server). Real SQL Server ships
-        // dozens of further columns (CREATED, LAST_ALTERED, etc.) not modeled.
+        // (nvarchar(4000), truncated like SQL Server).
         Iso("ROUTINES",
         [
             // SPECIFIC_* lead the ISO shape and mirror ROUTINE_* for T-SQL

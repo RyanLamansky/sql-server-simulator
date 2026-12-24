@@ -360,8 +360,7 @@ internal abstract partial class SqlType
     /// outside CP1252 (e.g. CJK, emoji) silently round-trip through SQL Server's
     /// best-fit replacement to <c>?</c>; the simulator follows that lossy
     /// behavior so authenticity is preserved even when it isn't desirable.
-    /// UTF-8-enabled collations (introduced in SQL Server 2019) are an opt-in
-    /// feature and aren't modeled today.
+    /// A column under a UTF-8 collation stores UTF-8 through a type of its own.
     /// </remarks>
     public static readonly VarcharSqlType Varchar = VarcharSqlType.Get(0, Collation.Baseline, Coercibility.CoercibleDefault);
 

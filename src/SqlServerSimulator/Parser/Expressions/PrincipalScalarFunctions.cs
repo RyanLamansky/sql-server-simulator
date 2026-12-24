@@ -3,10 +3,9 @@ using SqlServerSimulator.Storage;
 namespace SqlServerSimulator.Parser.Expressions;
 
 /// <summary>
-/// Placeholder identity values for the surfaces the simulator doesn't yet
-/// resolve per-session. <see cref="CurrentLogin"/> (<c>dbo</c>) is the fixed
-/// server-login name a couple of login-lookup scalars still compare against;
-/// the session-aware identity scalars instead read
+/// Identity values that belong to no session. <see cref="CurrentLogin"/>
+/// (<c>dbo</c>) is a name a couple of login-lookup scalars accept as the
+/// default login's; the identity scalars read
 /// <c>SimulatedDbConnection.Security</c>.
 /// </summary>
 internal static class PrincipalPlaceholders

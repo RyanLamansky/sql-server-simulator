@@ -282,7 +282,7 @@ public sealed class KeyConstraintTests
     [TestMethod]
     public void PrimaryKey_TableLevel_AscDesc_Accepted()
     {
-        // ASC/DESC affects physical-index direction (not modeled); should parse without error.
+        // ASC/DESC parses; the catalog reports it as the key column's direction.
         var simulation = new Simulation();
         _ = simulation.ExecuteNonQuery("""
             create table t (a int not null, b int not null, primary key (a asc, b desc));

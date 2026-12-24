@@ -63,13 +63,11 @@ internal sealed partial class BatchContext
     /// schema then system tables.</item>
     /// <item>2-part <c>schema.t</c> — named schema; falls through to false
     /// when the schema doesn't exist or doesn't hold a table by that name.
-    /// System tables are <em>not</em> reachable through a schema qualifier
-    /// (real SQL Server's <c>sys.&lt;table&gt;</c> isn't modeled).</item>
-    /// <item>3-part <c>db.schema.t</c> — same as 2-part after validating the
-    /// db segment matches <see cref="CurrentDatabase"/>'s name; mismatched db
-    /// returns false.</item>
-    /// <item>4-part <c>server.db.schema.t</c> — false (linked servers not
-    /// modeled; the callsite raises Msg 208 via the standard path).</item>
+    /// System tables are <em>not</em> reachable through a schema qualifier.</item>
+    /// <item>3-part <c>db.schema.t</c> — same as 2-part, in the database the
+    /// name gives.</item>
+    /// <item>4-part <c>server.db.schema.t</c> — false: a linked server's table
+    /// is no local one, and the callsites that take one resolve it first.</item>
     /// </list>
     /// <para>
     /// For <c>#</c>-prefixed leaves a qualifier is cosmetic and ignored —
@@ -354,9 +352,8 @@ internal sealed partial class BatchContext
     /// Resolves <paramref name="name"/> to the <see cref="Schema"/> an object
     /// reference lives in. Returns false when the schema doesn't exist, when a
     /// 3-part name's db segment doesn't match any database in
-    /// <see cref="Simulation.Databases"/>, or when the name is 4-part
-    /// (linked-server names aren't modeled — the simulator returns false rather
-    /// than silently ignoring the server segment). 3-part names route to the
+    /// <see cref="Simulation.Databases"/>, or when the name is 4-part, a linked
+    /// server's object living in no local schema. 3-part names route to the
     /// named database, enabling cross-database SELECT / JOIN / catalog-view
     /// inspection and DML; the returned <see cref="Schema"/> carries its owning
     /// <see cref="Database"/> via <see cref="Schema.Database"/> so callers

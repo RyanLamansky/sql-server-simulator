@@ -204,10 +204,9 @@ public sealed partial class SimulatedSqlException
         };
 
     /// <summary>
-    /// Mimics SQL Server error 15247: a DDL statement the simulator doesn't model
-    /// as a named permission (<c>CREATE SEQUENCE</c> / <c>CREATE ROLE</c> /
-    /// <c>CREATE USER</c> / <c>CREATE SCHEMA</c>) attempted by a non-privileged
-    /// principal, and the server-scope refusals real words the same way —
+    /// Mimics SQL Server error 15247: a DDL statement whose refusal names no
+    /// permission (<c>CREATE ROLE</c>, <c>CREATE USER</c> …) attempted by a
+    /// principal without it, and the server-scope refusals real words the same way —
     /// <c>CREATE LOGIN</c>, <c>CREATE SERVER ROLE</c>, an <c>sp_configure</c>
     /// write and the linked-server procedures. Severity 16, state 1,
     /// probe-confirmed wording.

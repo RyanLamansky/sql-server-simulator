@@ -53,9 +53,8 @@ public class EFCoreInheritanceTpc
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
-            // Caller-supplied PKs keep the test off the sequence path the
-            // simulator doesn't model (EF Core's TPC default is HiLo via a
-            // shared sequence, which would need a sequence object).
+            // Caller-supplied PKs keep the test off the shared sequence EF
+            // Core's TPC default draws from.
             _ = modelBuilder.Entity<Pet>()
                 .UseTpcMappingStrategy()
                 .Property(p => p.Id)

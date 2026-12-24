@@ -744,8 +744,6 @@ public sealed class AlterTableColumnTests
     [TestMethod]
     public void AlterColumn_PreservesDefault()
     {
-        // Inline named DEFAULT isn't supported in CREATE TABLE; add via
-        // ALTER ADD CONSTRAINT instead.
         var sim = new Simulation();
         _ = sim.ExecuteNonQuery("""
             create table t (id int, v varchar(10));

@@ -28,11 +28,8 @@ partial class Simulation
     /// short-circuits before the body dispatches; returns typed NULL.</item>
     /// <item>Recursion cap: 32 levels. Msg 217 fires when entering the body
     /// would exceed it.</item>
-    /// <item>Body falling through without RETURN: simulator returns typed
-    /// NULL. Real SQL Server raises an error in this case; the fidelity gap
-    /// arises because the simulator defers Msg 455 validation from CREATE
-    /// time (where real SQL Server checks the last statement) to runtime.
-    /// Apps that never write a no-RETURN body don't notice.</item>
+    /// <item>A body whose last statement is no RETURN is refused at CREATE
+    /// (Msg 455), so none falls through.</item>
     /// </list>
     /// </remarks>
     internal SqlValue InvokeScalarFunction(

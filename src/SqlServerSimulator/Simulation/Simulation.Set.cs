@@ -273,11 +273,8 @@ partial class Simulation
             }
         }
 
-        // LOCK_TIMEOUT is the one Integer-shape option that has semantic
-        // effect — it drives lock-acquisition wait via
-        // SimulatedDbConnection.LockTimeoutMillis. Every other Integer /
-        // Identifier / Binary option parses-and-discards (the simulator
-        // doesn't model the underlying behavior). Probe-confirmed default
+        // LOCK_TIMEOUT drives lock-acquisition wait via
+        // SimulatedDbConnection.LockTimeoutMillis. Probe-confirmed default
         // is -1 (wait forever); positive N = wait up to N ms; 0 = fail-fast.
         if (firstName.Equals("LOCK_TIMEOUT", StringComparison.OrdinalIgnoreCase) && !context.Batch.IsSkipping)
         {

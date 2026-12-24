@@ -234,10 +234,7 @@ public sealed class IsNullIifNullIfTests
     [TestMethod]
     public void Iif_OneArmTyped_OneArmBareNull_Accepted()
     {
-        // One typed arm satisfies Msg 8133. Int both sides because the
-        // simulator currently types bare NULL as int (cross-family
-        // varchar+null promotion is a pre-existing fidelity gap orthogonal
-        // to Msg 8133).
+        // One typed arm satisfies Msg 8133.
         AreEqual(7, ExecuteScalar("select iif(1=1, 7, null)"));
     }
 

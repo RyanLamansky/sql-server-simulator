@@ -20,8 +20,8 @@ partial class Simulation
     /// Options can appear in any order and any subset. Defaults:
     /// type = <c>bigint</c>; start = <c>minvalue</c> for asc increment,
     /// <c>maxvalue</c> for desc; increment = 1; min/max = type-natural
-    /// bounds; no cycle; cache enabled (parse-and-ignore — the simulator
-    /// doesn't model the batched-allocation optimization).
+    /// bounds; no cycle; cache enabled, which is recorded for
+    /// <c>sys.sequences</c> and allocates nothing ahead.
     /// </remarks>
     private static bool TryParseCreateSequence(ParserContext context)
     {

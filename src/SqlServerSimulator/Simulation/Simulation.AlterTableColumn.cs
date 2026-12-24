@@ -1698,10 +1698,9 @@ partial class Simulation
     /// <summary>
     /// Parses <c>ALTER TABLE … ALTER COLUMN &lt;col&gt; { ADD | DROP }
     /// { ROWGUIDCOL | SPARSE | PERSISTED | MASKED | HIDDEN }</c>.
-    /// ROWGUIDCOL and SPARSE are metadata here — the
-    /// <c>$ROWGUID</c> pseudo-column isn't modeled and the row encoder already
-    /// omits NULLs — so the toggle is a marker flip with no storage effect, and
-    /// the catalog is what observes it.
+    /// ROWGUIDCOL picks the column <c>$ROWGUID</c> reads, and SPARSE is
+    /// metadata, the row encoder already omitting NULLs, so either toggle is a
+    /// marker flip with no storage effect.
     /// </summary>
     /// <remarks>
     /// Probe-confirmed refusals: a missing column is <b>Msg 4924</b> (State 1,

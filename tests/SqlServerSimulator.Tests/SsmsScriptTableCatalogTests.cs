@@ -97,8 +97,6 @@ public sealed class SsmsScriptTableCatalogTests
             select case when last_value is null then 1 else 0 end from sys.identity_columns where object_id = object_id('t')
             """));
 
-    // Decimal identity columns aren't modeled (Msg 2749), so only the integer
-    // family is exercised here.
     [TestMethod]
     [DataRow("bigint", "bigint")]
     [DataRow("int", "int")]

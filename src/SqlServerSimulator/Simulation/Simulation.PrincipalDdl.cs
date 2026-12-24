@@ -8,16 +8,13 @@ partial class Simulation
 {
     /// <summary>
     /// Parses <c>CREATE USER name [{FOR | FROM} LOGIN name | WITHOUT LOGIN |
-    /// WITH PASSWORD = '…' | …] [WITH DEFAULT_SCHEMA = name …]</c>. The
-    /// simulator has no permission enforcement; only the principal name +
-    /// allocated id land in <see cref="Database.Principals"/> for catalog-
-    /// view round-trip. The post-name grammar (FROM LOGIN / WITH PASSWORD /
-    /// FROM EXTERNAL PROVIDER / DEFAULT_SCHEMA / etc.) parses-and-discards
-    /// up to the next statement boundary.
+    /// WITH PASSWORD = '…' | …] [WITH DEFAULT_SCHEMA = name …]</c>, adding
+    /// the principal to <see cref="Database.Principals"/> with the login it
+    /// maps to and its default schema.
     /// </summary>
     /// <remarks>
     /// Returns true on success so the dispatch loop's match-when-success
-    /// pattern fires; pre-existing principal name raises Msg 15023 verbatim.
+    /// pattern fires; a name already taken raises Msg 15023 verbatim.
     /// </remarks>
     internal static bool TryParseCreateUser(ParserContext context)
     {

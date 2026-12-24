@@ -21,8 +21,7 @@ namespace SqlServerSimulator.Parser;
 /// <para>
 /// The fields beyond <see cref="Name"/> / <see cref="ColumnNames"/> are
 /// mutable and used as scratch space during the body parse and during
-/// recursive iteration; they're never observed concurrently because the
-/// simulator is single-threaded per Simulation.
+/// recursive iteration, which one statement's one execution does.
 /// </para>
 /// </remarks>
 internal sealed class CteBinding(string name, string[] columnNames, Database database)

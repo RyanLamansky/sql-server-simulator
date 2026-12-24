@@ -7,8 +7,8 @@ namespace SqlServerSimulator;
 /// <summary>
 /// <c>sql_variant</c> over the wire, read by real Microsoft.Data.SqlClient:
 /// the per-row inner types on <c>sys.database_scoped_configurations</c>
-/// (bool / int / DBNull), the exact DacFx bacpac-export LEFT-JOIN shape whose
-/// <c>(bool)reader[…]</c> unbox drove the whole bundle, and CAST-wrapped
+/// (bool / int / DBNull), the exact DacFx bacpac-export LEFT-JOIN shape that
+/// unboxes <c>(bool)reader[…]</c>, and CAST-wrapped
 /// smallint / nvarchar / bit / NULL inner values.
 /// </summary>
 [TestClass]

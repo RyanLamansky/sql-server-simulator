@@ -7,8 +7,7 @@ namespace SqlServerSimulator;
 /// Probe-confirmed against SQL Server 2025: EF wraps SaveChanges through
 /// SqlClient's transaction API (not raw <c>BEGIN TRANSACTION</c> SQL), so
 /// the simulator's connection-scoped <see cref="Storage.UndoLog"/> handles
-/// the entire transaction lifecycle. Bundle 1 already covered statement-
-/// level atomicity; Bundle 2 adds the cross-statement transaction scope.
+/// the entire transaction lifecycle.
 /// </summary>
 [TestClass]
 public class EFCoreTransaction

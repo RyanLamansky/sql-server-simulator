@@ -4,9 +4,8 @@ using static SqlServerSimulator.TestHelpers;
 namespace SqlServerSimulator;
 
 /// <summary>
-/// Behavioral tests for the string-manipulation scalar functions added in
-/// the EF.Functions bundle: <c>STUFF</c>, <c>QUOTENAME</c>, <c>REPLICATE</c>,
-/// <c>SPACE</c>. PATINDEX has its own file because the centralized pattern-
+/// Behavioral tests for the string-manipulation scalar functions
+/// <c>STUFF</c>, <c>QUOTENAME</c>, <c>REPLICATE</c> and <c>SPACE</c>. PATINDEX has its own file because the centralized pattern-
 /// compiler refactor warrants concentrated coverage; FORMAT lives separately
 /// to keep its culture / format-token cases together.
 /// </summary>

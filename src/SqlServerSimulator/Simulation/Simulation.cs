@@ -423,9 +423,8 @@ public sealed partial class Simulation
     /// real server this is a view whose <c>current_value</c> column is
     /// <c>sql_variant</c> (probe-confirmed 2026-07-14: the three named rows
     /// carry <c>int</c> bases, <c>PurgeHistoryJobGuid</c> a <c>binary</c>
-    /// GUID). The simulator doesn't model sql_variant, and a single column
-    /// can't hold both an int and a binary GUID, so <c>current_value</c> is
-    /// surfaced as <c>nvarchar</c> — the integer rows stay CAST-compatible
+    /// GUID). Here it is <c>nvarchar</c>, settled in <c>docs/backlog.md</c>:
+    /// the integer rows stay CAST-compatible
     /// with the <c>bit</c> / <c>int</c> targets SSMS applies (the GUID row is
     /// never cast). Values copied verbatim from the reference. Constructed as
     /// a <see cref="View"/> directly (like the health-state seed) so no
@@ -3916,7 +3915,7 @@ public sealed partial class Simulation
             case ReservedKeyword { Keyword: Keyword.Begin }:
                 // Peek the token after BEGIN to disambiguate transaction-start
                 // (BEGIN TRAN / BEGIN TRANSACTION / BEGIN DISTRIBUTED TRAN) from
-                // not-modeled forms (BEGIN TRY / BEGIN ATOMIC) from a compound
+                // BEGIN TRY and BEGIN ATOMIC from a compound
                 // statement block (BEGIN … END). The transaction case restores
                 // and re-parses via TryParseBeginTransaction so its existing
                 // BEGIN-consuming flow stays untouched.

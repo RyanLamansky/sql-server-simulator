@@ -211,7 +211,7 @@ public sealed class ColumnLevelGrantTests
     [TestMethod]
     public void ColumnGrant_RevealsAllColumnMetadata()
     {
-        // Bundle 2 tie-in: a column grant reveals the object object-grain, so
+        // A column grant reveals the object object-grain, so
         // sys.columns shows every column (incl. the ungranted / denied ones).
         var sim = Seeded();
         AreEqual(4, sim.ExecuteScalar(

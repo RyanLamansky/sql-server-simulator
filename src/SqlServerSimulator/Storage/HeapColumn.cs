@@ -82,9 +82,8 @@ internal sealed class HeapColumn(string name, SqlType type, int? maxLength, bool
     /// <summary>
     /// True when the column was declared <c>ROWGUIDCOL</c> — the
     /// metadata marker that flags which <c>uniqueidentifier</c> column the
-    /// <c>$ROWGUID</c> pseudo-column resolves to. The simulator doesn't model
-    /// the pseudo-column reference; the flag is stored purely to round-trip
-    /// through <c>sys.columns.is_rowguidcol</c> /
+    /// <c>$ROWGUID</c> pseudo-column resolves to, reported by
+    /// <c>sys.columns.is_rowguidcol</c> /
     /// <c>COLUMNPROPERTY(…, 'IsRowGuidCol')</c> and the BACPAC model. Only one
     /// column per table may carry it (Msg 8196), and only a
     /// <c>uniqueidentifier</c> column (Msg 2761).

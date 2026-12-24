@@ -386,9 +386,8 @@ internal sealed class InlineTableValuedFunction(
 /// in <see cref="BatchContext.TableVariables"/>. Neither
 /// <see cref="BatchContext.UdfFrame"/> nor
 /// <see cref="BatchContext.ProcFrame"/> is set, so value-form
-/// <c>RETURN N</c> naturally raises Msg 178 (probe-confirmed against
-/// real SQL Server, which enforces this at CREATE time; the simulator
-/// surfaces it at invoke time instead). Bare <c>RETURN;</c> sets
+/// <c>RETURN N</c> naturally raises Msg 178, as the body binds at CREATE.
+/// Bare <c>RETURN;</c> sets
 /// <see cref="BatchContext.ReturnSignaled"/> and the dispatch loop
 /// bails — same path procedures use.
 /// </para>
@@ -399,8 +398,7 @@ internal sealed class InlineTableValuedFunction(
 /// <see cref="KeyConstraints"/> / <see cref="CheckConstraints"/> arrays
 /// hold the same constraint instances each per-call <see cref="HeapTable"/>
 /// hands off to its constraint enforcer — sharing is safe because
-/// constraint instances are immutable and the simulator runs
-/// single-threaded per <see cref="Simulation"/>.
+/// constraint instances are immutable.
 /// </para>
 /// </remarks>
 internal sealed class MultiStatementTableValuedFunction(

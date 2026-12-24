@@ -68,10 +68,7 @@ public class EFCoreCheckConstraint
         // EF Core's SqlServer provider sends multi-row INSERTs through a
         // single MERGE statement; the simulator's MERGE implementation
         // enforces CHECK per-row at insert time. The first failing row
-        // raises Msg 547, EF Core wraps it in DbUpdateException. Whether
-        // earlier rows in the batch are visible depends on transaction
-        // semantics — the simulator doesn't model transactions, so we only
-        // assert the exception, not roll-back atomicity.
+        // raises Msg 547, EF Core wraps it in DbUpdateException.
         using var context = new TestDbContext(TestDbContext.CreateStockItemsSimulation());
         context.StockItems.AddRange(
             new StockItem { Sku = "OK-1", Quantity = 5 },

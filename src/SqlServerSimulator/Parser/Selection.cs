@@ -58,8 +58,7 @@ internal sealed partial class Selection
     /// object name as written), captured for <c>FOR XML AUTO</c> /
     /// <c>FOR JSON AUTO</c>, which name each nesting level after its owning
     /// table. An empty array means the SELECT has no FROM clause at all
-    /// (Msg 6800 / 13600); null means the shape carries no source binding
-    /// (set-op chains), where AUTO falls back to the unmodeled rejection.
+    /// (Msg 6800 / 13600), and a set operation carries its leftmost branch's.
     /// Paired with <see cref="AutoColumnSource"/>.
     /// </summary>
     internal string?[]? AutoSourceNames;
@@ -942,8 +941,8 @@ internal sealed partial class Selection
 
         // OPTION (hint [, …]) — statement-level hint clause. Parsed as a
         // closed-list per Selection.Hints.cs; MAXRECURSION applies to in-
-        // scope recursive CTEs, everything else recognized is discarded
-        // (the simulator has nothing to dispatch on a hint against).
+        // scope recursive CTEs, and the rest are checked where the statement
+        // ends (SettleStatementHints).
         // Only the statement's own query takes one: a subquery's, a derived
         // table's, a CTE's or an EXISTS test's is Msg 156 at the keyword, and
         // so is a set operator or a second OPTION after it, while a FOR XML /

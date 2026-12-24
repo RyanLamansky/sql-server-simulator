@@ -266,7 +266,7 @@ internal sealed partial class Database
     /// Allocates the next user schema id. Counter is seeded so the first
     /// allocation returns 5 (matching real SQL Server's "user schemas start
     /// at 5" convention; ids 1-4 are pre-assigned to dbo / guest /
-    /// INFORMATION_SCHEMA / sys, with guest unmodeled in the simulator).
+    /// INFORMATION_SCHEMA / sys).
     /// </summary>
     public int AllocateSchemaId() => Interlocked.Increment(ref this.nextSchemaId);
 

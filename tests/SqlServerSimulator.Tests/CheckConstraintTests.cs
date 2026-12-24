@@ -164,8 +164,7 @@ public sealed class CheckConstraintTests
     [TestMethod]
     public void Check_ColumnEqualityWithLiterals()
     {
-        // Common shape: status code IN equivalent via OR chain (since IN
-        // isn't yet modeled). `status = 'A' OR status = 'B'`.
+        // Common shape: a status code list written as an OR chain.
         var simulation = new Simulation();
         _ = simulation.ExecuteNonQuery("""
             create table t (status nvarchar(1) constraint ck_status check (status = 'A' or status = 'B'));

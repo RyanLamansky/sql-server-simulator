@@ -6,9 +6,7 @@ namespace SqlServerSimulator;
 /// Tests for the principal-id / permission-check scalar family:
 /// <c>USER_ID</c>, <c>SUSER_ID</c>, <c>DATABASE_PRINCIPAL_ID</c>,
 /// <c>HAS_PERMS_BY_NAME</c>, <c>IS_MEMBER</c>, <c>IS_ROLEMEMBER</c>,
-/// <c>IS_SRVROLEMEMBER</c>. The simulator returns sensible placeholders
-/// (dbo's id, "yes" for the public role, "yes" for any non-NULL
-/// HAS_PERMS_BY_NAME) since it doesn't enforce permissions.
+/// <c>IS_SRVROLEMEMBER</c>, as the default <c>dbo</c> connection reads them.
 /// </summary>
 [TestClass]
 public sealed class PrincipalIdAndPermsTests

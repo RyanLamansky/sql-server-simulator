@@ -10,9 +10,8 @@ partial class Simulation
 {
     /// <summary>
     /// Parses the optional <c>WITH &lt;execute_option&gt; [, …]</c> trailer of
-    /// an <c>EXECUTE</c> statement — <c>RECOMPILE</c> (accepted and
-    /// discarded; the simulator has no plan-reuse decision to override) and
-    /// the three <c>RESULT SETS</c> forms. Returns the parsed result-set
+    /// an <c>EXECUTE</c> statement — <c>RECOMPILE</c>, which compiles the body
+    /// afresh for the call, and the three <c>RESULT SETS</c> forms. Returns the parsed result-set
     /// contract, or <see langword="null"/> when the statement carried no
     /// <c>RESULT SETS</c> option.
     /// </summary>

@@ -4,19 +4,13 @@ namespace SqlServerSimulator.Parser.Expressions;
 
 /// <summary>
 /// SQL <c>STATS_DATE(object_id, stats_id)</c>: returns the <c>datetime</c>
-/// of the last statistics refresh for the given index / statistics object.
-/// Real SQL Server returns NULL on a freshly-created index that hasn't
-/// triggered an auto-stats run yet; the simulator returns the owning
-/// table's <c>CreateDate</c> as a fake-but-realistic placeholder (the
-/// simulator has no stats lifecycle, so claiming "stats were computed
-/// when the table was created" is consistent with the no-update-stats-yet
-/// reality).
+/// of the last statistics refresh for the given index / statistics object, and
+/// NULL for one not built since its table was empty.
 /// </summary>
 /// <remarks>
 /// NULL on any NULL arg, unknown <c>object_id</c>, or unknown
-/// <c>stats_id</c>. <c>stats_id</c> is the same as
-/// <c>sys.indexes.index_id</c> (for index-backing stats); standalone
-/// statistics objects (<c>CREATE STATISTICS</c>) aren't modeled.
+/// <c>stats_id</c>, which is <c>sys.indexes.index_id</c> for an index's
+/// statistic and <c>sys.stats.stats_id</c> for a standalone one.
 /// </remarks>
 internal sealed class StatsDate : Expression
 {

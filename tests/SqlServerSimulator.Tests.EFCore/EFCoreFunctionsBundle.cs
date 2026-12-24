@@ -3,8 +3,8 @@ using Microsoft.EntityFrameworkCore;
 namespace SqlServerSimulator;
 
 /// <summary>
-/// Coverage for the <see cref="EF.Functions"/> members added in the EF.Functions
-/// scalar bundle: <c>IsNumeric</c>, <c>IsDate</c>, and <c>Random</c>. Each
+/// Coverage for the <see cref="EF.Functions"/> members <c>IsNumeric</c>,
+/// <c>IsDate</c>, and <c>Random</c>. Each
 /// emits the corresponding SQL Server built-in via the SqlServer provider,
 /// so the LINQ→SQL pipeline is the actual coverage target — raw SQL paths
 /// are validated in the *.Tests project.

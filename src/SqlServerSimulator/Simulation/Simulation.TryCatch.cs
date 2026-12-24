@@ -43,19 +43,12 @@ partial class Simulation
     /// reports "near 'try'"). Empty CATCH body is legal.
     /// </para>
     /// <para>
-    /// Fidelity gaps:
+    /// A name missing in the TRY's own statements (Msg 208) goes past its
+    /// CATCH, as on real, where one missing in dynamic SQL or a procedure the
+    /// TRY calls is caught. A caught error leaves an explicit transaction open,
+    /// doomed where <c>XACT_ABORT</c> or the error's kind says so
+    /// (<c>XACT_STATE()</c> -1).
     /// </para>
-    /// <list type="bullet">
-    /// <item>Parse-time name-resolution errors (Msg 208 / Msg 207) inside a
-    /// TRY body propagate out of the batch — the simulator parses the whole
-    /// batch eagerly while real SQL Server defers some name resolution.
-    /// Same root cause as the un-taken-IF deferred-name-resolution gap.</item>
-    /// <item><c>XACT_STATE()</c> and the XACT_ABORT / doomed-transaction
-    /// semantics aren't modeled. <c>@@TRANCOUNT</c> behaves correctly
-    /// (caught errors don't auto-rollback explicit transactions, matching
-    /// real SQL Server's XACT_ABORT OFF default), so the standard
-    /// <c>IF @@TRANCOUNT &gt; 0 ROLLBACK</c> idiom in CATCH works.</item>
-    /// </list>
     /// </remarks>
     private IEnumerable<SimulatedStatementOutcome> ParseTryCatch(BatchContext batch)
     {

@@ -69,9 +69,8 @@ public sealed class TriggerAtomicScopeTests
     }
 
     /// <summary>
-    /// The pre-existing explicit-transaction path already shared the
-    /// transaction's undo log; locked down so the auto-commit fix doesn't
-    /// regress it.
+    /// In an explicit transaction the trigger's writes share the transaction's
+    /// undo log.
     /// </summary>
     [TestMethod]
     public void ExplicitTransaction_BodyWriteThenThrow_RollsBackBoth()

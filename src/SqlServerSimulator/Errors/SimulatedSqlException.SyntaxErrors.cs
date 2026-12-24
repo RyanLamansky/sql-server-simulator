@@ -1065,11 +1065,8 @@ partial class SimulatedSqlException
     /// <summary>
     /// Mimics SQL Server error 18054: a <c>RAISERROR</c> call passed a numeric
     /// <c>msg_id</c> in the valid user-defined range (13000-2147483647 excluding
-    /// 50000) but no row matching that id exists in <c>sys.messages</c>. The
-    /// simulator hasn't modeled the <c>sys.messages</c> registry or
-    /// <c>sp_addmessage</c>, so every non-50000 numeric msg_id surfaces this
-    /// (probe-confirmed against SQL Server 2025 with the same wording for
-    /// unregistered ids: <c>"Error 60000, severity 16, state 1 was raised, but
+    /// 50000) but <c>sp_addmessage</c> has registered no message under it
+    /// (probe-confirmed against SQL Server 2025: <c>"Error 60000, severity 16, state 1 was raised, but
     /// no message with that error number was found in sys.messages. If error
     /// is larger than 50000, make sure the user-defined message is added using
     /// sp_addmessage."</c>). Class 16 State 1.

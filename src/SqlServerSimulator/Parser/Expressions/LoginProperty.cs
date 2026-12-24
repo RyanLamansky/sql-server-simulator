@@ -4,13 +4,11 @@ namespace SqlServerSimulator.Parser.Expressions;
 
 /// <summary>
 /// SQL <c>LOGINPROPERTY(login_name, property_name)</c>: returns a property of
-/// a SQL Server login. The simulator has no login model — every identity
-/// scalar converges on the single fixed login (<c>dbo</c>, the same
-/// placeholder <see cref="SUserName"/> reports), so only that login resolves;
-/// any other login name behaves like a nonexistent login and returns NULL for
-/// every property (probe-confirmed 2026-07-10: a nonexistent login yields NULL
-/// across the board). NULL login / NULL property → NULL. An unrecognized
-/// property name → NULL.
+/// a SQL Server login — one <c>CREATE LOGIN</c> registered, or <c>sa</c>, whose
+/// values are fixed. Any other login name returns NULL for every property
+/// (probe-confirmed 2026-07-10: a nonexistent login yields NULL across the
+/// board). NULL login / NULL property → NULL. An unrecognized property name →
+/// NULL.
 /// </summary>
 /// <remarks>
 /// <para>
@@ -23,14 +21,13 @@ namespace SqlServerSimulator.Parser.Expressions;
 /// NULL for the hash on the live server too, and the simulator stores none).
 /// </para>
 /// <para>
-/// For the fixed login the property values are plausible constants matching
-/// the live probe's shape: <c>PasswordLastSetTime</c> is a fixed seed date;
+/// For <c>sa</c> <c>PasswordLastSetTime</c> is a fixed seed date and
+/// <c>DefaultDatabase</c> <c>master</c>. For every login
 /// the <c>BadPassword*</c> / lockout time sentinels are <c>1900-01-01</c>;
 /// counts and <c>Is*</c> flags are <c>0</c>; <c>DaysUntilExpiration</c> /
 /// <c>PasswordHash</c> are NULL (a low-privilege login sees NULL for the hash
-/// on the live server too, and the simulator stores no login hash); <c>DefaultDatabase</c> is the session's current
-/// database; <c>DefaultLanguage</c> is <c>us_english</c>. Property names are
-/// case-insensitive.
+/// on the live server too, and the simulator stores no login hash). Property
+/// names are case-insensitive.
 /// </para>
 /// <para>
 /// Reference: https://learn.microsoft.com/en-us/sql/t-sql/functions/loginproperty-transact-sql

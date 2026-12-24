@@ -42,24 +42,21 @@ partial class Simulation
     /// </summary>
     /// <remarks>
     /// <para>
-    /// The simulator has no B-tree storage; non-UNIQUE indexes are catalog
-    /// metadata only — they're visible through <c>sys.indexes</c> /
-    /// <c>sys.index_columns</c> but don't accelerate queries or constrain
-    /// inserts. UNIQUE indexes use the existing key-uniqueness mechanism
-    /// (the same NULL-handling rule that <see cref="KeyConstraint"/>
-    /// applies — first NULL allowed, second raises Msg 2601). When a
+    /// The simulator has no B-tree storage: an index is catalog metadata, and
+    /// the key columns a read or a uniqueness check seeks by through the
+    /// heap's seek cache (see <c>docs/indexes.md</c>). A UNIQUE index enforces
+    /// the NULL-handling rule <see cref="KeyConstraint"/> applies — first NULL
+    /// allowed, second raises Msg 2601. When a
     /// WHERE filter is present, only rows for which the filter evaluates
     /// true participate in the uniqueness check, mirroring SQL Server's
     /// filtered-unique-index semantic.
     /// </para>
     /// <para>
-    /// The <c>WITH (option = value, …)</c> clause is parsed and discarded:
-    /// <c>FILLFACTOR</c>, <c>PAD_INDEX</c>, <c>IGNORE_DUP_KEY</c>,
-    /// <c>ONLINE</c>, etc. are all valid SQL Server options that don't
-    /// alter behavior in the simulator. The <c>CLUSTERED</c> keyword is
-    /// likewise accepted but doesn't change storage — every table is a
-    /// flat heap regardless of declared clustering. It does gate the
-    /// <c>INCLUDE</c> list, which real refuses on a clustered index
+    /// The <c>WITH (option = value, …)</c> clause's options are checked by
+    /// name and kept where the catalog reports them, <c>IGNORE_DUP_KEY</c>
+    /// changing what a duplicate does. <c>CLUSTERED</c> doesn't change storage
+    /// — every table is a flat heap — but gives a scan its key order, and
+    /// gates the <c>INCLUDE</c> list, which real refuses on a clustered index
     /// (Msg 10601) since its leaf already carries every column.
     /// </para>
     /// </remarks>

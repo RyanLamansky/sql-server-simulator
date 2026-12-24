@@ -8,11 +8,9 @@ namespace SqlServerSimulator;
 /// <c>DATABASEPROPERTYEX</c>), per-column (<c>CREATE TABLE col TYPE COLLATE name</c>,
 /// <c>sys.columns.collation_name</c>, <c>INFORMATION_SCHEMA.COLUMNS.COLLATION_NAME</c>),
 /// the recognized-collation whitelist (<c>sys.fn_helpcollations</c>), and the
-/// failure path for unrecognized names. Comparison / sort / LIKE still route
-/// through the simulator's default collation regardless of declared metadata —
-/// these tests cover the round-trip, not the semantic divergence (the
-/// fidelity gap is documented in
-/// <c>docs/database-options.md</c>'s COLLATE-clause caveat).
+/// failure path for unrecognized names. What a declared collation does to
+/// comparison, sorting and LIKE is covered in
+/// <see cref="CollationBehaviorTests"/> and <see cref="CollationDeclaredColumnTests"/>.
 /// </summary>
 [TestClass]
 public sealed class CollationMetadataTests
@@ -346,10 +344,9 @@ public sealed class CollationMetadataTests
             "SELECT SQL_VARIANT_PROPERTY(DATABASEPROPERTYEX('simulated', 'Collation'), 'BaseType')"));
 
     /// <summary>
-    /// DBCC CHECKDB isn't modeled, so the property is a NULL sql_variant;
-    /// SMO's CAST(ISNULL(prop, 0) AS datetime) must resolve to 1900-01-01
-    /// (ISNULL fixes to sql_variant wrapping the int 0, CAST to datetime
-    /// epoch) — probe-confirmed against SQL Server 2025.
+    /// Before any DBCC CHECKDB the property is 1900-01-01, which SMO's
+    /// CAST(ISNULL(prop, 0) AS datetime) must resolve to — probe-confirmed
+    /// against SQL Server 2025.
     /// </summary>
     [TestMethod]
     public void DatabasePropertyEx_LastGoodCheckDbTime_SmoIsNullCastShape_ResolvesToEpoch()

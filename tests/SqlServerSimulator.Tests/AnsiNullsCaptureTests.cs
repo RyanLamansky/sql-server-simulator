@@ -8,8 +8,6 @@ namespace SqlServerSimulator;
 /// surfaces through <c>sys.tables.uses_ansi_nulls</c> /
 /// <c>sys.sql_modules.uses_ansi_nulls</c> and
 /// <c>OBJECTPROPERTY(id, 'IsAnsiNullsOn' | 'ExecIsAnsiNullsOn')</c>.
-/// Metadata only — the <c>= NULL</c> comparison semantic the option governs
-/// isn't modeled, so a body created under OFF still compares ANSI-style.
 /// Probe-confirmed against SQL Server 2025.
 /// </summary>
 [TestClass]

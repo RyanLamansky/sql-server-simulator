@@ -3,14 +3,10 @@ using static Microsoft.VisualStudio.TestTools.UnitTesting.Assert;
 namespace SqlServerSimulator;
 
 /// <summary>
-/// Tests for <c>@@ERROR</c>. The simulator always returns 0 because TRY/CATCH
-/// isn't modeled — any <c>SimulatedSqlException</c> propagates out of the
-/// dispatch loop and terminates the batch, so the only statements that ever
-/// complete are successful ones and the most-recently-completed statement's
-/// error number is always 0. Apps that read <c>@@ERROR</c> in straight-line
-/// scripts (no TRY/CATCH wrapping) get correct behavior; apps that wrap a
-/// statement-terminating-only error in TRY/CATCH and expect to observe the
-/// number won't work until TRY/CATCH lands.
+/// Tests for <c>@@ERROR</c> after statements that succeed, where it is 0. What
+/// it reads after one that fails is covered with the batches that go on past
+/// an error (<see cref="BatchErrorContinuationInProcTests"/>) and with
+/// <c>TRY</c> / <c>CATCH</c>.
 /// </summary>
 [TestClass]
 public sealed class AtAtErrorTests

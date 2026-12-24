@@ -568,9 +568,8 @@ public sealed class InformationSchemaTests
     }
 
     // sys.default_constraints surfaces the bound column_id + the parenthesized
-    // default text. A string literal wraps in a single paren pair ('x' → ('x'),
-    // matching real; the simulator does not re-normalize numeric literals to
-    // real's double-paren form — a pre-existing documented quirk).
+    // default text: a string literal wraps in one paren pair ('x' → ('x')) and
+    // a numeric one in two (5 → ((5))), as on real.
     [TestMethod]
     public void DefaultConstraints_Definition_And_ParentColumnId()
     {

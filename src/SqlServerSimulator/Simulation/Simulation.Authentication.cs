@@ -58,7 +58,7 @@ partial class Simulation
     /// Resolves the database user a login runs as in <paramref name="target"/>,
     /// returning <see langword="false"/> (a Msg 4060 connect refusal, Msg 916 on
     /// a mid-session <c>USE</c>) when the login has no access. Resolution order
-    /// (probe-confirmed against SQL Server 2025, PROBE_NOTES_HARDENING bundle 1):
+    /// (probe-confirmed against SQL Server 2025):
     /// <list type="number">
     /// <item>A <b>login registry with no SQL login</b> is the zero-configuration dev mode:
     /// any credentials map to <c>dbo</c> everywhere. This is the honest
@@ -66,9 +66,9 @@ partial class Simulation
     /// invariant the whole no-login test corpus rides on.</item>
     /// <item>A <b>sysadmin-member login</b> (<c>sa</c>, or any login added to the
     /// <c>sysadmin</c> fixed server role) → <c>dbo</c> in every database,
-    /// overriding any explicit <c>FOR LOGIN</c> mapping (probe6 N3). The dbo
+    /// overriding any explicit <c>FOR LOGIN</c> mapping. The dbo
     /// effective principal then bypasses every check, including explicit
-    /// DENY (N3b).</item>
+    /// DENY.</item>
     /// <item>The login that <b>owns</b> the database
     /// (<see cref="Database.OwnerLoginName"/>) → <c>dbo</c> there.</item>
     /// <item>An explicit mapped user (<c>CREATE USER … FOR LOGIN</c>) in the

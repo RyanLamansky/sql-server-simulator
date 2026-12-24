@@ -45,12 +45,9 @@ partial class Simulation
     /// clause.
     /// </para>
     /// <para>
-    /// <strong>Fidelity gaps</strong>: real SQL Server schema-binds inline
-    /// TVFs and rejects DROP TABLE of any table the body references; the
-    /// simulator records <c>WITH SCHEMABINDING</c> on
-    /// <see cref="UserDefinedFunction.IsSchemaBound"/> but doesn't track the
-    /// dependency, so a DROP of a referenced table succeeds and the TVF
-    /// later fails at call time when re-resolving.
+    /// <strong>Schema binding</strong>: <c>WITH SCHEMABINDING</c> is recorded
+    /// on <see cref="UserDefinedFunction.IsSchemaBound"/>, and the objects such
+    /// a body names then refuse the changes it depends on.
     /// </para>
     /// <para>
     /// <strong>ALTER</strong>: the replacement keeps the function's

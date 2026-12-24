@@ -34,7 +34,7 @@ internal enum SlotRewriteKind
 }
 
 /// <summary>
-/// Per-statement (Bundle 1) / per-connection-transaction (Bundle 2) record
+/// Per-statement and per-connection-transaction record
 /// of heap mutations and temp-table DDL, walked in reverse on rollback.
 /// Insert entries are undone by tombstoning the slot they created; delete
 /// entries by clearing the tombstone bit on the slot they cleared.

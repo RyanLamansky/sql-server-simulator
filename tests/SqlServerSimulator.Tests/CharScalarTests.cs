@@ -163,9 +163,8 @@ public sealed class CharScalarTests
     [TestMethod]
     public void Char13Plus10_EmbedsCRLF()
     {
-        // The PRINT-bundle observation that drove this feature: CHAR(13) +
-        // CHAR(10) is the idiomatic way to embed CR+LF in T-SQL string
-        // literals.
+        // CHAR(13) + CHAR(10) is the idiomatic way to embed CR+LF in T-SQL
+        // string literals.
         var sim = new Simulation();
         AreEqual(2, sim.ExecuteScalar("select len(CHAR(13)+CHAR(10))"));
         AreEqual("a\nb", sim.ExecuteScalar("select 'a'+CHAR(10)+'b'"));

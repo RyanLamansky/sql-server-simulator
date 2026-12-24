@@ -43,9 +43,8 @@ partial class Simulation
         context.MoveNextRequired();
         if (context.Token is Name authorizationWord && authorizationWord.Value.Equals("AUTHORIZATION", StringComparison.OrdinalIgnoreCase))
         {
-            // AUTHORIZATION <owner> parses and is discarded — schema/assembly
-            // ownership by a named principal isn't modeled, so every assembly
-            // is owned by dbo.
+            // AUTHORIZATION <owner> parses and is discarded, so a new assembly
+            // is dbo's until ALTER AUTHORIZATION moves it.
             context.MoveNextRequired();
             _ = BatchContext.ParseObjectName(context);
             context.MoveNextRequired();

@@ -827,8 +827,8 @@ public sealed class StoredProcedureTests
     {
         // The SMO StoredProcedure property-bag reads is_auto_executed (projected
         // as [Startup]) alongside the rest; a missing column fails the whole bag
-        // query Msg 207 and every StoredProcedure property errors. Startup procs
-        // (sp_procoption) aren't modeled, so is_auto_executed is a constant 0.
+        // query Msg 207 and every StoredProcedure property errors. It is 0 until
+        // sp_procoption marks the procedure for startup.
         using var connection = Open();
         _ = connection.CreateCommand("create procedure dbo.p as select 1").ExecuteNonQuery();
         using var reader = connection.CreateCommand("""

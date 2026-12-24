@@ -1932,15 +1932,16 @@ public sealed class SimulatedDbConnection : DbConnection
     /// <item><c>READ UNCOMMITTED</c> — readers behave like <c>WITH (NOLOCK)</c>
     /// (skip row-conflict check, dirty reads).</item>
     /// <item><c>READ COMMITTED</c> (default) — readers conflict-check each
-    /// row against tx-scoped row-X holders; no row-S retained.</item>
+    /// row against tx-scoped row-X holders and retain no row-S, or read the
+    /// statement's own snapshot under <c>READ_COMMITTED_SNAPSHOT</c>.</item>
     /// <item><c>REPEATABLE READ</c> — readers acquire tx-scoped row-S per
     /// row read (so reread sees the same value).</item>
-    /// <item><c>SERIALIZABLE</c> — REPEATABLE READ + tx-scoped table-S at
-    /// scan start (phantom protection at table granularity since the simulator
-    /// has no indexes to range-lock through).</item>
-    /// <item><c>SNAPSHOT</c> — parses-and-discards (MVCC is phase 3); behaves
-    /// as READ COMMITTED for now.</item>
+    /// <item><c>SERIALIZABLE</c> — REPEATABLE READ plus the key ranges a seek
+    /// reads through, or the table where no key serves the read.</item>
+    /// <item><c>SNAPSHOT</c> — readers see the transaction's snapshot and take
+    /// no row locks.</item>
     /// </list>
+    /// The rules are in <c>docs/locking.md</c>.
     /// </summary>
     internal IsolationLevel SessionIsolationLevel = IsolationLevel.ReadCommitted;
 
@@ -2372,9 +2373,7 @@ public sealed class SimulatedDbConnection : DbConnection
     /// <c>TRY/CATCH</c> dispatch wrapper when a statement throws a
     /// <see cref="SimulatedSqlException"/> caught at a TRY boundary; reset to
     /// <c>0</c> after every successful statement (so the value reflects the
-    /// previous-statement-only contract, matching SQL Server). Before the
-    /// TRY/CATCH bundle this was hardcoded to <c>0</c> because errors
-    /// terminated the batch — no caught error path existed.
+    /// previous-statement-only contract, matching SQL Server).
     /// </summary>
     internal int LastErrorNumber;
 

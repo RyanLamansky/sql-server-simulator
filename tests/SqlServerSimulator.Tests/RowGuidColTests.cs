@@ -4,8 +4,7 @@ namespace SqlServerSimulator;
 
 /// <summary>
 /// Exercises the <c>ROWGUIDCOL</c> column marker: a uniqueidentifier-only,
-/// one-per-table metadata annotation with no runtime effect (the simulator
-/// doesn't model the <c>$ROWGUID</c> pseudo-column). It round-trips through
+/// one-per-table marker of the column <c>$ROWGUID</c> reads. It round-trips through
 /// <c>sys.columns.is_rowguidcol</c> / <c>COLUMNPROPERTY(…, 'IsRowGuidCol')</c>
 /// for BACPAC parity. Errors probed against SQL Server 2025 (2026-07-17):
 /// Msg 2761 (non-uniqueidentifier) and Msg 8196 (duplicate) — both compile-time.

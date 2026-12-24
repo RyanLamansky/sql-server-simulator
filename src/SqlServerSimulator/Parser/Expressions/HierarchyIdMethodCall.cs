@@ -11,10 +11,9 @@ namespace SqlServerSimulator.Parser.Expressions;
 /// <remarks>
 /// The method-name set is a closed accept-list:
 /// <c>GetLevel</c>, <c>GetAncestor</c>, <c>GetDescendant</c>,
-/// <c>GetReparentedValue</c>, <c>IsDescendantOf</c>, <c>ToString</c>. The closed-list shape means an
-/// unrelated column literally named (for example) <c>GetLevel</c> can collide
-/// with the parser's dispatch — accepted as a known limitation given the
-/// AW-minimum-viable bundle scope.
+/// <c>GetReparentedValue</c>, <c>IsDescendantOf</c>, <c>ToString</c>. A user
+/// function sharing one of the names is asked for first
+/// (<c>Expression.NamesUserFunction</c>).
 /// </remarks>
 internal sealed class HierarchyIdMethodCall : Expression
 {

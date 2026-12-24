@@ -364,11 +364,7 @@ partial class Simulation
         // its owning column — table-level CHECK has no such restriction.
         // Walk each inline predicate's Expression operands structurally via
         // <see cref="Expression.VisitColumnReferences(Action{MultiPartName})"/> and reject any peer
-        // reference. Coverage is limited to the common container subclasses
-        // (Reference, Parenthesized, TwoSidedExpression, Cast, Length) — peer
-        // refs buried in less-common containers escape detection here and
-        // surface at INSERT instead (fidelity gap documented on
-        // <see cref="Expression.VisitColumnReferences(Action{MultiPartName})"/>).
+        // reference, however deep it sits.
         foreach (var pending in pendingChecks)
         {
             if (pending.InlineColumn is not { } owningColumn)
