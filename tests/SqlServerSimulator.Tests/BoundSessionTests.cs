@@ -196,6 +196,38 @@ public class BoundSessionTests
         AreEqual(0, Scalar(bound, "select count(*) from sys.dm_tran_locks where resource_type <> 'DATABASE'"));
     }
 
+    /// <summary>
+    /// The sessions of one transaction closing at once: whichever goes last
+    /// rolls it back, where each could take the other to be staying and leave
+    /// its locks to nobody.
+    /// </summary>
+    [TestMethod]
+    public void BothSessionsClosingAtOnce_EndIt()
+    {
+        var sim = Seeded();
+        using var other = sim.CreateOpenConnection();
+        using var together = new Barrier(2);
+        for (var round = 0; round < 200; round++)
+        {
+            var owner = sim.CreateOpenConnection();
+            var bound = sim.CreateOpenConnection();
+            _ = Bind(owner, bound);
+            _ = bound.CreateCommand("update t set v = v + 1").ExecuteNonQuery();
+            var closing = Task.Run(
+                () =>
+                {
+                    together.SignalAndWait(TestContext.CancellationToken);
+                    bound.Dispose();
+                },
+                TestContext.CancellationToken);
+            together.SignalAndWait(TestContext.CancellationToken);
+            owner.Dispose();
+            closing.Wait(TestContext.CancellationToken);
+            AreEqual(0, Scalar(other, "select count(*) from sys.dm_tran_locks where resource_type <> 'DATABASE'"), $"round {round}");
+        }
+        AreEqual(2, Scalar(other, "select count(*) from t"));
+    }
+
     [TestMethod]
     public async Task BoundSessionsRunningAtOnce_TakeTurnsInTheTransaction()
     {

@@ -817,7 +817,11 @@ public sealed class SimulatedDbTransaction : DbTransaction
     {
         lock (this.membersGate)
         {
-            if (this.Members is not { } members || !members.Contains(connection))
+            // The others may have left since the caller saw the transaction
+            // shared, which leaves it to the session that began it alone.
+            if (this.Members is not { } members)
+                return this.Ended || !ReferenceEquals(connection, this.Owner);
+            if (!members.Contains(connection))
                 return true;
             // The holds move only between other members' statements, whose
             // locks are being taken under the owner they leave.
