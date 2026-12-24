@@ -231,12 +231,13 @@ partial class SimulatedSqlException
     /// <summary>
     /// Mimics SQL Server error 8116: the LHS of an <c>AT TIME ZONE</c>
     /// expression is a type SQL Server doesn't accept (<c>date</c> or
-    /// <c>time</c>). Probe-confirmed against SQL Server 2025 (2026-05-09);
+    /// <c>time</c>), or its zone name, argument 2, isn't a character string.
+    /// Probe-confirmed against SQL Server 2025 (2026-05-09);
     /// the wording uses the family-root name (<c>date</c> / <c>time</c>),
     /// not a parameterized form.
     /// </summary>
-    internal static SimulatedSqlException AtTimeZoneInvalidArgument(string typeName) =>
-        new($"Argument data type {typeName} is invalid for argument 1 of AT TIME ZONE function.", 8116, 16, 1);
+    internal static SimulatedSqlException AtTimeZoneInvalidArgument(string typeName, int argument = 1) =>
+        new($"Argument data type {typeName} is invalid for argument {argument} of AT TIME ZONE function.", 8116, 16, 1);
 
     /// <summary>
     /// Mimics SQL Server error 9820: the time-zone string supplied to

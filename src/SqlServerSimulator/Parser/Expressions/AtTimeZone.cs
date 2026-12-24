@@ -30,11 +30,9 @@ namespace SqlServerSimulator.Parser.Expressions;
 /// <para>Zone-name binding is tighter than <c>+</c> (probe-confirmed: <c>expr AT
 /// TIME ZONE 'UT' + 'C'</c> raises Msg 402 because real SQL Server parses it as
 /// <c>(expr AT TIME ZONE 'UT') + 'C'</c>, not <c>expr AT TIME ZONE 'UTC'</c>).
-/// To match, the zone-name slot accepts only a primary expression: a literal,
-/// a numeric literal, a <c>NULL</c>, an <c>@variable</c>, an unqualified
-/// column reference, or a parenthesized full expression. Multi-part dotted
-/// column refs and binary-operator chains in the zone-name slot aren't
-/// modeled — wrap in parens if needed.</para>
+/// The slot takes any operand short of that: a dotted column, a call, a
+/// <c>CASE</c>, a subquery, a <c>COLLATE</c> of one (probed 2026-12-24 against
+/// SQL Server 2025).</para>
 /// </remarks>
 internal sealed class AtTimeZone(Expression source, Expression zoneNameExpression) : Expression
 {
@@ -45,13 +43,18 @@ internal sealed class AtTimeZone(Expression source, Expression zoneNameExpressio
     /// The operand's type is judged as the statement compiles: anything but
     /// <c>datetime</c>, <c>smalldatetime</c>, <c>datetime2</c> or
     /// <c>datetimeoffset</c> is Msg 8116 there, a column of an empty table and
-    /// a variable included (probed 2026-10-19 against SQL Server 2025).
+    /// a variable included (probed 2026-10-19 against SQL Server 2025). The
+    /// zone name's type is judged after it, and is a character string's other
+    /// than <c>text</c> and <c>ntext</c> (probed 2026-12-24).
     /// </summary>
     public override SqlType GetSqlType(BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType)
     {
         var lhs = this.source.GetSqlType(batch, resolveColumnType);
         if (lhs is not (DateTimeOffsetSqlType or DateTime2SqlType) && lhs != SqlType.DateTime && lhs != SqlType.SmallDateTime && !IsUntypedNullLiteral(this.source))
             throw SimulatedSqlException.AtTimeZoneInvalidArgument(SimulatedSqlException.FamilyRootName(lhs));
+        var zone = this.zoneNameExpression.GetSqlType(batch, resolveColumnType);
+        if ((!SqlType.IsStringCategory(zone) || zone.IsLegacyLob || zone is XmlSqlType) && !IsUntypedNullLiteral(this.zoneNameExpression))
+            throw SimulatedSqlException.AtTimeZoneInvalidArgument(SimulatedSqlException.FamilyRootName(zone), argument: 2);
         return ResolveResultType(lhs);
     }
 
@@ -123,8 +126,8 @@ internal sealed class AtTimeZone(Expression source, Expression zoneNameExpressio
     /// from <see cref="Expression.Parse"/>'s binary-operator loop. The current
     /// token is the <c>AT</c> contextual keyword; this method consumes
     /// <c>TIME</c>, <c>ZONE</c>, and a primary zone-name expression, then
-    /// leaves the cursor on the last consumed token of the zone-name (so the
-    /// caller's surrounding loop can advance via <c>GetNextOptional</c>).
+    /// leaves the cursor on the first token past the zone name, as
+    /// <see cref="Expression.ParsePrimary"/> does.
     /// </summary>
     public static AtTimeZone ParsePostfix(Expression source, ParserContext context)
     {
@@ -139,34 +142,7 @@ internal sealed class AtTimeZone(Expression source, Expression zoneNameExpressio
             throw SimulatedSqlException.SyntaxErrorNear(context);
         context.MoveNextRequired();
 
-        var zoneNameExpression = ParseTimeZonePrimary(context);
-        return new AtTimeZone(source, zoneNameExpression);
-    }
-
-    /// <summary>
-    /// Parses the zone-name slot. Limited to primary expressions because
-    /// SQL Server's AT TIME ZONE precedence is tighter than binary <c>+</c>;
-    /// supporting full expressions here would mis-bind <c>expr AT TIME ZONE
-    /// 'X' + 'Y'</c>. For full expressions, callers wrap in parentheses.
-    /// </summary>
-    private static Expression ParseTimeZonePrimary(ParserContext context) => context.Token switch
-    {
-        Literal lit => new Value(lit.Value),
-        Numeric num => new Value(num.Value),
-        ReservedKeyword { Keyword: Keyword.Null } => new Value(),
-        AtPrefixedString atVar => new VariableReference(atVar, context),
-        Name name => new Reference(name),
-        Operator { Character: '(' } => ParseParenthesizedZone(context),
-        _ => throw SimulatedSqlException.SyntaxErrorNear(context),
-    };
-
-    private static Expression ParseParenthesizedZone(ParserContext context)
-    {
-        context.MoveNextRequired();
-        var inner = Expression.Parse(context);
-        return context.Token is not Operator { Character: ')' }
-            ? throw SimulatedSqlException.SyntaxErrorNear(context)
-            : inner;
+        return new AtTimeZone(source, Expression.ParsePrimary(context, zoneName: true));
     }
 
     internal override string DebugDisplay() =>

@@ -231,7 +231,12 @@ internal abstract class Expression : ExpressionNode
     /// count is a lone operand: parsing it as a full expression would fold
     /// <c>TOP 1 *</c> into a multiplication and swallow the select-list star.
     /// </summary>
-    internal static Expression ParsePrimary(ParserContext context)
+    /// <param name="context">The parser, on the operand's first token.</param>
+    /// <param name="zoneName">
+    /// Whether the operand is an <c>AT TIME ZONE</c>'s zone name, which a
+    /// further <c>AT TIME ZONE</c> ends rather than joins.
+    /// </param>
+    internal static Expression ParsePrimary(ParserContext context, bool zoneName = false)
     {
         // The two signs sit at SQL Server's *additive* precedence level —
         // below `* / %` — so a sign takes the whole following multiplicative
@@ -251,7 +256,7 @@ internal abstract class Expression : ExpressionNode
             Operator { Character: '+' } => ParseSignedOperand(context),
             Operator { Character: '-' } => Negate.Of(ParseSignedOperand(context)),
             Operator { Character: '~' } => new BitwiseNot(ParsePrimary(context.MoveNextRequiredReturnSelf())),
-            _ => ParsePostfix(ParseLeadingAtom(context), context),
+            _ => ParsePostfix(ParseLeadingAtom(context), context, zoneName),
         };
     }
 
@@ -421,17 +426,23 @@ internal abstract class Expression : ExpressionNode
     /// operator onto <paramref name="expression"/>, looping until the next
     /// token is a binary operator or a surrounding terminator (which it leaves
     /// on <see cref="ParserContext.Token"/> for the caller). See
-    /// <see cref="ParsePrimary"/> for the full postfix set.
+    /// <see cref="ParsePrimary"/> for the full postfix set, and for
+    /// <paramref name="zoneName"/>.
     /// </summary>
-    private static Expression ParsePostfix(Expression expression, ParserContext context)
+    private static Expression ParsePostfix(Expression expression, ParserContext context, bool zoneName)
     {
+        // A postfix whose own operand ran on to the token past it, which the
+        // next pass reads where it stands.
+        var onNext = false;
         // Each pass past the first follows a postfix the loop applied, of which
         // real's compile chains PostfixChainLimit, less the levels around.
         for (var applied = 0; ; applied++)
         {
             if (context.ExpressionDepth + applied > PostfixChainLimit)
                 throw SimulatedSqlException.ServerStackLimitReached();
-            switch (context.GetNextOptional())
+            var next = onNext ? context.Token : context.GetNextOptional();
+            onNext = false;
+            switch (next)
             {
                 case Operator { Character: '.' }:
                     {
@@ -809,12 +820,14 @@ internal abstract class Expression : ExpressionNode
                 // and ZONE are all contextual identifiers (SQL Server doesn't
                 // reserve any of them); the runtime check rejects date/time
                 // LHS with Msg 8116. Binds tighter than `+` so the zone-name
-                // slot is a primary expression — full expressions need parens.
+                // slot is a primary expression — full expressions need parens —
+                // and a run of them applies left to right.
                 // An AT not followed by TIME is an alias, as in `SELECT 1 at`
                 // (probed 2026-10-15 against SQL Server 2025).
-                case UnquotedString { ContextualKeyword: ContextualKeyword.At } when AtTimeZone.IsAhead(context):
+                case UnquotedString { ContextualKeyword: ContextualKeyword.At } when !zoneName && AtTimeZone.IsAhead(context):
                     {
                         expression = AtTimeZone.ParsePostfix(expression, context);
+                        onNext = true;
                         continue;
                     }
                 // expr COLLATE collation_name postfix. Binds tighter than

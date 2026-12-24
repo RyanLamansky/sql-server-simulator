@@ -194,8 +194,9 @@ Postfix operator; LHS-type-discriminated semantics:
 - `datetimeoffset AT TIME ZONE 'X'`: preserves UTC instant; both offset and wall-clock change.
 
 Result is always `datetimeoffset` with LHS fractional precision preserved (`datetime2(N)`/`datetimeoffset(N)` → `datetimeoffset(N)`; legacy `datetime` → `datetimeoffset(3)`, `smalldatetime` → `datetimeoffset(0)`).
-`date`/`time` LHS → Msg 8116.
+`date`/`time` LHS → Msg 8116, as is a zone name that isn't a character string (`text` and `ntext` included), naming argument 2.
 Unrecognized zone → Msg 9820.
+The zone name is any operand short of a binary operator — a dotted column, a call, a `CASE`, a subquery, a `COLLATE` of one — and a run of `AT TIME ZONE` applies left to right (probed 2026-12-24 against SQL Server 2025).
 NULL on either side propagates.
 A wall clock naming an instant outside the UTC range is Msg 9813 state 1; a `datetimeoffset` whose local time would leave the range instead clamps to that end of the range at `+00:00` — `'0001-01-01 07:59 +00:00' AT TIME ZONE 'Pacific Standard Time'` is `0001-01-01 00:00 +00:00`, and `'9999-12-31 15:00:00.1234 +00:00'` in Tokyo is `9999-12-31 23:59:59.9999 +00:00` (probed 2026-10-16 against SQL Server 2025).
 

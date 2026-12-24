@@ -19,6 +19,40 @@ public sealed class AtTimeZoneTests
         AreEqual(TimeSpan.Zero, result.Offset);
     }
 
+    /// <summary>
+    /// The zone name is any operand short of a binary operator, and a run of
+    /// <c>AT TIME ZONE</c> applies left to right (probed 2026-12-24 against SQL
+    /// Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("d at time zone q.z")]
+    [DataRow("d at time zone [q].[z]")]
+    [DataRow("d at time zone lower(q.z)")]
+    [DataRow("d at time zone convert(varchar(9), z)")]
+    [DataRow("d at time zone case when 1 = 1 then 'UTC' end")]
+    [DataRow("d at time zone coalesce(null, z)")]
+    [DataRow("d at time zone (select 'UTC')")]
+    [DataRow("d at time zone 'UTC' collate Latin1_General_BIN")]
+    [DataRow("d at time zone {fn lcase(q.z)}")]
+    [DataRow("d at time zone q.z at time zone q.z")]
+    [DataRow("d at time zone 'Pacific Standard Time' at time zone q.z")]
+    public void ZoneName_IsAnyOperand(string expression)
+    {
+        var result = (DateTimeOffset)ExecuteScalar($"create table t (d datetime2, z varchar(50)); insert t values ('2026-05-09T12:00:00', 'UTC'); select {expression} as zoned from t q where {expression} is not null order by {expression}")!;
+        AreEqual(TimeSpan.Zero, result.Offset);
+        AreEqual(expression.Contains("Pacific", StringComparison.Ordinal) ? 19 : 12, result.Hour);
+    }
+
+    [TestMethod]
+    [DataRow("1", "int")]
+    [DataRow("-1", "int")]
+    [DataRow("getdate()", "datetime")]
+    [DataRow("cast('UTC' as text)", "text")]
+    [DataRow("cast('<a/>' as xml)", "xml")]
+    [DataRow("cast('UTC' as sql_variant)", "sql_variant")]
+    public void ZoneName_ThatIsNoCharacterString_IsMsg8116(string zone, string type)
+        => new Simulation().AssertSqlError($"select sysdatetime() at time zone {zone}", 8116, $"Argument data type {type} is invalid for argument 2 of AT TIME ZONE function.");
+
     [TestMethod]
     public void DateTime2_AtPacific_StaysAtSameWallClockWithDaylightOffset()
     {
