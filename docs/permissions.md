@@ -286,8 +286,9 @@ Both SELECT and the UPDATE pair (assigned columns need UPDATE, WHERE / SET-RHS c
 All probe-confirmed against SQL Server 2025.
 
 **Coverage note.**
-Column collection uses the structural expression visitors, which reach a column inside a function's arguments.
-They miss a **correlated outer reference**: with `SELECT` granted on `t(id)` alone, `SELECT id, (SELECT t.b) FROM t` and `… WHERE EXISTS (SELECT 1 WHERE t.b = 42)` read `b` where the uncorrelated spelling is Msg 230.
+Column collection uses the structural expression visitors, which reach a column inside a function's arguments but don't enter a nested query.
+A nested query's **correlated reference** is noted where the enclosing scope answers the name instead: on the source it reads (`FromSource.NestedReads`) or, for a single-target `UPDATE` / `DELETE`, among the statement's target reads (`ParserContext.TargetReads`), so a scope that hands its nested queries a resolver of its own does the same.
+A joined `UPDATE` / `DELETE` asks `SELECT` on each source it reads as a whole, stricter than real's column-grain check.
 Direct references, arithmetic / comparison, `CAST`, aggregates, and `SELECT *` are covered.
 
 ### Cross-database references
@@ -971,7 +972,7 @@ The current-principal / id scalars read the session's effective principal; `HAS_
 
 ## Known gaps
 
-- **Column-level grants** ship for SELECT / UPDATE / REFERENCES reads and writes, on tables and views alike, and a column list on INSERT is real's Msg 1020 — see [Column-level grants](#column-level-grants). Residual gap: a correlated outer reference inside a subquery isn't checked.
+- **Column-level grants** ship for SELECT / UPDATE / REFERENCES reads and writes, on tables and views alike, and a column list on INSERT is real's Msg 1020 — see [Column-level grants](#column-level-grants).
 - **Server permissions whose statements aren't built** — endpoints and a signed assembly's login's `UNSAFE ASSEMBLY`; every modeled server-scope statement is gated — see [Server permissions and the fixed server roles](#not-modeled-yet).
 - **`msdb`'s own seeded grants** — `EXECUTE` on its procedures and the grants to principals the simulator doesn't carry.
 - **`sys.server_permissions` endpoint rows** — real seeds `public` with per-endpoint `CONNECT` (class 105) alongside the class-100 rows the simulator seeds; the simulator models no endpoint class.

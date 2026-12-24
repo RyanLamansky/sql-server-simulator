@@ -85,7 +85,7 @@ internal sealed partial class Selection
         {
             if (name.Count == 1 && !this.closed && !RowLocator.IsLocatorName(name))
                 this.names.Add(new BoundName(name, scope, outer));
-            return ResolveColumnTypeAcrossSources(scope, name, outer);
+            return ResolveColumnTypeAcrossSources(scope, name, outer, forNestedQueries: true);
         };
 
         /// <summary>

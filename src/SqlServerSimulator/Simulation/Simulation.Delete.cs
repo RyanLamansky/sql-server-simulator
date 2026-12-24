@@ -114,6 +114,7 @@ partial class Simulation
         View? sourceView = null)
     {
         BooleanExpression? where = null;
+        List<string>? targetReads = null;
         PositionedCursorTarget? positionedCursor = null;
         if (context.Token is ReservedKeyword { Keyword: Keyword.Where })
         {
@@ -126,6 +127,7 @@ partial class Simulation
             else
             {
                 using var scope = EnterTargetScope(context, targetName, table, sourceView);
+                using var notingReads = ParserScope.Enter(ref context.TargetReads, targetReads = []);
                 where = Selection.ParseAndBindPredicate(context, Selection.TargetColumnTypeResolver(context.CurrentDatabase, targetName, table, sourceView));
             }
         }
@@ -133,7 +135,7 @@ partial class Simulation
         if (sourceView is null)
             LoadPredicateStatistics(context.Batch, table, where);
 
-        var plan = new DeletePlan(targetName, table, where, positionedCursor, output, top, serializableHint, sourceView);
+        var plan = new DeletePlan(targetName, table, where, positionedCursor, output, top, serializableHint, sourceView, targetReads);
         return NoteDmlPlan(
             context,
             plan,
@@ -155,8 +157,11 @@ partial class Simulation
         OutputProjection? output,
         Selection.DmlTopLimit? top,
         bool serializableHint,
-        View? sourceView) : DmlStatementPlan
+        View? sourceView,
+        List<string>? targetReads) : DmlStatementPlan
     {
+        /// <summary>The target's columns the <c>WHERE</c> reads, a subquery's correlated references included (<see cref="ParserContext.TargetReads"/>).</summary>
+        public readonly List<string>? TargetReads = targetReads;
         public readonly MultiPartName TargetName = targetName;
         public readonly HeapTable Table = table;
         public readonly BooleanExpression? Where = where;
@@ -198,6 +203,8 @@ partial class Simulation
         {
             var read = sourceView is not null ? new ColumnReadTarget(sourceView) : new ColumnReadTarget(table);
             where?.VisitOperandExpressions(op => op.VisitColumnReferences(read.Add));
+            foreach (var name in plan.TargetReads ?? [])
+                read.Add(name);
             output?.NoteTargetReads(read);
             var readDenied = securable is not Synonym
                 ? PermissionEnforcement.ColumnsDenial(context.Batch, Permission.Select, read)

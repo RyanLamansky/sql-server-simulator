@@ -364,6 +364,56 @@ public sealed class ColumnLevelGrantTests
     }
 
     /// <summary>
+    /// A nested query's correlated reference reads the enclosing query's
+    /// column, so it takes the grant a direct reference does — wherever the
+    /// nested query sits, and in a write's SET list and WHERE too, where it
+    /// would otherwise copy the column into one the principal can read.
+    /// </summary>
+    [TestMethod]
+    [DataRow("select id, (select t.b) from t")]
+    [DataRow("select id, (select (select t.b)) from t")]
+    [DataRow("select id, (select top 1 x from o where o.x < t.b) from t")]
+    [DataRow("select id, (select t.b for json path) from t")]
+    [DataRow("select id from t where exists (select 1 where t.b = 42)")]
+    [DataRow("select id from t where id in (select t.b)")]
+    [DataRow("select id from t where 42 = any (select t.b union all select 1)")]
+    [DataRow("select id from t order by (select t.b)")]
+    [DataRow("select a.id from t a join t c on a.id = c.id and exists (select 1 where c.b = 42)")]
+    [DataRow("select t.id from t cross apply (select 1 n where t.b = 42) d")]
+    [DataRow("select t.id, d.v from t cross apply (values (t.b)) d(v)")]
+    [DataRow("select t.id, s.value from t cross apply string_split(cast(t.b as varchar(9)), ',') s")]
+    [DataRow("with c as (select id, (select t.b) z from t) select * from c")]
+    [DataRow("select id, (select v.b) from v")]
+    [DataRow("update t set id = (select t.b)")]
+    [DataRow("update t set id = 5 where exists (select 1 where t.b = 42)")]
+    [DataRow("delete t where exists (select 1 where t.b = 42)")]
+    [DataRow("update v set id = (select v.b)")]
+    [DataRow("delete v where exists (select 1 where v.b = 42)")]
+    public void CorrelatedReference_ToUngrantedColumn_Raises230(string statement)
+        => Contains("column 'b'", Correlated().AssertSqlError($"execute as user = 'u'; {statement}", 230).Message);
+
+    [TestMethod]
+    [DataRow("select top 1 (select t.id) from t order by id desc", 2)]
+    [DataRow("select count(*) from t where exists (select 1 from o where o.x = t.id)", 1)]
+    [DataRow("select top 1 id as b from t order by b desc", 2)]
+    [DataRow("update t set id = (select t.id + 1) where exists (select 1 from o where o.x = t.id); select @@rowcount", 1)]
+    [DataRow("delete t where exists (select 1 from o where o.x = t.id); select @@rowcount", 1)]
+    public void CorrelatedReference_ToGrantedColumn_Reads(string statement, int expected)
+        => AreEqual(expected, Correlated().ExecuteScalar($"execute as user = 'u'; {statement}"));
+
+    // u may read id, not b, of t and of the view over it, and write either.
+    private static Simulation Correlated()
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches(
+            "create table t (id int, b int); insert t values (1, 42), (2, 7); create table o (x int); insert o values (1)",
+            "create view v as select id, b from t",
+            "create user u without login; grant select (id), update (id) on t to u; grant delete on t to u",
+            "grant select (id), update (id) on v to u; grant delete on v to u; grant select on o to u");
+        return sim;
+    }
+
+    /// <summary>
     /// A column row is an exception to the grantee's state on the object as a
     /// whole, kept per grantor: what the object row covers isn't stored, an
     /// object-wide statement replaces the column rows it reaches, and a

@@ -2272,7 +2272,7 @@ internal sealed partial class Selection
             if (preParsedSources is { } preParsed)
             {
                 var scopeSources = preParsed.ToArray();
-                context.OuterTypeResolver = name => ResolveColumnTypeAcrossSources(scopeSources, name, scope.OuterTypeResolver);
+                context.OuterTypeResolver = name => ResolveColumnTypeAcrossSources(scopeSources, name, scope.OuterTypeResolver, forNestedQueries: true);
                 if (context.Batch.Connection.Simulation.DeclaresDataMasks)
                 {
                     var outerMask = context.OuterMaskResolver;
@@ -3241,7 +3241,7 @@ internal sealed partial class Selection
         bool allowOrderBy,
         QueryScope scope)
     {
-        SqlType MyResolver(MultiPartName name) => ResolveColumnTypeAcrossSources(sources, name, scope.OuterTypeResolver);
+        SqlType MyResolver(MultiPartName name) => ResolveColumnTypeAcrossSources(sources, name, scope.OuterTypeResolver, forNestedQueries: true);
 
         using var outer = ParserScope.Enter(ref context.OuterTypeResolver, MyResolver);
         // A WHERE-clause CONTAINS / FREETEXT binds its column specification

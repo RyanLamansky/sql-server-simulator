@@ -125,6 +125,8 @@ partial class Simulation
         // A clause assigning only a variable carries a null column name.
         var rawAssignments = new List<(string? ColumnName, Expression Expr)>();
 
+        using var notingReads = ParserScope.Enter(ref context.TargetReads, []);
+
         // A subquery in a SET expression can reference the update target's
         // columns — `SET alias = (SELECT MAX(v) FROM (VALUES (t.name),(t.goes_by)) x(v))`
         // is what ORMs emit for GREATEST / LEAST — so the target's columns have
@@ -139,7 +141,7 @@ partial class Simulation
         var savedOuterTypeResolver = context.OuterTypeResolver;
         if (leadingTable is { } scopeTable && !joinedView)
         {
-            context.OuterTypeResolver = UpdateTargetTypeResolver(context.CurrentDatabase, leadingIdent, scopeTable, savedOuterTypeResolver);
+            context.OuterTypeResolver = UpdateTargetTypeResolver(context.CurrentDatabase, leadingIdent, scopeTable, savedOuterTypeResolver, context.TargetReads);
             if (preParsedFrom is { } tableFrom)
                 context.OuterTypeResolver = Selection.ColumnTypeResolverFor([.. tableFrom.Sources], context.OuterTypeResolver);
         }
@@ -701,7 +703,7 @@ partial class Simulation
         if (sourceView is null)
             LoadPredicateStatistics(context.Batch, table, where);
 
-        var plan = new UpdatePlan(targetName, table, rawAssignments, assignments, setMasks, where, positionedCursor, output, top, serializableHint, sourceView);
+        var plan = new UpdatePlan(targetName, table, rawAssignments, assignments, setMasks, where, positionedCursor, output, top, serializableHint, sourceView, context.TargetReads);
         return NoteDmlPlan(
             context,
             plan,
@@ -728,8 +730,11 @@ partial class Simulation
         OutputProjection? output,
         Selection.DmlTopLimit? top,
         bool serializableHint,
-        View? sourceView) : DmlStatementPlan
+        View? sourceView,
+        List<string>? targetReads) : DmlStatementPlan
     {
+        /// <summary>The target's columns its expressions read, a subquery's correlated references included (<see cref="ParserContext.TargetReads"/>).</summary>
+        public readonly List<string>? TargetReads = targetReads;
         public readonly MultiPartName TargetName = targetName;
         public readonly HeapTable Table = table;
         public readonly List<(string? ColumnName, Expression Expr)> RawAssignments = rawAssignments;
@@ -1077,7 +1082,9 @@ partial class Simulation
         // wholly inaccessible for that permission). Through a view the
         // ordinals are the view's own, matching what
         // `GRANT UPDATE (col) ON <view>` stored.
-        var (read, assigned) = plan is null ? UpdateColumnTargets(table, sourceView, rawAssignments, where, output) : plan.ColumnTargets ??= UpdateColumnTargets(table, sourceView, rawAssignments, where, output);
+        var (read, assigned) = plan is null
+            ? UpdateColumnTargets(table, sourceView, rawAssignments, where, output, context.TargetReads)
+            : plan.ColumnTargets ??= UpdateColumnTargets(table, sourceView, rawAssignments, where, output, plan.TargetReads);
         if (updateSecurable is Synonym synonym)
         {
             // A synonym takes no column grants at all, so a reference
@@ -1099,12 +1106,14 @@ partial class Simulation
 
     /// <summary>The columns an <c>UPDATE</c>'s WHERE, SET and OUTPUT expressions read, and those its SET list assigns.</summary>
     private static (ColumnReadTarget Read, ColumnReadTarget Assigned) UpdateColumnTargets(
-        HeapTable table, View? sourceView, List<(string? ColumnName, Expression Expr)> rawAssignments, BooleanExpression? where, OutputProjection? output)
+        HeapTable table, View? sourceView, List<(string? ColumnName, Expression Expr)> rawAssignments, BooleanExpression? where, OutputProjection? output, List<string>? targetReads)
     {
         var read = sourceView is not null ? new ColumnReadTarget(sourceView) : new ColumnReadTarget(table);
         where?.VisitOperandExpressions(op => op.VisitColumnReferences(read.Add));
         foreach (var (_, expr) in rawAssignments)
             expr.VisitColumnReferences(read.Add);
+        foreach (var name in targetReads ?? [])
+            read.Add(name);
         output?.NoteTargetReads(read);
         var assigned = sourceView is not null ? new ColumnReadTarget(sourceView) : new ColumnReadTarget(table);
         foreach (var columnName in SetColumnNames(rawAssignments))
@@ -2230,8 +2239,9 @@ partial class Simulation
     /// the shape ORMs emit for GREATEST / LEAST). A qualified reference must
     /// name the target table; anything else falls through to the enclosing
     /// scope, which is null at statement level and raises Msg 207 there.
+    /// A name the target answers joins <paramref name="reads"/>.
     /// </summary>
-    private static SqlType ResolveUpdateTargetColumnType(Database database, MultiPartName targetName, HeapTable table, MultiPartName name, Func<MultiPartName, SqlType>? enclosing)
+    private static SqlType ResolveUpdateTargetColumnType(Database database, MultiPartName targetName, HeapTable table, MultiPartName name, Func<MultiPartName, SqlType>? enclosing, List<string>? reads)
     {
         var qualifierIsTarget = Selection.QualifierIsDmlTarget(database, targetName, name);
         if (qualifierIsTarget)
@@ -2239,7 +2249,10 @@ partial class Simulation
             foreach (var column in table.Columns)
             {
                 if (BuiltInToken.Equals(column.Name, name.Leaf))
+                {
+                    reads?.Add(name.Leaf);
                     return column.Type;
+                }
             }
         }
 
@@ -2256,8 +2269,8 @@ partial class Simulation
     /// database rather than the parsing context: a subquery in the list keeps
     /// it, and a cached plan must reach no parse.
     /// </summary>
-    private static Func<MultiPartName, SqlType> UpdateTargetTypeResolver(Database database, MultiPartName targetName, HeapTable table, Func<MultiPartName, SqlType>? enclosing) =>
-        name => ResolveUpdateTargetColumnType(database, targetName, table, name, enclosing);
+    private static Func<MultiPartName, SqlType> UpdateTargetTypeResolver(Database database, MultiPartName targetName, HeapTable table, Func<MultiPartName, SqlType>? enclosing, List<string>? reads) =>
+        name => ResolveUpdateTargetColumnType(database, targetName, table, name, enclosing, reads);
 
     /// <summary>
     /// Types a joined write's <c>ON</c> predicates as the statement compiles,

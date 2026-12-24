@@ -829,13 +829,18 @@ internal sealed partial class Selection
     /// returns the column's declared type if it resolves locally across
     /// sources; falls through to <paramref name="outerTypeResolver"/> if
     /// nothing matches; raises Msg 209 on unqualified ambiguity.
+    /// <paramref name="forNestedQueries"/> is for the resolver a scope hands
+    /// the queries nested in it: a name it answers is a column such a query
+    /// reads, noted on its source (<see cref="FromSource.NestedReads"/>).
     /// </summary>
-    private static SqlType ResolveColumnTypeAcrossSources(FromSource[] sources, MultiPartName name, Func<MultiPartName, SqlType>? outerTypeResolver)
+    private static SqlType ResolveColumnTypeAcrossSources(FromSource[] sources, MultiPartName name, Func<MultiPartName, SqlType>? outerTypeResolver, bool forNestedQueries = false)
     {
         // A type is known whether or not the body computes the column.
         var (s, c) = FindSourceColumn(sources, name, reads: false);
         if (s != -1)
         {
+            if (forNestedQueries && s >= 0 && c >= 0)
+                _ = (sources[s].NestedReads ??= []).Add(c);
             if (probingBinding && s >= 0)
                 probedSource ??= sources[s];
             if (sources[s].BackingTable is { RefusesLegacyLobReads: true } && sources[s].Columns[c].Type.IsLegacyLob)
@@ -1035,6 +1040,8 @@ internal sealed partial class Selection
     /// </summary>
     internal static BooleanExpression ParseAndBindPredicate(ParserContext context, Func<MultiPartName, SqlType> resolveColumnType, FromSource[]? matchSources = null, JoinSpec[]? matchJoins = null)
     {
+        if (context.TargetReads is { } targetReads)
+            resolveColumnType = NotingReads(resolveColumnType, targetReads);
         // An aggregate the WHERE registers at its own level — one an enclosing
         // subquery moved here included — has no query to aggregate in: Msg 147.
         var whereAggregates = new List<AggregateExpression>();
@@ -1057,6 +1064,19 @@ internal sealed partial class Selection
         predicate.BindCarryingTypeChecks(context.Batch, resolveColumnType);
         return BooleanExpression.SimplifyForFilter(predicate, context);
     }
+
+    /// <summary>
+    /// <paramref name="resolveColumnType"/> adding each name it answers to
+    /// <paramref name="reads"/>. Built here so it captures nothing else: a
+    /// subquery keeps the resolver, and a cached plan must reach no parse.
+    /// </summary>
+    private static Func<MultiPartName, SqlType> NotingReads(Func<MultiPartName, SqlType> resolveColumnType, List<string> reads) =>
+        name =>
+        {
+            var type = resolveColumnType(name);
+            reads.Add(name.Leaf);
+            return type;
+        };
 
     /// <summary>
     /// True when any source in the set is a skip-mode placeholder (a stand-in
@@ -1810,8 +1830,12 @@ internal sealed partial class Selection
         {
             foreach (var source in sources)
             {
-                if (ColumnGrantableSecurable(source) is { } securable)
-                    _ = readColumnSink.TryAdd(securable.ObjectId, NewReadTarget(source));
+                if (ColumnGrantableSecurable(source) is not { } securable)
+                    continue;
+                if (!readColumnSink.TryGetValue(securable.ObjectId, out var seeded))
+                    readColumnSink[securable.ObjectId] = seeded = NewReadTarget(source);
+                foreach (var column in source.NestedReads ?? [])
+                    _ = seeded.Ordinals.Add(column + 1);
             }
         }
 
@@ -1987,7 +2011,13 @@ internal sealed partial class Selection
             foreach (var grouping in fromClause.AllGroupingExpressions)
                 grouping.VisitColumnReferences(recordRead);
             foreach (var orderItem in orderBy)
+            {
+                // A term naming an output column sorts by it, whatever column
+                // of a source shares the name.
+                if (orderItem.MayNameAlias && orderItem.Expr is Reference { ReferencedName: { Count: 1 } term } && Array.Exists(outputColumnNames, output => BuiltInToken.Equals(output, term.Leaf)))
+                    continue;
                 orderItem.Expr?.VisitColumnReferences(recordRead);
+            }
             foreach (var join in joins)
                 join.OnPredicate?.VisitOperandExpressions(recordOperandReads);
         }

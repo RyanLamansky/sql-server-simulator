@@ -1134,6 +1134,15 @@ internal sealed class ParserContext(SimulatedDbCommand command, BatchContext bat
     public Dictionary<int, ColumnReadTarget>? ReadColumnSink;
 
     /// <summary>
+    /// The names a single-target <c>UPDATE</c>'s or <c>DELETE</c>'s SET list
+    /// and WHERE read of the target, noted as they bind so that a subquery's
+    /// correlated references, which no walk of the statement's own expressions
+    /// reaches, join its column-level SELECT check; null outside such a
+    /// statement.
+    /// </summary>
+    public List<string>? TargetReads;
+
+    /// <summary>
     /// A binding error the current query expression owes, held until its
     /// whole statement has parsed: the <c>GROUP BY</c> item errors (Msg 144 /
     /// Msg 164) and the refusals of a quantified call (<c>QuantifiedCall</c>).

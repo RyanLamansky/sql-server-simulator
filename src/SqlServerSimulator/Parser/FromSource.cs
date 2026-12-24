@@ -63,6 +63,16 @@ internal sealed class FromSource(
     public string? Qualifier = qualifier;
 
     /// <summary>
+    /// The columns a query nested in this source's scope reads of it — a
+    /// subquery's or an <c>APPLY</c> right side's correlated references —
+    /// noted as the nested names bind, since a walk of the enclosing query's
+    /// own expressions doesn't enter a nested one. The enclosing query's
+    /// column-level SELECT check asks about them with its own; null when no
+    /// nested query reads the source.
+    /// </summary>
+    public HashSet<int>? NestedReads;
+
+    /// <summary>
     /// The body of a derived table, view or CTE a browse statement reads
     /// through, whose columns it describes by the base tables under them
     /// (see <see cref="Selection.BrowseFlattened"/>); null for every other source.
