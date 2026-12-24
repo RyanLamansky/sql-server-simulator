@@ -21,7 +21,7 @@ internal sealed class BackupMedia
     private static readonly byte[] Magic = "SQLSIMBK"u8.ToArray();
 
     /// <summary>Bumped whenever the layout below or <see cref="DatabaseImage"/>'s changes.</summary>
-    private const int FormatVersion = 4;
+    private const int FormatVersion = 5;
 
     /// <summary>
     /// What a media family shorter than this holds is reported as an empty
@@ -142,6 +142,9 @@ internal sealed class BackupSet
     public string? Name;
     public string? Description;
     public string DatabaseName = "";
+
+    /// <summary>The database's <c>create_date</c> as the backup was taken.</summary>
+    public DateTime DatabaseCreated;
     public Guid BackupSetGuid;
     public DateTime StartUtc;
     public DateTime FinishUtc;
@@ -247,6 +250,7 @@ internal sealed class BackupSet
         BackupBinary.WriteNullable(writer, this.Name);
         BackupBinary.WriteNullable(writer, this.Description);
         writer.Write(this.DatabaseName);
+        writer.Write(this.DatabaseCreated.Ticks);
         writer.Write(this.BackupSetGuid.ToByteArray());
         writer.Write(this.StartUtc.Ticks);
         writer.Write(this.FinishUtc.Ticks);
@@ -305,6 +309,7 @@ internal sealed class BackupSet
             Name = BackupBinary.ReadNullable(reader),
             Description = BackupBinary.ReadNullable(reader),
             DatabaseName = reader.ReadString(),
+            DatabaseCreated = new DateTime(reader.ReadInt64()),
             BackupSetGuid = new Guid(reader.ReadBytes(16)),
             StartUtc = new DateTime(reader.ReadInt64(), DateTimeKind.Utc),
             FinishUtc = new DateTime(reader.ReadInt64(), DateTimeKind.Utc),

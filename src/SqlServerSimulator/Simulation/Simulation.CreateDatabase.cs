@@ -212,6 +212,7 @@ partial class Simulation
                 throw SimulatedSqlException.DatabaseAlreadyExists(databaseName);
             database = new Database(databaseName, collation)
             {
+                CreateDate = context.Batch.CurrentStatement.UtcNow,
                 Trustworthy = options.Trustworthy,
                 CrossDatabaseChaining = options.DbChaining,
             };

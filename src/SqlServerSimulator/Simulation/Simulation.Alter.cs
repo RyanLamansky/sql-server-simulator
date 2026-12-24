@@ -245,6 +245,7 @@ partial class Simulation
                 throw SimulatedSqlException.DatabaseAlreadyExists(newName, state: 4);
             _ = databases.TryRemove(target.Name, out _);
             target.Name = newName;
+            target.CreateDate = batch.CurrentStatement.UtcNow;
             databases[newName] = target;
         }
         var messages = batch.Connection.PendingMessages;

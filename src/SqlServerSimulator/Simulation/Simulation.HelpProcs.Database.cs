@@ -126,7 +126,7 @@ partial class Simulation
                 // SUSER_SNAME of the owner_sid sys.databases reports.
                 SqlValue.FromSystemName(database.OwnerLoginName),
                 SqlValue.FromInt16(id),
-                SqlValue.FromString(HelpDbCreatedType, HelpDbCreated(BuiltInResources.SysDatabasesCreateDate)),
+                SqlValue.FromString(HelpDbCreatedType, HelpDbCreated(database.CreateDate)),
                 SqlValue.FromString(HelpDbStatusType, HelpDbOptionString(database)),
                 SqlValue.FromByte((byte)database.CompatibilityLevel),
             ]);

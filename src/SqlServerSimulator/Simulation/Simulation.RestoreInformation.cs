@@ -162,7 +162,7 @@ partial class Simulation
             NText(128, server),
             NText(128, set.DatabaseName),
             SqlValue.FromInt32(998),
-            SqlValue.FromDateTime(BuiltInResources.SysDatabasesCreateDate),
+            SqlValue.FromDateTime(WholeSeconds(set.DatabaseCreated)),
             SqlValue.FromInt64(set.BackupSize),
             Lsn25(set.FirstLsnBlock),
             Lsn25(set.LastLsnBlock),

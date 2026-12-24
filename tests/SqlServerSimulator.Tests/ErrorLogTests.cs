@@ -668,20 +668,22 @@ public sealed class ErrorLogTests
         _ = connection.CreateCommand("restore database bdb from disk = '/backups/bdb.bak' with replace").ExecuteNonQuery();
         var spid = connection.CreateCommand("select @@spid").ExecuteScalar();
         var lines = EngineLines(simulation);
+        // Every line gives the database's own creation date.
+        var created = ((DateTime)connection.CreateCommand("select create_date from sys.databases where name = 'bdb'").ExecuteScalar()!).ToString("yyyy/MM/dd(HH:mm:ss)", System.Globalization.CultureInfo.InvariantCulture);
         // The LSNs and page counts stand in for real's; mask them to compare the shapes.
-        var masked = lines.ConvertAll(static line => System.Text.RegularExpressions.Regex.Replace(line, "(pages dumped: |LSN: 34:)[0-9]+", "$1n"));
+        var masked = lines.ConvertAll(line => System.Text.RegularExpressions.Regex.Replace(line, "(pages dumped: |LSN: 34:)[0-9]+", "$1n").Replace(created, "created", StringComparison.Ordinal));
         CollectionAssert.AreEqual(new[]
         {
             $"spid{spid}|Starting up database 'bdb'.",
-            "Backup|Database backed up. Database: bdb, creation date(time): 2025/01/01(00:00:00), pages dumped: n, first LSN: 34:n:1, last LSN: 34:n:1, number of dump devices: 1, device information: (FILE=1, TYPE=DISK: {'/backups/bdb.bak'}). This is an informational message only. No user action is required.",
+            "Backup|Database backed up. Database: bdb, creation date(time): created, pages dumped: n, first LSN: 34:n:1, last LSN: 34:n:1, number of dump devices: 1, device information: (FILE=1, TYPE=DISK: {'/backups/bdb.bak'}). This is an informational message only. No user action is required.",
             "Backup|" + completions[0],
-            "Backup|Database backed up. Database: bdb, creation date(time): 2025/01/01(00:00:00), pages dumped: n, first LSN: 34:n:1, last LSN: 34:n:1, number of dump devices: 1, device information: (FILE=1, TYPE=DISK: {'dev'}). This is an informational message only. No user action is required.",
+            "Backup|Database backed up. Database: bdb, creation date(time): created, pages dumped: n, first LSN: 34:n:1, last LSN: 34:n:1, number of dump devices: 1, device information: (FILE=1, TYPE=DISK: {'dev'}). This is an informational message only. No user action is required.",
             "Backup|" + completions[1],
             $"spid{spid}|Starting up database 'bdb'.",
             $"spid{spid}|The database 'bdb' is marked RESTORING and is in a state that does not allow recovery to be run.",
             $"spid{spid}|Starting up database 'bdb'.",
             "Backup|Restore is complete on database 'bdb'.  The database is now available.",
-            "Backup|Database was restored: Database: bdb, creation date(time): 2025/01/01(00:00:00), first LSN: 34:n:1, last LSN: 34:n:1, number of dump devices: 1, device information: (FILE=1, TYPE=DISK: {'/backups/bdb.bak'}). Informational message. No user action required.",
+            "Backup|Database was restored: Database: bdb, creation date(time): created, first LSN: 34:n:1, last LSN: 34:n:1, number of dump devices: 1, device information: (FILE=1, TYPE=DISK: {'/backups/bdb.bak'}). Informational message. No user action required.",
             "Backup|" + completions[2],
         }, masked);
         // Real's set is nine pages past the files' own, and a full backup spans 24 log blocks.

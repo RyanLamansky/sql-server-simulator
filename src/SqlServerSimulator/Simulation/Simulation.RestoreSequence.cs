@@ -231,7 +231,7 @@ partial class Simulation
         var stopsPastSet = run.Stop.IsSet && run.Ending == RestoreEnding.Recovered;
         if (stopsPastSet)
             run.Ending = RestoreEnding.Restoring;
-        var restored = this.LoadSetImage(run, existing, targetName, physicalNames);
+        var restored = this.LoadSetImage(run, existing, targetName, physicalNames, existing?.CreateDate ?? batch.CurrentStatement.UtcNow);
         restored.PendingRestore = new RestoreSequence { BaseGuid = set.BackupSetGuid };
         this.FinishSetRestore(run, restored, 'D', set.LastLsnBlock, set.LogSequence, set.StartUtc, stoppedInsideLog: false, physicalNames, "Database was restored: ", " Informational message. No user action required.",
             summary: !(stopsPastSet && run.Stop.At is not null));
@@ -260,7 +260,7 @@ partial class Simulation
         var stopsPastSet = run.Stop.IsSet && run.Ending == RestoreEnding.Recovered;
         if (stopsPastSet)
             run.Ending = RestoreEnding.Restoring;
-        var restored = this.LoadSetImage(run, existing, existing.Name, physicalNames);
+        var restored = this.LoadSetImage(run, existing, existing.Name, physicalNames, existing.CreateDate);
         restored.PendingRestore = sequence;
         this.FinishSetRestore(run, restored, 'I', set.LastLsnBlock, set.LogSequence, set.StartUtc, stoppedInsideLog: false, physicalNames, "Database changes were restored. ", " This is an informational message. No user action is required.",
             summary: !(stopsPastSet && run.Stop.At is not null));
@@ -349,7 +349,7 @@ partial class Simulation
         long logSequence;
         if (!stoppedInside)
         {
-            restored = this.LoadSetImage(run, existing, existing.Name, SequenceFilePaths(existing, run.Options));
+            restored = this.LoadSetImage(run, existing, existing.Name, SequenceFilePaths(existing, run.Options), existing.CreateDate);
             logSequence = set.LogSequence;
         }
         else
@@ -388,7 +388,7 @@ partial class Simulation
         {
             var ending = run.Ending;
             run.Ending = RestoreEnding.Restoring;
-            var restored = this.LoadSetImage(run, existing, existing.Name, SequenceFilePaths(existing, run.Options));
+            var restored = this.LoadSetImage(run, existing, existing.Name, SequenceFilePaths(existing, run.Options), existing.CreateDate);
             run.Ending = ending;
             Replay(restored, undone, inverse: true);
             this.CatalogRows.Invalidate();
@@ -430,11 +430,11 @@ partial class Simulation
     /// the restore's ending names, and returns the database that holds the
     /// name afterwards.
     /// </summary>
-    private Database LoadSetImage(RestoreRun run, Database? existing, string targetName, Dictionary<string, string> physicalNames)
+    private Database LoadSetImage(RestoreRun run, Database? existing, string targetName, Dictionary<string, string> physicalNames, DateTime created)
     {
         var finalState = run.Ending == RestoreEnding.Restoring ? DatabaseState.Restoring : DatabaseState.Online;
         if (existing is null || !this.TryRestoreInPlace(run.Image, existing, physicalNames, finalState))
-            this.RestoreAsNewDatabase(run.Image, existing, targetName, physicalNames, finalState);
+            this.RestoreAsNewDatabase(run.Image, existing, targetName, physicalNames, finalState, created);
         var restored = this.Databases[targetName];
         restored.ResetLog(run.Set.LogSequence);
         restored.IsInStandby = false;
@@ -502,7 +502,7 @@ partial class Simulation
         var completed = ReportRestoreFiles(batch, set, restored.Name, options.File, verb, run.Stopwatch.Elapsed.TotalSeconds, summary, beforeSummary, brokerNotice);
         var at = batch.CurrentStatement.UtcNow;
         this.ErrorLog.Write(at, BackupProcess, string.Create(CultureInfo.InvariantCulture,
-            $"{logLead}Database: {restored.Name}, creation date(time): {BackupCreationDate()}, first LSN: {BackupLsn(set.FirstLsnBlock)}, last LSN: {BackupLsn(set.LastLsnBlock)}, number of dump devices: 1, device information: (FILE={options.File}, TYPE=DISK: {{'{run.Device.Logged}'}}).{logTail}"));
+            $"{logLead}Database: {restored.Name}, creation date(time): {BackupCreationDate(restored.CreateDate)}, first LSN: {BackupLsn(set.FirstLsnBlock)}, last LSN: {BackupLsn(set.LastLsnBlock)}, number of dump devices: 1, device information: (FILE={options.File}, TYPE=DISK: {{'{run.Device.Logged}'}}).{logTail}"));
         if (type != 'L' && completed is not null)
             this.ErrorLog.Write(at, BackupProcess, completed);
         batch.Connection.LastStatementRowCount = 0;

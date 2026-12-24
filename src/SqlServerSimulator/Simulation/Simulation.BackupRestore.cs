@@ -136,8 +136,8 @@ partial class Simulation
     /// <c>2025/01/01(00:00:00)</c> — the <c>create_date</c>
     /// <c>sys.databases</c> reports.
     /// </summary>
-    private static string BackupCreationDate() =>
-        BuiltInResources.SysDatabasesCreateDate.ToString("yyyy/MM/dd(HH:mm:ss)", CultureInfo.InvariantCulture);
+    private static string BackupCreationDate(DateTime created) =>
+        created.ToString("yyyy/MM/dd(HH:mm:ss)", CultureInfo.InvariantCulture);
 
     /// <summary>A backup set's LSN as the error log spells it, in the active virtual log file <c>DBCC LOGINFO</c> reports.</summary>
     private static string BackupLsn(long block) => string.Create(CultureInfo.InvariantCulture, $"{ActiveLogSequence}:{block}:1");
@@ -299,11 +299,11 @@ partial class Simulation
         this.ErrorLog.Write(batch.CurrentStatement.UtcNow, BackupProcess, type switch
         {
             BackupSet.LogType => string.Create(CultureInfo.InvariantCulture,
-                $"Log was backed up. Database: {database.Name}, creation date(time): {BackupCreationDate()}, first LSN: {BackupLsn(set.FirstLsnBlock)}, last LSN: {BackupLsn(set.LastLsnBlock)}, {deviceInformation}. This is an informational message only. No user action is required."),
+                $"Log was backed up. Database: {database.Name}, creation date(time): {BackupCreationDate(database.CreateDate)}, first LSN: {BackupLsn(set.FirstLsnBlock)}, last LSN: {BackupLsn(set.LastLsnBlock)}, {deviceInformation}. This is an informational message only. No user action is required."),
             BackupSet.DifferentialType => string.Create(CultureInfo.InvariantCulture,
-                $"Database differential changes were backed up. Database: {database.Name}, creation date(time): {BackupCreationDate()}, pages dumped: {TotalPages(set) + 9}, first LSN: {BackupLsn(set.FirstLsnBlock)}, last LSN: {BackupLsn(set.LastLsnBlock)}, full backup LSN: {BackupLsn(set.DifferentialBaseBlock!.Value)}, {deviceInformation}. This is an informational message. No user action is required."),
+                $"Database differential changes were backed up. Database: {database.Name}, creation date(time): {BackupCreationDate(database.CreateDate)}, pages dumped: {TotalPages(set) + 9}, first LSN: {BackupLsn(set.FirstLsnBlock)}, last LSN: {BackupLsn(set.LastLsnBlock)}, full backup LSN: {BackupLsn(set.DifferentialBaseBlock!.Value)}, {deviceInformation}. This is an informational message. No user action is required."),
             _ => string.Create(CultureInfo.InvariantCulture,
-                $"Database backed up. Database: {database.Name}, creation date(time): {BackupCreationDate()}, pages dumped: {TotalPages(set) + 9}, first LSN: {BackupLsn(set.FirstLsnBlock)}, last LSN: {BackupLsn(set.LastLsnBlock)}, {deviceInformation}. This is an informational message only. No user action is required."),
+                $"Database backed up. Database: {database.Name}, creation date(time): {BackupCreationDate(database.CreateDate)}, pages dumped: {TotalPages(set) + 9}, first LSN: {BackupLsn(set.FirstLsnBlock)}, last LSN: {BackupLsn(set.LastLsnBlock)}, {deviceInformation}. This is an informational message only. No user action is required."),
         });
         this.ErrorLog.Write(batch.CurrentStatement.UtcNow, BackupProcess, completed);
         connection.LastStatementRowCount = 0;
@@ -317,6 +317,7 @@ partial class Simulation
             Name = options.Name,
             Description = options.Description,
             DatabaseName = database.Name,
+            DatabaseCreated = database.CreateDate,
             BackupSetGuid = Guid.NewGuid(),
             StartUtc = start,
             Type = type,
@@ -573,11 +574,13 @@ partial class Simulation
     /// <summary>
     /// Builds the restored database from <paramref name="image"/>, registered
     /// in <paramref name="existing"/>'s place (and under its <c>database_id</c>)
-    /// in the RESTORING state for the length of the rebuild.
+    /// in the RESTORING state for the length of the rebuild, and dated
+    /// <paramref name="created"/>.
     /// </summary>
-    private void RestoreAsNewDatabase(DatabaseImage image, Database? existing, string targetName, Dictionary<string, string> physicalNames, DatabaseState finalState)
+    private void RestoreAsNewDatabase(DatabaseImage image, Database? existing, string targetName, Dictionary<string, string> physicalNames, DatabaseState finalState, DateTime created)
     {
         var database = image.CreateShell(targetName, physicalNames);
+        database.CreateDate = created;
         database.State = DatabaseState.Restoring;
         lock (this.Databases)
         {

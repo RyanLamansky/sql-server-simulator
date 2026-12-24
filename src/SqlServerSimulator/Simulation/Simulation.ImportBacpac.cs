@@ -101,7 +101,7 @@ partial class Simulation
     {
         using var culture = CultureScope.Engine();
         result = new BacpacImportResult();
-        var database = new Database(databaseName, this.ServerCollation);
+        var database = new Database(databaseName, this.ServerCollation) { CreateDate = DateTime.UtcNow };
         // Registers under lock and assigns a stored database_id (smallest free
         // id ≥ 5), the single-source-of-truth id DatabasesWithIds surfaces.
         RegisterUserDatabase(database);

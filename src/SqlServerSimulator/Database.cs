@@ -51,6 +51,14 @@ internal sealed partial class Database
     public string Name;
 
     /// <summary>
+    /// <c>sys.databases.create_date</c>: when the database was created, renamed
+    /// or restored under a name nothing held, a restore over a database keeping
+    /// the date it had (probed 2026-12-24 against SQL Server 2025). The
+    /// databases every simulation seeds carry a fixed one.
+    /// </summary>
+    public DateTime CreateDate = BuiltInResources.SysDatabasesCreateDate;
+
+    /// <summary>
     /// Stored <c>database_id</c>. System databases carry their fixed reserved
     /// ids (master = 1, tempdb = 2, model = 3, msdb = 4); user databases take
     /// the smallest free id ≥ 5 at registration time

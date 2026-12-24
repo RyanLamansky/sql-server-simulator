@@ -355,7 +355,7 @@ partial class Simulation
         var physicalNames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var file in image.Files)
             physicalNames[file.Name] = found.GetValueOrDefault(file.FileId, file.PhysicalName);
-        this.RestoreAsNewDatabase(image, existing: null, name, physicalNames, DatabaseState.Online);
+        this.RestoreAsNewDatabase(image, existing: null, name, physicalNames, DatabaseState.Online, batch.CurrentStatement.UtcNow);
         var database = this.Databases[name];
         // A rebuilt log reports its unlimited ceiling as -1.
         if (rebuiltLog is not null && database.FindFile(rebuiltLog.FileId) is { } log)

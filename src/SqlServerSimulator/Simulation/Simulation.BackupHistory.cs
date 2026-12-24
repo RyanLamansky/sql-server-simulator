@@ -44,7 +44,7 @@ partial class Simulation
             row["last_lsn"] = Lsn(set.LastLsnBlock);
             row["checkpoint_lsn"] = Lsn(set.CheckpointLsnBlock);
             row["database_backup_lsn"] = set.DatabaseBackupLsnBlock == 0 ? SqlValue.FromDecimal(LsnType, 0) : Lsn(set.DatabaseBackupLsnBlock);
-            row["database_creation_date"] = SqlValue.FromDateTime(BuiltInResources.SysDatabasesCreateDate);
+            row["database_creation_date"] = SqlValue.FromDateTime(WholeSeconds(set.DatabaseCreated));
             row["backup_start_date"] = SqlValue.FromDateTime(WholeSeconds(set.StartUtc));
             row["backup_finish_date"] = SqlValue.FromDateTime(WholeSeconds(set.FinishUtc));
             row["type"] = SqlValue.FromString(CharSqlType.Get(1, Collation.Baseline, Coercibility.Implicit), set.Type switch

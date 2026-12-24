@@ -38,7 +38,7 @@ partial class Simulation
         var simulation = batch.Connection.Simulation;
         var databaseId = DatabaseIdOf(simulation, database);
         var address = string.Create(CultureInfo.InvariantCulture, $"DBINFO @0x{0x0000001101900000L + (databaseId * 0x1000L):X16}");
-        var created = BuiltInResources.SysDatabasesCreateDate.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture);
+        var created = database.CreateDate.ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture);
         var lastKnownGood = (database.LastGoodCheckDbUtc ?? new DateTime(1900, 1, 1)).ToString("yyyy-MM-dd HH:mm:ss.fff", CultureInfo.InvariantCulture);
         var collationId = Collation.TryGetMetrics(database.CollationName, out var metrics) ? metrics.CollationId : 0;
         var family = database.RecoveryForkGuid.ToString();

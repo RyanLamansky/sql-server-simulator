@@ -1169,10 +1169,8 @@ internal static partial class BuiltInResources
     }
 
     /// <summary>
-    /// Fixed <c>create_date</c> seed for <c>sys.databases</c> rows — the
-    /// simulator doesn't track per-database creation timestamps, so every
-    /// row reports this constant (matching real SQL Server's non-null,
-    /// datetime-typed column).
+    /// The <c>create_date</c> of the databases every simulation seeds
+    /// (<see cref="Database.CreateDate"/>), and of what ships with them.
     /// </summary>
     internal static readonly DateTime SysDatabasesCreateDate = new(2025, 1, 1, 0, 0, 0, DateTimeKind.Unspecified);
 
@@ -1210,7 +1208,6 @@ internal static partial class BuiltInResources
         var falseBit = SqlValue.FromBoolean(false);
         var trueBit = SqlValue.FromBoolean(true);
         var zeroByte = SqlValue.FromByte(0);
-        var createDate = SqlValue.FromDateTime(SysDatabasesCreateDate);
         var online = SqlValue.FromNVarchar("ONLINE");
         var emergency = SqlValue.FromNVarchar("EMERGENCY");
         var offline = SqlValue.FromNVarchar("OFFLINE");
@@ -1242,7 +1239,7 @@ internal static partial class BuiltInResources
                 SqlValue.FromInt32(id),
                 nullInt,
                 SqlValue.FromVarbinary(Ownership.OwnerSid(db)),
-                createDate,
+                SqlValue.FromDateTime(db.CreateDate),
                 SqlValue.FromByte((byte)db.CompatibilityLevel),
                 SqlValue.FromSystemName(db.CollationName),
                 SqlValue.FromByte(db.UserAccess),

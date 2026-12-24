@@ -705,6 +705,29 @@ public sealed class BackupRestoreTests
         AreEqual("id:0:0,a:1:0,b:1:0,cs:0:1", simulation.ExecuteScalar("use dst; select string_agg(concat(name, ':', cast(is_sparse as int), ':', cast(is_column_set as int)), ',') within group (order by column_id) from sys.columns where object_id = object_id('t')"));
     }
 
+    /// <summary>
+    /// A restore over a database keeps its <c>create_date</c>, while a rename
+    /// and a restore under a new name each date it anew; the backup set carries
+    /// the date to the second (probed 2026-12-24 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    public void CreateDate_MovesWithARenameAndANewName()
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches("create database src", "waitfor delay '00:00:00.050'");
+        var created = (DateTime)simulation.ExecuteScalar("select create_date from sys.databases where name = 'src'")!;
+        IsGreaterThan(new DateTime(2026, 1, 1), created);
+        simulation.ExecuteBatches(
+            "backup database src to disk = N'src.bak'",
+            "restore database src from disk = N'src.bak' with replace");
+        AreEqual(created, simulation.ExecuteScalar("select create_date from sys.databases where name = 'src'"));
+        AreEqual(created.AddTicks(-(created.Ticks % TimeSpan.TicksPerSecond)), simulation.ExecuteScalar("select database_creation_date from msdb.dbo.backupset where database_name = 'src'"));
+        simulation.ExecuteBatches(
+            "restore database dst from disk = N'src.bak' with move N'src' to N'/dst.mdf', move N'src_log' to N'/dst_log.ldf'",
+            "alter database src modify name = renamed");
+        IsGreaterThan(created, (DateTime)simulation.ExecuteScalar("select min(create_date) from sys.databases where name in ('dst', 'renamed')")!);
+    }
+
     /// <summary>The rows of the catalog views a restore must reproduce, for <paramref name="database"/>.</summary>
     private static string Catalog(Simulation simulation, string database)
     {
