@@ -76,11 +76,14 @@ public sealed class ColumnstoreIndexTests
             """));
 
     [TestMethod]
-    public void AlterIndexSet_ChangesTheCompressionDelay()
-        => AreEqual(5, new Simulation().ExecuteScalar("""
+    [DataRow("5")]
+    [DataRow("5 minutes")]
+    [DataRow("5 MINUTE")]
+    public void AlterIndexSet_ChangesTheCompressionDelay(string delay)
+        => AreEqual(5, new Simulation().ExecuteScalar($"""
             create table t (a int);
             create clustered columnstore index c on t;
-            alter index c on t set (compression_delay = 5);
+            alter index c on t set (compression_delay = {delay});
             select compression_delay from sys.indexes where name = 'c'
             """));
 

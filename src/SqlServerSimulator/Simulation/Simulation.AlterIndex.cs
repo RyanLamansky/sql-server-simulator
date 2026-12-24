@@ -934,6 +934,13 @@ partial class Simulation
                 if (targetColumnstore == false)
                     throw SimulatedSqlException.CompressionDelayOnRowstoreIndex();
                 compressionDelay = delay.AsInt32 > 10080 ? throw SimulatedSqlException.CompressionDelayOutOfRange(delay.AsInt32) : delay.AsInt32;
+                // An optional MINUTE / MINUTES unit follows, as in CREATE's.
+                var afterDelay = context.SaveCheckpoint();
+                if (context.GetNextOptional() is not StringToken { Span: var unit }
+                    || !(unit.Equals("MINUTE", StringComparison.OrdinalIgnoreCase) || unit.Equals("MINUTES", StringComparison.OrdinalIgnoreCase)))
+                {
+                    context.RestoreCheckpoint(afterDelay);
+                }
             }
             else
             {

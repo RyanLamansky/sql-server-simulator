@@ -177,7 +177,7 @@ Because filtered unique indexes reject the option outright, there is no filtered
 ### `ALTER INDEX … SET`
 
 `Simulation.AlterIndex.cs` implements `ALTER INDEX { name | ALL } ON <table> SET ( option [, …] )`.
-`IGNORE_DUP_KEY` is honored, and `ALLOW_ROW_LOCKS` / `ALLOW_PAGE_LOCKS` / `OPTIMIZE_FOR_SEQUENTIAL_KEY` / `STATISTICS_NORECOMPUTE` / `COMPRESSION_DELAY` change what `sys.indexes` and `sys.stats` report; `COMPRESSION_DELAY = 30 MINUTES`, which `CREATE` takes, is Msg 102 here and accepted on real (probed 2026-12-24 against SQL Server 2025).
+`IGNORE_DUP_KEY` is honored, and `ALLOW_ROW_LOCKS` / `ALLOW_PAGE_LOCKS` / `OPTIMIZE_FOR_SEQUENTIAL_KEY` / `STATISTICS_NORECOMPUTE` / `COMPRESSION_DELAY` change what `sys.indexes` and `sys.stats` report.
 An index option `SET` can't change (`FILLFACTOR`, `PAD_INDEX`, `ONLINE` …) is Msg 155 naming an "ALTER INDEX SET option", any other name Msg 155 naming an "ALTER INDEX option" (probed 2026-09-26 against SQL Server 2025).
 The list is validated **strictly**: an unknown name raises **Msg 155**, and a value that isn't `ON` / `OFF` (or a numeric where one belongs) is **Msg 102**, as is an empty list.
 A named target resolves against the table's indexes *and* its key constraints — that's what makes Msg 1979 reachable.
