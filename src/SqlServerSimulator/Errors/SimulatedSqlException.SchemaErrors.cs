@@ -2714,6 +2714,16 @@ partial class SimulatedSqlException
         FollowedByConstraintNotCreated(NonPersistedComputedColumnInConstraint(columnName, tableName, "FOREIGN KEY CONSTRAINT"), state: 1);
 
     /// <summary>
+    /// Mimics SQL Server error 1784: a FOREIGN KEY references a computed column
+    /// that isn't PERSISTED, though a UNIQUE key or index holds it. The message
+    /// gives the table's name without its schema, however the key wrote it, and
+    /// real follows it with Msg 1750 state 1 (probed 2026-12-24 against SQL
+    /// Server 2025).
+    /// </summary>
+    internal static SimulatedSqlException ForeignKeyReferencesNonPersistedComputedColumn(string foreignKeyName, string tableName, string columnName) =>
+        FollowedByConstraintNotCreated(new($"Cannot create the foreign key '{foreignKeyName}' because the referenced column '{tableName}.{columnName}' is a non-persisted computed column.", 1784, 16, 1), state: 1);
+
+    /// <summary>
     /// Mimics SQL Server error 1764 for a CHECK constraint whose predicate
     /// references a computed column that isn't PERSISTED. Raised by the
     /// table-level <c>CREATE TABLE</c> / <c>DECLARE @t TABLE</c> /

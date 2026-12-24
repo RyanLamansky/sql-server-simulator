@@ -5122,6 +5122,13 @@ partial class Simulation
             }
 
             var fkName = pf.ConstraintName ?? AutoForeignKeyName(childTable.Name, pf.ChildColumnNames, pending.IndexOf(pf));
+            // A referenced computed column has to be PERSISTED too (Msg 1784),
+            // checked after the referencing column's own computed-column rules
+            // and ahead of a type mismatch and SET NULL (probed 2026-12-24
+            // against SQL Server 2025).
+            var unstoredReference = Array.FindIndex(refOrdinals, ordinal => referencedTable.Columns[ordinal] is { Computed: not null, IsPersisted: false });
+            if (unstoredReference >= 0 && !Array.Exists(pf.ChildFullOrdinals, ordinal => childTable.Columns[ordinal].Computed is not null))
+                throw SimulatedSqlException.ForeignKeyReferencesNonPersistedComputedColumn(fkName, referencedTable.Name, referencedTable.Columns[refOrdinals[unstoredReference]].Name);
             RejectForeignKeyColumnMismatch(childTable, pf.ChildFullOrdinals, referencedTable, refOrdinals, fkName);
 
             // The referenced columns need REFERENCES, checked once the key is
@@ -5144,7 +5151,7 @@ partial class Simulation
             // both work (Msg 1765 for SET NULL / SET DEFAULT), while every ON
             // UPDATE action but NO ACTION would have to write it (Msg 1715).
             // Probed precedence: Msg 1776 beats 1764, 1764 beats 1765, 1765
-            // beats 1715.
+            // beats 1715, and 1715 beats 1784.
             foreach (var childOrdinal in pf.ChildFullOrdinals)
             {
                 var childColumn = childTable.Columns[childOrdinal];
@@ -5157,6 +5164,8 @@ partial class Simulation
                 if (pf.UpdateAction != ReferentialAction.NoAction)
                     throw SimulatedSqlException.ForeignKeyComputedColumnUpdateAction(fkName, childColumn.Name);
             }
+            if (unstoredReference >= 0)
+                throw SimulatedSqlException.ForeignKeyReferencesNonPersistedComputedColumn(fkName, referencedTable.Name, referencedTable.Columns[refOrdinals[unstoredReference]].Name);
 
             if (pf.DeleteAction == ReferentialAction.SetNull || pf.UpdateAction == ReferentialAction.SetNull)
             {

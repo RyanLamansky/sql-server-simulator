@@ -888,10 +888,7 @@ public sealed class ForeignKeyTests
     /// The referenced (parent) side accepts a PERSISTED computed column when it
     /// carries the PK / UNIQUE the FK needs, and enforces against its stored
     /// value — probe-confirmed, including the Msg 547 naming the computed
-    /// column. Real rejects a <em>non-persisted</em> computed referenced column
-    /// with Msg 1784, which the simulator never reaches: UNIQUE on a
-    /// non-persisted computed column is itself unbuilt, so the parent key can't
-    /// exist in the first place.
+    /// column.
     /// </summary>
     [TestMethod]
     public void ComputedPersisted_ReferencedColumn_EnforcesAgainstStoredValue()
@@ -905,6 +902,29 @@ public sealed class ForeignKeyTests
         AreEqual(1, sim.ExecuteScalar("insert c values (1, 42); select count(*) from c"));
         var ex = sim.AssertSqlError("insert c values (2, 43)", 547);
         Assert.Contains("column 'pc'", ex.Message);
+    }
+
+    /// <summary>
+    /// A referenced computed column that isn't persisted is Msg 1784, whichever
+    /// form declares the key and whatever holds the column unique — after the
+    /// referencing column's own computed-column rules, ahead of a type mismatch
+    /// and of <c>SET NULL</c> on a NOT NULL column (probed 2026-12-24 against SQL
+    /// Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("create table c (r int constraint fk_c references p(pc))", 1784)]
+    [DataRow("create table c (r int, constraint fk_c foreign key (r) references dbo.p(pc))", 1784)]
+    [DataRow("create table c (r int); alter table c with nocheck add constraint fk_c foreign key (r) references p(pc)", 1784)]
+    [DataRow("create table c (r varchar(9) constraint fk_c references p(pc))", 1784)]
+    [DataRow("create table c (r int not null constraint fk_c references p(pc) on delete set null)", 1784)]
+    [DataRow("create table c (b int, r as b + 1, constraint fk_c foreign key (r) references p(pc))", 1764)]
+    [DataRow("create table c (b int, r as b + 1 persisted, constraint fk_c foreign key (r) references p(pc) on update cascade)", 1715)]
+    [DataRow("create table c (r int constraint fk_c references p(px))", 1776)]
+    public void ComputedNonPersisted_ReferencedColumn_Refused(string createChild, int number)
+    {
+        var ex = new Simulation().AssertSqlError($"create table p (id int not null primary key, b int not null, pc as b * 2 unique, px as b * 3); {createChild}", number);
+        if (number == 1784)
+            AreEqual("Cannot create the foreign key 'fk_c' because the referenced column 'p.pc' is a non-persisted computed column.", ex.Errors[0].Message);
     }
 
     /// <summary>

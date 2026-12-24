@@ -215,7 +215,7 @@ Probed precedence among the four: **Msg 1776** (no matching parent key) beats **
 Placing them there covers `CREATE TABLE`'s table-level form, `ALTER TABLE … ADD CONSTRAINT`, and the `ALTER TABLE DROP COLUMN` ordinal-shift re-resolution from one site; the inline form's Msg 8183 fires earlier, in `ParseComputedColumnInlineConstraint`.
 As with Msg 1776 and Msg 1773, it is followed by **Msg 1750** (`Could not create constraint or index. See previous errors.`), raised with it as one exception.
 
-Real also rejects a *non-persisted* computed **referenced** column with **Msg 1784**, which the simulator doesn't reach: a non-persisted computed column is a legal UNIQUE key here (see [`indexes.md`](indexes.md)), so the parent key exists and the FK binds to it.
+A *non-persisted* computed **referenced** column is **Msg 1784**, though a UNIQUE key or index holds it: after the referencing column's Msg 1764, 1765 and 1715, and ahead of a type mismatch and the `SET NULL` check (probed 2026-12-24 against SQL Server 2025).
 
 ## DROP TABLE protection
 
