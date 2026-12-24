@@ -56,7 +56,7 @@ What stays per verb is where the verbs differ:
   Computed update → Msg 271.
   Rowversion update → Msg 272.
   Per-row constraint re-validation: NOT NULL → Msg 515 ("UPDATE fails."); CHECK → Msg 547 ("UPDATE statement"); PK/UNIQUE → Msg 2627 (verbatim "Cannot insert duplicate key" wording even on UPDATE — SQL Server quirk).
-  PK/UNIQUE validation runs against the post-update virtual state, so mass-shift on a unique key can false-positive (see Quirks).
+  PK/UNIQUE validation runs against the post-update virtual state, so shifting every key by one passes as it does on real ([`constraints.md`](constraints.md#the-update-path-compares-within-the-statement-then-against-the-heap)).
 - `OUTPUT INSERTED.<col>` (post-update) / `DELETED.<col>` (pre-update).
   UPDATE allows both qualifiers; DELETE rejects `INSERTED.<col>` at parse → Msg 4104.
   **Star expansion** (`INSERTED.*` / `DELETED.*`, plus the MERGE source-alias `<src>.*`) ships via parse-time expansion in `Simulation.Output.cs`: `TryDetectStarReference` peeks for the `<qualifier>.*` token sequence and `AppendStarExpansion` synthesizes one `Reference("qualifier", col)` per column of the target (or per column of the MERGE source alias).

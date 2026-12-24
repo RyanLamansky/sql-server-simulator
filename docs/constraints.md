@@ -82,10 +82,15 @@ A column-level `FOREIGN KEY (col) REFERENCES` names its referencing column the s
 
 **Not modeled yet**: a list naming a column declared later in the statement, which real accepts — here, as for a table-level key, the name must already be declared.
 
+## Generated constraint names
+
+An unnamed PRIMARY KEY or UNIQUE constraint is `PK__<table8>__<16hex>` / `UQ__<table8>__<16hex>`, the hex a 64-bit FNV-1a.
+CHECK, FOREIGN KEY and DEFAULT names are `CK__` / `FK__` / `DF__` ahead of `<table>__[<col>__]<8hex>`, a 32-bit one, cut to real's thirty characters ([`foreign-keys.md`](foreign-keys.md#auto-generated-fk-name)).
+They are the same on every run but won't match real's, whose hex comes from the object id.
+
 ## Constraint naming metadata
 
 `sys.check_constraints.is_system_named` is 1 for every server-generated name and 0 for a `CONSTRAINT name` one, on both declaration paths — CREATE TABLE (inline column tail and table-level list) and `ALTER TABLE … ADD` — matching real (probe-confirmed against SQL Server 2025, which reports the same split for `sys.default_constraints` and `sys.key_constraints`).
-The auto-name shapes themselves are in [`foreign-keys.md`](foreign-keys.md#auto-generated-fk-name); they are deterministic but don't byte-match real's object-id-derived hex.
 
 ## `NOT FOR REPLICATION`
 

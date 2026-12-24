@@ -93,3 +93,70 @@ Field rosters live in the source XML docs; this captures only identity + load-be
   Nested statements overwrite it too, so what one statement's dispatch reads after its nested ones ran lives on its `StatementLifecycle` (`Simulation.StatementLifecycle.cs`), a struct local whose phases — begin, enter / leave, run, settle and route an error, then what the ending sends — are where a new cross-cutting per-statement concern plugs in.
 
 **Don't stack misfit state into these buckets unthinkingly**: if no scope fits, introduce the missing one, don't squat on a neighbor.
+
+## Where new code plugs in
+
+Rules a change breaks without noticing, because the feature that needs them isn't the one being changed.
+Each names what to go through; the linked doc has the why.
+
+### Writing a table's rows
+
+- Insert through `Simulation.InsertRow`; delete and rewrite through `Simulation.DeleteRowAt` / `RewriteRowAt`.
+  They take the row's X lock and capture its version, without which a snapshot reads the write in flight → [`locking.md`](../../docs/locking.md).
+- Write under an undo log: rollback walks it, and a log backup's records come from it (`Heap.LogWrite`), so a write outside one is missing from a point-in-time restore → [`backup-restore.md`](../../docs/backup-restore.md).
+- Record a tracked table's writes through `TableChangeTracking` → [`change-tracking.md`](../../docs/change-tracking.md).
+- Count what an UPDATE assigned with `HeapTable.NoteColumnsUpdated`, which is how statistics go stale, and record an index build with `HeapTable.NoteLayoutBuild`, which the storage views' page figures replay → [`indexes.md`](../../docs/indexes.md).
+- An executor whose client `OUTPUT` may be streamed hands its rows back unwritten, each written as it is sent, and picks the order real's plan writes them in (`Simulation.WriteOrder`) → [`data-reader.md`](../../docs/data-reader.md#a-dml-statements-output-rows).
+
+### Reading a table's rows
+
+- Filter them through `RowSecurity`, which applies to `dbo` too → [`row-level-security.md`](../../docs/row-level-security.md).
+- By address, follow a key deleted and inserted again in the transaction to its new one (`BatchContext.RowsOfDeletedKey`) → [`locking.md`](../../docs/locking.md).
+- Take a row another request of the statement's transaction wrote as the statement found it (`BatchContext.TryReadOwnWrite`) → [`data-reader.md`](../../docs/data-reader.md).
+- Charge the index usage counters (`IndexUsageAccounting`), reads and writes alike → [`indexes.md`](../../docs/indexes.md).
+- Read a derived source's column through `Selection.ReadSourceColumn`, never from the row's bytes, and skip its hidden trailing columns when walking by position → [`query.md`](../../docs/query.md#a-read-column-is-evaluated-where-its-reader-uses-it).
+- A clause that reads a source joins `NoteProjectionDemand`'s walk, or the body leaves its columns uncomputed; a path reading a body's rows by position hands it no demand → [`query.md`](../../docs/query.md#columns-no-reader-reads).
+- A row loop that can run long polls `BatchContext.PollCancellation` → [`control-flow.md`](../../docs/control-flow.md).
+
+### Deciding something while a batch compiles
+
+- Every batch is walked once in skip mode before it runs, so a check that reads session state or live rows (a cursor, `IDENTITY_INSERT`, a variable's value, a lock) waits for `!IsSkipping`, or it fails batches real runs → [`control-flow.md`](../../docs/control-flow.md).
+- Cached plans are shared: per-execution state goes on `StatementContext`, and a permission check made while parsing through `PermissionEnforcement.CheckWhileParsing`, which a replay repeats → [`plan-cache.md`](../../docs/plan-cache.md).
+- Under `BatchContext.ParsesForRun`, an act on the server — a lock, a wait, a message, a statistic — logs for the replay or declines the attempt, and a write route that runs rows before its split point (`NoteDmlPlan`) declines, as `RouteViewWrite` does → [`plan-cache.md`](../../docs/plan-cache.md#the-compile-walk-against-the-run).
+- A name miss goes on `BatchContext.BindErrors` when one is installed, rather than being thrown → [`errors.md`](../../docs/errors.md).
+
+### Locks, waits and DDL
+
+- A lock belongs to `connection.LockOwner`, never `Session`, unless it is the whole session's (`SessionScope`) → [`locking.md`](../../docs/locking.md).
+- Request it through `LockManager.TryAcquire` and report a finished wait through `Simulation.RecordWait`, which are all the wait statistics and performance counters see.
+- A DDL statement takes `BatchContext.LockDefinitionName` and `LockDefinition` before it looks the name up → [`locking.md`](../../docs/locking.md).
+- A change to what a metadata view projects invalidates the cached rows (`Simulation.CatalogRows`) unless `BumpSchemaVersion` already does → [`catalog-views.md`](../../docs/catalog-views.md#cross-statement-row-cache-and-indexes).
+- New database or object state is captured in `DatabaseImage`, or refused there, or a restore silently drops it → [`backup-restore.md`](../../docs/backup-restore.md).
+
+### A new statement kind
+
+- Map its DONE token in `StatementDoneKind` → [`tds-endpoint.md`](../../docs/tds-endpoint.md), and take its entry out of `UnbuiltStatementForms` → [`grammar.md`](../../docs/grammar.md).
+- Read an `OPTION` clause through `Selection.ParseOptionalDmlOptionClause` → [`query-hints.md`](../../docs/query-hints.md).
+- If it sends rows, count it in `TriggerBodyScan`: a streamed statement may run on a thread of its own (`StatementCoroutine`), so engine state it reads is never thread-affine → [`data-reader.md`](../../docs/data-reader.md).
+- A result built from a `Selection` copies `SimulatedQueryResult.OrderColumns` as it copies `Browse`, and a new kind of FROM source settles its flags in `Selection.SourceColumnWireFlags` → [`tds-endpoint.md`](../../docs/tds-endpoint.md).
+
+### Sessions, requests and module bodies
+
+- A new `SET` option's state joins `SimulatedDbConnection.SessionOptionScope`, so a body's `SET` reverts on return and a MARS request works on its own copy (`SessionSettings`) → [`session-options.md`](../../docs/session-options.md).
+- Per-statement state kept on the connection joins the park (`SimulatedDbConnection.ParkRequest`) → [`data-reader.md`](../../docs/data-reader.md).
+- A new way into a session's engine first waits out background production (`SimulatedDbConnection.JoinBackgroundProduction`) → [`data-reader.md`](../../docs/data-reader.md).
+- A loop over a streaming command's outcomes passes over `SimulatedRowsProduced`, and a body run by gathering its outcomes into a list is one no request pauses inside → [`control-flow.md`](../../docs/control-flow.md).
+- A path that runs a module body sets `BatchContext.ModuleSchema` and enters `ModuleDatabaseScope` → [`schemas.md`](../../docs/schemas.md).
+
+### Events, audits and messages
+
+- An error or numbered message goes out through `StatementLifecycle.RouteError` or the connection's `PendingMessageQueue`, or it fires no `error_reported` → [`extended-events.md`](../../docs/extended-events.md).
+- An Extended Events firing site asks `XeEvents.Takes` before building anything; firing reaches SQL Trace too → [`trace.md`](../../docs/trace.md).
+- An audited site builds an `AuditOccurrence` for `AuditEvents.Write` only once `Simulation.RunningAudits` is non-null → [`audit.md`](../../docs/audit.md).
+- A path that only asks whether any Service Broker object or conversation exists reads the `…IfUsed` form, which creates nothing → [`service-broker.md`](../../docs/service-broker.md).
+
+### Functions
+
+- An integer argument narrows through `ScalarArguments.CoerceToInt` / `CoerceToSmallInt`, which raise its range error → [`scalars.md`](../../docs/scalars.md).
+- A function returning JSON text is typed `SqlType.JsonTextMax`, the mark that embeds its value as JSON rather than a quoted string → [`json.md`](../../docs/json.md).
+- A surface reporting page ids reads them from `BuiltInResources.MapPages` → [`dbcc.md`](../../docs/dbcc.md).

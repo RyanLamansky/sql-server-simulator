@@ -596,6 +596,19 @@ public partial class QualityTests
     }
 
     /// <summary>
+    /// Codex loads 32 KiB of <c>AGENTS.md</c> files by default, the root one
+    /// first; it cuts the file that crosses the limit and skips the rest, so a
+    /// longer root file loses its end without the agent knowing.
+    /// </summary>
+    [TestMethod]
+    [Description("Keeps the root AGENTS.md inside what a coding agent loads by default.")]
+    public void RootAgentInstructionsFitTheDefaultBudget() =>
+        Assert.IsLessThanOrEqualTo(
+            32 * 1024,
+            new FileInfo(Path.Combine(FindRepoRoot(), "AGENTS.md")).Length,
+            "The root AGENTS.md is over 32 KiB. Move detail to the feature's doc under docs/, or to the AGENTS.md beside the code it binds.");
+
+    /// <summary>
     /// GitHub's heading-anchor slugs: lowercase, drop everything that isn't a
     /// letter, digit, underscore, space or hyphen, then hyphenate the spaces; a
     /// repeated slug takes <c>-1</c>, <c>-2</c>… in document order. A heading

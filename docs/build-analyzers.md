@@ -62,6 +62,12 @@ Full-solution `dotnet build --no-incremental` with the compiler server off, meas
 Release keeps the trim analyzer, about 270 CPU seconds of what it has left.
 The IDE and CA rules see the same source in both configurations except `#if DEBUG` code, which Release lacks, so a Release build that also skipped them (`-p:EnforceCodeStyleInBuild=false -p:EnableNETAnalyzers=false`) measured 48 s wall and 324 s CPU, leaving each analyzer to run in exactly one CI leg; that arrangement is not adopted.
 
+## Project evaluation
+
+MSBuild's share of a round trip is a modest fixed cost and the tests themselves are the bulk of it — `SqlServerSimulator.Tests` most of all — so `--filter` saves real time on the csproj path too.
+That balance depends on generated directories staying out of MSBuild's default item globs (`DefaultItemExcludes` in the root `Directory.Build.props`): the globs walk a project folder on every evaluation, so a grown `TestResults` tree becomes the dominant cost of even a no-op build.
+`dotnet msbuild <proj> /profileevaluation:<file>` names the offending glob if a round trip ever goes mysteriously slow.
+
 ## Test hosts
 
 The test projects run under server GC (the root `Directory.Build.props`).

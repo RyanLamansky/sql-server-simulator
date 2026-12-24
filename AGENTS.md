@@ -50,7 +50,8 @@ The rare genuinely-settled call is marked **settled — don't re-pitch** and car
    `*.Tests.EFCore` must drive EF Core's LINQ→SQL emission (and C#-side surface like `HasTrigger` / `UseHiLo` / `UseTpcMappingStrategy` that shifts the emit shape across EF versions), **not** hand-written SQL through `FromSql*` / `SqlQuery` — that's parser testing in disguise (covered once by `EFCoreFromSql.cs`).
 4. **Update AGENTS.md and `docs/`.**
    Move bullets between What's-modeled / Not-modeled as scope changes.
-   Deep-dives — *and feature-specific quirks/divergences* — live under `docs/`; the Quirks section here is only for cross-cutting divergences with no feature-doc home.
+   Deep-dives, quirks and divergences live under `docs/`; a rule that binds code outside its feature joins the engine notes' [where new code plugs in](src/SqlServerSimulator/AGENTS.md#where-new-code-plugs-in).
+   This file stays under 32 KiB, which `QualityTests` enforces: Codex reads no further by default.
 5. **Single-sentence commit.**
    Squashes capture end state.
    Message = *what changed* + *why*; omit CI-visible status (test counts, build state) — GitHub surfaces it and it goes stale.
@@ -74,10 +75,6 @@ Building while another long-lived `dotnet` process runs can fail with tens of th
 The tell is that identical back-to-back invocations alternate between failing and clean; build with `MSBUILDDISABLENODEREUSE=1` (add `-m:1` if it persists), or don't build concurrently.
 Line endings are LF everywhere, and git is what holds them there: `.gitattributes` `* text=auto eol=lf` stores every text file with LF and checks it out with LF on Windows and Linux alike.
 The build doesn't check them — IDE0055 passes a source file an editor saved with CRLF (seen 2026-10-25 on the .NET 10 SDK) — so such a file builds, and its commit stores it with LF.
-
-MSBuild's share of a round trip is a modest fixed cost and the tests themselves are the bulk of it — `SqlServerSimulator.Tests` most of all — so `--filter` saves real time on the csproj path too.
-That balance depends on generated directories staying out of MSBuild's default item globs (`DefaultItemExcludes` in the root `Directory.Build.props`): the globs walk a project folder on every evaluation, so a grown `TestResults` tree becomes the dominant cost of even a no-op build.
-`dotnet msbuild <proj> /profileevaluation:<file>` names the offending glob if a round trip ever goes mysteriously slow.
 
 **Inner loop: invoke the built test DLL directly**, which skips MSBuild entirely:
 
@@ -188,161 +185,79 @@ MAX-string family flows through plain `UseSqlServer`.
 ### Feature reference
 
 Per-feature deep-dives live under `docs/`.
-Each entry below is a **trigger, not a summary**: it names the area well enough to match your task against, and the linked doc is the catalog.
+Each entry is a **trigger, not a summary**: it names the area well enough to match your task against, and the linked doc is the catalog.
 So an entry's silence means nothing — **grep the linked file before concluding something isn't modeled**, and read it before working in that area.
-Where an entry carries a second clause it is because that fact changes what you'd *write*, not merely what you'd find.
+A rule that binds code outside its own feature is in the engine notes, under [where new code plugs in](src/SqlServerSimulator/AGENTS.md#where-new-code-plugs-in).
 
-- **Built-in scalars** — the math / date / string / bit families, HASHBYTES / CHECKSUM, the cryptographic family, FORMAT, COMPRESS, the built-in TVFs, `@@`-constants, SESSION_CONTEXT / CONTEXT_INFO, `sys.fn_*`, ODBC escapes, and `SET DATEFIRST` / `SET LANGUAGE`.
-  One shared seam narrows every integer argument, so a new id / position / count parameter gets its range error for free by routing through it → [`scalars.md`](docs/scalars.md).
-- **The native `REGEXP_*` family** (SQL Server 2025) — the four scalars, the `REGEXP_LIKE` predicate, the two rowset members, and the RE2 pattern dialect the simulator translates into .NET `Regex`.
-  RE2 is not a `Regex` subset in either direction: some constructs are refused and others silently mean something else → [`scalars.md`](docs/scalars.md#the-native-regexp_-family-sql-server-2025).
-- **Legacy LOB** — where `text` / `ntext` / `image` can't go, binary `SUBSTRING`, `TEXTPTR` / `TEXTVALID`, and `READTEXT` / `WRITETEXT` / `UPDATETEXT`, the `BULK` forms included.
-  A bulk form **suspends its batch** on its connection, and the connection's next command resumes it in place of its own text.
-  The non-comparable rejections split by *slot* rather than by type, so `xml` and the spatial pair share most of them → [`legacy-lob.md`](docs/legacy-lob.md).
-- **Type promotion and arithmetic** — `Promote` / `PromoteForArithmetic`, `Storage/Decimal38`, decimal precision-scale, integer overflow and literal typing.
-  `PromoteForArithmetic` is the single source of truth for both `GetSqlType` and the runtime; **they must agree**, because the row encoder rejects a type mismatch.
-  Whether two types may unify, compare or meet in an operator — and which error real raises when not — is a probed per-class grid (`SqlType.PairRules.cs`), checked while compiling → [`arithmetic.md`](docs/arithmetic.md).
-- **`Cast` / coercion** — CAST / CONVERT / TRY_* / PARSE, the string→date grammar with `SET DATEFORMAT` and the per-style CONVERT inputs, and the `float` / `real` → string style split.
-  Conversion *legality* is settled from the two types while compiling, so a typed NULL and an empty rowset raise it too → [`casting.md`](docs/casting.md).
-- **`SimulatedDbDataReader` client surface** — typed accessors, `GetOrdinal` precedence, the client-side rounding and materialization divergences, the in-process MARS rules, under which an open reader is a request whose batch runs ahead of it, and the `SELECT` (or DML statement's `OUTPUT` rows) that sends its rows as its reader reads them, suspended between windows on `ASYNC_NETWORK_IO` with the locks of its position while the session's other requests run beside it.
-  A suspended statement's per-statement state on the connection — its LOB epoch, snapshot, statistics, timeout — parks with its request (`SimulatedDbConnection.ParkRequest`), so new state of that kind joins the park.
-  The suspension lives inside the batch's outcome stream, so a new loop over a streaming command's outcomes passes over `SimulatedRowsProduced` markers.
-  Under lock contention the statement produces on a thread of its own while its reader reads, so a new path into a session's engine waits that out first (`SimulatedDbConnection.JoinBackgroundProduction`), and a new read path takes a row another request of the statement's transaction wrote as the statement found it (`BatchContext.TryReadOwnWrite`).
-  A streaming command's DML statement that may reach a trigger whose body may send rows runs on a thread of its own too (`StatementCoroutine`), so the trigger's rows go out as they are read: a new statement form that sends rows must count in `TriggerBodyScan`, and engine state a statement reads must not be thread-affine → [`data-reader.md`](docs/data-reader.md).
-- **`Selection`, aggregates, window functions, set ops, CASE, OFFSET/FETCH, `TOP`, named windows, `TABLESAMPLE`, `SET ROWCOUNT`, the row order a query without ORDER BY returns** — with the aggregate / GROUP BY binding rules and the frame-and-ordering gates.
-  A grouping *expression* covers a matching projection sub-expression rather than the columns it names, and the parallel grouped accumulation ships **off by default** → [`query.md`](docs/query.md).
-  A derived source's column may be computed by its reader, where the reader uses it, rather than by its body, so a new path reading such a column goes through `Selection.ReadSourceColumn`, never the row's bytes, and a body may carry hidden trailing columns for it, which a new path walking a source's columns by position skips → [`query.md`](docs/query.md#a-read-column-is-evaluated-where-its-reader-uses-it).
-  A derived table's, view's or CTE's body computes only the columns its reader names (`ProjectionDemand`), so a new clause reading a source joins `NoteProjectionDemand`'s walk, and a new path reading a body's rows by position hands it no demand → [`query.md`](docs/query.md#columns-no-reader-reads).
-- **Subqueries** — EXISTS / IN / scalar / quantified, three-valued rules, arbitrary-depth correlation, and the two decorrelation transforms.
-  Whether an inner plan runs once per statement or once per outer row is decided by a **runtime probe**, not by parse-time inspection → [`subqueries.md`](docs/subqueries.md).
-- **Outer-scope correlation from the select list, and aggregate ownership across scopes** — the FROM clause binds before the select list, which is SQL Server's binder order rather than the written one, and an aggregate reading only an enclosing query's columns belongs to that query wherever it is written → [`query.md`](docs/query.md#outer-scope-correlation-in-the-select-list).
-- **JOIN / APPLY** — every join kind, comma-FROM, the hash-vs-nested-loop choice, WHERE pushdown and the narrowed-source-first reorder.
-  A deferred FROM source that can't change across one enumeration is materialized once; APPLY isn't, and a body's `NEWID()` column is re-drawn per output row → [`joins.md`](docs/joins.md).
-- **`PIVOT` / `UNPIVOT`** — both attach as a postfix wrapper on the derived-table `LateralPlan` seam → [`pivot.md`](docs/pivot.md).
-- **UPDATE / DELETE / INSERT…SELECT / SELECT…INTO / MERGE / OUTPUT, composable DML**, plus rowversion, the identity helpers and `@@ROWCOUNT` → [`dml.md`](docs/dml.md).
-  A client `OUTPUT` a streaming consumer reads makes the executor hand its rows back unwritten, each row's write running as it is sent, in the order real's plan for the shape writes them (`Simulation.WriteOrder`), so a new executor path picks its order → [`data-reader.md`](docs/data-reader.md#a-dml-statements-output-rows).
-- **Variables, control flow, TRY/CATCH + THROW + ERROR_\*, `@@ERROR` / `@@TRANCOUNT` / `XACT_STATE`, `WAITFOR DELAY` / `TIME`, PRINT, GOTO, batch compilation, statement errors inside procedure and dynamic-SQL bodies, and the safe points where a cancel or `CommandTimeout` ends a running statement** — a new row loop that can run long polls `BatchContext.PollCancellation`.
-  Every batch walks once in skip mode before it runs, so a check that reads session state or live rows (a cursor, `IDENTITY_INSERT`, a variable's value, a lock) must wait for `!IsSkipping` or it fails batches real runs.
-  Blocks, `TRY`, `IF`, `WHILE` and procedure or dynamic-SQL calls stream their statements' outcomes so a request can pause inside them, so a body run by gathering its outcomes into a list is one no request pauses inside → [`control-flow.md`](docs/control-flow.md).
-- **Error diagnostics** — line-number rules per context, `Server` / `Procedure` population, `ERROR_LINE` / `ERROR_PROCEDURE` parity, where informational messages (PRINT, Msg 3621 / 8153 …) and a compile's non-aborting errors land among a batch's results and errors, and a statement's whole binder report.
-  A failing statement is **read again** for that report, so a site that meets a name miss records it on `BatchContext.BindErrors` when one is installed rather than throwing → [`errors.md`](docs/errors.md).
-- **Cursors** — the full lifecycle, the sensitivity / scrollability / concurrency matrix, cursor variables, multi-source and deferred-source cursors, `WHERE CURRENT OF`.
-  Several ordinary shapes silently **convert** a cursor's sensitivity, and a keyless table converts it to read-only → [`cursors.md`](docs/cursors.md).
-- **CTEs** — the shapes, the recursive member's restrictions, the declared column list's scoping, and where a `WITH` prefix may appear → [`ctes.md`](docs/ctes.md).
-- **JSON** — the JSON_\* scalars, ISJSON, OPENJSON, `FOR JSON`, and one shared path parser, SQL Server 2025's advanced array accessors (`[*]`, ranges, lists, `last`, `.*`) and `JSON_QUERY … WITH ARRAY WRAPPER` included.
-  Every one of them reads the document left to right and stops as soon as the path is settled, so the same document can raise for one path and answer for another.
-  Whether a value embeds in a JSON producer as JSON or as a quoted string is a mark on its `nvarchar` type (`NVarcharSqlType.jsonText`), so a new JSON-producing function returns `SqlType.JsonTextMax` → [`json.md`](docs/json.md).
-- **Name resolution, per-principal default schemas, schemas, CREATE / DROP DATABASE, the `OBJECT_*` / `SCHEMA_*` / `DB_*` scalars, cross-database reads and writes, synonyms** — with the reserved-schema pin.
-  An unqualified name searches the principal's default schema before `dbo`, but a module body's queries search the module's own schema, so a new module-body batch site sets `BatchContext.ModuleSchema`.
-  An unresolved column splits by *what* failed: a bad qualifier is Msg 4104 on the whole name, everything else Msg 207 on the leaf.
-  A module body runs in the database that owns it, entered through `ModuleDatabaseScope`, which a new module-invocation path must enter too → [`schemas.md`](docs/schemas.md).
-- **System metadata surfaces** — the `sys.*` / `INFORMATION_SCHEMA.*` views, the system base tables and internal tables every database lists in them, `OBJECTPROPERTY`, the `sp_help` family, `sp_describe_first_result_set`, `sp_who`, `sp_configure`, the OLE DB schema-rowset procedures a real server's linked server reads the simulator through, the SQL Server error log and its readers and writers, and the expression-dependency surfaces.
-  All six dependency surfaces project from one walk of stored definition **text**, which is what reproduces real's name-based refresh rules.
-  The metadata views' rows persist **across statements** (`Simulation.CatalogRows`), so a new path that changes what one projects must invalidate that cache.
-  The wait statistics and performance counters count only what their seams see — a finished wait through `Simulation.RecordWait`, a lock request through `LockManager.TryAcquire` — so a new wait or lock path goes through them → [`catalog-views.md`](docs/catalog-views.md).
-- **Extended Events** — the engine's catalog (`sys.dm_xe_packages` / `_objects` / `_object_columns` / `_map_values`), real's own rows zipped into the assembly from `ExtendedEvents/Metadata/`; `CREATE` / `ALTER` / `DROP EVENT SESSION` with predicates, actions, targets and options, `system_health` and the other default sessions, the `sys.server_event_session*` catalog and the running-session `sys.dm_xe_session*` views, the events fired (`error_reported`, the batch, RPC, statement and module pairs, login and logout, waits, attention, the object, lock-timeout, escalation and `auto_stats` events, the blocked-process report and the deadlock reports `system_health` keeps and trace flags 1204 / 1222 log) into the ring-buffer, counter, histogram, pairing and file targets, and `sys.fn_xe_file_target_read_file`.
-  A session definition is immutable, so an `ALTER` builds a replacement that a refusal partway discards; `error_reported` fires from `StatementLifecycle.RouteError` and the connection's `PendingMessageQueue`, so an error or numbered message raised past both fires none; a new firing site asks `XeEvents.Takes` for its `XeEventKind`, one array read, before building anything → [`extended-events.md`](docs/extended-events.md).
-- **SQL Trace** — `sp_trace_create` / `setevent` / `setfilter` / `setstatus` / `generateevent` with real's errors and return codes, `sys.traces`, the `fn_trace_get*` functions, `fn_trace_gettable` over a trace's in-memory files and their rollovers, the default trace's object events, and the trace catalog views, real's rows zipped from `Trace/Metadata/`.
-  A trace class fires off the Extended Events firing it maps onto (`XeEvents.Fire` delivers to `TraceEvents`), so a new Extended Events firing site reaches traces too; a trace's rows are the simulator's own form, never a file real's tools read → [`trace.md`](docs/trace.md).
-- **SQL Server Audit** — `CREATE` / `ALTER` / `DROP SERVER AUDIT` and the server and database audit specifications, their catalog views, `sys.dm_server_audit_status`, `sys.dm_audit_actions` / `_class_type_map` (real's rows zipped from `Audit/Metadata/`), the records audits write and `sys.fn_get_audit_file` reading them back.
-  A record is a firing of the private `SecAudit.audit_event`, judged by the audit's predicate as an event session's is; a new audited site builds an `AuditOccurrence` for `AuditEvents.Write` only after `Simulation.RunningAudits` is non-null → [`audit.md`](docs/audit.md).
-- **Scalar UDFs / TVFs / views / stored procs / dynamic SQL, the `ALTER` / `CREATE OR ALTER` path, `WITH RESULT SETS`, `WITH SCHEMABINDING`, DML through views, CTEs and derived tables, partitioned views**.
-  A module body **binds at CREATE** — every binder error at once, in source order — while a missing object still defers, and a scalar UDF a query inlines compiles with that query, which is when a body naming a dropped object fails → [`programmable.md`](docs/programmable.md).
-- **CLR assemblies** — `CREATE` / `DROP ASSEMBLY`, `EXTERNAL NAME` scalar and table-valued functions, procedures, triggers and `CREATE AGGREGATE`, CLR user-defined types (`CREATE TYPE … EXTERNAL NAME`), the context connection, `Simulation.EnableClr` and `clr enabled`, static SAFE verification, `clr strict security` and the trusted-assembly list.
-  Only a `SAFE` assembly built for the .NET Framework registers, as on real's Linux server, so a test assembly is compiled against the Framework reference assemblies (`ClrFrameworkFixture.Compile`), never emitted for .NET.
-  A registered assembly's `System.Data` and `Microsoft.SqlServer.Server` references resolve to a load-context shim, the embedded `SqlServerSimulator.ClrShim` build, which also carries the in-process `System.Data.SqlClient` provider → [`clr-assemblies.md`](docs/clr-assemblies.md).
-- **`#foo` / `##foo` routing, DROP TABLE, TRUNCATE TABLE, temporary procedures (`#p` / `##p`)** — a temporary procedure lives in `tempdb`'s `dbo` under its padded name but binds in the database it was created in → [`temp-tables.md`](docs/temp-tables.md).
-- **`DECLARE @t TABLE`, table-variable DML, `OUTPUT … INTO`** — the column features ship; real's own `DECLARE` grammar refuses named constraints and FKs → [`table-variables.md`](docs/table-variables.md).
-- **`CREATE TYPE … AS TABLE`, TVP params + `READONLY`, ADO.NET TVP** → [`table-valued-parameters.md`](docs/table-valued-parameters.md).
-- **`CREATE TYPE … FROM <builtin>` (scalar alias types / UDDTs), multi-part type references** → [`alias-types.md`](docs/alias-types.md).
-- **`CREATE DEFAULT` / `CREATE RULE`, `sp_bindefault` / `sp_bindrule` and their unbind pair, Msg 513** — a binding sets the column's ordinary default expression, and a rule judges only the columns a write sets → [`rules-and-defaults.md`](docs/rules-and-defaults.md).
-- **`sp_addextendedproperty` / `fn_listextendedproperty` / `sys.extended_properties`** → [`extended-properties.md`](docs/extended-properties.md).
-- **`CREATE/ALTER/DROP SEQUENCE`, `NEXT VALUE FOR` and its `OVER (ORDER BY …)`, `sp_sequence_get_range`, `sys.sequences`** — a reference is refused in nine distinct contexts, all settled at parse, so the sequence never advances → [`sequences.md`](docs/sequences.md).
-- **DML, DDL and server-scope triggers** — `CREATE TRIGGER`, `INSERTED` / `DELETED`, `EVENTDATA()`, `UPDATE(col)` / `COLUMNS_UPDATED()`, firing order, the two nesting options, and `ON ALL SERVER` triggers: logon triggers firing on every session open (in-process, TDS login and pooled reset) and server-scope DDL triggers.
-  A trigger body has **no atomic scope of its own**: it and the firing statement roll back as one unit → [`triggers.md`](docs/triggers.md).
-- **CHECK / PRIMARY KEY / UNIQUE enforcement, the computed-column rules, `IGNORE_DUP_KEY`** — enforcement shares the per-`Heap` seek cache with reads and FK checks → [`constraints.md`](docs/constraints.md).
-- **`FOREIGN KEY` + referential actions** — including the child triggers a cascade fires and its mutual exclusion with an `INSTEAD OF` trigger over the same verb → [`foreign-keys.md`](docs/foreign-keys.md).
-- **`PERIOD FOR SYSTEM_TIME`, the history sibling and its validation, `DATA_CONSISTENCY_CHECK`, `HISTORY_RETENTION_PERIOD`, all five `FOR SYSTEM_TIME` query forms over tables and views, the `TRANSACTION_ID` / `SEQUENCE_NUMBER` generated columns** — a schema change to the base reaches its history too → [`temporal-tables.md`](docs/temporal-tables.md).
-- **Change tracking** — the database and table switches, `CHANGETABLE(CHANGES | VERSION …)`, `WITH CHANGE_TRACKING_CONTEXT`, the `CHANGE_TRACKING_*` scalars and catalog.
-  Tracked writes ride the undo log and draw **one version per committing transaction** in `UndoLog.Commit`, so a new write site records through `TableChangeTracking` or its rows go untracked → [`change-tracking.md`](docs/change-tracking.md).
-- **`ALTER TABLE` ADD / DROP / ALTER COLUMN + CONSTRAINT, the period pair, `REBUILD`, trust toggling**.
-  A DEFAULT expression has an **empty scope** — a name inside one is Msg 128 even when it *is* a column → [`alter-table.md`](docs/alter-table.md).
-- **`CREATE INDEX`, inline indexes, columnstore indexes, indexed views, `ALTER INDEX`, disabled indexes, `CREATE` / `UPDATE STATISTICS`, the statistics lifecycle and `DBCC SHOW_STATISTICS`, the index DMVs, computed columns as keys** — plus the **access-path choices** a read makes over the per-`Heap` seek cache, which is where query throughput actually lives.
-  A scan of a clustered table follows its **key order**, not write order, so an unordered result or a bare `TOP` over one reads by key.
-  A statistic is a **snapshot** of the rows it was last built over, refreshed or auto-created as a query's predicates parse, so a new write path must count its modifications (`HeapTable.NoteColumnsUpdated`), and a new read or write path charges the index usage counters (`IndexUsageAccounting`).
-  The storage views' page figures replay each rowset into real's page layout from the rows' history, so a new path that builds an index records it (`HeapTable.NoteLayoutBuild`) and a new insert site goes through `Simulation.InsertRow` → [`indexes.md`](docs/indexes.md).
-- **Partitioning** — `CREATE` / `ALTER` / `DROP PARTITION FUNCTION` and `SCHEME`, `$PARTITION`, tables and indexes `ON scheme(column)`, the per-partition catalog, `TRUNCATE … WITH (PARTITIONS …)`, `ALTER TABLE … SWITCH`, per-partition `DATA_COMPRESSION`, and `ALTER DATABASE … ADD | REMOVE FILEGROUP`.
-  A partition is a **logical assignment** computed from the row's partition column, never a separate store, so every per-partition count reads the whole table → [`partitioning.md`](docs/partitioning.md).
-- **Table hints (`WITH (NOLOCK …)`), inline join hints, statement `OPTION (…)` hints and plan guides**, including `FORCESEEK`'s nested form, the lock-hint conflict matrix, the plans real refuses under the access-path and join hints (Msg 8622, settled while the batch compiles) and the legacy no-`WITH` parenthesized form.
-  A statement's `OPTION` clause is checked against every query it parsed once its outermost query ends (`SettleStatementHints`), so a new statement kind that takes one routes through `ParseOptionalDmlOptionClause` → [`query-hints.md`](docs/query-hints.md).
-- **Heap page lifecycle** — reclamation / reuse, tail-only shrink, `DBCC SHRINKDATABASE` / `SHRINKFILE`, `Heap.RowCount`, which callers may take the reused encode buffer, the heap latch concurrent writers share and the optimistic reads beside it, and why a freed LOB chain waits for every statement that began before it was freed → [`heap-storage.md`](docs/heap-storage.md).
-- **DBCC and `CHECKPOINT`** — the cache commands, `USEROPTIONS`, `OPENTRAN`, `SQLPERF`, `LOGINFO`, the `TRACE*` trio, `HELP`, `CHECKCONSTRAINTS`, the consistency checks and table maintenance, `SHOWCONTIG` and `IND`, with their messages, permissions and `@@ROWCOUNT` rules.
-  The page-level surfaces — `IND`, `SHOWCONTIG`, `CHECKALLOC`, the buffer descriptors, `sys.dm_db_database_page_allocations` — share one numbering of file 1 (`BuiltInResources.MapPages`), so a new one reads its ids there.
-  A `WITH` word that is no DBCC option stops the batch at compile, everything else raises as the statement runs → [`dbcc.md`](docs/dbcc.md).
-- **Per-`Simulation` plan cache and token memo** — the two reuse layers over a repeated `CommandText`; the plan cache holds SELECT sequences and per-statement `SELECT` / `INSERT` / `UPDATE` / `DELETE` / `MERGE` plans — joined, through a view, holding subqueries and under a `WITH` prefix included — for a batch and for a procedure's, trigger's, function's or dynamic batch's body alike.
-  Cached plans are **shared**, so per-execution state belongs on `StatementContext`, never on the plan, and so does anything decided for the principal: a permission check made while parsing goes through `PermissionEnforcement.CheckWhileParsing` so a replay repeats it, and a mask rides the plan as a definition.
-  A first compile's plain queries and writes run on the compile walk's own parse, made under `BatchContext.ParsesForRun`, so a new parse-time act on the server — a lock, a wait, a message, a statistic — logs for the replay or declines the attempt there, never happening while the batch compiles.
-  A write's parse for the run ends at its split point (`NoteDmlPlan`), so a new write route that runs rows before reaching one declines under `ParsesForRun`, as `RouteViewWrite` does.
-  The plan-cache DMVs (`sys.dm_exec_cached_plans`, `dm_exec_query_stats`, the module stats and plan-handle functions) read neither layer but a registry of what *real* would keep (`Simulation.CachedPlans`), fed from the statement capture Query Store shares → [`plan-cache.md`](docs/plan-cache.md).
-- **Transactions** — statement atomicity, the undo log, BEGIN / COMMIT / ROLLBACK / SAVE, `SET XACT_ABORT`, `SET IMPLICIT_TRANSACTIONS`, and the rare transaction-*aborting* error class that unwinds the whole stack → [`transactions.md`](docs/transactions.md).
-- **Session `SET` options** — which carry state, the parse-time pair against the run-time rest, how far a module body's `SET` reaches, `@@OPTIONS` / `ANSI_DEFAULTS` / `ANSI_NULL_DFLT_*` / `NOEXEC` / `SHOWPLAN_*` / `PARSEONLY` / `DEADLOCK_PRIORITY`, and the `STATISTICS IO` / `TIME` messages.
-  A new option's state joins `SimulatedDbConnection.SessionOptionScope` so a body's `SET` reverts on return and a MARS request works on its own copy (`SessionSettings`) → [`session-options.md`](docs/session-options.md).
-- **Locking, MVCC, SNAPSHOT / RCSI, deadlock and timeout, `KILL <spid>` against the simulation's own sessions, the lock DMVs, key and key-range locks anchored on index keys, page locks over real's page layout (`PAGLOCK`'s, and the intents under every row and key lock, which the lock DMVs derive from those locks), per-statement escalation, what a reader suspended mid-result holds per level and hint, application-lock siblings, bound sessions sharing a transaction (`sp_bindsession`, a loopback server's enlisted call), the lock owners of a MARS session's requests**.
-  Every shared structure names a session by its one-way `SessionToken`, which is what lets an abandoned connection be collected and torn down; what holds a lock or writes a row is `connection.LockOwner` — the token a bound session shares with its transaction's other sessions, a transaction's own, or a MARS request's beside another — so a new lock site takes `LockOwner`, never `Session`, unless the lock is the whole session's (`SessionScope`).
-  A row a statement deletes or rewrites goes through `Simulation.DeleteRowAt` / `RewriteRowAt` (an insert through `InsertRow`), which take its X and capture its version; a write site bypassing them is read in flight by a snapshot.
-  A key deleted and inserted again in one transaction lands at a new address, so a new path that reads or writes rows by address must follow the key there (`BatchContext.RowsOfDeletedKey`) or it misses the row.
-  A statement creating, altering, dropping or renaming an object holds its name and the object to the transaction's end, so a new DDL site takes both (`BatchContext.LockDefinitionName` / `LockDefinition`) before it looks the name up → [`locking.md`](docs/locking.md).
-- **Memory-optimized tables** — the `MEMORY_OPTIMIZED_DATA` filegroup and its containers, `MEMORY_OPTIMIZED = ON` tables and table types, hash indexes, the DDL, hints and isolation levels such a table refuses, and natively compiled modules with their atomic blocks.
-  The rows sit on the ordinary heap: every read of one is a snapshot read, and a write meeting another transaction's never waits but fails at once (Msg 41302) → [`memory-optimized.md`](docs/memory-optimized.md).
-- **Application locks** — `sp_getapplock` / `sp_releaseapplock` / `APPLOCK_MODE` / `APPLOCK_TEST`, and EF's `__EFMigrationsLock` → [`app-locks.md`](docs/app-locks.md).
-- **Service Broker** — message types, contracts, queues, services, routes, remote service bindings, broker priorities and their catalog views, and conversations: `BEGIN DIALOG`, `SEND`, `RECEIVE`, `GET` / `MOVE` / `END CONVERSATION`, timers, the `WAITFOR` forms and the transmission queue, activation, which runs a queue's procedure on a background session as messages commit, event notifications, and query notifications (`SqlDependency`'s server side) over TDS.
-  A queue is a schema object; the other objects are database-scoped on `Database.ServiceBroker`, created on first use with the objects real ships, and conversations are the simulation's (`Simulation.Broker`), each change riding its statement's undo log, so a path that only asks whether any exist reads the `…IfUsed` form → [`service-broker.md`](docs/service-broker.md).
-- **`vector`** — `vector(n)` storage, the JSON text form in both directions, the string-only conversions, the non-comparable refusals, `VECTOR_DISTANCE` / `VECTOR_NORM` / `VECTOR_NORMALIZE` / `VECTORPROPERTY`, the catalog surfaces, and the `PREVIEW_FEATURES` surface: the `float16` base type, `CREATE VECTOR INDEX` and `VECTOR_SEARCH`.
-  The functions are bit-exact to real's SIMD kernels, whose summation order is reverse-engineered, and clients read the text form over a down-level `varchar(max)`.
-  `VECTOR_SEARCH` answers the exact nearest rows where real's DiskANN approximates, and a vector index leaves its table read-only, refused where real's optimizer meets the write → [`vector.md`](docs/vector.md).
-- **`json`** — the native type: its canonical text, the `DATALENGTH` of its binary form, the string-only conversions, the non-comparable refusals, how the JSON functions read and return it, `JSON_CONTAINS`, `JSON_VALUE … RETURNING`, the `modify` method and `CREATE JSON INDEX`.
-  Every path into the type canonicalizes (whitespace, repeated names, escapes, exponent numbers as `decimal(38, 10)`), and property names are kept exactly as written → [`json-type.md`](docs/json-type.md).
-- **SQL Server Agent's msdb surface** — the job, step, target-server, schedule, operator, alert, notification and category procedures, the `sp_help_*` reports, `sysjobs_view`, `dbo.agent_datetime` and the Agent roles' permissions, as a Linux server with its Agent stopped runs them.
-  A change real would notify the service of answers the stopped Agent's Msg 22022 at severity 0, a start or stop is refused with it past any `TRY`, and each refusal carries its inner verification procedure and line (`SimulatedSqlException.AgentSite`) → [`agent.md`](docs/agent.md).
-- **Database Mail** — `sp_send_dbmail`, the account, profile, profile-account and principal-profile procedures, the settings, start / stop / status / queue, the `sysmail_*` tables and views, the deletion procedures, `DatabaseMailUserRole` and the `Database Mail XPs` gate.
-  The simulator sends no mail: a queued item fails at once, in its sender's transaction, with the event-log rows real writes for a mail server it can't reach → [`database-mail.md`](docs/database-mail.md).
-- **`hierarchyid`** — OrdPath storage, byte-identical CAST / wire / DATALENGTH, and the full sixteen-tier ordinal domain (wider than `int`, so labels are `long`) → [`hierarchyid.md`](docs/hierarchyid.md).
-- **`GRANT` / `REVOKE` / `DENY`** — securable resolution (objects, schemas, users, roles, and the type / XML schema collection / full-text catalog / key classes), the covering scope walk, role closure, ownership and `ALTER AUTHORIZATION`, ownership chaining by owner, `EXECUTE AS`, application roles, login and server-scope DDL, the Windows logins real's Linux install carries (with `xp_logininfo` and the legacy Windows-login procedures), a gate on every modeled CREATE / ALTER / DROP, and the server permissions and fixed server roles — the login gate, the server-scope statement gates, and what a server permission implies in every database — and server and database scoped credentials.
-  A cross-database reference resolves the login's user in the **target**, and dbo bypasses every check → [`permissions.md`](docs/permissions.md).
-- **Encryption keys** — the master key, certificates, asymmetric and symmetric keys, `OPEN` / `CLOSE`, `sys.openkeys` and the functions that encrypt, decrypt and sign with them.
-  A key's material sits in the clear on the store and each protector is a check, so `ENCRYPTBYKEY` from the same `KEY_SOURCE` reads real's cipher text while certificates round-trip only within the simulator; open keys are session state that outlives a rollback, while key DDL rolls back → [`encryption-keys.md`](docs/encryption-keys.md).
-- **Row-level security** — `CREATE` / `ALTER` / `DROP SECURITY POLICY`, filter and block predicates, their catalog and dependencies, and the conversion errors a statement applying one redacts.
-  Predicates are looked up and run per execution, never settled while a plan parses, and a filter applies to `dbo` too, ahead of anything the statement evaluates over the row; a new path reading a table's rows for a statement filters them through `RowSecurity` → [`row-level-security.md`](docs/row-level-security.md).
-- **Dynamic Data Masking** — `MASKED WITH`, `ALTER COLUMN … ADD | DROP MASKED`, `sys.masked_columns`, `UNMASK` at every scope, and what a principal without it reads and writes.
-  Each output column's mask compiles onto the plan and applies only at the statement's output sinks, so predicates, joins and ordering read stored values → [`data-masking.md`](docs/data-masking.md).
-- **Graph tables** — `AS NODE` / `AS EDGE`, the `$node_id` / `$edge_id` / `$from_id` / `$to_id` pseudo-columns and their JSON identifiers, edge constraints, `MATCH`, `SHORTEST_PATH` with its graph path aggregates, and the six identifier functions.
-  A pseudo-column is a computed column over hidden ones, resolved by name prefix, and a `MATCH` hop desugars into equalities the join planner hashes → [`graph.md`](docs/graph.md).
-- **Full-text search** — the catalogs and indexes, `CONTAINS` / `FREETEXT`, the two rowset functions, the whole `contains_search_condition` grammar, the word breaker (fitted to real's `sys.dm_fts_parser`, which ships too, with the index keyword DMVs), every language's stoplist and the English stemmer.
-  Searches read live rows rather than a crawled index, so a write is searchable immediately where real's lags → [`full-text.md`](docs/full-text.md).
-- **`xml` type and XML schema collections** — the XSD compile checks a collection's text passes through in real's three-pass order, typed writes and canonical form, the schema component catalog views and their id numbering, the XQuery-subset evaluator behind `.value()` / `.nodes()` / `.query()` / `.exist()`, `.modify()` XML-DML, XML indexes, `FOR XML` in all four modes with its `XMLSCHEMA` / `XMLDATA` inline schemas, and `OPENXML`.
-  `OPENXML`'s patterns are **XPath 1.0** through the DOM, not the XQuery translator → [`xml.md`](docs/xml.md).
-- **`geography` / `geometry`** — the parsed value model, WKT / WKB / GML, the reference systems and the per-SRID measures, the member surface, spatial indexes, the measures, the DE-9IM topological engines, validity, the derived points, the constructive operations and spatial aggregates, and the curved kinds and `FULLGLOBE`.
-  Round-earth measures follow the **great elliptic arc**, which is not the geodesic, and every constructive operation computes on real's **2^48-step precision grid**, whose snapping is what a result's last digits carry → [`spatial.md`](docs/spatial.md).
-- **`ALTER DATABASE SET <option>`, the `ONLINE` / `OFFLINE` / `EMERGENCY` states, the database-level `COLLATE` clause, the database's files and filegroups (`ADD | MODIFY | REMOVE FILE`, `MODIFY FILEGROUP`, `CREATE DATABASE`'s file list), and `ALTER DATABASE SCOPED CONFIGURATION`** — most `SET` options parse-and-discard; the load-bearing ones (compat level, the snapshot pair, `TRUSTWORTHY`, `DB_CHAINING`, `READ_ONLY`, `QUERY_STORE`) are listed in the doc.
-  `QUERY_STORE` is the only one with a sub-grammar of its own, and a store in READ_WRITE — every user database's default, AUTO mode — captures statements, their texts and runtime statistics from the dispatch loop and the plan-cache replay alike, with the eleven `sp_query_store_*` procedures acting on it → [`database-options.md`](docs/database-options.md#query-store).
-- **Per-column / per-expression collation, coercibility precedence, the cross-collation error family, the per-collation ANSI code page, the per-version weightless characters, the Latin1-General and East Asian weight tables, and the `LIKE` / `PATINDEX` matcher**.
-  A subject is read as **characters, not UTF-16 units**, and collation is bound at compile time so an empty rowset raises → [`collations.md`](docs/collations.md).
-- **Grammar-level rules** — new statement parsers, dispatch-loop separators, `QUOTED_IDENTIFIER` and its per-object capture, reserved-keyword gating, the trailing-token tightenings and the module batch-position pair.
-  A statement real runs that isn't built is refused by name from one list (`UnbuiltStatementForms`), so building one removes its entry → [`grammar.md`](docs/grammar.md).
-- **sqllogictest as a differential oracle** — why a live server is the oracle and the corpus's own expected results are not, and the methodology traps that fabricate findings in *any* differential harness → [`sqllogictest.md`](docs/sqllogictest.md).
-- **BACPAC import** — `Simulation.ImportBacpac`, `BacpacImportOptions`, the BCP wire format, `BacpacBuilder`, and the phase order a module body's own bind imposes → [`bacpac-loader.md`](docs/bacpac-loader.md).
-- **BACKUP / RESTORE** — full and differential `BACKUP DATABASE` and `BACKUP LOG` to `DISK`, tail-log backups, `RESTORE DATABASE` / `RESTORE LOG` sequences (`NORECOVERY`, `STANDBY`, `STOPAT` and marks, recovery alone), `VERIFYONLY` / `HEADERONLY` / `FILELISTONLY` / `LABELONLY`, the log chain and msdb's history, the server's disk (`sys.dm_os_file_exists`, `xp_dirtree`, `xp_create_subdir`, `xp_delete_file`), `Simulation.OpenServerFile`, the simulator's own backup format, the `RESTORING` state, and detaching and attaching (`sp_detach_db`, `DBCC DETACHDB`, `CREATE DATABASE … FOR ATTACH`, `sp_attach_db`), a detached database being a backup in its own primary data file.
-  A backup is a `DatabaseImage` that recreates each object through its DDL under its original ids, then stamps what DDL can't set; a restore over unchanged definitions only swaps the rows.
-  New database or object state must be captured there (or refused by the capture), or a restore silently drops it.
-  While a log chain runs the database logs each committed row write from the heap's visible-write seams (`Heap.LogWrite`, through the undo log), so a new path writing a table's rows without an undo log goes unlogged and a point-in-time restore misses it → [`backup-restore.md`](docs/backup-restore.md).
-- **Bulk loads and ad hoc data sources** — `BULK INSERT` (every option, the character / CSV / native / format-file readers, row errors and `MAXERRORS`, batches), `OPENROWSET(BULK …)` (`SINGLE_BLOB` / `CLOB` / `NCLOB`, format files), `OPENROWSET` over a provider and `OPENDATASOURCE`.
-  Files come from the server's disk — the simulation's own, in memory, unless the host supplies `Simulation.OpenServerFile`, which receives each path as the Linux server's file layer reads it — and the simulator models that Linux server whatever its host, so `CODEPAGE` is refused and only a `CONTROL SERVER` login reaches a file → [`bulk-and-adhoc.md`](docs/bulk-and-adhoc.md).
-- **Linked servers** — `AddRemoteSimulation`, `sp_addlinkedserver`, `sp_serveroption`, the linked-login procedures, four-part reads and writes, `OPENQUERY` as source and target, `EXEC … AT`, remote procedure calls, `sys.servers` and `sysservers`, `sp_linkedservers` / `sp_testlinkedserver` / `sp_catalogs`.
-  A write runs locally against a stand-in of the remote table and replays on the remote inside one remote transaction; inside a local transaction it is real's out-of-the-box distributed-transaction refusal, never a commit, while a loopback's remote call runs in the caller's transaction → [`linked-servers.md`](docs/linked-servers.md).
-- **TDS network endpoint** — `ListenLocalAsync` / `ListenNetworkAsync`, the SQLBatch / RPC / TM / BulkLoad families, API server cursors, attention, MARS, TDS 8.0, and the projection-nullability inference behind COLMETADATA's `fNullable` and the column character behind its other flags, which a new FROM-source kind settles in `Selection.SourceColumnWireFlags`.
-  Every statement closes with a DONE naming its kind, so a new statement kind needs its `StatementDoneKind` mapping; the engine sends the stand-in outcomes only on a TDS session's connection.
-  An ordered result carries the ORDER token's list (`SimulatedQueryResult.OrderColumns`), so a new path building a result from a `Selection` copies it as it copies `Browse`.
-  Oracles are `*.Tests.SqlClient` + `*.Tests.Smo` → [`tds-endpoint.md`](docs/tds-endpoint.md).
+- [scalars](docs/scalars.md): math, date, string and bit functions, HASHBYTES, cryptography, FORMAT, COMPRESS, built-in TVFs, `@@` constants, SESSION_CONTEXT, `sys.fn_*`, ODBC escapes, `SET DATEFIRST` / `LANGUAGE`, the `REGEXP_*` family
+- [legacy-lob](docs/legacy-lob.md): `text` / `ntext` / `image`, TEXTPTR, READTEXT / WRITETEXT / UPDATETEXT, the types that can't be compared
+- [arithmetic](docs/arithmetic.md): type promotion, which types may meet, `Decimal38`, precision and scale, overflow, literal typing
+- [casting](docs/casting.md): CAST / CONVERT / TRY_* / PARSE, date text and styles, `SET DATEFORMAT`, conversion legality
+- [data-reader](docs/data-reader.md): `SimulatedDbDataReader`, results sent as they are read, in-process MARS, client-side rounding
+- [query](docs/query.md): SELECT, aggregates, GROUP BY, window functions, set operations, CASE, TOP, OFFSET/FETCH, TABLESAMPLE, `SET ROWCOUNT`, row order without ORDER BY, outer-scope correlation, unread columns
+- [subqueries](docs/subqueries.md): EXISTS / IN / scalar / quantified, correlation, decorrelation
+- [joins](docs/joins.md): JOIN, APPLY, hash or nested loop, predicate pushdown, deferred sources
+- [pivot](docs/pivot.md): PIVOT / UNPIVOT
+- [dml](docs/dml.md): INSERT, UPDATE, DELETE, MERGE, SELECT INTO, OUTPUT, composable DML, rowversion, identity, `@@ROWCOUNT`
+- [control-flow](docs/control-flow.md): variables, IF / WHILE / GOTO, TRY/CATCH, THROW, `@@ERROR`, XACT_STATE, WAITFOR, PRINT, batch compilation, cancel and timeout
+- [errors](docs/errors.md): line numbers, `ERROR_*`, where messages land among results, a statement's whole binder report
+- [cursors](docs/cursors.md): lifecycle, sensitivity and concurrency, cursor variables, `WHERE CURRENT OF`
+- [ctes](docs/ctes.md): WITH, recursion, where a prefix may appear
+- [json](docs/json.md): `JSON_*`, ISJSON, OPENJSON, FOR JSON, JSON paths
+- [json-type](docs/json-type.md): the native `json` type, JSON_CONTAINS, `modify`, JSON indexes
+- [schemas](docs/schemas.md): name resolution, default schemas, CREATE / DROP DATABASE, `OBJECT_*` / `SCHEMA_*` / `DB_*`, cross-database access, synonyms
+- [catalog-views](docs/catalog-views.md): `sys.*`, INFORMATION_SCHEMA, DMVs, wait statistics, performance counters, OBJECTPROPERTY, `sp_help`, `sp_describe_first_result_set`, `sp_who`, `sp_configure`, error log, dependencies, OLE DB schema rowsets
+- [extended-events](docs/extended-events.md): event sessions, targets, `system_health`, deadlock and blocked-process reports
+- [trace](docs/trace.md): `sp_trace_*`, `fn_trace_*`, the default trace
+- [audit](docs/audit.md): server audits and their specifications, `sys.fn_get_audit_file`
+- [programmable](docs/programmable.md): functions, views, procedures, dynamic SQL, ALTER / CREATE OR ALTER, WITH RESULT SETS, SCHEMABINDING, DML through views, partitioned views
+- [clr-assemblies](docs/clr-assemblies.md): CREATE ASSEMBLY, EXTERNAL NAME modules, CLR types and aggregates, the context connection
+- [temp-tables](docs/temp-tables.md): `#t` / `##t`, DROP and TRUNCATE TABLE, temporary procedures
+- [table-variables](docs/table-variables.md): `DECLARE @t TABLE`, OUTPUT INTO
+- [table-valued-parameters](docs/table-valued-parameters.md): `CREATE TYPE … AS TABLE`, READONLY, ADO.NET TVPs
+- [alias-types](docs/alias-types.md): `CREATE TYPE … FROM`, multi-part type names
+- [rules-and-defaults](docs/rules-and-defaults.md): CREATE RULE / DEFAULT, `sp_bindrule` / `sp_bindefault`
+- [extended-properties](docs/extended-properties.md): `sp_addextendedproperty`, `fn_listextendedproperty`
+- [sequences](docs/sequences.md): NEXT VALUE FOR, `sp_sequence_get_range`
+- [triggers](docs/triggers.md): DML, DDL, logon and server triggers, INSERTED / DELETED, EVENTDATA, firing order
+- [constraints](docs/constraints.md): CHECK, PRIMARY KEY, UNIQUE, computed columns, IGNORE_DUP_KEY, generated constraint names
+- [foreign-keys](docs/foreign-keys.md): referential actions, cascades
+- [temporal-tables](docs/temporal-tables.md): system versioning, FOR SYSTEM_TIME, history retention
+- [change-tracking](docs/change-tracking.md): CHANGETABLE, `CHANGE_TRACKING_*`
+- [alter-table](docs/alter-table.md): ADD / DROP / ALTER COLUMN, constraints, REBUILD, trust, a DEFAULT's scope
+- [indexes](docs/indexes.md): index DDL, columnstore, indexed views, statistics, the access path a read takes, index and storage DMVs
+- [partitioning](docs/partitioning.md): partition functions and schemes, SWITCH, filegroups
+- [query-hints](docs/query-hints.md): table, join and OPTION hints, plan guides
+- [heap-storage](docs/heap-storage.md): pages, reclamation, shrink, the heap latch, LOB chains, row locators
+- [dbcc](docs/dbcc.md): DBCC, CHECKPOINT, page numbering
+- [plan-cache](docs/plan-cache.md): the plan cache and token memo, what a plan may hold, the plan-cache DMVs
+- [transactions](docs/transactions.md): atomicity, the undo log, savepoints, XACT_ABORT, implicit transactions, DDL rollback
+- [session-options](docs/session-options.md): SET options, `@@OPTIONS`, SHOWPLAN, STATISTICS IO / TIME
+- [locking](docs/locking.md): locks, MVCC, SNAPSHOT / RCSI, deadlocks, timeouts, KILL, escalation, lock DMVs, bound sessions
+- [memory-optimized](docs/memory-optimized.md): MEMORY_OPTIMIZED tables, natively compiled modules
+- [app-locks](docs/app-locks.md): `sp_getapplock`, EF's migrations lock
+- [service-broker](docs/service-broker.md): queues, conversations, activation, event and query notifications
+- [vector](docs/vector.md): the `vector` type, VECTOR_DISTANCE, vector indexes, VECTOR_SEARCH
+- [agent](docs/agent.md): SQL Server Agent's msdb procedures and reports
+- [database-mail](docs/database-mail.md): `sp_send_dbmail`, `sysmail_*`
+- [hierarchyid](docs/hierarchyid.md): OrdPath storage, its methods
+- [permissions](docs/permissions.md): GRANT / DENY / REVOKE, principals, roles, ownership chaining, EXECUTE AS, logins, credentials
+- [encryption-keys](docs/encryption-keys.md): master, asymmetric and symmetric keys, certificates, signing
+- [row-level-security](docs/row-level-security.md): security policies, filter and block predicates
+- [data-masking](docs/data-masking.md): MASKED WITH, UNMASK
+- [graph](docs/graph.md): node and edge tables, MATCH, SHORTEST_PATH
+- [full-text](docs/full-text.md): CONTAINS, FREETEXT, word breaking, stoplists, stemming
+- [xml](docs/xml.md): the `xml` type and its methods, schema collections, FOR XML, OPENXML, XML indexes
+- [spatial](docs/spatial.md): `geography`, `geometry`
+- [database-options](docs/database-options.md): ALTER DATABASE, files and filegroups, database states, scoped configuration, Query Store
+- [collations](docs/collations.md): collation precedence and conflicts, code pages, sort weights, LIKE / PATINDEX matching
+- [grammar](docs/grammar.md): statement parsers, separators, reserved keywords, QUOTED_IDENTIFIER, statements refused as unbuilt
+- [sqllogictest](docs/sqllogictest.md): differential testing and its traps
+- [bacpac-loader](docs/bacpac-loader.md): `ImportBacpac`, the BCP wire format
+- [backup-restore](docs/backup-restore.md): BACKUP, RESTORE, the log chain, the server's disk, detach and attach
+- [bulk-and-adhoc](docs/bulk-and-adhoc.md): BULK INSERT, OPENROWSET, OPENDATASOURCE
+- [linked-servers](docs/linked-servers.md): four-part names, OPENQUERY, `EXEC … AT`, loopback servers
+- [tds-endpoint](docs/tds-endpoint.md): the network listener, RPC, API cursors, MARS over the wire, COLMETADATA, DONE tokens
 
 ## Not modeled yet
 
@@ -356,14 +271,3 @@ The feature docs' own **Not modeled yet** sections hold the smaller gaps.
   The same goes for most `ALTER DATABASE … SET` options → [`database-options.md`](docs/database-options.md).
 - **Heap allocation tracking** (a flat page list, no IAM/PFS) → [`heap-storage.md`](docs/heap-storage.md).
 - **A binder report's names after a column-free type check in the same term**, and a name only a run reaches → [`errors.md`](docs/errors.md#not-modeled-yet-1).
-
-## Quirks (modeled, not byte-identical to SQL Server)
-
-Cross-cutting divergences with no single feature-doc home; feature-specific quirks live in their `docs/` deep-dive's divergence section (via [Feature reference](#feature-reference)).
-
-- `decimal` / `numeric`: carried in `Storage/Decimal38`, a purpose-built `UInt128` magnitude + sign + scale covering `numeric`'s whole 38-digit domain, so every value real represents computes, stores and renders here — including the declared scale's own trailing zeros (`CAST(1 AS numeric(38, 30))` carries all thirty).
-  The one narrowing is the **client** edge, and it is real SqlClient's: `GetDecimal` / `GetValue` shed trailing fractional zeros to fit a .NET `decimal` and raise `OverflowException("Conversion overflows.")` when nothing can be shed.
-  SqlClient answers a minority of non-fitting values with `SqlTypeException("Invalid numeric precision/scale.")` instead, off a value-dependent internal path; the simulator raises `OverflowException` uniformly — see [`arithmetic.md`](docs/arithmetic.md#the-backing-type) and [`data-reader.md`](docs/data-reader.md).
-- Auto-generated constraint names: PK/UNIQUE shape `PK__<table8>__<16hex>` / `UQ__<table8>__<16hex>` (16-hex 64-bit FNV-1a); CK/FK/DF shape `CK__<table>__[<col>__]<8hex>` (8-hex 32-bit FNV-1a), cut to real's thirty characters.
-  Deterministic across runs, distinct from SQL Server's object-id-derived hex (won't byte-match).
-- Client-surface streaming and heap-page divergences live in [`data-reader.md`](docs/data-reader.md) and [`heap-storage.md`](docs/heap-storage.md).

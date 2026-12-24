@@ -15,7 +15,7 @@ When an item ships:
 1. **Remove it from this file.**
    No checkmarks, no archive section — git records *what* changed; this file is only the open list.
 2. **Ensure a `docs/` deep-dive documents it** — explicit function/feature names, operational structure, probe-confirmed quirks and divergences.
-3. **Ensure AGENTS.md carries trigger keywords** linking to that deep-dive.
+3. **Ensure AGENTS.md carries trigger keywords** linking to that deep-dive, and the engine notes any rule the feature puts on [code outside it](../src/SqlServerSimulator/AGENTS.md#where-new-code-plugs-in).
    The detail must be reachable from a fresh clone in one hop: AGENTS.md keyword/phrase → deep-dive.
    Never rely on git history (or this file) for the *how*.
 
