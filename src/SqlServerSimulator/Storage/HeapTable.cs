@@ -1014,8 +1014,9 @@ internal sealed class HeapTable : SchemaObject
         this.RowLocks.GetOrAdd((pageIndex, slotIndex), static (address, t) => new LockResource { OwningTable = t, RowAddress = address }, this);
 
     /// <summary>
-    /// Per session, the pre-images of the rows it has deleted or rewritten
-    /// while it still holds their row X, each with that lock — the rows and
+    /// Per session, the images of the rows it has deleted or rewritten
+    /// while it still holds their row X (<see cref="SupersededRow"/>), each
+    /// with that lock — the rows and
     /// keys an uncommitted DELETE or key-changing UPDATE took away, which a
     /// rollback would bring back. A uniqueness check waits on a matching entry
     /// of another session's before deciding, as real waits on the deleted
@@ -1025,7 +1026,7 @@ internal sealed class HeapTable : SchemaObject
     /// every deleted one (probed 2026-09-26 against SQL Server 2025). An
     /// entry retires with the release of its row X.
     /// </summary>
-    public readonly ConcurrentDictionary<SessionToken, ConcurrentDictionary<(int PageIndex, int SlotIndex), (byte[] Image, LockResource Lock)>> SupersededKeyImages;
+    public readonly ConcurrentDictionary<SessionToken, ConcurrentDictionary<(int PageIndex, int SlotIndex), SupersededRow>> SupersededKeyImages;
 
     /// <summary>
     /// Drops <paramref name="resource"/>, the lock of the row at
@@ -1056,17 +1057,48 @@ internal sealed class HeapTable : SchemaObject
 #pragma warning restore SSS012
     }
 
+    /// <summary>Whether two images of a row differ in a key column of any of the table's keys and indexes.</summary>
+    internal bool KeysDiffer(byte[] before, byte[] after)
+    {
+        foreach (var constraint in this.KeyConstraints)
+        {
+            if (AnyDiffers(constraint.StorageOrdinals))
+                return true;
+        }
+        foreach (var index in this.Indexes)
+        {
+            if (AnyDiffers(index.KeyStorageOrdinals))
+                return true;
+        }
+        return false;
+
+        bool AnyDiffers(int[] ordinals)
+        {
+            foreach (var ordinal in ordinals)
+            {
+                var old = RowDecoder.DecodeColumn(this.StoredColumns, before, ordinal, this.Heap);
+                var now = RowDecoder.DecodeColumn(this.StoredColumns, after, ordinal, this.Heap);
+                if (old.IsNull != now.IsNull || (!old.IsNull && !old.IsIdenticalTo(now)))
+                    return true;
+            }
+            return false;
+        }
+    }
+
     /// <summary>
-    /// How many times a key a session deleted came back while another read
-    /// might have looked for it: the deleting transaction inserted a row
+    /// How many times a key a session's write took away came back while another
+    /// read might have looked for it: the deleting transaction inserted a row
     /// carrying it again (<see cref="Parser.BatchContext.NoteKeyPutBack"/>),
-    /// or rolled the delete back (counted as the delete's row X goes,
-    /// <see cref="LockResource.DeletedBy"/>). A read that looked the key up
-    /// while the delete was in flight found it missing, and finds no
-    /// <see cref="SupersededKeyImages"/> entry to wait on once that delete has
+    /// or a rollback restored the row or its key (<see cref="UndoLog.RollbackTo"/>).
+    /// A read that looked the key up
+    /// while the write was in flight found it missing, and finds no
+    /// <see cref="SupersededKeyImages"/> entry to wait on once that write has
     /// settled, so it notes this count before reading and reads again when
-    /// it moved. Counting every settled delete instead sent a statement
-    /// draining a queue beside others to read again after each of theirs.
+    /// it moved. A rollback counts before it lets the row's X, and with it the
+    /// entry, go. Counting every settled delete instead sent a statement
+    /// draining a queue beside others to read again after each of theirs, and
+    /// counting every undone write sent writers holding their rows round again
+    /// after a rollback that brought no key back, into deadlocks.
     /// </summary>
     public long KeysPutBack;
 

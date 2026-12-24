@@ -558,11 +558,12 @@ partial class Simulation
                 (address, prior) => (hasNotMatchedBySource || PriorImageMatches(prior))
                     && !(streamsBySource && destinationTable.Heap.ReadLiveRow(address.Page, address.Slot) is { } live && PriorImageMatches(live)));
         }
-        bool PriorImageMatches(byte[] prior)
+        bool PriorImageMatches(byte[] prior) => ImageMatches(prior, sourceRows);
+        bool ImageMatches(byte[] image, List<SqlValue[]> sources)
         {
-            var priorValues = DecodeFullRow(destinationTable, prior);
+            var priorValues = DecodeFullRow(destinationTable, image);
             EvaluateComputedColumns(destinationTable, priorValues, context.Batch);
-            foreach (var sourceValues in sourceRows)
+            foreach (var sourceValues in sources)
             {
                 if (OnMatches(new RuntimeContext(name => ResolveCombined(priorValues, sourceValues, name), context.Batch)))
                     return true;
@@ -872,41 +873,56 @@ partial class Simulation
                 context.Batch.PollCancellation();
                 var sourceValues = sourceRows[si];
                 var matched = false;
-                foreach (var (page, slot, candidateBytes) in targetSeek!(name => ResolveCombined(null, sourceValues, name)))
+                for (var reads = 1; ; reads++)
                 {
-                    if (inserted?.Contains((page, slot)) == true)
-                        continue;
-                    if (acted.TryGetValue((page, slot), out var prior))
+                    var putBack = Volatile.Read(ref destinationTable.KeysPutBack);
+                    foreach (var (page, slot, candidateBytes) in targetSeek!(name => ResolveCombined(null, sourceValues, name)))
                     {
-                        if (!OnMatches(new RuntimeContext(name => ResolveCombined(prior.Values, sourceValues, name), context.Batch)))
+                        if (inserted?.Contains((page, slot)) == true)
                             continue;
-                        if (prior.Updated)
-                            throw SimulatedSqlException.MergeMultiMatch();
-                        matched = true;
-                        break;
-                    }
-                    var rowBytes = candidateBytes;
-                    var hold = context.Batch.AwaitTargetRow(destinationTable, page, slot, ref rowBytes);
-                    while (hold != TargetRowHold.Gone)
-                    {
-                        var candidateValues = DecodeFullRow(destinationTable, rowBytes);
-                        EvaluateComputedColumns(destinationTable, candidateValues, context.Batch);
-                        if (!RowSecurity.Admits(context.Batch, destinationTable, candidateValues)
-                            || !OnMatches(new RuntimeContext(name => ResolveCombined(candidateValues, sourceValues, name), context.Batch)))
+                        if (acted.TryGetValue((page, slot), out var prior))
                         {
-                            context.Batch.ReleaseTargetRow(destinationTable, page, slot, hold);
+                            if (!OnMatches(new RuntimeContext(name => ResolveCombined(prior.Values, sourceValues, name), context.Batch)))
+                                continue;
+                            if (prior.Updated)
+                                throw SimulatedSqlException.MergeMultiMatch();
+                            matched = true;
                             break;
                         }
-                        if (!HoldMatchedRow(page, slot, ref hold, ref rowBytes))
-                            continue;
-                        matched = true;
-                        var updatesBefore = pendingUpdates.Count;
-                        RunStep(new MergeStep(si, page, slot, candidateValues, [si]));
-                        acted[(page, slot)] = (candidateValues, pendingUpdates.Count > updatesBefore);
+                        var rowBytes = candidateBytes;
+                        var hold = context.Batch.AwaitTargetRow(destinationTable, page, slot, ref rowBytes);
+                        while (hold != TargetRowHold.Gone)
+                        {
+                            var candidateValues = DecodeFullRow(destinationTable, rowBytes);
+                            EvaluateComputedColumns(destinationTable, candidateValues, context.Batch);
+                            if (!RowSecurity.Admits(context.Batch, destinationTable, candidateValues)
+                                || !OnMatches(new RuntimeContext(name => ResolveCombined(candidateValues, sourceValues, name), context.Batch)))
+                            {
+                                context.Batch.ReleaseTargetRow(destinationTable, page, slot, hold);
+                                break;
+                            }
+                            if (!HoldMatchedRow(page, slot, ref hold, ref rowBytes))
+                                continue;
+                            matched = true;
+                            var updatesBefore = pendingUpdates.Count;
+                            RunStep(new MergeStep(si, page, slot, candidateValues, [si]));
+                            acted[(page, slot)] = (candidateValues, pendingUpdates.Count > updatesBefore);
+                            break;
+                        }
+                        if (matched)
+                            break;
+                    }
+                    // A row another session's write took out of the seek's reach
+                    // since the wait ahead of the match is waited out at this
+                    // source row's turn, as real's seek waits on the key it
+                    // left, and sought again.
+                    if (matched || reads == MaxTargetWalks
+                        || !((!destinationTable.SupersededKeyImages.IsEmptyLockFree()
+                                && AwaitSupersededTargetRows(context.Batch, destinationTable, (_, image) => ImageMatches(image, [sourceValues])))
+                            || Volatile.Read(ref destinationTable.KeysPutBack) != putBack))
+                    {
                         break;
                     }
-                    if (matched)
-                        break;
                 }
                 if (!matched && nmbtClause is not null && NotMatchedByTargetApplies(si))
                 {

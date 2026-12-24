@@ -421,11 +421,17 @@ internal sealed class UndoLog(LobReclamation? reclamation)
                 var heap = entry.AffectedHeap!;
                 using var latch = heap.EnterLatch();
                 var journaled = heap.SeekJournalActive && overrun?.Contains(heap) != true;
-                var before = journaled ? heap.VisibleRowImage(entry.VisibleRow) : null;
+                // A read that looked a key up while this write was in flight
+                // looks again once it is back (HeapTable.KeysPutBack).
+                var shared = heap.Owner is { IsTableVariable: false } table ? table : null;
+                var before = journaled || shared is not null ? heap.VisibleRowImage(entry.VisibleRow) : null;
                 for (var end = i - entry.RowWriteLength; i > end; i--)
                     this.entries[i].Undo(reclamation);
+                var after = journaled || shared is not null ? heap.VisibleRowImage(entry.VisibleRow) : null;
+                if (shared is not null && after is not null && (before is null || shared.KeysDiffer(before, after)))
+                    _ = Interlocked.Increment(ref shared.KeysPutBack);
                 if (journaled || !heap.SeekJournalActive)
-                    heap.JournalUndoneRowWrite(entry.VisibleRow, before, journaled ? heap.VisibleRowImage(entry.VisibleRow) : null);
+                    heap.JournalUndoneRowWrite(entry.VisibleRow, before, after);
                 else
                     heap.InvalidateSeekJournal();
             }

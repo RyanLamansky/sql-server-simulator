@@ -167,13 +167,6 @@ internal sealed class LockResource
     public SessionToken? InsertedBy;
 
     /// <summary>
-    /// The session that deleted the row this row lock locks, while its X on
-    /// the row is held; the final release of that X clears it, counting a
-    /// delete a rollback undid in <see cref="HeapTable.KeysPutBack"/>.
-    /// </summary>
-    public SessionToken? DeletedBy;
-
-    /// <summary>
     /// The key or index this resource is a key lock of, for a
     /// <see cref="KeyLockGroup"/> anchor; <c>null</c> otherwise. Lets
     /// <see cref="LockManager"/> keep <see cref="KeyLockGroup.Holds"/> and
@@ -684,6 +677,7 @@ internal sealed class LockManager
                 {
                     waitedMilliseconds = Environment.TickCount64 - owner.WaitStartedTicks;
                     owner.LockWaitedMilliseconds += waitedMilliseconds;
+                    owner.LockWaits++;
                     this.Counters.Waits[counted]++;
                     this.Counters.WaitMilliseconds[counted] += waitedMilliseconds;
                     this.OwningSimulation?.RecordWait(owner.Acting, LockDmvs.WaitType(mode), waitedMilliseconds);
@@ -790,15 +784,6 @@ internal sealed class LockManager
                                 _ = Interlocked.Decrement(ref table.ActiveDataWriters);
                                 if (ReferenceEquals(resource.InsertedBy, owner))
                                     resource.InsertedBy = null;
-                                // Counted before the delete's entry retires: a
-                                // scan finding no entry for the key then finds
-                                // the count moved (BatchContext.LockingScanOrder).
-                                if (ReferenceEquals(resource.DeletedBy, owner))
-                                {
-                                    resource.DeletedBy = null;
-                                    if (resource.RowAddress is { } restored && !table.Heap.IsSlotTombstoned(restored.PageIndex, restored.SlotIndex))
-                                        _ = Interlocked.Increment(ref table.KeysPutBack);
-                                }
                                 if (resource.RowAddress is { } address)
                                 {
                                     table.RetireSupersededKeyImage(owner, address);
@@ -942,8 +927,6 @@ internal sealed class LockManager
                 }
                 if (ReferenceEquals(resource.InsertedBy, from))
                     resource.InsertedBy = to;
-                if (ReferenceEquals(resource.DeletedBy, from))
-                    resource.DeletedBy = to;
             }
         }
     }

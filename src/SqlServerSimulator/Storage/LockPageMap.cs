@@ -188,10 +188,10 @@ internal sealed class LockPageMap(BatchContext batch, HeapTable table)
         var heap = this.table.Heap;
         foreach (var (_, images) in this.table.SupersededKeyImages)
         {
-            foreach (var (address, (image, _)) in images)
+            foreach (var (address, superseded) in images)
             {
                 if (heap.IsSlotTombstoned(address.PageIndex, address.SlotIndex))
-                    ghosts.Add((address, image));
+                    ghosts.Add((address, superseded.Latest));
             }
         }
         return ghosts;

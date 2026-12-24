@@ -3054,7 +3054,6 @@ partial class Simulation
         var storedSnapshots = onlyRow < 0 ? StoredSnapshots(table, affected) : null;
         HashSet<(int, int)>? affectedAddrs = null;
 
-        var storedColumns = table.StoredColumns;
         var affectedKeys = new AffectedKeyIndex?[table.KeyConstraints.Count];
         var existingComputedKeys = new HashSet<SqlValueKey>?[table.KeyConstraints.Count];
 
@@ -3094,15 +3093,11 @@ partial class Simulation
 
                 if (TryPrepareKeySeek(table, constraint.StorageOrdinals, myStored, out var commons, out var probe))
                 {
-                    AwaitUncommittedKeyWriters(batch, table, constraint.StorageOrdinals, commons, probe);
-                    foreach (var (p, s, _) in HeapSeekCache.For(table.Heap)
-                        .MatchingRows(table.Heap, storedColumns, constraint.StorageOrdinals, commons, probe))
+                    // The rewritten rows' addresses are gathered only once some row carries the key.
+                    if (KeyIsCarried(batch, table, constraint.StorageOrdinals, commons, probe)
+                        && KeyIsCarried(batch, table, constraint.StorageOrdinals, commons, probe, excluded: affectedAddrs ??= AffectedAddresses(affected)))
                     {
-                        if (!(affectedAddrs ??= AffectedAddresses(affected)).Contains((p, s)))
-                        {
-                            UpdateKeyViolations.Note(ref violations, table, affected.Count, i, constraint, KeyConstraintViolation(table, constraint, myStored));
-                            break;
-                        }
+                        UpdateKeyViolations.Note(ref violations, table, affected.Count, i, constraint, KeyConstraintViolation(table, constraint, myStored));
                     }
                     continue;
                 }
@@ -3143,8 +3138,6 @@ partial class Simulation
         var storedSnapshots = onlyRow < 0 ? StoredSnapshots(table, affected) : null;
         HashSet<(int, int)>? affectedAddrs = null;
 
-        var storedColumns = table.StoredColumns;
-        SqlValue[]? existingRowValues = null;
         var qualifiedTableName = QualifiedForViolation(table);
         var affectedKeys = new AffectedKeyIndex?[table.Indexes.Count];
         var existingComputedKeys = new HashSet<SqlValueKey>?[table.Indexes.Count];
@@ -3209,20 +3202,10 @@ partial class Simulation
 
                 if (TryPrepareKeySeek(table, index.KeyStorageOrdinals, myStored, out var commons, out var probe))
                 {
-                    AwaitUncommittedKeyWriters(batch, table, index.KeyStorageOrdinals, commons, probe);
-                    foreach (var (p, s, bytes) in HeapSeekCache.For(table.Heap)
-                        .MatchingRows(table.Heap, storedColumns, index.KeyStorageOrdinals, commons, probe))
+                    if (KeyIsCarried(batch, table, index.KeyStorageOrdinals, commons, probe)
+                        && KeyIsCarried(batch, table, index.KeyStorageOrdinals, commons, probe, filter: index.Filter, excluded: affectedAddrs ??= AffectedAddresses(affected)))
                     {
-                        if ((affectedAddrs ??= AffectedAddresses(affected)).Contains((p, s)))
-                            continue;
-                        if (index.Filter is { } seekFilter
-                            && Simulation.EvaluateIndexFilter(seekFilter, table, DecodeFullRow(table, bytes, ref existingRowValues), batch) != true)
-                        {
-                            continue;
-                        }
-
                         UpdateKeyViolations.Note(ref violations, table, affected.Count, i, index, UniqueIndexViolation(index, qualifiedTableName, myStored));
-                        break;
                     }
                     continue;
                 }

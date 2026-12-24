@@ -391,6 +391,9 @@ And the blocking matrix, session A holding a SERIALIZABLE `k BETWEEN 15 AND 25` 
   A heap row a REPEATABLE READ session holds in S, a `DELETE` of it waiting for the row, and a SERIALIZABLE `SELECT … WITH (INDEX (ix))` fencing the row's nonclustered key before it reads the row: when the first session ends, real's writer holds the row and waits for the key, the reader waits for the row, and the reader is chosen as the deadlock victim (Msg 1205, probed 2026-10-11 against SQL Server 2025).
   Here the writer's row lock and its key test are two acquisitions (`BatchContext.AcquireRowLockTxScoped`): it finds the key fenced after the row is granted, gives the row back so the reader can read it and waits for the key, so the reader returns the row and the delete lands after the reader's commit.
   Dropping the give-back instead lets the write through the reader's fence, which is worse.
+- **A key can be written into a gap as a `SERIALIZABLE` reader fences it** — not modeled yet.
+  A write tests the range lock over the gap its new key lands in (`BatchContext.ProbeKeyLocksForInsert` / `ProbeKeyLocksForUpdate`) and then writes the row, two steps where real holds `RangeI-N` until the key is in the index: a reader that locks the range between them and looks for arrivals before the row is in the heap reads on without it.
+  Three sessions moving 60 rows' clustered keys against three `SERIALIZABLE` scans of them left one scan in a hundred a row short.
 - **A `PAGLOCK` write after a REPEATABLE READ or SERIALIZABLE read of its rows** shows real's page X beside the read's own key locks (`KEY S` on each row read, `RangeS-S` over a serializable range), the write taking no key locks of its own; the simulator's write takes its keys' `RangeX-X` too, which the view then shows beside the page's X and under REPEATABLE READ folds the read's key locks away (probed 2026-10-11 against SQL Server 2025, `LockDmvs.Merged`).
 - **No ghost records.**
   On real a `DELETE` leaves its key behind as a ghost until cleanup runs, and a `ROWLOCK, UPDLOCK` seek for that key locks the ghost, so a concurrent `INSERT` of the key waits; here the seek finds nothing to lock and the insert lands first.
@@ -679,8 +682,12 @@ Without the second half a rollback restored the deleted row beside its replaceme
 Two sources feed the wait (`Simulation.AwaitUncommittedKeyWriters`, called once per seekable key before the duplicate probe):
 
 - **A live row carrying the key** under another session's row X, found through the seek cache's `MatchingRows` — the uncommitted insert, or a rewrite *to* the key.
-- **`HeapTable.SupersededKeyImages`**, each session's pre-images of the rows it deleted or rewrote while it still holds their row X (`BatchContext.NoteSupersededRow`, called at every UPDATE / DELETE / MERGE / FK-cascade rewrite site after the row X is taken).
+- **`HeapTable.SupersededKeyImages`**, the images of the rows each session deleted or rewrote while it still holds their row X (`BatchContext.NoteSupersededRow`, called at every UPDATE / DELETE / MERGE / FK-cascade rewrite site after the row X is taken).
+  A row a transaction writes more than once keeps the image it had before the first write, which a rollback restores, and each later one that stood under another key of some index (`SupersededRow`), which a rollback to a savepoint may restore and real keeps locked as a ghost.
+  Keeping only the latest let a key moved from 1 to 50 to 60 be inserted again as 1, and the rollback left two rows with one primary key (probed 2026-12-24 against SQL Server 2025, where the insert waits; `UncommittedKeyMoveTests`).
   An entry retires with the final release of its row X — `LockResource.RowAddress` tells `LockManager.Release` which — so the registry holds only writes still in flight, and a session's own entries are never consulted by its own checks.
+
+A row found under the key counts as a duplicate, or as the parent a foreign key needs, only once nobody's uncommitted write stands on it (`Simulation.KeyIsCarried`): one written there after the check waited is waited out in turn.
 
 A check whose key has a NULL component scans rather than seeks, and waits on a live row carrying the key the same way; it doesn't consult the delete registry, so a NULL key an uncommitted DELETE took away is free to reuse at once.
 
@@ -691,14 +698,21 @@ Real's parent-side check scans an unindexed child table and so waits on *any* lo
 
 The same registry covers **locking reads over an uncommitted DELETE**: the heap walk never reaches a tombstoned slot, where real's scan meets the deleted row's X-locked key and waits on it, so a READ COMMITTED / REPEATABLE READ / SERIALIZABLE / `UPDLOCK` read used to report the delete before it committed.
 A scan (`BatchContext.AwaitUncommittedDeletes`) waits on every other session's tombstoned entry for its table up front — earlier within the statement than real's wait at the row's turn, with the same outcome — and an equality or range seek on those whose pre-image its probes or bounds reach, so a seek elsewhere in the key space proceeds as on real.
+A delete begun after that wait is met where the walk passes its slot (`Heap.EnumerateRowsAndDeletes`).
 NOLOCK / READ UNCOMMITTED, READPAST and the snapshot readers don't wait.
+
+**A read in key order** — an `ORDER BY` an index satisfies, ascending or descending, with or without a `TOP` or `OFFSET` — meets such a key where it stands in the order, as real's does in the index (`Selection.OrderedScanRest`): the keys other sessions' writes in flight deleted or moved rows off are listed beside the order, the scan waits on each as it reaches it, and after any wait reads the order again from its last row.
+So a `TOP (1)` returns ahead of a delete further along, and the rows come out sorted whichever way the write ends (probed 2026-12-24 against SQL Server 2025 over deletes, key moves and a delete and reinsert, each committed and rolled back, at every isolation level).
+The order is one read of the index where real reads it as it goes, so a row the scan reaches after a write moved it is looked for where it stands then (`OrderedScanRest.StandsElsewhere`, off the seek journal).
+Before, a `READ COMMITTED` read in key order passed a deleted key without waiting, and a row whose move rolled back came out in the place the move had given it.
+Two `SERIALIZABLE` shapes differ: one waits out every delete in flight before it starts, so its `TOP` waits on a key it wouldn't reach, and one descending from the end gets past key moves that deadlock or block real's.
 
 ### Writers racing to one new key
 
 The check can't decide alone for a key no row carries yet: two sessions each check, find nothing, and write — a duplicate neither saw.
 Real closes the window by taking the new key's X as the row enters the index, so the second writer waits on it and then raises Msg 2627 / 2601, or writes after a rollback.
-The simulator folds that key lock into the row's own X: `UniqueKeyWriteGuard` (its declaration holds the design) takes one last look under the heap's latch, as the write publishes the row with its X, at the images other sessions inserted or updated since the check began, read off the seek journal.
-One carrying a key the write would duplicate refuses it, and the second check meets that row — published with its X — and waits on it like any uncommitted key, which keeps the wait in the lock manager, so deadlock detection and `SET LOCK_TIMEOUT` (Msg 1222) see it.
+The simulator folds that key lock into the row's own X: `UniqueKeyWriteGuard` (its declaration holds the design) takes one last look under the heap's latch, as the write publishes the row with its X, at the images other sessions wrote or replaced since the check began, read off the seek journal.
+One carrying a key the write would duplicate refuses it — a key written is another row's, and a key taken away may come back — and the second check meets that row, published with its X or listed as superseded, and waits on it like any uncommitted key, which keeps the wait in the lock manager, so deadlock detection and `SET LOCK_TIMEOUT` (Msg 1222) see it.
 Every path that writes a checked key takes the look: INSERT (`VALUES`, `SELECT`, `EXEC`), `BULK INSERT` and the TDS bulk load, `OUTPUT … INTO` a keyed table, MERGE's inserts and updates, and UPDATE; `SELECT … INTO` creates a table no other session can see yet, with no key to race on.
 `ConcurrentUniqueKeyTests` races eight sessions per key over a heap's UNIQUE constraint, a clustered key, a unique index and a composite key through each of those paths, plus NULL keys and `IGNORE_DUP_KEY`; without the guard nearly every variant left duplicates on nearly every run.
 
@@ -741,9 +755,11 @@ The pieces, each closing a race the randomized stress harness found as a lost up
   The rows it finds carry the key on, so a row deleted again before it is read is followed in turn.
   It concludes the key is gone only when a read of the rows and a read of the deletes in flight saw it gone with nothing put back in between (`BatchContext.RowsCarryingKey`, `HeapTable.KeysPutBack`): the two reads are taken at different moments, and a delete settling between them read as a key that never came back.
 - **Keys a scan's order lacks.**
-  A key-order scan places each in-flight delete's row at its key's position (`BatchContext.LockingScanOrder` / `PlaceInFlightDeletes`), the ghost real keeps, and reads the order and the deletes again when a key was put back meanwhile; a delete its transaction rolled back is placed too when the order was read before the row came back.
+  A key-order scan places each row a write in flight deleted or moved at every key it took the row off (`BatchContext.LockingScanOrder` / `PlaceInFlightDeletes`), the ghosts real keeps, and reads the order and those writes again when a key was put back meanwhile; one its transaction rolled back is placed too when the order was read before the row came back.
+  A row the scan then finds under another key than the one it was listed at is read at its own.
 - **Counting before retiring.**
-  A rolled-back delete counts in `KeysPutBack` before its registry entry retires, and a writer notes the count before its seek chooses rows: in the other order a key settled in the gap was in neither read.
+  A rollback that restores a row or its key counts in `KeysPutBack` before the registry entry retires, and a writer notes the count before its seek chooses rows: in the other order a key settled in the gap was in neither read.
+  Counting every undone write instead sent writers holding their rows round again after rollbacks that brought no key back, into deadlocks.
 - **Running the statement again.**
   A writer whose walk met a key put back elsewhere — waited on a row that came back deleted, or saw the count move — rewinds and runs again (`BatchContext.TargetKeyReinserted`, up to `Simulation.MaxTargetWalks`), the plain UPDATE and DELETE, the joined forms, MERGE and a write through a partitioned view alike, each waiting out the deletes still in flight once its walk is done; a MERGE stops before its NOT MATCHED inserts when it will run again (`BatchContext.TargetWalkMayRunAgain`), so a source row whose target it missed doesn't insert a key that stands.
 - **A SERIALIZABLE fence over moving keys.**
@@ -818,8 +834,6 @@ Divergences:
 - **A joined write's or a MERGE's seek through a nonclustered index** waits on the row's own lock, the clustered key or the RID; real holds U on the index key it read and waits on the row — the same row and mode, the index key's U missing here — or, when the holder changed that key, waits on the index key itself, which the simulator reports as the row.
   The single-table UPDATE and DELETE read it as real does (above).
 - **A qualifying row's X comes after the walk**, real's as the plan writes the row — except for a statement writing as its client reads its `OUTPUT` rows, which takes each as it writes it; a MERGE holds X on a matched row an `AND` condition then declines, where real's U is released.
-- **The prior image a rewrite registry entry carries** is the row before the session's latest write of it, so a row a transaction rewrote twice is tested on its intermediate image rather than its committed one.
-
 - **A MERGE into a join view keeps U on every row the join reached** until it has written, where real's scan releases the U on a row it doesn't write; and a joined write through a single-table view waits on every row of the table another session holds before its read, where real's scan waits on the rows it reaches.
 
 ## Page locks (`PAGLOCK`)

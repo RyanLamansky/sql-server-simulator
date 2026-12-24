@@ -205,9 +205,7 @@ partial class Simulation
             throw new InvalidOperationException($"FOREIGN KEY '{fk.Name}' has no seekable referenced-column tuple.");
         }
 
-        AwaitUncommittedKeyWriters(batch, fk.ReferencedTable, refStorageOrdinals, commons, probe, LockMode.Shared);
-        var exists = HeapSeekCache.For(fk.ReferencedTable.Heap)
-            .AnyRowMatches(fk.ReferencedTable.Heap, fk.ReferencedTable.StoredColumns, refStorageOrdinals, commons, probe);
+        var exists = KeyIsCarried(batch, fk.ReferencedTable, refStorageOrdinals, commons, probe, LockMode.Shared);
         // A lookup of the referenced key: no scan, and the page of the row it found.
         if (batch.Connection.StatementIo?.Touch(fk.ReferencedTable) is { } io && exists)
             io.LogicalReads++;

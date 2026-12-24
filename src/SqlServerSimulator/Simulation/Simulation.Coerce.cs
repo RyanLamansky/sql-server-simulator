@@ -1091,10 +1091,7 @@ partial class Simulation
             }
             if (constraint.IgnoreDupKey && !constraint.IsClustered)
                 batch.LockIgnoreDupKeyProbe(destinationTable, constraint, probe);
-            AwaitUncommittedKeyWriters(batch, destinationTable, constraint.StorageOrdinals, commons, probe);
-
-            if (HeapSeekCache.For(destinationTable.Heap).AnyRowMatches(
-                    destinationTable.Heap, destinationTable.StoredColumns, constraint.StorageOrdinals, commons, probe))
+            if (KeyIsCarried(batch, destinationTable, constraint.StorageOrdinals, commons, probe))
             {
                 checks.Note(destinationTable, constraint, constraint.IgnoreDupKey ? null : KeyConstraintViolation(destinationTable, constraint, storedRowValues));
             }
@@ -1234,17 +1231,64 @@ partial class Simulation
     /// uniqueness check waits in X, as real's second writer of a key requests
     /// X on it, and a foreign key's check in S (probed 2026-10-01).
     /// </summary>
-    private static void AwaitUncommittedKeyWriters(BatchContext batch, HeapTable table, int[] storageOrdinals, SqlType[] commons, SqlValueKey probe, LockMode mode = LockMode.Exclusive)
+    private static void AwaitUncommittedKeyWriters(BatchContext batch, HeapTable table, int[] storageOrdinals, SqlType[] commons, SqlValueKey probe, LockMode mode = LockMode.Exclusive) =>
+        _ = MeetsUncommittedKeyWriters(batch, table, storageOrdinals, commons, probe, mode);
+
+    /// <summary>
+    /// Whether a committed row — other than <paramref name="excluded"/>'s, and
+    /// passing <paramref name="filter"/> — carries <paramref name="probe"/>. A
+    /// row another session wrote there since the check waited
+    /// (<see cref="AwaitUncommittedKeyWriters"/>) is found too, and may yet go
+    /// with that session's rollback, so what is found counts only once nobody's
+    /// uncommitted write stands on the key.
+    /// </summary>
+    private static bool KeyIsCarried(
+        BatchContext batch, HeapTable table, int[] storageOrdinals, SqlType[] commons, SqlValueKey probe, LockMode mode = LockMode.Exclusive,
+        BooleanExpression? filter = null, HashSet<(int, int)>? excluded = null)
+    {
+        AwaitUncommittedKeyWriters(batch, table, storageOrdinals, commons, probe, mode);
+        for (var reads = 1; ; reads++)
+        {
+            var generation = Volatile.Read(ref table.Heap.MutationGeneration);
+            if (!Found())
+                return false;
+            if (reads == MaxTargetWalks
+                || (!MeetsUncommittedKeyWriters(batch, table, storageOrdinals, commons, probe, mode) && Volatile.Read(ref table.Heap.MutationGeneration) == generation))
+            {
+                return true;
+            }
+        }
+
+        bool Found()
+        {
+            var cache = HeapSeekCache.For(table.Heap);
+            if (filter is null && excluded is null)
+                return cache.AnyRowMatches(table.Heap, table.StoredColumns, storageOrdinals, commons, probe);
+            SqlValue[]? values = null;
+            foreach (var (page, slot, bytes) in cache.MatchingRows(table.Heap, table.StoredColumns, storageOrdinals, commons, probe))
+            {
+                if (excluded?.Contains((page, slot)) != true
+                    && (filter is null || EvaluateIndexFilter(filter, table, DecodeFullRow(table, bytes, ref values), batch) == true))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+    }
+
+    // AwaitUncommittedKeyWriters, saying whether a live row's writer was met.
+    private static bool MeetsUncommittedKeyWriters(BatchContext batch, HeapTable table, int[] storageOrdinals, SqlType[] commons, SqlValueKey probe, LockMode mode)
     {
         if (batch.IsSkipping)
-            return;
+            return false;
         // Real waits on the key's lock in the unique index that holds it,
         // which is where the lock DMVs report the wait.
         var reportedKey = IsUniqueKeyTuple(table, storageOrdinals);
         try
         {
             batch.AwaitSupersededKeyHolders(table, storageOrdinals, commons, probe, mode, reportedKey);
-            _ = batch.AwaitLiveKeyHolders(table, storageOrdinals, commons, probe, mode, reportedKey);
+            return batch.AwaitLiveKeyHolders(table, storageOrdinals, commons, probe, mode, reportedKey);
         }
         catch (SimulatedSqlException timeout) when (timeout.Number == 1222 && mode == LockMode.Exclusive)
         {
@@ -1358,9 +1402,6 @@ partial class Simulation
         if (!hasUnique)
             return;
 
-        var storedColumns = destinationTable.StoredColumns;
-        var lobStore = destinationTable.Heap;
-        SqlValue[]? existingRowValues = null;
         var qualifiedTableName = QualifiedForViolation(destinationTable);
 
         foreach (var index in destinationTable.Indexes)
@@ -1387,19 +1428,8 @@ partial class Simulation
             {
                 if (index.IgnoreDupKey && !index.IsClustered)
                     batch.LockIgnoreDupKeyProbe(destinationTable, index, probe);
-                AwaitUncommittedKeyWriters(batch, destinationTable, index.KeyStorageOrdinals, commons, probe);
-                foreach (var (_, _, bytes) in HeapSeekCache.For(lobStore)
-                    .MatchingRows(lobStore, storedColumns, index.KeyStorageOrdinals, commons, probe))
-                {
-                    if (index.Filter is { } seekFilter
-                        && Simulation.EvaluateIndexFilter(seekFilter, destinationTable, DecodeFullRow(destinationTable, bytes, ref existingRowValues), batch) != true)
-                    {
-                        continue;
-                    }
-
+                if (KeyIsCarried(batch, destinationTable, index.KeyStorageOrdinals, commons, probe, filter: index.Filter))
                     checks.Note(destinationTable, index, index.IgnoreDupKey ? null : UniqueIndexViolation(index, qualifiedTableName, storedRowValues));
-                    break;
-                }
                 continue;
             }
 

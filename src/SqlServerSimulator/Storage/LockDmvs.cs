@@ -804,12 +804,12 @@ internal static class LockDmvs
             HashSet<LockResource>? seen = null;
             foreach (var (_, images) in table.SupersededKeyImages)
             {
-                foreach (var (address, (_, resource)) in images)
+                foreach (var (address, superseded) in images)
                 {
-                    if (!(table.RowLocks.TryGetValue(address, out var live) && ReferenceEquals(live, resource))
-                        && (seen ??= new(ReferenceEqualityComparer.Instance)).Add(resource))
+                    if (!(table.RowLocks.TryGetValue(address, out var live) && ReferenceEquals(live, superseded.Lock))
+                        && (seen ??= new(ReferenceEqualityComparer.Instance)).Add(superseded.Lock))
                     {
-                        rows.Add((address, resource));
+                        rows.Add((address, superseded.Lock));
                     }
                 }
             }
@@ -890,7 +890,7 @@ internal static class LockDmvs
         foreach (var hold in holders)
         {
             if (table.SupersededKeyImages.TryGetValue(hold.Owner, out var images) && images.TryGetValue(address, out var entry))
-                return entry.Image;
+                return entry.Latest;
         }
         return null;
     }
@@ -907,17 +907,26 @@ internal static class LockDmvs
     {
         var keys = new List<(KeyLockGroup Group, string Description, byte[] Image)>();
         var locks = batch.Connection.Simulation.LockManager;
-        var pre = table.SupersededKeyImages.TryGetValue(owner, out var images) && images.TryGetValue(address, out var entry) ? entry.Image : null;
         var inserted = ReferenceEquals(resource.InsertedBy, owner);
-        if (pre is null && !inserted)
+        List<byte[]> earlier = [];
+        if (table.SupersededKeyImages.TryGetValue(owner, out var images) && images.TryGetValue(address, out var superseded))
+        {
+            foreach (var image in superseded)
+                earlier.Add(image);
+        }
+        if (earlier.Count == 0 && !inserted)
             return keys;
 
-        // A moved clustered key leaves its old key locked beside the new one,
+        // A moved clustered key leaves each old key locked beside the last one,
         // which the row lock itself reports.
-        if (rowGroup is not null && pre is not null && live is not null
-            && DescribeImageKey(table, rowGroup, pre) is var oldKey && oldKey != DescribeImageKey(table, rowGroup, live))
+        if (rowGroup is not null && earlier.Count != 0)
         {
-            AddKey(rowGroup, pre, oldKey, filter: null);
+            var last = DescribeImageKey(table, rowGroup, live ?? earlier[0]);
+            foreach (var image in earlier)
+            {
+                if (DescribeImageKey(table, rowGroup, image) is var oldKey && oldKey != last)
+                    AddKey(rowGroup, image, oldKey, filter: null);
+            }
         }
 
         foreach (var constraint in table.KeyConstraints)
@@ -936,11 +945,13 @@ internal static class LockDmvs
         {
             if (KeyLockGroup.For(table, indexOwner) is not { } group)
                 return;
-            var changed = pre is not null && live is not null && group.RowChanges(pre, live);
-            if (live is not null && (inserted || changed))
+            if (live is not null && (inserted || earlier.Exists(image => group.RowChanges(image, live))))
                 AddKey(group, live, DescribeImageKey(table, group, live, rid), filter);
-            if (pre is not null && (live is null || changed))
-                AddKey(group, pre, DescribeImageKey(table, group, pre, rid), filter);
+            foreach (var image in earlier)
+            {
+                if (live is null || group.RowChanges(image, live))
+                    AddKey(group, image, DescribeImageKey(table, group, image, rid), filter);
+            }
         }
 
         void AddKey(KeyLockGroup group, byte[] image, string description, Parser.BooleanExpression? filter)
@@ -1285,9 +1296,9 @@ internal static class LockDmvs
         // but real's key lock stays, converted to RangeX-X where a range was.
         foreach (var (deleter, images) in table.SupersededKeyImages)
         {
-            foreach (var (address, (image, _)) in images)
+            foreach (var (address, deleted) in images)
             {
-                if (!table.Heap.IsSlotTombstoned(address.PageIndex, address.SlotIndex) || !group.TryReadKey(image, out var key) || group.Find(key) is not { } anchor)
+                if (!table.Heap.IsSlotTombstoned(address.PageIndex, address.SlotIndex) || !group.TryReadKey(deleted.Latest, out var key) || group.Find(key) is not { } anchor)
                     continue;
                 foreach (var keyHold in locks.HoldersOf(anchor))
                 {
@@ -1302,7 +1313,7 @@ internal static class LockDmvs
             {
                 var image = table.Heap.ReadSlotBytes(address.PageIndex, address.SlotIndex);
                 if (image is null && table.SupersededKeyImages.TryGetValue(rowHold.Owner, out var superseded) && superseded.TryGetValue(address, out var entry))
-                    image = entry.Image;
+                    image = entry.Latest;
                 if (image is null || !group.TryReadKey(image, out var key) || group.Find(key) is not { } anchor)
                     continue;
                 foreach (var keyHold in locks.HoldersOf(anchor))

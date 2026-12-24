@@ -184,6 +184,13 @@ internal sealed class SessionToken(int spid)
     public long LockWaitedMilliseconds;
 
     /// <summary>
+    /// How many lock requests the session has had to wait for, all told: a read
+    /// that finds it moved since it asked for a row's lock knows the row's
+    /// writer kept it waiting.
+    /// </summary>
+    public int LockWaits;
+
+    /// <summary>
     /// The waits the session has finished, created by its first
     /// (<c>Simulation.RecordWait</c>): <c>sys.dm_exec_session_wait_stats</c>
     /// lists them, and a pooled reset's fresh session starts without any.

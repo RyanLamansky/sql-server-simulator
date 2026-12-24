@@ -217,6 +217,15 @@ partial class Selection
                         }
                         continue;
                     }
+                    // The lock's wait can end with the row back under the key
+                    // its writer had moved it off, which the walk reads in that
+                    // key's place.
+                    if (!noted && key is { } listed && Volatile.Read(ref heap.MutationGeneration) != generation
+                        && HeapSeekCache.TryComputeKey(bytes, ordinals, commons, schema, heap, out var carried) && !carried.Equals(listed))
+                    {
+                        _ = seen.Remove((page, slot));
+                        continue;
+                    }
                     if (key is not null)
                     {
                         last = key;

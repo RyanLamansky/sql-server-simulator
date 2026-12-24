@@ -238,8 +238,8 @@ internal sealed class StorageLayout
                 ghosts = [];
                 foreach (var (_, images) in table.SupersededKeyImages)
                 {
-                    foreach (var (address, (image, _)) in images)
-                        ghosts[address] = image;
+                    foreach (var (address, superseded) in images)
+                        ghosts[address] = superseded.Latest;
                 }
             }
             foreach (var (pageIndex, slotIndex, bytes, _) in heap.EnumerateSlots())

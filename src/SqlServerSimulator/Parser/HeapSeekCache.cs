@@ -510,7 +510,7 @@ internal sealed class HeapSeekCache
     // uniqueness check — matches on the prefix alone and must reach the rows
     // whose d is NULL; a full-arity probe never contains NULL, so such a key
     // never equals one.
-    private static bool TryComputeEntryKey(
+    internal static bool TryComputeEntryKey(
         ReadOnlySpan<byte> image, int[] ordinals, SqlType[] commons, HeapColumn[] schema, Heap? lobStore, out SqlValueKey key) =>
         TryComputeKey(image, ordinals, commons, schema, lobStore, nullAfterLead: true, out key);
 

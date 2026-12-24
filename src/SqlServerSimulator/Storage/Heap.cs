@@ -486,13 +486,13 @@ internal sealed class Heap(bool sessionPrivate = false)
     }
 
     /// <summary>
-    /// Adds to <paramref name="images"/> the row image of every insert and
-    /// update since <paramref name="generation"/>, read off the seek journal;
+    /// Adds to <paramref name="images"/> the row images every insert, update
+    /// and delete since <paramref name="generation"/> wrote or replaced, read off the seek journal;
     /// false when the journal can't account for them all — not active, or
     /// trimmed past that point. Runs under the latch, for a uniqueness
     /// check's last look (<see cref="UniqueKeyWriteGuard"/>).
     /// </summary>
-    internal bool CollectWrittenImagesSince(long generation, ref List<byte[]>? images)
+    internal bool CollectImagesSince(long generation, ref List<byte[]>? images)
     {
         Debug.Assert(this.latch.IsHeldByCurrentThread, "The seek journal is read under the latch.");
         if (this.seekJournal is not { } journal || generation < this.seekJournalDroppedThroughGen)
@@ -501,6 +501,29 @@ internal sealed class Heap(bool sessionPrivate = false)
         {
             if (journal[i].NewImage is { } image)
                 (images ??= []).Add(image);
+            if (journal[i].OldImage is { } replaced)
+                (images ??= []).Add(replaced);
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Adds to <paramref name="rewrites"/> each update since
+    /// <paramref name="generation"/>, its row's images before and after, oldest
+    /// first, and moves <paramref name="generation"/> past them; false when the
+    /// journal can't account for them all, as <see cref="CollectImagesSince"/>.
+    /// </summary>
+    internal bool CollectRewritesSince(ref long generation, List<((int Page, int Slot) Address, byte[] Before, byte[] After)> rewrites)
+    {
+        using var latch = this.EnterLatch();
+        var since = generation;
+        generation = this.MutationGeneration;
+        if (this.seekJournal is not { } journal || since < this.seekJournalDroppedThroughGen)
+            return false;
+        for (var i = this.FirstSeekJournalEventAfter(since); i < journal.Count; i++)
+        {
+            if (journal[i] is { OldImage: { } before, NewImage: { } after } rewrite)
+                rewrites.Add(((rewrite.Page, rewrite.Slot), before, after));
         }
         return true;
     }
@@ -827,8 +850,8 @@ internal sealed class Heap(bool sessionPrivate = false)
                 break;
             this.RowCount -= this.Pages[last].SlotCount;
             this.Pages.RemoveLast();
-            if (this.firstLivePage > this.Pages.Count)
-                Volatile.Write(ref this.firstLivePage, this.Pages.Count);
+            if (this.FirstLivePage > this.Pages.Count)
+                Volatile.Write(ref this.FirstLivePage, this.Pages.Count);
             _ = this.reclaimablePages.TryRemove(last, out _);
             if (this.Pages.Count > 0)
                 this.Pages[^1].NextPageIndex = -1;
@@ -913,7 +936,7 @@ internal sealed class Heap(bool sessionPrivate = false)
         // A writer mid-mutation may have filled a slot ahead of the marker
         // and not yet moved it back, so the marker is read once none is.
         var sequence = this.BeginRead();
-        var first = Volatile.Read(ref this.firstLivePage);
+        var first = Volatile.Read(ref this.FirstLivePage);
 #if DEBUG
         this.AssertNoLiveSlotBefore(first, sequence);
 #endif
@@ -930,6 +953,38 @@ internal sealed class Heap(bool sessionPrivate = false)
     }
 
     /// <summary>
+    /// <see cref="EnumerateRowsWithAddress"/> for a read that waits on other
+    /// sessions' writes, a deleted slot coming too, with null bytes: a delete
+    /// begun since the read waited out the ones in flight may yet roll back.
+    /// Such a one may have emptied a page at the front too, so the walk starts
+    /// no later than <paramref name="firstPage"/>, read ahead of that wait
+    /// (<see cref="Parser.BatchContext.FirstPageToRead"/>).
+    /// </summary>
+    public IEnumerable<(int PageIndex, int SlotIndex, byte[]? Bytes)> EnumerateRowsAndDeletes(int firstPage)
+    {
+        var sequence = this.BeginRead();
+        for (var p = Math.Min(firstPage, Volatile.Read(ref this.FirstLivePage)); p < this.Pages.Count; p++)
+        {
+            var page = this.Pages[p];
+            var slotCount = page.SlotCount;
+            for (var slotIndex = 0; slotIndex < slotCount; slotIndex++)
+            {
+                switch (this.ReadScanSlotFast(page, p, slotIndex, ref sequence, out var bytes))
+                {
+                    case SlotRead.Live:
+                        yield return (p, slotIndex, bytes);
+                        break;
+                    case SlotRead.Tombstoned:
+                        yield return (p, slotIndex, null);
+                        break;
+                    default:
+                        break;
+                }
+            }
+        }
+    }
+
+    /// <summary>
     /// The first page <see cref="EnumerateRowsWithAddress"/> reads: every page
     /// before it holds tombstones only, as deletes at a heap's front leave
     /// them, so a loop taking a table's first row and deleting it reads on
@@ -941,13 +996,13 @@ internal sealed class Heap(bool sessionPrivate = false)
     /// to the first (<see cref="RecomputeRowCount"/>). A snapshot reader walks
     /// those pages still, for their tombstones (<see cref="EnumerateSlots"/>).
     /// </summary>
-    private int firstLivePage;
+    internal int FirstLivePage;
 
-    /// <summary>Notes that a slot of page <paramref name="pageIndex"/> holds a row again, which a live-row scan must reach (see <see cref="firstLivePage"/>).</summary>
+    /// <summary>Notes that a slot of page <paramref name="pageIndex"/> holds a row again, which a live-row scan must reach (see <see cref="FirstLivePage"/>).</summary>
     internal void NoteSlotLive(int pageIndex)
     {
-        if (pageIndex < this.firstLivePage)
-            Volatile.Write(ref this.firstLivePage, pageIndex);
+        if (pageIndex < this.FirstLivePage)
+            Volatile.Write(ref this.FirstLivePage, pageIndex);
     }
 
 #if DEBUG
@@ -1196,12 +1251,12 @@ internal sealed class Heap(bool sessionPrivate = false)
         page.DeleteSlot(slotIndex);
         if (oldImage is not null)
             this.RecordSeekJournalEvent(SeekJournalKind.Delete, pageIndex, slotIndex, oldImage, newImage: null);
-        if (pageIndex == this.firstLivePage)
+        if (pageIndex == this.FirstLivePage)
         {
             var first = pageIndex;
             while (first < this.Pages.Count && !this.Pages[first].HasUntombstonedSlot)
                 first++;
-            Volatile.Write(ref this.firstLivePage, first);
+            Volatile.Write(ref this.FirstLivePage, first);
         }
     }
 
@@ -1432,7 +1487,7 @@ internal sealed class Heap(bool sessionPrivate = false)
         foreach (var page in this.Pages)
             count += page.SlotCount;
         this.RowCount = count;
-        Volatile.Write(ref this.firstLivePage, 0);
+        Volatile.Write(ref this.FirstLivePage, 0);
         return count;
     }
 

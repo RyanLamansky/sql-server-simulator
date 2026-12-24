@@ -12,10 +12,13 @@ namespace SqlServerSimulator.Storage;
 /// <para>
 /// The guard is that key lock folded into the row's own: the write takes one
 /// last look under the latch at what other sessions wrote since the check
-/// began — the inserts' and updates' images, off the seek journal — and
-/// refuses when one carries a key this row would duplicate. The caller then
+/// began — the images their writes put in place and the ones they replaced,
+/// off the seek journal — and
+/// refuses when one carries a key this row would duplicate: written, the key
+/// is another row's, and replaced, its write may roll back and restore it. The
+/// caller then
 /// checks the row again, and that check meets the other row, published with
-/// its X, and waits on it as on any uncommitted key (X mode, as real's
+/// its X, or the key taken away under it, and waits on it as on any uncommitted key (X mode, as real's
 /// second writer waits; visible to deadlock detection and
 /// <c>SET LOCK_TIMEOUT</c>), then raises or proceeds. Nothing waits under
 /// the latch, and the seek cache, whose lock comes before the latch, isn't
@@ -50,7 +53,7 @@ internal sealed class UniqueKeyWriteGuard
     // one of this guard's own writes, or one collected below.
     private long examinedThrough;
 
-    // Images other sessions wrote since the check began; cleared on restart.
+    // Images other sessions wrote or replaced since the check began; cleared on restart.
     private List<byte[]>? foreignImages;
 
     // The journal lost events since examinedThrough: refuse until restarted.
@@ -118,7 +121,7 @@ internal sealed class UniqueKeyWriteGuard
         var now = heap.MutationGeneration;
         if (now != this.examinedThrough)
         {
-            if (!heap.CollectWrittenImagesSince(this.examinedThrough, ref this.foreignImages))
+            if (!heap.CollectImagesSince(this.examinedThrough, ref this.foreignImages))
                 this.lost = true;
             this.examinedThrough = now;
         }
