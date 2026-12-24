@@ -185,7 +185,7 @@ The common idiom `IF type_id('dbo.MyType') IS NOT NULL DROP TYPE dbo.MyType` wor
 
 - **`IEnumerable<SqlDataRecord>`** as a TVP value source isn't accepted (SqlClient dependency / reflection path).
 - **Constraint-name hashes** — clones embed the @t name in the hash.
-  Real SQL Server's table-type clone names differ in suffix derivation; constraint-violation error wording byte-matches the wider quirks documented in CLAUDE.md (the `PK__#<hex>__<8hex>` shape uses the simulator's FNV-1a convention).
+  Real SQL Server's table-type clone names differ in suffix derivation; constraint-violation error wording byte-matches the wider quirks documented in AGENTS.md (the `PK__#<hex>__<8hex>` shape uses the simulator's FNV-1a convention).
 - **TVP value-source column-name matching** — the simulator follows real SQL Server's positional binding (column names ignored) verbatim.
   No fidelity gap there.
 - **`ALTER TYPE`** — doesn't exist in real SQL Server for table types (must DROP + CREATE).

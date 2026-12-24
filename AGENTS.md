@@ -1,7 +1,8 @@
-# Claude Working Notes
+# Working Notes
 
-Auto-loaded orientation.
-`README.md` is for humans.
+Orientation for anyone changing this code, person or agent; coding agents load it automatically.
+`README.md` is for people using the simulator.
+Each `CLAUDE.md` only imports the `AGENTS.md` beside it, so edit the `AGENTS.md`.
 
 ## Identity
 
@@ -35,7 +36,7 @@ The rare genuinely-settled call is marked **settled — don't re-pitch** and car
 ## Feature-bundle workflow
 
 1. **Probe.**
-   Behavior questions get answered against a real SQL Server 2025 reference (connection in user memory).
+   Behavior questions get answered against a real SQL Server 2025 reference (its connection details are each contributor's own, never committed).
    Probe scaffolds live in `/tmp/<probe-name>/`, deleted after.
    Only graduated regression tests land in `*.Tests` / `*.Tests.EFCore`.
    EF Core probes clean up with `DROP TABLE IF EXISTS`, **never** `Database.EnsureDeleted()`.
@@ -47,7 +48,7 @@ The rare genuinely-settled call is marked **settled — don't re-pitch** and car
    `*.Tests` exercises public API; `*.Tests.EFCore` validates the oracle.
    `*.Tests.Internal` only for things genuinely unreachable from public SQL.
    `*.Tests.EFCore` must drive EF Core's LINQ→SQL emission (and C#-side surface like `HasTrigger` / `UseHiLo` / `UseTpcMappingStrategy` that shifts the emit shape across EF versions), **not** hand-written SQL through `FromSql*` / `SqlQuery` — that's parser testing in disguise (covered once by `EFCoreFromSql.cs`).
-4. **Update CLAUDE.md and `docs/`.**
+4. **Update AGENTS.md and `docs/`.**
    Move bullets between What's-modeled / Not-modeled as scope changes.
    Deep-dives — *and feature-specific quirks/divergences* — live under `docs/`; the Quirks section here is only for cross-cutting divergences with no feature-doc home.
 5. **Single-sentence commit.**
@@ -218,11 +219,11 @@ Write to them up front to save a build round trip:
 - **A doc line earns its place only when the information isn't already in the repo, and belongs as close to the code as it can get.**
   Restating the repo is worse than writing nothing: the copy drifts, and the drifted copy is trusted.
   The observed failure is always the same shape — a doc describing a gap that had since been closed, or pointing at a member that had been renamed.
-  - **Distance is decay.** Prefer, in order: an analyzer or test that fails the build; an XML doc on the declaration itself; a comment at the site; a feature doc under `docs/`; `CLAUDE.md`.
+  - **Distance is decay.** Prefer, in order: an analyzer or test that fails the build; an XML doc on the declaration itself; a comment at the site; a feature doc under `docs/`; `AGENTS.md`.
     Each step out is a step further from the thing that would have to change with it, so put a fact at the innermost level that can hold it and stop there.
     A rule you can enforce should never be a sentence instead.
   - **`docs/` earns what no single declaration owns**: probe results against real — *especially* the negative ones and the ones we deliberately don't match — measurements and the conclusion they license, roads not taken and what made the cheaper rule wrong, cost orderings, and invariants spanning files.
-  - **`CLAUDE.md` earns only what you need before knowing which file to open.**
+  - **`AGENTS.md` earns only what you need before knowing which file to open.**
   - **Don't write** what a grep answers: message numbers and wordings (the error factories carry them in XML docs that can't drift from the code they sit on), which shapes are accepted or rejected (the test suites are the behavior contract), member / type / column rosters.
   - **Date an observation of the outside world, never a fact about this repo.**
     `probed 2026-08-06 against SQL Server 2025` is what makes a claim re-checkable rather than folklore, because the thing observed is versioned and remote.

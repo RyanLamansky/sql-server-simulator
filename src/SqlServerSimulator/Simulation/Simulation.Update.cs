@@ -2163,11 +2163,8 @@ partial class Simulation
     /// <summary>
     /// Fires AFTER UPDATE triggers attached to <paramref name="table"/>.
     /// The affected list always carries <c>FullNew</c>; <c>FullOld</c>
-    /// is only populated when the caller pre-captures (OUTPUT clause or
-    /// the trigger-presence check). When triggers are present but
-    /// FullOld is null on any row (e.g. update path that didn't need
-    /// the old values for OUTPUT), the trigger sees a NULL-projected
-    /// DELETED row — gap documented in CLAUDE.md.
+    /// is only populated when something reads the old row, which an AFTER
+    /// UPDATE trigger does (<see cref="UpdateNeedsOldRows"/>).
     /// </summary>
     private static void FireAfterUpdateTriggers(
         ParserContext context,

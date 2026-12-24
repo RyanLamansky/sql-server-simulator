@@ -53,7 +53,7 @@ internal sealed class HeapPage
     /// tombstone whose DELETE has committed also gets <see cref="SlotReclaimableBit"/>,
     /// and <see cref="Compact"/> reclaims its row-data bytes for reuse; the slot
     /// directory still grows monotonically (a reclaimed slot keeps a zero-extent
-    /// directory entry — see CLAUDE.md for the residual slot-directory growth).
+    /// directory entry — see <c>docs/heap-storage.md</c>).
     /// </summary>
     private const ushort SlotTombstoneBit = 0x8000;
 
@@ -76,8 +76,7 @@ internal sealed class HeapPage
     /// tombstone (DELETE still in an open tx) lacks this bit, so compaction
     /// preserves its bytes for a possible un-delete. The slot directory entry
     /// itself is never removed (that would renumber slots), so it stays as a
-    /// zero-extent tombstone — the residual slot-directory growth noted in
-    /// CLAUDE.md.
+    /// zero-extent tombstone (see <c>docs/heap-storage.md</c>).
     /// </summary>
     private const ushort SlotReclaimableBit = 0x2000;
 

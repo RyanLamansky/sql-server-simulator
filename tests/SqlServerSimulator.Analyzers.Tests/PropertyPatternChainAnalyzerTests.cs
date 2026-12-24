@@ -313,7 +313,7 @@ public sealed class PropertyPatternChainAnalyzerTests
             {
                 public static int Resolve(Token t)
                 {
-                    // The shape from CLAUDE.md's modeled set-op example:
+                    // The shape a set-operator parser takes:
                     // multiple values funnel into one block via an or-pattern.
                     // Detection only constrains "one subpattern named K";
                     // the or-chain after the colon is opaque to the rule.

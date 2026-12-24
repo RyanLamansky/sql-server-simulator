@@ -75,10 +75,10 @@ partial class Simulation
 
     /// <summary>
     /// OUTPUT-clause parser for UPDATE / DELETE. Supports literal /
-    /// parameter expressions and <c>INSERTED.&lt;col&gt;</c> /
-    /// <c>DELETED.&lt;col&gt;</c> column references; star expansion
-    /// (<c>INSERTED.*</c> / <c>DELETED.*</c>), bare column refs, and
-    /// table-alias qualifiers aren't modeled (CLAUDE.md flags those).
+    /// parameter expressions, <c>INSERTED.&lt;col&gt;</c> /
+    /// <c>DELETED.&lt;col&gt;</c> column references and their star forms,
+    /// and the columns of a joined write's other sources
+    /// (<paramref name="partners"/>).
     /// <paramref name="allowInserted"/> and <paramref name="allowDeleted"/>
     /// gate which qualifier the call site permits — UPDATE allows both;
     /// DELETE allows only DELETED (INSERTED.col on DELETE is rejected at
@@ -93,9 +93,9 @@ partial class Simulation
     /// resolver that mirrors the run-time resolver — bare column refs
     /// (<c>name.Count == 1</c>) raise Msg 207
     /// (<c>"Invalid column name 'X'."</c>); qualifiers other than
-    /// INSERTED / DELETED raise Msg 4104. INSERTED columns on DELETE and
-    /// any star-form raise the same Msg 4104 (Msg 207 stays for the
-    /// bare-name case to match SQL Server's probe-confirmed shape).
+    /// INSERTED / DELETED and a partner's raise Msg 4104, as INSERTED on a
+    /// DELETE does, star form included (Msg 207 stays for the bare-name
+    /// case to match SQL Server's probe-confirmed shape).
     /// </remarks>
     private static OutputProjection? TryParseOutputClauseForMutation(
         ParserContext context,

@@ -130,8 +130,7 @@ public sealed class CharScalarTests
 
     /// <summary>
     /// Default non-SC collation: NCHAR > 65535 returns NULL rather than
-    /// emitting a surrogate pair. Documented in CLAUDE.md as a deliberate
-    /// alignment with the simulator's default-collation-only stance.
+    /// emitting a surrogate pair.
     /// </summary>
     [TestMethod]
     public void NChar_Supplementary_ReturnsNull()

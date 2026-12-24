@@ -71,7 +71,7 @@ public class EFCoreMath
     [TestMethod]
     public void Sign_IntFromOrderBy()
     {
-        // Math.Sign(decimal) → CAST mismatch end-to-end (CLAUDE.md); exercising the int route only.
+        // Math.Sign(decimal) → CAST mismatch end-to-end (AGENTS.md); exercising the int route only.
         using var context = SeededProductsContext();
         var signs = context.Products
             .OrderBy(p => p.Id)

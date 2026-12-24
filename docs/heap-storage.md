@@ -1,6 +1,6 @@
 # Heap page lifecycle: reclamation, reuse, DBCC SHRINK
 
-The storage-layer basics (8KB pages, row encoding, LOB chains, flat page list) live in the root CLAUDE.md architecture section; this covers the reclamation/shrink behavior and its divergences.
+The storage-layer basics (8KB pages, row encoding, LOB chains, flat page list) live in the root AGENTS.md architecture section; this covers the reclamation/shrink behavior and its divergences.
 
 **Reclaimed heap space is reused; page lists shrink only from the tail**: superseded row bytes + off-row LOB chains are freed and reused (`HeapPage.Compact` / `Heap.RetireLobChain`), so memory tracks the *peak concurrent* working set — a LOB chain once no running statement can still read it ([below](#a-freed-lob-chain-waits-for-the-statements-that-could-read-it)).
 A fully-dead interior page is reused in place but never removed from `Heap.Pages`, and a reclaimed slot keeps a 2-byte zero-extent directory entry — mid-list removal would break the stable `(page, slot)` addresses cursors, version Rids, and forward pointers depend on.

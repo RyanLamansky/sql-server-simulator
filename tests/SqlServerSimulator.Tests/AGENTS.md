@@ -1,7 +1,7 @@
-# Claude Working Notes — `SqlServerSimulator.Tests`
+# Working Notes — `SqlServerSimulator.Tests`
 
-Auto-loaded when working in this directory.
-Test-shape conventions; assumes the root [`CLAUDE.md`](../../CLAUDE.md) (architecture / probe workflow) is also in context.
+Read when working in this directory.
+Test-shape conventions; builds on the root [`AGENTS.md`](../../AGENTS.md) (architecture / probe workflow).
 
 ## Default test shape
 

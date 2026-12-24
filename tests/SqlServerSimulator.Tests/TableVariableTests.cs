@@ -358,11 +358,6 @@ public sealed class TableVariableTests
             "declare @t table (id int); declare @x int = @t",
             137);
 
-    // ---- skip-mode interaction (un-taken IF DECLARE) ----
-    // Note: the simulator's eager name resolution diverges from real SQL
-    // Server's deferred-binding behavior for un-taken branches. Per CLAUDE.md
-    // this is a documented general fidelity gap, not specific to table vars.
-
     // ---- OUTPUT INTO @t ----
 
     [TestMethod]

@@ -546,7 +546,7 @@ public partial class QualityTests
 
         var docsDirectory = Path.Combine(repoRoot, "docs");
         List<string> broken = [];
-        foreach (var path in Directory.EnumerateFiles(docsDirectory, "*.md").Append(Path.Combine(repoRoot, "CLAUDE.md")))
+        foreach (var path in Directory.EnumerateFiles(docsDirectory, "*.md").Append(Path.Combine(repoRoot, "AGENTS.md")))
         {
             var text = File.ReadAllText(path);
             var name = Path.GetFileName(path);

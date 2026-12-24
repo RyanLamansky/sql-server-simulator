@@ -5,7 +5,7 @@ namespace SqlServerSimulator;
 /// <c>ROW_NUMBER() OVER(...)</c>: <c>SelectMany</c> + <c>OrderBy</c> +
 /// <c>Take</c> over a collection navigation, the same with <c>Skip</c>,
 /// and the per-group "latest record" pattern. EF Core 10 always wraps the
-/// emission in a derived-table subquery — see CLAUDE.md for the shape.
+/// emission in a derived-table subquery.
 /// </summary>
 [TestClass]
 public class EFCoreWindow

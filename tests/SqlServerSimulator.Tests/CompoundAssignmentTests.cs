@@ -75,10 +75,7 @@ public sealed class CompoundAssignmentTests
 
     /// <summary>
     /// Decimal compound divide-by-zero raises Msg 8134, matching the plain
-    /// <c>cast(10 as decimal(10,2)) / 0</c> path. Integer compound
-    /// divide-by-zero surfaces a raw <see cref="DivideByZeroException"/>
-    /// instead — pre-existing simulator divergence (see CLAUDE.md and
-    /// IfBlockTests's <c>Integer_DivideByZero_*</c>).
+    /// <c>cast(10 as decimal(10,2)) / 0</c> path.
     /// </summary>
     [TestMethod]
     public void Variable_Decimal_DivideByZero_RaisesMsg8134()
@@ -89,8 +86,7 @@ public sealed class CompoundAssignmentTests
     /// Probe-confirmed: SQL Server tokenizes <c>+ =</c> with a space as two
     /// separate operators and raises Msg 102 near <c>'+'</c>. The simulator's
     /// adjacency check enforces no whitespace between the arith char and
-    /// trailing <c>=</c>; the "near" token text may differ slightly from real
-    /// SQL Server (pre-existing simulator pattern, see CLAUDE.md).
+    /// trailing <c>=</c>, and names <c>'='</c> as the "near" token instead.
     /// </summary>
     [TestMethod]
     public void Variable_PlusSpaceEquals_RaisesMsg102()

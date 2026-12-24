@@ -7,17 +7,10 @@ namespace SqlServerSimulator.Parser.Expressions;
 /// SQL <c>CAST(expr AS type)</c> and <c>TRY_CAST(expr AS type)</c>: routes
 /// the source value through <see cref="SqlValue.CoerceTo"/>. The target type
 /// is resolved by <see cref="SqlType.GetByName"/>; a length specifier (e.g.
-/// <c>varchar(10)</c>) is parsed and validated but generally not enforced as
-/// a value-level cap — see the broader cast-length limitation in CLAUDE.md.
-/// The one place the simulator does enforce it is the
-/// <c>uniqueidentifier → char/varchar/nchar/nvarchar</c> path, where SQL
-/// Server fires Msg 8170 / 8115 for sub-36-character destinations rather
-/// than silently truncating.
+/// <c>varchar(10)</c>) caps the result, by truncating or raising as the
+/// source type has it; see <c>docs/casting.md</c>.
 /// </summary>
 /// <remarks>
-/// <para>Cross-category coercions (string ↔ numeric) propagate
-/// <see cref="NotSupportedException"/> from <c>SqlValue.CoerceTo</c>;
-/// the simulator hasn't modeled them yet.</para>
 /// <para>The <c>TRY_CAST</c> form wraps the outer coercion in a catch that
 /// converts the documented "conversion failed" error numbers (see
 /// <see cref="IsConversionFailure"/>) into <c>NULL</c> of the target type.

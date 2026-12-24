@@ -52,11 +52,8 @@ internal enum SlotRewriteKind
 /// are reclaimed: a slot entry's <see cref="UndoEntry.Commit"/> returns the
 /// chains a committed UPDATE / DELETE superseded to the heap's free-list, and
 /// an Insert / InPlaceRewrite entry's <see cref="UndoEntry.Undo"/> frees the
-/// chain a rolled-back write allocated (the dead heap-page row-payload bytes
-/// still leak — that's a separate CLAUDE.md quirk). Regular
-/// <c>CREATE TABLE</c> / <c>DROP TABLE</c> (non-<c>#</c>) doesn't append
-/// entries either — it's a known asymmetry with temp DDL that's
-/// transactional; document it where the temp behavior is described.
+/// chain a rolled-back write allocated. A permanent object's DDL records a
+/// <see cref="SchemaChange"/> entry; see <c>docs/transactions.md</c>.
 /// </remarks>
 /// <param name="reclamation">
 /// Defers the reuse of the off-row chains the log frees until no running

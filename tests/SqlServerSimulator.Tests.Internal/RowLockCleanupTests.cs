@@ -7,8 +7,8 @@ namespace SqlServerSimulator;
 /// Internal-only: the row-lock dict on <see cref="HeapTable.RowLocks"/> is
 /// populated lazily per row touched, and entries for tombstoned slots are
 /// purged at DELETE commit time. Validates the dict size collapses to zero
-/// after the rows are gone — slot ids never get reused (per the
-/// <c>Heap.DeleteAt</c> quirk noted in CLAUDE.md), so the entries would
+/// after the rows are gone — slot ids never get reused (see
+/// <c>docs/heap-storage.md</c>), so the entries would
 /// otherwise accumulate over the table's lifetime.
 /// </summary>
 [TestClass]

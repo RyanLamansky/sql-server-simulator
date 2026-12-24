@@ -133,7 +133,7 @@ partial class Simulation
         var oldSnapshotNeeded = UpdateNeedsOldRows(batch, table, table, output);
 
         // Hoisted scaffolding: one mutable tuple slot, one resolver per level,
-        // one RuntimeContext each reused across the loop — see CLAUDE.md's
+        // one RuntimeContext each reused across the loop — see AGENTS.md's
         // per-row resolver contract. A chain of no levels reads the tuple.
         byte[]?[] tuple = [];
         var sources = chain.Sources;

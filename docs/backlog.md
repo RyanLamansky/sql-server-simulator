@@ -3,7 +3,7 @@
 Forward-looking work list: missing features, fidelity gaps in shipped behavior, and design choices worth revisiting.
 **Not a checklist** — completed work is removed, not ticked.
 
-Ordering within each section leans toward predicted importance (popularity × ease, the Operating-goal weighting in [`../CLAUDE.md`](../CLAUDE.md)), but is **explicitly non-authoritative**: anything here is valid to pick up, and so is anything *not* here.
+Ordering within each section leans toward predicted importance (popularity × ease, the Operating-goal weighting in [`../AGENTS.md`](../AGENTS.md)), but is **explicitly non-authoritative**: anything here is valid to pick up, and so is anything *not* here.
 
 Most entries are triggers: the feature doc each points at holds the detail and the probe results, in its **Not modeled yet** or **Divergences** section.
 An entry carries its detail here only when no single feature doc owns it.
@@ -15,8 +15,8 @@ When an item ships:
 1. **Remove it from this file.**
    No checkmarks, no archive section — git records *what* changed; this file is only the open list.
 2. **Ensure a `docs/` deep-dive documents it** — explicit function/feature names, operational structure, probe-confirmed quirks and divergences.
-3. **Ensure CLAUDE.md carries trigger keywords** linking to that deep-dive.
-   The detail must be reachable from a fresh clone in one hop: CLAUDE.md keyword/phrase → deep-dive.
+3. **Ensure AGENTS.md carries trigger keywords** linking to that deep-dive.
+   The detail must be reachable from a fresh clone in one hop: AGENTS.md keyword/phrase → deep-dive.
    Never rely on git history (or this file) for the *how*.
 
 Per project convention, probe the live SQL Server 2025 reference instance before encoding "matches SQL Server" behavior.
@@ -28,7 +28,7 @@ Non-Latin collation work (the East Asian families, legacy and hidden collations,
 The same goes for work whose cost is mostly **data carried in the assembly** — a large dump of real's catalog, language or weight tables — as of 2026-10-16: it waits for a user or feature that needs it, while pure-logic work stays fair game however rarely it is used.
 
 This file is the home for net-new non-function feature proposals too.
-CLAUDE.md's **Not modeled yet** section is the complementary *descriptive* map (what raises `NotSupportedException` / Msg today, so the surface isn't over-promised); this list is the *prospective* one.
+AGENTS.md's **Not modeled yet** section is the complementary *descriptive* map (what raises `NotSupportedException` / Msg today, so the surface isn't over-promised); this list is the *prospective* one.
 An item can appear in both with opposite intent.
 
 ## Missing features

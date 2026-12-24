@@ -58,8 +58,8 @@ internal sealed class View(
     /// the explicit rename list (<c>CREATE VIEW v(a, b) AS …</c>) when one
     /// was supplied, otherwise from the SELECT projection's aliases (or
     /// the underlying column name for direct refs). Nullability is
-    /// conservatively True everywhere (same fidelity gap as inline TVFs —
-    /// see CLAUDE.md).
+    /// the body's own projection inference
+    /// (<see cref="Selection.ColumnNullability"/>).
     /// </summary>
     public readonly HeapColumn[] OutputColumns = outputColumns;
 

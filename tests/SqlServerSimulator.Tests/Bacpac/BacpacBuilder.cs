@@ -779,8 +779,8 @@ public sealed partial class BacpacBuilder
 
     /// <summary>
     /// Encodes one column value in BCP wire format. Per-type wire shapes
-    /// match the format the simulator's BCP reader decodes — see the
-    /// CLAUDE.md "BCP wire format" section.
+    /// match the format the simulator's BCP reader decodes — see
+    /// <c>docs/bacpac-loader.md#bcp-wire-format</c>.
     /// </summary>
     internal static void EncodeBcpValue(Stream stream, ColumnDef column, object? value)
     {
