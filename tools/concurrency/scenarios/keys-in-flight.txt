@@ -1,0 +1,99 @@
+-- A key an open transaction deletes, or moves its row off, against every kind
+-- of statement that reaches it.
+@start: rc = read committed
+@start: rr = repeatable read
+@start: ser = serializable
+
+@write: delete first = delete t where k = 1
+@write: delete middle = delete t where k = 5
+@write: delete last = delete t where k = 12
+@write: delete and put back = delete t where k = 5; insert t (k, v) values (5, 500)
+@write: insert = insert t (k, v) values (7, 7)
+@write: key up = update t set k = 6 where k = 1
+@write: key down = update t set k = 2 where k = 9
+@write: key past the end = update t set k = 90 where k = 5
+@write: value up = update t set v = 6 where k = 1
+@write: value down = update t set v = 2 where k = 9
+@write: key moved, row deleted = update t set k = 6 where k = 1; delete t where k = 6
+
+@order: k = k
+@order: k desc = k desc
+@order: v = v
+
+@end: rollback = rollback
+@end: commit = commit
+
+## {start} / {write} / order by {order} / {end}
+S: create table t (k int primary key, v int not null, p char(300) not null default 'x', index ix (v)); insert t (k, v) values (1, 1), (5, 5), (9, 9), (12, 12)
+A: begin tran; {write}
+B: set transaction isolation level {start}; select k, v from t order by {order}
+A: {end}
+
+@hint: none =
+@hint: updlock = with (updlock)
+@hint: xlock = with (xlock)
+@hint: readpast = with (readpast)
+@hint: nolock = with (nolock)
+@hint: updlock, readpast = with (updlock, readpast)
+
+## {write} / top 2 {hint}
+S: create table t (k int primary key, v int not null, p char(300) not null default 'x', index ix (v)); insert t (k, v) values (1, 1), (5, 5), (9, 9), (12, 12)
+A: begin tran; {write}
+B: select top 2 k, v from t {hint} order by k
+A: rollback
+
+@twice: value twice = update t set v = 5 where k = 1; update t set v = 6 where k = 1
+@twice: index key twice = update t set w = 5 where k = 1; update t set w = 6 where k = 1
+@twice: key twice = update t set k = 50 where k = 1; update t set k = 60 where k = 50
+@twice: value, deleted = update t set v = 5 where k = 1; delete t where k = 1
+@twice: index key, deleted = update t set w = 5 where k = 1; delete t where k = 1
+
+@then: update by value = update t set v = v + 100 where v = 1
+@then: update by index = update t set v = v + 100 where w = 1
+@then: update by key = update t set v = v + 100 where k = 1
+@then: joined update = update t set v = v + 100 from t join s on t.k = s.k where t.v = 1
+@then: delete by index = delete t where w = 1
+@then: merge = merge t using (values (1)) x (w) on t.w = x.w when matched then update set v = v + 100;
+@then: select by value = select k from t where v = 1
+@then: select by key = select k from t where k = 1
+@then: insert = insert t values (1, 1, 1)
+
+## {twice} / {then}
+S: create table t (k int primary key, v int, w int, index ix (w)); insert t values (1, 1, 1), (2, 2, 2), (3, 3, 3); create table s (k int primary key); insert s values (1)
+A: begin tran; {twice}
+B: {then}
+A: rollback
+O: select k, v, w from t order by k
+
+@again: up again = update t set k = 6 where k = 1
+@again: value first = update t set v = 6 where k = 1
+@next: moves on = update t set k = 20 where v in (1, 6)
+@next: goes = delete t where v in (1, 6)
+
+## {start} / {again}, then {next} / order by k
+S: create table t (k int primary key, v int not null, p char(300) not null default 'x', index ix (v)); insert t (k, v) values (1, 1), (5, 5), (9, 9), (12, 12)
+A: begin tran; {again}
+B: set transaction isolation level {start}; select k, v from t order by k
+A: {next}
+A: commit
+
+## a savepoint brings the middle key back
+S: create table t (k int primary key, v int); insert t values (1, 1), (2, 2)
+A: begin tran; update t set k = 50 where k = 1; save tran s; update t set k = 60 where k = 50
+B: insert t values (50, 9)
+A: rollback tran s; commit
+O: select k, v from t order by k
+
+## a unique value moved twice
+S: create table t (k int primary key, u int unique); insert t values (1, 1), (2, 2)
+A: begin tran; update t set u = 50 where k = 1; update t set u = 60 where k = 1
+B: insert t values (9, 1)
+A: rollback
+O: select k, u from t order by k
+
+## a foreign key's parent moved twice, {end}
+S: create table p (k int primary key); create table c (k int references p (k)); insert p values (1), (2)
+A: begin tran; update p set k = 50 where k = 1; update p set k = 60 where k = 50
+B: insert c values (1)
+A: {end}
+O: select k from c

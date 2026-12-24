@@ -1,0 +1,3005 @@
+## rc / delete first / order by k / rollback #1d2819e2
+A: begin tran; delete t where k = 1
+  A: 1 affected
+B: set transaction isolation level read committed; select k, v from t order by k
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [1|1 5|5 9|9 12|12]
+
+## rc / delete first / order by k / commit #aeb24393
+A: begin tran; delete t where k = 1
+  A: 1 affected
+B: set transaction isolation level read committed; select k, v from t order by k
+  B waits
+A: commit
+  A: done
+  B: 3 rows [5|5 9|9 12|12]
+
+## rc / delete first / order by k desc / rollback #968052fa
+A: begin tran; delete t where k = 1
+  A: 1 affected
+B: set transaction isolation level read committed; select k, v from t order by k desc
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [12|12 9|9 5|5 1|1]
+
+## rc / delete first / order by k desc / commit #788092ef
+A: begin tran; delete t where k = 1
+  A: 1 affected
+B: set transaction isolation level read committed; select k, v from t order by k desc
+  B waits
+A: commit
+  A: done
+  B: 3 rows [12|12 9|9 5|5]
+
+## rc / delete first / order by v / rollback #ca82af7e
+A: begin tran; delete t where k = 1
+  A: 1 affected
+B: set transaction isolation level read committed; select k, v from t order by v
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [1|1 5|5 9|9 12|12]
+
+## rc / delete first / order by v / commit #c3c447e4
+A: begin tran; delete t where k = 1
+  A: 1 affected
+B: set transaction isolation level read committed; select k, v from t order by v
+  B waits
+A: commit
+  A: done
+  B: 3 rows [5|5 9|9 12|12]
+
+## rc / delete middle / order by k / rollback #cc0fac5f
+A: begin tran; delete t where k = 5
+  A: 1 affected
+B: set transaction isolation level read committed; select k, v from t order by k
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [1|1 5|5 9|9 12|12]
+
+## rc / delete middle / order by k / commit #f9241a8d
+A: begin tran; delete t where k = 5
+  A: 1 affected
+B: set transaction isolation level read committed; select k, v from t order by k
+  B waits
+A: commit
+  A: done
+  B: 3 rows [1|1 9|9 12|12]
+
+## rc / delete middle / order by k desc / rollback #5e5946c8
+A: begin tran; delete t where k = 5
+  A: 1 affected
+B: set transaction isolation level read committed; select k, v from t order by k desc
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [12|12 9|9 5|5 1|1]
+
+## rc / delete middle / order by k desc / commit #cda00a6a
+A: begin tran; delete t where k = 5
+  A: 1 affected
+B: set transaction isolation level read committed; select k, v from t order by k desc
+  B waits
+A: commit
+  A: done
+  B: 3 rows [12|12 9|9 1|1]
+
+## rc / delete middle / order by v / rollback #d0f8f72a
+A: begin tran; delete t where k = 5
+  A: 1 affected
+B: set transaction isolation level read committed; select k, v from t order by v
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [1|1 5|5 9|9 12|12]
+
+## rc / delete middle / order by v / commit #f601108d
+A: begin tran; delete t where k = 5
+  A: 1 affected
+B: set transaction isolation level read committed; select k, v from t order by v
+  B waits
+A: commit
+  A: done
+  B: 3 rows [1|1 9|9 12|12]
+
+## rc / delete last / order by k / rollback #4599aa48
+A: begin tran; delete t where k = 12
+  A: 1 affected
+B: set transaction isolation level read committed; select k, v from t order by k
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [1|1 5|5 9|9 12|12]
+
+## rc / delete last / order by k / commit #12568a2f
+A: begin tran; delete t where k = 12
+  A: 1 affected
+B: set transaction isolation level read committed; select k, v from t order by k
+  B waits
+A: commit
+  A: done
+  B: 3 rows [1|1 5|5 9|9]
+
+## rc / delete last / order by k desc / rollback #e4a053fa
+A: begin tran; delete t where k = 12
+  A: 1 affected
+B: set transaction isolation level read committed; select k, v from t order by k desc
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [12|12 9|9 5|5 1|1]
+
+## rc / delete last / order by k desc / commit #7bd2836a
+A: begin tran; delete t where k = 12
+  A: 1 affected
+B: set transaction isolation level read committed; select k, v from t order by k desc
+  B waits
+A: commit
+  A: done
+  B: 3 rows [9|9 5|5 1|1]
+
+## rc / delete last / order by v / rollback #dc8267b4
+A: begin tran; delete t where k = 12
+  A: 1 affected
+B: set transaction isolation level read committed; select k, v from t order by v
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [1|1 5|5 9|9 12|12]
+
+## rc / delete last / order by v / commit #1691e378
+A: begin tran; delete t where k = 12
+  A: 1 affected
+B: set transaction isolation level read committed; select k, v from t order by v
+  B waits
+A: commit
+  A: done
+  B: 3 rows [1|1 5|5 9|9]
+
+## rc / delete and put back / order by k / rollback #63164504
+A: begin tran; delete t where k = 5; insert t (k, v) values (5, 500)
+  A: 2 affected
+B: set transaction isolation level read committed; select k, v from t order by k
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [1|1 5|5 9|9 12|12]
+
+## rc / delete and put back / order by k / commit #b73beab4
+A: begin tran; delete t where k = 5; insert t (k, v) values (5, 500)
+  A: 2 affected
+B: set transaction isolation level read committed; select k, v from t order by k
+  B waits
+A: commit
+  A: done
+  B: 4 rows [1|1 5|500 9|9 12|12]
+
+## rc / delete and put back / order by k desc / rollback #4f49c7c4
+A: begin tran; delete t where k = 5; insert t (k, v) values (5, 500)
+  A: 2 affected
+B: set transaction isolation level read committed; select k, v from t order by k desc
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [12|12 9|9 5|5 1|1]
+
+## rc / delete and put back / order by k desc / commit #0134edf7
+A: begin tran; delete t where k = 5; insert t (k, v) values (5, 500)
+  A: 2 affected
+B: set transaction isolation level read committed; select k, v from t order by k desc
+  B waits
+A: commit
+  A: done
+  B: 4 rows [12|12 9|9 5|500 1|1]
+
+## rc / delete and put back / order by v / rollback #6fe5c796
+A: begin tran; delete t where k = 5; insert t (k, v) values (5, 500)
+  A: 2 affected
+B: set transaction isolation level read committed; select k, v from t order by v
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [1|1 5|5 9|9 12|12]
+
+## rc / delete and put back / order by v / commit #fa26a91f
+A: begin tran; delete t where k = 5; insert t (k, v) values (5, 500)
+  A: 2 affected
+B: set transaction isolation level read committed; select k, v from t order by v
+  B waits
+A: commit
+  A: done
+  B: 4 rows [1|1 9|9 12|12 5|500]
+
+## rc / insert / order by k / rollback #f75fec84
+A: begin tran; insert t (k, v) values (7, 7)
+  A: 1 affected
+B: set transaction isolation level read committed; select k, v from t order by k
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [1|1 5|5 9|9 12|12]
+
+## rc / insert / order by k / commit #1a5c396d
+A: begin tran; insert t (k, v) values (7, 7)
+  A: 1 affected
+B: set transaction isolation level read committed; select k, v from t order by k
+  B waits
+A: commit
+  A: done
+  B: 5 rows [1|1 5|5 7|7 9|9 12|12]
+
+## rc / insert / order by k desc / rollback #d9cf7a04
+A: begin tran; insert t (k, v) values (7, 7)
+  A: 1 affected
+B: set transaction isolation level read committed; select k, v from t order by k desc
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [12|12 9|9 5|5 1|1]
+
+## rc / insert / order by k desc / commit #cc4d05a6
+A: begin tran; insert t (k, v) values (7, 7)
+  A: 1 affected
+B: set transaction isolation level read committed; select k, v from t order by k desc
+  B waits
+A: commit
+  A: done
+  B: 5 rows [12|12 9|9 7|7 5|5 1|1]
+
+## rc / insert / order by v / rollback #4068ce4b
+A: begin tran; insert t (k, v) values (7, 7)
+  A: 1 affected
+B: set transaction isolation level read committed; select k, v from t order by v
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [1|1 5|5 9|9 12|12]
+
+## rc / insert / order by v / commit #260fca72
+A: begin tran; insert t (k, v) values (7, 7)
+  A: 1 affected
+B: set transaction isolation level read committed; select k, v from t order by v
+  B waits
+A: commit
+  A: done
+  B: 5 rows [1|1 5|5 7|7 9|9 12|12]
+
+## rc / key up / order by k / rollback #3973c950
+A: begin tran; update t set k = 6 where k = 1
+  A: 1 affected
+B: set transaction isolation level read committed; select k, v from t order by k
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [1|1 5|5 9|9 12|12]
+
+## rc / key up / order by k / commit #473eac3a
+A: begin tran; update t set k = 6 where k = 1
+  A: 1 affected
+B: set transaction isolation level read committed; select k, v from t order by k
+  B waits
+A: commit
+  A: done
+  B: 4 rows [5|5 6|1 9|9 12|12]
+
+## rc / key up / order by k desc / rollback #62018c12
+A: begin tran; update t set k = 6 where k = 1
+  A: 1 affected
+B: set transaction isolation level read committed; select k, v from t order by k desc
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [12|12 9|9 5|5 1|1]
+
+## rc / key up / order by k desc / commit #d9a460be
+A: begin tran; update t set k = 6 where k = 1
+  A: 1 affected
+B: set transaction isolation level read committed; select k, v from t order by k desc
+  B waits
+A: commit
+  A: done
+  B: 4 rows [12|12 9|9 6|1 5|5]
+
+## rc / key up / order by v / rollback #0d3fbcfb
+A: begin tran; update t set k = 6 where k = 1
+  A: 1 affected
+B: set transaction isolation level read committed; select k, v from t order by v
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [1|1 5|5 9|9 12|12]
+
+## rc / key up / order by v / commit #4aabef11
+A: begin tran; update t set k = 6 where k = 1
+  A: 1 affected
+B: set transaction isolation level read committed; select k, v from t order by v
+  B waits
+A: commit
+  A: done
+  B: 4 rows [6|1 5|5 9|9 12|12]
+
+## rc / key down / order by k / rollback #76bb0f7b
+A: begin tran; update t set k = 2 where k = 9
+  A: 1 affected
+B: set transaction isolation level read committed; select k, v from t order by k
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [1|1 5|5 9|9 12|12]
+
+## rc / key down / order by k / commit #e7f07fb3
+A: begin tran; update t set k = 2 where k = 9
+  A: 1 affected
+B: set transaction isolation level read committed; select k, v from t order by k
+  B waits
+A: commit
+  A: done
+  B: 4 rows [1|1 2|9 5|5 12|12]
+
+## rc / key down / order by k desc / rollback #ecc13865
+A: begin tran; update t set k = 2 where k = 9
+  A: 1 affected
+B: set transaction isolation level read committed; select k, v from t order by k desc
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [12|12 9|9 5|5 1|1]
+
+## rc / key down / order by k desc / commit #ad6d9bcc
+A: begin tran; update t set k = 2 where k = 9
+  A: 1 affected
+B: set transaction isolation level read committed; select k, v from t order by k desc
+  B waits
+A: commit
+  A: done
+  B: 4 rows [12|12 5|5 2|9 1|1]
+
+## rc / key down / order by v / rollback #86a4d1d0
+A: begin tran; update t set k = 2 where k = 9
+  A: 1 affected
+B: set transaction isolation level read committed; select k, v from t order by v
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [1|1 5|5 9|9 12|12]
+
+## rc / key down / order by v / commit #df01656d
+A: begin tran; update t set k = 2 where k = 9
+  A: 1 affected
+B: set transaction isolation level read committed; select k, v from t order by v
+  B waits
+A: commit
+  A: done
+  B: 4 rows [1|1 5|5 2|9 12|12]
+
+## rc / key past the end / order by k / rollback #5a67b440
+A: begin tran; update t set k = 90 where k = 5
+  A: 1 affected
+B: set transaction isolation level read committed; select k, v from t order by k
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [1|1 5|5 9|9 12|12]
+
+## rc / key past the end / order by k / commit #44591fdd
+A: begin tran; update t set k = 90 where k = 5
+  A: 1 affected
+B: set transaction isolation level read committed; select k, v from t order by k
+  B waits
+A: commit
+  A: done
+  B: 4 rows [1|1 9|9 12|12 90|5]
+
+## rc / key past the end / order by k desc / rollback #08807980
+A: begin tran; update t set k = 90 where k = 5
+  A: 1 affected
+B: set transaction isolation level read committed; select k, v from t order by k desc
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [12|12 9|9 5|5 1|1]
+
+## rc / key past the end / order by k desc / commit #8de9a693
+A: begin tran; update t set k = 90 where k = 5
+  A: 1 affected
+B: set transaction isolation level read committed; select k, v from t order by k desc
+  B waits
+A: commit
+  A: done
+  B: 4 rows [90|5 12|12 9|9 1|1]
+
+## rc / key past the end / order by v / rollback #db838619
+A: begin tran; update t set k = 90 where k = 5
+  A: 1 affected
+B: set transaction isolation level read committed; select k, v from t order by v
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [1|1 5|5 9|9 12|12]
+
+## rc / key past the end / order by v / commit #e1bccc10
+A: begin tran; update t set k = 90 where k = 5
+  A: 1 affected
+B: set transaction isolation level read committed; select k, v from t order by v
+  B waits
+A: commit
+  A: done
+  B: 4 rows [1|1 90|5 9|9 12|12]
+
+## rc / value up / order by k / rollback #26701531
+A: begin tran; update t set v = 6 where k = 1
+  A: 1 affected
+B: set transaction isolation level read committed; select k, v from t order by k
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [1|1 5|5 9|9 12|12]
+
+## rc / value up / order by k / commit #0f007bfe
+A: begin tran; update t set v = 6 where k = 1
+  A: 1 affected
+B: set transaction isolation level read committed; select k, v from t order by k
+  B waits
+A: commit
+  A: done
+  B: 4 rows [1|6 5|5 9|9 12|12]
+
+## rc / value up / order by k desc / rollback #85dc120d
+A: begin tran; update t set v = 6 where k = 1
+  A: 1 affected
+B: set transaction isolation level read committed; select k, v from t order by k desc
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [12|12 9|9 5|5 1|1]
+
+## rc / value up / order by k desc / commit #48f1e438
+A: begin tran; update t set v = 6 where k = 1
+  A: 1 affected
+B: set transaction isolation level read committed; select k, v from t order by k desc
+  B waits
+A: commit
+  A: done
+  B: 4 rows [12|12 9|9 5|5 1|6]
+
+## rc / value up / order by v / rollback #30548c77
+A: begin tran; update t set v = 6 where k = 1
+  A: 1 affected
+B: set transaction isolation level read committed; select k, v from t order by v
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [1|1 5|5 9|9 12|12]
+
+## rc / value up / order by v / commit #315fff68
+A: begin tran; update t set v = 6 where k = 1
+  A: 1 affected
+B: set transaction isolation level read committed; select k, v from t order by v
+  B waits
+A: commit
+  A: done
+  B: 4 rows [5|5 1|6 9|9 12|12]
+
+## rc / value down / order by k / rollback #a8051bbc
+A: begin tran; update t set v = 2 where k = 9
+  A: 1 affected
+B: set transaction isolation level read committed; select k, v from t order by k
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [1|1 5|5 9|9 12|12]
+
+## rc / value down / order by k / commit #445abf95
+A: begin tran; update t set v = 2 where k = 9
+  A: 1 affected
+B: set transaction isolation level read committed; select k, v from t order by k
+  B waits
+A: commit
+  A: done
+  B: 4 rows [1|1 5|5 9|2 12|12]
+
+## rc / value down / order by k desc / rollback #fca7cafe
+A: begin tran; update t set v = 2 where k = 9
+  A: 1 affected
+B: set transaction isolation level read committed; select k, v from t order by k desc
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [12|12 9|9 5|5 1|1]
+
+## rc / value down / order by k desc / commit #44fbb5c8
+A: begin tran; update t set v = 2 where k = 9
+  A: 1 affected
+B: set transaction isolation level read committed; select k, v from t order by k desc
+  B waits
+A: commit
+  A: done
+  B: 4 rows [12|12 9|2 5|5 1|1]
+
+## rc / value down / order by v / rollback #19580641
+A: begin tran; update t set v = 2 where k = 9
+  A: 1 affected
+B: set transaction isolation level read committed; select k, v from t order by v
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [1|1 5|5 9|9 12|12]
+
+## rc / value down / order by v / commit #1bf10c58
+A: begin tran; update t set v = 2 where k = 9
+  A: 1 affected
+B: set transaction isolation level read committed; select k, v from t order by v
+  B waits
+A: commit
+  A: done
+  B: 4 rows [1|1 9|2 5|5 12|12]
+
+## rc / key moved, row deleted / order by k / rollback #910bfe73
+A: begin tran; update t set k = 6 where k = 1; delete t where k = 6
+  A: 2 affected
+B: set transaction isolation level read committed; select k, v from t order by k
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [1|1 5|5 9|9 12|12]
+
+## rc / key moved, row deleted / order by k / commit #8cc1dc4e
+A: begin tran; update t set k = 6 where k = 1; delete t where k = 6
+  A: 2 affected
+B: set transaction isolation level read committed; select k, v from t order by k
+  B waits
+A: commit
+  A: done
+  B: 3 rows [5|5 9|9 12|12]
+
+## rc / key moved, row deleted / order by k desc / rollback #5bda641a
+A: begin tran; update t set k = 6 where k = 1; delete t where k = 6
+  A: 2 affected
+B: set transaction isolation level read committed; select k, v from t order by k desc
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [12|12 9|9 5|5 1|1]
+
+## rc / key moved, row deleted / order by k desc / commit #c98967db
+A: begin tran; update t set k = 6 where k = 1; delete t where k = 6
+  A: 2 affected
+B: set transaction isolation level read committed; select k, v from t order by k desc
+  B waits
+A: commit
+  A: done
+  B: 3 rows [12|12 9|9 5|5]
+
+## rc / key moved, row deleted / order by v / rollback #ea923b58
+A: begin tran; update t set k = 6 where k = 1; delete t where k = 6
+  A: 2 affected
+B: set transaction isolation level read committed; select k, v from t order by v
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [1|1 5|5 9|9 12|12]
+
+## rc / key moved, row deleted / order by v / commit #a498191e
+A: begin tran; update t set k = 6 where k = 1; delete t where k = 6
+  A: 2 affected
+B: set transaction isolation level read committed; select k, v from t order by v
+  B waits
+A: commit
+  A: done
+  B: 3 rows [5|5 9|9 12|12]
+
+## rr / delete first / order by k / rollback #ed886de8
+A: begin tran; delete t where k = 1
+  A: 1 affected
+B: set transaction isolation level repeatable read; select k, v from t order by k
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [1|1 5|5 9|9 12|12]
+
+## rr / delete first / order by k / commit #4022c269
+A: begin tran; delete t where k = 1
+  A: 1 affected
+B: set transaction isolation level repeatable read; select k, v from t order by k
+  B waits
+A: commit
+  A: done
+  B: 3 rows [5|5 9|9 12|12]
+
+## rr / delete first / order by k desc / rollback #e414381e
+A: begin tran; delete t where k = 1
+  A: 1 affected
+B: set transaction isolation level repeatable read; select k, v from t order by k desc
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [12|12 9|9 5|5 1|1]
+
+## rr / delete first / order by k desc / commit #0f350f63
+A: begin tran; delete t where k = 1
+  A: 1 affected
+B: set transaction isolation level repeatable read; select k, v from t order by k desc
+  B waits
+A: commit
+  A: done
+  B: 3 rows [12|12 9|9 5|5]
+
+## rr / delete first / order by v / rollback #4978d8df
+A: begin tran; delete t where k = 1
+  A: 1 affected
+B: set transaction isolation level repeatable read; select k, v from t order by v
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [1|1 5|5 9|9 12|12]
+
+## rr / delete first / order by v / commit #c9e54ee3
+A: begin tran; delete t where k = 1
+  A: 1 affected
+B: set transaction isolation level repeatable read; select k, v from t order by v
+  B waits
+A: commit
+  A: done
+  B: 3 rows [5|5 9|9 12|12]
+
+## rr / delete middle / order by k / rollback #f685509d
+A: begin tran; delete t where k = 5
+  A: 1 affected
+B: set transaction isolation level repeatable read; select k, v from t order by k
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [1|1 5|5 9|9 12|12]
+
+## rr / delete middle / order by k / commit #d4906386
+A: begin tran; delete t where k = 5
+  A: 1 affected
+B: set transaction isolation level repeatable read; select k, v from t order by k
+  B waits
+A: commit
+  A: done
+  B: 3 rows [1|1 9|9 12|12]
+
+## rr / delete middle / order by k desc / rollback #4ac8dc88
+A: begin tran; delete t where k = 5
+  A: 1 affected
+B: set transaction isolation level repeatable read; select k, v from t order by k desc
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [12|12 9|9 5|5 1|1]
+
+## rr / delete middle / order by k desc / commit #f284122f
+A: begin tran; delete t where k = 5
+  A: 1 affected
+B: set transaction isolation level repeatable read; select k, v from t order by k desc
+  B waits
+A: commit
+  A: done
+  B: 3 rows [12|12 9|9 1|1]
+
+## rr / delete middle / order by v / rollback #015f84fe
+A: begin tran; delete t where k = 5
+  A: 1 affected
+B: set transaction isolation level repeatable read; select k, v from t order by v
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [1|1 5|5 9|9 12|12]
+
+## rr / delete middle / order by v / commit #445d8dea
+A: begin tran; delete t where k = 5
+  A: 1 affected
+B: set transaction isolation level repeatable read; select k, v from t order by v
+  B waits
+A: commit
+  A: done
+  B: 3 rows [1|1 9|9 12|12]
+
+## rr / delete last / order by k / rollback #ddab4d29
+A: begin tran; delete t where k = 12
+  A: 1 affected
+B: set transaction isolation level repeatable read; select k, v from t order by k
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [1|1 5|5 9|9 12|12]
+
+## rr / delete last / order by k / commit #4ee1907d
+A: begin tran; delete t where k = 12
+  A: 1 affected
+B: set transaction isolation level repeatable read; select k, v from t order by k
+  B waits
+A: commit
+  A: done
+  B: 3 rows [1|1 5|5 9|9]
+
+## rr / delete last / order by k desc / rollback #621092ee
+A: begin tran; delete t where k = 12
+  A: 1 affected
+B: set transaction isolation level repeatable read; select k, v from t order by k desc
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [12|12 9|9 5|5 1|1]
+
+## rr / delete last / order by k desc / commit #31f9382d
+A: begin tran; delete t where k = 12
+  A: 1 affected
+B: set transaction isolation level repeatable read; select k, v from t order by k desc
+  B waits
+A: commit
+  A: done
+  B: 3 rows [9|9 5|5 1|1]
+
+## rr / delete last / order by v / rollback #f148f011
+A: begin tran; delete t where k = 12
+  A: 1 affected
+B: set transaction isolation level repeatable read; select k, v from t order by v
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [1|1 5|5 9|9 12|12]
+
+## rr / delete last / order by v / commit #27ed4e27
+A: begin tran; delete t where k = 12
+  A: 1 affected
+B: set transaction isolation level repeatable read; select k, v from t order by v
+  B waits
+A: commit
+  A: done
+  B: 3 rows [1|1 5|5 9|9]
+
+## rr / delete and put back / order by k / rollback #7c122a61
+A: begin tran; delete t where k = 5; insert t (k, v) values (5, 500)
+  A: 2 affected
+B: set transaction isolation level repeatable read; select k, v from t order by k
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [1|1 5|5 9|9 12|12]
+
+## rr / delete and put back / order by k / commit #1bb54b86
+A: begin tran; delete t where k = 5; insert t (k, v) values (5, 500)
+  A: 2 affected
+B: set transaction isolation level repeatable read; select k, v from t order by k
+  B waits
+A: commit
+  A: done
+  B: 4 rows [1|1 5|500 9|9 12|12]
+
+## rr / delete and put back / order by k desc / rollback #3027ec1e
+A: begin tran; delete t where k = 5; insert t (k, v) values (5, 500)
+  A: 2 affected
+B: set transaction isolation level repeatable read; select k, v from t order by k desc
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [12|12 9|9 5|5 1|1]
+
+## rr / delete and put back / order by k desc / commit #0a05f67e
+A: begin tran; delete t where k = 5; insert t (k, v) values (5, 500)
+  A: 2 affected
+B: set transaction isolation level repeatable read; select k, v from t order by k desc
+  B waits
+A: commit
+  A: done
+  B: 4 rows [12|12 9|9 5|500 1|1]
+
+## rr / delete and put back / order by v / rollback #48d7f8e3
+A: begin tran; delete t where k = 5; insert t (k, v) values (5, 500)
+  A: 2 affected
+B: set transaction isolation level repeatable read; select k, v from t order by v
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [1|1 5|5 9|9 12|12]
+
+## rr / delete and put back / order by v / commit #1302c52e
+A: begin tran; delete t where k = 5; insert t (k, v) values (5, 500)
+  A: 2 affected
+B: set transaction isolation level repeatable read; select k, v from t order by v
+  B waits
+A: commit
+  A: done
+  B: 4 rows [1|1 9|9 12|12 5|500]
+
+## rr / insert / order by k / rollback #57eadec4
+A: begin tran; insert t (k, v) values (7, 7)
+  A: 1 affected
+B: set transaction isolation level repeatable read; select k, v from t order by k
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [1|1 5|5 9|9 12|12]
+
+## rr / insert / order by k / commit #e0c5e3ac
+A: begin tran; insert t (k, v) values (7, 7)
+  A: 1 affected
+B: set transaction isolation level repeatable read; select k, v from t order by k
+  B waits
+A: commit
+  A: done
+  B: 5 rows [1|1 5|5 7|7 9|9 12|12]
+
+## rr / insert / order by k desc / rollback #b28d875a
+A: begin tran; insert t (k, v) values (7, 7)
+  A: 1 affected
+B: set transaction isolation level repeatable read; select k, v from t order by k desc
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [12|12 9|9 5|5 1|1]
+
+## rr / insert / order by k desc / commit #3bfdaf7e
+A: begin tran; insert t (k, v) values (7, 7)
+  A: 1 affected
+B: set transaction isolation level repeatable read; select k, v from t order by k desc
+  B waits
+A: commit
+  A: done
+  B: 5 rows [12|12 9|9 7|7 5|5 1|1]
+
+## rr / insert / order by v / rollback #700347a9
+A: begin tran; insert t (k, v) values (7, 7)
+  A: 1 affected
+B: set transaction isolation level repeatable read; select k, v from t order by v
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [1|1 5|5 9|9 12|12]
+
+## rr / insert / order by v / commit #e9002648
+A: begin tran; insert t (k, v) values (7, 7)
+  A: 1 affected
+B: set transaction isolation level repeatable read; select k, v from t order by v
+  B waits
+A: commit
+  A: done
+  B: 5 rows [1|1 5|5 7|7 9|9 12|12]
+
+## rr / key up / order by k / rollback #d86a27dd
+A: begin tran; update t set k = 6 where k = 1
+  A: 1 affected
+B: set transaction isolation level repeatable read; select k, v from t order by k
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [1|1 5|5 9|9 12|12]
+
+## rr / key up / order by k / commit #3886373f
+A: begin tran; update t set k = 6 where k = 1
+  A: 1 affected
+B: set transaction isolation level repeatable read; select k, v from t order by k
+  B waits
+A: commit
+  A: done
+  B: 4 rows [5|5 6|1 9|9 12|12]
+
+## rr / key up / order by k desc / rollback #364ba75c
+A: begin tran; update t set k = 6 where k = 1
+  A: 1 affected
+B: set transaction isolation level repeatable read; select k, v from t order by k desc
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [12|12 9|9 5|5 1|1]
+
+## rr / key up / order by k desc / commit #bb5f5d61
+A: begin tran; update t set k = 6 where k = 1
+  A: 1 affected
+B: set transaction isolation level repeatable read; select k, v from t order by k desc
+  B waits
+A: commit
+  A: done
+  B: 4 rows [12|12 9|9 6|1 5|5]
+
+## rr / key up / order by v / rollback #720d5dc5
+A: begin tran; update t set k = 6 where k = 1
+  A: 1 affected
+B: set transaction isolation level repeatable read; select k, v from t order by v
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [1|1 5|5 9|9 12|12]
+
+## rr / key up / order by v / commit #6bb1c980
+A: begin tran; update t set k = 6 where k = 1
+  A: 1 affected
+B: set transaction isolation level repeatable read; select k, v from t order by v
+  B waits
+A: commit
+  A: done
+  B: 4 rows [6|1 5|5 9|9 12|12]
+
+## rr / key down / order by k / rollback #4aba3e42
+A: begin tran; update t set k = 2 where k = 9
+  A: 1 affected
+B: set transaction isolation level repeatable read; select k, v from t order by k
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [1|1 5|5 9|9 12|12]
+
+## rr / key down / order by k / commit #329606d4
+A: begin tran; update t set k = 2 where k = 9
+  A: 1 affected
+B: set transaction isolation level repeatable read; select k, v from t order by k
+  B waits
+A: commit
+  A: done
+  B: 4 rows [1|1 2|9 5|5 12|12]
+
+## rr / key down / order by k desc / rollback #df26c215
+A: begin tran; update t set k = 2 where k = 9
+  A: 1 affected
+B: set transaction isolation level repeatable read; select k, v from t order by k desc
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [12|12 9|9 5|5 1|1]
+
+## rr / key down / order by k desc / commit #ed1fb2f1
+A: begin tran; update t set k = 2 where k = 9
+  A: 1 affected
+B: set transaction isolation level repeatable read; select k, v from t order by k desc
+  B waits
+A: commit
+  A: done
+  B: 4 rows [12|12 5|5 2|9 1|1]
+
+## rr / key down / order by v / rollback #3f7df24f
+A: begin tran; update t set k = 2 where k = 9
+  A: 1 affected
+B: set transaction isolation level repeatable read; select k, v from t order by v
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [1|1 5|5 9|9 12|12]
+
+## rr / key down / order by v / commit #4707ccfc
+A: begin tran; update t set k = 2 where k = 9
+  A: 1 affected
+B: set transaction isolation level repeatable read; select k, v from t order by v
+  B waits
+A: commit
+  A: done
+  B: 4 rows [1|1 5|5 2|9 12|12]
+
+## rr / key past the end / order by k / rollback #5faf9fc9
+A: begin tran; update t set k = 90 where k = 5
+  A: 1 affected
+B: set transaction isolation level repeatable read; select k, v from t order by k
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [1|1 5|5 9|9 12|12]
+
+## rr / key past the end / order by k / commit #2b3a7cf3
+A: begin tran; update t set k = 90 where k = 5
+  A: 1 affected
+B: set transaction isolation level repeatable read; select k, v from t order by k
+  B waits
+A: commit
+  A: done
+  B: 4 rows [1|1 9|9 12|12 90|5]
+
+## rr / key past the end / order by k desc / rollback #3f5d2eee
+A: begin tran; update t set k = 90 where k = 5
+  A: 1 affected
+B: set transaction isolation level repeatable read; select k, v from t order by k desc
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [12|12 9|9 5|5 1|1]
+
+## rr / key past the end / order by k desc / commit #68eef90e
+A: begin tran; update t set k = 90 where k = 5
+  A: 1 affected
+B: set transaction isolation level repeatable read; select k, v from t order by k desc
+  B waits
+A: commit
+  A: done
+  B: 4 rows [90|5 12|12 9|9 1|1]
+
+## rr / key past the end / order by v / rollback #f6e21092
+A: begin tran; update t set k = 90 where k = 5
+  A: 1 affected
+B: set transaction isolation level repeatable read; select k, v from t order by v
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [1|1 5|5 9|9 12|12]
+
+## rr / key past the end / order by v / commit #0786962c
+A: begin tran; update t set k = 90 where k = 5
+  A: 1 affected
+B: set transaction isolation level repeatable read; select k, v from t order by v
+  B waits
+A: commit
+  A: done
+  B: 4 rows [1|1 90|5 9|9 12|12]
+
+## rr / value up / order by k / rollback #99d2d65c
+A: begin tran; update t set v = 6 where k = 1
+  A: 1 affected
+B: set transaction isolation level repeatable read; select k, v from t order by k
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [1|1 5|5 9|9 12|12]
+
+## rr / value up / order by k / commit #9dba10f3
+A: begin tran; update t set v = 6 where k = 1
+  A: 1 affected
+B: set transaction isolation level repeatable read; select k, v from t order by k
+  B waits
+A: commit
+  A: done
+  B: 4 rows [1|6 5|5 9|9 12|12]
+
+## rr / value up / order by k desc / rollback #eb2fb361
+A: begin tran; update t set v = 6 where k = 1
+  A: 1 affected
+B: set transaction isolation level repeatable read; select k, v from t order by k desc
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [12|12 9|9 5|5 1|1]
+
+## rr / value up / order by k desc / commit #07bf802d
+A: begin tran; update t set v = 6 where k = 1
+  A: 1 affected
+B: set transaction isolation level repeatable read; select k, v from t order by k desc
+  B waits
+A: commit
+  A: done
+  B: 4 rows [12|12 9|9 5|5 1|6]
+
+## rr / value up / order by v / rollback #e2a9da23
+A: begin tran; update t set v = 6 where k = 1
+  A: 1 affected
+B: set transaction isolation level repeatable read; select k, v from t order by v
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [1|1 5|5 9|9 12|12]
+
+## rr / value up / order by v / commit #4daee486
+A: begin tran; update t set v = 6 where k = 1
+  A: 1 affected
+B: set transaction isolation level repeatable read; select k, v from t order by v
+  B waits
+A: commit
+  A: done
+  B: 4 rows [5|5 1|6 9|9 12|12]
+
+## rr / value down / order by k / rollback #96fca0f0
+A: begin tran; update t set v = 2 where k = 9
+  A: 1 affected
+B: set transaction isolation level repeatable read; select k, v from t order by k
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [1|1 5|5 9|9 12|12]
+
+## rr / value down / order by k / commit #11661220
+A: begin tran; update t set v = 2 where k = 9
+  A: 1 affected
+B: set transaction isolation level repeatable read; select k, v from t order by k
+  B waits
+A: commit
+  A: done
+  B: 4 rows [1|1 5|5 9|2 12|12]
+
+## rr / value down / order by k desc / rollback #d8e36509
+A: begin tran; update t set v = 2 where k = 9
+  A: 1 affected
+B: set transaction isolation level repeatable read; select k, v from t order by k desc
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [12|12 9|9 5|5 1|1]
+
+## rr / value down / order by k desc / commit #2b6575fd
+A: begin tran; update t set v = 2 where k = 9
+  A: 1 affected
+B: set transaction isolation level repeatable read; select k, v from t order by k desc
+  B waits
+A: commit
+  A: done
+  B: 4 rows [12|12 9|2 5|5 1|1]
+
+## rr / value down / order by v / rollback #3a30630d
+A: begin tran; update t set v = 2 where k = 9
+  A: 1 affected
+B: set transaction isolation level repeatable read; select k, v from t order by v
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [1|1 5|5 9|9 12|12]
+
+## rr / value down / order by v / commit #cd45ae35
+A: begin tran; update t set v = 2 where k = 9
+  A: 1 affected
+B: set transaction isolation level repeatable read; select k, v from t order by v
+  B waits
+A: commit
+  A: done
+  B: 4 rows [1|1 9|2 5|5 12|12]
+
+## rr / key moved, row deleted / order by k / rollback #efb61ff5
+A: begin tran; update t set k = 6 where k = 1; delete t where k = 6
+  A: 2 affected
+B: set transaction isolation level repeatable read; select k, v from t order by k
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [1|1 5|5 9|9 12|12]
+
+## rr / key moved, row deleted / order by k / commit #d612a401
+A: begin tran; update t set k = 6 where k = 1; delete t where k = 6
+  A: 2 affected
+B: set transaction isolation level repeatable read; select k, v from t order by k
+  B waits
+A: commit
+  A: done
+  B: 3 rows [5|5 9|9 12|12]
+
+## rr / key moved, row deleted / order by k desc / rollback #8e2c7c84
+A: begin tran; update t set k = 6 where k = 1; delete t where k = 6
+  A: 2 affected
+B: set transaction isolation level repeatable read; select k, v from t order by k desc
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [12|12 9|9 5|5 1|1]
+
+## rr / key moved, row deleted / order by k desc / commit #455cdc1a
+A: begin tran; update t set k = 6 where k = 1; delete t where k = 6
+  A: 2 affected
+B: set transaction isolation level repeatable read; select k, v from t order by k desc
+  B waits
+A: commit
+  A: done
+  B: 3 rows [12|12 9|9 5|5]
+
+## rr / key moved, row deleted / order by v / rollback #91a6a09d
+A: begin tran; update t set k = 6 where k = 1; delete t where k = 6
+  A: 2 affected
+B: set transaction isolation level repeatable read; select k, v from t order by v
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [1|1 5|5 9|9 12|12]
+
+## rr / key moved, row deleted / order by v / commit #a5db8da0
+A: begin tran; update t set k = 6 where k = 1; delete t where k = 6
+  A: 2 affected
+B: set transaction isolation level repeatable read; select k, v from t order by v
+  B waits
+A: commit
+  A: done
+  B: 3 rows [5|5 9|9 12|12]
+
+## ser / delete first / order by k / rollback #c89461f1
+A: begin tran; delete t where k = 1
+  A: 1 affected
+B: set transaction isolation level serializable; select k, v from t order by k
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [1|1 5|5 9|9 12|12]
+
+## ser / delete first / order by k / commit #5f988d85
+A: begin tran; delete t where k = 1
+  A: 1 affected
+B: set transaction isolation level serializable; select k, v from t order by k
+  B waits
+A: commit
+  A: done
+  B: 3 rows [5|5 9|9 12|12]
+
+## ser / delete first / order by k desc / rollback #65065fe9
+A: begin tran; delete t where k = 1
+  A: 1 affected
+B: set transaction isolation level serializable; select k, v from t order by k desc
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [12|12 9|9 5|5 1|1]
+
+## ser / delete first / order by k desc / commit #40a6b335
+A: begin tran; delete t where k = 1
+  A: 1 affected
+B: set transaction isolation level serializable; select k, v from t order by k desc
+  B waits
+A: commit
+  A: done
+  B: 3 rows [12|12 9|9 5|5]
+
+## ser / delete first / order by v / rollback #eadd8b1c
+A: begin tran; delete t where k = 1
+  A: 1 affected
+B: set transaction isolation level serializable; select k, v from t order by v
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [1|1 5|5 9|9 12|12]
+
+## ser / delete first / order by v / commit #e7179c43
+A: begin tran; delete t where k = 1
+  A: 1 affected
+B: set transaction isolation level serializable; select k, v from t order by v
+  B waits
+A: commit
+  A: done
+  B: 3 rows [5|5 9|9 12|12]
+
+## ser / delete middle / order by k / rollback #b7cbc9d2
+A: begin tran; delete t where k = 5
+  A: 1 affected
+B: set transaction isolation level serializable; select k, v from t order by k
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [1|1 5|5 9|9 12|12]
+
+## ser / delete middle / order by k / commit #67704e77
+A: begin tran; delete t where k = 5
+  A: 1 affected
+B: set transaction isolation level serializable; select k, v from t order by k
+  B waits
+A: commit
+  A: done
+  B: 3 rows [1|1 9|9 12|12]
+
+## ser / delete middle / order by k desc / rollback #6a5f1ecd
+A: begin tran; delete t where k = 5
+  A: 1 affected
+B: set transaction isolation level serializable; select k, v from t order by k desc
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [12|12 9|9 5|5 1|1]
+
+## ser / delete middle / order by k desc / commit #7ea64627
+A: begin tran; delete t where k = 5
+  A: 1 affected
+B: set transaction isolation level serializable; select k, v from t order by k desc
+  B waits
+A: commit
+  A: done
+  B: 3 rows [12|12 9|9 1|1]
+
+## ser / delete middle / order by v / rollback #7f96f0bb
+A: begin tran; delete t where k = 5
+  A: 1 affected
+B: set transaction isolation level serializable; select k, v from t order by v
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [1|1 5|5 9|9 12|12]
+
+## ser / delete middle / order by v / commit #59733f22
+A: begin tran; delete t where k = 5
+  A: 1 affected
+B: set transaction isolation level serializable; select k, v from t order by v
+  B waits
+A: commit
+  A: done
+  B: 3 rows [1|1 9|9 12|12]
+
+## ser / delete last / order by k / rollback #1919d64e
+A: begin tran; delete t where k = 12
+  A: 1 affected
+B: set transaction isolation level serializable; select k, v from t order by k
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [1|1 5|5 9|9 12|12]
+
+## ser / delete last / order by k / commit #0086c80e
+A: begin tran; delete t where k = 12
+  A: 1 affected
+B: set transaction isolation level serializable; select k, v from t order by k
+  B waits
+A: commit
+  A: done
+  B: 3 rows [1|1 5|5 9|9]
+
+## ser / delete last / order by k desc / rollback #b28b65c7
+A: begin tran; delete t where k = 12
+  A: 1 affected
+B: set transaction isolation level serializable; select k, v from t order by k desc
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [12|12 9|9 5|5 1|1]
+
+## ser / delete last / order by k desc / commit #d78d8455
+A: begin tran; delete t where k = 12
+  A: 1 affected
+B: set transaction isolation level serializable; select k, v from t order by k desc
+  B waits
+A: commit
+  A: done
+  B: 3 rows [9|9 5|5 1|1]
+
+## ser / delete last / order by v / rollback #b5a54583
+A: begin tran; delete t where k = 12
+  A: 1 affected
+B: set transaction isolation level serializable; select k, v from t order by v
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [1|1 5|5 9|9 12|12]
+
+## ser / delete last / order by v / commit #0d4ff127
+A: begin tran; delete t where k = 12
+  A: 1 affected
+B: set transaction isolation level serializable; select k, v from t order by v
+  B waits
+A: commit
+  A: done
+  B: 3 rows [1|1 5|5 9|9]
+
+## ser / delete and put back / order by k / rollback #90580090
+A: begin tran; delete t where k = 5; insert t (k, v) values (5, 500)
+  A: 2 affected
+B: set transaction isolation level serializable; select k, v from t order by k
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [1|1 5|5 9|9 12|12]
+
+## ser / delete and put back / order by k / commit #db86a8b1
+A: begin tran; delete t where k = 5; insert t (k, v) values (5, 500)
+  A: 2 affected
+B: set transaction isolation level serializable; select k, v from t order by k
+  B waits
+A: commit
+  A: done
+  B: 4 rows [1|1 5|500 9|9 12|12]
+
+## ser / delete and put back / order by k desc / rollback #5daed14f
+A: begin tran; delete t where k = 5; insert t (k, v) values (5, 500)
+  A: 2 affected
+B: set transaction isolation level serializable; select k, v from t order by k desc
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [12|12 9|9 5|5 1|1]
+
+## ser / delete and put back / order by k desc / commit #da69c5a2
+A: begin tran; delete t where k = 5; insert t (k, v) values (5, 500)
+  A: 2 affected
+B: set transaction isolation level serializable; select k, v from t order by k desc
+  B waits
+A: commit
+  A: done
+  B: 4 rows [12|12 9|9 5|500 1|1]
+
+## ser / delete and put back / order by v / rollback #49184a6a
+A: begin tran; delete t where k = 5; insert t (k, v) values (5, 500)
+  A: 2 affected
+B: set transaction isolation level serializable; select k, v from t order by v
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [1|1 5|5 9|9 12|12]
+
+## ser / delete and put back / order by v / commit #48ecc8ad
+A: begin tran; delete t where k = 5; insert t (k, v) values (5, 500)
+  A: 2 affected
+B: set transaction isolation level serializable; select k, v from t order by v
+  B waits
+A: commit
+  A: done
+  B: 4 rows [1|1 9|9 12|12 5|500]
+
+## ser / insert / order by k / rollback #96fb8c19
+A: begin tran; insert t (k, v) values (7, 7)
+  A: 1 affected
+B: set transaction isolation level serializable; select k, v from t order by k
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [1|1 5|5 9|9 12|12]
+
+## ser / insert / order by k / commit #91fa7dc2
+A: begin tran; insert t (k, v) values (7, 7)
+  A: 1 affected
+B: set transaction isolation level serializable; select k, v from t order by k
+  B waits
+A: commit
+  A: done
+  B: 5 rows [1|1 5|5 7|7 9|9 12|12]
+
+## ser / insert / order by k desc / rollback #f6322d35
+A: begin tran; insert t (k, v) values (7, 7)
+  A: 1 affected
+B: set transaction isolation level serializable; select k, v from t order by k desc
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [12|12 9|9 5|5 1|1]
+
+## ser / insert / order by k desc / commit #94943e9d
+A: begin tran; insert t (k, v) values (7, 7)
+  A: 1 affected
+B: set transaction isolation level serializable; select k, v from t order by k desc
+  B waits
+A: commit
+  A: done
+  B: 5 rows [12|12 9|9 7|7 5|5 1|1]
+
+## ser / insert / order by v / rollback #091baa47
+A: begin tran; insert t (k, v) values (7, 7)
+  A: 1 affected
+B: set transaction isolation level serializable; select k, v from t order by v
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [1|1 5|5 9|9 12|12]
+
+## ser / insert / order by v / commit #50aa32fc
+A: begin tran; insert t (k, v) values (7, 7)
+  A: 1 affected
+B: set transaction isolation level serializable; select k, v from t order by v
+  B waits
+A: commit
+  A: done
+  B: 5 rows [1|1 5|5 7|7 9|9 12|12]
+
+## ser / key up / order by k / rollback #ddbbfe60
+A: begin tran; update t set k = 6 where k = 1
+  A: 1 affected
+B: set transaction isolation level serializable; select k, v from t order by k
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [1|1 5|5 9|9 12|12]
+
+## ser / key up / order by k / commit #606ab227
+A: begin tran; update t set k = 6 where k = 1
+  A: 1 affected
+B: set transaction isolation level serializable; select k, v from t order by k
+  B waits
+A: commit
+  A: done
+  B: 4 rows [5|5 6|1 9|9 12|12]
+
+## ser / key up / order by k desc / rollback #13ffa67a
+A: begin tran; update t set k = 6 where k = 1
+  A: 1 affected
+B: set transaction isolation level serializable; select k, v from t order by k desc
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [12|12 9|9 5|5 1|1]
+
+## ser / key up / order by k desc / commit #e9a96d0a
+A: begin tran; update t set k = 6 where k = 1
+  A: 1 affected
+B: set transaction isolation level serializable; select k, v from t order by k desc
+  B waits
+A: commit
+  A: done
+  B: 4 rows [12|12 9|9 6|1 5|5]
+
+## ser / key up / order by v / rollback #71581019
+A: begin tran; update t set k = 6 where k = 1
+  A: 1 affected
+B: set transaction isolation level serializable; select k, v from t order by v
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [1|1 5|5 9|9 12|12]
+
+## ser / key up / order by v / commit #e665d179
+A: begin tran; update t set k = 6 where k = 1
+  A: 1 affected
+B: set transaction isolation level serializable; select k, v from t order by v
+  B waits
+A: commit
+  A: done
+  B: 4 rows [6|1 5|5 9|9 12|12]
+
+## ser / key down / order by k / rollback #9f54510d
+A: begin tran; update t set k = 2 where k = 9
+  A: 1 affected
+B: set transaction isolation level serializable; select k, v from t order by k
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [1|1 5|5 9|9 12|12]
+
+## ser / key down / order by k / commit #616a3b1f
+A: begin tran; update t set k = 2 where k = 9
+  A: 1 affected
+B: set transaction isolation level serializable; select k, v from t order by k
+  B waits
+A: commit
+  A: done
+  B: 4 rows [1|1 2|9 5|5 12|12]
+
+## ser / key down / order by k desc / rollback #a5b1bf55
+A: begin tran; update t set k = 2 where k = 9
+  A: 1 affected
+B: set transaction isolation level serializable; select k, v from t order by k desc
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [12|12 9|9 5|5 1|1]
+
+## ser / key down / order by k desc / commit #6254b596
+A: begin tran; update t set k = 2 where k = 9
+  A: 1 affected
+B: set transaction isolation level serializable; select k, v from t order by k desc
+  B waits
+A: commit
+  A: done
+  B: 4 rows [12|12 5|5 2|9 1|1]
+
+## ser / key down / order by v / rollback #1904b06f
+A: begin tran; update t set k = 2 where k = 9
+  A: 1 affected
+B: set transaction isolation level serializable; select k, v from t order by v
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [1|1 5|5 9|9 12|12]
+
+## ser / key down / order by v / commit #98559ce6
+A: begin tran; update t set k = 2 where k = 9
+  A: 1 affected
+B: set transaction isolation level serializable; select k, v from t order by v
+  B waits
+A: commit
+  A: done
+  B: 4 rows [1|1 5|5 2|9 12|12]
+
+## ser / key past the end / order by k / rollback #b226095e
+A: begin tran; update t set k = 90 where k = 5
+  A: 1 affected
+B: set transaction isolation level serializable; select k, v from t order by k
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [1|1 5|5 9|9 12|12]
+
+## ser / key past the end / order by k / commit #52f437a9
+A: begin tran; update t set k = 90 where k = 5
+  A: 1 affected
+B: set transaction isolation level serializable; select k, v from t order by k
+  B waits
+A: commit
+  A: done
+  B: 4 rows [1|1 9|9 12|12 90|5]
+
+## ser / key past the end / order by k desc / rollback #9ddedf61
+A: begin tran; update t set k = 90 where k = 5
+  A: 1 affected
+B: set transaction isolation level serializable; select k, v from t order by k desc
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [12|12 9|9 5|5 1|1]
+
+## ser / key past the end / order by k desc / commit #cc99ecd1
+A: begin tran; update t set k = 90 where k = 5
+  A: 1 affected
+B: set transaction isolation level serializable; select k, v from t order by k desc
+  B waits
+A: commit
+  A: done
+  B: 4 rows [90|5 12|12 9|9 1|1]
+
+## ser / key past the end / order by v / rollback #1cfb682c
+A: begin tran; update t set k = 90 where k = 5
+  A: 1 affected
+B: set transaction isolation level serializable; select k, v from t order by v
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [1|1 5|5 9|9 12|12]
+
+## ser / key past the end / order by v / commit #b210ac53
+A: begin tran; update t set k = 90 where k = 5
+  A: 1 affected
+B: set transaction isolation level serializable; select k, v from t order by v
+  B waits
+A: commit
+  A: done
+  B: 4 rows [1|1 90|5 9|9 12|12]
+
+## ser / value up / order by k / rollback #41280238
+A: begin tran; update t set v = 6 where k = 1
+  A: 1 affected
+B: set transaction isolation level serializable; select k, v from t order by k
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [1|1 5|5 9|9 12|12]
+
+## ser / value up / order by k / commit #aa843fd4
+A: begin tran; update t set v = 6 where k = 1
+  A: 1 affected
+B: set transaction isolation level serializable; select k, v from t order by k
+  B waits
+A: commit
+  A: done
+  B: 4 rows [1|6 5|5 9|9 12|12]
+
+## ser / value up / order by k desc / rollback #2532cb1a
+A: begin tran; update t set v = 6 where k = 1
+  A: 1 affected
+B: set transaction isolation level serializable; select k, v from t order by k desc
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [12|12 9|9 5|5 1|1]
+
+## ser / value up / order by k desc / commit #73fa35a0
+A: begin tran; update t set v = 6 where k = 1
+  A: 1 affected
+B: set transaction isolation level serializable; select k, v from t order by k desc
+  B waits
+A: commit
+  A: done
+  B: 4 rows [12|12 9|9 5|5 1|6]
+
+## ser / value up / order by v / rollback #fbfb375e
+A: begin tran; update t set v = 6 where k = 1
+  A: 1 affected
+B: set transaction isolation level serializable; select k, v from t order by v
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [1|1 5|5 9|9 12|12]
+
+## ser / value up / order by v / commit #8f902dae
+A: begin tran; update t set v = 6 where k = 1
+  A: 1 affected
+B: set transaction isolation level serializable; select k, v from t order by v
+  B waits
+A: commit
+  A: done
+  B: 4 rows [5|5 1|6 9|9 12|12]
+
+## ser / value down / order by k / rollback #b50edea7
+A: begin tran; update t set v = 2 where k = 9
+  A: 1 affected
+B: set transaction isolation level serializable; select k, v from t order by k
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [1|1 5|5 9|9 12|12]
+
+## ser / value down / order by k / commit #7c6b986e
+A: begin tran; update t set v = 2 where k = 9
+  A: 1 affected
+B: set transaction isolation level serializable; select k, v from t order by k
+  B waits
+A: commit
+  A: done
+  B: 4 rows [1|1 5|5 9|2 12|12]
+
+## ser / value down / order by k desc / rollback #63425d6f
+A: begin tran; update t set v = 2 where k = 9
+  A: 1 affected
+B: set transaction isolation level serializable; select k, v from t order by k desc
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [12|12 9|9 5|5 1|1]
+
+## ser / value down / order by k desc / commit #535c6f12
+A: begin tran; update t set v = 2 where k = 9
+  A: 1 affected
+B: set transaction isolation level serializable; select k, v from t order by k desc
+  B waits
+A: commit
+  A: done
+  B: 4 rows [12|12 9|2 5|5 1|1]
+
+## ser / value down / order by v / rollback #9c923be9
+A: begin tran; update t set v = 2 where k = 9
+  A: 1 affected
+B: set transaction isolation level serializable; select k, v from t order by v
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [1|1 5|5 9|9 12|12]
+
+## ser / value down / order by v / commit #b2f53620
+A: begin tran; update t set v = 2 where k = 9
+  A: 1 affected
+B: set transaction isolation level serializable; select k, v from t order by v
+  B waits
+A: commit
+  A: done
+  B: 4 rows [1|1 9|2 5|5 12|12]
+
+## ser / key moved, row deleted / order by k / rollback #92109c0a
+A: begin tran; update t set k = 6 where k = 1; delete t where k = 6
+  A: 2 affected
+B: set transaction isolation level serializable; select k, v from t order by k
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [1|1 5|5 9|9 12|12]
+
+## ser / key moved, row deleted / order by k / commit #932474e2
+A: begin tran; update t set k = 6 where k = 1; delete t where k = 6
+  A: 2 affected
+B: set transaction isolation level serializable; select k, v from t order by k
+  B waits
+A: commit
+  A: done
+  B: 3 rows [5|5 9|9 12|12]
+
+## ser / key moved, row deleted / order by k desc / rollback #7bf02857
+A: begin tran; update t set k = 6 where k = 1; delete t where k = 6
+  A: 2 affected
+B: set transaction isolation level serializable; select k, v from t order by k desc
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [12|12 9|9 5|5 1|1]
+
+## ser / key moved, row deleted / order by k desc / commit #4d5173d1
+A: begin tran; update t set k = 6 where k = 1; delete t where k = 6
+  A: 2 affected
+B: set transaction isolation level serializable; select k, v from t order by k desc
+  B waits
+A: commit
+  A: done
+  B: 3 rows [12|12 9|9 5|5]
+
+## ser / key moved, row deleted / order by v / rollback #10cc8e6c
+A: begin tran; update t set k = 6 where k = 1; delete t where k = 6
+  A: 2 affected
+B: set transaction isolation level serializable; select k, v from t order by v
+  B waits
+A: rollback
+  A: done
+  B: 4 rows [1|1 5|5 9|9 12|12]
+
+## ser / key moved, row deleted / order by v / commit #f6ebb728
+A: begin tran; update t set k = 6 where k = 1; delete t where k = 6
+  A: 2 affected
+B: set transaction isolation level serializable; select k, v from t order by v
+  B waits
+A: commit
+  A: done
+  B: 3 rows [5|5 9|9 12|12]
+
+## delete first / top 2 none #76131dc8
+A: begin tran; delete t where k = 1
+  A: 1 affected
+B: select top 2 k, v from t  order by k
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|1 5|5]
+
+## delete first / top 2 updlock #c2d1466b
+A: begin tran; delete t where k = 1
+  A: 1 affected
+B: select top 2 k, v from t with (updlock) order by k
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|1 5|5]
+
+## delete first / top 2 xlock #d7d3d411
+A: begin tran; delete t where k = 1
+  A: 1 affected
+B: select top 2 k, v from t with (xlock) order by k
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|1 5|5]
+
+## delete first / top 2 readpast #ba690a86
+A: begin tran; delete t where k = 1
+  A: 1 affected
+B: select top 2 k, v from t with (readpast) order by k
+  B: 2 rows [5|5 9|9]
+A: rollback
+  A: done
+
+## delete first / top 2 nolock #d540ce81
+A: begin tran; delete t where k = 1
+  A: 1 affected
+B: select top 2 k, v from t with (nolock) order by k
+  B: 2 rows [5|5 9|9]
+A: rollback
+  A: done
+
+## delete first / top 2 updlock, readpast #d5e940a2
+A: begin tran; delete t where k = 1
+  A: 1 affected
+B: select top 2 k, v from t with (updlock, readpast) order by k
+  B: 2 rows [5|5 9|9]
+A: rollback
+  A: done
+
+## delete middle / top 2 none #5b6decdb
+A: begin tran; delete t where k = 5
+  A: 1 affected
+B: select top 2 k, v from t  order by k
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|1 5|5]
+
+## delete middle / top 2 updlock #2c3e4e67
+A: begin tran; delete t where k = 5
+  A: 1 affected
+B: select top 2 k, v from t with (updlock) order by k
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|1 5|5]
+
+## delete middle / top 2 xlock #f63e71c1
+A: begin tran; delete t where k = 5
+  A: 1 affected
+B: select top 2 k, v from t with (xlock) order by k
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|1 5|5]
+
+## delete middle / top 2 readpast #e81b8375
+A: begin tran; delete t where k = 5
+  A: 1 affected
+B: select top 2 k, v from t with (readpast) order by k
+  B: 2 rows [1|1 9|9]
+A: rollback
+  A: done
+
+## delete middle / top 2 nolock #898b8b67
+A: begin tran; delete t where k = 5
+  A: 1 affected
+B: select top 2 k, v from t with (nolock) order by k
+  B: 2 rows [1|1 9|9]
+A: rollback
+  A: done
+
+## delete middle / top 2 updlock, readpast #8b151d95
+A: begin tran; delete t where k = 5
+  A: 1 affected
+B: select top 2 k, v from t with (updlock, readpast) order by k
+  B: 2 rows [1|1 9|9]
+A: rollback
+  A: done
+
+## delete last / top 2 none #260e87b0
+A: begin tran; delete t where k = 12
+  A: 1 affected
+B: select top 2 k, v from t  order by k
+  B: 2 rows [1|1 5|5]
+A: rollback
+  A: done
+
+## delete last / top 2 updlock #c82419b1
+A: begin tran; delete t where k = 12
+  A: 1 affected
+B: select top 2 k, v from t with (updlock) order by k
+  B: 2 rows [1|1 5|5]
+A: rollback
+  A: done
+
+## delete last / top 2 xlock #cce8adb7
+A: begin tran; delete t where k = 12
+  A: 1 affected
+B: select top 2 k, v from t with (xlock) order by k
+  B: 2 rows [1|1 5|5]
+A: rollback
+  A: done
+
+## delete last / top 2 readpast #0b908abc
+A: begin tran; delete t where k = 12
+  A: 1 affected
+B: select top 2 k, v from t with (readpast) order by k
+  B: 2 rows [1|1 5|5]
+A: rollback
+  A: done
+
+## delete last / top 2 nolock #faf17f05
+A: begin tran; delete t where k = 12
+  A: 1 affected
+B: select top 2 k, v from t with (nolock) order by k
+  B: 2 rows [1|1 5|5]
+A: rollback
+  A: done
+
+## delete last / top 2 updlock, readpast #defd5cab
+A: begin tran; delete t where k = 12
+  A: 1 affected
+B: select top 2 k, v from t with (updlock, readpast) order by k
+  B: 2 rows [1|1 5|5]
+A: rollback
+  A: done
+
+## delete and put back / top 2 none #c0343834
+A: begin tran; delete t where k = 5; insert t (k, v) values (5, 500)
+  A: 2 affected
+B: select top 2 k, v from t  order by k
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|1 5|5]
+
+## delete and put back / top 2 updlock #a3495f51
+A: begin tran; delete t where k = 5; insert t (k, v) values (5, 500)
+  A: 2 affected
+B: select top 2 k, v from t with (updlock) order by k
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|1 5|5]
+
+## delete and put back / top 2 xlock #4d77ee64
+A: begin tran; delete t where k = 5; insert t (k, v) values (5, 500)
+  A: 2 affected
+B: select top 2 k, v from t with (xlock) order by k
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|1 5|5]
+
+## delete and put back / top 2 readpast #09a09287
+A: begin tran; delete t where k = 5; insert t (k, v) values (5, 500)
+  A: 2 affected
+B: select top 2 k, v from t with (readpast) order by k
+  B: 2 rows [1|1 9|9]
+A: rollback
+  A: done
+
+## delete and put back / top 2 nolock #a716a342
+A: begin tran; delete t where k = 5; insert t (k, v) values (5, 500)
+  A: 2 affected
+B: select top 2 k, v from t with (nolock) order by k
+  B: 2 rows [1|1 5|500]
+A: rollback
+  A: done
+
+## delete and put back / top 2 updlock, readpast #eed70c00
+A: begin tran; delete t where k = 5; insert t (k, v) values (5, 500)
+  A: 2 affected
+B: select top 2 k, v from t with (updlock, readpast) order by k
+  B: 2 rows [1|1 9|9]
+A: rollback
+  A: done
+
+## insert / top 2 none #454764c6
+A: begin tran; insert t (k, v) values (7, 7)
+  A: 1 affected
+B: select top 2 k, v from t  order by k
+  B: 2 rows [1|1 5|5]
+A: rollback
+  A: done
+
+## insert / top 2 updlock #db95bd8a
+A: begin tran; insert t (k, v) values (7, 7)
+  A: 1 affected
+B: select top 2 k, v from t with (updlock) order by k
+  B: 2 rows [1|1 5|5]
+A: rollback
+  A: done
+
+## insert / top 2 xlock #27e969e8
+A: begin tran; insert t (k, v) values (7, 7)
+  A: 1 affected
+B: select top 2 k, v from t with (xlock) order by k
+  B: 2 rows [1|1 5|5]
+A: rollback
+  A: done
+
+## insert / top 2 readpast #bd5db0da
+A: begin tran; insert t (k, v) values (7, 7)
+  A: 1 affected
+B: select top 2 k, v from t with (readpast) order by k
+  B: 2 rows [1|1 5|5]
+A: rollback
+  A: done
+
+## insert / top 2 nolock #cf6f5f46
+A: begin tran; insert t (k, v) values (7, 7)
+  A: 1 affected
+B: select top 2 k, v from t with (nolock) order by k
+  B: 2 rows [1|1 5|5]
+A: rollback
+  A: done
+
+## insert / top 2 updlock, readpast #678ca99e
+A: begin tran; insert t (k, v) values (7, 7)
+  A: 1 affected
+B: select top 2 k, v from t with (updlock, readpast) order by k
+  B: 2 rows [1|1 5|5]
+A: rollback
+  A: done
+
+## key up / top 2 none #2a9ef50f
+A: begin tran; update t set k = 6 where k = 1
+  A: 1 affected
+B: select top 2 k, v from t  order by k
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|1 5|5]
+
+## key up / top 2 updlock #14fc8f5e
+A: begin tran; update t set k = 6 where k = 1
+  A: 1 affected
+B: select top 2 k, v from t with (updlock) order by k
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|1 5|5]
+
+## key up / top 2 xlock #f5eb55f0
+A: begin tran; update t set k = 6 where k = 1
+  A: 1 affected
+B: select top 2 k, v from t with (xlock) order by k
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|1 5|5]
+
+## key up / top 2 readpast #3d4eac72
+A: begin tran; update t set k = 6 where k = 1
+  A: 1 affected
+B: select top 2 k, v from t with (readpast) order by k
+  B: 2 rows [5|5 9|9]
+A: rollback
+  A: done
+
+## key up / top 2 nolock #d28ed156
+A: begin tran; update t set k = 6 where k = 1
+  A: 1 affected
+B: select top 2 k, v from t with (nolock) order by k
+  B: 2 rows [5|5 6|1]
+A: rollback
+  A: done
+
+## key up / top 2 updlock, readpast #74196275
+A: begin tran; update t set k = 6 where k = 1
+  A: 1 affected
+B: select top 2 k, v from t with (updlock, readpast) order by k
+  B: 2 rows [5|5 9|9]
+A: rollback
+  A: done
+
+## key down / top 2 none #a7bf22d3
+A: begin tran; update t set k = 2 where k = 9
+  A: 1 affected
+B: select top 2 k, v from t  order by k
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|1 5|5]
+
+## key down / top 2 updlock #1d8467b4
+A: begin tran; update t set k = 2 where k = 9
+  A: 1 affected
+B: select top 2 k, v from t with (updlock) order by k
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|1 5|5]
+
+## key down / top 2 xlock #14fc188a
+A: begin tran; update t set k = 2 where k = 9
+  A: 1 affected
+B: select top 2 k, v from t with (xlock) order by k
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|1 5|5]
+
+## key down / top 2 readpast #a4c5af63
+A: begin tran; update t set k = 2 where k = 9
+  A: 1 affected
+B: select top 2 k, v from t with (readpast) order by k
+  B: 2 rows [1|1 5|5]
+A: rollback
+  A: done
+
+## key down / top 2 nolock #ef963266
+A: begin tran; update t set k = 2 where k = 9
+  A: 1 affected
+B: select top 2 k, v from t with (nolock) order by k
+  B: 2 rows [1|1 2|9]
+A: rollback
+  A: done
+
+## key down / top 2 updlock, readpast #f3c960f9
+A: begin tran; update t set k = 2 where k = 9
+  A: 1 affected
+B: select top 2 k, v from t with (updlock, readpast) order by k
+  B: 2 rows [1|1 5|5]
+A: rollback
+  A: done
+
+## key past the end / top 2 none #f7dd8435
+A: begin tran; update t set k = 90 where k = 5
+  A: 1 affected
+B: select top 2 k, v from t  order by k
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|1 5|5]
+
+## key past the end / top 2 updlock #18e5f55d
+A: begin tran; update t set k = 90 where k = 5
+  A: 1 affected
+B: select top 2 k, v from t with (updlock) order by k
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|1 5|5]
+
+## key past the end / top 2 xlock #698343e3
+A: begin tran; update t set k = 90 where k = 5
+  A: 1 affected
+B: select top 2 k, v from t with (xlock) order by k
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|1 5|5]
+
+## key past the end / top 2 readpast #5cf1868a
+A: begin tran; update t set k = 90 where k = 5
+  A: 1 affected
+B: select top 2 k, v from t with (readpast) order by k
+  B: 2 rows [1|1 9|9]
+A: rollback
+  A: done
+
+## key past the end / top 2 nolock #8fb021f0
+A: begin tran; update t set k = 90 where k = 5
+  A: 1 affected
+B: select top 2 k, v from t with (nolock) order by k
+  B: 2 rows [1|1 9|9]
+A: rollback
+  A: done
+
+## key past the end / top 2 updlock, readpast #2cd57ee5
+A: begin tran; update t set k = 90 where k = 5
+  A: 1 affected
+B: select top 2 k, v from t with (updlock, readpast) order by k
+  B: 2 rows [1|1 9|9]
+A: rollback
+  A: done
+
+## value up / top 2 none #df7aecee
+A: begin tran; update t set v = 6 where k = 1
+  A: 1 affected
+B: select top 2 k, v from t  order by k
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|1 5|5]
+
+## value up / top 2 updlock #f58a3301
+A: begin tran; update t set v = 6 where k = 1
+  A: 1 affected
+B: select top 2 k, v from t with (updlock) order by k
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|1 5|5]
+
+## value up / top 2 xlock #e6bfa24e
+A: begin tran; update t set v = 6 where k = 1
+  A: 1 affected
+B: select top 2 k, v from t with (xlock) order by k
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|1 5|5]
+
+## value up / top 2 readpast #dc0daf55
+A: begin tran; update t set v = 6 where k = 1
+  A: 1 affected
+B: select top 2 k, v from t with (readpast) order by k
+  B: 2 rows [5|5 9|9]
+A: rollback
+  A: done
+
+## value up / top 2 nolock #8f56c813
+A: begin tran; update t set v = 6 where k = 1
+  A: 1 affected
+B: select top 2 k, v from t with (nolock) order by k
+  B: 2 rows [1|6 5|5]
+A: rollback
+  A: done
+
+## value up / top 2 updlock, readpast #c36d6390
+A: begin tran; update t set v = 6 where k = 1
+  A: 1 affected
+B: select top 2 k, v from t with (updlock, readpast) order by k
+  B: 2 rows [5|5 9|9]
+A: rollback
+  A: done
+
+## value down / top 2 none #78ddd11b
+A: begin tran; update t set v = 2 where k = 9
+  A: 1 affected
+B: select top 2 k, v from t  order by k
+  B: 2 rows [1|1 5|5]
+A: rollback
+  A: done
+
+## value down / top 2 updlock #30ac9c07
+A: begin tran; update t set v = 2 where k = 9
+  A: 1 affected
+B: select top 2 k, v from t with (updlock) order by k
+  B: 2 rows [1|1 5|5]
+A: rollback
+  A: done
+
+## value down / top 2 xlock #63e088e3
+A: begin tran; update t set v = 2 where k = 9
+  A: 1 affected
+B: select top 2 k, v from t with (xlock) order by k
+  B: 2 rows [1|1 5|5]
+A: rollback
+  A: done
+
+## value down / top 2 readpast #43ace83e
+A: begin tran; update t set v = 2 where k = 9
+  A: 1 affected
+B: select top 2 k, v from t with (readpast) order by k
+  B: 2 rows [1|1 5|5]
+A: rollback
+  A: done
+
+## value down / top 2 nolock #4d4b8ef2
+A: begin tran; update t set v = 2 where k = 9
+  A: 1 affected
+B: select top 2 k, v from t with (nolock) order by k
+  B: 2 rows [1|1 5|5]
+A: rollback
+  A: done
+
+## value down / top 2 updlock, readpast #4992755e
+A: begin tran; update t set v = 2 where k = 9
+  A: 1 affected
+B: select top 2 k, v from t with (updlock, readpast) order by k
+  B: 2 rows [1|1 5|5]
+A: rollback
+  A: done
+
+## key moved, row deleted / top 2 none #0255a7a7
+A: begin tran; update t set k = 6 where k = 1; delete t where k = 6
+  A: 2 affected
+B: select top 2 k, v from t  order by k
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|1 5|5]
+
+## key moved, row deleted / top 2 updlock #b9fc8411
+A: begin tran; update t set k = 6 where k = 1; delete t where k = 6
+  A: 2 affected
+B: select top 2 k, v from t with (updlock) order by k
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|1 5|5]
+
+## key moved, row deleted / top 2 xlock #c2369470
+A: begin tran; update t set k = 6 where k = 1; delete t where k = 6
+  A: 2 affected
+B: select top 2 k, v from t with (xlock) order by k
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|1 5|5]
+
+## key moved, row deleted / top 2 readpast #95662cea
+A: begin tran; update t set k = 6 where k = 1; delete t where k = 6
+  A: 2 affected
+B: select top 2 k, v from t with (readpast) order by k
+  B: 2 rows [5|5 9|9]
+A: rollback
+  A: done
+
+## key moved, row deleted / top 2 nolock #945f2e37
+A: begin tran; update t set k = 6 where k = 1; delete t where k = 6
+  A: 2 affected
+B: select top 2 k, v from t with (nolock) order by k
+  B: 2 rows [5|5 9|9]
+A: rollback
+  A: done
+
+## key moved, row deleted / top 2 updlock, readpast #25bb3426
+A: begin tran; update t set k = 6 where k = 1; delete t where k = 6
+  A: 2 affected
+B: select top 2 k, v from t with (updlock, readpast) order by k
+  B: 2 rows [5|5 9|9]
+A: rollback
+  A: done
+
+## value twice / update by value #38fd9b3c
+A: begin tran; update t set v = 5 where k = 1; update t set v = 6 where k = 1
+  A: 2 affected
+B: update t set v = v + 100 where v = 1
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+O: select k, v, w from t order by k
+  3 rows [1|101|1 2|2|2 3|3|3]
+
+## value twice / update by index #cff1eff8
+A: begin tran; update t set v = 5 where k = 1; update t set v = 6 where k = 1
+  A: 2 affected
+B: update t set v = v + 100 where w = 1
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+O: select k, v, w from t order by k
+  3 rows [1|101|1 2|2|2 3|3|3]
+
+## value twice / update by key #10dc756f
+A: begin tran; update t set v = 5 where k = 1; update t set v = 6 where k = 1
+  A: 2 affected
+B: update t set v = v + 100 where k = 1
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+O: select k, v, w from t order by k
+  3 rows [1|101|1 2|2|2 3|3|3]
+
+## value twice / joined update #2ebe31e5
+A: begin tran; update t set v = 5 where k = 1; update t set v = 6 where k = 1
+  A: 2 affected
+B: update t set v = v + 100 from t join s on t.k = s.k where t.v = 1
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+O: select k, v, w from t order by k
+  3 rows [1|101|1 2|2|2 3|3|3]
+
+## value twice / delete by index #fd81f56a
+A: begin tran; update t set v = 5 where k = 1; update t set v = 6 where k = 1
+  A: 2 affected
+B: delete t where w = 1
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+O: select k, v, w from t order by k
+  2 rows [2|2|2 3|3|3]
+
+## value twice / merge #92d6a358
+A: begin tran; update t set v = 5 where k = 1; update t set v = 6 where k = 1
+  A: 2 affected
+B: merge t using (values (1)) x (w) on t.w = x.w when matched then update set v = v + 100;
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+O: select k, v, w from t order by k
+  3 rows [1|101|1 2|2|2 3|3|3]
+
+## value twice / select by value #dd8e5433
+A: begin tran; update t set v = 5 where k = 1; update t set v = 6 where k = 1
+  A: 2 affected
+B: select k from t where v = 1
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1]
+O: select k, v, w from t order by k
+  3 rows [1|1|1 2|2|2 3|3|3]
+
+## value twice / select by key #e006891f
+A: begin tran; update t set v = 5 where k = 1; update t set v = 6 where k = 1
+  A: 2 affected
+B: select k from t where k = 1
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1]
+O: select k, v, w from t order by k
+  3 rows [1|1|1 2|2|2 3|3|3]
+
+## value twice / insert #da337ce2
+A: begin tran; update t set v = 5 where k = 1; update t set v = 6 where k = 1
+  A: 2 affected
+B: insert t values (1, 1, 1)
+  B waits
+A: rollback
+  A: done
+  B: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (1). The statement has been terminated.
+O: select k, v, w from t order by k
+  3 rows [1|1|1 2|2|2 3|3|3]
+
+## index key twice / update by value #375fc393
+A: begin tran; update t set w = 5 where k = 1; update t set w = 6 where k = 1
+  A: 2 affected
+B: update t set v = v + 100 where v = 1
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+O: select k, v, w from t order by k
+  3 rows [1|101|1 2|2|2 3|3|3]
+
+## index key twice / update by index #37738bde
+A: begin tran; update t set w = 5 where k = 1; update t set w = 6 where k = 1
+  A: 2 affected
+B: update t set v = v + 100 where w = 1
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+O: select k, v, w from t order by k
+  3 rows [1|101|1 2|2|2 3|3|3]
+
+## index key twice / update by key #115d23f4
+A: begin tran; update t set w = 5 where k = 1; update t set w = 6 where k = 1
+  A: 2 affected
+B: update t set v = v + 100 where k = 1
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+O: select k, v, w from t order by k
+  3 rows [1|101|1 2|2|2 3|3|3]
+
+## index key twice / joined update #cb73b072
+A: begin tran; update t set w = 5 where k = 1; update t set w = 6 where k = 1
+  A: 2 affected
+B: update t set v = v + 100 from t join s on t.k = s.k where t.v = 1
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+O: select k, v, w from t order by k
+  3 rows [1|101|1 2|2|2 3|3|3]
+
+## index key twice / delete by index #77ae737d
+A: begin tran; update t set w = 5 where k = 1; update t set w = 6 where k = 1
+  A: 2 affected
+B: delete t where w = 1
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+O: select k, v, w from t order by k
+  2 rows [2|2|2 3|3|3]
+
+## index key twice / merge #0175f388
+A: begin tran; update t set w = 5 where k = 1; update t set w = 6 where k = 1
+  A: 2 affected
+B: merge t using (values (1)) x (w) on t.w = x.w when matched then update set v = v + 100;
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+O: select k, v, w from t order by k
+  3 rows [1|101|1 2|2|2 3|3|3]
+
+## index key twice / select by value #74ceb72f
+A: begin tran; update t set w = 5 where k = 1; update t set w = 6 where k = 1
+  A: 2 affected
+B: select k from t where v = 1
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1]
+O: select k, v, w from t order by k
+  3 rows [1|1|1 2|2|2 3|3|3]
+
+## index key twice / select by key #fdd48f6a
+A: begin tran; update t set w = 5 where k = 1; update t set w = 6 where k = 1
+  A: 2 affected
+B: select k from t where k = 1
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1]
+O: select k, v, w from t order by k
+  3 rows [1|1|1 2|2|2 3|3|3]
+
+## index key twice / insert #73a9e243
+A: begin tran; update t set w = 5 where k = 1; update t set w = 6 where k = 1
+  A: 2 affected
+B: insert t values (1, 1, 1)
+  B waits
+A: rollback
+  A: done
+  B: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (1). The statement has been terminated.
+O: select k, v, w from t order by k
+  3 rows [1|1|1 2|2|2 3|3|3]
+
+## key twice / update by value #a7bd6596
+A: begin tran; update t set k = 50 where k = 1; update t set k = 60 where k = 50
+  A: 2 affected
+B: update t set v = v + 100 where v = 1
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+O: select k, v, w from t order by k
+  3 rows [1|101|1 2|2|2 3|3|3]
+
+## key twice / update by index #fbd1b487
+A: begin tran; update t set k = 50 where k = 1; update t set k = 60 where k = 50
+  A: 2 affected
+B: update t set v = v + 100 where w = 1
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+O: select k, v, w from t order by k
+  3 rows [1|101|1 2|2|2 3|3|3]
+
+## key twice / update by key #0bd87c60
+A: begin tran; update t set k = 50 where k = 1; update t set k = 60 where k = 50
+  A: 2 affected
+B: update t set v = v + 100 where k = 1
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+O: select k, v, w from t order by k
+  3 rows [1|101|1 2|2|2 3|3|3]
+
+## key twice / joined update #3468006f
+A: begin tran; update t set k = 50 where k = 1; update t set k = 60 where k = 50
+  A: 2 affected
+B: update t set v = v + 100 from t join s on t.k = s.k where t.v = 1
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+O: select k, v, w from t order by k
+  3 rows [1|101|1 2|2|2 3|3|3]
+
+## key twice / delete by index #22a94d8c
+A: begin tran; update t set k = 50 where k = 1; update t set k = 60 where k = 50
+  A: 2 affected
+B: delete t where w = 1
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+O: select k, v, w from t order by k
+  2 rows [2|2|2 3|3|3]
+
+## key twice / merge #224085d7
+A: begin tran; update t set k = 50 where k = 1; update t set k = 60 where k = 50
+  A: 2 affected
+B: merge t using (values (1)) x (w) on t.w = x.w when matched then update set v = v + 100;
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+O: select k, v, w from t order by k
+  3 rows [1|101|1 2|2|2 3|3|3]
+
+## key twice / select by value #a1445885
+A: begin tran; update t set k = 50 where k = 1; update t set k = 60 where k = 50
+  A: 2 affected
+B: select k from t where v = 1
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1]
+O: select k, v, w from t order by k
+  3 rows [1|1|1 2|2|2 3|3|3]
+
+## key twice / select by key #63a173b5
+A: begin tran; update t set k = 50 where k = 1; update t set k = 60 where k = 50
+  A: 2 affected
+B: select k from t where k = 1
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1]
+O: select k, v, w from t order by k
+  3 rows [1|1|1 2|2|2 3|3|3]
+
+## key twice / insert #b29465e1
+A: begin tran; update t set k = 50 where k = 1; update t set k = 60 where k = 50
+  A: 2 affected
+B: insert t values (1, 1, 1)
+  B waits
+A: rollback
+  A: done
+  B: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (1). The statement has been terminated.
+O: select k, v, w from t order by k
+  3 rows [1|1|1 2|2|2 3|3|3]
+
+## value, deleted / update by value #5ab5551e
+A: begin tran; update t set v = 5 where k = 1; delete t where k = 1
+  A: 2 affected
+B: update t set v = v + 100 where v = 1
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+O: select k, v, w from t order by k
+  3 rows [1|101|1 2|2|2 3|3|3]
+
+## value, deleted / update by index #75b321b4
+A: begin tran; update t set v = 5 where k = 1; delete t where k = 1
+  A: 2 affected
+B: update t set v = v + 100 where w = 1
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+O: select k, v, w from t order by k
+  3 rows [1|101|1 2|2|2 3|3|3]
+
+## value, deleted / update by key #62b411dd
+A: begin tran; update t set v = 5 where k = 1; delete t where k = 1
+  A: 2 affected
+B: update t set v = v + 100 where k = 1
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+O: select k, v, w from t order by k
+  3 rows [1|101|1 2|2|2 3|3|3]
+
+## value, deleted / joined update #656d592b
+A: begin tran; update t set v = 5 where k = 1; delete t where k = 1
+  A: 2 affected
+B: update t set v = v + 100 from t join s on t.k = s.k where t.v = 1
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+O: select k, v, w from t order by k
+  3 rows [1|101|1 2|2|2 3|3|3]
+
+## value, deleted / delete by index #1b4f59ca
+A: begin tran; update t set v = 5 where k = 1; delete t where k = 1
+  A: 2 affected
+B: delete t where w = 1
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+O: select k, v, w from t order by k
+  2 rows [2|2|2 3|3|3]
+
+## value, deleted / merge #b4439c4c
+A: begin tran; update t set v = 5 where k = 1; delete t where k = 1
+  A: 2 affected
+B: merge t using (values (1)) x (w) on t.w = x.w when matched then update set v = v + 100;
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+O: select k, v, w from t order by k
+  3 rows [1|101|1 2|2|2 3|3|3]
+
+## value, deleted / select by value #4f960a1c
+A: begin tran; update t set v = 5 where k = 1; delete t where k = 1
+  A: 2 affected
+B: select k from t where v = 1
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1]
+O: select k, v, w from t order by k
+  3 rows [1|1|1 2|2|2 3|3|3]
+
+## value, deleted / select by key #9357f3b4
+A: begin tran; update t set v = 5 where k = 1; delete t where k = 1
+  A: 2 affected
+B: select k from t where k = 1
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1]
+O: select k, v, w from t order by k
+  3 rows [1|1|1 2|2|2 3|3|3]
+
+## value, deleted / insert #058969d8
+A: begin tran; update t set v = 5 where k = 1; delete t where k = 1
+  A: 2 affected
+B: insert t values (1, 1, 1)
+  B waits
+A: rollback
+  A: done
+  B: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (1). The statement has been terminated.
+O: select k, v, w from t order by k
+  3 rows [1|1|1 2|2|2 3|3|3]
+
+## index key, deleted / update by value #3cf08ca8
+A: begin tran; update t set w = 5 where k = 1; delete t where k = 1
+  A: 2 affected
+B: update t set v = v + 100 where v = 1
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+O: select k, v, w from t order by k
+  3 rows [1|101|1 2|2|2 3|3|3]
+
+## index key, deleted / update by index #f8153ffe
+A: begin tran; update t set w = 5 where k = 1; delete t where k = 1
+  A: 2 affected
+B: update t set v = v + 100 where w = 1
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+O: select k, v, w from t order by k
+  3 rows [1|101|1 2|2|2 3|3|3]
+
+## index key, deleted / update by key #fb00f5ca
+A: begin tran; update t set w = 5 where k = 1; delete t where k = 1
+  A: 2 affected
+B: update t set v = v + 100 where k = 1
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+O: select k, v, w from t order by k
+  3 rows [1|101|1 2|2|2 3|3|3]
+
+## index key, deleted / joined update #4ee7a2ac
+A: begin tran; update t set w = 5 where k = 1; delete t where k = 1
+  A: 2 affected
+B: update t set v = v + 100 from t join s on t.k = s.k where t.v = 1
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+O: select k, v, w from t order by k
+  3 rows [1|101|1 2|2|2 3|3|3]
+
+## index key, deleted / delete by index #4b656cc0
+A: begin tran; update t set w = 5 where k = 1; delete t where k = 1
+  A: 2 affected
+B: delete t where w = 1
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+O: select k, v, w from t order by k
+  2 rows [2|2|2 3|3|3]
+
+## index key, deleted / merge #989e488a
+A: begin tran; update t set w = 5 where k = 1; delete t where k = 1
+  A: 2 affected
+B: merge t using (values (1)) x (w) on t.w = x.w when matched then update set v = v + 100;
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+O: select k, v, w from t order by k
+  3 rows [1|101|1 2|2|2 3|3|3]
+
+## index key, deleted / select by value #4fbba489
+A: begin tran; update t set w = 5 where k = 1; delete t where k = 1
+  A: 2 affected
+B: select k from t where v = 1
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1]
+O: select k, v, w from t order by k
+  3 rows [1|1|1 2|2|2 3|3|3]
+
+## index key, deleted / select by key #faac1817
+A: begin tran; update t set w = 5 where k = 1; delete t where k = 1
+  A: 2 affected
+B: select k from t where k = 1
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1]
+O: select k, v, w from t order by k
+  3 rows [1|1|1 2|2|2 3|3|3]
+
+## index key, deleted / insert #9356d421
+A: begin tran; update t set w = 5 where k = 1; delete t where k = 1
+  A: 2 affected
+B: insert t values (1, 1, 1)
+  B waits
+A: rollback
+  A: done
+  B: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (1). The statement has been terminated.
+O: select k, v, w from t order by k
+  3 rows [1|1|1 2|2|2 3|3|3]
+
+## rc / up again, then moves on / order by k #7f300185
+A: begin tran; update t set k = 6 where k = 1
+  A: 1 affected
+B: set transaction isolation level read committed; select k, v from t order by k
+  B waits
+A: update t set k = 20 where v in (1, 6)
+  A: 1 affected
+A: commit
+  A: done
+  B: 4 rows [5|5 9|9 12|12 20|1]
+
+## rc / up again, then goes / order by k #094b7312
+A: begin tran; update t set k = 6 where k = 1
+  A: 1 affected
+B: set transaction isolation level read committed; select k, v from t order by k
+  B waits
+A: delete t where v in (1, 6)
+  A: 1 affected
+A: commit
+  A: done
+  B: 3 rows [5|5 9|9 12|12]
+
+## rc / value first, then moves on / order by k #ce12fc69
+A: begin tran; update t set v = 6 where k = 1
+  A: 1 affected
+B: set transaction isolation level read committed; select k, v from t order by k
+  B waits
+A: update t set k = 20 where v in (1, 6)
+  A: 1 affected
+A: commit
+  A: done
+  B: 4 rows [5|5 9|9 12|12 20|6]
+
+## rc / value first, then goes / order by k #8028bb6a
+A: begin tran; update t set v = 6 where k = 1
+  A: 1 affected
+B: set transaction isolation level read committed; select k, v from t order by k
+  B waits
+A: delete t where v in (1, 6)
+  A: 1 affected
+A: commit
+  A: done
+  B: 3 rows [5|5 9|9 12|12]
+
+## rr / up again, then moves on / order by k #dfa2738a
+A: begin tran; update t set k = 6 where k = 1
+  A: 1 affected
+B: set transaction isolation level repeatable read; select k, v from t order by k
+  B waits
+A: update t set k = 20 where v in (1, 6)
+  A: 1 affected
+A: commit
+  A: done
+  B: 4 rows [5|5 9|9 12|12 20|1]
+
+## rr / up again, then goes / order by k #164a0fb3
+A: begin tran; update t set k = 6 where k = 1
+  A: 1 affected
+B: set transaction isolation level repeatable read; select k, v from t order by k
+  B waits
+A: delete t where v in (1, 6)
+  A: 1 affected
+A: commit
+  A: done
+  B: 3 rows [5|5 9|9 12|12]
+
+## rr / value first, then moves on / order by k #0fe641ea
+A: begin tran; update t set v = 6 where k = 1
+  A: 1 affected
+B: set transaction isolation level repeatable read; select k, v from t order by k
+  B waits
+A: update t set k = 20 where v in (1, 6)
+  A: 1 affected
+A: commit
+  A: done
+  B: 4 rows [5|5 9|9 12|12 20|6]
+
+## rr / value first, then goes / order by k #9210cf95
+A: begin tran; update t set v = 6 where k = 1
+  A: 1 affected
+B: set transaction isolation level repeatable read; select k, v from t order by k
+  B waits
+A: delete t where v in (1, 6)
+  A: 1 affected
+A: commit
+  A: done
+  B: 3 rows [5|5 9|9 12|12]
+
+## ser / up again, then moves on / order by k #9692d2e3
+A: begin tran; update t set k = 6 where k = 1
+  A: 1 affected
+B: set transaction isolation level serializable; select k, v from t order by k
+  B waits
+A: update t set k = 20 where v in (1, 6)
+  A: 1 affected
+A: commit
+  A: done
+  B: 4 rows [5|5 9|9 12|12 20|1]
+
+## ser / up again, then goes / order by k #ccaeb2d3
+A: begin tran; update t set k = 6 where k = 1
+  A: 1 affected
+B: set transaction isolation level serializable; select k, v from t order by k
+  B waits
+A: delete t where v in (1, 6)
+  A: 1 affected
+A: commit
+  A: done
+  B: 3 rows [5|5 9|9 12|12]
+
+## ser / value first, then moves on / order by k #02d5b452
+A: begin tran; update t set v = 6 where k = 1
+  A: 1 affected
+B: set transaction isolation level serializable; select k, v from t order by k
+  B waits
+A: update t set k = 20 where v in (1, 6)
+  A: 1 affected
+A: commit
+  A: done
+  B: 4 rows [5|5 9|9 12|12 20|6]
+
+## ser / value first, then goes / order by k #d82a07c7
+A: begin tran; update t set v = 6 where k = 1
+  A: 1 affected
+B: set transaction isolation level serializable; select k, v from t order by k
+  B waits
+A: delete t where v in (1, 6)
+  A: 1 affected
+A: commit
+  A: done
+  B: 3 rows [5|5 9|9 12|12]
+
+## a savepoint brings the middle key back #c1640ed0
+A: begin tran; update t set k = 50 where k = 1; save tran s; update t set k = 60 where k = 50
+  A: 2 affected
+B: insert t values (50, 9)
+  B waits
+A: rollback tran s; commit
+  A: done
+  B: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (50). The statement has been terminated.
+O: select k, v from t order by k
+  2 rows [2|2 50|1]
+
+## a unique value moved twice #110d97e3
+A: begin tran; update t set u = 50 where k = 1; update t set u = 60 where k = 1
+  A: 2 affected
+B: insert t values (9, 1)
+  B waits
+A: rollback
+  A: done
+  B: Msg 2627 state 1: Violation of UNIQUE KEY constraint 'UQ__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (1). The statement has been terminated.
+O: select k, u from t order by k
+  2 rows [1|1 2|2]
+
+## a foreign key's parent moved twice, rollback #375a5d71
+A: begin tran; update p set k = 50 where k = 1; update p set k = 60 where k = 50
+  A: 2 affected
+B: insert c values (1)
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+O: select k from c
+  1 rows [1]
+
+## a foreign key's parent moved twice, commit #1ab6bbf5
+A: begin tran; update p set k = 50 where k = 1; update p set k = 60 where k = 50
+  A: 2 affected
+B: insert c values (1)
+  B waits
+A: commit
+  A: done
+  B: Msg 547 state 0: The INSERT statement conflicted with the FOREIGN KEY constraint "FK__c__k". The conflict occurred in database "db", table "dbo.p", column 'k'. The statement has been terminated.
+O: select k from c
+  0 rows []
+

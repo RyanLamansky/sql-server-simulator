@@ -1,0 +1,301 @@
+using System.Collections.Concurrent;
+using System.Data.Common;
+using System.Diagnostics;
+using SqlServerSimulator;
+
+namespace ConcurrencyRunner;
+
+/// <summary>
+/// The <c>stress</c> mode: sessions running random statements at once, in
+/// process, each checked against a rule that holds whatever the interleaving.
+/// The seed fixes what each session runs, not how the sessions interleave.
+/// </summary>
+internal static class Stress
+{
+    private const int Rows = 40;
+    private const int MovedRows = 200;
+
+    private static readonly string[] IsolationLevels = ["read committed", "repeatable read", "serializable"];
+
+    public static int Run(int seconds, int seed)
+    {
+        Console.WriteLine($"stress for {seconds} s, seed {seed}");
+        var run = new StressRun(seconds, seed);
+        RolledBackWritesNeverShow(run);
+        MovedRowsStaySorted(run);
+        var increments = IncrementsAllLand(run);
+        KeysStayUnique(run);
+        return run.Finish(increments);
+    }
+
+    // Writers here only ever roll back, so every read at READ COMMITTED or
+    // above returns the whole table, in order where it asks for one.
+    private static void RolledBackWritesNeverShow(StressRun run)
+    {
+        string[] writes =
+        [
+            "delete {t} where k = {k}",
+            "delete {t} where k <= 60",
+            "delete {t} where k = {k}; insert {t} (k, v) values ({k}, {k})",
+            "update {t} set k = k + 5 where k = {k}",
+            "update {t} set k = k + 5 where k = {k}; update {t} set k = k + 26 where k = {k} + 5",
+            "update {t} set k = k + 5 where k = {k}; delete {t} where k = {k} + 5",
+            "update {t} set v = v + 5 where k = {k}; update {t} set v = v - 95 where k = {k}",
+            "update {t} set v = v + 1 where k = {k}; delete {t} where k = {k}",
+            "insert {t} (k, v) values ({k} + 3, {k} + 3)",
+            "save tran s; update {t} set k = k + 4 where k = {k}; rollback tran s; delete {t} where k = {k}",
+        ];
+        string[] reads =
+        [
+            "select k from {t}",
+            "select k from {t} where k > 0",
+            "select k from {t} where v > 0",
+            "select k from {t} with (updlock) where v % 10 = 0",
+            "select k from {t} order by k",
+            "select k from {t} order by k desc",
+            "select v from {t} order by v",
+            "select k from {t} where k > 0 order by k",
+            "select top 40 k from {t} order by k",
+        ];
+        // A narrow clustered table, one spread over pages a delete can empty,
+        // and a heap.
+        (string Table, string Key, int Width)[] tables = [("narrow", "primary key", 100), ("wide", "primary key", 3000), ("heap", "", 100)];
+        foreach (var (table, key, width) in tables)
+        {
+            run.Setup($"create table {table} (k int not null {key}, v int not null, p char({width}) not null default 'x', index ix (v)); insert {table} (k, v) select value * 10, value * 10 from generate_series(1, {Rows})");
+            for (var i = 0; i < 2; i++)
+            {
+                run.Start($"writer of {table}", (connection, random) =>
+                    Execute(connection, $"begin tran; {Pick(writes, random).Replace("{t}", table).Replace("{k}", $"{random.Next(1, Rows + 1) * 10}")}; rollback"));
+            }
+            run.Start($"reader of {table}", (connection, random) =>
+            {
+                var read = Pick(reads, random).Replace("{t}", table);
+                var level = Pick(IsolationLevels, random);
+                var values = Query(connection, $"set transaction isolation level {level}; {read}");
+                if (!read.Contains("order by", StringComparison.Ordinal))
+                    values.Sort();
+                var whole = Enumerable.Range(1, Rows).Select(static row => row * 10);
+                run.Check(
+                    values.SequenceEqual(read.EndsWith("desc", StringComparison.Ordinal) ? whole.Reverse() : whole),
+                    () => $"[{level}] {read}: {values.Count} of {Rows} rows, missing {string.Join(' ', whole.Except(values))}{(values.Count == Rows ? ", out of order" : "")}");
+            });
+        }
+    }
+
+    // Rows whose keys move and commit: a read may miss one that moved behind
+    // it, but returns the rest in order, none twice, and all of them when it
+    // is SERIALIZABLE.
+    private static void MovedRowsStaySorted(StressRun run)
+    {
+        string[] moves =
+        [
+            "update moved set k = {to} where id = {id}",
+            "update moved set v = {to} where id = {id}",
+            "begin tran; update moved set k = {to} where id = {id}; update moved set v = {to} where id = {id}; commit",
+            "begin tran; update moved set v = 0 where id = {id}; update moved set v = {to} where id = {id}; commit",
+        ];
+        string[] reads =
+        [
+            "select k from moved order by k",
+            "select k from moved order by k desc",
+            "select v from moved order by v",
+            "select v from moved order by v desc",
+            "select k from moved where k > 100 order by k",
+            "select top 50 v from moved order by v",
+        ];
+        run.Setup($"create table moved (k int not null primary key, id int not null, v int not null, index ix (v)); insert moved select value * 10, value, value * 10 from generate_series(1, {MovedRows})");
+        for (var i = 0; i < 2; i++)
+        {
+            run.Start("mover", (connection, random) =>
+                Execute(connection, Pick(moves, random).Replace("{to}", $"{random.Next(10, (MovedRows * 10) + 10)}").Replace("{id}", $"{random.Next(1, MovedRows + 1)}")));
+            run.Start("reader of moved", (connection, random) =>
+            {
+                var read = Pick(reads, random);
+                var level = Pick(IsolationLevels, random);
+                var values = Query(connection, $"set transaction isolation level {level}; {read}");
+                run.Check(values.SequenceEqual(read.EndsWith("desc", StringComparison.Ordinal) ? values.OrderDescending() : values.Order()), () => $"[{level}] {read}: out of order");
+                if (read.StartsWith("select k", StringComparison.Ordinal))
+                    run.Check(values.Distinct().Count() == values.Count, () => $"[{level}] {read}: a row twice");
+                if (level == "serializable" && !read.Contains("top", StringComparison.Ordinal) && !read.Contains("where", StringComparison.Ordinal))
+                    run.Check(values.Count == MovedRows, () => $"[{level}] {read}: {values.Count} of {MovedRows} rows");
+            });
+        }
+    }
+
+    // Every increment must find its row and stay, whatever a writer that rolls
+    // back had taken away meanwhile. Returns the total that landed.
+    private static Func<long> IncrementsAllLand(StressRun run)
+    {
+        string[] increments =
+        [
+            "update counters set n = n + 1",
+            "update counters set n = n + 1 where k = {k}",
+            "update counters set n = n + 1 where g = {k}",
+            "update counters set n = n + 1 from counters join (values ({k})) s (k) on s.k = counters.k",
+            "merge counters using (values ({k})) s (g) on counters.g = s.g when matched then update set n = n + 1;",
+        ];
+        string[] disturbances =
+        [
+            "delete counters where k = {k}",
+            "update counters set g = g + 5 where k = {k}; update counters set g = g + 7 where k = {k}",
+            "update counters set k = k + 5 where k = {k}; delete counters where k = {k} + 5",
+            "update counters set k = k + 5 where k = {k}; update counters set k = k + 26 where k = {k} + 5",
+        ];
+        long landed = 0;
+        run.Setup($"create table counters (k int not null primary key, g int not null, n int not null, index ig (g)); insert counters select value * 10, value * 10, 0 from generate_series(1, {Rows})");
+        for (var i = 0; i < 2; i++)
+        {
+            run.Start("incrementer", (connection, random) =>
+            {
+                var increment = Pick(increments, random);
+                var wrote = Query(connection, $"{increment.Replace("{k}", $"{random.Next(1, Rows + 1) * 10}")}{(increment.EndsWith(';') ? "" : ";")} select @@rowcount")[0];
+                _ = Interlocked.Add(ref landed, wrote);
+                run.Check(wrote == (increment.Contains("{k}", StringComparison.Ordinal) ? 1 : Rows), () => $"{increment}: wrote {wrote} rows");
+            });
+        }
+        run.Start("disturber", (connection, random) =>
+            Execute(connection, $"begin tran; {Pick(disturbances, random).Replace("{k}", $"{random.Next(1, Rows + 1) * 10}")}; rollback"));
+        return () => landed;
+    }
+
+    // A key a transaction moves its row off, twice, is taken until it ends.
+    private static void KeysStayUnique(StressRun run)
+    {
+        run.Setup($"create table taken (k int not null primary key, w int not null unique); insert taken select value, value from generate_series(1, {Rows})");
+        run.Start("mover of taken", (connection, random) =>
+        {
+            var key = random.Next(1, Rows + 1);
+            Execute(connection, $"begin tran; update taken set k = k + 1000, w = w + 1000 where k = {key}; update taken set k = k + 1000, w = w + 1000 where k = {key + 1000}; rollback");
+        });
+        run.Start("inserter into taken", (connection, random) =>
+        {
+            var key = random.Next(1, Rows + 1);
+            try
+            {
+                Execute(connection, random.Next(2) == 0 ? $"insert taken values ({key}, {key + 500000})" : $"insert taken values ({key + 500000}, {key})");
+                run.Check(false, () => $"taken: key {key} was inserted twice");
+            }
+            catch (SimulatedSqlException refused) when (refused.Number == 2627)
+            {
+            }
+        });
+    }
+
+    private static string Pick(string[] from, Random random) => from[random.Next(from.Length)];
+
+    private static void Execute(DbConnection connection, string sql) => _ = Query(connection, sql);
+
+    /// <summary>The first column of every row <paramref name="sql"/> returns.</summary>
+    public static List<int> Query(DbConnection connection, string sql)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        command.CommandTimeout = 20;
+        using var reader = command.ExecuteReader();
+        var values = new List<int>();
+        do
+        {
+            while (reader.Read())
+                values.Add(reader.GetInt32(0));
+        }
+        while (reader.NextResult());
+        return values;
+    }
+}
+
+/// <summary>The sessions of one stress run, what they found wrong, and how they ended.</summary>
+internal sealed class StressRun(int seconds, int seed)
+{
+    private const int Shown = 20;
+
+    private readonly Simulation simulation = new();
+    private readonly Stopwatch clock = new();
+    private readonly List<(string Name, Thread Thread)> sessions = [];
+    private readonly ConcurrentDictionary<string, long> statements = new();
+    private readonly ConcurrentQueue<string> failures = new();
+    private long deadlocks;
+
+    public void Setup(string sql)
+    {
+        using var connection = this.Open();
+        _ = Stress.Query(connection, sql);
+    }
+
+    public void Check(bool holds, Func<string> otherwise)
+    {
+        if (!holds)
+            this.failures.Enqueue($"{this.clock.Elapsed.TotalSeconds,6:F2} s  {otherwise()}");
+    }
+
+    /// <summary>
+    /// Adds a session repeating <paramref name="step"/> until the time is up.
+    /// A deadlock's victim starts over; any other error is a failure.
+    /// </summary>
+    public void Start(string name, Action<DbConnection, Random> step)
+    {
+        var random = new Random(HashCode.Combine(seed, this.sessions.Count));
+        this.sessions.Add((name, new Thread(() =>
+        {
+            using var connection = this.Open();
+            long ran = 0;
+            for (; this.clock.Elapsed.TotalSeconds < seconds; ran++)
+            {
+                try
+                {
+                    step(connection, random);
+                }
+                catch (SimulatedSqlException victim) when (victim.Number == 1205)
+                {
+                    _ = Interlocked.Increment(ref this.deadlocks);
+                }
+                catch (SimulatedSqlException moved) when (moved.Number == 2627 && name == "mover")
+                {
+                    // Moved onto a key another row has, and rolled back here.
+                    _ = Stress.Query(connection, "if @@trancount > 0 rollback");
+                }
+                catch (Exception error)
+                {
+                    this.Check(false, () => $"{name}: {error.GetType().Name} {error.Message}");
+                    _ = Stress.Query(connection, "if @@trancount > 0 rollback");
+                }
+            }
+            _ = this.statements.AddOrUpdate(name, ran, (_, before) => before + ran);
+        })));
+    }
+
+    /// <summary>Runs the sessions to the end and reports; the exit code.</summary>
+    public int Finish(Func<long> landed)
+    {
+        this.clock.Start();
+        foreach (var (_, thread) in this.sessions)
+            thread.Start();
+        foreach (var (name, thread) in this.sessions)
+        {
+            if (!thread.Join(TimeSpan.FromSeconds(seconds + 30)))
+            {
+                Console.WriteLine($"HANG: the {name} never came back");
+                Environment.Exit(1);
+            }
+        }
+        using (var connection = this.Open())
+        {
+            var total = Stress.Query(connection, "select sum(n) from counters")[0];
+            this.Check(total == landed(), () => $"counters: {landed()} increments landed and {total} are there");
+        }
+        foreach (var (name, ran) in this.statements.OrderBy(static entry => entry.Key))
+            Console.WriteLine($"  {name,-24} {ran,9:N0}");
+        Console.WriteLine($"  deadlock victims         {this.deadlocks,9:N0}");
+        foreach (var failure in this.failures.Take(Shown))
+            Console.WriteLine($"FAILED {failure}");
+        Console.WriteLine(this.failures.IsEmpty ? "every rule held" : $"{this.failures.Count} failures");
+        return this.failures.IsEmpty ? 0 : 1;
+    }
+
+    private SimulatedDbConnection Open()
+    {
+        var connection = this.simulation.CreateDbConnection();
+        connection.Open();
+        return connection;
+    }
+}

@@ -1,0 +1,222 @@
+## an update lock and a range lock on one key #a09397da
+A: begin tran; select * from t with (updlock, serializable) where k = 2
+  A: 1 rows [2|2|2]
+locks
+  A KEY U GRANT t.1 x1
+  A OBJECT IX GRANT t
+  A PAGE IU GRANT t.1 x1
+A: select * from t with (xlock, serializable) where k between 2 and 3
+  A: 2 rows [2|2|2 3|3|3]
+locks
+  A KEY RangeX-X GRANT t.1 x3
+  A OBJECT IX GRANT t
+  A PAGE IX GRANT t.1 x1
+A: update t set v = 9 where k = 3
+  A: 1 affected
+locks
+  A KEY RangeX-X GRANT t.1 x3
+  A OBJECT IX GRANT t
+  A PAGE IX GRANT t.1 x1
+B: select * from t with (readcommittedlock) where k = 2
+  B waits
+waits
+  B LCK_M_S behind A
+B is left waiting
+
+## a page lock after a repeatable read #12e1bd04
+A: set transaction isolation level repeatable read; begin tran; select * from t
+  A: 3 rows [1|1 2|2 3|3]
+A: update t with (paglock) set v = 9 where k = 2
+  A: 1 affected
+locks
+  A KEY S GRANT t.1 x3
+  A OBJECT IX GRANT t
+  A PAGE X GRANT t.1 x1
+
+## a ghost record #143103eb
+A: begin tran; select * from t with (rowlock, updlock) where k = 2
+  A: 0 rows []
+B: insert t values (2, 9)
+  B waits
+B is left waiting
+
+## the second writer of a unique key #a4f2d228
+A: begin tran; insert t values (2, 50)
+  A: 1 affected
+B: begin tran; insert t values (3, 50)
+  B waits
+locks
+  A KEY X GRANT t.1 x1
+  A KEY X GRANT t.2 x1
+  A OBJECT IX GRANT t
+  A PAGE IX GRANT t.1 x1
+  A PAGE IX GRANT t.2 x1
+  B KEY X GRANT t.1 x1
+  B KEY X WAIT t.2 x1
+  B OBJECT IX GRANT t
+  B PAGE IX GRANT t.1 x1
+  B PAGE IX GRANT t.2 x1
+A: rollback
+  A: done
+  B: 1 affected
+
+## a merge meeting an ignore_dup_key key #88fedc2c
+A: begin tran; insert t values (5)
+  A: 1 affected
+B: merge t using (values (5)) s (k) on t.k = s.k when not matched then insert values (s.k);
+  B waits
+waits
+  B LCK_M_U behind A
+A: commit
+  A: done
+  B: 0 affected
+
+## a joined update's partner row #7b964a00
+A: begin tran; update c set v = 9 where k = 5
+  A: 1 affected
+B: update c set v = 7 from c join d on c.k = d.k where d.k = 5
+  B waits
+waits
+  B LCK_M_U behind A
+locks
+  A KEY X GRANT c.1 x1
+  A OBJECT IX GRANT c
+  A PAGE IX GRANT c.1 x1
+  B KEY S GRANT d.1 x1
+  B KEY U WAIT c.1 x1
+  B OBJECT IS GRANT d
+  B OBJECT IX GRANT c
+  B PAGE IS GRANT d.1 x1
+  B PAGE IU GRANT c.1 x1
+A: rollback
+  A: done
+  B: 1 affected
+
+## a joined update of a heap passes a row that doesn't join #365ce7a6
+A: begin tran; update c set v = 9 where k = 9
+  A: 1 affected
+B: update c set v = 7 from c join d on c.k = d.k
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+
+## a merge lets go a row its condition declines #03f40ee0
+A: begin tran; merge t using (values (1), (2)) s (k) on t.k = s.k when matched and t.v = 2 then update set v = 9;
+  A: 1 affected
+locks
+  A KEY X GRANT t.1 x1
+  A OBJECT IX GRANT t
+  A PAGE IX GRANT t.1 x1
+
+## a joined write through a view #93c7e570
+A: begin tran; update a set v = 9 where k = 3
+  A: 1 affected
+B: update vw set v = 5 from vw join s on vw.k = s.k
+  B: 1 affected
+A: rollback
+  A: done
+
+## a covering read of a changed row #a9418161
+A: begin tran; update t set p = 'z' where k = 7
+  A: 1 affected
+B: select w from t with (index (ix)) where w = 7
+  B: 1 rows [7]
+A: rollback
+  A: done
+
+## a row lock and a predicate, a column #17ca7b3b
+A: begin tran; select k from t with (updlock) where v = 2
+  A: 1 rows [2]
+O: select count(*) from sys.dm_tran_locks where request_session_id = {A} and resource_type = 'KEY' and resource_associated_entity_id in (select hobt_id from sys.partitions where object_id = object_id('t'))
+  1 rows [1]
+
+## a row lock and a predicate, an expression #731d1273
+A: begin tran; select k from t with (updlock) where abs(v) = 2
+  A: 1 rows [2]
+O: select count(*) from sys.dm_tran_locks where request_session_id = {A} and resource_type = 'KEY' and resource_associated_entity_id in (select hobt_id from sys.partitions where object_id = object_id('t'))
+  1 rows [1]
+
+## a row lock and a predicate, a scalar subquery #12df6fd3
+A: begin tran; select k from t with (updlock) where v = (select max(v) from u)
+  A: 1 rows [2]
+O: select count(*) from sys.dm_tran_locks where request_session_id = {A} and resource_type = 'KEY' and resource_associated_entity_id in (select hobt_id from sys.partitions where object_id = object_id('t'))
+  1 rows [3]
+
+## a row lock and a predicate, in #f60cca0b
+A: begin tran; select k from t with (updlock) where v in (select v from u)
+  A: 1 rows [2]
+O: select count(*) from sys.dm_tran_locks where request_session_id = {A} and resource_type = 'KEY' and resource_associated_entity_id in (select hobt_id from sys.partitions where object_id = object_id('t'))
+  1 rows [3]
+
+## a row lock and a predicate, exists #0fba61f8
+A: begin tran; select k from t with (updlock) where exists (select 1 from u where u.v = t.v)
+  A: 1 rows [2]
+O: select count(*) from sys.dm_tran_locks where request_session_id = {A} and resource_type = 'KEY' and resource_associated_entity_id in (select hobt_id from sys.partitions where object_id = object_id('t'))
+  1 rows [3]
+
+## a row lock and a predicate, a function called row by row #56c03f55
+A: begin tran; select k from t with (updlock) where dbo.f(v) = 2
+  A: 1 rows [2]
+O: select count(*) from sys.dm_tran_locks where request_session_id = {A} and resource_type = 'KEY' and resource_associated_entity_id in (select hobt_id from sys.partitions where object_id = object_id('t'))
+  1 rows [3]
+
+## members of one transaction take turns, a wait #f63fafc1
+A: begin tran; declare @b varchar(255); exec sp_getbindtoken @b output; insert h values (@b)
+  A: 1 affected
+B: declare @b varchar(255); select @b = token from h with (nolock); exec sp_bindsession @b; select @@trancount
+  B: 1 rows [1]
+A: waitfor delay '00:00:04'; select 'waited'
+  A waits
+B: insert t values (3, 3); select 'inserted'
+  B waits
+  A: 1 rows [waited]
+  B: 1 rows [inserted] 1 affected
+A?
+A: commit
+  A: done
+B: select @@trancount
+  B: 1 rows [0]
+
+## a member waiting on an outside session holds the other off #4affb0c9
+C: begin tran; update t set v = 5 where k = 2
+  C: 1 affected
+A: begin tran; declare @b varchar(255); exec sp_getbindtoken @b output; insert h values (@b)
+  A: 1 affected
+B: declare @b varchar(255); select @b = token from h with (nolock); exec sp_bindsession @b; select @@trancount
+  B: 1 rows [1]
+A: update t set v = 6 where k = 2
+  A waits
+B: insert t values (3, 3); select 'inserted'
+  B waits
+C: commit
+  A: 1 affected
+  B: 1 rows [inserted] 1 affected
+  C: done
+A?
+B?
+
+## a member's session lock on an application resource #1d5ba144
+A: begin tran; declare @b varchar(255); exec sp_getbindtoken @b output; insert h values (@b)
+  A: 1 affected
+A: exec sp_getapplock 'zz', 'Exclusive', 'Session'; select 'held'
+  A: 1 rows [held]
+B: declare @b varchar(255); select @b = token from h with (nolock); exec sp_bindsession @b
+  B: done
+B: declare @r int; exec @r = sp_getapplock 'zz', 'Exclusive', 'Session', 0; select @r
+  B: 1 rows [0]
+
+## a serializable read of an open order #3614f722
+A~2: select k, p from t with (serializable) where k between 10 and 6000 or k between 7000 and 11000
+  A: reading: 10 12
+B: insert t (k) values (9001)
+  B: 1 affected
+C: insert t (k) values (6501)
+  C: 1 affected
+
+## a serializable read through a filtered index #4a9efdeb
+A~2: select w, k, p from t with (serializable, index (ix)) where w > 100 order by w
+  A: reading: 101 102
+B: insert t (w) values (5000)
+  B: 1 affected
+

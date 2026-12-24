@@ -1,0 +1,133 @@
+-- The claims of docs/locking.md: what each session holds, waits for and gets.
+
+## an update lock and a range lock on one key
+S: create table t (k int primary key, v int, w int, index ix (w)); insert t values (1, 1, 1), (2, 2, 2), (3, 3, 3)
+A: begin tran; select * from t with (updlock, serializable) where k = 2
+locks
+A: select * from t with (xlock, serializable) where k between 2 and 3
+locks
+A: update t set v = 9 where k = 3
+locks
+B: select * from t with (readcommittedlock) where k = 2
+waits
+
+## a page lock after a repeatable read
+known: the page's X folds the read's key lock on the written row away (docs/locking.md, Key-range locks)
+S: create table t (k int primary key, v int); insert t values (1, 1), (2, 2), (3, 3)
+A: set transaction isolation level repeatable read; begin tran; select * from t
+A: update t with (paglock) set v = 9 where k = 2
+locks
+
+## a ghost record
+known: no ghost records (docs/locking.md, Key-range locks)
+S: create table t (k int primary key, v int); insert t values (1, 1), (2, 2), (3, 3); delete t where k = 2
+A: begin tran; select * from t with (rowlock, updlock) where k = 2
+B: insert t values (2, 9)
+
+## the second writer of a unique key
+known: the second writer holds nothing on its own row while it waits (docs/locking.md, Writers racing to one new key)
+S: create table t (k int primary key, u int, constraint uq unique (u)); insert t values (1, 1)
+A: begin tran; insert t values (2, 50)
+B: begin tran; insert t values (3, 50)
+locks
+A: rollback
+
+## a merge meeting an ignore_dup_key key
+S: create table t (k int, primary key (k) with (ignore_dup_key = on)); insert t values (1)
+A: begin tran; insert t values (5)
+B: merge t using (values (5)) s (k) on t.k = s.k when not matched then insert values (s.k);
+waits
+A: commit
+
+## a joined update's partner row
+known: the partner row's S is let go (docs/locking.md, A writer's target read)
+S: create table c (k int primary key, v int); create table d (k int primary key, v int); insert c values (1, 1), (5, 5); insert d values (1, 1), (5, 5)
+A: begin tran; update c set v = 9 where k = 5
+B: update c set v = 7 from c join d on c.k = d.k where d.k = 5
+waits
+locks
+A: rollback
+
+## a joined update of a heap passes a row that doesn't join
+known: only rows that join are waited on (docs/locking.md, A writer's target read)
+S: create table c (k int, v int); create table d (k int primary key, v int); insert c values (1, 1), (5, 5), (9, 9); insert d values (5, 5)
+A: begin tran; update c set v = 9 where k = 9
+B: update c set v = 7 from c join d on c.k = d.k
+A: rollback
+
+## a merge lets go a row its condition declines
+known: the declined row keeps its X (docs/locking.md, A writer's target read)
+S: create table t (k int primary key, v int); insert t values (1, 1), (2, 2)
+A: begin tran; merge t using (values (1), (2)) s (k) on t.k = s.k when matched and t.v = 2 then update set v = 9;
+locks
+
+## a joined write through a view
+known: every row of the view's table is waited on (docs/locking.md, A writer's target read)
+S: create table a (k int primary key, v int); insert a values (1, 1), (2, 2), (3, 3); create table s (k int primary key); insert s values (1)
+S: create view vw as select k, v from a
+A: begin tran; update a set v = 9 where k = 3
+B: update vw set v = 5 from vw join s on vw.k = s.k
+A: rollback
+
+## a covering read of a changed row
+known: a nonclustered read takes its lookup row's lock though the index covers it (docs/locking.md, Key-range locks)
+S: create table t (k int primary key, w int not null, p char(500) not null default 'x'); insert t (k, w) select value, value from generate_series(1, 400); create index ix on t (w)
+A: begin tran; update t set p = 'z' where k = 7
+B: select w from t with (index (ix)) where w = 7
+A: rollback
+
+## a row lock and a predicate, {keeps}
+S: create table t (k int primary key, v int); insert t values (1, 1), (2, 2), (3, 3); create table u (v int); insert u values (2)
+S: create function dbo.f (@v int) returns int with schemabinding as begin declare @r int = 0; while @r < @v set @r += 1; return @r end
+A: begin tran; select k from t with (updlock) where {keeps}
+O: select count(*) from sys.dm_tran_locks where request_session_id = {A} and resource_type = 'KEY' and resource_associated_entity_id in (select hobt_id from sys.partitions where object_id = object_id('t'))
+
+@keeps: a column = v = 2
+@keeps: an expression = abs(v) = 2
+@keeps: a scalar subquery = v = (select max(v) from u)
+@keeps: in = v in (select v from u)
+@keeps: exists = exists (select 1 from u where u.v = t.v)
+@keeps: a function called row by row = dbo.f(v) = 2
+
+## members of one transaction take turns, {work}
+S: create table t (k int primary key, v int); create table h (token varchar(255)); insert t values (1, 1), (2, 2)
+A: begin tran; declare @b varchar(255); exec sp_getbindtoken @b output; insert h values (@b)
+B: declare @b varchar(255); select @b = token from h with (nolock); exec sp_bindsession @b; select @@trancount
+A: {work}
+B: insert t values (3, 3); select 'inserted'
+A?
+A: commit
+B: select @@trancount
+
+@work: a wait = waitfor delay '00:00:04'; select 'waited'
+
+## a member waiting on an outside session holds the other off
+S: create table t (k int primary key, v int); create table h (token varchar(255)); insert t values (1, 1), (2, 2)
+C: begin tran; update t set v = 5 where k = 2
+A: begin tran; declare @b varchar(255); exec sp_getbindtoken @b output; insert h values (@b)
+B: declare @b varchar(255); select @b = token from h with (nolock); exec sp_bindsession @b; select @@trancount
+A: update t set v = 6 where k = 2
+B: insert t values (3, 3); select 'inserted'
+C: commit
+A?
+B?
+
+## a member's session lock on an application resource
+known: a session's own application locks block the other members (docs/locking.md, Sessions sharing a transaction)
+S: create table h (token varchar(255))
+A: begin tran; declare @b varchar(255); exec sp_getbindtoken @b output; insert h values (@b)
+A: exec sp_getapplock 'zz', 'Exclusive', 'Session'; select 'held'
+B: declare @b varchar(255); select @b = token from h with (nolock); exec sp_bindsession @b
+B: declare @r int; exec @r = sp_getapplock 'zz', 'Exclusive', 'Session', 0; select @r
+
+## a serializable read of an open order
+S: create table t (k int not null primary key, p char(4000) not null default 'x'); insert t (k) select 2 * value from generate_series(1, 6000)
+A~2: select k, p from t with (serializable) where k between 10 and 6000 or k between 7000 and 11000
+B: insert t (k) values (9001)
+C: insert t (k) values (6501)
+
+## a serializable read through a filtered index
+known: takes its whole fence as it begins (docs/locking.md, A reader suspended mid-result)
+S: create table t (k int identity primary key, w int not null, p char(4000) not null default 'x'); insert t (w) select value from generate_series(1, 6000); create index ix on t (w) where w > 50
+A~2: select w, k, p from t with (serializable, index (ix)) where w > 100 order by w
+B: insert t (w) values (5000)

@@ -37,6 +37,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SltRunner", "tools\sqllogic
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "SqlServerSimulator.ClrShim", "src\SqlServerSimulator.ClrShim\SqlServerSimulator.ClrShim.csproj", "{64D54B1D-F937-416E-8CE4-EBC657545165}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ConcurrencyRunner", "tools\concurrency\ConcurrencyRunner.csproj", "{BDDB7D57-C7E5-447B-8141-771D2BC4DCAF}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -191,12 +193,25 @@ Global
 		{64D54B1D-F937-416E-8CE4-EBC657545165}.Release|x64.Build.0 = Release|Any CPU
 		{64D54B1D-F937-416E-8CE4-EBC657545165}.Release|x86.ActiveCfg = Release|Any CPU
 		{64D54B1D-F937-416E-8CE4-EBC657545165}.Release|x86.Build.0 = Release|Any CPU
+		{BDDB7D57-C7E5-447B-8141-771D2BC4DCAF}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{BDDB7D57-C7E5-447B-8141-771D2BC4DCAF}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{BDDB7D57-C7E5-447B-8141-771D2BC4DCAF}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{BDDB7D57-C7E5-447B-8141-771D2BC4DCAF}.Debug|x64.Build.0 = Debug|Any CPU
+		{BDDB7D57-C7E5-447B-8141-771D2BC4DCAF}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{BDDB7D57-C7E5-447B-8141-771D2BC4DCAF}.Debug|x86.Build.0 = Debug|Any CPU
+		{BDDB7D57-C7E5-447B-8141-771D2BC4DCAF}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{BDDB7D57-C7E5-447B-8141-771D2BC4DCAF}.Release|Any CPU.Build.0 = Release|Any CPU
+		{BDDB7D57-C7E5-447B-8141-771D2BC4DCAF}.Release|x64.ActiveCfg = Release|Any CPU
+		{BDDB7D57-C7E5-447B-8141-771D2BC4DCAF}.Release|x64.Build.0 = Release|Any CPU
+		{BDDB7D57-C7E5-447B-8141-771D2BC4DCAF}.Release|x86.ActiveCfg = Release|Any CPU
+		{BDDB7D57-C7E5-447B-8141-771D2BC4DCAF}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
 	EndGlobalSection
 	GlobalSection(NestedProjects) = preSolution
 		{DEBA9AFF-0A60-4E36-83C7-C05D09DAB4E0} = {07C2787E-EAC7-C090-1BA3-A61EC2A24D84}
+		{BDDB7D57-C7E5-447B-8141-771D2BC4DCAF} = {07C2787E-EAC7-C090-1BA3-A61EC2A24D84}
 	EndGlobalSection
 	GlobalSection(ExtensibilityGlobals) = postSolution
 		SolutionGuid = {7D515F78-501F-4281-B045-D91206221FA8}
