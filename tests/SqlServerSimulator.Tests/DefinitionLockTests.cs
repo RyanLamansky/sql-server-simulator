@@ -230,6 +230,27 @@ public sealed class DefinitionLockTests
     }
 
     /// <summary>
+    /// An open <c>ALTER TABLE</c> holds the table's catalog row, so a scan of
+    /// <c>sys.objects</c> waits for it where a seek of another name reads on
+    /// (probed 2026-12-24 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    public async Task CatalogScan_WaitsOnAnAlteredTable()
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("create table t (a int); create table other (a int)");
+        using var changer = sim.CreateOpenConnection();
+        using var scanner = sim.CreateOpenConnection();
+
+        _ = changer.CreateCommand("begin tran; alter table t add b int").ExecuteNonQuery();
+        AreEqual(1, scanner.CreateCommand("select count(*) from sys.objects where name = 'other'").ExecuteScalar());
+        var scan = await sim.StartBlocked(scanner, "select count(*) from sys.objects where type = 'U'", TestContext.CancellationToken);
+
+        _ = changer.CreateCommand("commit").ExecuteNonQuery();
+        AreEqual(2, (await scan).Single());
+    }
+
+    /// <summary>
     /// A create of a name another transaction created waits for it and then
     /// finds the name taken; a table's create meets a name an object held
     /// before another transaction altered it as taken at once.
