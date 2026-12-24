@@ -389,8 +389,8 @@ partial class Simulation
         };
         if (replaced is not null)
             function.ModifyDate = context.Batch.CurrentStatement.UtcNow;
-        // An inline INDEX shapes nothing a read returns, so only the catalog
-        // carries it, under the function as real lists it.
+        // The catalog lists an inline INDEX under the function, as real does,
+        // and each call's return table takes them from there.
         AddInlineIndexes(context.Batch, function.CatalogShape(), "@" + returnVariableName, returnTableIndexes, indexObjectIds);
         context.Batch.LockDefinition(schema, function, created: true);
         schema.Functions[functionName.Leaf] = function;

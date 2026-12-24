@@ -103,6 +103,9 @@ partial class Simulation
             isTableVariable: true)
         {
             ReturnTableOf = function,
+            // The inline indexes, a unique one of which the body's writes
+            // answer to, are the same for every call.
+            Indexes = function.CatalogShape().Indexes,
         };
 
         // The body binds and runs in the function's own database; it has run

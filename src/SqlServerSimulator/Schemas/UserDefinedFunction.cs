@@ -458,7 +458,7 @@ internal sealed class MultiStatementTableValuedFunction(
     /// PRIMARY KEY / UNIQUE / CHECK / DEFAULT constraints and their indexes
     /// under the function's own object id, as a table's (probed 2026-09-26
     /// against SQL Server 2025). Built once and never stored into; a call's
-    /// <c>@r</c> is a table of its own.
+    /// <c>@r</c> is a table of its own, sharing this one's inline indexes.
     /// </summary>
     public HeapTable CatalogShape() => this.catalogShape ??= new HeapTable(
         this.Name, this.OutputColumns, this.ObjectId, this.SchemaId, this.CreateDate,

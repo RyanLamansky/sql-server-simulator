@@ -46,7 +46,7 @@ Coverage:
   Two rowversion columns in one `@t` raise Msg 2738.
 - **Inline `INDEX`** in both forms, with CREATE TABLE's grammar and enforcement (see [`indexes.md`](indexes.md)) — a unique one raises Msg 2601 naming `dbo.@t` (probed 2026-09-25).
   A read seeks a table variable's keys and indexes as it seeks a `#temp` table's, locking nothing: 2,000 point lookups by primary key over 100,000 rows took 21 s, every one a scan, and take 66 ms (measured 2026-10-26, Release).
-  A table type takes them too and builds them per instance; a multi-statement function's return table accepts one but doesn't enforce a unique one, where real raises Msg 2601 naming `dbo.@r` (probed 2026-12-24 against SQL Server 2025).
+  A table type takes them too and builds them per instance, and a multi-statement function's return table shares the function's own (`CatalogShape`) on every call, a unique one raising Msg 2601 naming `dbo.@r` (probed 2026-12-24 against SQL Server 2025).
 
 Rejected at parse time (probe-confirmed against real SQL Server's grammar):
 - **`CONSTRAINT name`** (named constraints, inline or table-level) → Msg 102 ("Incorrect syntax near 'CONSTRAINT'").

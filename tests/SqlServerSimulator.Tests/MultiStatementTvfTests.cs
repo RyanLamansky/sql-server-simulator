@@ -392,4 +392,18 @@ public sealed class MultiStatementTvfTests
         sim.ExecuteBatches("create function dbo.f() returns @r table (a int) as begin return end");
         _ = sim.AssertSqlError("insert dbo.f() values (1)", 270);
     }
+
+    /// <summary>
+    /// The return table's inline indexes hold for every call: a unique one
+    /// refuses a second row of its key (probed 2026-12-24 against SQL Server
+    /// 2025), and one call's rows say nothing about the next's.
+    /// </summary>
+    [TestMethod]
+    public void ReturnTable_InlineUniqueIndex_IsEnforcedPerCall()
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches("create function dbo.f(@a int, @b int) returns @r table (a int, index ix unique (a)) as begin insert @r values (@a), (@b); return end");
+        AreEqual(6, sim.ExecuteScalar("select sum(f.a) from (values (1, 2), (2, 1)) t(a, b) cross apply dbo.f(t.a, t.b) f"));
+        sim.AssertSqlError("select * from dbo.f(1, 1)", 2601, "Cannot insert duplicate key row in object 'dbo.@r' with unique index 'ix'. The duplicate key value is (1).");
+    }
 }
