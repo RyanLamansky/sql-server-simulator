@@ -1,7 +1,7 @@
 # Working Notes — `SqlServerSimulator.Tests`
 
 Read when working in this directory.
-Test-shape conventions; builds on the root [`AGENTS.md`](../../AGENTS.md) (architecture / probe workflow).
+Test-shape conventions; builds on the root [`AGENTS.md`](../../AGENTS.md) (probe workflow, conventions).
 
 ## Default test shape
 

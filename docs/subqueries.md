@@ -8,7 +8,7 @@ The `IN ((SELECT …))` and scalar `((SELECT …))` forms already accepted the e
 
 Three-valued semantics: empty inner → ALL vacuously true / ANY vacuously false (independent of LHS NULL); a NULL on either side taints to UNKNOWN.
 
-All forms correlate at arbitrary depth (via `outerResolver` / `outerTypeResolver` — see the Selection notes in the root AGENTS.md architecture section).
+All forms correlate at arbitrary depth (via `outerResolver` / `outerTypeResolver` — see the [Selection notes](../src/SqlServerSimulator/AGENTS.md#selection)).
 
 ## An outer-independent inner plan runs once per statement
 

@@ -133,8 +133,9 @@ partial class Simulation
         var oldSnapshotNeeded = UpdateNeedsOldRows(batch, table, table, output);
 
         // Hoisted scaffolding: one mutable tuple slot, one resolver per level,
-        // one RuntimeContext each reused across the loop — see AGENTS.md's
-        // per-row resolver contract. A chain of no levels reads the tuple.
+        // one RuntimeContext each reused across the loop — the per-row resolver
+        // contract in src/SqlServerSimulator/AGENTS.md. A chain of no levels
+        // reads the tuple.
         byte[]?[] tuple = [];
         var sources = chain.Sources;
         Dictionary<byte[], byte[]?[]>[] tupleMaps = [];

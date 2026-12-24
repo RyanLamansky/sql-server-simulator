@@ -546,14 +546,19 @@ public partial class QualityTests
 
         var docsDirectory = Path.Combine(repoRoot, "docs");
         List<string> broken = [];
-        foreach (var path in Directory.EnumerateFiles(docsDirectory, "*.md").Append(Path.Combine(repoRoot, "AGENTS.md")))
+        foreach (var path in Directory.EnumerateFiles(docsDirectory, "*.md").Concat(RepositoryFiles(repoRoot, "AGENTS.md")))
         {
             var text = File.ReadAllText(path);
-            var name = Path.GetFileName(path);
+            var name = Path.GetRelativePath(repoRoot, path);
 
             foreach (Match match in SourceFilePattern.Matches(text))
             {
-                if (!sourceNames.Contains(Path.GetFileName(match.Groups[1].Value)))
+                // `.Rpc.cs` is the partial of whichever type the sentence is about.
+                var sourceName = Path.GetFileName(match.Groups[1].Value);
+                var exists = sourceName.StartsWith('.')
+                    ? sourceNames.Any(candidate => candidate!.EndsWith(sourceName, StringComparison.OrdinalIgnoreCase))
+                    : sourceNames.Contains(sourceName);
+                if (!exists)
                     broken.Add($"{name}: no such source file `{match.Groups[1].Value}`");
             }
 
