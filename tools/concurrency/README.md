@@ -58,7 +58,7 @@ Only a statement that neither finishes nor waits on a lock, a `WAITFOR` or a lon
 Sessions run random statements at once, in process, against rules that hold whatever the interleaving:
 
 - writers that only roll back never show in any read, at `READ COMMITTED` or above, over a narrow table, one of many pages and a heap;
-- a read with an `ORDER BY` is in order and returns no row twice while other sessions move its rows' keys and commit, and a `SERIALIZABLE` one returns them all;
+- while other sessions move some rows' keys and commit, a read with an `ORDER BY` returns its rows in order and each row that stays put once; at `REPEATABLE READ` none comes twice, and at `SERIALIZABLE` they are all there;
 - every increment finds its row and stays, whatever a transaction that rolls back had taken away;
 - a key a transaction moved its row off can't be inserted until it ends;
 - nobody hangs, and the only error is a deadlock's.

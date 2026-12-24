@@ -72,6 +72,40 @@ internal abstract partial class SqlType
         return integral + scale > 38 ? GetDecimal(38, Math.Max(0, 38 - integral)) : unified;
     }
 
+    /// <summary>
+    /// Whether a column of <paramref name="column"/> read as
+    /// <paramref name="common"/>, the type a comparison promotes it to, keeps
+    /// its values apart and in order, so that the promoted values can order its
+    /// rows or stand for its keys. An <c>int</c> read as <c>real</c> doesn't,
+    /// 16777216 and 16777217 being one value there, nor does any number past
+    /// what a <c>float</c> holds exactly, a string read as a number, or
+    /// <c>varchar</c> read as <c>nvarchar</c> under a <c>SQL_</c> collation,
+    /// which sorts the two by different rules.
+    /// </summary>
+    public static bool KeepsKeyOrder(SqlType column, SqlType common)
+    {
+        if (column == common)
+            return true;
+        if (column.Category == SqlTypeCategory.String)
+            return common.Category == SqlTypeCategory.String && ReferenceEquals(column.Collation, common.Collation);
+        if (common == Float || common == Real)
+        {
+            var digits = common == Float ? 15 : 6;
+            return column == Real || (DecimalEnvelope(column) is var (precision, _) && precision <= digits);
+        }
+        if (DecimalEnvelope(column) is var (from, fromScale))
+            return DecimalEnvelope(common) is var (to, toScale) && toScale >= fromScale && to - toScale >= from - fromScale;
+        return (column, common) switch
+        {
+            (DateTime2SqlType narrow, DateTime2SqlType wide) => wide.precision >= narrow.precision,
+            (DateTime2SqlType narrow, DateTimeOffsetSqlType wide) => wide.precision >= narrow.precision,
+            (DateTimeOffsetSqlType narrow, DateTimeOffsetSqlType wide) => wide.precision >= narrow.precision,
+            (TimeSqlType narrow, TimeSqlType wide) => wide.precision >= narrow.precision,
+            (DateSqlType or SmallDateTimeSqlType or DateTimeSqlType, _) => common.Category == SqlTypeCategory.DateTime,
+            _ => column.PairClass == TypePairClass.Binary && common.PairClass == TypePairClass.Binary,
+        };
+    }
+
     /// <summary>The (precision, scale) an exact-numeric arm takes as a decimal, or null for any other.</summary>
     private static (int Precision, int Scale)? DecimalEnvelope(SqlType type) => type switch
     {

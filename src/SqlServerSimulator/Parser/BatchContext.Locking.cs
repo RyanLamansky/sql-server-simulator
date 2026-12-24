@@ -1311,12 +1311,17 @@ internal sealed partial class BatchContext
         // a processor's worth of stripes and their table were allocated for
         // every transaction's first delete of a table.
         var images = table.SupersededKeyImages.GetOrAdd(connection.LockOwner, static _ => new(concurrencyLevel: 1, capacity: 0));
-        if (images.TryAdd((pageIndex, slotIndex), new SupersededRow(image, resource)))
-            return;
-        // The transaction wrote the row before: a rollback brings back the
-        // image from before that write, so this one joins it.
-        var noted = images[(pageIndex, slotIndex)];
-        images[(pageIndex, slotIndex)] = ReferenceEquals(noted.Lock, resource) ? noted.Then(table, image) : new SupersededRow(image, resource);
+        var savepoints = connection.CurrentTransaction?.SavepointsSet ?? 0;
+        if (!images.TryAdd((pageIndex, slotIndex), new SupersededRow(image, resource, savepoints)))
+        {
+            // The transaction wrote the row before: a rollback brings back the
+            // image from before that write, so this one joins it.
+            var noted = images[(pageIndex, slotIndex)];
+            images[(pageIndex, slotIndex)] = ReferenceEquals(noted.Lock, resource) ? noted.Then(table, image, savepoints) : new SupersededRow(image, resource, savepoints);
+        }
+        _ = Interlocked.Increment(ref table.RowsSuperseded);
+        if (ReferenceEquals(this.CurrentStatement.CountsRowsSupersededOf, table))
+            this.CurrentStatement.RowsSuperseded++;
     }
 
     /// <summary>
@@ -1362,7 +1367,7 @@ internal sealed partial class BatchContext
         for (var reads = 1; ; reads++)
         {
             var putBack = Volatile.Read(ref table.KeysPutBack);
-            var first = table.Heap.FirstLivePage;
+            var first = Volatile.Read(ref table.Heap.FirstLivePage);
             if (first == 0)
                 return 0;
             if (!table.SupersededKeyImages.IsEmptyLockFree())
@@ -1432,9 +1437,9 @@ internal sealed partial class BatchContext
     /// them; both lists may be shared with other scans, so a caller copies
     /// what it changes. With <paramref name="follow"/>, keys
     /// another session's delete or key change has taken out of the order but
-    /// not yet settled stand in it as their rows (<paramref name="placed"/> then
-    /// true), as real's index keeps such a
-    /// key as a ghost under its writer's X until the write commits:
+    /// not yet settled stand in it as their rows, as real's index keeps such a
+    /// key as a ghost under its writer's X until the write commits
+    /// (<paramref name="placed"/> when there may be some):
     /// the scan meets them in key order and waits. The order and the deletes
     /// are two reads, and a delete that settled between them with its key put
     /// back elsewhere left the key in neither, so a key put back meanwhile
@@ -1535,9 +1540,9 @@ internal sealed partial class BatchContext
     /// row's key (<see cref="RowIdentityKey"/>) now — the row a DELETE and
     /// INSERT of the key in one transaction left, or none. The key is
     /// <paramref name="knownKey"/> when the caller's order carried it, else
-    /// <paramref name="priorImage"/>'s or the in-flight delete's pre-image's.
-    /// Where nothing names a key it is the row itself, when its delete rolled
-    /// back. Null when that is gone too, or the read doesn't wait (<c>NOLOCK</c>,
+    /// the in-flight delete's pre-image's or <paramref name="priorImage"/>'s.
+    /// Where none carries it, it is the row itself, when its delete rolled
+    /// back. Null when nothing names a key and that is gone too, or the read doesn't wait (<c>NOLOCK</c>,
     /// <c>READPAST</c>). <paramref name="resolvedKey"/> is the key, which names
     /// the rows returned should they be deleted in turn before they are read.
     /// </summary>
@@ -1549,12 +1554,11 @@ internal sealed partial class BatchContext
             return null;
         var schema = table.StoredColumns;
         var (ordinals, commons) = RowIdentityKey(table) ?? ([], []);
-        var key = knownKey;
-        if (key is null && ordinals.Length != 0 && priorImage is not null && HeapSeekCache.TryComputeKey(priorImage, ordinals, commons, schema, table.Heap, out var priorKey))
-            key = priorKey;
+        SqlValueKey? KeyOf(byte[] image) => ordinals.Length != 0 && HeapSeekCache.TryComputeKey(image, ordinals, commons, schema, table.Heap, out var read) ? read : null;
+        SqlValueKey? committed = null;
         // Its delete may settle and another take the row again before it is
-        // looked at, so a row nothing names is looked for until it is there or
-        // its delete has committed.
+        // looked at, so the row is looked for until it is there or its delete
+        // has committed.
         for (var reads = 1; ; reads++)
         {
             if (!table.SupersededKeyImages.IsEmptyLockFree())
@@ -1565,20 +1569,21 @@ internal sealed partial class BatchContext
                     if (ReferenceEquals(owner, session) || !images.TryGetValue((pageIndex, slotIndex), out var superseded))
                         continue;
                     _ = this.AwaitRowWriters(table, superseded.Lock);
-                    if (key is null && ordinals.Length != 0 && HeapSeekCache.TryComputeKey(superseded.Image, ordinals, commons, schema, table.Heap, out var imageKey))
-                        key = imageKey;
+                    committed = KeyOf(superseded.Image);
                     break;
                 }
             }
-            resolvedKey = key;
+            // The image the read had may have been another session's own to take
+            // back, key and all, so it names the row only for want of better.
+            resolvedKey = knownKey ?? committed ?? (priorImage is null ? null : KeyOf(priorImage));
             // The key may be gone again by now, deleted by a session that met it
             // after this one's wait began: that delete is waited out too.
-            if (key is { } known)
-                return this.RowsCarryingKey(table, ordinals, commons, known);
+            if (resolvedKey is { } key && this.RowsCarryingKey(table, ordinals, commons, key) is { Count: > 0 } carrying)
+                return carrying;
             if (table.Heap.ReadLiveRow(pageIndex, slotIndex) is not null)
                 return [(pageIndex, slotIndex)];
             if (reads == Simulation.MaxTargetWalks || !this.MayComeBack(table, (pageIndex, slotIndex)))
-                return null;
+                return resolvedKey is null ? null : [];
         }
     }
 
@@ -2404,7 +2409,8 @@ internal sealed partial class BatchContext
             // A read that waits meets the slots deleted since it began, whose
             // deletes may yet roll back.
             var waits = !plan.NoLockReader && !plan.SkipBlockedRows;
-            using var rows = heap.EnumerateRowsAndDeletes(firstPage).GetEnumerator();
+            var reach = waits ? new Heap.WalkReach() : null;
+            using var rows = heap.EnumerateRowsAndDeletes(firstPage, reach).GetEnumerator();
             // Rows read early by key after the row the scan waited on was
             // deleted under it, which the walk then passes over.
             HashSet<(int, int)>? followed = null;
@@ -2499,6 +2505,11 @@ internal sealed partial class BatchContext
                             var pending = new Stack<(int Page, int Slot)>(moved.AsEnumerable().Reverse());
                             for (var hops = 0; pending.TryPop(out var at);)
                             {
+                                // One the walk covers itself is its own to read, or
+                                // was already: a key deleted and put back that then
+                                // came back where it was.
+                                if (at.CompareTo((pageIndex, slotIndex)) < 0 && reach!.Covers(at))
+                                    continue;
                                 if (!(followed ??= []).Add(at) || !batch.TouchRowForRead(table, at.Page, at.Slot, plan))
                                     continue;
                                 if (heap.ReadLiveRow(at.Page, at.Slot) is { } followedRow)
@@ -2537,10 +2548,10 @@ internal sealed partial class BatchContext
     /// stopped at as the keys stand now, as real's scan of the index does, so
     /// a key inserted ahead of it is read and one deleted ahead isn't (probed
     /// 2026-10-08 against SQL Server 2025, another session's writes and
-    /// another MARS request's alike, at every locking level). A row its lock's
-    /// wait found under another key than the order's — its writer moved it, or
-    /// rolled the move back — is read where that key stands, when the scan has
-    /// yet to reach it, and <paramref name="placed"/> says the order holds rows
+    /// another MARS request's alike, at every locking level). A row found under
+    /// another key than the order's — its writer moved it, or
+    /// rolled the move back — is read where that key stands when that is
+    /// further along, and <paramref name="placed"/> says the order holds rows
     /// at keys a move in flight took them off (<see cref="PlaceInFlightDeletes"/>).
     /// </summary>
     private static IEnumerable<byte[]> ScanInKeyOrder(
@@ -2639,21 +2650,28 @@ internal sealed partial class BatchContext
                     continue;
                 }
                 // The row as read stands under another key than the one the
-                // order lists it at: it is read there, when the scan has yet to
-                // reach that — a SERIALIZABLE scan finds it among the keys
-                // arrived ahead of it, any other lists it there. Judged by the
-                // image read, since the row may be another session's to move
-                // again by now.
+                // order lists it at. Judged by the image read, since the row may
+                // be another session's to move again by now.
                 if (!noted && (placed || Volatile.Read(ref table.Heap.MutationGeneration) != orderGeneration) && MovedOff(bytes, out var carried))
                 {
-                    _ = seen.Remove((pageIndex, slotIndex));
-                    if (scanned is null && HeapSeekCache.CompareKeys(carried, key!.Value) > 0)
+                    // A SERIALIZABLE scan, whose rows an ORDER BY may rely on,
+                    // finds it among the keys arrived ahead of it.
+                    if (scanned is not null)
                     {
+                        _ = seen.Remove((pageIndex, slotIndex));
+                        continue;
+                    }
+                    // Any other lists it at its own key, when that is further
+                    // along, and else reads it here: the scan promises no order,
+                    // and may have passed that key before the row came to it.
+                    if (HeapSeekCache.CompareKeys(carried, key!.Value) > 0)
+                    {
+                        _ = seen.Remove((pageIndex, slotIndex));
                         if (!ownsOrder)
                             (clusteredOrder, orderKeys, ownsOrder) = ([.. clusteredOrder], [.. orderKeys], true);
                         PlaceKey(clusteredOrder, orderKeys, (pageIndex, slotIndex), carried);
+                        continue;
                     }
-                    continue;
                 }
                 io?.Enter(pageIndex, ref lastPage);
                 addresses?.Record(bytes, pageIndex, slotIndex);

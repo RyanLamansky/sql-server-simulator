@@ -87,7 +87,9 @@ internal sealed class Heap(bool sessionPrivate = false)
     /// <see cref="DeleteAt"/>, the LOB chain allocator and free, the tail
     /// trims, and the undo log's page writes on rollback and commit.
     /// <para>
-    /// Held for the page mutation only. Nothing under it waits on another
+    /// Held for the page mutation only, save by a seek-cache rebuild the
+    /// writers would otherwise outrun every time (<see cref="HoldWriters"/>).
+    /// Nothing under it waits on another
     /// session — no lock wait, trigger, constraint check or read of another
     /// table — because a reader spinning on <see cref="latchSequence"/> may
     /// be the session the holder would wait for. The order is: this latch,
@@ -140,6 +142,22 @@ internal sealed class Heap(bool sessionPrivate = false)
     internal readonly ref struct LatchScope(Heap heap)
     {
         public void Dispose() => heap.ExitLatch();
+    }
+
+    /// <summary>
+    /// Holds writers off without a mutation of its own, so readers go on as
+    /// they do beside a heap at rest; dispose the scope to let them in.
+    /// </summary>
+    internal WritersHeld HoldWriters()
+    {
+        this.latch.Enter();
+        return new(this);
+    }
+
+    /// <summary>A <see cref="HoldWriters"/> in force.</summary>
+    internal readonly ref struct WritersHeld(Heap heap)
+    {
+        public void Dispose() => heap.latch.Exit();
     }
 
     /// <summary>
@@ -503,27 +521,6 @@ internal sealed class Heap(bool sessionPrivate = false)
                 (images ??= []).Add(image);
             if (journal[i].OldImage is { } replaced)
                 (images ??= []).Add(replaced);
-        }
-        return true;
-    }
-
-    /// <summary>
-    /// Adds to <paramref name="rewrites"/> each update since
-    /// <paramref name="generation"/>, its row's images before and after, oldest
-    /// first, and moves <paramref name="generation"/> past them; false when the
-    /// journal can't account for them all, as <see cref="CollectImagesSince"/>.
-    /// </summary>
-    internal bool CollectRewritesSince(ref long generation, List<((int Page, int Slot) Address, byte[] Before, byte[] After)> rewrites)
-    {
-        using var latch = this.EnterLatch();
-        var since = generation;
-        generation = this.MutationGeneration;
-        if (this.seekJournal is not { } journal || since < this.seekJournalDroppedThroughGen)
-            return false;
-        for (var i = this.FirstSeekJournalEventAfter(since); i < journal.Count; i++)
-        {
-            if (journal[i] is { OldImage: { } before, NewImage: { } after } rewrite)
-                rewrites.Add(((rewrite.Page, rewrite.Slot), before, after));
         }
         return true;
     }
@@ -953,20 +950,47 @@ internal sealed class Heap(bool sessionPrivate = false)
     }
 
     /// <summary>
+    /// The slots a walk of the heap has covered: on each page it entered, those
+    /// there were then, a row written past them since being none of its own.
+    /// </summary>
+    internal sealed class WalkReach
+    {
+        // One entry a page, from the first the walk entered on.
+        private int firstPage;
+        private readonly List<int> slotCounts = [];
+
+        public void Enter(int page, int slotCount, int pages)
+        {
+            if (this.slotCounts.Count == 0)
+            {
+                this.firstPage = page;
+                _ = this.slotCounts.EnsureCapacity(pages - page);
+            }
+            this.slotCounts.Add(slotCount);
+        }
+
+        /// <summary>Whether the walk covered <paramref name="address"/>.</summary>
+        public bool Covers((int Page, int Slot) address) =>
+            address.Page >= this.firstPage && address.Page - this.firstPage < this.slotCounts.Count && address.Slot < this.slotCounts[address.Page - this.firstPage];
+    }
+
+    /// <summary>
     /// <see cref="EnumerateRowsWithAddress"/> for a read that waits on other
     /// sessions' writes, a deleted slot coming too, with null bytes: a delete
     /// begun since the read waited out the ones in flight may yet roll back.
     /// Such a one may have emptied a page at the front too, so the walk starts
     /// no later than <paramref name="firstPage"/>, read ahead of that wait
     /// (<see cref="Parser.BatchContext.FirstPageToRead"/>).
+    /// <paramref name="reach"/>, when given, keeps what the walk covers.
     /// </summary>
-    public IEnumerable<(int PageIndex, int SlotIndex, byte[]? Bytes)> EnumerateRowsAndDeletes(int firstPage)
+    public IEnumerable<(int PageIndex, int SlotIndex, byte[]? Bytes)> EnumerateRowsAndDeletes(int firstPage, WalkReach? reach = null)
     {
         var sequence = this.BeginRead();
         for (var p = Math.Min(firstPage, Volatile.Read(ref this.FirstLivePage)); p < this.Pages.Count; p++)
         {
             var page = this.Pages[p];
             var slotCount = page.SlotCount;
+            reach?.Enter(p, slotCount, this.Pages.Count);
             for (var slotIndex = 0; slotIndex < slotCount; slotIndex++)
             {
                 switch (this.ReadScanSlotFast(page, p, slotIndex, ref sequence, out var bytes))

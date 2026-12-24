@@ -1029,6 +1029,13 @@ internal sealed class HeapTable : SchemaObject
     public readonly ConcurrentDictionary<SessionToken, ConcurrentDictionary<(int PageIndex, int SlotIndex), SupersededRow>> SupersededKeyImages;
 
     /// <summary>
+    /// How many rows <see cref="SupersededKeyImages"/> has been given, a row
+    /// written again counting again: a statement that has judged them all looks
+    /// again only once this moves.
+    /// </summary>
+    public long RowsSuperseded;
+
+    /// <summary>
     /// Drops <paramref name="resource"/>, the lock of the row at
     /// <paramref name="address"/>, from <see cref="RowLocks"/> once its last X
     /// is released over a deleted row: the delete has settled, the slot is

@@ -14,6 +14,7 @@ internal static class Stress
 {
     private const int Rows = 40;
     private const int MovedRows = 200;
+    private const int StillRows = 200;
 
     private static readonly string[] IsolationLevels = ["read committed", "repeatable read", "serializable"];
 
@@ -78,14 +79,16 @@ internal static class Stress
                 var whole = Enumerable.Range(1, Rows).Select(static row => row * 10);
                 run.Check(
                     values.SequenceEqual(read.EndsWith("desc", StringComparison.Ordinal) ? whole.Reverse() : whole),
-                    () => $"[{level}] {read}: {values.Count} of {Rows} rows, missing {string.Join(' ', whole.Except(values))}{(values.Count == Rows ? ", out of order" : "")}");
+                    () => $"[{level}] {read}: {values.Count} of {Rows} rows, {Unlike(values, [.. whole])}");
             });
         }
     }
 
-    // Rows whose keys move and commit: a read may miss one that moved behind
-    // it, but returns the rest in order, none twice, and all of them when it
-    // is SERIALIZABLE.
+    // Rows whose keys move and commit, among as many that never do: a read may
+    // miss one that moves behind it, and at READ COMMITTED may meet one again
+    // that moves ahead, but returns what it returns in order and each row that
+    // stays put once; at REPEATABLE READ no row comes twice, and at SERIALIZABLE
+    // they are all there.
     private static void MovedRowsStaySorted(StressRun run)
     {
         string[] moves =
@@ -94,6 +97,8 @@ internal static class Stress
             "update moved set v = {to} where id = {id}",
             "begin tran; update moved set k = {to} where id = {id}; update moved set v = {to} where id = {id}; commit",
             "begin tran; update moved set v = 0 where id = {id}; update moved set v = {to} where id = {id}; commit",
+            "begin tran; update moved set k = {to} where id = {id}; rollback",
+            "set xact_abort on; begin tran; delete moved where id = {id}; if @@rowcount = 1 insert moved values ({to}, {id}, {to}); commit",
         ];
         string[] reads =
         [
@@ -104,21 +109,27 @@ internal static class Stress
             "select k from moved where k > 100 order by k",
             "select top 50 v from moved order by v",
         ];
-        run.Setup($"create table moved (k int not null primary key, id int not null, v int not null, index ix (v)); insert moved select value * 10, value, value * 10 from generate_series(1, {MovedRows})");
+        run.Setup($"create table moved (k int not null primary key, id int not null, v int not null, index ix (v)); insert moved select value * 10, value, value * 10 from generate_series(1, {MovedRows}); insert moved select value * 10 + 5, {MovedRows} + value, value * 10 + 5 from generate_series(1, {StillRows})");
         for (var i = 0; i < 2; i++)
         {
             run.Start("mover", (connection, random) =>
-                Execute(connection, Pick(moves, random).Replace("{to}", $"{random.Next(10, (MovedRows * 10) + 10)}").Replace("{id}", $"{random.Next(1, MovedRows + 1)}")));
+                Execute(connection, Pick(moves, random).Replace("{to}", $"{(random.Next(1, MovedRows + 1) * 10) + random.Next(5)}").Replace("{id}", $"{random.Next(1, MovedRows + 1)}")));
             run.Start("reader of moved", (connection, random) =>
             {
                 var read = Pick(reads, random);
                 var level = Pick(IsolationLevels, random);
                 var values = Query(connection, $"set transaction isolation level {level}; {read}");
                 run.Check(values.SequenceEqual(read.EndsWith("desc", StringComparison.Ordinal) ? values.OrderDescending() : values.Order()), () => $"[{level}] {read}: out of order");
-                if (read.StartsWith("select k", StringComparison.Ordinal))
+                // The rows that stay put end in 5, and no other ever does.
+                var still = values.FindAll(static value => value % 10 == 5);
+                run.Check(still.Distinct().Count() == still.Count, () => $"[{level}] {read}: a row that stays put came twice");
+                if (read.StartsWith("select k", StringComparison.Ordinal) && level != "read committed")
                     run.Check(values.Distinct().Count() == values.Count, () => $"[{level}] {read}: a row twice");
-                if (level == "serializable" && !read.Contains("top", StringComparison.Ordinal) && !read.Contains("where", StringComparison.Ordinal))
-                    run.Check(values.Count == MovedRows, () => $"[{level}] {read}: {values.Count} of {MovedRows} rows");
+                if (read.Contains("top", StringComparison.Ordinal))
+                    return;
+                run.Check(still.Count == (read.Contains("where", StringComparison.Ordinal) ? StillRows - 9 : StillRows), () => $"[{level}] {read}: {still.Count} of the {StillRows} rows that stay put");
+                if (level == "serializable" && !read.Contains("where", StringComparison.Ordinal))
+                    run.Check(values.Count == MovedRows + StillRows, () => $"[{level}] {read}: {values.Count} of {MovedRows + StillRows} rows");
             });
         }
     }
@@ -180,6 +191,15 @@ internal static class Stress
             {
             }
         });
+    }
+
+    // What values has that it shouldn't, each with the rows around it, and lacks.
+    private static string Unlike(List<int> values, HashSet<int> whole)
+    {
+        var met = new HashSet<int>();
+        var extra = values.Select((value, at) => (value, at)).Where(row => !met.Add(row.value) || !whole.Contains(row.value))
+            .Select(row => $"{row.value} at {string.Join(' ', values.Skip(row.at - 2).Take(5))}");
+        return $"missing [{string.Join(' ', whole.Except(values))}], extra [{string.Join(", ", extra)}]{(values.Count == whole.Count ? " or out of order" : "")}";
     }
 
     private static string Pick(string[] from, Random random) => from[random.Next(from.Length)];

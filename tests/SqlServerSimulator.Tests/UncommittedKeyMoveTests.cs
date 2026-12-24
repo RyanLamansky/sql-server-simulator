@@ -94,14 +94,16 @@ public sealed class UncommittedKeyMoveTests
     /// same transaction left it, which a write judging that value waits for.
     /// </summary>
     [TestMethod]
-    [DataRow("delete t where v = 7; select @@rowcount", "5:5,9:9,12:12")]
-    [DataRow("update t set v = 70 where v = 7; select @@rowcount", "1:70,5:5,9:9,12:12")]
-    public async Task WriteOfAValueASavepointRestores_WaitsForIt(string write, string expected)
+    [DataRow("delete t where k = 1", "delete t where v = 7; select @@rowcount", "5:5,9:9,12:12")]
+    [DataRow("delete t where k = 1", "update t set v = 70 where v = 7; select @@rowcount", "1:70,5:5,9:9,12:12")]
+    [DataRow("update t set v = 8 where k = 1; delete t where k = 1", "delete t where v = 7; select @@rowcount", "5:5,9:9,12:12")]
+    [DataRow("update t set v = 8 where k = 1; update t set v = 9 where k = 1; delete t where k = 1", "update t set v = 70 where v = 7; select @@rowcount", "1:70,5:5,9:9,12:12")]
+    public async Task WriteOfAValueASavepointRestores_WaitsForIt(string past, string write, string expected)
     {
         var sim = Rows();
         using var holder = sim.CreateOpenConnection();
         using var writer = sim.CreateOpenConnection();
-        _ = holder.CreateCommand("begin tran; update t set v = 7 where k = 1; save tran s; delete t where k = 1").ExecuteNonQuery();
+        _ = holder.CreateCommand("begin tran; update t set v = 7 where k = 1; save tran s; " + past).ExecuteNonQuery();
         var blocked = await sim.StartBlocked(writer, write, TestContext.CancellationToken);
         _ = holder.CreateCommand("rollback tran s; commit").ExecuteNonQuery();
         AreEqual(1, (await blocked).Single());
@@ -113,6 +115,7 @@ public sealed class UncommittedKeyMoveTests
     /// its rows sorted whichever way the write ends.
     /// </summary>
     [TestMethod]
+    [Timeout(60000)]
     [DataRow("delete t where k = 1", "k", "rollback", "1,5,9,12")]
     [DataRow("delete t where k = 1", "k", "commit", "5,9,12")]
     [DataRow("delete t where k = 12", "k", "rollback", "1,5,9,12")]
@@ -140,6 +143,207 @@ public sealed class UncommittedKeyMoveTests
         }
     }
 
+    /// <summary>
+    /// A row another session moves while a scan runs, committing before the
+    /// scan is past it, is returned where it stands then: moved nearer, it is
+    /// read before the key it left, moved further, after, and moved ahead from
+    /// behind the scan, a second time (probed 2026-12-24 against SQL Server
+    /// 2025). The scan is held up at 5 by a lock its <c>WHERE</c> waits on.
+    /// </summary>
+    [TestMethod]
+    [DataRow("k", "update t set k = 6 where k = 12", "1,5,6,9")]
+    [DataRow("k", "update t set k = 10 where k = 1", "1,5,9,10,12")]
+    [DataRow("k", "update t set k = 6 where k = 1; update t set k = 11 where k = 6", "1,5,9,11,12")]
+    [DataRow("k", "update t set k = 0 where k = 9", "1,5,12")]
+    [DataRow("k", "update t set k = 20 where k = 12; update t set k = 12 where k = 20", "1,5,9,12")]
+    [DataRow("k", "update t set k = 10 where k = 9", "1,5,10,12")]
+    [DataRow("k", "update t set k = 6 where k = 12; update t set k = 20 where k = 6", "1,5,9,20")]
+    [DataRow("k desc", "update t set k = 3 where k = 12", "12,9,5,3,1")]
+    [DataRow("k desc", "update t set k = 4 where k = 1", "12,9,5,4")]
+    [DataRow("w", "update t set w = 6 where k = 12", "1,5,6,9")]
+    [DataRow("w desc", "update t set w = 13 where k = 1; update t set w = 4 where k = 1", "12,9,5,4")]
+    public async Task OrderedRead_ReturnsARowMovedAheadOfIt(string orderBy, string move, string expected)
+    {
+        var sim = Rows();
+        _ = sim.ExecuteNonQuery("create table gate (id int not null primary key); insert gate values (1)");
+        using var holder = sim.CreateOpenConnection();
+        using var reader = sim.CreateOpenConnection();
+        _ = holder.CreateCommand("begin tran; update gate set id = 1").ExecuteNonQuery();
+        var column = orderBy.Split(' ')[0];
+        var blocked = await sim.StartBlocked(reader, $"select {column} from t where case when v = 5 then (select count(*) from gate where id <= t.v) else 1 end = 1 order by {orderBy}", TestContext.CancellationToken);
+        _ = sim.ExecuteNonQuery(move);
+        _ = holder.CreateCommand("commit").ExecuteNonQuery();
+        AreEqual(expected, string.Join(',', await blocked));
+    }
+
+    // A read of n's rows, 1, 5, 9, 11, 12 and 20, stopped at 5 and then at 9 (or
+    // the other way round), `first` and `second` running while it waits.
+    private async Task<string> ReadStoppedTwice(string select, string order, string stopAtFive, string stopAtNine, string first, string second)
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("""
+            create table n (k int not null primary key, p char(10) not null default 'x'); insert n (k) values (1), (5), (9), (11), (12), (20);
+            create table five (id int not null primary key); insert five values (1);
+            create table nine (id int not null primary key); insert nine values (1)
+            """);
+        using var five = sim.CreateOpenConnection();
+        using var nine = sim.CreateOpenConnection();
+        using var reader = sim.CreateOpenConnection();
+        _ = five.CreateCommand("begin tran; " + stopAtFive).ExecuteNonQuery();
+        _ = nine.CreateCommand("begin tran; " + stopAtNine).ExecuteNonQuery();
+        var blocked = await sim.StartBlocked(reader, $"{select} order by {order}", TestContext.CancellationToken);
+        var (firstStop, secondStop) = order.StartsWith("k desc", StringComparison.Ordinal) ? (nine, five) : (five, nine);
+        _ = sim.ExecuteNonQuery(first);
+        _ = firstStop.CreateCommand("commit").ExecuteNonQuery();
+        await sim.AwaitRequest(blocked, $"blocking_session_id = {secondStop.CreateCommand("select @@spid").ExecuteScalar()}", TestContext.CancellationToken);
+        _ = sim.ExecuteNonQuery(second);
+        _ = secondStop.CreateCommand("commit").ExecuteNonQuery();
+        return string.Join(',', await blocked);
+    }
+
+    /// <summary>
+    /// A read in key order returns what stands next past its place in the
+    /// index each time it goes on, however often the table changed meanwhile:
+    /// a key inserted or put back ahead of it, and none at a key it has passed
+    /// (probed 2026-12-24 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("k", "update n set k = 10 where k = 1", "begin tran; update n set k = 40 where k = 10; rollback", "1,5,9,10,11,12,20")]
+    [DataRow("k", "update n set k = 10 where k = 1", "update n set k = 40 where k = 10; update n set k = 10 where k = 40", "1,5,9,10,11,12,20")]
+    [DataRow("k", "update n set k = 10 where k = 1", "update n set k = 8 where k = 10", "1,5,9,11,12,20")]
+    [DataRow("k", "update n set k = 6 where k = 12", "delete n where k = 5; update n set k = 5 where k = 20", "1,5,6,9,11")]
+    [DataRow("k", "insert n (k) values (7)", "delete n where k = 11; insert n (k) values (11)", "1,5,7,9,11,12,20")]
+    [DataRow("k", "insert n (k) values (7)", "insert n (k) values (13), (3)", "1,5,7,9,11,12,13,20")]
+    [DataRow("k desc", "insert n (k) values (7)", "insert n (k) values (13), (3)", "20,12,11,9,7,5,3,1")]
+    [DataRow("k desc", "update n set k = 8 where k = 1", "delete n where k = 9; update n set k = 9 where k = 12", "20,12,11,9,8,5")]
+    public async Task OrderedReadStoppedTwice_ReadsOnFromItsPlace(string order, string first, string second, string expected) =>
+        AreEqual(expected, await this.ReadStoppedTwice(
+            "select k from n where case k when 5 then (select count(*) from five where id <= n.k) when 9 then (select count(*) from nine where id <= n.k) else 1 end = 1",
+            order, "update five set id = 1", "update nine set id = 1", first, second));
+
+    /// <summary>
+    /// An <c>OFFSET</c> counts the rows it skips where they stand as the scan
+    /// passes them, one it skipped that was deleted since included (probed
+    /// 2026-12-24 against SQL Server 2025). The scan waits at the rows
+    /// themselves.
+    /// </summary>
+    [TestMethod]
+    [DataRow("k offset 2 rows", "delete n where k = 1; update n set k = 0 where k = 12", "select 1", "9,11,20")]
+    [DataRow("k offset 1 rows", "update n set k = 10 where k = 1", "insert n (k) values (13)", "5,9,10,11,12,13,20")]
+    [DataRow("k offset 3 rows", "insert n (k) values (3), (10)", "select 1", "9,10,11,12,20")]
+    [DataRow("k desc offset 3 rows", "insert n (k) values (3), (10)", "delete n where k = 1", "10,9,5,3")]
+    [DataRow("k desc offset 4 rows", "delete n where k = 11; update n set k = 30 where k = 1", "begin tran; update n set k = 2 where k = 30; rollback", "5")]
+    public async Task OffsetStoppedTwice_CountsRowsWhereTheyStand(string order, string first, string second, string expected) =>
+        AreEqual(expected, await this.ReadStoppedTwice("select k from n", order, "update n set p = 'y' where k = 5", "update n set p = 'y' where k = 9", first, second));
+
+    /// <summary>
+    /// Among rows an index doesn't tell apart by its key the read goes by their
+    /// row locator, the clustered key or on a heap the address, so one that
+    /// comes to share the key it stands at is read when its locator is further
+    /// along (probed 2026-12-24 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("k int not null primary key, v int not null, index iv (v)", "v", "update e set v = 5 where k = 4", "0,1,2,3,4")]
+    [DataRow("k int not null primary key, v int not null, index iv (v)", "v", "update e set v = 5 where k = 0", "0,1,2,3,4")]
+    [DataRow("k int not null primary key, v int not null, index iv (v)", "v desc", "update e set v = 5 where k = 0", "4,3,2,1,0")]
+    [DataRow("k int not null, v int not null, index iv (v) include (k)", "v", "update e set v = 5 where k = 4", "0,1,2,3,4")]
+    [DataRow("k int not null, v int not null, index iv (v) include (k)", "v", "insert e values (6, 5)", "0,1,2,3,6,4")]
+    [DataRow("k int not null, v int not null, index iv (v) include (k)", "v desc", "insert e values (6, 5)", "4,3,2,1,0")]
+    public async Task OrderedRead_AmongEqualKeys_GoesByTheRowLocator(string columns, string order, string change, string expected)
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery($"create table e ({columns}); insert e values (0, 1), (1, 5), (2, 5), (3, 5), (4, 9); create table gate (id int not null primary key); insert gate values (1)");
+        using var holder = sim.CreateOpenConnection();
+        using var reader = sim.CreateOpenConnection();
+        _ = holder.CreateCommand("begin tran; update gate set id = 1").ExecuteNonQuery();
+        var blocked = await sim.StartBlocked(reader, $"select k from e where case k when 2 then (select count(*) from gate where id <= e.k) else 1 end = 1 order by {order}", TestContext.CancellationToken);
+        _ = sim.ExecuteNonQuery(change);
+        _ = holder.CreateCommand("commit").ExecuteNonQuery();
+        AreEqual(expected, string.Join(',', await blocked));
+    }
+
+    /// <summary>
+    /// A row read already that an open transaction moves ahead of the scan is
+    /// waited on there, and not returned again when the move rolls back.
+    /// </summary>
+    [TestMethod]
+    [DataRow("rollback", "1,5,9,12")]
+    [DataRow("commit", "1,5,9,10,12")]
+    public async Task OrderedRead_WaitsOnARowItReadThatMovedAhead(string end, string expected)
+    {
+        var sim = Rows();
+        _ = sim.ExecuteNonQuery("create table gate (id int not null primary key); insert gate values (1)");
+        using var holder = sim.CreateOpenConnection();
+        using var mover = sim.CreateOpenConnection();
+        using var reader = sim.CreateOpenConnection();
+        _ = holder.CreateCommand("begin tran; update gate set id = 1").ExecuteNonQuery();
+        var blocked = await sim.StartBlocked(reader, "select k from t where case when v = 5 then (select count(*) from gate where id <= t.v) else 1 end = 1 order by k", TestContext.CancellationToken);
+        _ = mover.CreateCommand("begin tran; update t set k = 10 where k = 1").ExecuteNonQuery();
+        _ = holder.CreateCommand("commit").ExecuteNonQuery();
+        // Past the gate, the scan goes on to the moved row's lock.
+        await sim.AwaitRequest(blocked, $"blocking_session_id = {mover.CreateCommand("select @@spid").ExecuteScalar()}", TestContext.CancellationToken);
+        _ = mover.CreateCommand(end).ExecuteNonQuery();
+        AreEqual(expected, string.Join(',', await blocked));
+    }
+
+    /// <summary>
+    /// The rows an <c>OFFSET</c> skips are counted where they stand as the scan
+    /// passes them (probed 2026-12-24 against SQL Server 2025): the scan waits
+    /// at the deleted 6 while another row moves, and then finds it back.
+    /// </summary>
+    [TestMethod]
+    [DataRow("update n set k = 1 where k = 18", "10,12,14", DisplayName = "From ahead to behind")]
+    [DataRow("update n set k = 11 where k = 2", "10,11,12", DisplayName = "Skipped, then ahead")]
+    [DataRow("update n set k = 9 where k = 18", "9,10,12", DisplayName = "Nearer")]
+    public async Task OffsetOverMovingRows_CountsThemWhereTheyStand(string move, string expected)
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("create table n (k int not null primary key); insert n select value * 2 from generate_series(1, 10)");
+        using var holder = sim.CreateOpenConnection();
+        using var reader = sim.CreateOpenConnection();
+        _ = holder.CreateCommand("begin tran; delete n where k = 6").ExecuteNonQuery();
+        var blocked = await sim.StartBlocked(reader, "select k from n order by k offset 4 rows fetch next 3 rows only", TestContext.CancellationToken);
+        _ = sim.ExecuteNonQuery(move);
+        _ = holder.CreateCommand("rollback").ExecuteNonQuery();
+        AreEqual(expected, string.Join(',', await blocked));
+    }
+
+    /// <summary>
+    /// A read in key order gets on while other sessions insert faster than the
+    /// index can be put in order.
+    /// </summary>
+    [TestMethod]
+    [Timeout(60000)]
+    public void OrderedReadBesideSteadyInserts_Finishes()
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("create table logged (id int not null, v int not null, index ix (v)); insert logged select value, value from generate_series(1, 30000)");
+        var reading = true;
+        void Insert()
+        {
+            using var connection = sim.CreateOpenConnection();
+            while (Volatile.Read(ref reading))
+                _ = connection.CreateCommand("insert logged values (0, 1000000)").ExecuteNonQuery();
+        }
+        Parallel.Invoke(
+            new ParallelOptions { CancellationToken = TestContext.CancellationToken, MaxDegreeOfParallelism = 3 },
+            Insert,
+            Insert,
+            () =>
+            {
+                using var connection = sim.CreateOpenConnection();
+                try
+                {
+                    for (var read = 0; read < 3; read++)
+                        HasCount(30000, Extensions.FirstColumn(connection, "select id from logged where v <= 30000 order by v"));
+                }
+                finally
+                {
+                    Volatile.Write(ref reading, false);
+                }
+            });
+    }
+
     [TestMethod]
     [DataRow("")]
     [DataRow(" with (updlock)")]
@@ -159,6 +363,7 @@ public sealed class UncommittedKeyMoveTests
     /// check.
     /// </summary>
     [TestMethod]
+    [Timeout(60000)]
     public void RolledBackWrites_NeverShow()
     {
         var sim = new Simulation();
@@ -247,68 +452,5 @@ public sealed class UncommittedKeyMoveTests
 
         IsEmpty(wrong);
         AreEqual($"{whole} {landed}", sim.ExecuteScalar("select concat(string_agg(k, ',') within group (order by k), ' ', sum(n)) from t"));
-    }
-
-    /// <summary>
-    /// An ordered read takes its order once, where real walks the index as it
-    /// goes: a row whose key other sessions move and commit meanwhile is still
-    /// returned in its place, and only once.
-    /// </summary>
-    [TestMethod]
-    [DataRow("select k from t order by k")]
-    [DataRow("select k from t order by k desc")]
-    [DataRow("select k from t with (repeatableread) order by k")]
-    [DataRow("select v from t order by v")]
-    [DataRow("select top 30 v from t order by v desc")]
-    public void CommittedMoves_LeaveOrderedReadsSorted(string read)
-    {
-        var sim = new Simulation();
-        _ = sim.ExecuteNonQuery("create table t (k int not null primary key, id int not null, v int not null, index ix (v)); insert t select value * 10, value, value * 10 from generate_series(1, 100)");
-        var moving = 2;
-        var unsorted = new System.Collections.Concurrent.ConcurrentQueue<string>();
-
-        Action Mover(int seed) => () =>
-        {
-            var random = new Random(seed);
-            using var connection = sim.CreateOpenConnection();
-            for (var move = 0; move < 200; move++)
-            {
-                // Two movers never pick one key: each ends its own in its own digit.
-                var to = (random.Next(1, 101) * 10) + (seed * 4) + (move % 4);
-                try
-                {
-                    _ = connection.CreateCommand($"update t set k = {to}, v = {to} where id = {random.Next(1, 101)}").ExecuteNonQuery();
-                }
-                catch (SimulatedSqlException refused) when (refused.Number is 1205 or 2627)
-                {
-                }
-            }
-            _ = Interlocked.Decrement(ref moving);
-        };
-
-        Parallel.Invoke(
-            new ParallelOptions { CancellationToken = TestContext.CancellationToken, MaxDegreeOfParallelism = 3 },
-            Mover(1),
-            Mover(2),
-            () =>
-            {
-                using var connection = sim.CreateOpenConnection();
-                while (Volatile.Read(ref moving) != 0)
-                {
-                    try
-                    {
-                        var values = Extensions.FirstColumn(connection, read).ConvertAll(static value => (int)value!);
-                        var sorted = read.EndsWith("desc", StringComparison.Ordinal) ? values.OrderDescending() : values.Order();
-                        if (!values.SequenceEqual(sorted))
-                            unsorted.Enqueue(string.Join(',', values));
-                    }
-                    catch (SimulatedSqlException deadlock) when (deadlock.Number == 1205)
-                    {
-                    }
-                }
-            });
-
-        IsEmpty(unsorted);
-        AreEqual(100, sim.ExecuteScalar("select count(*) from t"));
     }
 }

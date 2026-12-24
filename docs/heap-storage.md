@@ -104,7 +104,7 @@ A table-level IX lock admits every writing session at once, as real's does; real
 `ConcurrentWriterTests` reproduces it: eight sessions mixing plain, multi-row and `MERGE` inserts, row-forwarding updates, deletes and rolled-back LOB inserts into one table, beside a `NOLOCK` and a `SNAPSHOT` reader, over a heap and a clustered table, versioned and not.
 Before the latch nearly every run of every variant failed (2026-10-01): rows lost — two inserts taking one tail-page slot, so an `OUTPUT` id named a row the other had overwritten — a `NullReferenceException` and torn-page `ArgumentOutOfRangeException`s from readers, a corrupted forward-target `HashSet`, LOB pages freed twice and chains that read short.
 
-`Heap.latch` is one reentrant lock per heap, and its declaration carries the contract: what runs under it, that it is held for the page mutation only and never across a wait on another session, and its order against the lock manager's gate, the version-store gate and the seek caches.
+`Heap.latch` is one reentrant lock per heap, and its declaration carries the contract: what runs under it, that it is held for the page mutation only, save by a seek-cache rebuild that keeps losing to the writers (`Heap.HoldWriters`, beside which readers go on), and never across a wait on another session, and its order against the lock manager's gate, the version-store gate and the seek caches.
 What it covers spans files:
 - **Every page write** — `Insert`, `UpdateAt`, `DeleteAt`, the LOB allocator and free, the tail trims, `TRUNCATE`'s swap, and the undo log's rollback and commit writes.
   Commit's `MarkSlotReclaimable` and a compaction reached from another session's insert both rewrite slot directory entries, which is why the undo log takes it too.

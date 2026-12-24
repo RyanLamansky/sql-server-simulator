@@ -159,7 +159,8 @@ internal sealed class HeapSeekCache
     // always come back ascending — a descending caller reads them from the
     // end — and an unbounded walk is the entry's memoized key order, shared
     // with every reader until the next write, so the caller must not change
-    // it.
+    // it. A read that waits, and so has to follow the writes landing while it
+    // runs, takes its rows from RowsPast instead.
     public ArraySegment<(int Page, int Slot)> OrderedSeek(
         Heap heap, HeapColumn[] schema, Heap? lobStore, int[] ordinals, SqlType[] commons,
         SqlValueKey? lower, bool lowerInclusive, SqlValueKey? upper, bool upperInclusive)
@@ -189,6 +190,37 @@ internal sealed class HeapSeekCache
     {
         lock (this.gate)
             return this.ResolveEntry(heap, schema, lobStore, ordinals, commons).EqualityCandidateArray(prefixKey);
+    }
+
+    /// <summary>
+    /// The next rows of an ordered read of <paramref name="ordinals"/> between
+    /// the bounds (<see cref="OrderedSeek"/>'s) that lie past
+    /// <paramref name="after"/>, the row it passed last, null as it begins:
+    /// <paramref name="limit"/> of them, or all that are left where the
+    /// key order is at hand and costs nothing more.
+    /// <paramref name="pinned"/> says the two bounds are one leading run of the
+    /// key, <paramref name="from"/> is the run read before this one, and
+    /// <paramref name="unique"/> that no two rows share a key, so that one
+    /// carrying the passed row's is another that took it since, and stands
+    /// where the read has been.
+    /// </summary>
+    public KeyRun RowsPast(
+        Heap heap, HeapColumn[] schema, Heap? lobStore, int[] ordinals, SqlType[] commons,
+        SqlValueKey? lower, bool lowerInclusive, SqlValueKey? upper, bool upperInclusive, bool pinned, bool descending,
+        KeyPosition? after, bool unique, KeyRun? from, int limit)
+    {
+        lock (this.gate)
+        {
+            var entry = this.ResolveEntry(heap, schema, lobStore, ordinals, commons);
+            if (from is not null && !from.Entry.Ordinals.AsSpan().SequenceEqual(entry.Ordinals))
+                entry = BroughtUpToDate(from.Entry, heap, schema, lobStore, traced: false);
+            var passed = after is { } position && unique && position.Key.ComponentCount > ordinals.Length
+                ? new KeyPosition(position.Key.Prefix(ordinals.Length), position.Address)
+                : after;
+            return pinned
+                ? entry.GroupRowsPast(lower!.Value, descending, passed, unique, limit)
+                : entry.RowsPast(lower, lowerInclusive, upper, upperInclusive, descending, passed, unique, limit);
+        }
     }
 
     /// <summary>
@@ -392,25 +424,47 @@ internal sealed class HeapSeekCache
 
         if (this.byLeadOrdinal.TryGetValue(lead, out var entry) && entry.Covers(ordinals, commons))
         {
-            if (entry.Generation != heap.MutationGeneration)
-            {
-                var events = heap.SnapshotSeekJournalSince(entry.Generation, out var currentGen);
-                if (events is not null)
-                {
-                    if (traced)
-                        IndexSeekDiagnostics.Sink?.Add("CacheReplay");
-                    entry.Apply(events, schema, lobStore, currentGen);
-                }
-                else
-                {
-                    entry = this.Rebuild(heap, schema, lobStore, entry.Ordinals, entry.Commons, lead, traced);
-                }
-            }
-
-            return entry;
+            var current = BroughtUpToDate(entry, heap, schema, lobStore, traced);
+            if (!ReferenceEquals(current, entry))
+                this.byLeadOrdinal[lead] = current;
+            return current;
         }
 
-        return this.Rebuild(heap, schema, lobStore, ordinals, commons, lead, traced);
+        return this.byLeadOrdinal[lead] = RebuildAsOfNow(heap, schema, lobStore, ordinals, commons, traced);
+    }
+
+    // The entry with the writes since its Generation replayed, or one rebuilt
+    // over its own ordinals when the journal no longer has them all. Caller
+    // holds the gate.
+    private static CacheEntry BroughtUpToDate(CacheEntry entry, Heap heap, HeapColumn[] schema, Heap? lobStore, bool traced)
+    {
+        if (entry.Generation == heap.MutationGeneration)
+            return entry;
+        if (heap.SnapshotSeekJournalSince(entry.Generation, out var currentGen) is not { } events)
+            return RebuildAsOfNow(heap, schema, lobStore, entry.Ordinals, entry.Commons, traced);
+        if (traced)
+            IndexSeekDiagnostics.Sink?.Add("CacheReplay");
+        entry.Apply(events, schema, lobStore, currentGen);
+        return entry;
+    }
+
+    // A rebuilt entry brought up to the writes that landed during its scan,
+    // some of which the scan saw and some not: replaying one the scan did see
+    // leaves the row where the last of them put it. Writers that outran the
+    // journal meanwhile are held off for a second scan, or a read rebuilding
+    // for each row it reads would never end beside them.
+    private static CacheEntry RebuildAsOfNow(Heap heap, HeapColumn[] schema, Heap? lobStore, int[] ordinals, SqlType[] commons, bool traced)
+    {
+        var entry = Rebuild(heap, schema, lobStore, ordinals, commons, traced);
+        if (entry.Generation == Volatile.Read(ref heap.MutationGeneration))
+            return entry;
+        if (heap.SnapshotSeekJournalSince(entry.Generation, out var currentGen) is { } events)
+        {
+            entry.Apply(events, schema, lobStore, currentGen);
+            return entry;
+        }
+        using var held = heap.HoldWriters();
+        return Rebuild(heap, schema, lobStore, ordinals, commons, traced);
     }
 
     // Whether ResolveEntry finds an entry for the request it can bring up to
@@ -460,7 +514,7 @@ internal sealed class HeapSeekCache
         ordinals.Length <= key.Length && key.AsSpan(0, ordinals.Length).SequenceEqual(ordinals);
 
     [MethodImpl(Tiering.OptimizeFirstCall)]
-    private CacheEntry Rebuild(Heap heap, HeapColumn[] schema, Heap? lobStore, int[] ordinals, SqlType[] commons, int lead, bool traced)
+    private static CacheEntry Rebuild(Heap heap, HeapColumn[] schema, Heap? lobStore, int[] ordinals, SqlType[] commons, bool traced)
     {
         // Activate journaling and capture the build generation BEFORE scanning,
         // so any mutation that lands during the scan is journaled at a later
@@ -493,7 +547,6 @@ internal sealed class HeapSeekCache
 
         var entry = new CacheEntry(buildGen, (int[])ordinals.Clone(), (SqlType[])commons.Clone(), buckets);
         entry.StartHeapOrder(heapOrdered, lastRid, maxKey);
-        this.byLeadOrdinal[lead] = entry;
         return entry;
     }
 
@@ -555,7 +608,7 @@ internal sealed class HeapSeekCache
     // once it has more, since a list of its own cost such a key 88 bytes
     // beyond the address. It lives in its dictionary's entry, which a write
     // changes in place, so a reader copies the addresses out under the gate.
-    private struct RidBucket((int Page, int Slot) only)
+    internal struct RidBucket((int Page, int Slot) only)
     {
         private (int Page, int Slot) single = only;
 
@@ -573,6 +626,31 @@ internal sealed class HeapSeekCache
         }
 
         public readonly (int Page, int Slot)[] ToArray() => this.many is { } list ? [.. list] : [this.single];
+
+        // Appends up to `limit` of the addresses past `after`, all being so
+        // without one, ascending or `descending`; whether that is all of them.
+        public readonly bool CopyPast((int Page, int Slot)? after, bool descending, int limit, List<(int Page, int Slot)> destination)
+        {
+            if (this.many is not { } list)
+            {
+                if (after is not { } passed || (descending ? this.single.CompareTo(passed) < 0 : this.single.CompareTo(passed) > 0))
+                    destination.Add(this.single);
+                return true;
+            }
+
+            var at = after is { } from ? list.BinarySearch(from) : descending ? ~list.Count : ~0;
+            if (descending)
+            {
+                var end = at < 0 ? ~at : at;
+                for (var i = end - 1; i >= Math.Max(0, end - limit); i--)
+                    destination.Add(list[i]);
+                return end <= limit;
+            }
+            var start = at < 0 ? ~at : at + 1;
+            var taken = Math.Min(limit, list.Count - start);
+            destination.AddRange(CollectionsMarshal.AsSpan(list).Slice(start, taken));
+            return start + taken == list.Count;
+        }
 
         // Puts `rid` in its place, or returns false when it is already listed.
         public bool Add((int Page, int Slot) rid)
@@ -651,7 +729,7 @@ internal sealed class HeapSeekCache
         }
     }
 
-    private sealed class CacheEntry(
+    internal sealed class CacheEntry(
         long generation, int[] ordinals, SqlType[] commons, Dictionary<SqlValueKey, RidBucket> buckets)
     {
         public long Generation = generation;
@@ -1190,6 +1268,124 @@ internal sealed class HeapSeekCache
             var start = lower is { } lk ? FirstPast(keys, lk, strictly: !lowerInclusive) : 0;
             var end = upper is { } uk ? FirstPast(keys, uk, strictly: upperInclusive) : keys.Length;
             return end <= start ? ArraySegment<(int Page, int Slot)>.Empty : new(addresses, start, end - start);
+        }
+
+        // See HeapSeekCache.RowsPast: a walk of the sorted keys, or once such
+        // walks have paid for it (see walkedKeys) a slice of the keyed order,
+        // which a write replaces and never changes.
+        public KeyRun RowsPast(
+            SqlValueKey? lower, bool lowerInclusive, SqlValueKey? upper, bool upperInclusive, bool descending, KeyPosition? after, bool unique, int limit)
+        {
+            if (this.keyedOrder is not null || this.walkedKeys >= this.Buckets.Count)
+                return this.KeyedRowsPast(lower, lowerInclusive, upper, upperInclusive, descending, after, unique);
+
+            var walk = new RunWalk(this, descending, after, unique, limit);
+            var sorted = this.EnsureSorted();
+            if (sorted.Count == 0)
+                return walk.Run(last: true);
+            // The whole order from its start needs no view, whose bounds cost more
+            // than the few rows a TOP reads of it.
+            var view = sorted;
+            if (after is not null || lower is not null || upper is not null)
+            {
+                var first = (descending ? null : after?.Key) ?? lower ?? sorted.Min;
+                var final = (descending ? after?.Key : null) ?? upper ?? sorted.Max;
+                if (KeyTupleComparer.Instance.Compare(first, final) > 0)
+                    return walk.Run(last: true);
+                view = sorted.GetViewBetween(first, final);
+            }
+            foreach (var key in descending ? view.Reverse() : view)
+            {
+                this.walkedKeys++;
+                if ((lower is { } lk && !lowerInclusive && KeyTupleComparer.Instance.Compare(key, lk) == 0)
+                    || (upper is { } uk && !upperInclusive && KeyTupleComparer.Instance.Compare(key, uk) == 0))
+                {
+                    continue;
+                }
+                if (!walk.Take(key))
+                    return walk.Run(last: false);
+            }
+            return walk.Run(last: true);
+        }
+
+        // The same of a read pinned on a leading run of the key and bounded
+        // nowhere else, from that run's group, found by hashing it: what a
+        // correlated TOP (1) … ORDER BY pays once per outer row.
+        public KeyRun GroupRowsPast(SqlValueKey prefix, bool descending, KeyPosition? after, bool unique, int limit)
+        {
+            if (!this.EnsureNarrowView(prefix.ComponentCount).TryGetValue(prefix, out var group))
+                return new(this, [], [], 0, 0, fromEnd: false, last: true);
+            var keys = group.Keys;
+            // The first rows of a group whose keys have one row each, as a unique
+            // key's do: its two lists run side by side, so the run is a piece of
+            // both, no key looked up.
+            if (after is null && this.GroupRids(group) is var rids && rids.Count == keys.Count)
+            {
+                var count = Math.Min(limit, keys.Count);
+                var from = descending ? keys.Count - count : 0;
+                return new(this, rids.GetRange(from, count), keys.GetRange(from, count), 0, count, fromEnd: descending, last: count == keys.Count);
+            }
+            var walk = new RunWalk(this, descending, after, unique, limit);
+            var step = descending ? -1 : 1;
+            var i = after is { } passed ? keys.BinarySearch(passed.Key, KeyTupleComparer.Instance) : descending ? keys.Count - 1 : 0;
+            if (i < 0)
+                i = descending ? ~i - 1 : ~i;
+            for (; i >= 0 && i < keys.Count; i += step)
+            {
+                if (!walk.Take(keys[i]))
+                    return walk.Run(last: false);
+            }
+            return walk.Run(last: true);
+        }
+
+        private KeyRun KeyedRowsPast(
+            SqlValueKey? lower, bool lowerInclusive, SqlValueKey? upper, bool upperInclusive, bool descending, KeyPosition? after, bool unique)
+        {
+            IndexSeekDiagnostics.Sink?.Add("CacheSlice");
+            var (order, keyList) = this.KeyedOrder();
+            var keys = CollectionsMarshal.AsSpan(keyList);
+            var start = lower is { } lk ? FirstPast(keys, lk, strictly: !lowerInclusive) : 0;
+            var end = upper is { } uk ? FirstPast(keys, uk, strictly: upperInclusive) : keys.Length;
+            if (after is { } passed)
+            {
+                // The passed key's run, and the passed row's place in it.
+                var (from, to) = (FirstPast(keys, passed.Key, strictly: false), FirstPast(keys, passed.Key, strictly: true));
+                if (!unique)
+                {
+                    var at = order.BinarySearch(from, to - from, passed.Address, null);
+                    (from, to) = at < 0 ? (~at, ~at) : (at, at + 1);
+                }
+                if (descending)
+                    end = Math.Min(end, from);
+                else
+                    start = Math.Max(start, to);
+            }
+            return new(this, order, keyList, start, Math.Max(start, end), fromEnd: descending, last: true);
+        }
+
+        // Collects a run key by key, in the order the read meets them.
+        private readonly struct RunWalk(CacheEntry entry, bool descending, KeyPosition? after, bool unique, int limit)
+        {
+            private readonly List<(int Page, int Slot)> addresses = [];
+            private readonly List<SqlValueKey> keys = [];
+
+            // Adds the rows of `key`; false once the run is full.
+            public bool Take(SqlValueKey key)
+            {
+                var at = after is { } passed && KeyTupleComparer.Instance.Compare(key, passed.Key) == 0 ? passed.Address : ((int Page, int Slot)?)null;
+                if (at is not null && unique)
+                    return true;
+                if (this.addresses.Count >= limit)
+                    return false;
+                if (!entry.Buckets.TryGetValue(key, out var bucket))
+                    return true;
+                var whole = bucket.CopyPast(at, descending, limit - this.addresses.Count, this.addresses);
+                while (this.keys.Count < this.addresses.Count)
+                    this.keys.Add(key);
+                return whole;
+            }
+
+            public KeyRun Run(bool last) => new(entry, this.addresses, this.keys, 0, this.addresses.Count, fromEnd: false, last);
         }
 
         // The walk above with an abort: returns null the moment the collected rid

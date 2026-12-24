@@ -97,3 +97,168 @@ A: begin tran; update p set k = 50 where k = 1; update p set k = 60 where k = 50
 B: insert c values (1)
 A: {end}
 O: select k from c
+
+-- A read held up at its first row, by a lock its WHERE waits on, while another
+-- session moves a row further along and commits.
+@level: rc = read committed
+@level: rr = repeatable read
+
+@move: nearer = update t set k = 6, v = 6 where k = 12
+@move: further = update t set k = 10, v = 10 where k = 5
+@move: nearer, then further = update t set k = 6, v = 6 where k = 12; update t set k = 20, v = 20 where k = 6
+@move: off one end = update t set k = -5, v = -5 where k = 9
+@move: off the other = update t set k = 500, v = 500 where k = 5
+
+## moved {move} while {level} reads / order by {order}
+S: create table t (k int primary key, v int not null, p char(300) not null default 'x', index ix (v)); insert t (k, v) values (0, 0), (1, 1), (5, 5), (9, 9), (12, 12), (100, 100)
+S: create table gate (id int primary key, n int); insert gate values (1, 1)
+A: begin tran; update gate set n = 2
+B: set transaction isolation level {level}; select k, v from t where (select max(n) from gate where id <= t.k + 100) = 2 order by {order}
+C: {move}
+A: commit
+
+@passed: to the end = update t set k = 50, v = 50 where k = 1
+@passed: to just ahead = update t set k = 11, v = 11 where k = 1
+
+-- The rows before the lock its WHERE waits on are read already.
+## a row already read, moved {passed} / order by {order}
+S: create table t (k int primary key, v int not null, p char(300) not null default 'x', index ix (v)); insert t (k, v) values (0, 0), (1, 1), (5, 5), (9, 9), (12, 12), (100, 100)
+S: create table gate (id int primary key, n int); insert gate values (1, 1)
+A: begin tran; update gate set n = 2
+B: select k, v from t where case when k < 9 then 2 else (select max(n) from gate where id <= t.k + 100) end = 2 order by {order}
+C: {passed}
+A: commit
+
+@shift: from ahead to behind = update t set k = 1 where k = 18
+@shift: skipped, to ahead = update t set k = 11 where k = 2
+@shift: ahead, nearer = update t set k = 9 where k = 18
+
+## a skipped part and a row {shift}
+S: create table t (k int primary key, p char(300) not null default 'x'); insert t (k) select value * 2 from generate_series(1, 10)
+A: begin tran; delete t where k = 6
+B: select k from t order by k offset 4 rows fetch next 3 rows only
+C: {shift}
+A: rollback
+
+-- A read stopped at two rows in turn, each by a lock its WHERE waits on.
+@first: nothing = select count(*) from t with (nolock)
+@first: a read row ahead = update t set k = 10 where k = 1
+@first: a row nearer = update t set k = 6 where k = 12
+@first: a key inserted ahead = insert t (k) values (7)
+
+@second: moved and rolled back = begin tran; update t set k = 40 where k = 10; rollback
+@second: moved and moved back = update t set k = 40 where k = 10; update t set k = 10 where k = 40
+@second: moved behind = update t set k = 8 where k = 10
+@second: a key passed taken by another row = delete t where k = 5; update t set k = 5 where k = 20
+@second: a key ahead deleted and inserted = delete t where k = 11; insert t (k) values (11)
+@second: a key inserted ahead and one behind = insert t (k) values (13), (3)
+
+@way: up =
+@way: down = desc
+
+## a scan {way} stopped twice, {first} / {second}
+S: create table t (k int primary key, p char(300) not null default 'x'); insert t (k) values (1), (5), (9), (11), (12), (20)
+S: create table five (id int primary key, n int); insert five values (1, 1); create table nine (id int primary key, n int); insert nine values (1, 1)
+A: begin tran; update five set n = 2
+D: begin tran; update nine set n = 2
+B: select k from t where case k when 5 then (select max(n) from five where id <= t.k) when 9 then (select max(n) from nine where id <= t.k) else 2 end = 2 order by k {way}
+C: {first}
+A: commit
+E: {second}
+D: commit
+
+@held: rewritten = update t set p = 'y' where k = 9
+@held: deleted = delete t where k = 9
+@held: moved ahead = update t set k = 15 where k = 9
+@held: moved behind = update t set k = 2 where k = 9
+
+@near: inserted just before it = insert t (k) values (7), (10)
+@near: moved just before it = update t set k = 7 where k = 20; update t set k = 10 where k = 1
+
+@lock: rc =
+@lock: rr = with (repeatableread)
+@lock: updlock = with (updlock)
+
+## a scan {way} waiting for a row {held}, another {near} / {lock} / {end}
+S: create table t (k int primary key, p char(300) not null default 'x'); insert t (k) values (1), (5), (9), (12), (20)
+A: begin tran; {held}
+B: select k from t {lock} order by k {way}
+C: {near}
+A: {end}
+
+## a scan stopped at a row another session deletes
+known: a READ COMMITTED read holds S on the row it stands on only while it waits on its client (docs/locking.md, Divergences)
+S: create table t (k int primary key, p char(300) not null default 'x'); insert t (k) values (1), (5), (9)
+S: create table five (id int primary key, n int); insert five values (1, 1)
+A: begin tran; update five set n = 2
+B: select k from t where case k when 5 then (select max(n) from five where id <= t.k) else 2 end = 2 order by k
+C: delete t where k = 5
+A: commit
+
+@offset: 1 = 1
+@offset: 2 = 2
+@offset: 3 = 3
+
+@early: a skipped row gone, another moved in = delete t where k = 5; update t set k = 3 where k = 12
+@early: a skipped row ahead = update t set k = 10 where k = 1
+@early: a skipped row ahead, another gone = update t set k = 10 where k = 5; delete t where k = 1
+@early: keys inserted on both sides = insert t (k) values (3), (10)
+
+@late: nothing = select count(*) from t with (nolock)
+@late: moved and rolled back = begin tran; update t set k = 40 where k = 10; rollback
+@late: a key inserted ahead = insert t (k) values (13)
+@late: keys behind gone = delete t where k < 5
+
+## an offset of {offset} going {way} stopped at two locked rows, {early} / {late}
+S: create table t (k int primary key, p char(300) not null default 'x'); insert t (k) values (1), (5), (9), (11), (12), (20)
+A: begin tran; update t set p = 'y' where k = 9
+D: begin tran; update t set p = 'y' where k = 11
+B: select k from t order by k {way} offset {offset} rows
+C: {early}
+A: commit
+C: {late}
+D: commit
+
+@tie: onto its value = update t set v = 5 where k = 4
+@tie: onto its value from behind = update t set v = 5 where k = 0
+@tie: off it and back = update t set v = 7 where k = 1; update t set v = 5 where k = 1
+@tie: inserted at its value = insert t values (6, 5)
+
+## a scan {way} stopped among equal values of an index, {tie}
+S: create table t (k int primary key, v int not null, index iv (v)); insert t values (0, 1), (1, 5), (2, 5), (3, 5), (4, 9)
+S: create table two (id int primary key, n int); insert two values (1, 1)
+A: begin tran; update two set n = 2
+B: select k, v from t where case k when 2 then (select max(n) from two where id <= t.k) else 2 end = 2 order by v {way}
+C: {tie}
+A: commit
+
+## a scan {way} stopped among equal values of a heap's index, {tie}
+S: create table t (k int not null, v int not null, index iv (v) include (k)); insert t values (0, 1), (1, 5), (2, 5), (3, 5), (4, 9)
+S: create table two (id int primary key, n int); insert two values (1, 1)
+A: begin tran; update two set n = 2
+B: select k, v from t where case k when 2 then (select max(n) from two where id <= t.k) else 2 end = 2 order by v {way}
+C: {tie}
+A: commit
+
+@state: two writes back = update t set s = 'b' where k = 1; save tran x; update t set s = 'c' where k = 1; delete t where k = 1
+@state: one write back = update t set s = 'b' where k = 1; save tran x; delete t where k = 1
+
+## a deleted row's earlier value, {state}
+S: create table t (k int primary key, s char(1)); insert t values (1, 'a'), (2, 'z')
+A: begin tran; {state}
+B: delete t where s = 'b'
+A: rollback tran x; commit
+O: select k, s from t order by k
+
+## a deleted row that never held the value
+known: a write waits on a deleted row only when a value it held passes the write's WHERE (docs/locking.md, A writer's target read)
+S: create table t (k int primary key, s char(1)); insert t values (1, 'a'), (2, 'z')
+A: begin tran; update t set s = 'c' where k = 1; save tran x; delete t where k = 1
+B: delete t where s = 'b'
+A: rollback tran x; commit
+O: select k, s from t order by k
+
+## a rollback under an index on an unstored column
+S: create table t (k int primary key, a int, c as (a * 2)); create index ic on t (c); insert t values (1, 1), (2, 2)
+A: begin tran; update t set a = 10 where k = 1; update t set a = 11 where k = 1; rollback; select @@trancount
+O: select k, a, c from t order by k

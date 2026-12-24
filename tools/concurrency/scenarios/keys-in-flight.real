@@ -3003,3 +3003,4195 @@ A: commit
 O: select k from c
   0 rows []
 
+## moved nearer while rc reads / order by k #0c464c19
+A: begin tran; update gate set n = 2
+  A: 1 affected
+B: set transaction isolation level read committed; select k, v from t where (select max(n) from gate where id <= t.k + 100) = 2 order by k
+  B waits
+C: update t set k = 6, v = 6 where k = 12
+  C: 1 affected
+A: commit
+  A: done
+  B: 6 rows [0|0 1|1 5|5 6|6 9|9 100|100]
+
+## moved nearer while rc reads / order by k desc #b1280b1b
+A: begin tran; update gate set n = 2
+  A: 1 affected
+B: set transaction isolation level read committed; select k, v from t where (select max(n) from gate where id <= t.k + 100) = 2 order by k desc
+  B waits
+C: update t set k = 6, v = 6 where k = 12
+  C: 1 affected
+A: commit
+  A: done
+  B: 6 rows [100|100 9|9 6|6 5|5 1|1 0|0]
+
+## moved nearer while rc reads / order by v #403c5363
+A: begin tran; update gate set n = 2
+  A: 1 affected
+B: set transaction isolation level read committed; select k, v from t where (select max(n) from gate where id <= t.k + 100) = 2 order by v
+  B waits
+C: update t set k = 6, v = 6 where k = 12
+  C: 1 affected
+A: commit
+  A: done
+  B: 6 rows [0|0 1|1 5|5 6|6 9|9 100|100]
+
+## moved nearer while rr reads / order by k #7b72e107
+A: begin tran; update gate set n = 2
+  A: 1 affected
+B: set transaction isolation level repeatable read; select k, v from t where (select max(n) from gate where id <= t.k + 100) = 2 order by k
+  B waits
+C: update t set k = 6, v = 6 where k = 12
+  C: 1 affected
+A: commit
+  A: done
+  B: 6 rows [0|0 1|1 5|5 6|6 9|9 100|100]
+
+## moved nearer while rr reads / order by k desc #b79252a9
+A: begin tran; update gate set n = 2
+  A: 1 affected
+B: set transaction isolation level repeatable read; select k, v from t where (select max(n) from gate where id <= t.k + 100) = 2 order by k desc
+  B waits
+C: update t set k = 6, v = 6 where k = 12
+  C: 1 affected
+A: commit
+  A: done
+  B: 6 rows [100|100 9|9 6|6 5|5 1|1 0|0]
+
+## moved nearer while rr reads / order by v #8a8932d9
+A: begin tran; update gate set n = 2
+  A: 1 affected
+B: set transaction isolation level repeatable read; select k, v from t where (select max(n) from gate where id <= t.k + 100) = 2 order by v
+  B waits
+C: update t set k = 6, v = 6 where k = 12
+  C: 1 affected
+A: commit
+  A: done
+  B: 6 rows [0|0 1|1 5|5 6|6 9|9 100|100]
+
+## moved further while rc reads / order by k #aeea6467
+A: begin tran; update gate set n = 2
+  A: 1 affected
+B: set transaction isolation level read committed; select k, v from t where (select max(n) from gate where id <= t.k + 100) = 2 order by k
+  B waits
+C: update t set k = 10, v = 10 where k = 5
+  C: 1 affected
+A: commit
+  A: done
+  B: 6 rows [0|0 1|1 9|9 10|10 12|12 100|100]
+
+## moved further while rc reads / order by k desc #7cbcdbbb
+A: begin tran; update gate set n = 2
+  A: 1 affected
+B: set transaction isolation level read committed; select k, v from t where (select max(n) from gate where id <= t.k + 100) = 2 order by k desc
+  B waits
+C: update t set k = 10, v = 10 where k = 5
+  C: 1 affected
+A: commit
+  A: done
+  B: 6 rows [100|100 12|12 10|10 9|9 1|1 0|0]
+
+## moved further while rc reads / order by v #affb1369
+A: begin tran; update gate set n = 2
+  A: 1 affected
+B: set transaction isolation level read committed; select k, v from t where (select max(n) from gate where id <= t.k + 100) = 2 order by v
+  B waits
+C: update t set k = 10, v = 10 where k = 5
+  C: 1 affected
+A: commit
+  A: done
+  B: 6 rows [0|0 1|1 9|9 10|10 12|12 100|100]
+
+## moved further while rr reads / order by k #ee44de90
+A: begin tran; update gate set n = 2
+  A: 1 affected
+B: set transaction isolation level repeatable read; select k, v from t where (select max(n) from gate where id <= t.k + 100) = 2 order by k
+  B waits
+C: update t set k = 10, v = 10 where k = 5
+  C: 1 affected
+A: commit
+  A: done
+  B: 6 rows [0|0 1|1 9|9 10|10 12|12 100|100]
+
+## moved further while rr reads / order by k desc #e13a8669
+A: begin tran; update gate set n = 2
+  A: 1 affected
+B: set transaction isolation level repeatable read; select k, v from t where (select max(n) from gate where id <= t.k + 100) = 2 order by k desc
+  B waits
+C: update t set k = 10, v = 10 where k = 5
+  C: 1 affected
+A: commit
+  A: done
+  B: 6 rows [100|100 12|12 10|10 9|9 1|1 0|0]
+
+## moved further while rr reads / order by v #71bd992f
+A: begin tran; update gate set n = 2
+  A: 1 affected
+B: set transaction isolation level repeatable read; select k, v from t where (select max(n) from gate where id <= t.k + 100) = 2 order by v
+  B waits
+C: update t set k = 10, v = 10 where k = 5
+  C: 1 affected
+A: commit
+  A: done
+  B: 6 rows [0|0 1|1 9|9 10|10 12|12 100|100]
+
+## moved nearer, then further while rc reads / order by k #bb291bc0
+A: begin tran; update gate set n = 2
+  A: 1 affected
+B: set transaction isolation level read committed; select k, v from t where (select max(n) from gate where id <= t.k + 100) = 2 order by k
+  B waits
+C: update t set k = 6, v = 6 where k = 12; update t set k = 20, v = 20 where k = 6
+  C: 2 affected
+A: commit
+  A: done
+  B: 6 rows [0|0 1|1 5|5 9|9 20|20 100|100]
+
+## moved nearer, then further while rc reads / order by k desc #cc62f9ef
+A: begin tran; update gate set n = 2
+  A: 1 affected
+B: set transaction isolation level read committed; select k, v from t where (select max(n) from gate where id <= t.k + 100) = 2 order by k desc
+  B waits
+C: update t set k = 6, v = 6 where k = 12; update t set k = 20, v = 20 where k = 6
+  C: 2 affected
+A: commit
+  A: done
+  B: 6 rows [100|100 20|20 9|9 5|5 1|1 0|0]
+
+## moved nearer, then further while rc reads / order by v #7c12b4e0
+A: begin tran; update gate set n = 2
+  A: 1 affected
+B: set transaction isolation level read committed; select k, v from t where (select max(n) from gate where id <= t.k + 100) = 2 order by v
+  B waits
+C: update t set k = 6, v = 6 where k = 12; update t set k = 20, v = 20 where k = 6
+  C: 2 affected
+A: commit
+  A: done
+  B: 6 rows [0|0 1|1 5|5 9|9 20|20 100|100]
+
+## moved nearer, then further while rr reads / order by k #9ba713cd
+A: begin tran; update gate set n = 2
+  A: 1 affected
+B: set transaction isolation level repeatable read; select k, v from t where (select max(n) from gate where id <= t.k + 100) = 2 order by k
+  B waits
+C: update t set k = 6, v = 6 where k = 12; update t set k = 20, v = 20 where k = 6
+  C: 2 affected
+A: commit
+  A: done
+  B: 6 rows [0|0 1|1 5|5 9|9 20|20 100|100]
+
+## moved nearer, then further while rr reads / order by k desc #3c3bc257
+A: begin tran; update gate set n = 2
+  A: 1 affected
+B: set transaction isolation level repeatable read; select k, v from t where (select max(n) from gate where id <= t.k + 100) = 2 order by k desc
+  B waits
+C: update t set k = 6, v = 6 where k = 12; update t set k = 20, v = 20 where k = 6
+  C: 2 affected
+A: commit
+  A: done
+  B: 6 rows [100|100 20|20 9|9 5|5 1|1 0|0]
+
+## moved nearer, then further while rr reads / order by v #dc134e94
+A: begin tran; update gate set n = 2
+  A: 1 affected
+B: set transaction isolation level repeatable read; select k, v from t where (select max(n) from gate where id <= t.k + 100) = 2 order by v
+  B waits
+C: update t set k = 6, v = 6 where k = 12; update t set k = 20, v = 20 where k = 6
+  C: 2 affected
+A: commit
+  A: done
+  B: 6 rows [0|0 1|1 5|5 9|9 20|20 100|100]
+
+## moved off one end while rc reads / order by k #df1a94e7
+A: begin tran; update gate set n = 2
+  A: 1 affected
+B: set transaction isolation level read committed; select k, v from t where (select max(n) from gate where id <= t.k + 100) = 2 order by k
+  B waits
+C: update t set k = -5, v = -5 where k = 9
+  C: 1 affected
+A: commit
+  A: done
+  B: 5 rows [0|0 1|1 5|5 12|12 100|100]
+
+## moved off one end while rc reads / order by k desc #ab04440e
+A: begin tran; update gate set n = 2
+  A: 1 affected
+B: set transaction isolation level read committed; select k, v from t where (select max(n) from gate where id <= t.k + 100) = 2 order by k desc
+  B waits
+C: update t set k = -5, v = -5 where k = 9
+  C: 1 affected
+A: commit
+  A: done
+  B: 6 rows [100|100 12|12 5|5 1|1 0|0 -5|-5]
+
+## moved off one end while rc reads / order by v #10c8f310
+A: begin tran; update gate set n = 2
+  A: 1 affected
+B: set transaction isolation level read committed; select k, v from t where (select max(n) from gate where id <= t.k + 100) = 2 order by v
+  B waits
+C: update t set k = -5, v = -5 where k = 9
+  C: 1 affected
+A: commit
+  A: done
+  B: 5 rows [0|0 1|1 5|5 12|12 100|100]
+
+## moved off one end while rr reads / order by k #f1bab796
+A: begin tran; update gate set n = 2
+  A: 1 affected
+B: set transaction isolation level repeatable read; select k, v from t where (select max(n) from gate where id <= t.k + 100) = 2 order by k
+  B waits
+C: update t set k = -5, v = -5 where k = 9
+  C: 1 affected
+A: commit
+  A: done
+  B: 5 rows [0|0 1|1 5|5 12|12 100|100]
+
+## moved off one end while rr reads / order by k desc #ac847ce8
+A: begin tran; update gate set n = 2
+  A: 1 affected
+B: set transaction isolation level repeatable read; select k, v from t where (select max(n) from gate where id <= t.k + 100) = 2 order by k desc
+  B waits
+C: update t set k = -5, v = -5 where k = 9
+  C: 1 affected
+A: commit
+  A: done
+  B: 6 rows [100|100 12|12 5|5 1|1 0|0 -5|-5]
+
+## moved off one end while rr reads / order by v #79c8ce85
+A: begin tran; update gate set n = 2
+  A: 1 affected
+B: set transaction isolation level repeatable read; select k, v from t where (select max(n) from gate where id <= t.k + 100) = 2 order by v
+  B waits
+C: update t set k = -5, v = -5 where k = 9
+  C: 1 affected
+A: commit
+  A: done
+  B: 5 rows [0|0 1|1 5|5 12|12 100|100]
+
+## moved off the other while rc reads / order by k #8457ecc7
+A: begin tran; update gate set n = 2
+  A: 1 affected
+B: set transaction isolation level read committed; select k, v from t where (select max(n) from gate where id <= t.k + 100) = 2 order by k
+  B waits
+C: update t set k = 500, v = 500 where k = 5
+  C: 1 affected
+A: commit
+  A: done
+  B: 6 rows [0|0 1|1 9|9 12|12 100|100 500|500]
+
+## moved off the other while rc reads / order by k desc #c260306a
+A: begin tran; update gate set n = 2
+  A: 1 affected
+B: set transaction isolation level read committed; select k, v from t where (select max(n) from gate where id <= t.k + 100) = 2 order by k desc
+  B waits
+C: update t set k = 500, v = 500 where k = 5
+  C: 1 affected
+A: commit
+  A: done
+  B: 5 rows [100|100 12|12 9|9 1|1 0|0]
+
+## moved off the other while rc reads / order by v #194d0bd0
+A: begin tran; update gate set n = 2
+  A: 1 affected
+B: set transaction isolation level read committed; select k, v from t where (select max(n) from gate where id <= t.k + 100) = 2 order by v
+  B waits
+C: update t set k = 500, v = 500 where k = 5
+  C: 1 affected
+A: commit
+  A: done
+  B: 6 rows [0|0 1|1 9|9 12|12 100|100 500|500]
+
+## moved off the other while rr reads / order by k #a25a9492
+A: begin tran; update gate set n = 2
+  A: 1 affected
+B: set transaction isolation level repeatable read; select k, v from t where (select max(n) from gate where id <= t.k + 100) = 2 order by k
+  B waits
+C: update t set k = 500, v = 500 where k = 5
+  C: 1 affected
+A: commit
+  A: done
+  B: 6 rows [0|0 1|1 9|9 12|12 100|100 500|500]
+
+## moved off the other while rr reads / order by k desc #84515207
+A: begin tran; update gate set n = 2
+  A: 1 affected
+B: set transaction isolation level repeatable read; select k, v from t where (select max(n) from gate where id <= t.k + 100) = 2 order by k desc
+  B waits
+C: update t set k = 500, v = 500 where k = 5
+  C: 1 affected
+A: commit
+  A: done
+  B: 5 rows [100|100 12|12 9|9 1|1 0|0]
+
+## moved off the other while rr reads / order by v #2cc35407
+A: begin tran; update gate set n = 2
+  A: 1 affected
+B: set transaction isolation level repeatable read; select k, v from t where (select max(n) from gate where id <= t.k + 100) = 2 order by v
+  B waits
+C: update t set k = 500, v = 500 where k = 5
+  C: 1 affected
+A: commit
+  A: done
+  B: 6 rows [0|0 1|1 9|9 12|12 100|100 500|500]
+
+## a row already read, moved to the end / order by k #6a326399
+A: begin tran; update gate set n = 2
+  A: 1 affected
+B: select k, v from t where case when k < 9 then 2 else (select max(n) from gate where id <= t.k + 100) end = 2 order by k
+  B waits
+C: update t set k = 50, v = 50 where k = 1
+  C: 1 affected
+A: commit
+  A: done
+  B: 7 rows [0|0 1|1 5|5 9|9 12|12 50|50 100|100]
+
+## a row already read, moved to the end / order by k desc #50bc7450
+A: begin tran; update gate set n = 2
+  A: 1 affected
+B: select k, v from t where case when k < 9 then 2 else (select max(n) from gate where id <= t.k + 100) end = 2 order by k desc
+  B waits
+C: update t set k = 50, v = 50 where k = 1
+  C: 1 affected
+A: commit
+  A: done
+  B: 6 rows [100|100 50|50 12|12 9|9 5|5 0|0]
+
+## a row already read, moved to the end / order by v #21fdf13f
+A: begin tran; update gate set n = 2
+  A: 1 affected
+B: select k, v from t where case when k < 9 then 2 else (select max(n) from gate where id <= t.k + 100) end = 2 order by v
+  B waits
+C: update t set k = 50, v = 50 where k = 1
+  C: 1 affected
+A: commit
+  A: done
+  B: 7 rows [0|0 1|1 5|5 9|9 12|12 50|50 100|100]
+
+## a row already read, moved to just ahead / order by k #1d79fa85
+A: begin tran; update gate set n = 2
+  A: 1 affected
+B: select k, v from t where case when k < 9 then 2 else (select max(n) from gate where id <= t.k + 100) end = 2 order by k
+  B waits
+C: update t set k = 11, v = 11 where k = 1
+  C: 1 affected
+A: commit
+  A: done
+  B: 7 rows [0|0 1|1 5|5 9|9 11|11 12|12 100|100]
+
+## a row already read, moved to just ahead / order by k desc #837da082
+A: begin tran; update gate set n = 2
+  A: 1 affected
+B: select k, v from t where case when k < 9 then 2 else (select max(n) from gate where id <= t.k + 100) end = 2 order by k desc
+  B waits
+C: update t set k = 11, v = 11 where k = 1
+  C: 1 affected
+A: commit
+  A: done
+  B: 6 rows [100|100 12|12 11|11 9|9 5|5 0|0]
+
+## a row already read, moved to just ahead / order by v #75fec3eb
+A: begin tran; update gate set n = 2
+  A: 1 affected
+B: select k, v from t where case when k < 9 then 2 else (select max(n) from gate where id <= t.k + 100) end = 2 order by v
+  B waits
+C: update t set k = 11, v = 11 where k = 1
+  C: 1 affected
+A: commit
+  A: done
+  B: 7 rows [0|0 1|1 5|5 9|9 11|11 12|12 100|100]
+
+## a skipped part and a row from ahead to behind #22d8d516
+A: begin tran; delete t where k = 6
+  A: 1 affected
+B: select k from t order by k offset 4 rows fetch next 3 rows only
+  B waits
+C: update t set k = 1 where k = 18
+  C: 1 affected
+A: rollback
+  A: done
+  B: 3 rows [10 12 14]
+
+## a skipped part and a row skipped, to ahead #de1dc1ab
+A: begin tran; delete t where k = 6
+  A: 1 affected
+B: select k from t order by k offset 4 rows fetch next 3 rows only
+  B waits
+C: update t set k = 11 where k = 2
+  C: 1 affected
+A: rollback
+  A: done
+  B: 3 rows [10 11 12]
+
+## a skipped part and a row ahead, nearer #a037ba1b
+A: begin tran; delete t where k = 6
+  A: 1 affected
+B: select k from t order by k offset 4 rows fetch next 3 rows only
+  B waits
+C: update t set k = 9 where k = 18
+  C: 1 affected
+A: rollback
+  A: done
+  B: 3 rows [9 10 12]
+
+## a scan up stopped twice, nothing / moved and rolled back #19a6b9da
+A: begin tran; update five set n = 2
+  A: 1 affected
+D: begin tran; update nine set n = 2
+  D: 1 affected
+B: select k from t where case k when 5 then (select max(n) from five where id <= t.k) when 9 then (select max(n) from nine where id <= t.k) else 2 end = 2 order by k 
+  B waits
+C: select count(*) from t with (nolock)
+  C: 1 rows [6]
+A: commit
+  A: done
+E: begin tran; update t set k = 40 where k = 10; rollback
+  E: 0 affected
+D: commit
+  B: 6 rows [1 5 9 11 12 20]
+  D: done
+
+## a scan up stopped twice, nothing / moved and moved back #5617bd4e
+A: begin tran; update five set n = 2
+  A: 1 affected
+D: begin tran; update nine set n = 2
+  D: 1 affected
+B: select k from t where case k when 5 then (select max(n) from five where id <= t.k) when 9 then (select max(n) from nine where id <= t.k) else 2 end = 2 order by k 
+  B waits
+C: select count(*) from t with (nolock)
+  C: 1 rows [6]
+A: commit
+  A: done
+E: update t set k = 40 where k = 10; update t set k = 10 where k = 40
+  E: 0 affected
+D: commit
+  B: 6 rows [1 5 9 11 12 20]
+  D: done
+
+## a scan up stopped twice, nothing / moved behind #80a8a6ba
+A: begin tran; update five set n = 2
+  A: 1 affected
+D: begin tran; update nine set n = 2
+  D: 1 affected
+B: select k from t where case k when 5 then (select max(n) from five where id <= t.k) when 9 then (select max(n) from nine where id <= t.k) else 2 end = 2 order by k 
+  B waits
+C: select count(*) from t with (nolock)
+  C: 1 rows [6]
+A: commit
+  A: done
+E: update t set k = 8 where k = 10
+  E: 0 affected
+D: commit
+  B: 6 rows [1 5 9 11 12 20]
+  D: done
+
+## a scan up stopped twice, nothing / a key passed taken by another row #8cb02bda
+A: begin tran; update five set n = 2
+  A: 1 affected
+D: begin tran; update nine set n = 2
+  D: 1 affected
+B: select k from t where case k when 5 then (select max(n) from five where id <= t.k) when 9 then (select max(n) from nine where id <= t.k) else 2 end = 2 order by k 
+  B waits
+C: select count(*) from t with (nolock)
+  C: 1 rows [6]
+A: commit
+  A: done
+E: delete t where k = 5; update t set k = 5 where k = 20
+  E: 2 affected
+D: commit
+  B: 5 rows [1 5 9 11 12]
+  D: done
+
+## a scan up stopped twice, nothing / a key ahead deleted and inserted #f6637d9d
+A: begin tran; update five set n = 2
+  A: 1 affected
+D: begin tran; update nine set n = 2
+  D: 1 affected
+B: select k from t where case k when 5 then (select max(n) from five where id <= t.k) when 9 then (select max(n) from nine where id <= t.k) else 2 end = 2 order by k 
+  B waits
+C: select count(*) from t with (nolock)
+  C: 1 rows [6]
+A: commit
+  A: done
+E: delete t where k = 11; insert t (k) values (11)
+  E: 2 affected
+D: commit
+  B: 6 rows [1 5 9 11 12 20]
+  D: done
+
+## a scan up stopped twice, nothing / a key inserted ahead and one behind #3a3bb170
+A: begin tran; update five set n = 2
+  A: 1 affected
+D: begin tran; update nine set n = 2
+  D: 1 affected
+B: select k from t where case k when 5 then (select max(n) from five where id <= t.k) when 9 then (select max(n) from nine where id <= t.k) else 2 end = 2 order by k 
+  B waits
+C: select count(*) from t with (nolock)
+  C: 1 rows [6]
+A: commit
+  A: done
+E: insert t (k) values (13), (3)
+  E: 2 affected
+D: commit
+  B: 7 rows [1 5 9 11 12 13 20]
+  D: done
+
+## a scan up stopped twice, a read row ahead / moved and rolled back #1320e83f
+A: begin tran; update five set n = 2
+  A: 1 affected
+D: begin tran; update nine set n = 2
+  D: 1 affected
+B: select k from t where case k when 5 then (select max(n) from five where id <= t.k) when 9 then (select max(n) from nine where id <= t.k) else 2 end = 2 order by k 
+  B waits
+C: update t set k = 10 where k = 1
+  C: 1 affected
+A: commit
+  A: done
+E: begin tran; update t set k = 40 where k = 10; rollback
+  E: 1 affected
+D: commit
+  B: 7 rows [1 5 9 10 11 12 20]
+  D: done
+
+## a scan up stopped twice, a read row ahead / moved and moved back #8e9e9631
+A: begin tran; update five set n = 2
+  A: 1 affected
+D: begin tran; update nine set n = 2
+  D: 1 affected
+B: select k from t where case k when 5 then (select max(n) from five where id <= t.k) when 9 then (select max(n) from nine where id <= t.k) else 2 end = 2 order by k 
+  B waits
+C: update t set k = 10 where k = 1
+  C: 1 affected
+A: commit
+  A: done
+E: update t set k = 40 where k = 10; update t set k = 10 where k = 40
+  E: 2 affected
+D: commit
+  B: 7 rows [1 5 9 10 11 12 20]
+  D: done
+
+## a scan up stopped twice, a read row ahead / moved behind #3422b0fd
+A: begin tran; update five set n = 2
+  A: 1 affected
+D: begin tran; update nine set n = 2
+  D: 1 affected
+B: select k from t where case k when 5 then (select max(n) from five where id <= t.k) when 9 then (select max(n) from nine where id <= t.k) else 2 end = 2 order by k 
+  B waits
+C: update t set k = 10 where k = 1
+  C: 1 affected
+A: commit
+  A: done
+E: update t set k = 8 where k = 10
+  E: 1 affected
+D: commit
+  B: 6 rows [1 5 9 11 12 20]
+  D: done
+
+## a scan up stopped twice, a read row ahead / a key passed taken by another row #b63d59a9
+A: begin tran; update five set n = 2
+  A: 1 affected
+D: begin tran; update nine set n = 2
+  D: 1 affected
+B: select k from t where case k when 5 then (select max(n) from five where id <= t.k) when 9 then (select max(n) from nine where id <= t.k) else 2 end = 2 order by k 
+  B waits
+C: update t set k = 10 where k = 1
+  C: 1 affected
+A: commit
+  A: done
+E: delete t where k = 5; update t set k = 5 where k = 20
+  E: 2 affected
+D: commit
+  B: 6 rows [1 5 9 10 11 12]
+  D: done
+
+## a scan up stopped twice, a read row ahead / a key ahead deleted and inserted #6d43346e
+A: begin tran; update five set n = 2
+  A: 1 affected
+D: begin tran; update nine set n = 2
+  D: 1 affected
+B: select k from t where case k when 5 then (select max(n) from five where id <= t.k) when 9 then (select max(n) from nine where id <= t.k) else 2 end = 2 order by k 
+  B waits
+C: update t set k = 10 where k = 1
+  C: 1 affected
+A: commit
+  A: done
+E: delete t where k = 11; insert t (k) values (11)
+  E: 2 affected
+D: commit
+  B: 7 rows [1 5 9 10 11 12 20]
+  D: done
+
+## a scan up stopped twice, a read row ahead / a key inserted ahead and one behind #ce83a688
+A: begin tran; update five set n = 2
+  A: 1 affected
+D: begin tran; update nine set n = 2
+  D: 1 affected
+B: select k from t where case k when 5 then (select max(n) from five where id <= t.k) when 9 then (select max(n) from nine where id <= t.k) else 2 end = 2 order by k 
+  B waits
+C: update t set k = 10 where k = 1
+  C: 1 affected
+A: commit
+  A: done
+E: insert t (k) values (13), (3)
+  E: 2 affected
+D: commit
+  B: 8 rows [1 5 9 10 11 12 13 20]
+  D: done
+
+## a scan up stopped twice, a row nearer / moved and rolled back #445cfb8a
+A: begin tran; update five set n = 2
+  A: 1 affected
+D: begin tran; update nine set n = 2
+  D: 1 affected
+B: select k from t where case k when 5 then (select max(n) from five where id <= t.k) when 9 then (select max(n) from nine where id <= t.k) else 2 end = 2 order by k 
+  B waits
+C: update t set k = 6 where k = 12
+  C: 1 affected
+A: commit
+  A: done
+E: begin tran; update t set k = 40 where k = 10; rollback
+  E: 0 affected
+D: commit
+  B: 6 rows [1 5 6 9 11 20]
+  D: done
+
+## a scan up stopped twice, a row nearer / moved and moved back #ca023c09
+A: begin tran; update five set n = 2
+  A: 1 affected
+D: begin tran; update nine set n = 2
+  D: 1 affected
+B: select k from t where case k when 5 then (select max(n) from five where id <= t.k) when 9 then (select max(n) from nine where id <= t.k) else 2 end = 2 order by k 
+  B waits
+C: update t set k = 6 where k = 12
+  C: 1 affected
+A: commit
+  A: done
+E: update t set k = 40 where k = 10; update t set k = 10 where k = 40
+  E: 0 affected
+D: commit
+  B: 6 rows [1 5 6 9 11 20]
+  D: done
+
+## a scan up stopped twice, a row nearer / moved behind #6428184d
+A: begin tran; update five set n = 2
+  A: 1 affected
+D: begin tran; update nine set n = 2
+  D: 1 affected
+B: select k from t where case k when 5 then (select max(n) from five where id <= t.k) when 9 then (select max(n) from nine where id <= t.k) else 2 end = 2 order by k 
+  B waits
+C: update t set k = 6 where k = 12
+  C: 1 affected
+A: commit
+  A: done
+E: update t set k = 8 where k = 10
+  E: 0 affected
+D: commit
+  B: 6 rows [1 5 6 9 11 20]
+  D: done
+
+## a scan up stopped twice, a row nearer / a key passed taken by another row #094151eb
+A: begin tran; update five set n = 2
+  A: 1 affected
+D: begin tran; update nine set n = 2
+  D: 1 affected
+B: select k from t where case k when 5 then (select max(n) from five where id <= t.k) when 9 then (select max(n) from nine where id <= t.k) else 2 end = 2 order by k 
+  B waits
+C: update t set k = 6 where k = 12
+  C: 1 affected
+A: commit
+  A: done
+E: delete t where k = 5; update t set k = 5 where k = 20
+  E: 2 affected
+D: commit
+  B: 5 rows [1 5 6 9 11]
+  D: done
+
+## a scan up stopped twice, a row nearer / a key ahead deleted and inserted #bf8847e2
+A: begin tran; update five set n = 2
+  A: 1 affected
+D: begin tran; update nine set n = 2
+  D: 1 affected
+B: select k from t where case k when 5 then (select max(n) from five where id <= t.k) when 9 then (select max(n) from nine where id <= t.k) else 2 end = 2 order by k 
+  B waits
+C: update t set k = 6 where k = 12
+  C: 1 affected
+A: commit
+  A: done
+E: delete t where k = 11; insert t (k) values (11)
+  E: 2 affected
+D: commit
+  B: 6 rows [1 5 6 9 11 20]
+  D: done
+
+## a scan up stopped twice, a row nearer / a key inserted ahead and one behind #ad63ed6e
+A: begin tran; update five set n = 2
+  A: 1 affected
+D: begin tran; update nine set n = 2
+  D: 1 affected
+B: select k from t where case k when 5 then (select max(n) from five where id <= t.k) when 9 then (select max(n) from nine where id <= t.k) else 2 end = 2 order by k 
+  B waits
+C: update t set k = 6 where k = 12
+  C: 1 affected
+A: commit
+  A: done
+E: insert t (k) values (13), (3)
+  E: 2 affected
+D: commit
+  B: 7 rows [1 5 6 9 11 13 20]
+  D: done
+
+## a scan up stopped twice, a key inserted ahead / moved and rolled back #0d698806
+A: begin tran; update five set n = 2
+  A: 1 affected
+D: begin tran; update nine set n = 2
+  D: 1 affected
+B: select k from t where case k when 5 then (select max(n) from five where id <= t.k) when 9 then (select max(n) from nine where id <= t.k) else 2 end = 2 order by k 
+  B waits
+C: insert t (k) values (7)
+  C: 1 affected
+A: commit
+  A: done
+E: begin tran; update t set k = 40 where k = 10; rollback
+  E: 0 affected
+D: commit
+  B: 7 rows [1 5 7 9 11 12 20]
+  D: done
+
+## a scan up stopped twice, a key inserted ahead / moved and moved back #c9ab3bb3
+A: begin tran; update five set n = 2
+  A: 1 affected
+D: begin tran; update nine set n = 2
+  D: 1 affected
+B: select k from t where case k when 5 then (select max(n) from five where id <= t.k) when 9 then (select max(n) from nine where id <= t.k) else 2 end = 2 order by k 
+  B waits
+C: insert t (k) values (7)
+  C: 1 affected
+A: commit
+  A: done
+E: update t set k = 40 where k = 10; update t set k = 10 where k = 40
+  E: 0 affected
+D: commit
+  B: 7 rows [1 5 7 9 11 12 20]
+  D: done
+
+## a scan up stopped twice, a key inserted ahead / moved behind #ae61adf1
+A: begin tran; update five set n = 2
+  A: 1 affected
+D: begin tran; update nine set n = 2
+  D: 1 affected
+B: select k from t where case k when 5 then (select max(n) from five where id <= t.k) when 9 then (select max(n) from nine where id <= t.k) else 2 end = 2 order by k 
+  B waits
+C: insert t (k) values (7)
+  C: 1 affected
+A: commit
+  A: done
+E: update t set k = 8 where k = 10
+  E: 0 affected
+D: commit
+  B: 7 rows [1 5 7 9 11 12 20]
+  D: done
+
+## a scan up stopped twice, a key inserted ahead / a key passed taken by another row #600b1db0
+A: begin tran; update five set n = 2
+  A: 1 affected
+D: begin tran; update nine set n = 2
+  D: 1 affected
+B: select k from t where case k when 5 then (select max(n) from five where id <= t.k) when 9 then (select max(n) from nine where id <= t.k) else 2 end = 2 order by k 
+  B waits
+C: insert t (k) values (7)
+  C: 1 affected
+A: commit
+  A: done
+E: delete t where k = 5; update t set k = 5 where k = 20
+  E: 2 affected
+D: commit
+  B: 6 rows [1 5 7 9 11 12]
+  D: done
+
+## a scan up stopped twice, a key inserted ahead / a key ahead deleted and inserted #69161c31
+A: begin tran; update five set n = 2
+  A: 1 affected
+D: begin tran; update nine set n = 2
+  D: 1 affected
+B: select k from t where case k when 5 then (select max(n) from five where id <= t.k) when 9 then (select max(n) from nine where id <= t.k) else 2 end = 2 order by k 
+  B waits
+C: insert t (k) values (7)
+  C: 1 affected
+A: commit
+  A: done
+E: delete t where k = 11; insert t (k) values (11)
+  E: 2 affected
+D: commit
+  B: 7 rows [1 5 7 9 11 12 20]
+  D: done
+
+## a scan up stopped twice, a key inserted ahead / a key inserted ahead and one behind #be7c3d80
+A: begin tran; update five set n = 2
+  A: 1 affected
+D: begin tran; update nine set n = 2
+  D: 1 affected
+B: select k from t where case k when 5 then (select max(n) from five where id <= t.k) when 9 then (select max(n) from nine where id <= t.k) else 2 end = 2 order by k 
+  B waits
+C: insert t (k) values (7)
+  C: 1 affected
+A: commit
+  A: done
+E: insert t (k) values (13), (3)
+  E: 2 affected
+D: commit
+  B: 8 rows [1 5 7 9 11 12 13 20]
+  D: done
+
+## a scan down stopped twice, nothing / moved and rolled back #1b77df69
+A: begin tran; update five set n = 2
+  A: 1 affected
+D: begin tran; update nine set n = 2
+  D: 1 affected
+B: select k from t where case k when 5 then (select max(n) from five where id <= t.k) when 9 then (select max(n) from nine where id <= t.k) else 2 end = 2 order by k desc
+  B waits
+C: select count(*) from t with (nolock)
+  C: 1 rows [6]
+A: commit
+  A: done
+E: begin tran; update t set k = 40 where k = 10; rollback
+  E: 0 affected
+D: commit
+  B: 6 rows [20 12 11 9 5 1]
+  D: done
+
+## a scan down stopped twice, nothing / moved and moved back #1f93174f
+A: begin tran; update five set n = 2
+  A: 1 affected
+D: begin tran; update nine set n = 2
+  D: 1 affected
+B: select k from t where case k when 5 then (select max(n) from five where id <= t.k) when 9 then (select max(n) from nine where id <= t.k) else 2 end = 2 order by k desc
+  B waits
+C: select count(*) from t with (nolock)
+  C: 1 rows [6]
+A: commit
+  A: done
+E: update t set k = 40 where k = 10; update t set k = 10 where k = 40
+  E: 0 affected
+D: commit
+  B: 6 rows [20 12 11 9 5 1]
+  D: done
+
+## a scan down stopped twice, nothing / moved behind #cc8e85c0
+A: begin tran; update five set n = 2
+  A: 1 affected
+D: begin tran; update nine set n = 2
+  D: 1 affected
+B: select k from t where case k when 5 then (select max(n) from five where id <= t.k) when 9 then (select max(n) from nine where id <= t.k) else 2 end = 2 order by k desc
+  B waits
+C: select count(*) from t with (nolock)
+  C: 1 rows [6]
+A: commit
+  A: done
+E: update t set k = 8 where k = 10
+  E: 0 affected
+D: commit
+  B: 6 rows [20 12 11 9 5 1]
+  D: done
+
+## a scan down stopped twice, nothing / a key passed taken by another row #b2134f88
+A: begin tran; update five set n = 2
+  A: 1 affected
+D: begin tran; update nine set n = 2
+  D: 1 affected
+B: select k from t where case k when 5 then (select max(n) from five where id <= t.k) when 9 then (select max(n) from nine where id <= t.k) else 2 end = 2 order by k desc
+  B waits
+C: select count(*) from t with (nolock)
+  C: 1 rows [6]
+A: commit
+  A: done
+E: delete t where k = 5; update t set k = 5 where k = 20
+  E: 2 affected
+D: commit
+  B: 6 rows [20 12 11 9 5 1]
+  D: done
+
+## a scan down stopped twice, nothing / a key ahead deleted and inserted #36b0330d
+A: begin tran; update five set n = 2
+  A: 1 affected
+D: begin tran; update nine set n = 2
+  D: 1 affected
+B: select k from t where case k when 5 then (select max(n) from five where id <= t.k) when 9 then (select max(n) from nine where id <= t.k) else 2 end = 2 order by k desc
+  B waits
+C: select count(*) from t with (nolock)
+  C: 1 rows [6]
+A: commit
+  A: done
+E: delete t where k = 11; insert t (k) values (11)
+  E: 2 affected
+D: commit
+  B: 6 rows [20 12 11 9 5 1]
+  D: done
+
+## a scan down stopped twice, nothing / a key inserted ahead and one behind #49b48bb4
+A: begin tran; update five set n = 2
+  A: 1 affected
+D: begin tran; update nine set n = 2
+  D: 1 affected
+B: select k from t where case k when 5 then (select max(n) from five where id <= t.k) when 9 then (select max(n) from nine where id <= t.k) else 2 end = 2 order by k desc
+  B waits
+C: select count(*) from t with (nolock)
+  C: 1 rows [6]
+A: commit
+  A: done
+E: insert t (k) values (13), (3)
+  E: 2 affected
+D: commit
+  B: 7 rows [20 12 11 9 5 3 1]
+  D: done
+
+## a scan down stopped twice, a read row ahead / moved and rolled back #34e6ea89
+A: begin tran; update five set n = 2
+  A: 1 affected
+D: begin tran; update nine set n = 2
+  D: 1 affected
+B: select k from t where case k when 5 then (select max(n) from five where id <= t.k) when 9 then (select max(n) from nine where id <= t.k) else 2 end = 2 order by k desc
+  B waits
+C: update t set k = 10 where k = 1
+  C: 1 affected
+A: commit
+  A: done
+E: begin tran; update t set k = 40 where k = 10; rollback
+  E: 1 affected
+D: commit
+  B: 5 rows [20 12 11 9 5]
+  D: done
+
+## a scan down stopped twice, a read row ahead / moved and moved back #fb0b9be2
+A: begin tran; update five set n = 2
+  A: 1 affected
+D: begin tran; update nine set n = 2
+  D: 1 affected
+B: select k from t where case k when 5 then (select max(n) from five where id <= t.k) when 9 then (select max(n) from nine where id <= t.k) else 2 end = 2 order by k desc
+  B waits
+C: update t set k = 10 where k = 1
+  C: 1 affected
+A: commit
+  A: done
+E: update t set k = 40 where k = 10; update t set k = 10 where k = 40
+  E: 2 affected
+D: commit
+  B: 5 rows [20 12 11 9 5]
+  D: done
+
+## a scan down stopped twice, a read row ahead / moved behind #2d4d0f8d
+A: begin tran; update five set n = 2
+  A: 1 affected
+D: begin tran; update nine set n = 2
+  D: 1 affected
+B: select k from t where case k when 5 then (select max(n) from five where id <= t.k) when 9 then (select max(n) from nine where id <= t.k) else 2 end = 2 order by k desc
+  B waits
+C: update t set k = 10 where k = 1
+  C: 1 affected
+A: commit
+  A: done
+E: update t set k = 8 where k = 10
+  E: 1 affected
+D: commit
+  B: 6 rows [20 12 11 9 8 5]
+  D: done
+
+## a scan down stopped twice, a read row ahead / a key passed taken by another row #0b9dbc95
+A: begin tran; update five set n = 2
+  A: 1 affected
+D: begin tran; update nine set n = 2
+  D: 1 affected
+B: select k from t where case k when 5 then (select max(n) from five where id <= t.k) when 9 then (select max(n) from nine where id <= t.k) else 2 end = 2 order by k desc
+  B waits
+C: update t set k = 10 where k = 1
+  C: 1 affected
+A: commit
+  A: done
+E: delete t where k = 5; update t set k = 5 where k = 20
+  E: 2 affected
+D: commit
+  B: 5 rows [20 12 11 9 5]
+  D: done
+
+## a scan down stopped twice, a read row ahead / a key ahead deleted and inserted #2ef5fb01
+A: begin tran; update five set n = 2
+  A: 1 affected
+D: begin tran; update nine set n = 2
+  D: 1 affected
+B: select k from t where case k when 5 then (select max(n) from five where id <= t.k) when 9 then (select max(n) from nine where id <= t.k) else 2 end = 2 order by k desc
+  B waits
+C: update t set k = 10 where k = 1
+  C: 1 affected
+A: commit
+  A: done
+E: delete t where k = 11; insert t (k) values (11)
+  E: 2 affected
+D: commit
+  B: 5 rows [20 12 11 9 5]
+  D: done
+
+## a scan down stopped twice, a read row ahead / a key inserted ahead and one behind #db118e13
+A: begin tran; update five set n = 2
+  A: 1 affected
+D: begin tran; update nine set n = 2
+  D: 1 affected
+B: select k from t where case k when 5 then (select max(n) from five where id <= t.k) when 9 then (select max(n) from nine where id <= t.k) else 2 end = 2 order by k desc
+  B waits
+C: update t set k = 10 where k = 1
+  C: 1 affected
+A: commit
+  A: done
+E: insert t (k) values (13), (3)
+  E: 2 affected
+D: commit
+  B: 6 rows [20 12 11 9 5 3]
+  D: done
+
+## a scan down stopped twice, a row nearer / moved and rolled back #23d08bd9
+A: begin tran; update five set n = 2
+  A: 1 affected
+D: begin tran; update nine set n = 2
+  D: 1 affected
+B: select k from t where case k when 5 then (select max(n) from five where id <= t.k) when 9 then (select max(n) from nine where id <= t.k) else 2 end = 2 order by k desc
+  B waits
+C: update t set k = 6 where k = 12
+  C: 1 affected
+A: commit
+  A: done
+E: begin tran; update t set k = 40 where k = 10; rollback
+  E: 0 affected
+D: commit
+  B: 7 rows [20 12 11 9 6 5 1]
+  D: done
+
+## a scan down stopped twice, a row nearer / moved and moved back #e3895b9a
+A: begin tran; update five set n = 2
+  A: 1 affected
+D: begin tran; update nine set n = 2
+  D: 1 affected
+B: select k from t where case k when 5 then (select max(n) from five where id <= t.k) when 9 then (select max(n) from nine where id <= t.k) else 2 end = 2 order by k desc
+  B waits
+C: update t set k = 6 where k = 12
+  C: 1 affected
+A: commit
+  A: done
+E: update t set k = 40 where k = 10; update t set k = 10 where k = 40
+  E: 0 affected
+D: commit
+  B: 7 rows [20 12 11 9 6 5 1]
+  D: done
+
+## a scan down stopped twice, a row nearer / moved behind #b58ed337
+A: begin tran; update five set n = 2
+  A: 1 affected
+D: begin tran; update nine set n = 2
+  D: 1 affected
+B: select k from t where case k when 5 then (select max(n) from five where id <= t.k) when 9 then (select max(n) from nine where id <= t.k) else 2 end = 2 order by k desc
+  B waits
+C: update t set k = 6 where k = 12
+  C: 1 affected
+A: commit
+  A: done
+E: update t set k = 8 where k = 10
+  E: 0 affected
+D: commit
+  B: 7 rows [20 12 11 9 6 5 1]
+  D: done
+
+## a scan down stopped twice, a row nearer / a key passed taken by another row #d53da445
+A: begin tran; update five set n = 2
+  A: 1 affected
+D: begin tran; update nine set n = 2
+  D: 1 affected
+B: select k from t where case k when 5 then (select max(n) from five where id <= t.k) when 9 then (select max(n) from nine where id <= t.k) else 2 end = 2 order by k desc
+  B waits
+C: update t set k = 6 where k = 12
+  C: 1 affected
+A: commit
+  A: done
+E: delete t where k = 5; update t set k = 5 where k = 20
+  E: 2 affected
+D: commit
+  B: 7 rows [20 12 11 9 6 5 1]
+  D: done
+
+## a scan down stopped twice, a row nearer / a key ahead deleted and inserted #e7d4f381
+A: begin tran; update five set n = 2
+  A: 1 affected
+D: begin tran; update nine set n = 2
+  D: 1 affected
+B: select k from t where case k when 5 then (select max(n) from five where id <= t.k) when 9 then (select max(n) from nine where id <= t.k) else 2 end = 2 order by k desc
+  B waits
+C: update t set k = 6 where k = 12
+  C: 1 affected
+A: commit
+  A: done
+E: delete t where k = 11; insert t (k) values (11)
+  E: 2 affected
+D: commit
+  B: 7 rows [20 12 11 9 6 5 1]
+  D: done
+
+## a scan down stopped twice, a row nearer / a key inserted ahead and one behind #3fbfe708
+A: begin tran; update five set n = 2
+  A: 1 affected
+D: begin tran; update nine set n = 2
+  D: 1 affected
+B: select k from t where case k when 5 then (select max(n) from five where id <= t.k) when 9 then (select max(n) from nine where id <= t.k) else 2 end = 2 order by k desc
+  B waits
+C: update t set k = 6 where k = 12
+  C: 1 affected
+A: commit
+  A: done
+E: insert t (k) values (13), (3)
+  E: 2 affected
+D: commit
+  B: 8 rows [20 12 11 9 6 5 3 1]
+  D: done
+
+## a scan down stopped twice, a key inserted ahead / moved and rolled back #71855b71
+A: begin tran; update five set n = 2
+  A: 1 affected
+D: begin tran; update nine set n = 2
+  D: 1 affected
+B: select k from t where case k when 5 then (select max(n) from five where id <= t.k) when 9 then (select max(n) from nine where id <= t.k) else 2 end = 2 order by k desc
+  B waits
+C: insert t (k) values (7)
+  C: 1 affected
+A: commit
+  A: done
+E: begin tran; update t set k = 40 where k = 10; rollback
+  E: 0 affected
+D: commit
+  B: 7 rows [20 12 11 9 7 5 1]
+  D: done
+
+## a scan down stopped twice, a key inserted ahead / moved and moved back #8f70d6a5
+A: begin tran; update five set n = 2
+  A: 1 affected
+D: begin tran; update nine set n = 2
+  D: 1 affected
+B: select k from t where case k when 5 then (select max(n) from five where id <= t.k) when 9 then (select max(n) from nine where id <= t.k) else 2 end = 2 order by k desc
+  B waits
+C: insert t (k) values (7)
+  C: 1 affected
+A: commit
+  A: done
+E: update t set k = 40 where k = 10; update t set k = 10 where k = 40
+  E: 0 affected
+D: commit
+  B: 7 rows [20 12 11 9 7 5 1]
+  D: done
+
+## a scan down stopped twice, a key inserted ahead / moved behind #291ce3df
+A: begin tran; update five set n = 2
+  A: 1 affected
+D: begin tran; update nine set n = 2
+  D: 1 affected
+B: select k from t where case k when 5 then (select max(n) from five where id <= t.k) when 9 then (select max(n) from nine where id <= t.k) else 2 end = 2 order by k desc
+  B waits
+C: insert t (k) values (7)
+  C: 1 affected
+A: commit
+  A: done
+E: update t set k = 8 where k = 10
+  E: 0 affected
+D: commit
+  B: 7 rows [20 12 11 9 7 5 1]
+  D: done
+
+## a scan down stopped twice, a key inserted ahead / a key passed taken by another row #312267e8
+A: begin tran; update five set n = 2
+  A: 1 affected
+D: begin tran; update nine set n = 2
+  D: 1 affected
+B: select k from t where case k when 5 then (select max(n) from five where id <= t.k) when 9 then (select max(n) from nine where id <= t.k) else 2 end = 2 order by k desc
+  B waits
+C: insert t (k) values (7)
+  C: 1 affected
+A: commit
+  A: done
+E: delete t where k = 5; update t set k = 5 where k = 20
+  E: 2 affected
+D: commit
+  B: 7 rows [20 12 11 9 7 5 1]
+  D: done
+
+## a scan down stopped twice, a key inserted ahead / a key ahead deleted and inserted #2aabad63
+A: begin tran; update five set n = 2
+  A: 1 affected
+D: begin tran; update nine set n = 2
+  D: 1 affected
+B: select k from t where case k when 5 then (select max(n) from five where id <= t.k) when 9 then (select max(n) from nine where id <= t.k) else 2 end = 2 order by k desc
+  B waits
+C: insert t (k) values (7)
+  C: 1 affected
+A: commit
+  A: done
+E: delete t where k = 11; insert t (k) values (11)
+  E: 2 affected
+D: commit
+  B: 7 rows [20 12 11 9 7 5 1]
+  D: done
+
+## a scan down stopped twice, a key inserted ahead / a key inserted ahead and one behind #26648fd4
+A: begin tran; update five set n = 2
+  A: 1 affected
+D: begin tran; update nine set n = 2
+  D: 1 affected
+B: select k from t where case k when 5 then (select max(n) from five where id <= t.k) when 9 then (select max(n) from nine where id <= t.k) else 2 end = 2 order by k desc
+  B waits
+C: insert t (k) values (7)
+  C: 1 affected
+A: commit
+  A: done
+E: insert t (k) values (13), (3)
+  E: 2 affected
+D: commit
+  B: 8 rows [20 12 11 9 7 5 3 1]
+  D: done
+
+## a scan up waiting for a row rewritten, another inserted just before it / rc / rollback #c25ceccb
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+B: select k from t  order by k 
+  B waits
+C: insert t (k) values (7), (10)
+  C: 2 affected
+A: rollback
+  A: done
+  B: 7 rows [1 5 7 9 10 12 20]
+
+## a scan up waiting for a row rewritten, another inserted just before it / rc / commit #f8d9cfc5
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+B: select k from t  order by k 
+  B waits
+C: insert t (k) values (7), (10)
+  C: 2 affected
+A: commit
+  A: done
+  B: 7 rows [1 5 7 9 10 12 20]
+
+## a scan up waiting for a row rewritten, another inserted just before it / rr / rollback #02bd2d68
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+B: select k from t with (repeatableread) order by k 
+  B waits
+C: insert t (k) values (7), (10)
+  C: 2 affected
+A: rollback
+  A: done
+  B: 7 rows [1 5 7 9 10 12 20]
+
+## a scan up waiting for a row rewritten, another inserted just before it / rr / commit #2688b8b6
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+B: select k from t with (repeatableread) order by k 
+  B waits
+C: insert t (k) values (7), (10)
+  C: 2 affected
+A: commit
+  A: done
+  B: 7 rows [1 5 7 9 10 12 20]
+
+## a scan up waiting for a row rewritten, another inserted just before it / updlock / rollback #97f65e5a
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+B: select k from t with (updlock) order by k 
+  B waits
+C: insert t (k) values (7), (10)
+  C: 2 affected
+A: rollback
+  A: done
+  B: 7 rows [1 5 7 9 10 12 20]
+
+## a scan up waiting for a row rewritten, another inserted just before it / updlock / commit #7b2857bd
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+B: select k from t with (updlock) order by k 
+  B waits
+C: insert t (k) values (7), (10)
+  C: 2 affected
+A: commit
+  A: done
+  B: 7 rows [1 5 7 9 10 12 20]
+
+## a scan up waiting for a row rewritten, another moved just before it / rc / rollback #79949ff8
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+B: select k from t  order by k 
+  B waits
+C: update t set k = 7 where k = 20; update t set k = 10 where k = 1
+  C: 2 affected
+A: rollback
+  A: done
+  B: 6 rows [1 5 7 9 10 12]
+
+## a scan up waiting for a row rewritten, another moved just before it / rc / commit #a5b84ec9
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+B: select k from t  order by k 
+  B waits
+C: update t set k = 7 where k = 20; update t set k = 10 where k = 1
+  C: 2 affected
+A: commit
+  A: done
+  B: 6 rows [1 5 7 9 10 12]
+
+## a scan up waiting for a row rewritten, another moved just before it / rr / rollback #c513e5fc
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+B: select k from t with (repeatableread) order by k 
+  B waits
+C: update t set k = 7 where k = 20; update t set k = 10 where k = 1
+  C waits
+A: rollback
+  A: done
+  B: 5 rows [1 5 7 9 12]
+  C: 2 affected
+
+## a scan up waiting for a row rewritten, another moved just before it / rr / commit #e232cb9a
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+B: select k from t with (repeatableread) order by k 
+  B waits
+C: update t set k = 7 where k = 20; update t set k = 10 where k = 1
+  C waits
+A: commit
+  A: done
+  B: 5 rows [1 5 7 9 12]
+  C: 2 affected
+
+## a scan up waiting for a row rewritten, another moved just before it / updlock / rollback #464c2a6b
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+B: select k from t with (updlock) order by k 
+  B waits
+C: update t set k = 7 where k = 20; update t set k = 10 where k = 1
+  C waits
+A: rollback
+  A: done
+  B: 5 rows [1 5 7 9 12]
+  C: 2 affected
+
+## a scan up waiting for a row rewritten, another moved just before it / updlock / commit #a17ce441
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+B: select k from t with (updlock) order by k 
+  B waits
+C: update t set k = 7 where k = 20; update t set k = 10 where k = 1
+  C waits
+A: commit
+  A: done
+  B: 5 rows [1 5 7 9 12]
+  C: 2 affected
+
+## a scan up waiting for a row deleted, another inserted just before it / rc / rollback #61e89cff
+A: begin tran; delete t where k = 9
+  A: 1 affected
+B: select k from t  order by k 
+  B waits
+C: insert t (k) values (7), (10)
+  C: 2 affected
+A: rollback
+  A: done
+  B: 7 rows [1 5 7 9 10 12 20]
+
+## a scan up waiting for a row deleted, another inserted just before it / rc / commit #be948c4c
+A: begin tran; delete t where k = 9
+  A: 1 affected
+B: select k from t  order by k 
+  B waits
+C: insert t (k) values (7), (10)
+  C: 2 affected
+A: commit
+  A: done
+  B: 6 rows [1 5 7 10 12 20]
+
+## a scan up waiting for a row deleted, another inserted just before it / rr / rollback #ec39de22
+A: begin tran; delete t where k = 9
+  A: 1 affected
+B: select k from t with (repeatableread) order by k 
+  B waits
+C: insert t (k) values (7), (10)
+  C: 2 affected
+A: rollback
+  A: done
+  B: 7 rows [1 5 7 9 10 12 20]
+
+## a scan up waiting for a row deleted, another inserted just before it / rr / commit #9d7a0488
+A: begin tran; delete t where k = 9
+  A: 1 affected
+B: select k from t with (repeatableread) order by k 
+  B waits
+C: insert t (k) values (7), (10)
+  C: 2 affected
+A: commit
+  A: done
+  B: 6 rows [1 5 7 10 12 20]
+
+## a scan up waiting for a row deleted, another inserted just before it / updlock / rollback #5e2432ad
+A: begin tran; delete t where k = 9
+  A: 1 affected
+B: select k from t with (updlock) order by k 
+  B waits
+C: insert t (k) values (7), (10)
+  C: 2 affected
+A: rollback
+  A: done
+  B: 7 rows [1 5 7 9 10 12 20]
+
+## a scan up waiting for a row deleted, another inserted just before it / updlock / commit #ed418fdd
+A: begin tran; delete t where k = 9
+  A: 1 affected
+B: select k from t with (updlock) order by k 
+  B waits
+C: insert t (k) values (7), (10)
+  C: 2 affected
+A: commit
+  A: done
+  B: 6 rows [1 5 7 10 12 20]
+
+## a scan up waiting for a row deleted, another moved just before it / rc / rollback #84722341
+A: begin tran; delete t where k = 9
+  A: 1 affected
+B: select k from t  order by k 
+  B waits
+C: update t set k = 7 where k = 20; update t set k = 10 where k = 1
+  C: 2 affected
+A: rollback
+  A: done
+  B: 6 rows [1 5 7 9 10 12]
+
+## a scan up waiting for a row deleted, another moved just before it / rc / commit #7ff5ab53
+A: begin tran; delete t where k = 9
+  A: 1 affected
+B: select k from t  order by k 
+  B waits
+C: update t set k = 7 where k = 20; update t set k = 10 where k = 1
+  C: 2 affected
+A: commit
+  A: done
+  B: 5 rows [1 5 7 10 12]
+
+## a scan up waiting for a row deleted, another moved just before it / rr / rollback #feb4ece8
+A: begin tran; delete t where k = 9
+  A: 1 affected
+B: select k from t with (repeatableread) order by k 
+  B waits
+C: update t set k = 7 where k = 20; update t set k = 10 where k = 1
+  C waits
+A: rollback
+  A: done
+  B: 5 rows [1 5 7 9 12]
+  C: 2 affected
+
+## a scan up waiting for a row deleted, another moved just before it / rr / commit #a3a55ce3
+A: begin tran; delete t where k = 9
+  A: 1 affected
+B: select k from t with (repeatableread) order by k 
+  B waits
+C: update t set k = 7 where k = 20; update t set k = 10 where k = 1
+  C waits
+A: commit
+  A: done
+  B: 4 rows [1 5 7 12]
+  C: 2 affected
+
+## a scan up waiting for a row deleted, another moved just before it / updlock / rollback #2bd3c06e
+A: begin tran; delete t where k = 9
+  A: 1 affected
+B: select k from t with (updlock) order by k 
+  B waits
+C: update t set k = 7 where k = 20; update t set k = 10 where k = 1
+  C waits
+A: rollback
+  A: done
+  B: 5 rows [1 5 7 9 12]
+  C: 2 affected
+
+## a scan up waiting for a row deleted, another moved just before it / updlock / commit #ce25dceb
+A: begin tran; delete t where k = 9
+  A: 1 affected
+B: select k from t with (updlock) order by k 
+  B waits
+C: update t set k = 7 where k = 20; update t set k = 10 where k = 1
+  C waits
+A: commit
+  A: done
+  B: 4 rows [1 5 7 12]
+  C: 2 affected
+
+## a scan up waiting for a row moved ahead, another inserted just before it / rc / rollback #78e7c2a1
+A: begin tran; update t set k = 15 where k = 9
+  A: 1 affected
+B: select k from t  order by k 
+  B waits
+C: insert t (k) values (7), (10)
+  C: 2 affected
+A: rollback
+  A: done
+  B: 7 rows [1 5 7 9 10 12 20]
+
+## a scan up waiting for a row moved ahead, another inserted just before it / rc / commit #5f522be2
+A: begin tran; update t set k = 15 where k = 9
+  A: 1 affected
+B: select k from t  order by k 
+  B waits
+C: insert t (k) values (7), (10)
+  C: 2 affected
+A: commit
+  A: done
+  B: 7 rows [1 5 7 10 12 15 20]
+
+## a scan up waiting for a row moved ahead, another inserted just before it / rr / rollback #ec1f73b8
+A: begin tran; update t set k = 15 where k = 9
+  A: 1 affected
+B: select k from t with (repeatableread) order by k 
+  B waits
+C: insert t (k) values (7), (10)
+  C: 2 affected
+A: rollback
+  A: done
+  B: 7 rows [1 5 7 9 10 12 20]
+
+## a scan up waiting for a row moved ahead, another inserted just before it / rr / commit #9f0f36c0
+A: begin tran; update t set k = 15 where k = 9
+  A: 1 affected
+B: select k from t with (repeatableread) order by k 
+  B waits
+C: insert t (k) values (7), (10)
+  C: 2 affected
+A: commit
+  A: done
+  B: 7 rows [1 5 7 10 12 15 20]
+
+## a scan up waiting for a row moved ahead, another inserted just before it / updlock / rollback #1f93d076
+A: begin tran; update t set k = 15 where k = 9
+  A: 1 affected
+B: select k from t with (updlock) order by k 
+  B waits
+C: insert t (k) values (7), (10)
+  C: 2 affected
+A: rollback
+  A: done
+  B: 7 rows [1 5 7 9 10 12 20]
+
+## a scan up waiting for a row moved ahead, another inserted just before it / updlock / commit #9f6790f5
+A: begin tran; update t set k = 15 where k = 9
+  A: 1 affected
+B: select k from t with (updlock) order by k 
+  B waits
+C: insert t (k) values (7), (10)
+  C: 2 affected
+A: commit
+  A: done
+  B: 7 rows [1 5 7 10 12 15 20]
+
+## a scan up waiting for a row moved ahead, another moved just before it / rc / rollback #2131c284
+A: begin tran; update t set k = 15 where k = 9
+  A: 1 affected
+B: select k from t  order by k 
+  B waits
+C: update t set k = 7 where k = 20; update t set k = 10 where k = 1
+  C: 2 affected
+A: rollback
+  A: done
+  B: 6 rows [1 5 7 9 10 12]
+
+## a scan up waiting for a row moved ahead, another moved just before it / rc / commit #abe30a3b
+A: begin tran; update t set k = 15 where k = 9
+  A: 1 affected
+B: select k from t  order by k 
+  B waits
+C: update t set k = 7 where k = 20; update t set k = 10 where k = 1
+  C: 2 affected
+A: commit
+  A: done
+  B: 6 rows [1 5 7 10 12 15]
+
+## a scan up waiting for a row moved ahead, another moved just before it / rr / rollback #181f35c1
+A: begin tran; update t set k = 15 where k = 9
+  A: 1 affected
+B: select k from t with (repeatableread) order by k 
+  B waits
+C: update t set k = 7 where k = 20; update t set k = 10 where k = 1
+  C waits
+A: rollback
+  A: done
+  B: 5 rows [1 5 7 9 12]
+  C: 2 affected
+
+## a scan up waiting for a row moved ahead, another moved just before it / rr / commit #affffba6
+A: begin tran; update t set k = 15 where k = 9
+  A: 1 affected
+B: select k from t with (repeatableread) order by k 
+  B waits
+C: update t set k = 7 where k = 20; update t set k = 10 where k = 1
+  C waits
+A: commit
+  A: done
+  B: 5 rows [1 5 7 12 15]
+  C: 2 affected
+
+## a scan up waiting for a row moved ahead, another moved just before it / updlock / rollback #5f2d472f
+A: begin tran; update t set k = 15 where k = 9
+  A: 1 affected
+B: select k from t with (updlock) order by k 
+  B waits
+C: update t set k = 7 where k = 20; update t set k = 10 where k = 1
+  C waits
+A: rollback
+  A: done
+  B: 5 rows [1 5 7 9 12]
+  C: 2 affected
+
+## a scan up waiting for a row moved ahead, another moved just before it / updlock / commit #78f0fdb8
+A: begin tran; update t set k = 15 where k = 9
+  A: 1 affected
+B: select k from t with (updlock) order by k 
+  B waits
+C: update t set k = 7 where k = 20; update t set k = 10 where k = 1
+  C waits
+A: commit
+  A: done
+  B: 5 rows [1 5 7 12 15]
+  C: 2 affected
+
+## a scan up waiting for a row moved behind, another inserted just before it / rc / rollback #314d20b5
+A: begin tran; update t set k = 2 where k = 9
+  A: 1 affected
+B: select k from t  order by k 
+  B waits
+C: insert t (k) values (7), (10)
+  C: 2 affected
+A: rollback
+  A: done
+  B: 7 rows [1 5 7 9 10 12 20]
+
+## a scan up waiting for a row moved behind, another inserted just before it / rc / commit #937f2ff7
+A: begin tran; update t set k = 2 where k = 9
+  A: 1 affected
+B: select k from t  order by k 
+  B waits
+C: insert t (k) values (7), (10)
+  C: 2 affected
+A: commit
+  A: done
+  B: 7 rows [1 2 5 7 10 12 20]
+
+## a scan up waiting for a row moved behind, another inserted just before it / rr / rollback #af1ae79d
+A: begin tran; update t set k = 2 where k = 9
+  A: 1 affected
+B: select k from t with (repeatableread) order by k 
+  B waits
+C: insert t (k) values (7), (10)
+  C: 2 affected
+A: rollback
+  A: done
+  B: 7 rows [1 5 7 9 10 12 20]
+
+## a scan up waiting for a row moved behind, another inserted just before it / rr / commit #94bd284f
+A: begin tran; update t set k = 2 where k = 9
+  A: 1 affected
+B: select k from t with (repeatableread) order by k 
+  B waits
+C: insert t (k) values (7), (10)
+  C: 2 affected
+A: commit
+  A: done
+  B: 7 rows [1 2 5 7 10 12 20]
+
+## a scan up waiting for a row moved behind, another inserted just before it / updlock / rollback #e122566f
+A: begin tran; update t set k = 2 where k = 9
+  A: 1 affected
+B: select k from t with (updlock) order by k 
+  B waits
+C: insert t (k) values (7), (10)
+  C: 2 affected
+A: rollback
+  A: done
+  B: 7 rows [1 5 7 9 10 12 20]
+
+## a scan up waiting for a row moved behind, another inserted just before it / updlock / commit #16c3df27
+A: begin tran; update t set k = 2 where k = 9
+  A: 1 affected
+B: select k from t with (updlock) order by k 
+  B waits
+C: insert t (k) values (7), (10)
+  C: 2 affected
+A: commit
+  A: done
+  B: 7 rows [1 2 5 7 10 12 20]
+
+## a scan up waiting for a row moved behind, another moved just before it / rc / rollback #6e324088
+A: begin tran; update t set k = 2 where k = 9
+  A: 1 affected
+B: select k from t  order by k 
+  B waits
+C: update t set k = 7 where k = 20; update t set k = 10 where k = 1
+  C: 2 affected
+A: rollback
+  A: done
+  B: 6 rows [1 5 7 9 10 12]
+
+## a scan up waiting for a row moved behind, another moved just before it / rc / commit #4e937012
+A: begin tran; update t set k = 2 where k = 9
+  A: 1 affected
+B: select k from t  order by k 
+  B waits
+C: update t set k = 7 where k = 20; update t set k = 10 where k = 1
+  C: 2 affected
+A: commit
+  A: done
+  B: 6 rows [1 2 5 7 10 12]
+
+## a scan up waiting for a row moved behind, another moved just before it / rr / rollback #c17f6d85
+A: begin tran; update t set k = 2 where k = 9
+  A: 1 affected
+B: select k from t with (repeatableread) order by k 
+  B waits
+C: update t set k = 7 where k = 20; update t set k = 10 where k = 1
+  C waits
+A: rollback
+  A: done
+  B: 5 rows [1 5 7 9 12]
+  C: 2 affected
+
+## a scan up waiting for a row moved behind, another moved just before it / rr / commit #0fdde9b1
+A: begin tran; update t set k = 2 where k = 9
+  A: 1 affected
+B: select k from t with (repeatableread) order by k 
+  B waits
+C: update t set k = 7 where k = 20; update t set k = 10 where k = 1
+  C waits
+A: commit
+  A: done
+  B: 5 rows [1 2 5 7 12]
+  C: 2 affected
+
+## a scan up waiting for a row moved behind, another moved just before it / updlock / rollback #bf57104c
+A: begin tran; update t set k = 2 where k = 9
+  A: 1 affected
+B: select k from t with (updlock) order by k 
+  B waits
+C: update t set k = 7 where k = 20; update t set k = 10 where k = 1
+  C waits
+A: rollback
+  A: done
+  B: 5 rows [1 5 7 9 12]
+  C: 2 affected
+
+## a scan up waiting for a row moved behind, another moved just before it / updlock / commit #4c945d5c
+A: begin tran; update t set k = 2 where k = 9
+  A: 1 affected
+B: select k from t with (updlock) order by k 
+  B waits
+C: update t set k = 7 where k = 20; update t set k = 10 where k = 1
+  C waits
+A: commit
+  A: done
+  B: 5 rows [1 2 5 7 12]
+  C: 2 affected
+
+## a scan down waiting for a row rewritten, another inserted just before it / rc / rollback #7ef1417c
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+B: select k from t  order by k desc
+  B waits
+C: insert t (k) values (7), (10)
+  C: 2 affected
+A: rollback
+  A: done
+  B: 7 rows [20 12 10 9 7 5 1]
+
+## a scan down waiting for a row rewritten, another inserted just before it / rc / commit #1dce45fb
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+B: select k from t  order by k desc
+  B waits
+C: insert t (k) values (7), (10)
+  C: 2 affected
+A: commit
+  A: done
+  B: 7 rows [20 12 10 9 7 5 1]
+
+## a scan down waiting for a row rewritten, another inserted just before it / rr / rollback #8ac2bf62
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+B: select k from t with (repeatableread) order by k desc
+  B waits
+C: insert t (k) values (7), (10)
+  C: 2 affected
+A: rollback
+  A: done
+  B: 7 rows [20 12 10 9 7 5 1]
+
+## a scan down waiting for a row rewritten, another inserted just before it / rr / commit #4843f506
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+B: select k from t with (repeatableread) order by k desc
+  B waits
+C: insert t (k) values (7), (10)
+  C: 2 affected
+A: commit
+  A: done
+  B: 7 rows [20 12 10 9 7 5 1]
+
+## a scan down waiting for a row rewritten, another inserted just before it / updlock / rollback #18f0b8a4
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+B: select k from t with (updlock) order by k desc
+  B waits
+C: insert t (k) values (7), (10)
+  C: 2 affected
+A: rollback
+  A: done
+  B: 7 rows [20 12 10 9 7 5 1]
+
+## a scan down waiting for a row rewritten, another inserted just before it / updlock / commit #7d12b2c6
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+B: select k from t with (updlock) order by k desc
+  B waits
+C: insert t (k) values (7), (10)
+  C: 2 affected
+A: commit
+  A: done
+  B: 7 rows [20 12 10 9 7 5 1]
+
+## a scan down waiting for a row rewritten, another moved just before it / rc / rollback #060694cc
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+B: select k from t  order by k desc
+  B waits
+C: update t set k = 7 where k = 20; update t set k = 10 where k = 1
+  C: 2 affected
+A: rollback
+  A: done
+  B: 6 rows [20 12 10 9 7 5]
+
+## a scan down waiting for a row rewritten, another moved just before it / rc / commit #530dfe8b
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+B: select k from t  order by k desc
+  B waits
+C: update t set k = 7 where k = 20; update t set k = 10 where k = 1
+  C: 2 affected
+A: commit
+  A: done
+  B: 6 rows [20 12 10 9 7 5]
+
+## a scan down waiting for a row rewritten, another moved just before it / rr / rollback #21268b9c
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+B: select k from t with (repeatableread) order by k desc
+  B waits
+C: update t set k = 7 where k = 20; update t set k = 10 where k = 1
+  C waits
+A: rollback
+  A: done
+  B: 5 rows [20 12 9 5 1]
+  C: 2 affected
+
+## a scan down waiting for a row rewritten, another moved just before it / rr / commit #32d6fccc
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+B: select k from t with (repeatableread) order by k desc
+  B waits
+C: update t set k = 7 where k = 20; update t set k = 10 where k = 1
+  C waits
+A: commit
+  A: done
+  B: 5 rows [20 12 9 5 1]
+  C: 2 affected
+
+## a scan down waiting for a row rewritten, another moved just before it / updlock / rollback #684436fb
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+B: select k from t with (updlock) order by k desc
+  B waits
+C: update t set k = 7 where k = 20; update t set k = 10 where k = 1
+  C waits
+A: rollback
+  A: done
+  B: 5 rows [20 12 9 5 1]
+  C: 2 affected
+
+## a scan down waiting for a row rewritten, another moved just before it / updlock / commit #89c043ee
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+B: select k from t with (updlock) order by k desc
+  B waits
+C: update t set k = 7 where k = 20; update t set k = 10 where k = 1
+  C waits
+A: commit
+  A: done
+  B: 5 rows [20 12 9 5 1]
+  C: 2 affected
+
+## a scan down waiting for a row deleted, another inserted just before it / rc / rollback #8c72c928
+A: begin tran; delete t where k = 9
+  A: 1 affected
+B: select k from t  order by k desc
+  B waits
+C: insert t (k) values (7), (10)
+  C: 2 affected
+A: rollback
+  A: done
+  B: 7 rows [20 12 10 9 7 5 1]
+
+## a scan down waiting for a row deleted, another inserted just before it / rc / commit #75cad213
+A: begin tran; delete t where k = 9
+  A: 1 affected
+B: select k from t  order by k desc
+  B waits
+C: insert t (k) values (7), (10)
+  C: 2 affected
+A: commit
+  A: done
+  B: 6 rows [20 12 10 7 5 1]
+
+## a scan down waiting for a row deleted, another inserted just before it / rr / rollback #068f6288
+A: begin tran; delete t where k = 9
+  A: 1 affected
+B: select k from t with (repeatableread) order by k desc
+  B waits
+C: insert t (k) values (7), (10)
+  C: 2 affected
+A: rollback
+  A: done
+  B: 7 rows [20 12 10 9 7 5 1]
+
+## a scan down waiting for a row deleted, another inserted just before it / rr / commit #6112bee3
+A: begin tran; delete t where k = 9
+  A: 1 affected
+B: select k from t with (repeatableread) order by k desc
+  B waits
+C: insert t (k) values (7), (10)
+  C: 2 affected
+A: commit
+  A: done
+  B: 6 rows [20 12 10 7 5 1]
+
+## a scan down waiting for a row deleted, another inserted just before it / updlock / rollback #3ee48fa1
+A: begin tran; delete t where k = 9
+  A: 1 affected
+B: select k from t with (updlock) order by k desc
+  B waits
+C: insert t (k) values (7), (10)
+  C: 2 affected
+A: rollback
+  A: done
+  B: 7 rows [20 12 10 9 7 5 1]
+
+## a scan down waiting for a row deleted, another inserted just before it / updlock / commit #bdd09534
+A: begin tran; delete t where k = 9
+  A: 1 affected
+B: select k from t with (updlock) order by k desc
+  B waits
+C: insert t (k) values (7), (10)
+  C: 2 affected
+A: commit
+  A: done
+  B: 6 rows [20 12 10 7 5 1]
+
+## a scan down waiting for a row deleted, another moved just before it / rc / rollback #57948fb4
+A: begin tran; delete t where k = 9
+  A: 1 affected
+B: select k from t  order by k desc
+  B waits
+C: update t set k = 7 where k = 20; update t set k = 10 where k = 1
+  C: 2 affected
+A: rollback
+  A: done
+  B: 6 rows [20 12 10 9 7 5]
+
+## a scan down waiting for a row deleted, another moved just before it / rc / commit #6a25e1ee
+A: begin tran; delete t where k = 9
+  A: 1 affected
+B: select k from t  order by k desc
+  B waits
+C: update t set k = 7 where k = 20; update t set k = 10 where k = 1
+  C: 2 affected
+A: commit
+  A: done
+  B: 5 rows [20 12 10 7 5]
+
+## a scan down waiting for a row deleted, another moved just before it / rr / rollback #451eff0b
+A: begin tran; delete t where k = 9
+  A: 1 affected
+B: select k from t with (repeatableread) order by k desc
+  B waits
+C: update t set k = 7 where k = 20; update t set k = 10 where k = 1
+  C waits
+A: rollback
+  A: done
+  B: 5 rows [20 12 9 5 1]
+  C: 2 affected
+
+## a scan down waiting for a row deleted, another moved just before it / rr / commit #af5a3ffe
+A: begin tran; delete t where k = 9
+  A: 1 affected
+B: select k from t with (repeatableread) order by k desc
+  B waits
+C: update t set k = 7 where k = 20; update t set k = 10 where k = 1
+  C waits
+A: commit
+  A: done
+  B: 4 rows [20 12 5 1]
+  C: 2 affected
+
+## a scan down waiting for a row deleted, another moved just before it / updlock / rollback #3100a981
+A: begin tran; delete t where k = 9
+  A: 1 affected
+B: select k from t with (updlock) order by k desc
+  B waits
+C: update t set k = 7 where k = 20; update t set k = 10 where k = 1
+  C waits
+A: rollback
+  A: done
+  B: 5 rows [20 12 9 5 1]
+  C: 2 affected
+
+## a scan down waiting for a row deleted, another moved just before it / updlock / commit #48f85f3f
+A: begin tran; delete t where k = 9
+  A: 1 affected
+B: select k from t with (updlock) order by k desc
+  B waits
+C: update t set k = 7 where k = 20; update t set k = 10 where k = 1
+  C waits
+A: commit
+  A: done
+  B: 4 rows [20 12 5 1]
+  C: 2 affected
+
+## a scan down waiting for a row moved ahead, another inserted just before it / rc / rollback #73f901c7
+A: begin tran; update t set k = 15 where k = 9
+  A: 1 affected
+B: select k from t  order by k desc
+  B waits
+C: insert t (k) values (7), (10)
+  C: 2 affected
+A: rollback
+  A: done
+  B: 7 rows [20 12 10 9 7 5 1]
+
+## a scan down waiting for a row moved ahead, another inserted just before it / rc / commit #4bac0bcb
+A: begin tran; update t set k = 15 where k = 9
+  A: 1 affected
+B: select k from t  order by k desc
+  B waits
+C: insert t (k) values (7), (10)
+  C: 2 affected
+A: commit
+  A: done
+  B: 7 rows [20 15 12 10 7 5 1]
+
+## a scan down waiting for a row moved ahead, another inserted just before it / rr / rollback #7b7c8641
+A: begin tran; update t set k = 15 where k = 9
+  A: 1 affected
+B: select k from t with (repeatableread) order by k desc
+  B waits
+C: insert t (k) values (7), (10)
+  C: 2 affected
+A: rollback
+  A: done
+  B: 7 rows [20 12 10 9 7 5 1]
+
+## a scan down waiting for a row moved ahead, another inserted just before it / rr / commit #193ae935
+A: begin tran; update t set k = 15 where k = 9
+  A: 1 affected
+B: select k from t with (repeatableread) order by k desc
+  B waits
+C: insert t (k) values (7), (10)
+  C: 2 affected
+A: commit
+  A: done
+  B: 7 rows [20 15 12 10 7 5 1]
+
+## a scan down waiting for a row moved ahead, another inserted just before it / updlock / rollback #2a1a8559
+A: begin tran; update t set k = 15 where k = 9
+  A: 1 affected
+B: select k from t with (updlock) order by k desc
+  B waits
+C: insert t (k) values (7), (10)
+  C: 2 affected
+A: rollback
+  A: done
+  B: 7 rows [20 12 10 9 7 5 1]
+
+## a scan down waiting for a row moved ahead, another inserted just before it / updlock / commit #6c58fcfc
+A: begin tran; update t set k = 15 where k = 9
+  A: 1 affected
+B: select k from t with (updlock) order by k desc
+  B waits
+C: insert t (k) values (7), (10)
+  C: 2 affected
+A: commit
+  A: done
+  B: 7 rows [20 15 12 10 7 5 1]
+
+## a scan down waiting for a row moved ahead, another moved just before it / rc / rollback #01e65160
+A: begin tran; update t set k = 15 where k = 9
+  A: 1 affected
+B: select k from t  order by k desc
+  B waits
+C: update t set k = 7 where k = 20; update t set k = 10 where k = 1
+  C: 2 affected
+A: rollback
+  A: done
+  B: 6 rows [20 12 10 9 7 5]
+
+## a scan down waiting for a row moved ahead, another moved just before it / rc / commit #0f51aedd
+A: begin tran; update t set k = 15 where k = 9
+  A: 1 affected
+B: select k from t  order by k desc
+  B waits
+C: update t set k = 7 where k = 20; update t set k = 10 where k = 1
+  C: 2 affected
+A: commit
+  A: done
+  B: 6 rows [20 15 12 10 7 5]
+
+## a scan down waiting for a row moved ahead, another moved just before it / rr / rollback #d8e443b7
+A: begin tran; update t set k = 15 where k = 9
+  A: 1 affected
+B: select k from t with (repeatableread) order by k desc
+  B waits
+C: update t set k = 7 where k = 20; update t set k = 10 where k = 1
+  C waits
+A: rollback
+  A: done
+  B: 5 rows [20 12 9 5 1]
+  C: 2 affected
+
+## a scan down waiting for a row moved ahead, another moved just before it / rr / commit #aa03ac61
+A: begin tran; update t set k = 15 where k = 9
+  A: 1 affected
+B: select k from t with (repeatableread) order by k desc
+  B waits
+C: update t set k = 7 where k = 20; update t set k = 10 where k = 1
+  C waits
+A: commit
+  A: done
+  B: 5 rows [20 15 12 5 1]
+  C: 2 affected
+
+## a scan down waiting for a row moved ahead, another moved just before it / updlock / rollback #d2654b72
+A: begin tran; update t set k = 15 where k = 9
+  A: 1 affected
+B: select k from t with (updlock) order by k desc
+  B waits
+C: update t set k = 7 where k = 20; update t set k = 10 where k = 1
+  C waits
+A: rollback
+  A: done
+  B: 5 rows [20 12 9 5 1]
+  C: 2 affected
+
+## a scan down waiting for a row moved ahead, another moved just before it / updlock / commit #f8f1d918
+A: begin tran; update t set k = 15 where k = 9
+  A: 1 affected
+B: select k from t with (updlock) order by k desc
+  B waits
+C: update t set k = 7 where k = 20; update t set k = 10 where k = 1
+  C waits
+A: commit
+  A: done
+  B: 5 rows [20 15 12 5 1]
+  C: 2 affected
+
+## a scan down waiting for a row moved behind, another inserted just before it / rc / rollback #cbb1d8cc
+A: begin tran; update t set k = 2 where k = 9
+  A: 1 affected
+B: select k from t  order by k desc
+  B waits
+C: insert t (k) values (7), (10)
+  C: 2 affected
+A: rollback
+  A: done
+  B: 7 rows [20 12 10 9 7 5 1]
+
+## a scan down waiting for a row moved behind, another inserted just before it / rc / commit #51cfc560
+A: begin tran; update t set k = 2 where k = 9
+  A: 1 affected
+B: select k from t  order by k desc
+  B waits
+C: insert t (k) values (7), (10)
+  C: 2 affected
+A: commit
+  A: done
+  B: 7 rows [20 12 10 7 5 2 1]
+
+## a scan down waiting for a row moved behind, another inserted just before it / rr / rollback #38df5f96
+A: begin tran; update t set k = 2 where k = 9
+  A: 1 affected
+B: select k from t with (repeatableread) order by k desc
+  B waits
+C: insert t (k) values (7), (10)
+  C: 2 affected
+A: rollback
+  A: done
+  B: 7 rows [20 12 10 9 7 5 1]
+
+## a scan down waiting for a row moved behind, another inserted just before it / rr / commit #8c2794d2
+A: begin tran; update t set k = 2 where k = 9
+  A: 1 affected
+B: select k from t with (repeatableread) order by k desc
+  B waits
+C: insert t (k) values (7), (10)
+  C: 2 affected
+A: commit
+  A: done
+  B: 7 rows [20 12 10 7 5 2 1]
+
+## a scan down waiting for a row moved behind, another inserted just before it / updlock / rollback #ff33d88d
+A: begin tran; update t set k = 2 where k = 9
+  A: 1 affected
+B: select k from t with (updlock) order by k desc
+  B waits
+C: insert t (k) values (7), (10)
+  C: 2 affected
+A: rollback
+  A: done
+  B: 7 rows [20 12 10 9 7 5 1]
+
+## a scan down waiting for a row moved behind, another inserted just before it / updlock / commit #60ad326d
+A: begin tran; update t set k = 2 where k = 9
+  A: 1 affected
+B: select k from t with (updlock) order by k desc
+  B waits
+C: insert t (k) values (7), (10)
+  C: 2 affected
+A: commit
+  A: done
+  B: 7 rows [20 12 10 7 5 2 1]
+
+## a scan down waiting for a row moved behind, another moved just before it / rc / rollback #6c2e78f2
+A: begin tran; update t set k = 2 where k = 9
+  A: 1 affected
+B: select k from t  order by k desc
+  B waits
+C: update t set k = 7 where k = 20; update t set k = 10 where k = 1
+  C: 2 affected
+A: rollback
+  A: done
+  B: 6 rows [20 12 10 9 7 5]
+
+## a scan down waiting for a row moved behind, another moved just before it / rc / commit #ab9afb1a
+A: begin tran; update t set k = 2 where k = 9
+  A: 1 affected
+B: select k from t  order by k desc
+  B waits
+C: update t set k = 7 where k = 20; update t set k = 10 where k = 1
+  C: 2 affected
+A: commit
+  A: done
+  B: 6 rows [20 12 10 7 5 2]
+
+## a scan down waiting for a row moved behind, another moved just before it / rr / rollback #173016cb
+A: begin tran; update t set k = 2 where k = 9
+  A: 1 affected
+B: select k from t with (repeatableread) order by k desc
+  B waits
+C: update t set k = 7 where k = 20; update t set k = 10 where k = 1
+  C waits
+A: rollback
+  A: done
+  B: 5 rows [20 12 9 5 1]
+  C: 2 affected
+
+## a scan down waiting for a row moved behind, another moved just before it / rr / commit #872a08b8
+A: begin tran; update t set k = 2 where k = 9
+  A: 1 affected
+B: select k from t with (repeatableread) order by k desc
+  B waits
+C: update t set k = 7 where k = 20; update t set k = 10 where k = 1
+  C waits
+A: commit
+  A: done
+  B: 5 rows [20 12 5 2 1]
+  C: 2 affected
+
+## a scan down waiting for a row moved behind, another moved just before it / updlock / rollback #a9ff7456
+A: begin tran; update t set k = 2 where k = 9
+  A: 1 affected
+B: select k from t with (updlock) order by k desc
+  B waits
+C: update t set k = 7 where k = 20; update t set k = 10 where k = 1
+  C waits
+A: rollback
+  A: done
+  B: 5 rows [20 12 9 5 1]
+  C: 2 affected
+
+## a scan down waiting for a row moved behind, another moved just before it / updlock / commit #353c5242
+A: begin tran; update t set k = 2 where k = 9
+  A: 1 affected
+B: select k from t with (updlock) order by k desc
+  B waits
+C: update t set k = 7 where k = 20; update t set k = 10 where k = 1
+  C waits
+A: commit
+  A: done
+  B: 5 rows [20 12 5 2 1]
+  C: 2 affected
+
+## a scan stopped at a row another session deletes #3965b401
+A: begin tran; update five set n = 2
+  A: 1 affected
+B: select k from t where case k when 5 then (select max(n) from five where id <= t.k) else 2 end = 2 order by k
+  B waits
+C: delete t where k = 5
+  C waits
+A: commit
+  A: done
+  B: 3 rows [1 5 9]
+  C: 1 affected
+
+## an offset of 1 going up stopped at two locked rows, a skipped row gone, another moved in / nothing #c98676d5
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k  offset 1 rows
+  B waits
+C: delete t where k = 5; update t set k = 3 where k = 12
+  C: 2 affected
+A: commit
+  A: done
+C: select count(*) from t with (nolock)
+  C: 1 rows [5]
+D: commit
+  B: 4 rows [5 9 11 20]
+  D: done
+
+## an offset of 1 going up stopped at two locked rows, a skipped row gone, another moved in / moved and rolled back #2663358c
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k  offset 1 rows
+  B waits
+C: delete t where k = 5; update t set k = 3 where k = 12
+  C: 2 affected
+A: commit
+  A: done
+C: begin tran; update t set k = 40 where k = 10; rollback
+  C: 0 affected
+D: commit
+  B: 4 rows [5 9 11 20]
+  D: done
+
+## an offset of 1 going up stopped at two locked rows, a skipped row gone, another moved in / a key inserted ahead #3fe46e68
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k  offset 1 rows
+  B waits
+C: delete t where k = 5; update t set k = 3 where k = 12
+  C: 2 affected
+A: commit
+  A: done
+C: insert t (k) values (13)
+  C: 1 affected
+D: commit
+  B: 5 rows [5 9 11 13 20]
+  D: done
+
+## an offset of 1 going up stopped at two locked rows, a skipped row gone, another moved in / keys behind gone #a8007964
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k  offset 1 rows
+  B waits
+C: delete t where k = 5; update t set k = 3 where k = 12
+  C: 2 affected
+A: commit
+  A: done
+C: delete t where k < 5
+  C: 2 affected
+D: commit
+  B: 4 rows [5 9 11 20]
+  D: done
+
+## an offset of 1 going up stopped at two locked rows, a skipped row ahead / nothing #30810896
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k  offset 1 rows
+  B waits
+C: update t set k = 10 where k = 1
+  C: 1 affected
+A: commit
+  A: done
+C: select count(*) from t with (nolock)
+  C: 1 rows [6]
+D: commit
+  B: 6 rows [5 9 10 11 12 20]
+  D: done
+
+## an offset of 1 going up stopped at two locked rows, a skipped row ahead / moved and rolled back #0e6bf203
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k  offset 1 rows
+  B waits
+C: update t set k = 10 where k = 1
+  C: 1 affected
+A: commit
+  A: done
+C: begin tran; update t set k = 40 where k = 10; rollback
+  C: 1 affected
+D: commit
+  B: 6 rows [5 9 10 11 12 20]
+  D: done
+
+## an offset of 1 going up stopped at two locked rows, a skipped row ahead / a key inserted ahead #884b79c0
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k  offset 1 rows
+  B waits
+C: update t set k = 10 where k = 1
+  C: 1 affected
+A: commit
+  A: done
+C: insert t (k) values (13)
+  C: 1 affected
+D: commit
+  B: 7 rows [5 9 10 11 12 13 20]
+  D: done
+
+## an offset of 1 going up stopped at two locked rows, a skipped row ahead / keys behind gone #b852ee4b
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k  offset 1 rows
+  B waits
+C: update t set k = 10 where k = 1
+  C: 1 affected
+A: commit
+  A: done
+C: delete t where k < 5
+  C: 0 affected
+D: commit
+  B: 6 rows [5 9 10 11 12 20]
+  D: done
+
+## an offset of 1 going up stopped at two locked rows, a skipped row ahead, another gone / nothing #24072163
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k  offset 1 rows
+  B waits
+C: update t set k = 10 where k = 5; delete t where k = 1
+  C: 2 affected
+A: commit
+  A: done
+C: select count(*) from t with (nolock)
+  C: 1 rows [5]
+D: commit
+  B: 6 rows [5 9 10 11 12 20]
+  D: done
+
+## an offset of 1 going up stopped at two locked rows, a skipped row ahead, another gone / moved and rolled back #4423bfd8
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k  offset 1 rows
+  B waits
+C: update t set k = 10 where k = 5; delete t where k = 1
+  C: 2 affected
+A: commit
+  A: done
+C: begin tran; update t set k = 40 where k = 10; rollback
+  C: 1 affected
+D: commit
+  B: 6 rows [5 9 10 11 12 20]
+  D: done
+
+## an offset of 1 going up stopped at two locked rows, a skipped row ahead, another gone / a key inserted ahead #0e33be39
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k  offset 1 rows
+  B waits
+C: update t set k = 10 where k = 5; delete t where k = 1
+  C: 2 affected
+A: commit
+  A: done
+C: insert t (k) values (13)
+  C: 1 affected
+D: commit
+  B: 7 rows [5 9 10 11 12 13 20]
+  D: done
+
+## an offset of 1 going up stopped at two locked rows, a skipped row ahead, another gone / keys behind gone #5bd1ae28
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k  offset 1 rows
+  B waits
+C: update t set k = 10 where k = 5; delete t where k = 1
+  C: 2 affected
+A: commit
+  A: done
+C: delete t where k < 5
+  C: 0 affected
+D: commit
+  B: 6 rows [5 9 10 11 12 20]
+  D: done
+
+## an offset of 1 going up stopped at two locked rows, keys inserted on both sides / nothing #279f8689
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k  offset 1 rows
+  B waits
+C: insert t (k) values (3), (10)
+  C: 2 affected
+A: commit
+  A: done
+C: select count(*) from t with (nolock)
+  C: 1 rows [8]
+D: commit
+  B: 6 rows [5 9 10 11 12 20]
+  D: done
+
+## an offset of 1 going up stopped at two locked rows, keys inserted on both sides / moved and rolled back #f99fa497
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k  offset 1 rows
+  B waits
+C: insert t (k) values (3), (10)
+  C: 2 affected
+A: commit
+  A: done
+C: begin tran; update t set k = 40 where k = 10; rollback
+  C: 1 affected
+D: commit
+  B: 6 rows [5 9 10 11 12 20]
+  D: done
+
+## an offset of 1 going up stopped at two locked rows, keys inserted on both sides / a key inserted ahead #24596752
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k  offset 1 rows
+  B waits
+C: insert t (k) values (3), (10)
+  C: 2 affected
+A: commit
+  A: done
+C: insert t (k) values (13)
+  C: 1 affected
+D: commit
+  B: 7 rows [5 9 10 11 12 13 20]
+  D: done
+
+## an offset of 1 going up stopped at two locked rows, keys inserted on both sides / keys behind gone #2b5680bf
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k  offset 1 rows
+  B waits
+C: insert t (k) values (3), (10)
+  C: 2 affected
+A: commit
+  A: done
+C: delete t where k < 5
+  C: 2 affected
+D: commit
+  B: 6 rows [5 9 10 11 12 20]
+  D: done
+
+## an offset of 1 going down stopped at two locked rows, a skipped row gone, another moved in / nothing #81b3314e
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k desc offset 1 rows
+  B waits
+C: delete t where k = 5; update t set k = 3 where k = 12
+  C: 2 affected
+A: commit
+  A: done
+C: select count(*) from t with (nolock)
+  C: 1 rows [5]
+D: commit
+  B: 5 rows [12 11 9 3 1]
+  D: done
+
+## an offset of 1 going down stopped at two locked rows, a skipped row gone, another moved in / moved and rolled back #d3a2506c
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k desc offset 1 rows
+  B waits
+C: delete t where k = 5; update t set k = 3 where k = 12
+  C: 2 affected
+A: commit
+  A: done
+C: begin tran; update t set k = 40 where k = 10; rollback
+  C: 0 affected
+D: commit
+  B: 5 rows [12 11 9 3 1]
+  D: done
+
+## an offset of 1 going down stopped at two locked rows, a skipped row gone, another moved in / a key inserted ahead #8b9becf6
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k desc offset 1 rows
+  B waits
+C: delete t where k = 5; update t set k = 3 where k = 12
+  C: 2 affected
+A: commit
+  A: done
+C: insert t (k) values (13)
+  C: 1 affected
+D: commit
+  B: 5 rows [12 11 9 3 1]
+  D: done
+
+## an offset of 1 going down stopped at two locked rows, a skipped row gone, another moved in / keys behind gone #5b1de02a
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k desc offset 1 rows
+  B waits
+C: delete t where k = 5; update t set k = 3 where k = 12
+  C: 2 affected
+A: commit
+  A: done
+C: delete t where k < 5
+  C: 2 affected
+D: commit
+  B: 3 rows [12 11 9]
+  D: done
+
+## an offset of 1 going down stopped at two locked rows, a skipped row ahead / nothing #af9a0d17
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k desc offset 1 rows
+  B waits
+C: update t set k = 10 where k = 1
+  C: 1 affected
+A: commit
+  A: done
+C: select count(*) from t with (nolock)
+  C: 1 rows [6]
+D: commit
+  B: 5 rows [12 11 10 9 5]
+  D: done
+
+## an offset of 1 going down stopped at two locked rows, a skipped row ahead / moved and rolled back #9458cc5f
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k desc offset 1 rows
+  B waits
+C: update t set k = 10 where k = 1
+  C: 1 affected
+A: commit
+  A: done
+C: begin tran; update t set k = 40 where k = 10; rollback
+  C: 1 affected
+D: commit
+  B: 5 rows [12 11 10 9 5]
+  D: done
+
+## an offset of 1 going down stopped at two locked rows, a skipped row ahead / a key inserted ahead #0cdd2e94
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k desc offset 1 rows
+  B waits
+C: update t set k = 10 where k = 1
+  C: 1 affected
+A: commit
+  A: done
+C: insert t (k) values (13)
+  C: 1 affected
+D: commit
+  B: 5 rows [12 11 10 9 5]
+  D: done
+
+## an offset of 1 going down stopped at two locked rows, a skipped row ahead / keys behind gone #6b558e10
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k desc offset 1 rows
+  B waits
+C: update t set k = 10 where k = 1
+  C: 1 affected
+A: commit
+  A: done
+C: delete t where k < 5
+  C: 0 affected
+D: commit
+  B: 5 rows [12 11 10 9 5]
+  D: done
+
+## an offset of 1 going down stopped at two locked rows, a skipped row ahead, another gone / nothing #37c8dac0
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k desc offset 1 rows
+  B waits
+C: update t set k = 10 where k = 5; delete t where k = 1
+  C: 2 affected
+A: commit
+  A: done
+C: select count(*) from t with (nolock)
+  C: 1 rows [5]
+D: commit
+  B: 4 rows [12 11 10 9]
+  D: done
+
+## an offset of 1 going down stopped at two locked rows, a skipped row ahead, another gone / moved and rolled back #eb0fafcc
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k desc offset 1 rows
+  B waits
+C: update t set k = 10 where k = 5; delete t where k = 1
+  C: 2 affected
+A: commit
+  A: done
+C: begin tran; update t set k = 40 where k = 10; rollback
+  C: 1 affected
+D: commit
+  B: 4 rows [12 11 10 9]
+  D: done
+
+## an offset of 1 going down stopped at two locked rows, a skipped row ahead, another gone / a key inserted ahead #80b197a1
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k desc offset 1 rows
+  B waits
+C: update t set k = 10 where k = 5; delete t where k = 1
+  C: 2 affected
+A: commit
+  A: done
+C: insert t (k) values (13)
+  C: 1 affected
+D: commit
+  B: 4 rows [12 11 10 9]
+  D: done
+
+## an offset of 1 going down stopped at two locked rows, a skipped row ahead, another gone / keys behind gone #5a43b172
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k desc offset 1 rows
+  B waits
+C: update t set k = 10 where k = 5; delete t where k = 1
+  C: 2 affected
+A: commit
+  A: done
+C: delete t where k < 5
+  C: 0 affected
+D: commit
+  B: 4 rows [12 11 10 9]
+  D: done
+
+## an offset of 1 going down stopped at two locked rows, keys inserted on both sides / nothing #b9fcb8ac
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k desc offset 1 rows
+  B waits
+C: insert t (k) values (3), (10)
+  C: 2 affected
+A: commit
+  A: done
+C: select count(*) from t with (nolock)
+  C: 1 rows [8]
+D: commit
+  B: 7 rows [12 11 10 9 5 3 1]
+  D: done
+
+## an offset of 1 going down stopped at two locked rows, keys inserted on both sides / moved and rolled back #bbccbebb
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k desc offset 1 rows
+  B waits
+C: insert t (k) values (3), (10)
+  C: 2 affected
+A: commit
+  A: done
+C: begin tran; update t set k = 40 where k = 10; rollback
+  C: 1 affected
+D: commit
+  B: 7 rows [12 11 10 9 5 3 1]
+  D: done
+
+## an offset of 1 going down stopped at two locked rows, keys inserted on both sides / a key inserted ahead #992bd2a4
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k desc offset 1 rows
+  B waits
+C: insert t (k) values (3), (10)
+  C: 2 affected
+A: commit
+  A: done
+C: insert t (k) values (13)
+  C: 1 affected
+D: commit
+  B: 7 rows [12 11 10 9 5 3 1]
+  D: done
+
+## an offset of 1 going down stopped at two locked rows, keys inserted on both sides / keys behind gone #8de2b28b
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k desc offset 1 rows
+  B waits
+C: insert t (k) values (3), (10)
+  C: 2 affected
+A: commit
+  A: done
+C: delete t where k < 5
+  C: 2 affected
+D: commit
+  B: 5 rows [12 11 10 9 5]
+  D: done
+
+## an offset of 2 going up stopped at two locked rows, a skipped row gone, another moved in / nothing #c63d266a
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k  offset 2 rows
+  B waits
+C: delete t where k = 5; update t set k = 3 where k = 12
+  C: 2 affected
+A: commit
+  A: done
+C: select count(*) from t with (nolock)
+  C: 1 rows [5]
+D: commit
+  B: 3 rows [9 11 20]
+  D: done
+
+## an offset of 2 going up stopped at two locked rows, a skipped row gone, another moved in / moved and rolled back #177f9023
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k  offset 2 rows
+  B waits
+C: delete t where k = 5; update t set k = 3 where k = 12
+  C: 2 affected
+A: commit
+  A: done
+C: begin tran; update t set k = 40 where k = 10; rollback
+  C: 0 affected
+D: commit
+  B: 3 rows [9 11 20]
+  D: done
+
+## an offset of 2 going up stopped at two locked rows, a skipped row gone, another moved in / a key inserted ahead #fefc8d83
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k  offset 2 rows
+  B waits
+C: delete t where k = 5; update t set k = 3 where k = 12
+  C: 2 affected
+A: commit
+  A: done
+C: insert t (k) values (13)
+  C: 1 affected
+D: commit
+  B: 4 rows [9 11 13 20]
+  D: done
+
+## an offset of 2 going up stopped at two locked rows, a skipped row gone, another moved in / keys behind gone #e582f699
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k  offset 2 rows
+  B waits
+C: delete t where k = 5; update t set k = 3 where k = 12
+  C: 2 affected
+A: commit
+  A: done
+C: delete t where k < 5
+  C: 2 affected
+D: commit
+  B: 3 rows [9 11 20]
+  D: done
+
+## an offset of 2 going up stopped at two locked rows, a skipped row ahead / nothing #36719356
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k  offset 2 rows
+  B waits
+C: update t set k = 10 where k = 1
+  C: 1 affected
+A: commit
+  A: done
+C: select count(*) from t with (nolock)
+  C: 1 rows [6]
+D: commit
+  B: 5 rows [9 10 11 12 20]
+  D: done
+
+## an offset of 2 going up stopped at two locked rows, a skipped row ahead / moved and rolled back #55f80e39
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k  offset 2 rows
+  B waits
+C: update t set k = 10 where k = 1
+  C: 1 affected
+A: commit
+  A: done
+C: begin tran; update t set k = 40 where k = 10; rollback
+  C: 1 affected
+D: commit
+  B: 5 rows [9 10 11 12 20]
+  D: done
+
+## an offset of 2 going up stopped at two locked rows, a skipped row ahead / a key inserted ahead #29c09c74
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k  offset 2 rows
+  B waits
+C: update t set k = 10 where k = 1
+  C: 1 affected
+A: commit
+  A: done
+C: insert t (k) values (13)
+  C: 1 affected
+D: commit
+  B: 6 rows [9 10 11 12 13 20]
+  D: done
+
+## an offset of 2 going up stopped at two locked rows, a skipped row ahead / keys behind gone #805e37d1
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k  offset 2 rows
+  B waits
+C: update t set k = 10 where k = 1
+  C: 1 affected
+A: commit
+  A: done
+C: delete t where k < 5
+  C: 0 affected
+D: commit
+  B: 5 rows [9 10 11 12 20]
+  D: done
+
+## an offset of 2 going up stopped at two locked rows, a skipped row ahead, another gone / nothing #bb9ff261
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k  offset 2 rows
+  B waits
+C: update t set k = 10 where k = 5; delete t where k = 1
+  C: 2 affected
+A: commit
+  A: done
+C: select count(*) from t with (nolock)
+  C: 1 rows [5]
+D: commit
+  B: 5 rows [9 10 11 12 20]
+  D: done
+
+## an offset of 2 going up stopped at two locked rows, a skipped row ahead, another gone / moved and rolled back #b75163f9
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k  offset 2 rows
+  B waits
+C: update t set k = 10 where k = 5; delete t where k = 1
+  C: 2 affected
+A: commit
+  A: done
+C: begin tran; update t set k = 40 where k = 10; rollback
+  C: 1 affected
+D: commit
+  B: 5 rows [9 10 11 12 20]
+  D: done
+
+## an offset of 2 going up stopped at two locked rows, a skipped row ahead, another gone / a key inserted ahead #9634f072
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k  offset 2 rows
+  B waits
+C: update t set k = 10 where k = 5; delete t where k = 1
+  C: 2 affected
+A: commit
+  A: done
+C: insert t (k) values (13)
+  C: 1 affected
+D: commit
+  B: 6 rows [9 10 11 12 13 20]
+  D: done
+
+## an offset of 2 going up stopped at two locked rows, a skipped row ahead, another gone / keys behind gone #68cd661a
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k  offset 2 rows
+  B waits
+C: update t set k = 10 where k = 5; delete t where k = 1
+  C: 2 affected
+A: commit
+  A: done
+C: delete t where k < 5
+  C: 0 affected
+D: commit
+  B: 5 rows [9 10 11 12 20]
+  D: done
+
+## an offset of 2 going up stopped at two locked rows, keys inserted on both sides / nothing #831df3b0
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k  offset 2 rows
+  B waits
+C: insert t (k) values (3), (10)
+  C: 2 affected
+A: commit
+  A: done
+C: select count(*) from t with (nolock)
+  C: 1 rows [8]
+D: commit
+  B: 5 rows [9 10 11 12 20]
+  D: done
+
+## an offset of 2 going up stopped at two locked rows, keys inserted on both sides / moved and rolled back #f68a78ff
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k  offset 2 rows
+  B waits
+C: insert t (k) values (3), (10)
+  C: 2 affected
+A: commit
+  A: done
+C: begin tran; update t set k = 40 where k = 10; rollback
+  C: 1 affected
+D: commit
+  B: 5 rows [9 10 11 12 20]
+  D: done
+
+## an offset of 2 going up stopped at two locked rows, keys inserted on both sides / a key inserted ahead #165d8318
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k  offset 2 rows
+  B waits
+C: insert t (k) values (3), (10)
+  C: 2 affected
+A: commit
+  A: done
+C: insert t (k) values (13)
+  C: 1 affected
+D: commit
+  B: 6 rows [9 10 11 12 13 20]
+  D: done
+
+## an offset of 2 going up stopped at two locked rows, keys inserted on both sides / keys behind gone #df493ea2
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k  offset 2 rows
+  B waits
+C: insert t (k) values (3), (10)
+  C: 2 affected
+A: commit
+  A: done
+C: delete t where k < 5
+  C: 2 affected
+D: commit
+  B: 5 rows [9 10 11 12 20]
+  D: done
+
+## an offset of 2 going down stopped at two locked rows, a skipped row gone, another moved in / nothing #59fe81f3
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k desc offset 2 rows
+  B waits
+C: delete t where k = 5; update t set k = 3 where k = 12
+  C: 2 affected
+A: commit
+  A: done
+C: select count(*) from t with (nolock)
+  C: 1 rows [5]
+D: commit
+  B: 4 rows [11 9 3 1]
+  D: done
+
+## an offset of 2 going down stopped at two locked rows, a skipped row gone, another moved in / moved and rolled back #8acca6d9
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k desc offset 2 rows
+  B waits
+C: delete t where k = 5; update t set k = 3 where k = 12
+  C: 2 affected
+A: commit
+  A: done
+C: begin tran; update t set k = 40 where k = 10; rollback
+  C: 0 affected
+D: commit
+  B: 4 rows [11 9 3 1]
+  D: done
+
+## an offset of 2 going down stopped at two locked rows, a skipped row gone, another moved in / a key inserted ahead #ca42fd4c
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k desc offset 2 rows
+  B waits
+C: delete t where k = 5; update t set k = 3 where k = 12
+  C: 2 affected
+A: commit
+  A: done
+C: insert t (k) values (13)
+  C: 1 affected
+D: commit
+  B: 4 rows [11 9 3 1]
+  D: done
+
+## an offset of 2 going down stopped at two locked rows, a skipped row gone, another moved in / keys behind gone #c32961a2
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k desc offset 2 rows
+  B waits
+C: delete t where k = 5; update t set k = 3 where k = 12
+  C: 2 affected
+A: commit
+  A: done
+C: delete t where k < 5
+  C: 2 affected
+D: commit
+  B: 2 rows [11 9]
+  D: done
+
+## an offset of 2 going down stopped at two locked rows, a skipped row ahead / nothing #495a7ff0
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k desc offset 2 rows
+  B waits
+C: update t set k = 10 where k = 1
+  C: 1 affected
+A: commit
+  A: done
+C: select count(*) from t with (nolock)
+  C: 1 rows [6]
+D: commit
+  B: 4 rows [11 10 9 5]
+  D: done
+
+## an offset of 2 going down stopped at two locked rows, a skipped row ahead / moved and rolled back #6d79be9f
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k desc offset 2 rows
+  B waits
+C: update t set k = 10 where k = 1
+  C: 1 affected
+A: commit
+  A: done
+C: begin tran; update t set k = 40 where k = 10; rollback
+  C: 1 affected
+D: commit
+  B: 4 rows [11 10 9 5]
+  D: done
+
+## an offset of 2 going down stopped at two locked rows, a skipped row ahead / a key inserted ahead #37cf016f
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k desc offset 2 rows
+  B waits
+C: update t set k = 10 where k = 1
+  C: 1 affected
+A: commit
+  A: done
+C: insert t (k) values (13)
+  C: 1 affected
+D: commit
+  B: 4 rows [11 10 9 5]
+  D: done
+
+## an offset of 2 going down stopped at two locked rows, a skipped row ahead / keys behind gone #37804ab1
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k desc offset 2 rows
+  B waits
+C: update t set k = 10 where k = 1
+  C: 1 affected
+A: commit
+  A: done
+C: delete t where k < 5
+  C: 0 affected
+D: commit
+  B: 4 rows [11 10 9 5]
+  D: done
+
+## an offset of 2 going down stopped at two locked rows, a skipped row ahead, another gone / nothing #384dad4d
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k desc offset 2 rows
+  B waits
+C: update t set k = 10 where k = 5; delete t where k = 1
+  C: 2 affected
+A: commit
+  A: done
+C: select count(*) from t with (nolock)
+  C: 1 rows [5]
+D: commit
+  B: 3 rows [11 10 9]
+  D: done
+
+## an offset of 2 going down stopped at two locked rows, a skipped row ahead, another gone / moved and rolled back #b5685a36
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k desc offset 2 rows
+  B waits
+C: update t set k = 10 where k = 5; delete t where k = 1
+  C: 2 affected
+A: commit
+  A: done
+C: begin tran; update t set k = 40 where k = 10; rollback
+  C: 1 affected
+D: commit
+  B: 3 rows [11 10 9]
+  D: done
+
+## an offset of 2 going down stopped at two locked rows, a skipped row ahead, another gone / a key inserted ahead #fbfe47ae
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k desc offset 2 rows
+  B waits
+C: update t set k = 10 where k = 5; delete t where k = 1
+  C: 2 affected
+A: commit
+  A: done
+C: insert t (k) values (13)
+  C: 1 affected
+D: commit
+  B: 3 rows [11 10 9]
+  D: done
+
+## an offset of 2 going down stopped at two locked rows, a skipped row ahead, another gone / keys behind gone #faf1b409
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k desc offset 2 rows
+  B waits
+C: update t set k = 10 where k = 5; delete t where k = 1
+  C: 2 affected
+A: commit
+  A: done
+C: delete t where k < 5
+  C: 0 affected
+D: commit
+  B: 3 rows [11 10 9]
+  D: done
+
+## an offset of 2 going down stopped at two locked rows, keys inserted on both sides / nothing #e363aa7c
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k desc offset 2 rows
+  B waits
+C: insert t (k) values (3), (10)
+  C: 2 affected
+A: commit
+  A: done
+C: select count(*) from t with (nolock)
+  C: 1 rows [8]
+D: commit
+  B: 6 rows [11 10 9 5 3 1]
+  D: done
+
+## an offset of 2 going down stopped at two locked rows, keys inserted on both sides / moved and rolled back #7f528fa4
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k desc offset 2 rows
+  B waits
+C: insert t (k) values (3), (10)
+  C: 2 affected
+A: commit
+  A: done
+C: begin tran; update t set k = 40 where k = 10; rollback
+  C: 1 affected
+D: commit
+  B: 6 rows [11 10 9 5 3 1]
+  D: done
+
+## an offset of 2 going down stopped at two locked rows, keys inserted on both sides / a key inserted ahead #3c261385
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k desc offset 2 rows
+  B waits
+C: insert t (k) values (3), (10)
+  C: 2 affected
+A: commit
+  A: done
+C: insert t (k) values (13)
+  C: 1 affected
+D: commit
+  B: 6 rows [11 10 9 5 3 1]
+  D: done
+
+## an offset of 2 going down stopped at two locked rows, keys inserted on both sides / keys behind gone #dbedc804
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k desc offset 2 rows
+  B waits
+C: insert t (k) values (3), (10)
+  C: 2 affected
+A: commit
+  A: done
+C: delete t where k < 5
+  C: 2 affected
+D: commit
+  B: 4 rows [11 10 9 5]
+  D: done
+
+## an offset of 3 going up stopped at two locked rows, a skipped row gone, another moved in / nothing #b7a79f92
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k  offset 3 rows
+  B waits
+C: delete t where k = 5; update t set k = 3 where k = 12
+  C: 2 affected
+A: commit
+  A: done
+C: select count(*) from t with (nolock)
+  C: 1 rows [5]
+D: commit
+  B: 2 rows [11 20]
+  D: done
+
+## an offset of 3 going up stopped at two locked rows, a skipped row gone, another moved in / moved and rolled back #fb0f478b
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k  offset 3 rows
+  B waits
+C: delete t where k = 5; update t set k = 3 where k = 12
+  C: 2 affected
+A: commit
+  A: done
+C: begin tran; update t set k = 40 where k = 10; rollback
+  C: 0 affected
+D: commit
+  B: 2 rows [11 20]
+  D: done
+
+## an offset of 3 going up stopped at two locked rows, a skipped row gone, another moved in / a key inserted ahead #f57508e2
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k  offset 3 rows
+  B waits
+C: delete t where k = 5; update t set k = 3 where k = 12
+  C: 2 affected
+A: commit
+  A: done
+C: insert t (k) values (13)
+  C: 1 affected
+D: commit
+  B: 3 rows [11 13 20]
+  D: done
+
+## an offset of 3 going up stopped at two locked rows, a skipped row gone, another moved in / keys behind gone #a2157611
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k  offset 3 rows
+  B waits
+C: delete t where k = 5; update t set k = 3 where k = 12
+  C: 2 affected
+A: commit
+  A: done
+C: delete t where k < 5
+  C: 2 affected
+D: commit
+  B: 2 rows [11 20]
+  D: done
+
+## an offset of 3 going up stopped at two locked rows, a skipped row ahead / nothing #c32d0a62
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k  offset 3 rows
+  B waits
+C: update t set k = 10 where k = 1
+  C: 1 affected
+A: commit
+  A: done
+C: select count(*) from t with (nolock)
+  C: 1 rows [6]
+D: commit
+  B: 4 rows [10 11 12 20]
+  D: done
+
+## an offset of 3 going up stopped at two locked rows, a skipped row ahead / moved and rolled back #4ded012e
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k  offset 3 rows
+  B waits
+C: update t set k = 10 where k = 1
+  C: 1 affected
+A: commit
+  A: done
+C: begin tran; update t set k = 40 where k = 10; rollback
+  C: 1 affected
+D: commit
+  B: 4 rows [10 11 12 20]
+  D: done
+
+## an offset of 3 going up stopped at two locked rows, a skipped row ahead / a key inserted ahead #5e2b2498
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k  offset 3 rows
+  B waits
+C: update t set k = 10 where k = 1
+  C: 1 affected
+A: commit
+  A: done
+C: insert t (k) values (13)
+  C: 1 affected
+D: commit
+  B: 5 rows [10 11 12 13 20]
+  D: done
+
+## an offset of 3 going up stopped at two locked rows, a skipped row ahead / keys behind gone #3caa77c3
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k  offset 3 rows
+  B waits
+C: update t set k = 10 where k = 1
+  C: 1 affected
+A: commit
+  A: done
+C: delete t where k < 5
+  C: 0 affected
+D: commit
+  B: 4 rows [10 11 12 20]
+  D: done
+
+## an offset of 3 going up stopped at two locked rows, a skipped row ahead, another gone / nothing #489540c5
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k  offset 3 rows
+  B waits
+C: update t set k = 10 where k = 5; delete t where k = 1
+  C: 2 affected
+A: commit
+  A: done
+C: select count(*) from t with (nolock)
+  C: 1 rows [5]
+D: commit
+  B: 4 rows [10 11 12 20]
+  D: done
+
+## an offset of 3 going up stopped at two locked rows, a skipped row ahead, another gone / moved and rolled back #59ae22fc
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k  offset 3 rows
+  B waits
+C: update t set k = 10 where k = 5; delete t where k = 1
+  C: 2 affected
+A: commit
+  A: done
+C: begin tran; update t set k = 40 where k = 10; rollback
+  C: 1 affected
+D: commit
+  B: 4 rows [10 11 12 20]
+  D: done
+
+## an offset of 3 going up stopped at two locked rows, a skipped row ahead, another gone / a key inserted ahead #00412b91
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k  offset 3 rows
+  B waits
+C: update t set k = 10 where k = 5; delete t where k = 1
+  C: 2 affected
+A: commit
+  A: done
+C: insert t (k) values (13)
+  C: 1 affected
+D: commit
+  B: 5 rows [10 11 12 13 20]
+  D: done
+
+## an offset of 3 going up stopped at two locked rows, a skipped row ahead, another gone / keys behind gone #b08fab86
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k  offset 3 rows
+  B waits
+C: update t set k = 10 where k = 5; delete t where k = 1
+  C: 2 affected
+A: commit
+  A: done
+C: delete t where k < 5
+  C: 0 affected
+D: commit
+  B: 4 rows [10 11 12 20]
+  D: done
+
+## an offset of 3 going up stopped at two locked rows, keys inserted on both sides / nothing #c236055e
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k  offset 3 rows
+  B waits
+C: insert t (k) values (3), (10)
+  C: 2 affected
+A: commit
+  A: done
+C: select count(*) from t with (nolock)
+  C: 1 rows [8]
+D: commit
+  B: 4 rows [10 11 12 20]
+  D: done
+
+## an offset of 3 going up stopped at two locked rows, keys inserted on both sides / moved and rolled back #10d16851
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k  offset 3 rows
+  B waits
+C: insert t (k) values (3), (10)
+  C: 2 affected
+A: commit
+  A: done
+C: begin tran; update t set k = 40 where k = 10; rollback
+  C: 1 affected
+D: commit
+  B: 4 rows [10 11 12 20]
+  D: done
+
+## an offset of 3 going up stopped at two locked rows, keys inserted on both sides / a key inserted ahead #43264e4b
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k  offset 3 rows
+  B waits
+C: insert t (k) values (3), (10)
+  C: 2 affected
+A: commit
+  A: done
+C: insert t (k) values (13)
+  C: 1 affected
+D: commit
+  B: 5 rows [10 11 12 13 20]
+  D: done
+
+## an offset of 3 going up stopped at two locked rows, keys inserted on both sides / keys behind gone #37617a1e
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k  offset 3 rows
+  B waits
+C: insert t (k) values (3), (10)
+  C: 2 affected
+A: commit
+  A: done
+C: delete t where k < 5
+  C: 2 affected
+D: commit
+  B: 4 rows [10 11 12 20]
+  D: done
+
+## an offset of 3 going down stopped at two locked rows, a skipped row gone, another moved in / nothing #60e32414
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k desc offset 3 rows
+  B waits
+C: delete t where k = 5; update t set k = 3 where k = 12
+  C: 2 affected
+A: commit
+  A: done
+C: select count(*) from t with (nolock)
+  C: 1 rows [5]
+D: commit
+  B: 3 rows [9 3 1]
+  D: done
+
+## an offset of 3 going down stopped at two locked rows, a skipped row gone, another moved in / moved and rolled back #a0ab894e
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k desc offset 3 rows
+  B waits
+C: delete t where k = 5; update t set k = 3 where k = 12
+  C: 2 affected
+A: commit
+  A: done
+C: begin tran; update t set k = 40 where k = 10; rollback
+  C: 0 affected
+D: commit
+  B: 3 rows [9 3 1]
+  D: done
+
+## an offset of 3 going down stopped at two locked rows, a skipped row gone, another moved in / a key inserted ahead #691bd60d
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k desc offset 3 rows
+  B waits
+C: delete t where k = 5; update t set k = 3 where k = 12
+  C: 2 affected
+A: commit
+  A: done
+C: insert t (k) values (13)
+  C: 1 affected
+D: commit
+  B: 3 rows [9 3 1]
+  D: done
+
+## an offset of 3 going down stopped at two locked rows, a skipped row gone, another moved in / keys behind gone #6386d4f9
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k desc offset 3 rows
+  B waits
+C: delete t where k = 5; update t set k = 3 where k = 12
+  C: 2 affected
+A: commit
+  A: done
+C: delete t where k < 5
+  C: 2 affected
+D: commit
+  B: 1 rows [9]
+  D: done
+
+## an offset of 3 going down stopped at two locked rows, a skipped row ahead / nothing #f56ab352
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k desc offset 3 rows
+  B waits
+C: update t set k = 10 where k = 1
+  C: 1 affected
+A: commit
+  A: done
+C: select count(*) from t with (nolock)
+  C: 1 rows [6]
+D: commit
+  B: 3 rows [10 9 5]
+  D: done
+
+## an offset of 3 going down stopped at two locked rows, a skipped row ahead / moved and rolled back #e151389d
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k desc offset 3 rows
+  B waits
+C: update t set k = 10 where k = 1
+  C: 1 affected
+A: commit
+  A: done
+C: begin tran; update t set k = 40 where k = 10; rollback
+  C: 1 affected
+D: commit
+  B: 3 rows [10 9 5]
+  D: done
+
+## an offset of 3 going down stopped at two locked rows, a skipped row ahead / a key inserted ahead #3d991554
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k desc offset 3 rows
+  B waits
+C: update t set k = 10 where k = 1
+  C: 1 affected
+A: commit
+  A: done
+C: insert t (k) values (13)
+  C: 1 affected
+D: commit
+  B: 3 rows [10 9 5]
+  D: done
+
+## an offset of 3 going down stopped at two locked rows, a skipped row ahead / keys behind gone #9ee2f88d
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k desc offset 3 rows
+  B waits
+C: update t set k = 10 where k = 1
+  C: 1 affected
+A: commit
+  A: done
+C: delete t where k < 5
+  C: 0 affected
+D: commit
+  B: 3 rows [10 9 5]
+  D: done
+
+## an offset of 3 going down stopped at two locked rows, a skipped row ahead, another gone / nothing #9c7d42bc
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k desc offset 3 rows
+  B waits
+C: update t set k = 10 where k = 5; delete t where k = 1
+  C: 2 affected
+A: commit
+  A: done
+C: select count(*) from t with (nolock)
+  C: 1 rows [5]
+D: commit
+  B: 2 rows [10 9]
+  D: done
+
+## an offset of 3 going down stopped at two locked rows, a skipped row ahead, another gone / moved and rolled back #ccf17d49
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k desc offset 3 rows
+  B waits
+C: update t set k = 10 where k = 5; delete t where k = 1
+  C: 2 affected
+A: commit
+  A: done
+C: begin tran; update t set k = 40 where k = 10; rollback
+  C: 1 affected
+D: commit
+  B: 2 rows [10 9]
+  D: done
+
+## an offset of 3 going down stopped at two locked rows, a skipped row ahead, another gone / a key inserted ahead #ed6f0013
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k desc offset 3 rows
+  B waits
+C: update t set k = 10 where k = 5; delete t where k = 1
+  C: 2 affected
+A: commit
+  A: done
+C: insert t (k) values (13)
+  C: 1 affected
+D: commit
+  B: 2 rows [10 9]
+  D: done
+
+## an offset of 3 going down stopped at two locked rows, a skipped row ahead, another gone / keys behind gone #9813e710
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k desc offset 3 rows
+  B waits
+C: update t set k = 10 where k = 5; delete t where k = 1
+  C: 2 affected
+A: commit
+  A: done
+C: delete t where k < 5
+  C: 0 affected
+D: commit
+  B: 2 rows [10 9]
+  D: done
+
+## an offset of 3 going down stopped at two locked rows, keys inserted on both sides / nothing #7f27e04a
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k desc offset 3 rows
+  B waits
+C: insert t (k) values (3), (10)
+  C: 2 affected
+A: commit
+  A: done
+C: select count(*) from t with (nolock)
+  C: 1 rows [8]
+D: commit
+  B: 5 rows [10 9 5 3 1]
+  D: done
+
+## an offset of 3 going down stopped at two locked rows, keys inserted on both sides / moved and rolled back #45931020
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k desc offset 3 rows
+  B waits
+C: insert t (k) values (3), (10)
+  C: 2 affected
+A: commit
+  A: done
+C: begin tran; update t set k = 40 where k = 10; rollback
+  C: 1 affected
+D: commit
+  B: 5 rows [10 9 5 3 1]
+  D: done
+
+## an offset of 3 going down stopped at two locked rows, keys inserted on both sides / a key inserted ahead #aa158433
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k desc offset 3 rows
+  B waits
+C: insert t (k) values (3), (10)
+  C: 2 affected
+A: commit
+  A: done
+C: insert t (k) values (13)
+  C: 1 affected
+D: commit
+  B: 5 rows [10 9 5 3 1]
+  D: done
+
+## an offset of 3 going down stopped at two locked rows, keys inserted on both sides / keys behind gone #342fa805
+A: begin tran; update t set p = 'y' where k = 9
+  A: 1 affected
+D: begin tran; update t set p = 'y' where k = 11
+  D: 1 affected
+B: select k from t order by k desc offset 3 rows
+  B waits
+C: insert t (k) values (3), (10)
+  C: 2 affected
+A: commit
+  A: done
+C: delete t where k < 5
+  C: 2 affected
+D: commit
+  B: 3 rows [10 9 5]
+  D: done
+
+## a scan up stopped among equal values of an index, onto its value #dfe6e533
+A: begin tran; update two set n = 2
+  A: 1 affected
+B: select k, v from t where case k when 2 then (select max(n) from two where id <= t.k) else 2 end = 2 order by v 
+  B waits
+C: update t set v = 5 where k = 4
+  C: 1 affected
+A: commit
+  A: done
+  B: 5 rows [0|1 1|5 2|5 3|5 4|5]
+
+## a scan up stopped among equal values of an index, onto its value from behind #22541f09
+A: begin tran; update two set n = 2
+  A: 1 affected
+B: select k, v from t where case k when 2 then (select max(n) from two where id <= t.k) else 2 end = 2 order by v 
+  B waits
+C: update t set v = 5 where k = 0
+  C: 1 affected
+A: commit
+  A: done
+  B: 5 rows [0|1 1|5 2|5 3|5 4|9]
+
+## a scan up stopped among equal values of an index, off it and back #eac943e9
+A: begin tran; update two set n = 2
+  A: 1 affected
+B: select k, v from t where case k when 2 then (select max(n) from two where id <= t.k) else 2 end = 2 order by v 
+  B waits
+C: update t set v = 7 where k = 1; update t set v = 5 where k = 1
+  C: 2 affected
+A: commit
+  A: done
+  B: 5 rows [0|1 1|5 2|5 3|5 4|9]
+
+## a scan up stopped among equal values of an index, inserted at its value #d06823e1
+A: begin tran; update two set n = 2
+  A: 1 affected
+B: select k, v from t where case k when 2 then (select max(n) from two where id <= t.k) else 2 end = 2 order by v 
+  B waits
+C: insert t values (6, 5)
+  C: 1 affected
+A: commit
+  A: done
+  B: 6 rows [0|1 1|5 2|5 3|5 6|5 4|9]
+
+## a scan down stopped among equal values of an index, onto its value #981643d2
+A: begin tran; update two set n = 2
+  A: 1 affected
+B: select k, v from t where case k when 2 then (select max(n) from two where id <= t.k) else 2 end = 2 order by v desc
+  B waits
+C: update t set v = 5 where k = 4
+  C: 1 affected
+A: commit
+  A: done
+  B: 5 rows [4|9 3|5 2|5 1|5 0|1]
+
+## a scan down stopped among equal values of an index, onto its value from behind #ae8f110a
+A: begin tran; update two set n = 2
+  A: 1 affected
+B: select k, v from t where case k when 2 then (select max(n) from two where id <= t.k) else 2 end = 2 order by v desc
+  B waits
+C: update t set v = 5 where k = 0
+  C: 1 affected
+A: commit
+  A: done
+  B: 5 rows [4|9 3|5 2|5 1|5 0|5]
+
+## a scan down stopped among equal values of an index, off it and back #cc714051
+A: begin tran; update two set n = 2
+  A: 1 affected
+B: select k, v from t where case k when 2 then (select max(n) from two where id <= t.k) else 2 end = 2 order by v desc
+  B waits
+C: update t set v = 7 where k = 1; update t set v = 5 where k = 1
+  C: 2 affected
+A: commit
+  A: done
+  B: 5 rows [4|9 3|5 2|5 1|5 0|1]
+
+## a scan down stopped among equal values of an index, inserted at its value #e2b7035d
+A: begin tran; update two set n = 2
+  A: 1 affected
+B: select k, v from t where case k when 2 then (select max(n) from two where id <= t.k) else 2 end = 2 order by v desc
+  B waits
+C: insert t values (6, 5)
+  C: 1 affected
+A: commit
+  A: done
+  B: 5 rows [4|9 3|5 2|5 1|5 0|1]
+
+## a scan up stopped among equal values of a heap's index, onto its value #5124e4c6
+A: begin tran; update two set n = 2
+  A: 1 affected
+B: select k, v from t where case k when 2 then (select max(n) from two where id <= t.k) else 2 end = 2 order by v 
+  B waits
+C: update t set v = 5 where k = 4
+  C: 1 affected
+A: commit
+  A: done
+  B: 5 rows [0|1 1|5 2|5 3|5 4|5]
+
+## a scan up stopped among equal values of a heap's index, onto its value from behind #43aead98
+A: begin tran; update two set n = 2
+  A: 1 affected
+B: select k, v from t where case k when 2 then (select max(n) from two where id <= t.k) else 2 end = 2 order by v 
+  B waits
+C: update t set v = 5 where k = 0
+  C: 1 affected
+A: commit
+  A: done
+  B: 5 rows [0|1 1|5 2|5 3|5 4|9]
+
+## a scan up stopped among equal values of a heap's index, off it and back #02029851
+A: begin tran; update two set n = 2
+  A: 1 affected
+B: select k, v from t where case k when 2 then (select max(n) from two where id <= t.k) else 2 end = 2 order by v 
+  B waits
+C: update t set v = 7 where k = 1; update t set v = 5 where k = 1
+  C: 2 affected
+A: commit
+  A: done
+  B: 5 rows [0|1 1|5 2|5 3|5 4|9]
+
+## a scan up stopped among equal values of a heap's index, inserted at its value #4fda3104
+A: begin tran; update two set n = 2
+  A: 1 affected
+B: select k, v from t where case k when 2 then (select max(n) from two where id <= t.k) else 2 end = 2 order by v 
+  B waits
+C: insert t values (6, 5)
+  C: 1 affected
+A: commit
+  A: done
+  B: 6 rows [0|1 1|5 2|5 3|5 6|5 4|9]
+
+## a scan down stopped among equal values of a heap's index, onto its value #2968de5b
+A: begin tran; update two set n = 2
+  A: 1 affected
+B: select k, v from t where case k when 2 then (select max(n) from two where id <= t.k) else 2 end = 2 order by v desc
+  B waits
+C: update t set v = 5 where k = 4
+  C: 1 affected
+A: commit
+  A: done
+  B: 5 rows [4|9 3|5 2|5 1|5 0|1]
+
+## a scan down stopped among equal values of a heap's index, onto its value from behind #791ef307
+A: begin tran; update two set n = 2
+  A: 1 affected
+B: select k, v from t where case k when 2 then (select max(n) from two where id <= t.k) else 2 end = 2 order by v desc
+  B waits
+C: update t set v = 5 where k = 0
+  C: 1 affected
+A: commit
+  A: done
+  B: 5 rows [4|9 3|5 2|5 1|5 0|5]
+
+## a scan down stopped among equal values of a heap's index, off it and back #adf9cb06
+A: begin tran; update two set n = 2
+  A: 1 affected
+B: select k, v from t where case k when 2 then (select max(n) from two where id <= t.k) else 2 end = 2 order by v desc
+  B waits
+C: update t set v = 7 where k = 1; update t set v = 5 where k = 1
+  C: 2 affected
+A: commit
+  A: done
+  B: 5 rows [4|9 3|5 2|5 1|5 0|1]
+
+## a scan down stopped among equal values of a heap's index, inserted at its value #76a37c65
+A: begin tran; update two set n = 2
+  A: 1 affected
+B: select k, v from t where case k when 2 then (select max(n) from two where id <= t.k) else 2 end = 2 order by v desc
+  B waits
+C: insert t values (6, 5)
+  C: 1 affected
+A: commit
+  A: done
+  B: 5 rows [4|9 3|5 2|5 1|5 0|1]
+
+## a deleted row's earlier value, two writes back #203a0e98
+A: begin tran; update t set s = 'b' where k = 1; save tran x; update t set s = 'c' where k = 1; delete t where k = 1
+  A: 3 affected
+B: delete t where s = 'b'
+  B waits
+A: rollback tran x; commit
+  A: done
+  B: 1 affected
+O: select k, s from t order by k
+  1 rows [2|z]
+
+## a deleted row's earlier value, one write back #0cfa5700
+A: begin tran; update t set s = 'b' where k = 1; save tran x; delete t where k = 1
+  A: 2 affected
+B: delete t where s = 'b'
+  B waits
+A: rollback tran x; commit
+  A: done
+  B: 1 affected
+O: select k, s from t order by k
+  1 rows [2|z]
+
+## a deleted row that never held the value #15d758f4
+A: begin tran; update t set s = 'c' where k = 1; save tran x; delete t where k = 1
+  A: 2 affected
+B: delete t where s = 'b'
+  B waits
+A: rollback tran x; commit
+  A: done
+  B: 0 affected
+O: select k, s from t order by k
+  2 rows [1|c 2|z]
+
+## a rollback under an index on an unstored column #d516d906
+A: begin tran; update t set a = 10 where k = 1; update t set a = 11 where k = 1; rollback; select @@trancount
+  A: 1 rows [0] 2 affected
+O: select k, a, c from t order by k
+  2 rows [1|1|2 2|2|4]
+

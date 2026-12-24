@@ -649,6 +649,7 @@ internal sealed class StatementContext
         this.SuppressErrorReset = false;
         this.ReusesPreparedPlan = 0;
         this.LoadedStatistics = null;
+        this.CountsRowsSupersededOf = null;
         this.DeclaresOnly = false;
         this.ReportedIgnoredDuplicate = false;
         this.ReportedNoiseWords = false;
@@ -746,6 +747,16 @@ internal sealed class StatementContext
     /// Only ever counts up.
     /// </summary>
     public int Suspensions;
+
+    /// <summary>
+    /// The table a <c>MERGE</c> counts its own part of
+    /// <see cref="Storage.HeapTable.RowsSuperseded"/> on, in
+    /// <see cref="RowsSuperseded"/>, to tell other sessions' writes by the rest.
+    /// </summary>
+    public HeapTable? CountsRowsSupersededOf;
+
+    /// <summary>The rows of <see cref="CountsRowsSupersededOf"/> the statement has superseded.</summary>
+    public long RowsSuperseded;
 
     /// <summary>
     /// The rows a <c>SELECT</c> left to produce as its client reads them,

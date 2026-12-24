@@ -428,12 +428,16 @@ internal sealed class UndoLog(LobReclamation? reclamation)
                 for (var end = i - entry.RowWriteLength; i > end; i--)
                     this.entries[i].Undo(reclamation);
                 var after = journaled || shared is not null ? heap.VisibleRowImage(entry.VisibleRow) : null;
-                if (shared is not null && after is not null && (before is null || shared.KeysDiffer(before, after)))
-                    _ = Interlocked.Increment(ref shared.KeysPutBack);
                 if (journaled || !heap.SeekJournalActive)
                     heap.JournalUndoneRowWrite(entry.VisibleRow, before, after);
                 else
                     heap.InvalidateSeekJournal();
+                // Counted once the heap's generation has moved: a reader that
+                // finds it counted then brings its seek cache up to the undo,
+                // where one between the two would seek the cache as it was and
+                // take the count for one it had seen.
+                if (shared is not null && after is not null && (before is null || shared.KeysDiffer(before, after)))
+                    _ = Interlocked.Increment(ref shared.KeysPutBack);
             }
             else if (entry.AffectedHeap is { } heap)
             {

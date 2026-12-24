@@ -195,9 +195,15 @@ public sealed class SimulatedDbTransaction : DbTransaction
     /// <summary>Whether a savepoint is set, which keeps the transaction from being promoted to a distributed one.</summary>
     internal bool HasSavepoint => this.savepoints.Count > 0;
 
+    /// <summary>How many savepoints have been set, one rolled back to still counting.</summary>
+    internal int SavepointsSet;
+
     /// <summary>Sets a savepoint named <paramref name="name"/> at the transaction's current position.</summary>
-    internal void SetSavepoint(string name) =>
+    internal void SetSavepoint(string name)
+    {
         this.savepoints.Add(new Savepoint(name, this.UndoLog.Position, this.PendingVersionEntries.Count));
+        this.SavepointsSet++;
+    }
 
     /// <summary>
     /// Rolls the transaction back to the newest savepoint named

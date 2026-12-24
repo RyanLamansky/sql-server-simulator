@@ -908,20 +908,20 @@ public sealed class IndexSeekTests
     }
 
     // An UPDATE leaving a row's key alone leaves the entry's key order as the
-    // last ordered read listed it, so a loop updating each row it reads by
-    // that order doesn't list every key again at each step; one changing the
-    // key drops the order, and the next read lists it again.
+    // ordered reads before it listed it, so a loop updating each row it reads by
+    // that order goes on cutting from it; one changing the key drops the order,
+    // and the next read walks the sorted keys.
     [TestMethod]
-    [DataRow("update t set v = 1 where id = 1", false, 2)]
-    [DataRow("update t set id = 100 where id = 1", true, 2)]
-    public void UpdateLeavingTheKeyAlone_KeepsTheKeyOrder(string update, bool listsAgain, int first)
+    [DataRow("update t set v = 1 where id = 1", true, 2)]
+    [DataRow("update t set id = 100 where id = 1", false, 2)]
+    public void UpdateLeavingTheKeyAlone_KeepsTheKeyOrder(string update, bool cuts, int first)
     {
         var (trace, rows) = WarmMutateProbe(
             "create table t (id int not null primary key, v int not null); insert t select value, 0 from generate_series(1, 50)",
-            "select top (1) id from t where v = 0 order by id",
+            "select max(id) from (select top (50) id from t order by id) x; select max(id) from (select top (50) id from t order by id) x",
             update,
             "select top (1) id from t where v = 0 order by id");
-        AreEqual(listsAgain, trace.Contains("KeyOrderBuild"));
+        AreEqual(cuts, trace.Contains("CacheSlice"));
         AreEqual(first, rows[0]);
     }
 

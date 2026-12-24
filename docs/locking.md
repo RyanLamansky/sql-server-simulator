@@ -394,6 +394,8 @@ And the blocking matrix, session A holding a SERIALIZABLE `k BETWEEN 15 AND 25` 
 - **A key can be written into a gap as a `SERIALIZABLE` reader fences it** — not modeled yet.
   A write tests the range lock over the gap its new key lands in (`BatchContext.ProbeKeyLocksForInsert` / `ProbeKeyLocksForUpdate`) and then writes the row, two steps where real holds `RangeI-N` until the key is in the index: a reader that locks the range between them and looks for arrivals before the row is in the heap reads on without it.
   Three sessions moving 60 rows' clustered keys against three `SERIALIZABLE` scans of them left one scan in a hundred a row short.
+- **A `READ COMMITTED` scan holds nothing on the row it stands on while its own `WHERE` waits for another table's lock** — not modeled yet.
+  Real's holds S on it, so another session's delete of the row waits for the scan (probed 2026-12-25 against SQL Server 2025); here that lock is held only while the scan waits on its client ([below](#a-reader-suspended-mid-result)).
 - **A `PAGLOCK` write after a REPEATABLE READ or SERIALIZABLE read of its rows** shows real's page X beside the read's own key locks (`KEY S` on each row read, `RangeS-S` over a serializable range), the write taking no key locks of its own; the simulator's write takes its keys' `RangeX-X` too, which the view then shows beside the page's X and under REPEATABLE READ folds the read's key locks away (probed 2026-10-11 against SQL Server 2025, `LockDmvs.Merged`).
 - **No ghost records.**
   On real a `DELETE` leaves its key behind as a ghost until cleanup runs, and a `ROWLOCK, UPDLOCK` seek for that key locks the ghost, so a concurrent `INSERT` of the key waits; here the seek finds nothing to lock and the insert lands first.
@@ -684,7 +686,7 @@ Two sources feed the wait (`Simulation.AwaitUncommittedKeyWriters`, called once 
 
 - **A live row carrying the key** under another session's row X, found through the seek cache's `MatchingRows` — the uncommitted insert, or a rewrite *to* the key.
 - **`HeapTable.SupersededKeyImages`**, the images of the rows each session deleted or rewrote while it still holds their row X (`BatchContext.NoteSupersededRow`, called at every UPDATE / DELETE / MERGE / FK-cascade rewrite site after the row X is taken).
-  A row a transaction writes more than once keeps the image it had before the first write, which a rollback restores, and each later one that stood under another key of some index (`SupersededRow`), which a rollback to a savepoint may restore and real keeps locked as a ghost.
+  A row a transaction writes more than once keeps the image it had before the first write, which a rollback restores, the one before the last, and between them each that stood under another key of some index, which real keeps locked as a ghost, or every one while the transaction has a savepoint, whose rollback may restore any (`SupersededRow`).
   Keeping only the latest let a key moved from 1 to 50 to 60 be inserted again as 1, and the rollback left two rows with one primary key (probed 2026-12-24 against SQL Server 2025, where the insert waits; `UncommittedKeyMoveTests`).
   An entry retires with the final release of its row X — `LockResource.RowAddress` tells `LockManager.Release` which — so the registry holds only writes still in flight, and a session's own entries are never consulted by its own checks.
 
@@ -702,10 +704,20 @@ A scan (`BatchContext.AwaitUncommittedDeletes`) waits on every other session's t
 A delete begun after that wait is met where the walk passes its slot (`Heap.EnumerateRowsAndDeletes`).
 NOLOCK / READ UNCOMMITTED, READPAST and the snapshot readers don't wait.
 
-**A read in key order** — an `ORDER BY` an index satisfies, ascending or descending, with or without a `TOP` or `OFFSET` — meets such a key where it stands in the order, as real's does in the index (`Selection.OrderedScanRest`): the keys other sessions' writes in flight deleted or moved rows off are listed beside the order, the scan waits on each as it reaches it, and after any wait reads the order again from its last row.
+**A read in key order** — an `ORDER BY` an index satisfies, ascending or descending, with or without a `TOP` or `OFFSET` — meets such a key where it stands in the order, as real's does in the index: the keys other sessions' open transactions deleted or moved rows off are gathered beside the order, and the scan waits on each as it reaches it (`KeyOrderScan.AwaitKeysInFlight`).
 So a `TOP (1)` returns ahead of a delete further along, and the rows come out sorted whichever way the write ends (probed 2026-12-24 against SQL Server 2025 over deletes, key moves and a delete and reinsert, each committed and rolled back, at every isolation level).
-The order is one read of the index where real reads it as it goes, so a row the scan reaches after a write moved it is looked for where it stands then (`OrderedScanRest.StandsElsewhere`, off the seek journal).
-Before, a `READ COMMITTED` read in key order passed a deleted key without waiting, and a row whose move rolled back came out in the place the move had given it.
+Real reads the index as it goes, and all it keeps is its place, so what other sessions change meanwhile has one rule: the next row is the one that stands next past that place (probed 2026-12-24 and 2026-12-25 against SQL Server 2025, reads held up once or twice, by a lock their `WHERE` waits on or by the next row's own; `tools/concurrency` replays them).
+- A row moved or inserted ahead is returned where it stands then, also when that is just ahead of the row whose lock the scan was waiting for.
+- One moved ahead that was returned before is returned a second time at `READ COMMITTED`, which holds no lock on a row it has passed.
+- Nothing at or behind the place is returned, a row that took the key passed last included.
+- Rows sharing a key follow their row locator: the clustered key, or on a heap the address.
+- An `OFFSET` counts the rows it skips where they stand as the scan passes them.
+
+`Selection.KeyOrderScan` works the same way: it reads ahead in short runs (`HeapSeekCache.RowsPast`), and a run is read again from the scan's place once the heap is written.
+Keeping the whole order from the scan's start, and correcting it by the writes the seek journal told of, was the road before it; three reviews each found another combination of moves that lost, doubled or misplaced a row.
+A run costs a descent of the sorted keys, so a scan beside steady writers reads one per row and still ends: 100,000 rows beside two sessions inserting without pause took 0.3 s, after 3.3 s to build the order (measured 2026-12-25, Release).
+
+A clustered scan with no order to keep reads such a row wherever it meets it, at its old key if that comes first.
 Two `SERIALIZABLE` shapes differ: one waits out every delete in flight before it starts, so its `TOP` waits on a key it wouldn't reach, and one descending from the end gets past key moves that deadlock or block real's.
 
 ### Writers racing to one new key
@@ -726,10 +738,11 @@ Uncontended the look is a generation compare, since nothing but the guard's own 
 | the same into an identity-keyed table with a unique index | 6.15–6.34 µs | 6.28–6.40 µs |
 | EF Core 10's identity-key `MERGE`, 10 / 100 rows (median) | 15.2–15.7 / 112.9–115.9 µs | 15.2–15.7 / 113.4–115.2 µs |
 
-A guard can refuse row after row: a `MERGE`'s own inserts and deletes don't pass through its update guard, and past the seek journal's capacity (`Heap.SeekJournalCapacity`) the guard can't account for the writes it missed, so it refuses every later update.
-Each refusal's second check covers the one row, so it builds the statement's other rows' stored values only where it compares the rows with each other, and their addresses only once a seek meets another row of the key: an 8,000-row `MERGE` that updates, inserts and deletes took 1.07 s and takes 16 ms (measured 2026-10-25, Release, the fastest of several runs).
 | key-moving `UPDATE` of 20,000 rows over two unique keys (median) | 51.4–54.9 ms | 52.7–54.0 ms |
 | bacpac import — AdventureWorks / WWI Standard / WWI Full / Insite (mean of 3) | 1.97 / 2.63 / 1.77 / 1.26 s | 1.92 / 2.58 / 1.89 / 1.19 s |
+
+A guard can refuse row after row: a `MERGE`'s own inserts and deletes don't pass through its update guard, and past the seek journal's capacity (`Heap.SeekJournalCapacity`) the guard can't account for the writes it missed, so it refuses every later update.
+Each refusal's second check covers the one row, so it builds the statement's other rows' stored values only where it compares the rows with each other, and their addresses only once a seek meets another row of the key: an 8,000-row `MERGE` that updates, inserts and deletes took 1.07 s and takes 16 ms (measured 2026-10-25, Release, the fastest of several runs).
 
 A lock-manager lock per unique key — the shape real's DMVs show — would have put the manager's one gate on every insert and interned a lock resource per key for the table's life.
 
@@ -754,6 +767,7 @@ The pieces, each closing a race the randomized stress harness found as a lost up
 - **Following the key.**
   A read or a target walk whose row was deleted under it looks the row's key up again (`BatchContext.RowsOfDeletedKey`, keyed by `RowIdentityKey` — the clustered key, else the first unique key), waiting out whichever session holds the key deleted by then.
   The rows it finds carry the key on, so a row deleted again before it is read is followed in turn.
+  The key is the committed one where the read knows it, since the image it had may have been the other session's own to take back; and when no row carries it, the row's own address is looked at once more, its delete having perhaps rolled back.
   It concludes the key is gone only when a read of the rows and a read of the deletes in flight saw it gone with nothing put back in between (`BatchContext.RowsCarryingKey`, `HeapTable.KeysPutBack`): the two reads are taken at different moments, and a delete settling between them read as a key that never came back.
 - **Keys a scan's order lacks.**
   A key-order scan places each row a write in flight deleted or moved at every key it took the row off (`BatchContext.LockingScanOrder` / `PlaceInFlightDeletes`), the ghosts real keeps, and reads the order and those writes again when a key was put back meanwhile; one its transaction rolled back is placed too when the order was read before the row came back.

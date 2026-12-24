@@ -550,6 +550,9 @@ partial class Simulation
         // A statement judging each source row in turn waits at its turn on a
         // row its seek still finds, as real does, and here only on one the
         // write took out of the seek's reach.
+        var statement = context.Batch.CurrentStatement;
+        (statement.CountsRowsSupersededOf, statement.RowsSuperseded) = (destinationTable, 0);
+        var superseded = Volatile.Read(ref destinationTable.RowsSuperseded);
         if (readsTarget && !destinationTable.SupersededKeyImages.IsEmptyLockFree())
         {
             _ = AwaitSupersededTargetRows(
@@ -915,9 +918,12 @@ partial class Simulation
                     // A row another session's write took out of the seek's reach
                     // since the wait ahead of the match is waited out at this
                     // source row's turn, as real's seek waits on the key it
-                    // left, and sought again.
+                    // left, and sought again. The wait ahead judged every source
+                    // row there was against the writes in flight then, so only a
+                    // write since, or a row read from the source since, is new.
                     if (matched || reads == MaxTargetWalks
-                        || !((!destinationTable.SupersededKeyImages.IsEmptyLockFree()
+                        || !(((streamedSource is not null || Volatile.Read(ref destinationTable.RowsSuperseded) - statement.RowsSuperseded != superseded)
+                                && !destinationTable.SupersededKeyImages.IsEmptyLockFree()
                                 && AwaitSupersededTargetRows(context.Batch, destinationTable, (_, image) => ImageMatches(image, [sourceValues])))
                             || Volatile.Read(ref destinationTable.KeysPutBack) != putBack))
                     {

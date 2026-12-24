@@ -18,8 +18,6 @@ public sealed class SystemInfoProcTests
 {
     public TestContext TestContext { get; set; } = null!;
 
-    private const int ThreadStartTimeoutMs = 5000;
-
     // One result set: its column names plus its rows as ordinal-keyed values.
     private sealed record ProcSet(string[] Names, List<object?[]> Rows);
 
@@ -348,14 +346,7 @@ public sealed class SystemInfoProcTests
 
         _ = writer.CreateCommand("begin tran; insert t values (42)").ExecuteNonQuery();
 
-        var readerStarted = new ManualResetEventSlim();
-        var readerTask = Task.Run(() =>
-        {
-            readerStarted.Set();
-            _ = reader.CreateCommand("select count(*) from t").ExecuteScalar();
-        }, TestContext.CancellationToken);
-
-        IsTrue(readerStarted.Wait(ThreadStartTimeoutMs, TestContext.CancellationToken));
+        var readerTask = Task.Run(() => reader.CreateCommand("select count(*) from t").ExecuteScalar(), TestContext.CancellationToken);
 
         // Polled rather than slept on: the reader shows up as suspended only
         // once its thread actually reaches the conflicting lock.
@@ -373,7 +364,7 @@ public sealed class SystemInfoProcTests
         AreEqual(writerSpid.ToString(CultureInfo.InvariantCulture), ((string)blocked2[4]!).TrimEnd());
 
         _ = writer.CreateCommand("commit tran").ExecuteNonQuery();
-        await readerTask;
+        _ = await readerTask;
     }
 
     // ===== sp_helpdb =====

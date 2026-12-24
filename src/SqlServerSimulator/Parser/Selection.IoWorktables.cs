@@ -131,7 +131,7 @@ internal sealed partial class Selection
     {
         foreach (var key in table.KeyConstraints)
         {
-            if (Array.TrueForAll(key.StorageOrdinals, columns.Contains))
+            if (!key.IsDisabled && Array.TrueForAll(key.StorageOrdinals, columns.Contains))
                 return true;
         }
         foreach (var index in table.Indexes)

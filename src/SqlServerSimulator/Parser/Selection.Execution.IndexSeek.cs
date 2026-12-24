@@ -593,9 +593,9 @@ internal sealed partial class Selection
             }
         }
         // In key order, a statement waiting on its client mid-result reads on
-        // from where it stopped as the table stands then (see OrderedScanRest).
+        // from where it stopped as the table stands then (see SuspendedScanRest).
         var rest = ClusteredScan.ServesKeyedOrder(table) && KeyLockGroup.RowGroupOf(table) is { } rowGroup
-            ? new OrderedScanRest(HeapSeekCache.For(table.Heap), table.Heap, table.StoredColumns, table.Heap, rowGroup.Ordinals, rowGroup.Commons, null, false, null, false, descending: false)
+            ? new SuspendedScanRest(table, rowGroup)
             : null;
         foreach (var row in MaterializeWithLockChecks(table, batch, plan, addresses, qualifier, keys: keys?.Count == addresses.Count ? keys : null, rest: rest))
             yield return row;
@@ -1985,6 +1985,10 @@ internal sealed partial class Selection
                 case BoundEval.Null: orderedSources = SeekedSource(source, [], seekOrdinals); return true;
                 default: commons[i] = pinnedCommon; prefixValues[i] = pinnedValue; break;
             }
+            // Two values of the column can both equal the probe, so it is no
+            // constant for the sort to leave out.
+            if (!SqlType.KeepsKeyOrder(source.StoredSchema[ord].Type, commons[i]) && Array.IndexOf(orderOrds, ord) >= 0)
+                return false;
         }
 
         for (var i = pinnedLength; i < fullPrefix.Length; i++)
@@ -2027,6 +2031,14 @@ internal sealed partial class Selection
                     (hasUpper, upperValue, upperInclusive) = (likeHasUpper, likeUpper, false);
                     break;
             }
+        }
+        // A bound comparing the column in a type that doesn't keep its order
+        // can't place the walk, which is ordered by the column itself; the
+        // WHERE applies it.
+        if (!SqlType.KeepsKeyOrder(orderColumnType, commons[pinnedLength]))
+        {
+            commons[pinnedLength] = orderColumnType;
+            hasLower = hasUpper = false;
         }
         if (hasLower)
             lowerValue = lowerValue.CoerceTo(commons[pinnedLength]);
@@ -2103,15 +2115,15 @@ internal sealed partial class Selection
                 plan.RowTxScoped ? RowLockQualifier.For(source, conjuncts, outerResolver, where: true) : null), seekOrdinals, orderedSeeks);
             return true;
         }
-        var asRead = (Volatile.Read(ref table.Heap.MutationGeneration), Volatile.Read(ref table.KeysPutBack));
         var cache = continuedByKey ? HeapSeekCache.ContinuationsFor(table.Heap) : HeapSeekCache.For(table.Heap);
-        var candidates = pinnedLength > 0 && !hasLower && !hasUpper && lowerKey is { } pinnedKey
-            ? cache.OrderedGroup(table.Heap, source.StoredSchema, source.LobStore, fullPrefix, commons, pinnedKey)
-            : cache.OrderedSeek(
-                table.Heap, source.StoredSchema, source.LobStore, fullPrefix, commons,
-                lowerKey, lowerKeyInclusive, upperKey, upperKeyInclusive);
+        var pinnedOnly = pinnedLength > 0 && !hasLower && !hasUpper;
         if (snapshotXid is { } snapshot)
         {
+            var candidates = pinnedOnly
+                ? cache.OrderedGroup(table.Heap, source.StoredSchema, source.LobStore, fullPrefix, commons, lowerKey!.Value)
+                : cache.OrderedSeek(
+                    table.Heap, source.StoredSchema, source.LobStore, fullPrefix, commons,
+                    lowerKey, lowerKeyInclusive, upperKey, upperKeyInclusive);
             if (!SnapshotOrderHolds(table, generation))
                 return false;
             IndexSeekDiagnostics.Sink?.Add($"OrderedScan({table.Name})");
@@ -2139,17 +2151,11 @@ internal sealed partial class Selection
         // against SQL Server 2025: a REPEATABLE READ `ORDER BY` the clustered
         // key suspended two rows in held the keys produced so far), and lets
         // go a row its WHERE rejects (RowLockQualifier).
-        // A statement waiting on its client mid-result reads on from where its
-        // scan stopped, as the index stands then (see OrderedScanRest).
-        var rest = new OrderedScanRest(cache, table.Heap, source.StoredSchema, source.LobStore, fullPrefix, commons,
-            lowerKey, lowerKeyInclusive, upperKey, upperKeyInclusive, descending)
-        {
-            AsRead = asRead,
-        };
         var qualifier = plan.RowTxScoped ? RowLockQualifier.For(source, conjuncts, outerResolver, where: true) : null;
         if (plan.RowTxScoped)
             skipped = 0;
-        orderedSources = SeekedSource(source, MaterializeOrderedWithLockChecks(table, batch, plan, candidates, descending, skipped, rest, qualifier), seekOrdinals, orderedSeeks);
+        orderedSources = SeekedSource(source, ReadInKeyOrder(table, batch, plan, new KeyOrderScan(cache, table, source.StoredSchema, source.LobStore, fullPrefix, commons,
+            lowerKey, lowerKeyInclusive, upperKey, upperKeyInclusive, pinnedOnly, descending), skipped, qualifier), seekOrdinals, orderedSeeks);
         return true;
     }
 
@@ -2163,242 +2169,6 @@ internal sealed partial class Selection
             && ordinals.Length <= group.Ordinals.Length && ordinals.AsSpan().SequenceEqual(group.Ordinals.AsSpan(0, ordinals.Length))
             ? group
             : null;
-
-    /// <summary>
-    /// The rest of an ordered scan after the row it read last, as the index
-    /// stands now: a statement sending its rows as its client reads them can
-    /// wait on the client between two of them while another request or
-    /// session writes the table, and real's scan, reading the index as it
-    /// goes, then reads a key inserted ahead of it and not one deleted (probed
-    /// 2026-10-08 against SQL Server 2025 at every locking level). The scan
-    /// asks for it after such a wait (<see cref="StatementContext.Suspensions"/>)
-    /// once the heap has changed; a key equal to the last row's is in the rest,
-    /// the scan passing over the rows it has read.
-    /// </summary>
-    private sealed class OrderedScanRest(
-        HeapSeekCache cache, Heap heap, HeapColumn[] schema, Heap? lobStore, int[] ordinals, SqlType[] commons,
-        SqlValueKey? lower, bool lowerInclusive, SqlValueKey? upper, bool upperInclusive, bool descending)
-    {
-        private StatementContext? statement;
-        private int suspensions;
-        private long generation;
-
-        // The keys other sessions' uncommitted writes took out of the order,
-        // each with its row's lock, in the order the scan reads, and the next
-        // to meet.
-        private List<(SqlValueKey Key, LockResource Lock)>? inFlight;
-        private int nextInFlight;
-
-        /// <summary>The last row the scan read, which the rest reads on from.</summary>
-        public byte[]? LastRead;
-
-        // HeapTable.KeysPutBack ahead of the order's latest reading.
-        private long putBack;
-
-        // The key the order lists each row under that a write since its reading
-        // moved to another, and how far through the heap's writes those have
-        // been gathered.
-        private Dictionary<(int Page, int Slot), SqlValueKey>? listedUnder;
-        private long gatheredThrough;
-
-        /// <summary>
-        /// The heap's <see cref="Heap.MutationGeneration"/> and the table's
-        /// <see cref="HeapTable.KeysPutBack"/> ahead of the first order's
-        /// reading, for a scan given one read before it begins.
-        /// </summary>
-        public (long Generation, long PutBack)? AsRead;
-
-        /// <summary>Whether a key in flight stands somewhere ahead of the scan.</summary>
-        public bool MeetsKeysInFlight => this.inFlight is not null && this.nextInFlight < this.inFlight.Count;
-
-        /// <summary>Notes where the scan begins: the statement whose waits on its client it watches, and the heap as it stands.</summary>
-        public void Begin(BatchContext batch)
-        {
-            this.statement = batch.CurrentStatement;
-            this.suspensions = this.statement.Suspensions;
-            (this.generation, this.putBack) = this.AsRead ?? (Volatile.Read(ref heap.MutationGeneration), 0);
-            (this.listedUnder, this.gatheredThrough) = (null, this.generation);
-            this.LastRead = null;
-        }
-
-        /// <summary>Whether the statement waited on its client since the scan last asked and the heap changed meanwhile, so the scan reads on from <see cref="After"/>.</summary>
-        public bool Moved()
-        {
-            if (this.statement!.Suspensions == this.suspensions)
-                return false;
-            this.suspensions = this.statement.Suspensions;
-            var now = Volatile.Read(ref heap.MutationGeneration);
-            if (now == this.generation)
-                return false;
-            this.generation = now;
-            return true;
-        }
-
-        /// <summary>
-        /// Whether a write in flight as the order was read has settled since in
-        /// a way that put a key back: a rollback, or a commit of a delete whose
-        /// transaction inserted the key again.
-        /// </summary>
-        public bool KeysCameBack(HeapTable table) => Volatile.Read(ref table.KeysPutBack) != this.putBack;
-
-        /// <summary>Whether anything wrote the heap since the order was read.</summary>
-        public bool HeapChanged => Volatile.Read(ref heap.MutationGeneration) != this.generation;
-
-        /// <summary>
-        /// Notes the keys of the interval past the last row read that another
-        /// session's uncommitted write has deleted or moved its row off, which
-        /// real's index keeps as ghosts under that session's X and an ordered
-        /// scan waits on as it reaches each (<see cref="AwaitKeysInFlight"/>),
-        /// a row left under its key being the order's own to wait on.
-        /// </summary>
-        public void NoteKeysInFlight(HeapTable table, BatchContext batch)
-        {
-            this.inFlight = null;
-            this.nextInFlight = 0;
-            if (table.SupersededKeyImages.IsEmptyLockFree())
-                return;
-            var session = batch.Connection.LockOwner;
-            SqlValueKey? last = this.LastRead is { } read && HeapSeekCache.TryComputeEntryKey(read, ordinals, commons, schema, lobStore, out var lastKey) ? lastKey : null;
-            foreach (var (owner, images) in table.SupersededKeyImages)
-            {
-                if (ReferenceEquals(owner, session))
-                    continue;
-                foreach (var (address, superseded) in images)
-                {
-                    SqlValueKey? standing = heap.ReadLiveRow(address.PageIndex, address.SlotIndex) is { } live
-                        && HeapSeekCache.TryComputeEntryKey(live, ordinals, commons, schema, lobStore, out var liveKey) ? liveKey : null;
-                    foreach (var image in superseded)
-                    {
-                        if (HeapSeekCache.TryComputeEntryKey(image, ordinals, commons, schema, lobStore, out var key)
-                            && !(standing is { } stands && stands.Equals(key)) && this.Ahead(key, last))
-                        {
-                            (this.inFlight ??= []).Add((key, superseded.Lock));
-                        }
-                    }
-                }
-            }
-            this.inFlight?.Sort((x, y) => descending ? HeapSeekCache.CompareKeys(y.Key, x.Key) : HeapSeekCache.CompareKeys(x.Key, y.Key));
-        }
-
-        // Whether key lies in the scan's interval, no nearer its start than the
-        // last row read.
-        private bool Ahead(SqlValueKey key, SqlValueKey? last)
-        {
-            if (lower is { } from && HeapSeekCache.CompareKeys(key, from) is var low && (low < 0 || (low == 0 && !lowerInclusive)))
-                return false;
-            if (upper is { } to && HeapSeekCache.CompareKeys(key, to) is var high && (high > 0 || (high == 0 && !upperInclusive)))
-                return false;
-            return last is not { } passed || (descending ? HeapSeekCache.CompareKeys(key, passed) <= 0 : HeapSeekCache.CompareKeys(key, passed) >= 0);
-        }
-
-        /// <summary>
-        /// Waits in <paramref name="mode"/> on the next key in flight standing
-        /// no further along than <paramref name="reached"/>, the row the scan is
-        /// about to read — at the scan's end, null, on the next one left. True
-        /// when the key's write settled in a wait or by a rollback, the rest of
-        /// the order then to be read again (<see cref="Reread"/>).
-        /// </summary>
-        public bool AwaitKeysInFlight(byte[]? reached, HeapTable table, BatchContext batch, LockMode mode)
-        {
-            if (!this.MeetsKeysInFlight)
-                return false;
-            var bounded = false;
-            var at = default(SqlValueKey);
-            if (reached is not null && !(bounded = HeapSeekCache.TryComputeEntryKey(reached, ordinals, commons, schema, lobStore, out at)))
-                return false;
-            while (this.MeetsKeysInFlight)
-            {
-                var (key, rowLock) = this.inFlight![this.nextInFlight];
-                if (bounded && HeapSeekCache.CompareKeys(key, at) is var compared && (descending ? compared < 0 : compared > 0))
-                    return false;
-                this.nextInFlight++;
-                if (batch.AwaitRowWritersOf(table, rowLock, mode) || this.KeysCameBack(table))
-                    return true;
-            }
-            return false;
-        }
-
-        /// <summary>
-        /// Whether the row at <paramref name="address"/>, read as
-        /// <paramref name="image"/>, no longer carries the key the order lists
-        /// it under, some write since the order was read having moved it: real's
-        /// scan, reading the index as it goes, meets the row at the key it
-        /// carries, never at the one it left.
-        /// </summary>
-        public bool StandsElsewhere((int Page, int Slot) address, byte[] image)
-        {
-            if (Volatile.Read(ref heap.MutationGeneration) != this.gatheredThrough)
-            {
-                List<((int Page, int Slot) Address, byte[] Before, byte[] After)> rewrites = [];
-                if (!heap.CollectRewritesSince(ref this.gatheredThrough, rewrites))
-                    return true;
-                foreach (var (row, before, after) in rewrites)
-                {
-                    if (HeapSeekCache.TryComputeEntryKey(before, ordinals, commons, schema, lobStore, out var from)
-                        && !(HeapSeekCache.TryComputeEntryKey(after, ordinals, commons, schema, lobStore, out var to) && to.Equals(from)))
-                    {
-                        _ = (this.listedUnder ??= []).TryAdd(row, from);
-                    }
-                }
-            }
-            return this.listedUnder is not null && this.listedUnder.TryGetValue(address, out var listed)
-                && !(HeapSeekCache.TryComputeEntryKey(image, ordinals, commons, schema, lobStore, out var carried) && carried.Equals(listed));
-        }
-
-        /// <summary>
-        /// The rest of the order (<see cref="After"/>) and, for a read that
-        /// <paramref name="waits"/>, the keys in flight
-        /// over it, read together: a write settling between the two reads with
-        /// its key back in place would show in neither, so both are read again.
-        /// </summary>
-        public ArraySegment<(int Page, int Slot)> Reread(HeapTable table, BatchContext batch, bool waits)
-        {
-            for (var reads = 1; ; reads++)
-            {
-                this.putBack = Volatile.Read(ref table.KeysPutBack);
-                this.generation = Volatile.Read(ref heap.MutationGeneration);
-                (this.listedUnder, this.gatheredThrough) = (null, this.generation);
-                var order = this.After(this.LastRead, table, batch);
-                if (!waits)
-                    return order;
-                this.NoteKeysInFlight(table, batch);
-                if (!this.KeysCameBack(table) || reads == Simulation.MaxTargetWalks)
-                    return order;
-            }
-        }
-
-        /// <summary>
-        /// The addresses still to read in the order the original seek returned
-        /// them, the last row read being <paramref name="last"/>; the rows
-        /// another request of the statement's transaction wrote since it began
-        /// stand where the statement found them (see
-        /// <see cref="BatchContext.OwnWritesOf"/>).
-        /// </summary>
-        public ArraySegment<(int Page, int Slot)> After(byte[]? last, HeapTable table, BatchContext batch)
-        {
-            var (from, fromInclusive, to, toInclusive) = (lower, lowerInclusive, upper, upperInclusive);
-            if (last is not null && HeapSeekCache.TryComputeKey(last, ordinals, commons, schema, lobStore, out var key))
-            {
-                if (descending)
-                    (to, toInclusive) = (key, true);
-                else
-                    (from, fromInclusive) = (key, true);
-            }
-            var order = cache.OrderedSeek(heap, schema, lobStore, ordinals, commons, from, fromInclusive, to, toInclusive);
-            return batch.OwnWritesOf(table) is { } own
-                ? BatchContext.WithOwnWrites(table, own, ordinals, commons, [.. order], from, fromInclusive, to, toInclusive)
-                : order;
-        }
-
-        /// <summary><see cref="After"/> in the order the scan reads it, a descending scan's reversed.</summary>
-        public List<(int Page, int Slot)> AfterInReadOrder(byte[]? last, HeapTable table, BatchContext batch)
-        {
-            List<(int Page, int Slot)> order = [.. this.After(last, table, batch)];
-            if (descending)
-                order.Reverse();
-            return order;
-        }
-    }
 
     /// <summary>
     /// The ORDER BY elimination above for a join whose sort reads only its
@@ -2529,159 +2299,6 @@ internal sealed partial class Selection
         var rewritten = (FromSource[])sources.Clone();
         rewritten[0] = source.WithFilteredRows(rows);
         return rewritten;
-    }
-
-    /// <summary>
-    /// The ordered scan's rows: <paramref name="order"/> read forward, or from
-    /// the end for a descending order, with the per-row checks
-    /// <see cref="MaterializeWithLockChecks"/> makes, <paramref name="qualifier"/>'s
-    /// among them. The first
-    /// <paramref name="skip"/> rows — an OFFSET no residual WHERE stands
-    /// between — are locked and counted like any read row but never fetched
-    /// or yielded, so a deep page costs a walk of addresses rather than a
-    /// decode and projection of every row ahead of it.
-    /// </summary>
-    /// <remarks>
-    /// A read that waits for other sessions' writes meets the keys they took
-    /// away where those stand in the order, as real's index does (probed
-    /// 2026-12-24 against SQL Server 2025): it waits on a deleted key, or one a
-    /// row was moved off, only once it gets there, so <c>TOP (1)</c> returns
-    /// ahead of a delete further along. Whatever a wait outlasted may have put
-    /// a key back or moved a row, so the order is read again from the last row
-    /// after it, as it is on reaching a row moved since
-    /// (<see cref="OrderedScanRest.StandsElsewhere"/>).
-    /// </remarks>
-    private static IEnumerable<byte[]> MaterializeOrderedWithLockChecks(
-        HeapTable table, BatchContext batch, DataLockPlan plan, ArraySegment<(int Page, int Slot)> order, bool descending, int skip, OrderedScanRest rest, RowLockQualifier? qualifier)
-    {
-        var io = batch.Connection.StatementIo?.Touch(table);
-        _ = io?.ScanCount += 1;
-        var lastPage = -1;
-        var seen = new HashSet<(int, int)>();
-        var addresses = plan.WriteTargetAddresses ?? batch.CurrentStatement.RowAddresses;
-        var heap = table.Heap;
-        var ownWrites = new BatchContext.OwnWriteView(batch, table);
-        var session = batch.Connection.LockOwner;
-        var qualifying = qualifier is not null && plan.RowMode is not null;
-        var tuple = qualifying ? new byte[]?[1] : [];
-        LockResource? rejected = null;
-        var runtime = qualifying ? QualifierRuntime(qualifier!, tuple, batch) : default;
-        rest.Begin(batch);
-        var waits = !plan.NoLockReader && !plan.SkipBlockedRows;
-        var mode = plan.RowMode ?? LockMode.Shared;
-        if (waits)
-        {
-            // The order was read as the statement was planned, ahead of any
-            // table or range lock a SERIALIZABLE read has waited for since.
-            rest.NoteKeysInFlight(table, batch);
-            if (rest.HeapChanged || rest.KeysCameBack(table))
-                order = rest.Reread(table, batch, waits);
-        }
-        for (var i = 0; ; i++)
-        {
-            if (rest.Moved())
-            {
-                order = rest.Reread(table, batch, waits);
-                i = -1;
-                continue;
-            }
-            if (i >= order.Count)
-            {
-                if (!waits || !rest.AwaitKeysInFlight(null, table, batch, mode))
-                    break;
-                order = rest.Reread(table, batch, waits);
-                i = -1;
-                continue;
-            }
-            var (page, slot) = order[descending ? order.Count - 1 - i : i];
-            if (!seen.Add((page, slot)))
-                continue;
-            // A row another request of the statement's transaction wrote since
-            // the statement began reads as the statement found it.
-            var noted = ownWrites.TryRead(batch, table, (page, slot), out var bytes);
-            var fetches = skip == 0 || rest.MeetsKeysInFlight;
-            // The sequence says whether the image read here still is the row's
-            // once its lock is had.
-            var sequence = heap.WriteSequence;
-            if (!noted && fetches)
-                bytes = heap.ReadLiveRow(page, slot);
-            if (noted || fetches ? bytes is null : heap.IsSlotTombstoned(page, slot))
-            {
-                if (waits && !noted && (batch.AwaitRowRewriter(table, (page, slot), mode) || rest.KeysCameBack(table)))
-                {
-                    _ = seen.Remove((page, slot));
-                    order = rest.Reread(table, batch, waits);
-                    i = -1;
-                }
-                continue;
-            }
-            if (waits && !noted && fetches && rest.AwaitKeysInFlight(bytes, table, batch, mode))
-            {
-                _ = seen.Remove((page, slot));
-                order = rest.Reread(table, batch, waits);
-                i = -1;
-                continue;
-            }
-            var lockWaits = session.LockWaits;
-            if (!batch.TouchRowForRead(table, page, slot, plan))
-                continue;
-            if (!noted && heap.WriteSequence != sequence)
-            {
-                var moved = session.LockWaits != lockWaits;
-                if (fetches && !(waits && moved))
-                {
-                    var asked = bytes;
-                    bytes = heap.ReadLiveRow(page, slot) is { } read ? batch.SettleReadCommitted(table, page, slot, plan, read, sequence) : null;
-                    if (bytes is null)
-                    {
-                        // Deleted as its lock was asked for: a waiting read
-                        // meets the deleted row in its place, any other passes it.
-                        if (waits)
-                        {
-                            _ = seen.Remove((page, slot));
-                            i--;
-                        }
-                        continue;
-                    }
-                    moved = session.LockWaits != lockWaits || !bytes.AsSpan().SequenceEqual(asked);
-                }
-                if (waits && moved && rest.HeapChanged)
-                {
-                    _ = seen.Remove((page, slot));
-                    order = rest.Reread(table, batch, waits);
-                    i = -1;
-                    continue;
-                }
-            }
-            if (!noted && fetches && rest.HeapChanged && rest.StandsElsewhere((page, slot), bytes!))
-            {
-                _ = seen.Remove((page, slot));
-                order = rest.Reread(table, batch, waits);
-                i = -1;
-                continue;
-            }
-            io?.Enter(page, ref lastPage);
-            if (skip > 0)
-            {
-                skip--;
-                batch.PollCancellation();
-                continue;
-            }
-            addresses?.Record(bytes!, page, slot);
-            rest.LastRead = bytes;
-            if (qualifying)
-            {
-                tuple[0] = bytes;
-                if (!Qualifies(qualifier!.Conjuncts, runtime))
-                {
-                    batch.ReleaseRejectedRow(table, page, slot, plan.RowMode!.Value, ref rejected);
-                    continue;
-                }
-            }
-            yield return bytes!;
-        }
-        if (qualifying)
-            tuple[0] = null;
     }
 
     // Whether a snapshot's ordered walk may read the order just taken:
@@ -3084,6 +2701,8 @@ internal sealed partial class Selection
 
             raw.Add(evaluated);
         }
+        if (!SqlType.KeepsKeyOrder(columnType, common))
+            return false;
 
         var have = false;
         foreach (var v in raw)
@@ -4796,7 +4415,7 @@ internal sealed partial class Selection
     /// </remarks>
     private static IEnumerable<byte[]> MaterializeWithLockChecks(
         HeapTable table, BatchContext batch, DataLockPlan plan, List<(int Page, int Slot)> candidates, RowLockQualifier? qualifier = null, int seeks = 1,
-        List<SqlValueKey>? keys = null, CandidateRequery? requery = null, OrderedScanRest? rest = null)
+        List<SqlValueKey>? keys = null, CandidateRequery? requery = null, SuspendedScanRest? rest = null)
     {
         var io = batch.Connection.StatementIo?.Touch(table);
         _ = io?.ScanCount += seeks;
@@ -4826,7 +4445,7 @@ internal sealed partial class Selection
         Dictionary<(int, int), SqlValueKey>? followedKeys = null;
         var ownWrites = new BatchContext.OwnWriteView(batch, table);
         // An ordered scan reads on from where it stopped after its statement
-        // waited on its client while the table changed (see OrderedScanRest).
+        // waited on its client while the table changed (see SuspendedScanRest).
         rest?.Begin(batch);
         for (var round = 1; ; round++)
         {
@@ -4836,7 +4455,7 @@ internal sealed partial class Selection
                 if (rest is not null && rest.Moved())
                 {
                     seen ??= ReadAhead(work, position);
-                    work = rest.AfterInReadOrder(rest.LastRead, table, batch);
+                    work = rest.InKeyOrder(batch);
                     position = -1;
                     continue;
                 }
@@ -4864,7 +4483,7 @@ internal sealed partial class Selection
                 {
                     if (noted)
                         continue;
-                    SqlValueKey? key = keys is not null && ReferenceEquals(work, candidates) && position < keys.Count ? keys[position]
+                    SqlValueKey? key = keys is not null && position < keys.Count && work[position] == candidates[position] ? keys[position]
                         : followedKeys is not null && followedKeys.TryGetValue((page, slot), out var followedKey) ? followedKey
                         : null;
                     if (batch.RowsOfDeletedKey(table, page, slot, plan, key, prior, out var movedKey) is { } moved)
