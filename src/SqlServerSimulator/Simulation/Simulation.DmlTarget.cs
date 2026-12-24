@@ -380,8 +380,8 @@ partial class Simulation
     /// <c>FROM</c> clause has named it — so the write is classified for a
     /// function body's Msg 443 here rather than at the leading identifier. The
     /// statement reads every <c>FROM</c> source, target included, and real
-    /// requires SELECT on each, checked before the write permission (probe
-    /// M2); reads inside a <c>WHERE</c> subquery route through the standard
+    /// requires SELECT on each, checked before the write permission
+    /// (probe-confirmed); reads inside a <c>WHERE</c> subquery route through the standard
     /// read-source sink. The table-level lock, which the leading identifier
     /// couldn't take before the <c>FROM</c> clause identified the target, is
     /// taken here; row locks follow at the mutation site, as on the

@@ -1316,7 +1316,7 @@ internal static class PermissionEnforcement
     /// (the DDL gate for CREATE TABLE / VIEW / PROCEDURE / FUNCTION and DROP
     /// TABLE). True for dbo / module bodies; satisfied by schema-scope ALTER /
     /// CONTROL, database-scope ALTER / CONTROL, and the <c>db_ddladmin</c> /
-    /// <c>db_owner</c> fixed roles — but NOT by an object-scope ALTER (probe M5b).
+    /// <c>db_owner</c> fixed roles — but NOT by an object-scope ALTER.
     /// </summary>
     internal static bool HasSchemaAlter(BatchContext batch, Schema schema) =>
         !TryResolveScope(batch, schema.Database, out var principalId)
@@ -1325,7 +1325,7 @@ internal static class PermissionEnforcement
 
     /// <summary>
     /// Whether the effective principal holds ALTER on the given object (the DDL
-    /// gate for ALTER TABLE — object-scope ALTER suffices, probe M5b). True for
+    /// gate for ALTER TABLE — object-scope ALTER suffices, probe-confirmed). True for
     /// dbo / module bodies.
     /// </summary>
     internal static bool HasObjectAlter(BatchContext batch, Database database, int objectId, int schemaId) =>

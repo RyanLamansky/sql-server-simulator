@@ -72,7 +72,7 @@ public sealed class MetadataVisibilityTests
     public void SysColumns_IsObjectGrain_RevealsEvenUnreadableColumn()
     {
         // A SELECT grant on tab_sel reveals every column's metadata, including
-        // secretcol (probe Q2). sys.columns visibility is object-grain.
+        // secretcol. sys.columns visibility is object-grain.
         var names = QueryNames(Seeded(),
             "execute as user = 'u'; select name from sys.columns where object_id = object_id('dbo.tab_sel') order by column_id");
         CollectionAssert.AreEqual(new[] { "id", "secretcol" }, names);

@@ -443,7 +443,7 @@ partial class Simulation
                 throw SimulatedSqlException.SpecifiedSchemaNameDoesNotExist(schema.Name);
             // CREATE TABLE also needs ALTER on the target schema — with the
             // db-scope CREATE TABLE permission granted but no schema ALTER, real
-            // raises Msg 2760 (probe M4).
+            // raises Msg 2760.
             if (!PermissionEnforcement.HasSchemaAlterForCreate(context.Batch, schema))
                 throw SimulatedSqlException.SpecifiedSchemaNameDoesNotExist(schema.Name);
             destination = schema.HeapTables;

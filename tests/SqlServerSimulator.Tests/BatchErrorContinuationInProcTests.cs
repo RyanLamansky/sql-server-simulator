@@ -20,7 +20,7 @@ namespace SqlServerSimulator;
 [TestClass]
 public sealed class BatchErrorContinuationInProcTests
 {
-    /// <summary>Probe 1: ExecuteNonQuery over a batch with two continue-class errors and three inserts.</summary>
+    /// <summary>ExecuteNonQuery over a batch with two continue-class errors and three inserts.</summary>
     [TestMethod]
     public void ExecuteNonQuery_TwoContinueClassErrors_AggregatesBoth_AllInsertsPersist()
     {
@@ -42,7 +42,7 @@ public sealed class BatchErrorContinuationInProcTests
         AreEqual(3, connection.CreateCommand("select count(*) from t").ExecuteScalar());
     }
 
-    /// <summary>Probe 2: ExecuteReader with an error between result sets — positional at Read, reader survives.</summary>
+    /// <summary>ExecuteReader with an error between result sets — positional at Read, reader survives.</summary>
     [TestMethod]
     public void ExecuteReader_ErrorBetweenResultSets_ReadThrows_ReaderSurvives()
     {
@@ -66,7 +66,7 @@ public sealed class BatchErrorContinuationInProcTests
         AreEqual("rs3", reader.GetValue(0));
     }
 
-    /// <summary>Probe 3: ExecuteReader with an error inside a result set — Read throws, tail reads clean.</summary>
+    /// <summary>ExecuteReader with an error inside a result set — Read throws, tail reads clean.</summary>
     [TestMethod]
     public void ExecuteReader_ErrorMidResultSet_ReadThrows_TailReadsClean()
     {
@@ -93,7 +93,7 @@ public sealed class BatchErrorContinuationInProcTests
         AreEqual("after", reader.GetValue(0));
     }
 
-    /// <summary>Probe 4: ExecuteScalar with the error before the first result set.</summary>
+    /// <summary>ExecuteScalar with the error before the first result set.</summary>
     [TestMethod]
     public void ExecuteScalar_ErrorBeforeFirstResult_Throws()
     {
@@ -102,7 +102,7 @@ public sealed class BatchErrorContinuationInProcTests
         AreEqual(1, ex.Errors.Count);
     }
 
-    /// <summary>Probe 5: ExecuteScalar with the error after the first result set still throws (drains the batch).</summary>
+    /// <summary>ExecuteScalar with the error after the first result set still throws (drains the batch).</summary>
     [TestMethod]
     public void ExecuteScalar_ErrorAfterFirstResult_ThrowsRatherThanReturningValue()
     {
@@ -110,7 +110,7 @@ public sealed class BatchErrorContinuationInProcTests
         AreEqual(8134, ex.Number);
     }
 
-    /// <summary>Probe 6: disposing a reader without draining executes the remaining statements and swallows their errors.</summary>
+    /// <summary>Disposing a reader without draining executes the remaining statements and swallows their errors.</summary>
     [TestMethod]
     public void ReaderDispose_WithoutDraining_ExecutesRemainingStatements_SwallowsErrors()
     {
@@ -130,7 +130,7 @@ public sealed class BatchErrorContinuationInProcTests
         AreEqual(2, connection.CreateCommand("select count(*) from t").ExecuteScalar());
     }
 
-    /// <summary>Probe 7: a batch-aborting bind error (Msg 208) stops the following statements.</summary>
+    /// <summary>A batch-aborting bind error (Msg 208) stops the following statements.</summary>
     [TestMethod]
     public void BatchAbortingError_Msg208_StopsFollowingStatements()
     {
@@ -147,7 +147,7 @@ public sealed class BatchErrorContinuationInProcTests
         AreEqual(1, connection.CreateCommand("select count(*) from t").ExecuteScalar());
     }
 
-    /// <summary>Probe 8: severity-16 RAISERROR continues; an uncaught THROW aborts. Both errors aggregate.</summary>
+    /// <summary>Severity-16 RAISERROR continues; an uncaught THROW aborts. Both errors aggregate.</summary>
     [TestMethod]
     public void RaiserrorSeverity16Continues_ThrowAborts_AggregatesBothErrors()
     {

@@ -232,7 +232,7 @@ public sealed class DeferredSourceMaterializationTests
     /// <summary>
     /// A rowset function's arguments bind in a scope holding none of the FROM's
     /// own sources — only <c>APPLY</c> grants laterality — so naming a sibling
-    /// is Msg 4104, probed against SQL Server 2025 (2026-08-05, probe N1.01).
+    /// is Msg 4104, probed against SQL Server 2025 (2026-08-05).
     /// That refusal is what lets the materialization below take a generator
     /// source at all: post-4104 its arguments provably read no sibling.
     /// </summary>
@@ -246,7 +246,7 @@ public sealed class DeferredSourceMaterializationTests
         Contains("t.csv", ex.Message);
     }
 
-    /// <summary>The comma-join spelling of the same shape (probe N1.03).</summary>
+    /// <summary>The comma-join spelling of the same shape.</summary>
     [TestMethod]
     public void CorrelatedRowsetFunction_UnderCommaJoin_IsMsg4104()
     {
@@ -259,7 +259,7 @@ public sealed class DeferredSourceMaterializationTests
     /// <summary>
     /// The same shape written with <c>CROSS APPLY</c> — the form real accepts —
     /// still reads each left row's own CSV, so the refusal above is about the
-    /// join form and not about the correlation (probe N1.04).
+    /// join form and not about the correlation.
     /// </summary>
     [TestMethod]
     public void CorrelatedRowsetFunction_UnderCrossApply_ReadsEachLeftRow()

@@ -779,7 +779,7 @@ internal static partial class BuiltInResources
     /// <summary>
     /// Rows for <c>sys.types</c>: every <see cref="SystypesRowData"/> entry
     /// (system types) followed by user-defined table types from each schema's
-    /// <see cref="Schema.TableTypes"/> dict. Probe-confirmed (G1) shape:
+    /// <see cref="Schema.TableTypes"/> dict. Probe-confirmed shape:
     /// table-type rows surface <c>system_type_id = 243</c>,
     /// <c>is_user_defined = 1</c>, <c>is_table_type = 1</c>,
     /// <c>is_nullable = 0</c>.

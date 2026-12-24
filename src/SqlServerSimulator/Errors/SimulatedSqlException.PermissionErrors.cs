@@ -405,7 +405,7 @@ public sealed partial class SimulatedSqlException
     internal static SimulatedSqlException CannotDropApplicationRole(string name) =>
         new($"Cannot drop the application role '{name}', because it does not exist or you do not have permission.", 15151, 16, 1);
 
-    /// <summary>Mimics SQL Server error 15151: <c>ALTER SERVER ROLE</c> naming a role that doesn't exist. Probe-confirmed wording (probe6 N6).</summary>
+    /// <summary>Mimics SQL Server error 15151: <c>ALTER SERVER ROLE</c> naming a role that doesn't exist. Probe-confirmed wording.</summary>
     internal static SimulatedSqlException CannotAlterServerRole(string roleName) =>
         new($"Cannot alter the server role '{roleName}', because it does not exist or you do not have permission.", 15151, 16, 1);
 
@@ -413,11 +413,11 @@ public sealed partial class SimulatedSqlException
     internal static SimulatedSqlException CannotDropServerPrincipal(string loginName) =>
         new($"Cannot drop the server principal '{loginName}', because it does not exist or you do not have permission.", 15151, 16, 1);
 
-    /// <summary>Mimics SQL Server error 15151: <c>ALTER SERVER ROLE … ADD MEMBER</c> naming a server principal that doesn't exist. Probe-confirmed wording (probe6 N6).</summary>
+    /// <summary>Mimics SQL Server error 15151: <c>ALTER SERVER ROLE … ADD MEMBER</c> naming a server principal that doesn't exist. Probe-confirmed wording.</summary>
     internal static SimulatedSqlException CannotAddServerPrincipal(string loginName) =>
         new($"Cannot add the server principal '{loginName}', because it does not exist or you do not have permission.", 15151, 16, 1);
 
-    /// <summary>Mimics SQL Server error 15151: server-scope GRANT / DENY / REVOKE naming a login that doesn't exist. Probe-confirmed wording (probe6 N6).</summary>
+    /// <summary>Mimics SQL Server error 15151: server-scope GRANT / DENY / REVOKE naming a login that doesn't exist. Probe-confirmed wording.</summary>
     internal static SimulatedSqlException CannotFindLogin(string loginName) =>
         new($"Cannot find the login '{loginName}', because it does not exist or you do not have permission.", 15151, 16, 1);
 
@@ -425,7 +425,7 @@ public sealed partial class SimulatedSqlException
     internal static SimulatedSqlException CannotDropServerRole(string roleName) =>
         new($"Cannot drop the server role '{roleName}', because it does not exist or you do not have permission.", 15151, 16, 1);
 
-    /// <summary>Mimics SQL Server error 15150: attempt to <c>DROP SERVER ROLE</c> a fixed server role. Probe-confirmed wording (probe6 N6).</summary>
+    /// <summary>Mimics SQL Server error 15150: attempt to <c>DROP SERVER ROLE</c> a fixed server role. Probe-confirmed wording.</summary>
     internal static SimulatedSqlException CannotDropFixedServerRole(string roleName) =>
         new($"Cannot drop the server role '{roleName}'.", 15150, 16, 1);
 

@@ -112,7 +112,7 @@ public sealed class LockingTests
     [TestMethod]
     public async Task TxScopedX_BlocksConcurrentRead_UntilCommit()
     {
-        // Phase 1a: BEGIN TRAN; INSERT holds X on the table until COMMIT.
+        // BEGIN TRAN; INSERT holds X on the table until COMMIT.
         // A concurrent read on a different connection (different thread)
         // acquires S, conflicts with the X → blocks. Once we commit, the
         // S grants and the read completes.
@@ -362,11 +362,9 @@ public sealed class LockingTests
     [TestMethod]
     public async Task RowLevelRC_ReaderOfDifferentRow_DoesNotBlockOnWritersRow()
     {
-        // Phase 1b: the writer's row-X is on row id=1; the reader scans
-        // for id=2 which is a different RID. Under phase-1a's table-only
-        // granularity the reader would have blocked on the writer's
-        // table-X; under phase 1b the reader only blocks on the specific
-        // row-X being held. With READPAST it could even read past blocked
+        // The writer's row-X is on row id=1; the reader scans for id=2,
+        // which is a different RID, and blocks only on the specific row-X
+        // being held. With READPAST it could even read past blocked
         // rows, but without it the reader simply finds no conflict on
         // row 2 and proceeds.
         var sim = new Simulation();

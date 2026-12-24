@@ -1910,7 +1910,7 @@ internal sealed partial class Selection
                     ValidateIndexHintArguments(context.Batch.CurrentDatabase.Collation, heapHints, heapTable, IndexHintTableName(objectName, heapTable));
                 ValidateLockGranularityHints(context, heapHints, heapTable, objectName);
                 ValidateForceSeekColumns(context.Batch.CurrentDatabase.Collation, heapHints, heapTable);
-                // Phase 1b: acquire table-level IS/IX/S/X (based on hints +
+                // Acquire table-level IS/IX/S/X (based on hints +
                 // isolation level) and capture the per-row plan. Temporal
                 // FOR SYSTEM_TIME sources bypass the per-row probe (they
                 // materialize through a separate path that doesn't expose

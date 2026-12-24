@@ -370,8 +370,8 @@ internal sealed partial class Selection
     /// (or the bare table name if no alias was present). On exit the cursor
     /// sits at the next un-consumed lookahead token (WHERE / JOIN / comma /
     /// <c>;</c> / null). Returns a <see cref="TableHintInfo"/> capturing the
-    /// hint modifiers phase 1a's data-lock acquisition acts on; every other
-    /// recognized hint discards.
+    /// hint modifiers the data-lock acquisition and the access path act on; every
+    /// other recognized hint discards.
     /// </summary>
     internal static TableHintInfo ParseOptionalTableHints(ParserContext context, bool allowLegacyParenForm = true, bool commitOnLegacyParen = false)
     {

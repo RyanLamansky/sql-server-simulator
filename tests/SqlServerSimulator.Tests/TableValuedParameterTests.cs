@@ -542,7 +542,7 @@ public sealed class TableValuedParameterTests
         using var cmd = con.CreateCommand();
         cmd.CommandText = "exec dbo.p1 @rows";
         // Column names "foo"/"bar" don't match the type's "id"/"v" — should
-        // still bind positionally (probe F2 confirmed).
+        // still bind positionally (probe-confirmed).
         var dt = new DataTable();
         _ = dt.Columns.Add("foo", typeof(int));
         _ = dt.Columns.Add("bar", typeof(int));
@@ -640,7 +640,7 @@ public sealed class TableValuedParameterTests
         var dt = new DataTable();
         _ = dt.Columns.Add("id", typeof(int));
         _ = dt.Columns.Add("v", typeof(int));
-        _ = dt.Rows.Add(100, 1);  // explicit identity value — probe F8 → Msg 1077
+        _ = dt.Rows.Add(100, 1);  // explicit identity value → Msg 1077
         var p = cmd.CreateParameter();
         p.ParameterName = "@rows";
         p.Value = dt;

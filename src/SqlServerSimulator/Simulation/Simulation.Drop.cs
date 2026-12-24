@@ -975,7 +975,7 @@ partial class Simulation
         removedTable.OwningDatabase?.RejectWriteWhenReadOnly();
 
         // DROP TABLE needs ALTER on the schema or CONTROL on the table itself
-        // (a plain object-scope ALTER is insufficient — probe M5b); a
+        // (a plain object-scope ALTER is insufficient, probe-confirmed); a
         // non-privileged principal gets Msg 3701 sev 14 state 20. Temp tables
         // are session-owned and exempt.
         if (!isTempTable && schema is not null && !PermissionEnforcement.HasDropAuthority(context.Batch, schema, removedTable.ObjectId))

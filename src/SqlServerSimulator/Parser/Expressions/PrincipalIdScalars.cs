@@ -880,8 +880,8 @@ internal sealed class RoleMemberCheck : Expression
             {
                 loginName = runtime.Batch.Connection.Security.Effective.LoginName;
             }
-            // A sysadmin-member login reports 1 for every fixed server role
-            // (probe6 N2); otherwise real registry membership.
+            // A sysadmin-member login reports 1 for every fixed server
+            // role; otherwise real registry membership.
             var isMember = (isFixed && simulation.IsLoginSysadmin(loginName))
                 || (simulation.TryResolveServerPrincipalId(loginName, out var loginId) && simulation.IsServerPrincipalInRole(loginId, roleId));
             return SqlValue.FromInt32(isMember ? 1 : 0);

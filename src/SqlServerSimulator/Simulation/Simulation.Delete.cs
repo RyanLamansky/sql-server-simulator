@@ -78,9 +78,8 @@ partial class Simulation
             return ExecuteInsteadOfViewDelete(context, leadingIdent, leadingView, top, targetHints.Serializable);
         if (leadingView is { PartitionedBase: not null })
             return ExecutePartitionedViewDelete(context, leadingIdent, leadingView, top, from: null, targetIndex: 0);
-        // Phase 1a: lock the resolved DELETE target. Skipped when
-        // leadingTable is null (multi-source alias form — target determined
-        // post-FROM, deferred to 1b).
+        // Lock the resolved DELETE target. The multi-source alias form, whose
+        // leadingTable is null, locks it once the FROM clause has named it.
         if (leadingTable is not null)
         {
             LockWriteTable(context.Batch, leadingTable, "DELETE", hints: targetHints);
@@ -189,8 +188,8 @@ partial class Simulation
         // DELETE reads the target when it has a WHERE clause, or an OUTPUT
         // clause reading DELETED — real then also requires SELECT, checked
         // first so the SELECT denial surfaces when both SELECT and DELETE are
-        // missing (probe M1d). A bare DELETE reads nothing and needs only
-        // DELETE (M1e). DELETE itself is not column-grantable, so it stays
+        // missing. A bare DELETE reads nothing and needs only
+        // DELETE. DELETE itself is not column-grantable, so it stays
         // object-grain; only the read-implies-SELECT is column-grain — on a
         // base table or a view, but not through a synonym, which takes no
         // column grants at all.

@@ -222,7 +222,7 @@ public sealed class AuthenticationTests
 
     // A login added to the sysadmin fixed server role maps to dbo in every
     // database over the real client path — regardless of any FOR LOGIN user
-    // mapping (probe6 N3). Verified through Microsoft.Data.SqlClient's TDS
+    // mapping. Verified through Microsoft.Data.SqlClient's TDS
     // authentication, not just the in-process connection-string path.
     [TestMethod]
     public async Task SysadminLogin_MapsToDboOverTds()

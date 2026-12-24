@@ -7,7 +7,7 @@ namespace SqlServerSimulator;
 /// space, CREATE / ALTER / DROP SERVER ROLE, IS_SRVROLEMEMBER truth, the
 /// sysadmin → dbo mapping (incl. DENY bypass), server-scope GRANT / DENY /
 /// REVOKE (master-only, CONNECT SQL auto-seed). Probe-confirmed against SQL
-/// Server 2025 (probe6 N1–N8).
+/// Server 2025.
 /// </summary>
 [TestClass]
 public sealed class ServerRoleAndScopeTests

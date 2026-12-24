@@ -31,9 +31,7 @@ internal readonly struct DataLockPlan(
     public readonly LockMode? RowMode = rowMode;
 
     /// <summary>
-    /// True when per-row acquires hold to COMMIT / ROLLBACK; false (in
-    /// practice unused — every populated <see cref="RowMode"/> in phase 1b
-    /// is tx-scoped) marks the lock as statement-scoped.
+    /// True when per-row acquires hold to COMMIT / ROLLBACK; false marks the lock as statement-scoped.
     /// </summary>
     public readonly bool RowTxScoped = rowTxScoped;
 

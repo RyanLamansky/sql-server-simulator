@@ -133,7 +133,7 @@ public sealed class ParenthesizedJoinGroupTests
     [TestMethod]
     public void GroupContainingCrossJoin()
     {
-        // A JOIN (B CROSS JOIN C) ON A.id=B.id (probe R5): interior Cartesian.
+        // A JOIN (B CROSS JOIN C) ON A.id=B.id: interior Cartesian.
         using var connection = SeededABCD();
         var rows = ReadRows(connection.CreateCommand(
             "select a.id, b.id, c.id from a join (b cross join c) on a.id=b.id order by a.id, c.id"), 3);
@@ -147,7 +147,7 @@ public sealed class ParenthesizedJoinGroupTests
     [TestMethod]
     public void RightJoinGroup()
     {
-        // A RIGHT JOIN (B JOIN C ON B.id=C.id) ON A.id=B.id (probe R1): every
+        // A RIGHT JOIN (B JOIN C ON B.id=C.id) ON A.id=B.id: every
         // group row matches an A row, so no left-null-fill occurs.
         using var connection = SeededABCD();
         var rows = ReadRows(connection.CreateCommand(
@@ -160,7 +160,7 @@ public sealed class ParenthesizedJoinGroupTests
     [TestMethod]
     public void FullJoinGroup_UnmatchedLeftNullFillsGroup()
     {
-        // A FULL JOIN (B JOIN C ON B.id=C.id) ON A.id=B.id (probe R2): a.id=3 has
+        // A FULL JOIN (B JOIN C ON B.id=C.id) ON A.id=B.id: a.id=3 has
         // no group match, emitted with the group NULL-filled.
         using var connection = SeededABCD();
         var rows = ReadRows(connection.CreateCommand(
@@ -174,7 +174,7 @@ public sealed class ParenthesizedJoinGroupTests
     [TestMethod]
     public void DerivedTableAsGroupLeftmost()
     {
-        // ((SELECT 1 v) x JOIN B ON x.v=B.id) LEFT JOIN C ON B.id=C.id (probe R3):
+        // ((SELECT 1 v) x JOIN B ON x.v=B.id) LEFT JOIN C ON B.id=C.id:
         // a derived table is a valid leftmost member of a group.
         using var connection = SeededABCD();
         var rows = ReadRows(connection.CreateCommand(
@@ -206,7 +206,7 @@ public sealed class ParenthesizedJoinGroupTests
     public void ParenthesizedSingleSource_Rejected()
     {
         // A parenthesized single source is not a join group — real rejects `(t)`
-        // with Msg 102 (probe R4).
+        // with Msg 102.
         using var connection = SeededABCD();
         var ex = Throws<SimulatedSqlException>(() => connection.CreateCommand("select * from (a)").ExecuteScalar());
         AreEqual(102, ex.Number);

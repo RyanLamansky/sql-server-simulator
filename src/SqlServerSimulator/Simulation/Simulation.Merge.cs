@@ -138,7 +138,7 @@ partial class Simulation
             Selection.ValidateIndexHintArguments(context.Batch.CurrentDatabase.Collation, targetHints, destinationTable, Selection.IndexHintTableName(destinationName, destinationTable));
             serializableHint = targetHints.Serializable;
         }
-        // Phase 1b: acquire table-IX on the MERGE target; row-X on each
+        // Acquire table-IX on the MERGE target; row-X on each
         // affected row at mutation time.
         LockWriteTable(context.Batch, destinationTable, "MERGE", checkFilegroup: true);
 
@@ -1139,7 +1139,7 @@ partial class Simulation
                 _ = Selection.RecordSecurableRead(context, sourceTable, objectName);
             var alias = Selection.ConsumeOptionalAlias(context) ?? objectName.Leaf;
             var sourceHints = Selection.ParseOptionalTableHints(context, allowLegacyParenForm: true, commitOnLegacyParen: true);
-            // Phase 1b: MERGE bare-table source is a READ — table-IS plus
+            // A MERGE's bare-table source is a READ — table-IS plus
             // per-row probe (or hint-driven row-S / row-U / row-X), so a row
             // another session is writing is waited on as a SELECT's scan waits
             // (probed 2026-10-17 against SQL Server 2025: LCK_M_S on it).

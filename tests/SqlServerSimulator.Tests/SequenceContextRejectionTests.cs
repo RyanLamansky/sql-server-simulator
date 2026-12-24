@@ -12,8 +12,7 @@ namespace SqlServerSimulator;
 /// procedure's own statements, and a joined <c>UPDATE</c> / <c>DELETE</c>'s FROM
 /// clause) are pinned here too.
 /// <para>
-/// Probe citations (<c>N2.nn</c> / <c>N2b.nn</c>) are from the matrix run
-/// against SQL Server 2025 on 2026-08-05.
+/// Every case was probed against SQL Server 2025 on 2026-08-05.
 /// </para>
 /// </summary>
 [TestClass]
@@ -42,66 +41,64 @@ public sealed class SequenceContextRejectionTests
 
     // ---- the nested-query family (Msg 11719) ------------------------------
 
-    /// <summary>N2.02.</summary>
     [TestMethod]
     public void DerivedTable_IsMsg11719()
         => Msg11719(WithSequence(), "select * from (select next value for dbo.s as v) d");
 
-    /// <summary>N2.03 — a derived table over a real FROM source.</summary>
+    /// <summary>A derived table over a real FROM source.</summary>
     [TestMethod]
     public void DerivedTableOverASource_IsMsg11719()
         => Msg11719(WithSequence(), "select * from (select id, next value for dbo.s as v from n) d");
 
-    /// <summary>N2.04.</summary>
     [TestMethod]
     public void CommonTableExpression_IsMsg11719()
         => Msg11719(WithSequence(), "with c as (select next value for dbo.s as v) select * from c");
 
-    /// <summary>N2.05 — a scalar subquery in the select list.</summary>
+    /// <summary>A scalar subquery in the select list.</summary>
     [TestMethod]
     public void ScalarSubquery_IsMsg11719()
         => Msg11719(WithSequence(), "select (select next value for dbo.s) as v");
 
-    /// <summary>N2.06 — a subquery in the WHERE, which real reports as the nested case rather than the clause one.</summary>
+    /// <summary>A subquery in the WHERE, which real reports as the nested case rather than the clause one.</summary>
     [TestMethod]
     public void SubqueryInWhere_IsMsg11719()
         => Msg11719(WithSequence(), "select id from n where id = (select next value for dbo.s)");
 
-    /// <summary>N2.29 — an EXISTS body.</summary>
+    /// <summary>An EXISTS body.</summary>
     [TestMethod]
     public void ExistsSubquery_IsMsg11719()
         => Msg11719(WithSequence(), "select id from n where exists (select next value for dbo.s)");
 
-    /// <summary>N2.28 — an APPLY body.</summary>
+    /// <summary>An APPLY body.</summary>
     [TestMethod]
     public void ApplyBody_IsMsg11719()
         => Msg11719(WithSequence(), "select t.id, x.v from n t cross apply (select next value for dbo.s as v) x");
 
-    /// <summary>N2.30 — the derived table an INSERT … SELECT reads.</summary>
+    /// <summary>The derived table an INSERT … SELECT reads.</summary>
     [TestMethod]
     public void InsertSelectFromADerivedTable_IsMsg11719()
         => Msg11719(WithSequence(), "insert into n (id) select v from (select next value for dbo.s as v) d");
 
-    /// <summary>N2.32 — a MERGE's USING source.</summary>
+    /// <summary>A MERGE's USING source.</summary>
     [TestMethod]
     public void MergeUsingADerivedTable_IsMsg11719()
         => Msg11719(
             WithSequence(),
             "merge n as tgt using (select next value for dbo.s as v) src on tgt.id = src.v when matched then update set tgt.id = tgt.id;");
 
-    /// <summary>N2b.04 — a SELECT … INTO reading the same derived table.</summary>
+    /// <summary>A SELECT … INTO reading the same derived table.</summary>
     [TestMethod]
     public void SelectIntoFromADerivedTable_IsMsg11719()
         => Msg11719(WithSequence(), "select v into #w from (select next value for dbo.s as v) d");
 
-    /// <summary>N2.35 — the <c>OVER</c> form inside a derived table refuses on the nesting, not the OVER.</summary>
+    /// <summary>The <c>OVER</c> form inside a derived table refuses on the nesting, not the OVER.</summary>
     [TestMethod]
     public void OverFormInsideADerivedTable_IsMsg11719()
         => Msg11719(WithSequence(), "select * from (select next value for dbo.s over (order by id) as v from n) d");
 
     // ---- module bodies, refused at CREATE ---------------------------------
 
-    /// <summary>N2.18 — a view body, refused at <c>CREATE</c> so no view is left behind.</summary>
+    /// <summary>A view body, refused at <c>CREATE</c> so no view is left behind.</summary>
     [TestMethod]
     public void ViewBody_IsMsg11719AtCreate()
     {
@@ -111,7 +108,7 @@ public sealed class SequenceContextRejectionTests
         AreEqual(0, sim.ExecuteScalar("select count(*) from sys.views where name = 'v'"));
     }
 
-    /// <summary>N2.19 — a scalar UDF body.</summary>
+    /// <summary>A scalar UDF body.</summary>
     [TestMethod]
     public void ScalarFunctionBody_IsMsg11719AtCreate()
     {
@@ -121,7 +118,7 @@ public sealed class SequenceContextRejectionTests
         AreEqual(0, sim.ExecuteScalar("select count(*) from sys.objects where name = 'f'"));
     }
 
-    /// <summary>N2.20 — an inline TVF body.</summary>
+    /// <summary>An inline TVF body.</summary>
     [TestMethod]
     public void InlineTvfBody_IsMsg11719AtCreate()
     {
@@ -131,7 +128,7 @@ public sealed class SequenceContextRejectionTests
         AreEqual(0, sim.ExecuteScalar("select count(*) from sys.objects where name = 'itvf'"));
     }
 
-    /// <summary>N2.21 — a multi-statement TVF body.</summary>
+    /// <summary>A multi-statement TVF body.</summary>
     [TestMethod]
     public void MultiStatementTvfBody_IsMsg11719AtCreate()
     {
@@ -142,7 +139,7 @@ public sealed class SequenceContextRejectionTests
         AreEqual(0, sim.ExecuteScalar("select count(*) from sys.objects where name = 'mtvf'"));
     }
 
-    /// <summary>N2.26 — a procedure body is legal, but a derived table <em>inside</em> one still isn't.</summary>
+    /// <summary>A procedure body is legal, but a derived table <em>inside</em> one still isn't.</summary>
     [TestMethod]
     public void DerivedTableInsideAProcedureBody_IsMsg11719AtCreate()
     {
@@ -154,12 +151,12 @@ public sealed class SequenceContextRejectionTests
 
     // ---- what stays legal -------------------------------------------------
 
-    /// <summary>N2.01 — a bare projection.</summary>
+    /// <summary>A bare projection.</summary>
     [TestMethod]
     public void BareProjection_Answers()
         => AreEqual(1, WithSequence().ExecuteScalar("select next value for dbo.s"));
 
-    /// <summary>N2.24 — a column DEFAULT.</summary>
+    /// <summary>A column DEFAULT.</summary>
     [TestMethod]
     public void ColumnDefault_Answers()
     {
@@ -168,7 +165,7 @@ public sealed class SequenceContextRejectionTests
         AreEqual(1, sim.ExecuteScalar("select a from d"));
     }
 
-    /// <summary>N2.25 — a stored procedure's own statement, drawing a value per call.</summary>
+    /// <summary>A stored procedure's own statement, drawing a value per call.</summary>
     [TestMethod]
     public void ProcedureBody_Answers()
     {
@@ -179,7 +176,7 @@ public sealed class SequenceContextRejectionTests
     }
 
     /// <summary>
-    /// N2b.02 — real exempts a joined <c>UPDATE</c>'s own FROM-clause derived
+    /// Real exempts a joined <c>UPDATE</c>'s own FROM-clause derived
     /// table, where the identical derived table under a SELECT is refused.
     /// </summary>
     [TestMethod]
@@ -191,7 +188,7 @@ public sealed class SequenceContextRejectionTests
         AreEqual(3, sim.ExecuteScalar("select count(*) from n where v = 1"));
     }
 
-    /// <summary>N2b.03 — and a joined DELETE's.</summary>
+    /// <summary>And a joined DELETE's.</summary>
     [TestMethod]
     public void JoinedDeleteFromClauseDerivedTable_Answers()
     {

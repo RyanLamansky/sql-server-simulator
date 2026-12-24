@@ -104,10 +104,9 @@ partial class Simulation
         // SQL Server 2025: Msg 157 and 4108 come only once it runs).
         if (context.Batch.IsSkipping && leadingTable is null && leadingView is null && remoteWrite is null && preParsedFrom is null)
             context.Batch.CurrentStatement.BindsDeferredSource = true;
-        // Phase 1a: when the leading identifier resolved to a concrete table
-        // (the simple `UPDATE t SET …` case), lock it now. The
-        // multi-table-alias form's target is determined later via the FROM
-        // clause; that path's lock is deferred to phase 1b.
+        // When the leading identifier resolved to a concrete table (the simple
+        // `UPDATE t SET …` case), lock it now. The multi-table-alias form
+        // locks its target once the FROM clause has named it.
         if (leadingTable is not null && !joinedView)
             LockWriteTable(context.Batch, leadingTable, "UPDATE", hints: targetHints);
         if (context.Token is not ReservedKeyword { Keyword: Keyword.Set })
@@ -1025,8 +1024,8 @@ partial class Simulation
     /// its SET list has named the base table. A read (a WHERE clause, or a
     /// SET expression that reads a column) additionally requires SELECT,
     /// checked first so that when both SELECT and UPDATE are missing the
-    /// SELECT denial surfaces (probe M1); a constant-SET UPDATE with no
-    /// WHERE reads nothing and needs only UPDATE (M1b).
+    /// SELECT denial surfaces; a constant-SET UPDATE with no
+    /// WHERE reads nothing and needs only UPDATE.
     /// </summary>
     private static void CheckUpdatePermissions(
         ParserContext context,
@@ -1076,8 +1075,7 @@ partial class Simulation
         }
 
         // Column-grain on a base table and a view alike: the WHERE, SET-RHS
-        // and OUTPUT columns require SELECT (checked first, per probe M1
-        // ordering), each SET-target column requires UPDATE — first
+        // and OUTPUT columns require SELECT (checked first), each SET-target column requires UPDATE — first
         // inaccessible column → Msg 230 (or Msg 229 when the object is
         // wholly inaccessible for that permission). Through a view the
         // ordinals are the view's own, matching what
@@ -2531,15 +2529,15 @@ partial class Simulation
     /// <summary>
     /// SELECT-checks every FROM source of a joined UPDATE / DELETE that is
     /// backed by a real table (the target and each join source) — real requires
-    /// SELECT on each read source (probe M2). Derived-table / view sources with
+    /// SELECT on each read source. Derived-table / view sources with
     /// no backing table are skipped (their inner reads route through the
     /// standard <see cref="Parser.Selection"/> read-source sink).
     /// </summary>
     private static void CheckJoinedReadSources(BatchContext batch, FromSource[] sources, int targetIndex)
     {
         // Non-target join sources first, then the target — real surfaces the
-        // additional-source SELECT denial ahead of the target's (probe M2,
-        // reconfirmed against the reference: a joined UPDATE with neither
+        // additional-source SELECT denial ahead of the target's
+        // (probe-confirmed: a joined UPDATE with neither
         // target nor source SELECT granted denies the source).
         for (var i = 0; i < sources.Length; i++)
         {
@@ -2570,7 +2568,7 @@ partial class Simulation
     /// with a probe resolver that flips a flag on the first column lookup;
     /// constants / parameters never touch the resolver. A resolution failure is
     /// treated conservatively as a read (the real execution surfaces the true
-    /// error). Drives the read-implies-SELECT permission gate (probe M1c).
+    /// error). Drives the read-implies-SELECT permission gate.
     /// </summary>
     private static bool AnySetExpressionReadsColumn(
         List<(string? ColumnName, Expression Expr)> rawAssignments, HeapTable table, BatchContext batch)

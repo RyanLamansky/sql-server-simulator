@@ -1042,8 +1042,8 @@ partial class Simulation
     /// authorizes granting <paramref name="permName"/> on the securable. A W row
     /// on the <em>same</em> securable for the requested permission or any
     /// permission that covers it authorizes (CONTROL-W on the object may GRANT
-    /// SELECT on it — probe M9). A <em>wider-scope</em> W row does NOT (schema
-    /// SELECT-W does not authorize an object-scope grant — probe M9b), so the
+    /// SELECT on it, probe-confirmed). A <em>wider-scope</em> W row does NOT (schema
+    /// SELECT-W does not authorize an object-scope grant, probe-confirmed), so the
     /// covering walk stays within (<paramref name="permClass"/>,
     /// <paramref name="permMajorId"/>).
     /// </summary>

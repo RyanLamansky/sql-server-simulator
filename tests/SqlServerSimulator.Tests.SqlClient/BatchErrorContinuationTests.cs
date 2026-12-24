@@ -184,7 +184,7 @@ public sealed class BatchErrorContinuationTests
 
         // ExecuteScalar drains the whole batch: the value of the first result
         // set is produced, but a trailing statement-terminating error surfaces
-        // as a throw rather than the value being returned (oracle probe 5).
+        // as a throw rather than the value being returned.
         await using var command = new SqlCommand("select 42; select 1/0", connection);
         var ex = await Assert.ThrowsAsync<SqlException>(async () =>
             _ = await command.ExecuteScalarAsync(TestContext.CancellationToken));

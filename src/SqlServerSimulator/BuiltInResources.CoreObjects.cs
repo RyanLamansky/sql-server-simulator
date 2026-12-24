@@ -762,8 +762,7 @@ internal static partial class BuiltInResources
                 for (var i = 0; i < viewColumns.Length; i++)
                     yield return (Row(viewObjectId, viewColumns[i], i + 1, declared: false), viewColumns[i], ColumnHost.Projection);
             }
-            // Table types surface their columns keyed by type_table_object_id
-            // (probe G3).
+            // Table types surface their columns keyed by type_table_object_id.
             foreach (var tt in schema.TableTypes.EnumerateValues().OrderBy(t => t.ObjectId))
             {
                 if (hasIdFilter && tt.ObjectId != wantObjectId)

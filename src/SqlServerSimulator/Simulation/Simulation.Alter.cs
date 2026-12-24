@@ -2060,8 +2060,8 @@ partial class Simulation
         // having acquired anything.
         if (!context.Batch.IsSkipping && context.Batch.TryResolveTable(tableName, out var alterTarget))
         {
-            // ALTER TABLE needs ALTER on the object (object-scope suffices —
-            // probe M5b); a non-privileged principal gets Msg 1088 state 13.
+            // ALTER TABLE needs ALTER on the object (object-scope suffices,
+            // probe-confirmed); a non-privileged principal gets Msg 1088 state 13.
             // Temp tables / table variables are session-owned and exempt.
             alterTarget.OwningDatabase?.RejectWriteWhenReadOnly(state: 12);
             if (!alterTarget.IsTableVariable

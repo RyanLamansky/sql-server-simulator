@@ -4,13 +4,13 @@ namespace SqlServerSimulator;
 
 /// <summary>
 /// Alternate / ANSI T-SQL syntaxes SQL Server 2025 accepts or rejects, each
-/// probed against the live reference. Bucket A adds accept the form with the
-/// correct result value; Bucket B / C tighten rejection to real's Msg number.
+/// probed against the live reference: an accepted form is checked for its result
+/// value, a rejected one for real's Msg number.
 /// </summary>
 [TestClass]
 public sealed class SyntaxAlternativesTests
 {
-    // ----- Bucket A: || concatenation -----
+    // ----- || concatenation -----
 
     [TestMethod]
     public void PipeConcat_TwoStrings_Concatenates()
@@ -40,7 +40,7 @@ public sealed class SyntaxAlternativesTests
     public void PipeConcat_BitOperand_RaisesMsg402()
         => _ = new Simulation().AssertSqlError("select 'a' || cast(1 as bit)", 402);
 
-    // ----- Bucket A: ANSI TRIM -----
+    // ----- ANSI TRIM -----
 
     [TestMethod]
     public void Trim_Both_StripsSpaces()
@@ -62,7 +62,7 @@ public sealed class SyntaxAlternativesTests
     public void Trim_CharSet_StripsAnyOfTheCharacters()
         => AreEqual("x", new Simulation().ExecuteScalar("select trim('ab' from 'abxba')"));
 
-    // ----- Bucket A: 2-arg LTRIM / RTRIM -----
+    // ----- 2-arg LTRIM / RTRIM -----
 
     [TestMethod]
     public void LeftTrim_TwoArg_StripsGivenChars()
@@ -72,7 +72,7 @@ public sealed class SyntaxAlternativesTests
     public void RightTrim_TwoArg_StripsGivenChars()
         => AreEqual("x", new Simulation().ExecuteScalar("select rtrim('x00','0')"));
 
-    // ----- Bucket A: GREATEST / LEAST -----
+    // ----- GREATEST / LEAST -----
 
     [TestMethod]
     public void Greatest_ReturnsMaximum()
@@ -94,7 +94,7 @@ public sealed class SyntaxAlternativesTests
     public void Greatest_MixedNumeric_PromotesResult()
         => AreEqual(2m, new Simulation().ExecuteScalar<decimal>("select greatest(1.5, 2)"));
 
-    // ----- Bucket A: type-name synonyms -----
+    // ----- type-name synonyms -----
 
     [TestMethod]
     public void Synonym_Integer_ResolvesToInt()
@@ -140,7 +140,7 @@ public sealed class SyntaxAlternativesTests
             select f from zz
             """));
 
-    // ----- Bucket A: GROUP BY WITH ROLLUP / CUBE -----
+    // ----- GROUP BY WITH ROLLUP / CUBE -----
 
     [TestMethod]
     public void GroupBy_WithRollup_AddsGrandTotalRow()
@@ -158,7 +158,7 @@ public sealed class SyntaxAlternativesTests
             select count(*) from (select a, count(*) c from t group by a with cube) q
             """));
 
-    // ----- Bucket A: INSERT … DEFAULT VALUES -----
+    // ----- INSERT … DEFAULT VALUES -----
 
     [TestMethod]
     public void Insert_DefaultValues_InsertsOneAllDefaultRow()
@@ -177,7 +177,7 @@ public sealed class SyntaxAlternativesTests
             select a from u
             """));
 
-    // ----- Bucket B: reject LIMIT / ADD COLUMN -----
+    // ----- reject LIMIT / ADD COLUMN -----
 
     [TestMethod]
     public void Limit_TrailingClause_RaisesMsg102()
@@ -187,7 +187,7 @@ public sealed class SyntaxAlternativesTests
             select id from t limit 2
             """, 102);
 
-    // ----- Bucket C: error-number alignment -----
+    // ----- error-number alignment -----
 
     [TestMethod]
     public void Substring_AnsiFromForForm_RaisesMsg156()
@@ -215,7 +215,7 @@ public sealed class SyntaxAlternativesTests
     public void Declare_SizedTypeAtEndOfBatch_Succeeds()
         => AreEqual(DBNull.Value, new Simulation().ExecuteScalar("declare @x varchar(20); select @x"));
 
-    // ----- Bucket A: TOP n PERCENT / WITH TIES -----
+    // ----- TOP n PERCENT / WITH TIES -----
 
     private const string ThreeRowFixture =
         "create table t (id int not null primary key, a int); insert t values (1,10),(2,30),(3,50);";
@@ -253,7 +253,7 @@ public sealed class SyntaxAlternativesTests
     public void TopWithTies_WithoutOrderBy_RaisesMsg1062()
         => _ = new Simulation().AssertSqlError(ThreeRowFixture + "select top 2 with ties id from t", 1062);
 
-    // ----- Bucket A: WINDOW named-window clause (SQL Server 2022+) -----
+    // ----- WINDOW named-window clause (SQL Server 2022+) -----
 
     [TestMethod]
     public void NamedWindow_OverW_ResolvesToRunningSum()
@@ -280,13 +280,13 @@ public sealed class SyntaxAlternativesTests
     public void Window_IsContextual_UsableAsTableAlias()
         => AreEqual(3, new Simulation().ExecuteScalar(ThreeRowFixture + "select count(*) from t window"));
 
-    // ----- Bucket B: aggregate FILTER clause is unsupported (Msg 156) -----
+    // ----- aggregate FILTER clause is unsupported (Msg 156) -----
 
     [TestMethod]
     public void AggregateFilterClause_RaisesMsg156()
         => _ = new Simulation().AssertSqlError(ThreeRowFixture + "select count(*) filter (where a > 0) over () from t", 156);
 
-    // ----- Bucket A: TABLESAMPLE (approximate: returns all rows) -----
+    // ----- TABLESAMPLE (approximate: returns all rows) -----
 
     [TestMethod]
     public void TableSample_Percent_Accepted()
@@ -297,7 +297,7 @@ public sealed class SyntaxAlternativesTests
         => AreEqual(3, new Simulation().ExecuteScalar(
             ThreeRowFixture + "select count(*) from t tablesample system (2 rows) repeatable (5)"));
 
-    // ----- Bucket A: ODBC escape sequences -----
+    // ----- ODBC escape sequences -----
 
     [TestMethod]
     public void OdbcDateEscape_YieldsDatetimeMidnight()

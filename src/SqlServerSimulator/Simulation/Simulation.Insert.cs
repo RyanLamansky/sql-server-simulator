@@ -67,7 +67,7 @@ partial class Simulation
         if (destinationTable.IsTableValuedParameter)
             throw SimulatedSqlException.TableValuedParameterIsReadOnly(destinationName.Leaf);
         PermissionEnforcement.CheckWhileParsing(context.Batch, "INSERT", destinationName, destinationTable);
-        // Phase 1b: acquire table-IX on the INSERT target (escalates to
+        // Acquire table-IX on the INSERT target (escalates to
         // table-X via TABLOCK*); row-X is taken per inserted row in
         // ProcessHeapInsert.
         _ = context.Batch.AcquireDataLockIfApplicable(destinationTable, targetHints, isWrite: true, readsRows: false);

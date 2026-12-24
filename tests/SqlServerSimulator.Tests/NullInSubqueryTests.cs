@@ -9,8 +9,7 @@ namespace SqlServerSimulator;
 /// is, and one over a non-empty S is UNKNOWN because every comparison against
 /// NULL is.
 /// <para>
-/// Probe matrix <c>N7.nn</c> / <c>N7b.nn</c>, run against SQL Server 2025 on
-/// 2026-08-05. Each three-valued case is read through a CASE that reports
+/// Probed against SQL Server 2025 on 2026-08-05. Each three-valued case is read through a CASE that reports
 /// <c>T</c> / <c>F</c> / <c>U</c> distinctly, so FALSE and UNKNOWN can't be
 /// confused with each other.
 /// </para>
@@ -31,7 +30,7 @@ public sealed class NullInSubqueryTests
     private static string ThreeValued(Simulation sim, string predicate)
         => (string)sim.ExecuteScalar($"select case when {predicate} then 'T' when not ({predicate}) then 'F' else 'U' end")!;
 
-    /// <summary>N7.01 / N7.02 — an empty body settles it either way.</summary>
+    /// <summary>An empty body settles it either way.</summary>
     [TestMethod]
     public void NullLeftSide_AgainstAnEmptyBody_IsFalse()
     {
@@ -40,7 +39,7 @@ public sealed class NullInSubqueryTests
         AreEqual("T", ThreeValued(sim, "null not in (select x from v where 1 = 0)"));
     }
 
-    /// <summary>N7.03 / N7.04 — a non-empty body is UNKNOWN in both directions.</summary>
+    /// <summary>A non-empty body is UNKNOWN in both directions.</summary>
     [TestMethod]
     public void NullLeftSide_AgainstANonEmptyBody_IsUnknown()
     {
@@ -49,12 +48,12 @@ public sealed class NullInSubqueryTests
         AreEqual("U", ThreeValued(sim, "null not in (select x from v where k = 1)"));
     }
 
-    /// <summary>N7.05 — a body whose only row is NULL is still non-empty.</summary>
+    /// <summary>A body whose only row is NULL is still non-empty.</summary>
     [TestMethod]
     public void NullLeftSide_AgainstABodyOfOnlyNulls_IsUnknown()
         => AreEqual("U", ThreeValued(WithValues(), "null in (select x from v where k = 2)"));
 
-    /// <summary>N7.06 — a typed NULL variable reads the same as the literal.</summary>
+    /// <summary>A typed NULL variable reads the same as the literal.</summary>
     [TestMethod]
     public void TypedNullVariable_AgainstAnEmptyBody_IsFalse()
         => AreEqual("F", (string)WithValues().ExecuteScalar("""
@@ -63,31 +62,31 @@ public sealed class NullInSubqueryTests
                         when not (@n in (select x from v where 1 = 0)) then 'F' else 'U' end
             """)!);
 
-    /// <summary>N7.12 — a VALUES-backed body behaves identically.</summary>
+    /// <summary>A VALUES-backed body behaves identically.</summary>
     [TestMethod]
     public void NullLeftSide_AgainstAnEmptyValuesBody_IsFalse()
         => AreEqual("F", ThreeValued(WithValues(), "null in (select y from (values (1)) t(y) where 1 = 0)"));
 
-    /// <summary>N7b.06 — <c>TOP 0</c> is one more way to be empty.</summary>
+    /// <summary><c>TOP 0</c> is one more way to be empty.</summary>
     [TestMethod]
     public void NullLeftSide_AgainstATopZeroBody_IsFalse()
         => AreEqual("F", ThreeValued(WithValues(), "null in (select top 0 x from v)"));
 
     /// <summary>
-    /// N7.08 — the WHERE-predicate reading: both rows survive <c>NOT IN</c>
+    /// The WHERE-predicate reading: both rows survive <c>NOT IN</c>
     /// against an empty body, the NULL-valued one included.
     /// </summary>
     [TestMethod]
     public void NotInAgainstAnEmptyBody_KeepsEveryRow()
         => AreEqual(2, WithValues().ExecuteScalar("select count(*) from v where x not in (select x from v where 1 = 0)"));
 
-    /// <summary>N7.07 — and none survives <c>IN</c>.</summary>
+    /// <summary>And none survives <c>IN</c>.</summary>
     [TestMethod]
     public void InAgainstAnEmptyBody_KeepsNoRow()
         => AreEqual(0, WithValues().ExecuteScalar("select count(*) from v where x in (select x from v where 1 = 0)"));
 
     /// <summary>
-    /// N7.09 row 7 — per correlation key: an outer row whose key no inner row
+    /// Per correlation key: an outer row whose key no inner row
     /// carries has an empty group, so its NULL left side reads FALSE (and
     /// <c>NOT IN</c> TRUE) rather than UNKNOWN. The other nine rows of the
     /// matrix are unchanged and live in <c>SemiJoinDecorrelationTests</c>.

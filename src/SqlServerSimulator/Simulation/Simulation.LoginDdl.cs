@@ -118,7 +118,7 @@ partial class Simulation
             simulation.RelinkUsersBySid(login);
         simulation.MapLoginCredential(login.PrincipalId, credentialId);
         // CREATE LOGIN auto-seeds a server-scope CONNECT SQL grant (class 100,
-        // grantor sa) — probe6 N4b.
+        // grantor sa).
         lock (simulation.ServerPermissions)
             simulation.ServerPermissions.Add(new ServerPermission(login.PrincipalId, 1, "CONNECT SQL", "COSQ", PermissionState.Grant));
         RecordServerDdlEvent(context, "CREATE_LOGIN", databaseName: null, name, passwordStart, passwordEnd);

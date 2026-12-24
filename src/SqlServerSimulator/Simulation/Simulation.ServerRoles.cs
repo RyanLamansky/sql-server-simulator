@@ -9,7 +9,7 @@ partial class Simulation
 {
     /// <summary>
     /// The fixed server roles and their real-SQL-Server <c>principal_id</c>s
-    /// (probe-confirmed 2026-07-21, probe6 N1). Seeded into
+    /// (probe-confirmed 2026-07-21). Seeded into
     /// <c>sys.server_principals</c> as <c>type R</c>, <c>is_fixed_role 1</c>,
     /// <c>owning_principal_id 1</c>. Ids 1 / 2 are the synthetic <c>sa</c> /
     /// <c>public</c> rows; these occupy 3–20, and user server principals
@@ -689,7 +689,7 @@ partial class Simulation
     /// Applies a server-scope <c>GRANT</c> / <c>DENY</c> / <c>REVOKE</c> against
     /// <see cref="ServerPermissions"/>. Legal only when the current database is
     /// <c>master</c> (Msg 4621 elsewhere). Server-scope DENY replaces the prior
-    /// GRANT row (unlike database scope, where G and D coexist — probe6 N4).
+    /// GRANT row (unlike database scope, where G and D coexist).
     /// </summary>
     internal static void ApplyServerScopeGrant(ParserContext context, PermissionStatementKind kind, List<string> permissions, List<string> granteeNames, string? loginSecurableName = null, string? serverRoleSecurableName = null)
     {
@@ -770,7 +770,7 @@ partial class Simulation
                             simulation.ServerPermissions.Add(new ServerPermission(granteeId, grantorId, canonical, code, PermissionState.Grant, permClass, majorId));
                             break;
                         case PermissionStatementKind.Deny:
-                            // Server-scope DENY replaces the prior G row (N4).
+                            // Server-scope DENY replaces the prior G row.
                             _ = simulation.ServerPermissions.RemoveAll(Same);
                             simulation.ServerPermissions.Add(new ServerPermission(granteeId, grantorId, canonical, code, PermissionState.Deny, permClass, majorId));
                             break;
