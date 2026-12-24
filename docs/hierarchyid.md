@@ -90,8 +90,7 @@ Anchored test vectors live in `HierarchyIdOrdPathTests` (Tests.Internal); the by
 - **`Operator { Character: '.' }`** extended — when the dotted-name component matches one of the closed accept-list method names (`GetLevel` / `GetAncestor` / `GetDescendant` / `GetReparentedValue` / `IsDescendantOf` / `ToString`) **and** the very next token is `(`, dispatch to `HierarchyIdMethodCall.Parse` instead of the existing multipart-`Reference` path.
   Uses `SaveCheckpoint` / `RestoreCheckpoint` to peek without committing.
 
-Known gap from the closed-list approach: a schema-qualified call of a user function carrying a method's name (`dbo.GetLevel(1)`, `dbo.ToString(1)`) dispatches as the method and fails on its argument count, Msg 174, where real calls the function (probed 2026-12-24 against SQL Server 2025); one named for a spatial method (`dbo.STArea(1)`) is Msg 4121 the same way.
-A column of such a name resolves as the column.
+A user function carrying a method's name is asked for first (`Expression.NamesUserFunction`), so `dbo.ToString(1)` calls it, as on real (probed 2026-12-24 against SQL Server 2025), and a column of such a name resolves as the column.
 
 `HierarchyIdMethodCall.Run` is also polymorphic on receiver type — a spatial receiver calling `.ToString()` falls through to the spatial WKT path (see [`spatial.md`](spatial.md)) rather than the hierarchyid canonical-path format.
 

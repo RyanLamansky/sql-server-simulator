@@ -532,4 +532,24 @@ public sealed class HierarchyIdTests
     [TestMethod]
     public void Parse_OfXml_Raises257()
         => new Simulation().AssertSqlError("select hierarchyid::Parse(cast('<a/>' as xml))", 257, "Implicit conversion from data type xml to nvarchar is not allowed. Use the CONVERT function to run this query.");
+
+    /// <summary>
+    /// A schema-qualified call of a user function wins over the type method
+    /// sharing its name, whichever type has the method, while a column's or
+    /// variable's member still reads as the method (probed 2026-12-24 against
+    /// SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("ToString", "dbo.ToString(@h.GetLevel())", "f1")]
+    [DataRow("GetLevel", "simulated.dbo.GetLevel(7)", "f7")]
+    [DataRow("STArea", "dbo.STArea(2)", "f2")]
+    [DataRow("value", "dbo.value(3)", "f3")]
+    [DataRow("ToString", "@h.ToString()", "/1/")]
+    [DataRow("GetLevel", "(select concat('', dbo.h.GetLevel()) from (values (@h)) dbo(h))", "1")]
+    public void UserFunction_NamedAsATypeMethod_IsCalled(string name, string call, string expected)
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches($"create function dbo.{name}(@a int) returns varchar(9) as begin return concat('f', @a) end");
+        AreEqual(expected, sim.ExecuteScalar($"declare @h hierarchyid = '/1/'; select {call}"));
+    }
 }

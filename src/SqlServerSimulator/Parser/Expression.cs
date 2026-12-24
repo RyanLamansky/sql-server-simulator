@@ -397,6 +397,26 @@ internal abstract class Expression : ExpressionNode
     }
 
     /// <summary>
+    /// Whether <paramref name="method"/>, a type method's name just read after
+    /// <paramref name="receiver"/>'s dot, is instead the last part of a user
+    /// function's name being called. The argument list and the function are
+    /// looked up only for a name some type has a method by, so an ordinary
+    /// <c>alias.column</c> pays the name match alone.
+    /// </summary>
+    private static bool NamesUserFunction(Expression receiver, string method, ParserContext context)
+    {
+        if (receiver is not Reference { ReferencedName: { Count: 1 or 2 } qualifier }
+            || !(HierarchyIdMethodCall.IsKnownMethodName(method) || XmlMethodCall.IsKnownMethodName(method) || SpatialMethodCall.IsKnownMethodName(method)))
+        {
+            return false;
+        }
+        var checkpoint = context.SaveCheckpoint();
+        var isCall = context.GetNextOptional() is Operator { Character: '(' };
+        context.RestoreCheckpoint(checkpoint);
+        return isCall && context.Batch.TryResolveFunction(qualifier.WithAddedPart(method), out _);
+    }
+
+    /// <summary>
     /// Consumes the postfix operators that bind tighter than any binary
     /// operator onto <paramref name="expression"/>, looping until the next
     /// token is a binary operator or a surrounding terminator (which it leaves
@@ -454,6 +474,16 @@ internal abstract class Expression : ExpressionNode
                             // 2025).
                             if (expression is ClrTypeMemberCall scalarMember)
                                 throw SimulatedSqlException.CannotCallMethodsOn(SimulatedSqlException.FamilyRootName(scalarMember.GetSqlType(context.Batch, static name => throw SimulatedSqlException.InvalidColumnName(name))));
+
+                            // A schema-qualified call of a user function wins
+                            // over the type method sharing its name:
+                            // `dbo.ToString(1)` is a call (probed 2026-12-24
+                            // against SQL Server 2025).
+                            if (NamesUserFunction(expression, name.Value, context))
+                            {
+                                ((Reference)expression).AddMultiPartComponent(name);
+                                continue;
+                            }
 
                             // Hierarchyid instance-method shape:
                             // <expr>.MethodName(args). When the method-name
