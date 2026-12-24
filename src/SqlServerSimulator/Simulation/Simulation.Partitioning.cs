@@ -7,7 +7,7 @@ namespace SqlServerSimulator;
 
 // CREATE / ALTER / DROP PARTITION FUNCTION and PARTITION SCHEME. What each
 // statement checks, in which order, and which failures still spend an id was
-// probed 2026-09-27 against SQL Server 2025; see docs/claude/partitioning.md.
+// probed 2026-09-27 against SQL Server 2025; see docs/partitioning.md.
 partial class Simulation
 {
     /// <summary>Partition function past this many boundaries is Msg 7719 (15,000 partitions).</summary>

@@ -110,7 +110,7 @@ internal static partial class BuiltInResources
             // memory-optimized one; the other kinds (filetable,
             // external/PolyBase, ledger) aren't modeled, so each ships as a
             // constant 0. ledger_type is tinyint (0 = NON_LEDGER_TABLE,
-            // probe-confirmed non-null on SQL Server 2025). See docs/claude/catalog-views.md.
+            // probe-confirmed non-null on SQL Server 2025). See docs/catalog-views.md.
             new("is_memory_optimized", SqlType.Bit, null, true),
             new("is_filetable", SqlType.Bit, null, true),
             new("is_external", SqlType.Bit, null, false),

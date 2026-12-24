@@ -12,7 +12,7 @@ namespace SqlServerSimulator;
 /// session's requests by the transaction each works in, and reads on as the
 /// table stands after the other request's writes (probed 2026-10-05 and
 /// 2026-10-08 against SQL Server 2025 over a MARS SqlClient connection, the
-/// in-process connection being one). See <c>docs/claude/data-reader.md</c>.
+/// in-process connection being one). See <c>docs/data-reader.md</c>.
 /// </summary>
 [TestClass]
 public sealed class MarsInterleavingTests

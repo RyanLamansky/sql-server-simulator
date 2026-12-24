@@ -37,7 +37,7 @@ namespace SqlServerSimulator;
 /// type-prefix dispatch, the <c>dbo</c>/<c>sys</c>/<c>INFORMATION_SCHEMA</c>
 /// reserved-name check) <em>do</em> flip under CS — those route through the
 /// database's identifier collation, not this matcher. See
-/// <c>docs/claude/collations.md</c> for the regime breakdown.
+/// <c>docs/collations.md</c> for the regime breakdown.
 /// </para>
 /// </remarks>
 internal static class BuiltInToken

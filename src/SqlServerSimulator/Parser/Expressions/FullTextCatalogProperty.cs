@@ -8,7 +8,7 @@ namespace SqlServerSimulator.Parser.Expressions;
 /// <c>ItemCount</c> counts the rows the catalog's indexes cover and
 /// <c>UniqueKeyCount</c> the distinct terms in them — both computed by reading
 /// those tables, which is how the search pipeline answers everything else (see
-/// <c>docs/claude/full-text.md</c>). <c>AccentSensitivity</c> reflects the
+/// <c>docs/full-text.md</c>). <c>AccentSensitivity</c> reflects the
 /// catalog's DDL-captured <c>ACCENT_SENSITIVITY</c> option. The size / status /
 /// age properties report the idle answers real gives a settled catalog
 /// (<c>0</c>), since nothing here is crawled in the background.

@@ -8,7 +8,7 @@ namespace SqlServerSimulator;
 
 // ALTER TABLE … SWITCH and TRUNCATE TABLE … WITH (PARTITIONS …). The checks,
 // their order and the constraint reasoning were probed 2026-09-27 against SQL
-// Server 2025; see docs/claude/partitioning.md.
+// Server 2025; see docs/partitioning.md.
 partial class Simulation
 {
     /// <summary>

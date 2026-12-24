@@ -8,7 +8,7 @@ namespace SqlServerSimulator;
 // SQLServer: objects monitoring tools read, each counter named, typed and
 // ordered as SQL Server 2025 lists it (probed 2026-10-16), its value read off
 // the simulator's state where the simulator keeps that state; see
-// docs/claude/catalog-views.md#performance-counters.
+// docs/catalog-views.md#performance-counters.
 internal static partial class BuiltInResources
 {
     private static void RegisterPerformanceCounters(Dictionary<string, CatalogView> views)

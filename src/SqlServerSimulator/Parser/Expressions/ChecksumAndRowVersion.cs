@@ -50,7 +50,7 @@ internal sealed class MinActiveRowVersion : Expression
 /// value hash, and the result folds them in order as
 /// <c>h = rotl(h, 4) ^ v</c> from zero; a string or binary value folds its own
 /// units the same way. See <see cref="ValueHash"/> for the per-type
-/// reductions, and <c>docs/claude/scalars.md</c> for the two families whose
+/// reductions, and <c>docs/scalars.md</c> for the two families whose
 /// bits don't match real.
 /// </summary>
 internal sealed class Checksum : Expression

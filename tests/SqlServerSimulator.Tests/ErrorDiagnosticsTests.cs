@@ -15,7 +15,7 @@ namespace SqlServerSimulator;
 /// attribution), and dynamic SQL reports a line relative to the dynamic batch.
 /// <see cref="SimulatedError.Server"/> matches the connection data source (real
 /// <c>SqlException.Server</c> carries the data source, not <c>@@SERVERNAME</c>).
-/// See <c>docs/claude/errors.md</c>.
+/// See <c>docs/errors.md</c>.
 /// </summary>
 [TestClass]
 public sealed class ErrorDiagnosticsTests

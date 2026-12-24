@@ -43,7 +43,7 @@ internal readonly struct FullTextTerm(string text, int position, FullTextTermKin
 /// breaker, which the neutral breaker (LCID 0) matches term for term. Its
 /// token classes, the normalized companions it emits and the lexicons it
 /// consults are catalogued, with the probes that pinned them, in
-/// <c>docs/claude/full-text.md</c>.
+/// <c>docs/full-text.md</c>.
 /// </summary>
 internal static partial class FullTextWordBreaker
 {

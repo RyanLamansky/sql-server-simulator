@@ -92,7 +92,7 @@ partial class Simulation
         // the caller's. Swapping the session flag (rather than seeding the
         // child parser) is what carries it to everything else that reads the
         // connection — dynamic SQL, the plan-cache key, the Msg 1934 gates.
-        // Restored in the finally below; see docs/claude/grammar.md.
+        // Restored in the finally below; see docs/grammar.md.
         var savedQuotedIdentifiers = connection.QuotedIdentifiers;
         connection.QuotedIdentifiers = function.UsesQuotedIdentifier;
         var savedAnsiNulls = connection.AnsiNulls;

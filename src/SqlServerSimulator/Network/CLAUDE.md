@@ -1,19 +1,19 @@
 # Claude Working Notes — `Network/` (TDS endpoint internals)
 
 Auto-loaded when working in this directory.
-The behavior deep-dive is [`docs/claude/tds-endpoint.md`](../../../docs/claude/tds-endpoint.md) — protocol scope, response shapes, divergences, deferred items.
+The behavior deep-dive is [`docs/tds-endpoint.md`](../../../docs/tds-endpoint.md) — protocol scope, response shapes, divergences, deferred items.
 These notes are the local implementation contracts.
 
 - **Session layout**: `TdsSession` is a partial — main file (prelogin/TLS/login/batch loop + `StreamOutcomesAsync`), `.Rpc.cs` (RPC dispatch + prepared-handle map + `WellKnownProcId` name/id map), `.Cursors.cs` (the `sp_cursor*` API-server-cursor family), `.TransactionManager.cs` (TM requests + the session `transaction` field), `.BulkLoad.cs` (the `SqlBulkCopy` handshake: `INSERT BULK` detect/parse-ack + BulkLoadBCP packet decode via `TdsBulkLoadReader`, feeding `Simulation.ExecuteBulkInsert`; and the resume of a batch a `WRITETEXT BULK` parked on the connection, which every message the session receives goes to first).
 - **Threads**: a session runs on the engine's own threads (`EngineThreads`), never the shared pool, and **every `await` in `TdsSession*.cs` and `TdsTokenWriter.cs` is `ConfigureAwait(true)`** so the statements after it resume there; one `ConfigureAwait(false)` would put a waiting statement back on a pool thread for its whole wait.
-  `QualityTests.TdsSessionAwaitsKeepTheirContext` enforces it; the why and the measurements are in [`docs/claude/tds-endpoint.md`](../../../docs/claude/tds-endpoint.md#threading-model).
+  `QualityTests.TdsSessionAwaitsKeepTheirContext` enforces it; the why and the measurements are in [`docs/tds-endpoint.md`](../../../docs/tds-endpoint.md#threading-model).
 - **API server cursors** (`.Cursors.cs`): `sp_cursoropen/fetch/close/prepexec/execute/prepare/unprepare/option` + `sp_cursor` positioned DML, as RPC requests.
   The work is the engine's (`Simulation.ApiCursors.cs`), shared with the `EXEC` text form (`Simulation.ApiCursorProcs.cs`) over the connection's `ApiCursors` / `PreparedApiCursors` handles; this file decodes parameters and writes what each operation reports as tokens.
   Each handle wraps an engine `Cursor` **registered under an opaque `sss_apicursor_<n>` name in `connection.Cursors`** (so `WHERE CURRENT OF` resolves it) — built by synthesizing `DECLARE … CURSOR … FOR <stmt>; OPEN` and reusing the engine's sensitivity resolution; the RPC form runs it as a command, the text form as a nested dynamic batch.
   **Prepared/parameterized cursors freeze their bound params at open and re-apply them to every fetch batch** (`ApiServerCursor.FetchBatch`) — a keyset/dynamic cursor re-runs its SELECT per fetch, so the fresh batch would otherwise miss the variables.
   Result sets append a trailing `ROWSTAT` int column.
   Concurrency options (SCROLL_LOCKS/OPTIMISTIC) are echoed but not wired (probe-confirmed API-cursor optimistic conflicts don't surface).
-  Contract + probed constants in [`docs/claude/tds-endpoint.md`](../../../docs/claude/tds-endpoint.md).
+  Contract + probed constants in [`docs/tds-endpoint.md`](../../../docs/tds-endpoint.md).
   One task per socket; teardown is socket-close-driven.
   The typed catch list in `RunAsync` (`IOException` / `SocketException` / `ObjectDisposedException` / `OperationCanceledException` / `InvalidDataException` / `AuthenticationException`) + the per-handler `SimulatedSqlException` / `NotSupportedException` conversions handle every anticipated failure, so wire-format parse failures must throw `InvalidDataException`, unsupported features `NotSupportedException` (converted to ERROR tokens in handlers, never leaked).
   **Behind them are two tiers of backstop, and the difference is whether the session survives.**
@@ -37,7 +37,7 @@ These notes are the local implementation contracts.
   **Window trap (client→us)**: advance a session's send window from the WNDW field of **every** inbound frame, not just ACK — SqlClient piggybacks its window on DATA frames and sends no standalone ACKs, so ACK-only updates stall the send window at the SYN's 4.
   `SmpFrameTests` (Tests.Internal) pin the server frame shape via the `ISmpHost` seam so a regression fails on Linux.
   **Attention** is per-session: the mux fires `CancelConnectionExecution()` when the target session is `Executing`, else feeds the type-6 packet through the pipe; the loop consumes an `Interlocked` `AttentionState` flag after clearing `Executing` to de-dupe against the pipe copy and emit exactly one `DONE_ATTN`.
-  Contract + probed frame flow / semantics in [`docs/claude/tds-endpoint.md`](../../../docs/claude/tds-endpoint.md#mars-multiple-active-result-sets).
+  Contract + probed frame flow / semantics in [`docs/tds-endpoint.md`](../../../docs/tds-endpoint.md#mars-multiple-active-result-sets).
 - **Never throw mid-token**: a `WriteTypeInfo` / `WriteValue` throw after the COLMETADATA / ROW token byte has been written leaves a partial token in the buffer, and appending anything (including the crash backstop's ERROR) desyncs the stream.
   `TdsTokenWriter.AtTokenBoundary` tracks this — true whenever the buffer ends at a complete token (self-contained token methods run to completion synchronously), and the three interleaving composites (`WriteColMetadata`, `WriteRow`, `WriteReturnValue`) bracket their body with `EnterComposite()` / `LeaveComposite()`, so a mid-body throw leaves it false and the backstop declines to append.
   **If you add a composite token writer that interleaves a throw-capable sub-write, bracket it the same way.**
@@ -52,7 +52,7 @@ These notes are the local implementation contracts.
   ROW value (`WriteLegacyLob`) = text-pointer-length byte + 16-byte placeholder pointer (`"dummy textptr\0\0\0"`) + 8-byte timestamp (`"dummyTS\0"`) + 4-byte data length + data (CP1252 text / UTF-16LE ntext / verbatim image); NULL is a single `0x00`.
   `image` **input** parameters decode (`TdsRpc.DecodeImage`): 4-byte max size + 4-byte data length (`0xFFFFFFFF` = NULL) + raw bytes, contiguous (not PLP) even multi-packet, bound as `DbType.Binary`.
   **`SqlBulkCopy` into a `text`/`ntext`/`image` column decodes** (`TdsColumnDecoder`'s legacy-LOB arm): COLMETADATA LONGLEN TYPE_INFO (4-byte max size + 5-byte collation for the string pair + a two-byte zero-part TableName field SqlClient sends in a client value stream) then the in-band text-pointer ROW value (1-byte ptr length `0`=NULL, else 16-byte ptr + 8-byte timestamp — both `0xFF` from SqlClient — 4-byte data length, data).
-  `SET TEXTSIZE` truncates legacy-LOB and MAX-typed result columns + output parameters at the client boundary (the shared `SimulatedQueryResult.CreateClientCursor` → `TextSizeCursor` seam, so the TDS row writer inherits it; docs/claude/scalars.md).
+  `SET TEXTSIZE` truncates legacy-LOB and MAX-typed result columns + output parameters at the client boundary (the shared `SimulatedQueryResult.CreateClientCursor` → `TextSizeCursor` seam, so the TDS row writer inherits it; docs/scalars.md).
   Oracles: `LegacyLobWireTests`, `BulkCopyTests.LegacyLobColumns_TextNtextImage_InsertAndRoundTrip`, `TextSizeWireTests`.
 - **Token writer contract**: `TdsTokenWriter` buffers synchronously; `FlushAsync(final: false)` after every row keeps memory bounded to max(row, packet).
   Only the final flush sets EOM.
@@ -81,7 +81,7 @@ These notes are the local implementation contracts.
   UDT **input** *parameters* decode (`TdsRpc.DecodeClrUdt` → `TdsWireValue.BuildUdtValue`): the client UDT_INFO is three B_VARCHARs (db/schema/type, no max-size, no AQN — shorter than COLMETADATA) + PLP value; hierarchyid OrdPath bytes bind verbatim, spatial bytes decode via `SpatialBinaryCodec.TryDecode`, resolved case-insensitively into a pre-built `SqlValue` (unknown type → Msg 8064, invalid spatial bytes → Msg 8023).
   **UDT columns inside a TVP** decode through the same builder (`TdsColumnDecoder`: 0xF0 + three B_VARCHARs + PLP value).
   **Output** direction writes back as a RETURNVALUE carrying the **COLMETADATA-shaped** UDT_INFO (max byte size + db/schema/type + AQN — richer than the client request form) + PLP value, from `SimulatedDbParameter.OutputSqlValue`.
-  A LOB-backed UDT TVP column (`geography`/`geometry`) round-trips via both the `sp_executesql` text path and a stored-proc READONLY parameter (the proc-parameter copy re-homes off-row values — docs/claude/table-valued-parameters.md).
+  A LOB-backed UDT TVP column (`geography`/`geometry`) round-trips via both the `sp_executesql` text path and a stored-proc READONLY parameter (the proc-parameter copy re-homes off-row values — docs/table-valued-parameters.md).
   Oracles: `UdtRpcParameterTests`, `TvpVariantUdtColumnTests`.
 - **Length-prefix trap**: most strings are char-counted (B_VARCHAR / US_VARCHAR), but TM-request transaction names are byte-counted — misreading them as char-counted overruns the payload on every `SqlTransaction.Save`.
   LOGIN7's password length pair is char-counted like the other LOGIN7 fields (oracle-confirmed with a surrogate-pair password); only its *bytes* are special, obfuscated per MS-TDS (client swaps nibbles then XORs 0xA5 — decode inverts the order).

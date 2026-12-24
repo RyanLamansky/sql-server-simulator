@@ -1648,7 +1648,7 @@ internal sealed partial class Selection
         /// <see cref="Excluders"/> — the shape the predicate pushdown hands to
         /// the aggregate projector, which reads its grouping / HAVING state from
         /// here. A copy rather than a mutation because the original belongs to
-        /// the cached plan (see <c>docs/claude/plan-cache.md</c>); the appended
+        /// the cached plan (see <c>docs/plan-cache.md</c>); the appended
         /// conjuncts go <em>after</em> the body's own, so the body's WHERE still
         /// decides first for every row it excluded before.
         /// </summary>

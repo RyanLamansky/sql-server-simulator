@@ -379,7 +379,7 @@ public sealed class JsonMalformedTextTests
     /// A truncated document unfolds the members the reader got through and
     /// then raises where it stopped. Real streams those rows out ahead of the
     /// error token; the simulator surfaces a failed statement as the error
-    /// alone (see <c>docs/claude/data-reader.md</c>), so what's observable
+    /// alone (see <c>docs/data-reader.md</c>), so what's observable
     /// here is the position the truncation is reported at.
     /// </summary>
     [TestMethod]

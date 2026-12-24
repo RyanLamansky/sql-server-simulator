@@ -483,7 +483,7 @@ partial class SimulatedSqlException
     /// cap, where real's rejection shape is unverifiable from the reference
     /// instance (its login hits the Msg 15247 permission wall before password
     /// validation) — an approximation flagged in
-    /// <c>docs/claude/permissions.md</c>.
+    /// <c>docs/permissions.md</c>.
     /// </summary>
     internal static SimulatedSqlException PasswordEncryptionInvalidValue() =>
         new("Password Encryption: The value supplied for parameter number 1 is invalid.", 6607, 16, 5);

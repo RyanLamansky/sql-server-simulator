@@ -10,7 +10,7 @@ namespace SqlServerSimulator;
 // GET CONVERSATION GROUP, MOVE CONVERSATION, BEGIN CONVERSATION TIMER and END
 // CONVERSATION, the WAITFOR forms of RECEIVE and GET — and the delivery of a
 // sent message to the queue its far service reads. Behavior probed 2026-10-16
-// against SQL Server 2025; see docs/claude/service-broker.md.
+// against SQL Server 2025; see docs/service-broker.md.
 partial class Simulation
 {
     private BrokerRuntime? broker;

@@ -4,7 +4,7 @@ namespace SqlServerSimulator;
 
 // Service Broker activation: a queue's activation procedure, started on a
 // background session of its own when a message reaches the queue (probed
-// 2026-10-16 against SQL Server 2025); see docs/claude/service-broker.md.
+// 2026-10-16 against SQL Server 2025); see docs/service-broker.md.
 partial class Simulation
 {
     /// <summary>One activation procedure running on its background session — a row of <c>sys.dm_broker_activated_tasks</c>.</summary>

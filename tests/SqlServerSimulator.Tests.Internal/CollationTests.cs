@@ -16,7 +16,7 @@ namespace SqlServerSimulator;
 /// algorithms exist in the code but aren't called from any public SQL
 /// site (every string op outside the LIKE case-sensitivity flag still
 /// goes through <see cref="Collation.Baseline"/> — see
-/// <c>docs/claude/database-options.md</c>); the tests pin the contract
+/// <c>docs/database-options.md</c>); the tests pin the contract
 /// so the algorithms behave correctly once routing lands.
 /// </summary>
 [TestClass]

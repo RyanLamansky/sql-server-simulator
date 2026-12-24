@@ -1,7 +1,7 @@
 # Triggers (DML + DDL)
 
 `CREATE [OR ALTER] TRIGGER [schema.]name ON [schema.]parent { AFTER | FOR | INSTEAD OF } { INSERT | UPDATE | DELETE } [, ...] AS body`, mutated via `ALTER TRIGGER`, dropped via `DROP TRIGGER [IF EXISTS]`, toggled via `{ DISABLE | ENABLE } TRIGGER { name | ALL } ON parent`, fired automatically by the matching DML against the parent.
-Body source is captured between `AS` and end-of-batch; re-tokenized per fire inside a child `BatchContext` with a [`TriggerFrame`](../../src/SqlServerSimulator/Parser/TriggerFrame.cs) seeded with the `INSERTED` / `DELETED` pseudo-tables.
+Body source is captured between `AS` and end-of-batch; re-tokenized per fire inside a child `BatchContext` with a [`TriggerFrame`](../src/SqlServerSimulator/Parser/TriggerFrame.cs) seeded with the `INSERTED` / `DELETED` pseudo-tables.
 It is also bound once at `CREATE` / `ALTER` against *empty* pseudo-tables of the same shape, so a bad column — on the parent, on `INSERTED` / `DELETED`, or inside `UPDATE(col)` — reports Msg 207 there and the trigger isn't created; the parent's own Msg 8197 still comes first → [`programmable.md`](programmable.md#create-time-body-binding).
 The body's *parse* comes before the parent, though: a syntax error in it (and what recovery finds past it, Msg 4145 and Msg 137 among them) outranks a missing parent's Msg 8197, which the simulator gets by binding the body against a column-less stand-in parent and keeping only its severity-15 errors (probed 2026-09-30 against SQL Server 2025).
 A `#` or `##` temporary parent is **Msg 167** ahead of the body's syntax errors, and a word leading the action list is **Msg 1084** (an invalid event type) where one after a comma is Msg 102.
@@ -71,12 +71,12 @@ Server-scope triggers (`CREATE TRIGGER … ON ALL SERVER`) — logon triggers an
 
 ## Implementation map
 
-- **Storage**: [`Trigger`](../../src/SqlServerSimulator/Schemas/Trigger.cs) class (Schema / Name / ObjectId / **Parent** (`object` — HeapTable or View) / Actions flags / Timing / BodyText / IsDisabled / CreateDate / `ParentObjectId` accessor), [`Schema.Triggers`](../../src/SqlServerSimulator/Schema.cs) per-schema dict.
-- **Parser**: [`Simulation.CreateTrigger.cs`](../../src/SqlServerSimulator/Simulation/Simulation.CreateTrigger.cs) (CREATE + ALTER + CREATE OR ALTER + DISABLE/ENABLE), routed from `Simulation.Create.cs` / `Simulation.Alter.cs`.
+- **Storage**: [`Trigger`](../src/SqlServerSimulator/Schemas/Trigger.cs) class (Schema / Name / ObjectId / **Parent** (`object` — HeapTable or View) / Actions flags / Timing / BodyText / IsDisabled / CreateDate / `ParentObjectId` accessor), [`Schema.Triggers`](../src/SqlServerSimulator/Schema.cs) per-schema dict.
+- **Parser**: [`Simulation.CreateTrigger.cs`](../src/SqlServerSimulator/Simulation/Simulation.CreateTrigger.cs) (CREATE + ALTER + CREATE OR ALTER + DISABLE/ENABLE), routed from `Simulation.Create.cs` / `Simulation.Alter.cs`.
   `DROP TRIGGER` routed through the shared `Simulation.Drop.cs` dispatch (which also cascade-drops triggers when DROP TABLE / DROP VIEW removes the parent).
-- **Frame**: [`TriggerFrame`](../../src/SqlServerSimulator/Parser/TriggerFrame.cs) holds the per-fire pseudo-table instances.
-  Set on the child `BatchContext` via the new trigger-body constructor; read by [`BatchContext.TryResolveTable`](../../src/SqlServerSimulator/Parser/BatchContext.Resolution.cs) ahead of the temp / `@t` / schema dispatch.
-- **Dispatch**: [`Simulation.InvokeTrigger.cs`](../../src/SqlServerSimulator/Simulation/Simulation.InvokeTrigger.cs) — `FireTriggers` walks every schema's `Triggers` dict, fills the parent's kept pseudo-table pair once per fire (or materializes a pair of its own when another firing holds it), allocates a child `BatchContext`, runs the body via `DispatchStatementsUntil`.
+- **Frame**: [`TriggerFrame`](../src/SqlServerSimulator/Parser/TriggerFrame.cs) holds the per-fire pseudo-table instances.
+  Set on the child `BatchContext` via the new trigger-body constructor; read by [`BatchContext.TryResolveTable`](../src/SqlServerSimulator/Parser/BatchContext.Resolution.cs) ahead of the temp / `@t` / schema dispatch.
+- **Dispatch**: [`Simulation.InvokeTrigger.cs`](../src/SqlServerSimulator/Simulation/Simulation.InvokeTrigger.cs) — `FireTriggers` walks every schema's `Triggers` dict, fills the parent's kept pseudo-table pair once per fire (or materializes a pair of its own when another firing holds it), allocates a child `BatchContext`, runs the body via `DispatchStatementsUntil`.
   `TryFireInsteadOfTrigger` is the single-trigger INSTEAD OF dispatch; returns `true` if a trigger fired.
   `HasAfterTrigger` / `HasInsteadOfTrigger` are the fast-path predicates DML sites call first to avoid per-row snapshot capture when no trigger is attached.
   Both predicates route through `CanFireTrigger`, so a trigger the nesting rules suppress reads as absent.
@@ -84,7 +84,7 @@ Server-scope triggers (`CREATE TRIGGER … ON ALL SERVER`) — logon triggers an
 - **DML hooks**: `Simulation.Insert.cs` (INSERT + INSERT … SELECT + INSERT … OUTPUT) detects INSTEAD OF on either the destination view or the destination table and either routes through `ProcessInsteadOfInsertOnView` (for view targets — view INSERT may include non-updatable views) or threads an `insteadOfActive` flag through `ProcessHeapInsert` (for table targets, which skips identity allocation, constraint enforcement, and heap write).
   `Simulation.Update.cs` and `Simulation.Delete.cs` route a view target with INSTEAD OF to `Simulation.InsteadOfView.cs` and thread the table-target detection through their `CommitUpdate` / `CommitDelete` helpers.
   `Simulation.Merge.cs` settles Msg 5316 once the `WHEN` clauses parse, and `CommitMerge` (`Simulation.Merge.Execution.cs`) routes each pending list (inserts, updates, deletes) through trigger-fire or heap-write paths.
-- **Connection state**: [`SimulatedDbConnection.FiringTriggers`](../../src/SqlServerSimulator/SimulatedDbConnection.cs) (the in-flight trigger stack the gating reads) + `TriggerNestLevel` (surfaced by `TRIGGER_NESTLEVEL()`).
+- **Connection state**: [`SimulatedDbConnection.FiringTriggers`](../src/SqlServerSimulator/SimulatedDbConnection.cs) (the in-flight trigger stack the gating reads) + `TriggerNestLevel` (surfaced by `TRIGGER_NESTLEVEL()`).
 - **Gating**: `Simulation.CanFireTrigger` — the one predicate behind both nesting rules, called from `FireTriggers`' match loop, `TryFireInsteadOfTrigger`'s, and `HasTrigger`.
 
 ## Nesting and recursion options
@@ -260,7 +260,7 @@ An error caught inside a stored procedure the body called counts too, which is w
 ## Statement plans over the pseudo-tables
 
 A body statement reading `inserted` or `deleted` — an audit trail's `INSERT … SELECT … FROM inserted i FULL JOIN deleted d`, a denormalizing `UPDATE … FROM … JOIN inserted`, a `MERGE … USING inserted` — replays its statement plan as the body's other statements do ([`plan-cache.md`](plan-cache.md#module-bodies)).
-A plan binds the tables it reads, so the pseudo-tables can't be built afresh per firing and still serve one: a table's `AFTER` triggers and a table's or view's `INSTEAD OF` trigger each read a pair kept on the parent ([`PseudoTableSlot`](../../src/SqlServerSimulator/Parser/PseudoTableSlot.cs), `SchemaObject.AfterPseudoTables` / `InsteadOfPseudoTables`), and each firing gives both tables a new `Heap` holding its own rows.
+A plan binds the tables it reads, so the pseudo-tables can't be built afresh per firing and still serve one: a table's `AFTER` triggers and a table's or view's `INSTEAD OF` trigger each read a pair kept on the parent ([`PseudoTableSlot`](../src/SqlServerSimulator/Parser/PseudoTableSlot.cs), `SchemaObject.AfterPseudoTables` / `InsteadOfPseudoTables`), and each firing gives both tables a new `Heap` holding its own rows.
 The plans name the tables, and a pseudo-table's heap is read through the table as a plan runs (`HeapTable.ReplacesHeapPerFiring`, `FromSource.LobStore`), so a replay reads the firing that holds the pair.
 
 - **One firing holds the pair.**
@@ -318,7 +318,7 @@ The mask is keyed on the **stable `column_id`**, so a dropped column keeps its b
 
 **Who reads them.** A scalar, inline or multi-statement function and a view the body reads see the firing statement's `COLUMNS_UPDATED()` (`BatchContext.CallerTriggerFrame`); a procedure or dynamic SQL the body calls reads NULL (probed 2026-10-06 against SQL Server 2025).
 
-**Where they live.** `COLUMNS_UPDATED()` is a value expression and resolves through `ResolveBuiltIn` ([`ColumnsUpdated.cs`](../../src/SqlServerSimulator/Parser/Expressions/ColumnsUpdated.cs)); `UPDATE(col)` is a **`BooleanExpression`** ([`UpdatePredicate.cs`](../../src/SqlServerSimulator/Parser/Expressions/UpdatePredicate.cs)) dispatched from `BooleanExpression.ParseAtom`, because real raises **Msg 156** for `SELECT UPDATE(c1)` — modeling it as a bit-returning built-in would accept a shape real rejects.
+**Where they live.** `COLUMNS_UPDATED()` is a value expression and resolves through `ResolveBuiltIn` ([`ColumnsUpdated.cs`](../src/SqlServerSimulator/Parser/Expressions/ColumnsUpdated.cs)); `UPDATE(col)` is a **`BooleanExpression`** ([`UpdatePredicate.cs`](../src/SqlServerSimulator/Parser/Expressions/UpdatePredicate.cs)) dispatched from `BooleanExpression.ParseAtom`, because real raises **Msg 156** for `SELECT UPDATE(c1)` — modeling it as a bit-returning built-in would accept a shape real rejects.
 The per-fire mask rides on `TriggerFrame.ColumnsUpdatedMask`, built by `Simulation.BuildColumnsUpdatedMask` at fire time.
 
 Error paths (probe-confirmed): an unknown column raises **Msg 207**, a computed column **Msg 2114** and `UPDATE(col)` in a DDL trigger **Msg 1097**, all at `CREATE TRIGGER` (probed 2026-10-04 against SQL Server 2025); use outside any trigger raises **Msg 140** (`"Can only use IF UPDATE within a CREATE TRIGGER statement."`); a qualified name (`UPDATE(t.c1)`) raises Msg 102 near `'.'` and the no-arg `UPDATE()` raises Msg 102 near `')'`.

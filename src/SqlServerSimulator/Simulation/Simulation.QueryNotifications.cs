@@ -87,7 +87,7 @@ internal sealed class QuerySubscription(int id, Database database, byte[] sid, H
 // notification request subscribes, and the first committed change to a table
 // it read sends its QueryNotification message to the requested service from
 // the database's QueryNotificationService (probed 2026-10-16 against SQL
-// Server 2025); see docs/claude/service-broker.md.
+// Server 2025); see docs/service-broker.md.
 partial class Simulation
 {
     /// <summary>The live subscriptions, guarded by itself.</summary>

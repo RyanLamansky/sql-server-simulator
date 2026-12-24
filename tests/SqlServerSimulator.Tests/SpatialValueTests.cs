@@ -584,7 +584,7 @@ public sealed class SpatialValueTests
     /// what varies across the matrix is <i>real's</i> accuracy: it holds 1e-10
     /// or better on ordinary polygons and degrades on edges spanning a large
     /// longitude range, the worse the nearer the pole they run — see
-    /// <c>docs/claude/spatial.md</c>.
+    /// <c>docs/spatial.md</c>.
     /// </remarks>
     [TestMethod]
     [DataRow("POLYGON((0 0, 0.01 0, 0.01 0.01, 0 0.01, 0 0))", 1230907.2048772429, 1e-9)]

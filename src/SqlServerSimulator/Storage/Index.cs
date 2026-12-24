@@ -159,7 +159,7 @@ internal sealed class Index(
     /// <c>ALTER INDEX … SET (IGNORE_DUP_KEY = …)</c> toggles it in place, the
     /// same way <see cref="Name"/> is mutable for <c>sp_rename</c>.
     /// Surfaces as <c>sys.indexes.ignore_dup_key</c>.
-    /// See <c>docs/claude/constraints.md</c>.
+    /// See <c>docs/constraints.md</c>.
     /// </summary>
     public bool IgnoreDupKey = options.IgnoreDupKey;
 
@@ -239,7 +239,7 @@ internal sealed class Index(
     /// A disabled <b>clustered</b> index goes further and locks the whole table:
     /// every query and DML against it raises Msg 8655.
     /// Surfaces as <c>sys.indexes.is_disabled</c>.
-    /// See <c>docs/claude/indexes.md</c>.
+    /// See <c>docs/indexes.md</c>.
     /// </summary>
     public bool IsDisabled;
 
@@ -276,7 +276,7 @@ internal sealed class Index(
     /// nonclustered one's columns ride in <see cref="IncludedColumns"/>, which
     /// is how <c>sys.index_columns</c> lists them, and a clustered one covers
     /// every column the table has or later gains. Neither seeks nor enforces
-    /// anything. See <c>docs/claude/indexes.md</c>.
+    /// anything. See <c>docs/indexes.md</c>.
     /// </summary>
     public readonly bool IsColumnstore = isColumnstore;
 

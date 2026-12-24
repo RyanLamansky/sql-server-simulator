@@ -7,7 +7,7 @@ namespace SqlServerSimulator;
 
 // The plan cache as sys.dm_exec_cached_plans and its siblings report it: which
 // batches and modules real keeps a plan for, and what their statements and
-// calls measured — see docs/claude/plan-cache.md#the-plan-cache-dmvs.
+// calls measured — see docs/plan-cache.md#the-plan-cache-dmvs.
 partial class Simulation
 {
     /// <summary>The plans real would hold, which the plan-cache DMVs read.</summary>

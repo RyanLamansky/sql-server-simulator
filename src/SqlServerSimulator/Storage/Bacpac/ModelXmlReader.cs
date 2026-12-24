@@ -788,7 +788,7 @@ internal static class ModelXmlReader
     /// <c>SqlTableTypePrimaryKeyConstraint</c> arrives under a
     /// <c>Constraints</c> relationship; the PK is anonymous (named constraints
     /// are grammar-rejected inside table types, see Msg 156 in
-    /// <c>docs/claude/table-valued-parameters.md</c>) and the
+    /// <c>docs/table-valued-parameters.md</c>) and the
     /// <c>IsClustered</c> annotation is dropped (table-variable storage is
     /// linear-scan regardless). UNIQUE / CHECK / FK on table types aren't
     /// exercised by WWI and aren't translated here.
@@ -1169,7 +1169,7 @@ internal static class ModelXmlReader
         if (periodClause is not null)
             inlineDdls.Add(periodClause);
         // A memory-optimized table carries its primary key and its options
-        // from the start (see docs/claude/memory-optimized.md).
+        // from the start (see docs/memory-optimized.md).
         var options = "";
         if (memoryOptimizedKeys.TryGetValue(qualifiedName, out var memoryOptimizedKey))
         {
@@ -1634,7 +1634,7 @@ internal static class ModelXmlReader
     /// 0 = NO ACTION (default — clause omitted), 1 = CASCADE, 2 = SET NULL,
     /// 3 = SET DEFAULT. The simulator's CREATE TABLE / ALTER TABLE FK parser
     /// already ships all four referential actions per
-    /// <c>docs/claude/foreign-keys.md</c>.
+    /// <c>docs/foreign-keys.md</c>.
     /// </summary>
     private static void EmitForeignKeyConstraint(XElement element, string? constraintName, DbConnection connection)
     {
@@ -2229,7 +2229,7 @@ internal static class ModelXmlReader
     /// indexed view: the same emission produces <c>CREATE UNIQUE CLUSTERED
     /// INDEX … ON &lt;view&gt;</c>, emitted at the end of phase 6 once the
     /// views exist, which the CREATE INDEX parser routes to the view path
-    /// (see <c>docs/claude/indexes.md</c>).
+    /// (see <c>docs/indexes.md</c>).
     /// </summary>
     private static void EmitIndex(XElement element, string? indexName, DbConnection connection, BacpacImportResult result, Dictionary<string, XElement?> memoryOptimizedKeys)
     {
@@ -2479,7 +2479,7 @@ internal static class ModelXmlReader
     /// indexed <c>Column</c> + <c>IndexedObject</c>; a secondary carries a
     /// <c>UsingPrimaryXmlIndex</c> reference plus a <c>PrimaryXmlIndexUsage</c>
     /// property (1 = PATH, 2 = PROPERTY, 3 = VALUE — DacFx's enum). The engine
-    /// models both forms (see <c>docs/claude/xml.md</c>); the index surfaces
+    /// models both forms (see <c>docs/xml.md</c>); the index surfaces
     /// through <c>sys.xml_indexes</c> for the export round-trip.
     /// </summary>
     private static void EmitXmlIndex(XElement element, string? indexName, DbConnection connection)
@@ -2550,7 +2550,7 @@ internal static class ModelXmlReader
     /// extension-column pairing), and a <c>LanguageId</c> LCID. <c>Catalog</c> /
     /// <c>IndexedObject</c> / <c>KeyName</c> relationships supply the ON /
     /// target / KEY INDEX clauses. The engine models the DDL + catalog surface
-    /// (see <c>docs/claude/full-text.md</c>); query-time predicates stay
+    /// (see <c>docs/full-text.md</c>); query-time predicates stay
     /// skip-with-diagnostic.
     /// </summary>
     /// <remarks>

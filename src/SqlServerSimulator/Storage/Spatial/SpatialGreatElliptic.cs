@@ -172,7 +172,7 @@ internal readonly struct GreatEllipticArc
 /// residual is real's own approximation — at most ~6e-9 relative across the
 /// probed set (59 mm over a quarter meridian, 3.2 mm over Seattle→Paris, exact
 /// on the equator, where the section is a circle). Callers should not expect
-/// bit-identical agreement; see <c>docs/claude/spatial.md</c>.</para>
+/// bit-identical agreement; see <c>docs/spatial.md</c>.</para>
 /// </remarks>
 internal static class SpatialGreatElliptic
 {

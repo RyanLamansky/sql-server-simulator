@@ -22,7 +22,7 @@ namespace SqlServerSimulator.Parser;
 /// <para>
 /// Real's DiskANN search is approximate; the simulator answers the exact
 /// <c>TOP_N</c> nearest by the metric, ties in key order, which is what real
-/// returns at small sizes (see <c>docs/claude/vector.md</c>).
+/// returns at small sizes (see <c>docs/vector.md</c>).
 /// </para>
 /// </remarks>
 internal sealed partial class Selection

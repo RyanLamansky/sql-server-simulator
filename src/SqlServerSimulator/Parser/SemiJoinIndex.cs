@@ -19,7 +19,7 @@ namespace SqlServerSimulator.Parser;
 /// plan-cached <c>Selection</c> carries it across executions. Everything that
 /// varies per execution — the built index, the evaluation count — lives on
 /// <see cref="StatementContext"/> per the shared-plan contract in
-/// <c>docs/claude/plan-cache.md</c>.
+/// <c>docs/plan-cache.md</c>.
 /// </para>
 /// <para>
 /// The key plan projects the correlation key columns first, then — when the

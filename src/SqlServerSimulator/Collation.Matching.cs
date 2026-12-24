@@ -11,7 +11,7 @@ namespace SqlServerSimulator;
 /// <remarks>
 /// <para>
 /// The model, probe-confirmed against SQL Server 2025 (matrix in
-/// <c>docs/claude/collations.md</c>): a search folds exactly the halves the
+/// <c>docs/collations.md</c>): a search folds exactly the halves the
 /// collation's name declares — case, accent, kanatype and width — so
 /// <c>CHARINDEX(N'e', N'café')</c> answers 4 under an <c>_AI</c> collation and
 /// 0 under an <c>_AS</c> one, and a binary collation folds nothing.
@@ -108,7 +108,7 @@ internal abstract partial class Collation
     /// <c>N'cafe' + NCHAR(0x0301)</c> strips the mark.</para>
     /// <para>Real goes further and equates a standalone mark with <em>any</em>
     /// other standalone mark, which <c>CompareInfo</c> does not — see the
-    /// standalone-combining-mark entry in <c>docs/claude/collations.md</c>.</para>
+    /// standalone-combining-mark entry in <c>docs/collations.md</c>.</para>
     /// </remarks>
     internal int IndexOfElement(string set, ReadOnlySpan<char> element)
     {

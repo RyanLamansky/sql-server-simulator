@@ -10,7 +10,7 @@ namespace SqlServerSimulator;
 /// where a character past the table weighs as its spelling, an accent or a
 /// foreign element — <c>GetHashCode</c> must agree, and the order must be one
 /// total order, which an index's key order and a sort rely on. Derivation
-/// notes live in <c>docs/claude/collations.md</c>.
+/// notes live in <c>docs/collations.md</c>.
 /// </summary>
 [TestClass]
 public sealed class CollationHashConsistencyTests

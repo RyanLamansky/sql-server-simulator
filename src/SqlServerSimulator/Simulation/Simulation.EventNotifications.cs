@@ -8,7 +8,7 @@ namespace SqlServerSimulator;
 // Event notifications: CREATE / DROP EVENT NOTIFICATION and the delivery of
 // each event they take to their target service as an EventNotification
 // message, on one dialog per notification (probed 2026-10-16 against SQL
-// Server 2025); see docs/claude/service-broker.md.
+// Server 2025); see docs/service-broker.md.
 partial class Simulation
 {
     /// <summary>The server's event notifications, replaced whole under <see cref="eventNotificationGate"/> so readers take no lock.</summary>

@@ -6,7 +6,7 @@ namespace SqlServerSimulator.Parser.FullText;
 // The data sets and shape readers the word breaker consults. The lists were
 // read off sys.dm_fts_parser's output for LCID 1033 on SQL Server 2025
 // (probed 2026-09-29) by sweeping candidate inputs — see
-// docs/claude/full-text.md for the sweeps.
+// docs/full-text.md for the sweeps.
 internal static partial class FullTextWordBreaker
 {
     /// <summary>

@@ -10,7 +10,7 @@ namespace SqlServerSimulator.Parser;
 /// <c>VERSION t, (key columns), (values)</c> looks rows up in the table and
 /// reports each one's latest change. Column shapes and every refusal are
 /// probed against SQL Server 2025 (2026-09-27); see
-/// <c>docs/claude/change-tracking.md</c>.
+/// <c>docs/change-tracking.md</c>.
 /// </summary>
 internal sealed partial class Selection
 {

@@ -8,7 +8,7 @@ using SqlServerSimulator.Storage;
 namespace SqlServerSimulator;
 
 // CREATE / ALTER / DROP EVENT SESSION and the server's Extended Events state;
-// see docs/claude/extended-events.md. Each statement reads its whole grammar
+// see docs/extended-events.md. Each statement reads its whole grammar
 // first — the errors real raises as the batch compiles — and only outside skip
 // mode resolves its names against the engine's catalog and changes anything.
 partial class Simulation

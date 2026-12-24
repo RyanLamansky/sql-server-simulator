@@ -6,7 +6,7 @@ namespace SqlServerSimulator;
 
 // SQL Server Audit's views: the audits and specifications the server and each
 // database hold, the running audits' status, and real's own action and class
-// catalog; see docs/claude/audit.md.
+// catalog; see docs/audit.md.
 internal static partial class BuiltInResources
 {
     private static void RegisterAuditViews(Dictionary<string, CatalogView> views)

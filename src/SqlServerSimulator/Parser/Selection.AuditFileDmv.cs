@@ -8,7 +8,7 @@ namespace SqlServerSimulator.Parser;
 
 // sys.fn_get_audit_file and sys.fn_get_audit_file_v2: the records the
 // simulation's audits wrote, read back from the files its audit state keeps
-// (probed 2026-10-17 against SQL Server 2025); see docs/claude/audit.md.
+// (probed 2026-10-17 against SQL Server 2025); see docs/audit.md.
 partial class Selection
 {
     private static readonly Collation AuditFileCollation = Collation.Get("SQL_Latin1_General_CP1_CI_AS");

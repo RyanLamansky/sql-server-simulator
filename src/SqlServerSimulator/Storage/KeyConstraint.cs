@@ -132,7 +132,7 @@ internal sealed class KeyConstraint(KeyConstraintKind kind, string name, int[] s
     /// continues, instead of raising Msg 2627. Readonly because real refuses to
     /// change it afterwards — <c>ALTER INDEX … SET</c> on a constraint-backed
     /// index raises Msg 1979 — even though it accepts the option at declaration.
-    /// See <c>docs/claude/constraints.md</c>.
+    /// See <c>docs/constraints.md</c>.
     /// </summary>
     public readonly bool IgnoreDupKey = options.IgnoreDupKey;
 
@@ -212,7 +212,7 @@ internal sealed class KeyConstraint(KeyConstraintKind kind, string name, int[] s
     /// re-validates (Msg 1505 on a duplicate). A disabled clustered constraint
     /// index locks the table (Msg 8655), which is the common case since a
     /// PRIMARY KEY defaults clustered.
-    /// See <c>docs/claude/indexes.md</c>.
+    /// See <c>docs/indexes.md</c>.
     /// </summary>
     public bool IsDisabled;
 

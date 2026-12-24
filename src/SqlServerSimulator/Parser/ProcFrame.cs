@@ -33,7 +33,7 @@ internal sealed class ProcFrame(string procedureName, bool isDynamicSql = false)
     /// (<c>ERROR_PROCEDURE()</c> / <see cref="SimulatedError.Procedure"/>) is
     /// threaded through <see cref="BatchContext.ErrorProcedureName"/> — the
     /// schema-qualified name set on the child batch at invocation — rather than
-    /// this leaf name; see <c>docs/claude/errors.md</c>.
+    /// this leaf name; see <c>docs/errors.md</c>.
     /// </summary>
     public readonly string ProcedureName = procedureName;
 

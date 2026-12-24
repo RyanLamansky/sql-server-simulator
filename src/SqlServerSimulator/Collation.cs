@@ -81,7 +81,7 @@ internal enum SurrogateMatching : byte
 /// Latin1-General names' comparers — the default
 /// <c>SQL_Latin1_General_CP1_CI_AS</c> among them — in the byte-exact
 /// <see cref="Latin1GeneralTableCollation"/>. See
-/// <c>docs/claude/collations.md</c> for the catalog and parser details.
+/// <c>docs/collations.md</c> for the catalog and parser details.
 /// </summary>
 internal abstract partial class Collation : IComparer<string>, IEqualityComparer<string>
 {
@@ -587,7 +587,7 @@ internal abstract partial class Collation : IComparer<string>, IEqualityComparer
     /// ties only against an otherwise-identical neighbor); every other symbol
     /// keeps its real primary weight and sorts ahead of digits and letters.
     /// Probe-confirmed identical across the SQL_*, Windows, and locale
-    /// families on SQL Server 2025 — see <c>docs/claude/collations.md</c>.
+    /// families on SQL Server 2025 — see <c>docs/collations.md</c>.
     /// </summary>
     internal sealed class CultureCollation : Collation
     {

@@ -23,7 +23,7 @@ dotnet_diagnostic.IDE0072.severity = none # Add missing cases
 
 dotnet_diagnostic.JSON002.severity = none # Probable JSON string detected
 
-# Slow SDK analyzers, disabled for build speed (docs/claude/build-analyzers.md).
+# Slow SDK analyzers, disabled for build speed (docs/build-analyzers.md).
 dotnet_diagnostic.IDE0370.severity = none # Unnecessary null suppression: SSS017 stands in.
 dotnet_diagnostic.CA2000.severity = none # Dispose objects before losing scope: SSS018 stands in.
 dotnet_diagnostic.CA5390.severity = none # Hard-coded encryption key: the simulator holds no secrets of its own.

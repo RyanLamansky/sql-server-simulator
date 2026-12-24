@@ -10,7 +10,7 @@ namespace SqlServerSimulator;
 // in SQL Server 2025's column shape (probed 2026-10-16). Rows follow the
 // simulator's own state where it has that state (its sessions' requests, its
 // tables' pages, its plan cache, the waits its statements finish); the rest
-// are documented stand-ins, see docs/claude/catalog-views.md#sqlos-views.
+// are documented stand-ins, see docs/catalog-views.md#sqlos-views.
 internal static partial class BuiltInResources
 {
     private static void RegisterOsDmvs(Dictionary<string, CatalogView> views)

@@ -5,7 +5,7 @@ namespace SqlServerSimulator;
 /// <summary>
 /// T-SQL <c>GOTO</c> and the <c>label:</c> declarations it jumps to. Every
 /// behavior below was probed against SQL Server 2025 (2026-08-08). See
-/// <c>docs/claude/control-flow.md</c>.
+/// <c>docs/control-flow.md</c>.
 /// </summary>
 [TestClass]
 public sealed class GotoTests

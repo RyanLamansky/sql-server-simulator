@@ -18,7 +18,7 @@ namespace SqlServerSimulator.Storage.Spatial;
 /// up, and applies the same rule inside it. Where that ear isn't a triangle of
 /// the polygon's own interior the answer falls back to a scanline point, which
 /// keeps the guarantee (the point lies in the instance) without matching real's
-/// pick — see <c>docs/claude/spatial.md</c> for the cases.</para>
+/// pick — see <c>docs/spatial.md</c> for the cases.</para>
 /// <para>A non-areal instance has its own rules, all probe-derived: a line
 /// reports the midpoint of its <i>first segment</i> rather than its halfway
 /// point, a <c>MultiPoint</c> / <c>MultiLineString</c> reports its first

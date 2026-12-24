@@ -4,7 +4,7 @@ namespace SqlServerSimulator;
 
 /// <summary>
 /// <c>SET DATEFIRST n</c> and the date parts that read it, probed against SQL
-/// Server 2025 (2026-08-06). See <c>docs/claude/scalars.md</c>.
+/// Server 2025 (2026-08-06). See <c>docs/scalars.md</c>.
 /// </summary>
 [TestClass]
 public sealed class SetDateFirstTests

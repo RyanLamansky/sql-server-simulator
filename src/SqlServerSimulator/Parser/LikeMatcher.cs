@@ -14,7 +14,7 @@ namespace SqlServerSimulator.Parser;
 /// <remarks>
 /// <para>
 /// The model real SQL Server implements, probe-confirmed against SQL Server
-/// 2025 (the matrix is in <c>docs/claude/collations.md</c>):
+/// 2025 (the matrix is in <c>docs/collations.md</c>):
 /// </para>
 /// <list type="bullet">
 /// <item><description><strong>The subject is a sequence of characters, not of

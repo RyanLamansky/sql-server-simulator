@@ -125,7 +125,7 @@ internal static partial class BuiltInResources
         // Application-role activation: sp_setapprole swaps the session's
         // database principal for the role's and pins the session to its
         // database; sp_unsetapprole takes it back with the issued cookie.
-        // See docs/claude/permissions.md.
+        // See docs/permissions.md.
         "sp_setapprole",
         "sp_unsetapprole",
         // sp_addrolemember / sp_droprolemember: the legacy spelling of ALTER
@@ -134,7 +134,7 @@ internal static partial class BuiltInResources
         "sp_droprolemember",
         // sp_configure: reads / stages server-configuration options, installed
         // by RECONFIGURE. 'nested triggers' is the one option with behavior
-        // wired — see docs/claude/triggers.md.
+        // wired — see docs/triggers.md.
         "sp_configure",
         // sp_rename: object / column / index rename — schema-migration tools
         // (Alembic's rename_table / alter_column, SSMS) emit it. Mutates
@@ -145,7 +145,7 @@ internal static partial class BuiltInResources
         "sp_describe_first_result_set",
         // sp_cursor_list and the sp_describe_cursor family: a session's
         // cursors described through a cursor variable they allocate; see
-        // docs/claude/cursors.md.
+        // docs/cursors.md.
         "sp_cursor_list",
         "sp_describe_cursor",
         "sp_describe_cursor_columns",
@@ -161,7 +161,7 @@ internal static partial class BuiltInResources
         // with its confirmation, there being nothing further to mark.
         "sp_recompile",
         // The Query Store procedures, acting on a database's captured queries,
-        // plans and runtime statistics; see docs/claude/database-options.md.
+        // plans and runtime statistics; see docs/database-options.md.
         "sp_query_store_clear_hints",
         "sp_query_store_clear_message_queues",
         "sp_query_store_consistency_check",
@@ -174,7 +174,7 @@ internal static partial class BuiltInResources
         "sp_query_store_set_hints",
         "sp_query_store_unforce_plan",
         // sp_settriggerorder: pins a trigger first / last among the AFTER
-        // triggers an action runs; see docs/claude/triggers.md.
+        // triggers an action runs; see docs/triggers.md.
         "sp_settriggerorder",
         // sp_bindefault / sp_bindrule and their unbind pair: attach a CREATE
         // DEFAULT / CREATE RULE object to a column or an alias type.
@@ -186,7 +186,7 @@ internal static partial class BuiltInResources
         "sp_changedbowner",
         // sp_addmessage / sp_altermessage / sp_dropmessage: the user-defined
         // message registry sys.messages projects and RAISERROR / FORMATMESSAGE
-        // read; see docs/claude/control-flow.md.
+        // read; see docs/control-flow.md.
         "sp_addmessage",
         "sp_altermessage",
         "sp_dropmessage",
@@ -401,7 +401,7 @@ internal static partial class BuiltInResources
         // sessions and SSMS's scripting fall back on. sp_help delegates to
         // sp_helpindex / sp_helpconstraint for its per-table detail sets;
         // sp_helptext reads the same stored module definition sys.sql_modules
-        // and OBJECT_DEFINITION project. See docs/claude/catalog-views.md.
+        // and OBJECT_DEFINITION project. See docs/catalog-views.md.
         "sp_help",
         "sp_helpconstraint",
         "sp_helpindex",
@@ -440,7 +440,7 @@ internal static partial class BuiltInResources
         "sp_validname",
         // sp_depends: the deprecated dependency report, over the same analysis
         // sys.sql_expression_dependencies and the dm_sql_referen*_entities pair
-        // project. See docs/claude/catalog-views.md.
+        // project. See docs/catalog-views.md.
         "sp_depends",
         // sp_spaceused: the size report for one object or the whole database,
         // computed from the same page counts sys.dm_db_partition_stats projects.
@@ -455,7 +455,7 @@ internal static partial class BuiltInResources
         "sp_MSforeachdb",
         "sp_MSforeachtable",
         // sp_xml_preparedocument / sp_xml_removedocument: the session-scoped
-        // document store OPENXML reads. See docs/claude/xml.md.
+        // document store OPENXML reads. See docs/xml.md.
         "sp_xml_preparedocument",
         "sp_xml_removedocument",
         // The metadata procedures SqlClient calls itself: DeriveParameters'

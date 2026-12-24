@@ -11,7 +11,7 @@ namespace SqlServerSimulator;
 /// <remarks>
 /// The trigger body writes its reading into a log table rather than selecting
 /// it: trigger-body result sets are drained and discarded at the call site
-/// (see <c>docs/claude/triggers.md</c>), so a SELECT there is unobservable.
+/// (see <c>docs/triggers.md</c>), so a SELECT there is unobservable.
 /// </remarks>
 [TestClass]
 public sealed class ColumnsUpdatedTests

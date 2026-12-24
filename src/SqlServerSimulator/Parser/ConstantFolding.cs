@@ -453,7 +453,7 @@ internal static class ConstantFolding
         // int-typed NULL that a TRY_ conversion produced — its index test is a
         // "not less than one" comparison, which NULL leaves UNKNOWN — but the
         // simulator can't tell those NULLs apart from the untyped one, so it
-        // reports 5309 for the whole family (see docs/claude/query.md).
+        // reports 5309 for the whole family (see docs/query.md).
         var refusal = !folded.IsNull && folded.Type == SqlType.Int32 && folded.AsInt32 >= 1
             ? SimulatedSqlException.IntegerIndexNotAllowedInOrderedAggregate()
             : SimulatedSqlException.ConstantNotAllowedInOrderedAggregate();

@@ -11,7 +11,7 @@ namespace SqlServerSimulator;
 // sp_primarykeys / sp_foreignkeys / sp_catalogs / privilege procedures read.
 // Each family has a version per provider generation (the plain one, _90 and
 // _100) and a "2" form that lists every object rather than the one named; see
-// docs/claude/catalog-views.md for the per-version type mapping.
+// docs/catalog-views.md for the per-version type mapping.
 partial class Simulation
 {
     private static readonly NVarcharSqlType RowsetName = NVarcharSqlType.Get(128, Collation.Catalog, Coercibility.Implicit);

@@ -10,7 +10,7 @@ namespace SqlServerSimulator;
 // sp_table_types_rowset / sp_table_type_columns_100_rowset /
 // sp_table_type_primary_keys_rowset, shaped as the TABLES / COLUMNS /
 // PRIMARY_KEYS rowsets. Behavior probed 2026-10-16 against SQL Server 2025 by
-// calling each over a fixture of types; see docs/claude/catalog-views.md.
+// calling each over a fixture of types; see docs/catalog-views.md.
 partial class Simulation
 {
     // sp_table_type_pkeys reports KEY_SEQ as an int, where sp_pkeys reports a

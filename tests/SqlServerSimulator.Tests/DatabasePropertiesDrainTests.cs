@@ -4,7 +4,7 @@ namespace SqlServerSimulator;
 
 /// <summary>
 /// Engine gaps surfaced by draining SSMS's Database Properties dialog property
-/// bag through headless SMO (see docs/claude/backlog.md's ssms-shakedown
+/// bag through headless SMO (see docs/backlog.md's ssms-shakedown
 /// entry). Each test pins one fix; the dialog's own SMO queries are the shapes
 /// that exercised them.
 /// </summary>

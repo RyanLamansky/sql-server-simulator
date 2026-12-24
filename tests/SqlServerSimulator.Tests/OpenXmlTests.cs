@@ -7,7 +7,7 @@ namespace SqlServerSimulator;
 /// Behavioral tests for <c>OPENXML</c> and the
 /// <c>sp_xml_preparedocument</c> / <c>sp_xml_removedocument</c> pair that
 /// stocks the session's document store. Every expectation is probe-confirmed
-/// against SQL Server 2025; the deep-dive is in <c>docs/claude/xml.md</c>.
+/// against SQL Server 2025; the deep-dive is in <c>docs/xml.md</c>.
 /// </summary>
 [TestClass]
 public sealed class OpenXmlTests

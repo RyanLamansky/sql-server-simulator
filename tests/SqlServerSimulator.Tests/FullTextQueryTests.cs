@@ -6,7 +6,7 @@ namespace SqlServerSimulator;
 /// here was read off a live SQL Server 2025 (17.0.4065.4) instance with
 /// Full-Text Search installed, running the same statements against the same
 /// seed data; the divergences the simulator's smaller word breaker and stemmer
-/// carry are catalogued in <c>docs/claude/full-text.md</c> and marked here.
+/// carry are catalogued in <c>docs/full-text.md</c> and marked here.
 /// </summary>
 [TestClass]
 public sealed class FullTextQueryTests

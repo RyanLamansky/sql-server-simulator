@@ -9,7 +9,7 @@ namespace SqlServerSimulator;
 /// run-time error family into a batch-aborting, transaction-rolling one; a
 /// <c>TRY</c> frame still catches the error but the transaction is left doomed.
 /// <c>RAISERROR</c> is the exemption. See
-/// <c>docs/claude/transactions.md#set-xact_abort</c>.
+/// <c>docs/transactions.md#set-xact_abort</c>.
 /// </summary>
 [TestClass]
 public sealed class XactAbortTests

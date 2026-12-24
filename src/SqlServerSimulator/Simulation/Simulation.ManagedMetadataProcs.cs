@@ -8,7 +8,7 @@ namespace SqlServerSimulator;
 // behind SqlCommandBuilder.DeriveParameters, and sp_columns_managed /
 // sp_indexes_managed / sp_indexcolumns_managed behind SqlConnection.GetSchema's
 // Columns, AllColumns, ColumnSetColumns, Indexes and IndexColumns collections.
-// See docs/claude/catalog-views.md.
+// See docs/catalog-views.md.
 partial class Simulation
 {
     // This file's static fields initialize ahead of the OLE DB rowset file's,

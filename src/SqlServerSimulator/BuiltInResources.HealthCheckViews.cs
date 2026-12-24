@@ -8,7 +8,7 @@ namespace SqlServerSimulator;
 // loaded modules, the memory caches, Extended Events' running sessions and the
 // default trace — each in SQL Server 2025's column shape and under its object
 // id (probed 2026-10-16). What they list follows the simulator's state where
-// it keeps one; see docs/claude/catalog-views.md#server-health-views.
+// it keeps one; see docs/catalog-views.md#server-health-views.
 internal static partial class BuiltInResources
 {
     private static void RegisterHealthCheckViews(Dictionary<string, CatalogView> views)

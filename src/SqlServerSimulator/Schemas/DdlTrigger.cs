@@ -15,7 +15,7 @@ namespace SqlServerSimulator.Schemas;
 /// <remarks>
 /// The body fires after a matching DDL statement completes, inside that
 /// statement's atomic scope — see <c>Simulation.FireDdlTriggers</c> and
-/// <c>docs/claude/triggers.md</c>.
+/// <c>docs/triggers.md</c>.
 /// </remarks>
 internal sealed class DdlTrigger(
     string name,

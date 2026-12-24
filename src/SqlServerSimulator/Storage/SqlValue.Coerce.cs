@@ -728,7 +728,7 @@ internal readonly partial struct SqlValue
     /// carries its own input grammar, and the grammar additionally depends on
     /// whether the target is a legacy or a modern date type — probed
     /// exhaustively against SQL Server 2025 (40 styles × 19 input shapes × 6
-    /// targets). See <c>docs/claude/casting.md</c> for the tables.
+    /// targets). See <c>docs/casting.md</c> for the tables.
     /// </summary>
     /// <remarks>
     /// <para>

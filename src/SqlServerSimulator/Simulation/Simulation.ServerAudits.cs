@@ -6,7 +6,7 @@ using SqlServerSimulator.Parser.Tokens;
 namespace SqlServerSimulator;
 
 // CREATE / ALTER / DROP SERVER AUDIT, SERVER AUDIT SPECIFICATION and DATABASE
-// AUDIT SPECIFICATION; see docs/claude/audit.md. Each statement reads its
+// AUDIT SPECIFICATION; see docs/audit.md. Each statement reads its
 // whole grammar first — the refusals real makes as the batch compiles — and
 // only outside skip mode checks, resolves and changes anything.
 partial class Simulation

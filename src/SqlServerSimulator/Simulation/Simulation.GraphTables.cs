@@ -6,7 +6,7 @@ using SqlServerSimulator.Storage;
 namespace SqlServerSimulator;
 
 // Node and edge tables: the AS NODE | AS EDGE clause, CONNECTION constraints,
-// graph-id allocation and the pseudo-column writes. See docs/claude/graph.md.
+// graph-id allocation and the pseudo-column writes. See docs/graph.md.
 partial class Simulation
 {
     /// <summary>An edge constraint as written, kept until the table it lands on exists.</summary>

@@ -9,7 +9,7 @@ namespace SqlServerSimulator.Parser.FullText;
 /// Every language breaks words with the English (LCID 1033) rules, which the
 /// neutral (0) and British English (2057) breakers match term for term on
 /// real; the other languages' breakers differ in details — their date, time and
-/// number companions — that <c>docs/claude/full-text.md</c> records.
+/// number companions — that <c>docs/full-text.md</c> records.
 /// </summary>
 internal sealed class FullTextLanguage
 {

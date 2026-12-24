@@ -27,7 +27,7 @@ namespace SqlServerSimulator.Parser;
 /// in another. The simulator computes a deterministic BM25-shaped score
 /// instead: monotone in term frequency, falling with document length, rising
 /// with term rarity, and stable across runs, which is what a consumer ordering
-/// by <c>RANK</c> depends on. <c>docs/claude/full-text.md</c> records it as a
+/// by <c>RANK</c> depends on. <c>docs/full-text.md</c> records it as a
 /// divergence.
 /// </para>
 /// </remarks>

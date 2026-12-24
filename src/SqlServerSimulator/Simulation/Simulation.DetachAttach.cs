@@ -11,7 +11,7 @@ namespace SqlServerSimulator;
 // in-memory disk or Simulation.OpenServerFile), each other file holding its
 // identity alone. Behavior probed 2026-10-16 against SQL Server 2025 by
 // calling each and reading the messages, return codes, catalog and files;
-// see docs/claude/backup-restore.md.
+// see docs/backup-restore.md.
 partial class Simulation
 {
     /// <summary>

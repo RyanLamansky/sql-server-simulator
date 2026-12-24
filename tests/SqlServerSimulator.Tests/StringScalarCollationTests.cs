@@ -9,7 +9,7 @@ namespace SqlServerSimulator;
 /// <c>LIKE</c> already do. Every expected value is a row of the probe matrix
 /// run against SQL Server 2025 (2026-08-05), cited by its <c>R&lt;n&gt;.&lt;nn&gt;</c>
 /// number; the model is documented on <c>Collation.IndexOf</c> and in the
-/// string-scalar section of <c>docs/claude/collations.md</c>.
+/// string-scalar section of <c>docs/collations.md</c>.
 /// </summary>
 [TestClass]
 public sealed class StringScalarCollationTests

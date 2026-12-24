@@ -6,7 +6,7 @@ namespace SqlServerSimulator;
 /// The word breaker, read through <c>sys.dm_fts_parser</c>, and the matching
 /// rules its output drives. Every expectation is SQL Server 2025's own answer
 /// to the same input (probed 2026-09-29 against the reference), and
-/// <c>docs/claude/full-text.md</c> records the corpora the rules were fitted
+/// <c>docs/full-text.md</c> records the corpora the rules were fitted
 /// and measured on.
 /// </summary>
 [TestClass]

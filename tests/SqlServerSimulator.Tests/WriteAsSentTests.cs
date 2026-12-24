@@ -11,7 +11,7 @@ namespace SqlServerSimulator;
 /// before it — while the shapes real's plan reads or writes whole first do
 /// that here too (probed 2026-10-09 against SQL Server 2025 over a MARS
 /// SqlClient connection, the in-process connection being one: 2,000 rows of
-/// 2,010 bytes, a reader two rows in). See <c>docs/claude/data-reader.md</c>.
+/// 2,010 bytes, a reader two rows in). See <c>docs/data-reader.md</c>.
 /// </summary>
 [TestClass]
 public sealed class WriteAsSentTests

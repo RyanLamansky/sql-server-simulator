@@ -796,7 +796,7 @@ internal abstract class Expression : ExpressionNode
                 // GetSqlType and exposes the resolved collation to LIKE for
                 // case-sensitivity-aware regex generation. Other consumers
                 // (equality, ORDER BY, …) currently ignore the override; see
-                // docs/claude/database-options.md.
+                // docs/database-options.md.
                 case ReservedKeyword { Keyword: Keyword.Collate }:
                     {
                         expression = CollateExpression.ParsePostfix(expression, context);

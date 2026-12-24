@@ -5,7 +5,7 @@ using SqlServerSimulator.Trace;
 namespace SqlServerSimulator;
 
 // SQL Trace's catalog views, read from SQL Server 2025's own rows, and the
-// user traces' rows of sys.traces; see docs/claude/trace.md.
+// user traces' rows of sys.traces; see docs/trace.md.
 internal static partial class BuiltInResources
 {
     private static void RegisterTraceViews(Dictionary<string, CatalogView> views)

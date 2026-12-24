@@ -6,7 +6,7 @@ namespace SqlServerSimulator;
 // The plan-cache DMVs over Simulation.CachedPlans: the cached plans, their
 // statements' statistics, the module call statistics and the optimizer's
 // counters. Shapes and object ids probed 2026-10-15 against SQL Server 2025;
-// see docs/claude/plan-cache.md#the-plan-cache-dmvs.
+// see docs/plan-cache.md#the-plan-cache-dmvs.
 internal static partial class BuiltInResources
 {
     private static void RegisterPlanCacheDmvs(Dictionary<string, CatalogView> views)

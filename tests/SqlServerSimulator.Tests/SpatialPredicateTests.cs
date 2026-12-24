@@ -12,7 +12,7 @@ namespace SqlServerSimulator;
 /// The pinned matrices and predicate bits are SQL Server 2025's own, harvested
 /// 2026-08-02 by driving a 71-shape square of pairs through the reference and
 /// diffing it against the simulator; the residual disagreements are recorded
-/// under Divergences in <c>docs/claude/spatial.md</c>.
+/// under Divergences in <c>docs/spatial.md</c>.
 /// </remarks>
 [TestClass]
 public sealed class SpatialPredicateTests

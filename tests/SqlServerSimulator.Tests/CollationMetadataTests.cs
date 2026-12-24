@@ -12,7 +12,7 @@ namespace SqlServerSimulator;
 /// through the simulator's default collation regardless of declared metadata —
 /// these tests cover the round-trip, not the semantic divergence (the
 /// fidelity gap is documented in
-/// <c>docs/claude/database-options.md</c>'s COLLATE-clause caveat).
+/// <c>docs/database-options.md</c>'s COLLATE-clause caveat).
 /// </summary>
 [TestClass]
 public sealed class CollationMetadataTests

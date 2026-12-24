@@ -9,7 +9,7 @@ namespace SqlServerSimulator;
 /// Msg 3604 that rides the info-message stream once per statement, the paths that
 /// keep raising (UPDATE, MERGE), <c>sys.indexes.ignore_dup_key</c>, and
 /// <c>ALTER INDEX … SET</c>. Every behavior here was probed against SQL Server
-/// 2025 — see <c>docs/claude/constraints.md</c>.
+/// 2025 — see <c>docs/constraints.md</c>.
 /// </summary>
 [TestClass]
 public sealed class IgnoreDupKeyTests

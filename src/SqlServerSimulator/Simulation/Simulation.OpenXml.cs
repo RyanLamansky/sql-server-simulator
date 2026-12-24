@@ -6,7 +6,7 @@ namespace SqlServerSimulator;
 
 // sp_xml_preparedocument / sp_xml_removedocument: the session's
 // prepared-document store, which OPENXML reads. Behavior is probe-confirmed
-// against SQL Server 2025; the deep-dive is in docs/claude/xml.md.
+// against SQL Server 2025; the deep-dive is in docs/xml.md.
 //
 // A plain comment rather than a doc comment: this type is public, and the
 // compiler concatenates every partial's <summary> into the one the consumer

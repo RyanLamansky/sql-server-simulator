@@ -9,7 +9,7 @@ namespace SqlServerSimulator;
 // CREATE / ALTER / DROP of the Service Broker objects: message types,
 // contracts, queues, services, routes, remote service bindings and broker
 // priorities. Grammar, catalog effects and refusals were probed 2026-10-16
-// against SQL Server 2025; see docs/claude/service-broker.md.
+// against SQL Server 2025; see docs/service-broker.md.
 partial class Simulation
 {
     /// <summary>The Service Broker object kinds a <c>CREATE</c> / <c>ALTER</c> / <c>DROP</c> names.</summary>

@@ -1302,7 +1302,7 @@ partial class Simulation
     /// legacy unparenthesized <c>WITH FILLFACTOR = n</c>, when the cursor is
     /// sitting on a <c>WITH</c> keyword. It reports <c>IGNORE_DUP_KEY = ON</c>
     /// — the one option here with a semantic (see
-    /// <c>docs/claude/constraints.md</c>) — and the <c>FILLFACTOR</c> /
+    /// <c>docs/constraints.md</c>) — and the <c>FILLFACTOR</c> /
     /// <c>PAD_INDEX</c> pair the catalog reports, a fill factor outside 1 to
     /// 100 being real's Msg 129 (probed 2026-09-26 against SQL Server 2025).
     /// Every other option is skipped parens-balanced without inspection, since

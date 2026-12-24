@@ -6,7 +6,7 @@ namespace SqlServerSimulator;
 /// <c>SET LANGUAGE</c>, the session state it carries (<c>@@LANGUAGE</c> /
 /// <c>@@LANGID</c>) and the <c>@@DATEFIRST</c> it implicitly moves. Every
 /// value below was probed against SQL Server 2025 (2026-08-08), including the
-/// full <c>sys.syslanguages</c> table. See <c>docs/claude/scalars.md</c>.
+/// full <c>sys.syslanguages</c> table. See <c>docs/scalars.md</c>.
 /// </summary>
 [TestClass]
 public sealed class SetLanguageTests

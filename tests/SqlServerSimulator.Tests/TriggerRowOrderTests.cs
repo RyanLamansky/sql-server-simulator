@@ -6,7 +6,7 @@ namespace SqlServerSimulator;
 /// The order a trigger reads <c>INSERTED</c> / <c>DELETED</c> in without an
 /// <c>ORDER BY</c>: the reverse of the statement's write order for an AFTER
 /// trigger, forward for INSTEAD OF (probed 2026-09-28 against SQL Server 2025).
-/// See <c>docs/claude/triggers.md</c>.
+/// See <c>docs/triggers.md</c>.
 /// </summary>
 [TestClass]
 public sealed class TriggerRowOrderTests

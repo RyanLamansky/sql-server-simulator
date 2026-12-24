@@ -10,7 +10,7 @@ namespace SqlServerSimulator;
 /// <remarks>
 /// Grouped by the surface they guard rather than split across the feature
 /// suites, because what they have in common is the direction of the fix — see
-/// the over-permissive register in <c>docs/claude/backlog.md</c>.
+/// the over-permissive register in <c>docs/backlog.md</c>.
 /// </remarks>
 [TestClass]
 public sealed class OverPermissiveClosureTests

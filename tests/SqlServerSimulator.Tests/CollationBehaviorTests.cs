@@ -10,7 +10,7 @@ namespace SqlServerSimulator;
 /// case-insensitive resolution. Counterpart to the internal-only
 /// <c>CollationTests</c>, which retains the algorithm-contract tests for
 /// the dormant non-default collations (their algorithms exist but aren't
-/// routed through public SQL — see <c>docs/claude/database-options.md</c>).
+/// routed through public SQL — see <c>docs/database-options.md</c>).
 /// </summary>
 [TestClass]
 public sealed class CollationBehaviorTests

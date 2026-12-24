@@ -199,7 +199,7 @@ public sealed class InsteadOfTriggerTests
     {
         // A throw from inside the INSTEAD OF body surfaces to the
         // caller. Note: per the documented multi-statement-body atomicity
-        // gap (see docs/claude/triggers.md), prior body statements'
+        // gap (see docs/triggers.md), prior body statements'
         // writes don't roll back when a later body statement throws —
         // so this test asserts the throw propagates but doesn't rely on
         // the rolled-back audit_log invariant.

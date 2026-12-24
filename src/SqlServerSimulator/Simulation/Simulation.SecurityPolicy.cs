@@ -9,7 +9,7 @@ namespace SqlServerSimulator;
 // CREATE / ALTER / DROP SECURITY POLICY, and the compile of one security
 // predicate for the statements that apply it. Every refusal, its number,
 // state and order was probed 2026-10-04 against SQL Server 2025; see
-// docs/claude/row-level-security.md.
+// docs/row-level-security.md.
 partial class Simulation
 {
     private enum PredicateClauseVerb

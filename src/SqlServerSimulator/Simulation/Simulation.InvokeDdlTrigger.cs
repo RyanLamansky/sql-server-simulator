@@ -152,7 +152,7 @@ partial class Simulation
     /// The bodies run inside one <see cref="RunMutation"/> scope, so everything
     /// they wrote rolls back together when a later body throws — the same
     /// firing-statement-atomic unit DML triggers get. The DDL itself is not
-    /// rolled back; see <c>docs/claude/triggers.md</c>.
+    /// rolled back; see <c>docs/triggers.md</c>.
     /// </para>
     /// <para>
     /// Order across several triggers of one scope is by <c>object_id</c>, i.e.

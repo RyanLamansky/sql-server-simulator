@@ -8,7 +8,7 @@ namespace SqlServerSimulator;
 /// (<c>RESUME</c> / <c>PAUSE</c> / <c>ABORT</c>). A flat page list has nothing
 /// to compact and never pauses a build, so what's modeled is the validation and
 /// the refusals — every message here was probed against SQL Server 2025, see
-/// <c>docs/claude/indexes.md</c>.
+/// <c>docs/indexes.md</c>.
 /// </summary>
 [TestClass]
 public sealed class AlterIndexMaintenanceTests

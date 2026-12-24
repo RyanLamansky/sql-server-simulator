@@ -257,7 +257,7 @@ internal sealed class PreparedXmlDocument
         void Walk(XmlNode node)
         {
             // The XML declaration and the DTD are not modeled as edge-table
-            // nodes; see the divergences in docs/claude/xml.md.
+            // nodes; see the divergences in docs/xml.md.
             if (node.NodeType is XmlNodeType.XmlDeclaration or XmlNodeType.DocumentType)
                 return;
 

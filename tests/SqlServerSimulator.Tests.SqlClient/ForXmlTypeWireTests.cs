@@ -10,7 +10,7 @@ namespace SqlServerSimulator;
 /// SQL Server's GUID-shaped sentinel name, carries the string form, and an
 /// empty rowset yields no rows at all. Probe-confirmed against SQL Server 2025
 /// via <c>GetSchemaTable</c> (real reports <c>ntext</c> for the untyped column
-/// where the simulator reports <c>nvarchar</c> — see <c>docs/claude/xml.md</c>).
+/// where the simulator reports <c>nvarchar</c> — see <c>docs/xml.md</c>).
 /// </summary>
 [TestClass]
 public sealed class ForXmlTypeWireTests

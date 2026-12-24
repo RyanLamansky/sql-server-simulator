@@ -8,7 +8,7 @@ namespace SqlServerSimulator;
 /// Every expected value below is a row of the probe matrix run against SQL
 /// Server 2025 (2026-08-05); the model it establishes is documented on
 /// <c>LikeMatcher</c> and in the LIKE section of
-/// <c>docs/claude/collations.md</c>.
+/// <c>docs/collations.md</c>.
 /// <para>
 /// Note the <c>cast(… as nvarchar(20)) collate …</c> shape used to build a
 /// multi-character subject: it predates the parenthesized-group form

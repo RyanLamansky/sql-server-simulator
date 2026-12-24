@@ -11,7 +11,7 @@ namespace SqlServerSimulator;
 // SimulatedDbTransaction.TransactionAppLocks) carry the identity the
 // owner-scoped views need. Every behavior here — return codes vs raised
 // errors, reference counting, name truncation, lifecycle — is probe-confirmed
-// against SQL Server 2025; the deep-dive lives in docs/claude/app-locks.md.
+// against SQL Server 2025; the deep-dive lives in docs/app-locks.md.
 //
 // A plain comment rather than a doc comment: this type is public, and the
 // compiler concatenates every partial's <summary> into the one the consumer

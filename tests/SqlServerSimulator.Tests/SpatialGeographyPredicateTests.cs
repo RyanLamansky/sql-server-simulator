@@ -12,7 +12,7 @@ namespace SqlServerSimulator;
 /// driving two shape squares — 2,500 and 1,296 ordered pairs — plus 67 validity
 /// cases through the reference and diffing them against the simulator; the
 /// residual disagreements are recorded under Divergences in
-/// <c>docs/claude/spatial.md</c>.
+/// <c>docs/spatial.md</c>.
 /// </remarks>
 [TestClass]
 public sealed class SpatialGeographyPredicateTests

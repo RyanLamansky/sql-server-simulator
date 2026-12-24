@@ -27,7 +27,7 @@ partial class Simulation
     /// determinism, DISTINCT / TOP / OUTER JOIN / set-op / subquery shape, and
     /// the aggregate rules — follows in
     /// <see cref="EnforceIndexedViewQualifies"/>. See
-    /// <c>docs/claude/indexes.md</c>.
+    /// <c>docs/indexes.md</c>.
     /// </remarks>
     private void CreateIndexOnView(
         ParserContext context, View view, string indexName, bool isUnique, bool isClustered,

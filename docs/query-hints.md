@@ -3,7 +3,7 @@
 SQL Server's hint grammar, with the refusals real raises over it.
 The locking hints drive the lock manager ([`locking.md`](locking.md#hint-surface)); the access-path hints (`INDEX`, `FORCESEEK`, `FORCESCAN`) choose no access path here but are checked for the plans real refuses — see [Enforced rejections](#enforced-rejections); the rest parse and are discarded.
 
-Implementation lives in [`src/SqlServerSimulator/Parser/Selection.Hints.cs`](../../src/SqlServerSimulator/Parser/Selection.Hints.cs) (table hints) and [`Selection.StatementHints.cs`](../../src/SqlServerSimulator/Parser/Selection.StatementHints.cs) (the OPTION clause and the checks a statement's hints make once it has parsed).
+Implementation lives in [`src/SqlServerSimulator/Parser/Selection.Hints.cs`](../src/SqlServerSimulator/Parser/Selection.Hints.cs) (table hints) and [`Selection.StatementHints.cs`](../src/SqlServerSimulator/Parser/Selection.StatementHints.cs) (the OPTION clause and the checks a statement's hints make once it has parsed).
 
 ## Inline join-algorithm hints
 

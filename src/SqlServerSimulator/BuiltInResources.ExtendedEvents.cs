@@ -6,7 +6,7 @@ namespace SqlServerSimulator;
 
 // The Extended Events views: the engine's catalog of packages, objects,
 // object columns and map values, read from SQL Server 2025's own rows; see
-// docs/claude/extended-events.md.
+// docs/extended-events.md.
 internal static partial class BuiltInResources
 {
     private static void RegisterExtendedEvents(Dictionary<string, CatalogView> views)

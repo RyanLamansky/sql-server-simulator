@@ -9,7 +9,7 @@ namespace SqlServerSimulator.Parser.Expressions;
 /// Which member family raised a pattern error. SQL Server 2025 numbers the
 /// <c>REGEXP_*</c> pattern diagnostics identically for every member but shifts
 /// the error state between the scalar / predicate family and the rowset family
-/// — probe-confirmed, see <c>docs/claude/scalars.md</c>.
+/// — probe-confirmed, see <c>docs/scalars.md</c>.
 /// </summary>
 internal enum RegexCallSite
 {

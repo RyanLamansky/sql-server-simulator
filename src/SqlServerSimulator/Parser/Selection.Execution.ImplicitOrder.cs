@@ -5,7 +5,7 @@ namespace SqlServerSimulator.Parser;
 
 // The row order a query without ORDER BY returns where real's plan sorts on its
 // own: a window's Sequence Project, a sort-fed Stream Aggregate or Distinct Sort,
-// and a set operation's dedup. See docs/claude/query.md#row-order-without-order-by
+// and a set operation's dedup. See docs/query.md#row-order-without-order-by
 // for the probes each rule rests on and where real's order stops being predictable.
 partial class Selection
 {

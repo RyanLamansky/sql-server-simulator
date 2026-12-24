@@ -7,7 +7,7 @@ namespace SqlServerSimulator.Parser;
 // sys.fn_xe_file_target_read_file: the events the event_file targets wrote,
 // read back from the files the simulation's Extended Events state keeps
 // (probed 2026-10-16 against SQL Server 2025); see
-// docs/claude/extended-events.md#targets.
+// docs/extended-events.md#targets.
 partial class Selection
 {
     private static readonly NVarcharSqlType XeFileObjectNameType = NVarcharSqlType.Get(60, Collation.Get("SQL_Latin1_General_CP1_CI_AS"), Coercibility.Implicit);

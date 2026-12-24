@@ -544,7 +544,7 @@ public partial class QualityTests
             return headings;
         }
 
-        var docsDirectory = Path.Combine(repoRoot, "docs", "claude");
+        var docsDirectory = Path.Combine(repoRoot, "docs");
         List<string> broken = [];
         foreach (var path in Directory.EnumerateFiles(docsDirectory, "*.md").Append(Path.Combine(repoRoot, "CLAUDE.md")))
         {
@@ -634,7 +634,7 @@ public partial class QualityTests
     /// Most are a case real SQL Server reports and the simulator doesn't yet,
     /// which is exactly the kind of claim worth writing down because no amount
     /// of grepping this repo would find it; they carry their reasoning in
-    /// <c>docs/claude/backlog.md</c>'s over-permissive register or in the
+    /// <c>docs/backlog.md</c>'s over-permissive register or in the
     /// owning feature's <c>Not modeled yet</c> section. The rest are
     /// informational messages a feature builds where it sends them (the
     /// <c>sp_help</c> family's severity-10 texts, Msg 3604) or writes only to

@@ -43,7 +43,7 @@ internal enum GraphColumnKind : byte
 
 /// <summary>
 /// The node / edge table column set and the JSON identifiers its pseudo-columns
-/// read and write. See <c>docs/claude/graph.md</c>.
+/// read and write. See <c>docs/graph.md</c>.
 /// </summary>
 internal static class GraphColumns
 {

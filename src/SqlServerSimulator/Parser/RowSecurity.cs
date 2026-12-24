@@ -10,7 +10,7 @@ namespace SqlServerSimulator.Parser;
 /// security policy that names it. Settled at execution, never while a
 /// statement parses, so a cached plan holds no decision about it and each
 /// replay applies the predicates current then, as its own principal (see
-/// docs/claude/row-level-security.md).
+/// docs/row-level-security.md).
 /// </summary>
 /// <remarks>
 /// Every entry point reads <see cref="Simulation.DeclaresSecurityPolicies"/>

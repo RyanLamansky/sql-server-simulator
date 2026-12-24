@@ -85,7 +85,7 @@ internal static partial class BuiltInResources
         // char(2) / type_desc / is_default / is_system. 'FG' = ROWS_FILEGROUP,
         // then the partition schemes as 'PS' = PARTITION_SCHEME (what SMO's
         // IsPartitioned probe compares against). See
-        // docs/claude/catalog-views.md.
+        // docs/catalog-views.md.
         var filegroupType = SqlValue.FromChar(charTwo, "FG");
         var filegroupTypeDesc = SqlValue.FromNVarchar("ROWS_FILEGROUP");
         Sys("data_spaces",
@@ -166,7 +166,7 @@ internal static partial class BuiltInResources
         // user rowset's partition_id / hobt_id are synthetic-deterministic
         // (distinct per object_id/index_id, not byte-matching SQL Server's
         // allocation-unit ids), a system table's real's. Rows are
-        // EnumerateSysPartitions'. See docs/claude/catalog-views.md.
+        // EnumerateSysPartitions'. See docs/catalog-views.md.
         var varchar3Catalog = VarcharSqlType.Get(3, Collation.Catalog, Coercibility.Implicit);
         Sys("partitions",
         [
@@ -185,7 +185,7 @@ internal static partial class BuiltInResources
 
         // sys.allocation_units: probe-confirmed 8-column shape against SQL
         // Server 2025 (2026-07-15), its rows and pages
-        // EnumerateAllocationUnitData's. See docs/claude/catalog-views.md.
+        // EnumerateAllocationUnitData's. See docs/catalog-views.md.
         Sys("allocation_units",
         [
             new("allocation_unit_id", SqlType.BigInt, null, false),
@@ -249,7 +249,7 @@ internal static partial class BuiltInResources
         // sys.dm_db_partition_stats: probe-confirmed 14-column shape against
         // SQL Server 2025 (2026-07-16), its rows EnumerateSysDmDbPartitionStats'.
         // SMO's DataSpaceUsed reads allocation_units; IndexSpaceUsed reads this
-        // view. See docs/claude/catalog-views.md.
+        // view. See docs/catalog-views.md.
         Sys("dm_db_partition_stats",
         [
             new("partition_id", SqlType.BigInt, null, true),
@@ -516,7 +516,7 @@ internal static partial class BuiltInResources
         // probe-confirmed shape (SQL Server 2025, 2026-07-16) with zero
         // rows via the shared EmptyCatalogRows — DacFx's bacpac-export
         // reverse-engineering references them and must resolve to an empty
-        // (not Msg 208) result. See docs/claude/catalog-views.md.
+        // (not Msg 208) result. See docs/catalog-views.md.
         Sys("json_index_paths",
         [
             new("object_id", SqlType.Int32, null, false),

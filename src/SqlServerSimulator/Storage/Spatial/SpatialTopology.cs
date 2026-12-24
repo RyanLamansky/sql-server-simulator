@@ -61,7 +61,7 @@ internal readonly struct PlanarSegment(PlanarPoint a, PlanarPoint b)
 /// <para>Coordinates otherwise compare exactly. Real additionally snaps a
 /// point lying within roughly 1e-15 of the coordinate extent onto a segment
 /// endpoint, which the simulator doesn't reproduce — see
-/// <c>docs/claude/spatial.md</c>.</para>
+/// <c>docs/spatial.md</c>.</para>
 /// </remarks>
 internal static class SpatialTopology
 {

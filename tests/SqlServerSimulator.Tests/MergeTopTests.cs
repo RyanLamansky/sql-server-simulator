@@ -4,7 +4,7 @@ namespace SqlServerSimulator;
 
 /// <summary>
 /// <c>MERGE TOP (n) [PERCENT]</c>: the cap on the actions a MERGE takes,
-/// probed 2026-09-28 against SQL Server 2025. See <c>docs/claude/dml.md</c>.
+/// probed 2026-09-28 against SQL Server 2025. See <c>docs/dml.md</c>.
 /// </summary>
 [TestClass]
 public sealed class MergeTopTests

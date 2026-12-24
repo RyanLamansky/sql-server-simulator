@@ -5,7 +5,7 @@ namespace SqlServerSimulator;
 
 // The batch compile walk's parse of a statement as the run would parse it,
 // which the run replays rather than parsing the statement a second time — see
-// docs/claude/plan-cache.md#the-compile-walk-against-the-run.
+// docs/plan-cache.md#the-compile-walk-against-the-run.
 partial class Simulation
 {
     /// <summary>

@@ -5,7 +5,7 @@ namespace SqlServerSimulator;
 /// <summary>
 /// A <c>COMMIT</c> in a DML trigger body, and <c>XACT_STATE()</c> in the unit
 /// a body runs in (probed 2026-09-28 against SQL Server 2025). See
-/// <c>docs/claude/triggers.md</c>.
+/// <c>docs/triggers.md</c>.
 /// </summary>
 [TestClass]
 public sealed class TriggerCommitTests

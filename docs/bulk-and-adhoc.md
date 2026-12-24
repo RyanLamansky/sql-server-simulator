@@ -4,7 +4,7 @@
 Everything below was probed 2026-09-29 against SQL Server 2025 on Linux, through the edge-probe harness (`.vs/edge-probe`, `--bulk <dir>` wires `OpenServerFile` to the same probe directory the server reads, `--adhoc` registers the simulation as `localhost`).
 The simulator models that Linux server whatever host it runs on, which three rules make visible: `CODEPAGE` is refused, a login without `CONTROL SERVER` reaches no file, and `'\n'` means a line feed alone.
 
-Code: [`Simulation.BulkInsert.cs`](../../src/SqlServerSimulator/Simulation/Simulation.BulkInsert.cs) (the statement), [`Selection.OpenRowset.cs`](../../src/SqlServerSimulator/Parser/Selection.OpenRowset.cs) (both `OPENROWSET` forms and `OPENDATASOURCE`), [`BulkOptions.cs`](../../src/SqlServerSimulator/Parser/BulkOptions.cs), and the readers under [`Storage/Bulk/`](../../src/SqlServerSimulator/Storage/Bulk/).
+Code: [`Simulation.BulkInsert.cs`](../src/SqlServerSimulator/Simulation/Simulation.BulkInsert.cs) (the statement), [`Selection.OpenRowset.cs`](../src/SqlServerSimulator/Parser/Selection.OpenRowset.cs) (both `OPENROWSET` forms and `OPENDATASOURCE`), [`BulkOptions.cs`](../src/SqlServerSimulator/Parser/BulkOptions.cs), and the readers under [`Storage/Bulk/`](../src/SqlServerSimulator/Storage/Bulk/).
 Rows land through `BulkInsertRows`, the engine `SqlBulkCopy`'s `INSERT BULK` uses ([`tds-endpoint.md`](tds-endpoint.md#bulk-load-sqlbulkcopy)).
 
 ## File access
@@ -27,7 +27,7 @@ A bulk load only ever reads its files.
 `BULK INSERT target FROM 'file' [WITH ( option [, …] )]`: the target is a table, a synonym or an updatable view (a table variable is Msg 102), the path a string literal (a variable is Msg 102).
 The whole statement parses before the target resolves, so a syntax error outranks a missing table, which is **Msg 208 at state 160**.
 A partitioned view, or a view over one, is **Msg 4437** — see [`programmable.md`](programmable.md#partitioned-views).
-Options parse as [`BulkOptions`](../../src/SqlServerSimulator/Parser/BulkOptions.cs) documents: each at most once (**Msg 4130**), numbers as unsigned integer literals and text as string literals, else Msg 102; `CODEPAGE` is **Msg 16202** (class 15, at compile).
+Options parse as [`BulkOptions`](../src/SqlServerSimulator/Parser/BulkOptions.cs) documents: each at most once (**Msg 4130**), numbers as unsigned integer literals and text as string literals, else Msg 102; `CODEPAGE` is **Msg 16202** (class 15, at compile).
 `TABLOCK`, `ORDER`, `ROWS_PER_BATCH` and `KILOBYTES_PER_BATCH` carry no effect; an `ORDER` column the table lacks is Msg 4817, class 0, and the hint is ignored.
 
 At run time: `ADMINISTER BULK OPERATIONS` (**Msg 4834** at state 4, ending the batch uncaught), `DATA_SOURCE`, the file access above, the format file (unless the batch's compile read it — see [Format files](#format-files)), the error file, then `FIRSTROW` past `LASTROW` (**Msg 4880**), `FORMAT = 'CSV'` with a native type (**Msg 5339**) and a `FIELDQUOTE` longer than one character (**Msg 4878**).
@@ -39,7 +39,7 @@ Character data (`char`, the default) is UTF-8, a byte-order mark skipped; `widec
 A `char` load of a file marked UTF-16 reads it as `widechar` and a `widechar` load of an unmarked file as `char`, each saying so twice (Msg 4830 / Msg 4831, class 0).
 The field terminator defaults to a tab (a comma under `FORMAT = 'CSV'`), the row terminator to `'\n'`, which is a line feed alone, so a CRLF file keeps its carriage returns in the last column; both take `\t`, `\n`, `\r`, `\0`, `\\` escapes and `0x` hex bytes, UTF-16 code units under `widechar`.
 
-The reader is a stream, not lines ([`BulkTextReader`](../../src/SqlServerSimulator/Storage/Bulk/BulkTextReader.cs)): each field runs to its own terminator, so a short row borrows the next line's text and a long one leaves the rest in its last field.
+The reader is a stream, not lines ([`BulkTextReader`](../src/SqlServerSimulator/Storage/Bulk/BulkTextReader.cs)): each field runs to its own terminator, so a short row borrows the next line's text and a long one leaves the rest in its last field.
 At the end of the file a last field with text is the row's, an empty one drops the row, and any other field the file ends inside is **Msg 4832** — save one that read exactly the row terminator, which ends the file quietly.
 `FIRSTROW` skips rows by reading their fields, so a header must split like the data; `LASTROW` stops reading.
 An empty field is NULL, and a lone NUL character (what bcp writes for an empty string) is the empty string.
@@ -47,7 +47,7 @@ An empty field is NULL, and a lone NUL character (what bcp writes for an empty s
 `FORMAT = 'CSV'` reads records: a field is quoted (`FIELDQUOTE`, default `"`, a doubled quote inside standing for one, terminators and line breaks inside kept) or has no quote at all, and it must end at the terminator its position expects.
 A stray quote, text after a closing quote, or a record with the wrong number of fields is **Msg 4879** naming the row and field; a quote never closed is Msg 4832; a malformed record `FIRSTROW` skips is **Msg 7301** instead.
 
-`native` and `widenative` read bcp's native layout for the target's columns ([`BulkField.ForNativeColumn`](../../src/SqlServerSimulator/Storage/Bulk/BulkField.cs)); a [format file](#format-files) — non-XML or XML — lays out fields of its own, maps them to columns by server column order (0 skips a field) or `ROW` order, and decodes each by host type.
+`native` and `widenative` read bcp's native layout for the target's columns ([`BulkField.ForNativeColumn`](../src/SqlServerSimulator/Storage/Bulk/BulkField.cs)); a [format file](#format-files) — non-XML or XML — lays out fields of its own, maps them to columns by server column order (0 skips a field) or `ROW` order, and decodes each by host type.
 
 ### Fields to columns
 
@@ -56,7 +56,7 @@ Every column the target shows takes a field, computed and `rowversion` columns i
 An empty field for a column with a default takes the default unless `KEEPNULLS`.
 Through a view the fields follow the view's columns.
 
-A field converts by the bulk provider's own rules, not `CAST`'s ([`BulkTextConverter`](../../src/SqlServerSimulator/Storage/Bulk/BulkTextConverter.cs), probed one candidate per row): an integer takes surrounding whitespace and a sign but no decimal point; `bit` only `0` or `1`; `money` thousands separators but no currency symbol; a decimal rounds to its scale and is truncation past its precision; a binary field is hex without `0x`, an odd length truncation; a date or time reads as `CAST` would at full precision, so a `datetime` takes seven fractional digits.
+A field converts by the bulk provider's own rules, not `CAST`'s ([`BulkTextConverter`](../src/SqlServerSimulator/Storage/Bulk/BulkTextConverter.cs), probed one candidate per row): an integer takes surrounding whitespace and a sign but no decimal point; `bit` only `0` or `1`; `money` thousands separators but no currency symbol; a decimal rounds to its scale and is truncation past its precision; a binary field is hex without `0x`, an odd length truncation; a date or time reads as `CAST` would at full precision, so a `datetime` takes seven fractional digits.
 The failures are row errors: **Msg 4864** (type mismatch), **Msg 4863** (truncation, a `varchar` too long), **Msg 4867** (overflow) — an `nvarchar` too long is Msg 4864 — and **Msg 4869** for an empty field bound for a NOT NULL column no default fills.
 `xml`, `json` and `vector` columns parse as `CAST` does, and their errors (Msg 9400, 13609) end the load.
 
@@ -90,7 +90,7 @@ Real reads a format file while it compiles the statement naming it, once the sta
 A file missing then leaves the statement to run, where its Msg 4860 goes first, the data file's ahead of the format file's.
 A statement the compile deferred reads the format file as it runs.
 Wherever it is raised, a refusal joins the binder report and ends it, ends the batch uncaught by a `TRY` in its scope, and rolls the transaction back — what Msg 4860 leaves standing; raised by a procedure's first run, it ends the caller's batch too unless the caller's `TRY` catches it.
-[`BulkFormatFile.Parse`](../../src/SqlServerSimulator/Storage/Bulk/BulkFormatFile.cs) carries the order of every check, which is real's.
+[`BulkFormatFile.Parse`](../src/SqlServerSimulator/Storage/Bulk/BulkFormatFile.cs) carries the order of every check, which is real's.
 
 An empty file is Msg 4862.
 A file whose first token leads with a number above zero is the non-XML form — `14.0x` and `1e1` are unknown versions, Msg 4820 — and any other is XML to real, a word or `0` or `-5` included.

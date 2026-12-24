@@ -29,7 +29,7 @@ partial class Selection
     /// <para>
     /// Never mutates: a push returns a new <see cref="Selection"/> over the same
     /// parse-time tree, per the shared-plan contract in
-    /// <c>docs/claude/plan-cache.md</c>.
+    /// <c>docs/plan-cache.md</c>.
     /// </para>
     /// </summary>
     internal Func<List<BooleanExpression>, Selection?>? PredicatePushdown;

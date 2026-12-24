@@ -670,7 +670,7 @@ public sealed class CollationDeclaredColumnTests
     /// orderings happen to agree, so the assertion is the same either
     /// way — what's exercised is that nvarchar BIN2 sorts by something
     /// other than the varchar BIN2 CP1252 byte order. See
-    /// <c>docs/claude/collations.md</c> "Microsoft-docs-vs-real-behavior
+    /// <c>docs/collations.md</c> "Microsoft-docs-vs-real-behavior
     /// gap" for the contrast and citations.
     /// </summary>
     [TestMethod]

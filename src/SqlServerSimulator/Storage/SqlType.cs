@@ -571,7 +571,7 @@ internal abstract partial class SqlType
     /// identically to <c>nvarchar(MAX)</c> and executes the method surface
     /// (<c>.value()</c> / <c>.nodes()</c> / <c>.query()</c> / <c>.exist()</c> /
     /// <c>.modify()</c>) over a bundled XQuery-subset evaluator. See
-    /// <c>docs/claude/xml.md</c> for the modeled subset.
+    /// <c>docs/xml.md</c> for the modeled subset.
     /// </remarks>
     public static readonly XmlSqlType Xml = new();
 

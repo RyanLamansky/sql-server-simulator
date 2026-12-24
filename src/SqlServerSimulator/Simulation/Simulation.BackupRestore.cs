@@ -9,7 +9,7 @@ namespace SqlServerSimulator;
 
 // BACKUP DATABASE and RESTORE DATABASE over DISK devices, in the simulator's own
 // backup format (Storage/Backup). Behavior probed 2026-10-11 against SQL Server
-// 2022; see docs/claude/backup-restore.md.
+// 2022; see docs/backup-restore.md.
 partial class Simulation
 {
     /// <summary>

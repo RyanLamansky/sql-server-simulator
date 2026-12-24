@@ -11,7 +11,7 @@ namespace SqlServerSimulator;
 /// inner key NULL, inner projection NULL, empty group, group whose only value
 /// is NULL — so both sides of the switch evaluate the same rows, and each
 /// expected value below was probed against SQL Server 2025 (see
-/// <c>docs/claude/subqueries.md</c>).
+/// <c>docs/subqueries.md</c>).
 /// <para>
 /// The strategy the switch actually took is asserted in
 /// <c>SqlServerSimulator.Tests.Internal.SemiJoinStrategyTests</c>, where the

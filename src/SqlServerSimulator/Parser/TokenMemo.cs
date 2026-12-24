@@ -12,7 +12,7 @@ namespace SqlServerSimulator.Parser;
 /// object. A <see cref="Selection"/> can be cached because SELECT's parse
 /// produces a re-executable artifact; INSERT / UPDATE / DELETE / MERGE parse
 /// and execute in one interleaved pass, so there is nothing to store and
-/// replay (see <c>docs/claude/plan-cache.md</c>). Their token sequence,
+/// replay (see <c>docs/plan-cache.md</c>). Their token sequence,
 /// though, is the same on every execution, and is the one part of the
 /// front half that can be shared with no replay-safety question at all.
 /// </para>

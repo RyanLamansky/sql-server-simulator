@@ -4,7 +4,7 @@ namespace SqlServerSimulator;
 
 // In-Memory OLTP's declaration rules: what a memory-optimized table or table
 // type may declare, the hash index's shape, and the DDL real refuses on one
-// (see docs/claude/memory-optimized.md).
+// (see docs/memory-optimized.md).
 partial class Simulation
 {
     /// <summary>

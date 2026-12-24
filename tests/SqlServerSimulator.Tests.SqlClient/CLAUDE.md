@@ -1,7 +1,7 @@
 # Claude Working Notes — `SqlServerSimulator.Tests.SqlClient`
 
 Auto-loaded when working in this directory.
-Wire-test conventions; assumes the root [`CLAUDE.md`](../../CLAUDE.md) is also in context, plus [`src/SqlServerSimulator/Network/CLAUDE.md`](../../src/SqlServerSimulator/Network/CLAUDE.md) and [`docs/claude/tds-endpoint.md`](../../docs/claude/tds-endpoint.md) when the change is protocol-shaped.
+Wire-test conventions; assumes the root [`CLAUDE.md`](../../CLAUDE.md) is also in context, plus [`src/SqlServerSimulator/Network/CLAUDE.md`](../../src/SqlServerSimulator/Network/CLAUDE.md) and [`docs/tds-endpoint.md`](../../docs/tds-endpoint.md) when the change is protocol-shaped.
 
 The sibling [`SqlServerSimulator.Tests`](../SqlServerSimulator.Tests/CLAUDE.md) conventions do **not** carry over: its terse `new Simulation().ExecuteScalar("…")` folding has neither a listener nor a client, so nothing here collapses to a single expression.
 

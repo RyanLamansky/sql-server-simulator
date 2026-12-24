@@ -13,7 +13,7 @@ namespace SqlServerSimulator.Parser.FullText;
 /// triggers and cross-database writes all need no separate bookkeeping, and a
 /// row is searchable the instant it is written. Real crawls asynchronously
 /// under <c>CHANGE_TRACKING AUTO</c>, so it reaches the same answer a few
-/// seconds later; <c>docs/claude/full-text.md</c> records the lag as the
+/// seconds later; <c>docs/full-text.md</c> records the lag as the
 /// divergence.
 /// </para>
 /// <para>

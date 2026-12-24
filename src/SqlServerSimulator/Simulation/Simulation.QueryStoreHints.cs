@@ -5,7 +5,7 @@ namespace SqlServerSimulator;
 
 // Query Store hint application: the hints sp_query_store_set_hints set on a
 // query take effect the next time a statement that is that query compiles —
-// see docs/claude/database-options.md#query-store.
+// see docs/database-options.md#query-store.
 partial class Simulation
 {
     /// <summary>

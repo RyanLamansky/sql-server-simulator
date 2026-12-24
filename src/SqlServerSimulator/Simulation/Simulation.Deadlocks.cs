@@ -4,7 +4,7 @@ using SqlServerSimulator.Storage;
 namespace SqlServerSimulator;
 
 // The reports a deadlock makes — the Extended Events and the trace-flag error
-// log lines; see docs/claude/extended-events.md#deadlock-reports.
+// log lines; see docs/extended-events.md#deadlock-reports.
 partial class Simulation
 {
     /// <summary>How many deadlocks the server has found, which numbers each one's <c>deadlock_id</c>.</summary>

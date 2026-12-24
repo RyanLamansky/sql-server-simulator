@@ -8,7 +8,7 @@ namespace SqlServerSimulator;
 /// which the in-process connection — a MARS one — applies with an open
 /// reader as a pending request until it has read past its batch's end
 /// (probed 2026-10-06 against SQL Server 2025 over a MARS SqlClient
-/// connection). See <c>docs/claude/data-reader.md#in-process-mars-overlapping-readers</c>.
+/// connection). See <c>docs/data-reader.md#in-process-mars-overlapping-readers</c>.
 /// </summary>
 [TestClass]
 public sealed class InProcessMarsTests

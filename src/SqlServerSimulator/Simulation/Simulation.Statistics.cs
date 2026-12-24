@@ -6,7 +6,7 @@ namespace SqlServerSimulator;
 
 // SET STATISTICS IO / TIME: the Msg 3615 table lines, the Msg 3612 execution
 // times and the Msg 3613 compile times, and where each lands among a batch's
-// results — see docs/claude/session-options.md.
+// results — see docs/session-options.md.
 partial class Simulation
 {
     /// <summary>

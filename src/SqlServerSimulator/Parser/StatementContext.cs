@@ -254,7 +254,7 @@ internal sealed class StatementContext
     /// probe-confirmed against real, which emits one message for three skipped
     /// rows and none at all when nothing was skipped. Per statement rather than
     /// per batch because that is the scope real resets it at.
-    /// See <c>docs/claude/constraints.md</c>.
+    /// See <c>docs/constraints.md</c>.
     /// </summary>
     public bool ReportedIgnoredDuplicate;
 

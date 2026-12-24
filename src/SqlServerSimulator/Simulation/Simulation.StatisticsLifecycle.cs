@@ -6,7 +6,7 @@ namespace SqlServerSimulator;
 // The statistics lifecycle: building a statistic's snapshot of the data,
 // auto-creating and auto-updating statistics for the columns a query's
 // predicates read, and the modification counts both judge staleness by — see
-// docs/claude/indexes.md.
+// docs/indexes.md.
 partial class Simulation
 {
     /// <summary>

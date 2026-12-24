@@ -11,7 +11,7 @@ namespace SqlServerSimulator;
 
 // Query Store capture: which statements a database's store records, the text
 // and identity it records them under, and the runtime statistics fed from
-// each execution — see docs/claude/database-options.md#query-store.
+// each execution — see docs/database-options.md#query-store.
 partial class Simulation
 {
     /// <summary>

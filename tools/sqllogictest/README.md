@@ -1,7 +1,7 @@
 # sqllogictest differential harness
 
 A C# console runner that plays SQLite's sqllogictest scripts against the simulator and a live SQL Server 2025 side by side, and diffs the two in both directions.
-Why the live server is the oracle, and the methodology traps any differential harness falls into, are in [`docs/claude/sqllogictest.md`](../../docs/claude/sqllogictest.md).
+Why the live server is the oracle, and the methodology traps any differential harness falls into, are in [`docs/sqllogictest.md`](../../docs/sqllogictest.md).
 
 The tooling is committed here; the data is not.
 The corpus extracts to over a gigabyte and a capture's references run near 100 MB, so both live in a data directory that is gitignored: `$SLT_DATA`, or `.vs/sqllogictest` under the repo root.

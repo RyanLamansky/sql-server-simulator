@@ -24,7 +24,7 @@ partial class Selection
     /// <para>
     /// Never mutates: a bind returns a new <see cref="Selection"/> over the same
     /// parse-time tree, per the shared-plan contract in
-    /// <c>docs/claude/plan-cache.md</c>.
+    /// <c>docs/plan-cache.md</c>.
     /// </para>
     /// </summary>
     internal Func<RowNumberBound, Selection?>? RowNumberBoundPushdown;
@@ -421,7 +421,7 @@ partial class Selection
     /// own arrival position, a <em>total</em> order — so the top <c>n</c> rows
     /// are the same rows carrying the same numbers whether they were selected by
     /// a heap or read off a full sort, ties at the bound included. See
-    /// <c>docs/claude/query.md</c>'s window section for why that tiebreak is what
+    /// <c>docs/query.md</c>'s window section for why that tiebreak is what
     /// makes the two paths interchangeable.
     /// </para>
     /// </summary>

@@ -6,7 +6,7 @@ namespace SqlServerSimulator;
 
 // The log space, database transaction, live query profile and server service
 // views, each in SQL Server 2025's column shape (probed 2026-10-16); see
-// docs/claude/catalog-views.md#sqlos-and-monitoring-views.
+// docs/catalog-views.md#sqlos-and-monitoring-views.
 internal static partial class BuiltInResources
 {
     private static void RegisterServerStateDmvs(Dictionary<string, CatalogView> views)

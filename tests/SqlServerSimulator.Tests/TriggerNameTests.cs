@@ -4,7 +4,7 @@ namespace SqlServerSimulator;
 
 /// <summary>
 /// Which names a <c>CREATE TRIGGER</c> clashes with (probed 2026-09-28 against
-/// SQL Server 2025). See <c>docs/claude/triggers.md</c>.
+/// SQL Server 2025). See <c>docs/triggers.md</c>.
 /// </summary>
 [TestClass]
 public sealed class TriggerNameTests

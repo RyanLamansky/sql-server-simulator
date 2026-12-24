@@ -8,7 +8,7 @@ namespace SqlServerSimulator;
 /// re-validating whatever accumulated meanwhile. A disabled <b>clustered</b> index
 /// goes further and locks the table (Msg 8655), because on real the clustered
 /// index is the table's storage. Everything here was probed against SQL Server
-/// 2025 — see <c>docs/claude/indexes.md</c>.
+/// 2025 — see <c>docs/indexes.md</c>.
 /// </summary>
 [TestClass]
 public sealed class DisabledIndexTests

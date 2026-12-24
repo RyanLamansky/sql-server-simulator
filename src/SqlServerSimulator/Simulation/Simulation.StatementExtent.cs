@@ -4,7 +4,7 @@ using SqlServerSimulator.Parser.Tokens;
 namespace SqlServerSimulator;
 
 // Where a statement's text ends, as real's statement events and
-// sys.dm_exec_requests place it — see docs/claude/extended-events.md#events.
+// sys.dm_exec_requests place it — see docs/extended-events.md#events.
 partial class Simulation
 {
     /// <summary>

@@ -7,7 +7,7 @@ namespace SqlServerSimulator;
 // xp_loginconfig and xp_servicecontrol over the host the simulator models,
 // sp_srvrolepermission's static list, and sp_sqlexec, sp_flush_log,
 // sp_resetstatus, sp_clean_db_free_space and sp_clean_db_file_free_space.
-// See docs/claude/catalog-views.md.
+// See docs/catalog-views.md.
 partial class Simulation
 {
     private static readonly SqlType[] XpFixedDrivesSchema = [NVarcharSqlType.Get(1, Collation.Baseline, Coercibility.Implicit), SqlType.Int32];

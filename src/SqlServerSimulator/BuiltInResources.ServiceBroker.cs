@@ -22,7 +22,7 @@ internal static partial class BuiltInResources
     /// and queues, the <c>AutoCreatedLocal</c> route; msdb adds Database
     /// Mail's and policy-based management's) and the ones statements create.
     /// Shapes probed 2026-07-16 and rows 2026-10-16 against SQL Server 2025;
-    /// see docs/claude/service-broker.md.
+    /// see docs/service-broker.md.
     /// </summary>
     private static void RegisterServiceBroker(Dictionary<string, CatalogView> views)
     {

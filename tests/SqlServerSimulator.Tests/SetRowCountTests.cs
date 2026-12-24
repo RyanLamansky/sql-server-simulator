@@ -6,7 +6,7 @@ namespace SqlServerSimulator;
 /// <summary>
 /// <c>SET ROWCOUNT n</c>: the session cap on how many rows a statement returns
 /// or changes, probed against SQL Server 2025 (2026-08-06). <c>0</c> lifts it.
-/// See <c>docs/claude/dml.md</c> and <c>docs/claude/query.md</c>.
+/// See <c>docs/dml.md</c> and <c>docs/query.md</c>.
 /// </summary>
 [TestClass]
 public sealed class SetRowCountTests

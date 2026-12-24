@@ -55,7 +55,7 @@ partial class Simulation
     /// <summary>
     /// Parses <c>ALTER INDEX { index_name | ALL } ON &lt;table&gt; SET ( option
     /// [, …] )</c>. Of the SET options only <c>IGNORE_DUP_KEY</c> carries a
-    /// semantic (see <c>docs/claude/constraints.md</c>); <c>ALLOW_ROW_LOCKS</c>
+    /// semantic (see <c>docs/constraints.md</c>); <c>ALLOW_ROW_LOCKS</c>
     /// / <c>ALLOW_PAGE_LOCKS</c> / <c>OPTIMIZE_FOR_SEQUENTIAL_KEY</c> and a
     /// columnstore index's <c>COMPRESSION_DELAY</c> are recorded for the
     /// catalog, and <c>STATISTICS_NORECOMPUTE</c> moves the index's

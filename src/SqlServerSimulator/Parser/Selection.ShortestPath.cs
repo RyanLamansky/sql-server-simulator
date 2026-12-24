@@ -8,7 +8,7 @@ namespace SqlServerSimulator.Parser;
 // reaches with each path's graph path aggregates alongside. Also what MATCH
 // asks of the rest of the plan: its node tables' outer joins, and the graph
 // identity a body carries for a MATCH to read through. See
-// docs/claude/graph.md.
+// docs/graph.md.
 internal sealed partial class Selection
 {
     /// <summary>

@@ -6,7 +6,7 @@ namespace SqlServerSimulator;
 
 // Composable DML: an INSERT … SELECT reading the rows a nested INSERT,
 // UPDATE, DELETE or MERGE sends through its OUTPUT clause — see
-// docs/claude/dml.md#composable-dml.
+// docs/dml.md#composable-dml.
 partial class Simulation
 {
     /// <summary>

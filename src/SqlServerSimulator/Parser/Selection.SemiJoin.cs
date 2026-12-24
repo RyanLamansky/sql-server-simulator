@@ -17,7 +17,7 @@ internal sealed partial class Selection
     /// qualify. Set once at parse, before the plan is published, so a
     /// plan-cached <c>Selection</c> shared across executions carries a
     /// value-independent classification (see
-    /// <c>docs/claude/plan-cache.md</c>). Read by the <c>EXISTS</c> /
+    /// <c>docs/plan-cache.md</c>). Read by the <c>EXISTS</c> /
     /// <c>IN (SELECT …)</c> expressions; every other consumer ignores it.
     /// </summary>
     internal SemiJoinShape? SemiJoin;

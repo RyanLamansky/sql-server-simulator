@@ -1918,7 +1918,7 @@ internal sealed partial class BatchContext
     /// <summary>How <see cref="Variables"/> matches names: ignoring case, kana type and width.</summary>
     /// <remarks>
     /// Unlike object identifiers (which follow the database collation — see the
-    /// name-comparison regimes in <c>docs/claude/collations.md</c>),
+    /// name-comparison regimes in <c>docs/collations.md</c>),
     /// variable names fold case, width, and kana type regardless of the
     /// database collation — probe-confirmed (2026-07-13) on a real
     /// <c>SQL_Latin1_General_CP1_CS_AS</c> database: <c>declare @vx int;

@@ -7,7 +7,7 @@ namespace SqlServerSimulator;
 
 // SQL Trace's procedures — sp_trace_create, sp_trace_setevent,
 // sp_trace_setfilter, sp_trace_setstatus and sp_trace_generateevent — and
-// the server's trace state; see docs/claude/trace.md. Each is an extended
+// the server's trace state; see docs/trace.md. Each is an extended
 // procedure: its arguments bind by position whatever name they're given, each
 // must be of the exact type it takes, and a refusal raises its error and sets
 // the return code real's documentation lists (probed 2026-10-16 against SQL

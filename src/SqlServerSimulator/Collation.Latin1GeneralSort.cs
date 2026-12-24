@@ -41,7 +41,7 @@ internal abstract partial class Collation
     /// as a foreign element placed by that collation's order (see
     /// <see cref="Outsider"/>), so every string has one weight sequence.
     /// Metadata (name, description, storage encoding) delegates to that same
-    /// parser-built inner. See <c>docs/claude/collations.md</c>.
+    /// parser-built inner. See <c>docs/collations.md</c>.
     /// </summary>
     internal sealed partial class Latin1GeneralTableCollation : Collation
     {

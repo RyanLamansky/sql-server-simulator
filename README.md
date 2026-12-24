@@ -196,7 +196,7 @@ Coverage is broad; the compact map below is the shape of it, not the full invent
 - **Scale-out shapes.**
   Multiple databases with cross-database reads and writes, linked servers between simulations and from a real SQL Server, BACPAC import for bootstrapping from a real database, full and differential `BACKUP` / `RESTORE` with log backups, and `BULK INSERT` / `OPENROWSET(BULK …)` over files supplied through `OpenServerFile`.
 
-Deeper per-feature notes live under [`docs/claude/`](docs/claude/).
+Deeper per-feature notes live under [`docs/`](docs/).
 
 ## Not modeled
 

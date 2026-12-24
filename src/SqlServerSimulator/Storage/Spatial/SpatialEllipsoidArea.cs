@@ -30,7 +30,7 @@ namespace SqlServerSimulator.Storage.Spatial;
 /// self-consistent there: its <c>FULLGLOBE</c> constant is within 2.6e-11 of the
 /// exact surface area while the hemisphere it computes from a polygon is 1.7e-8
 /// short of half of it. The simulator computes the model exactly and lets the
-/// difference stand; see <c>docs/claude/spatial.md</c>.</para>
+/// difference stand; see <c>docs/spatial.md</c>.</para>
 /// </remarks>
 internal static class SpatialEllipsoidArea
 {

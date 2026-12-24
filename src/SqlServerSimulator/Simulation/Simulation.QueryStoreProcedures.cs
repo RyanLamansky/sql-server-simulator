@@ -6,7 +6,7 @@ namespace SqlServerSimulator;
 
 // The sp_query_store_* procedures, which act on a database's captured Query
 // Store data (QueryStoreData) — behavior probed 2026-09-29 against SQL
-// Server 2025, see docs/claude/database-options.md#query-store.
+// Server 2025, see docs/database-options.md#query-store.
 partial class Simulation
 {
     /// <summary>

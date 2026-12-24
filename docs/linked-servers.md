@@ -12,14 +12,14 @@ A `Simulation` may name itself, which is a **loopback** and behaves as real's lo
 The other direction — a real server's MSOLEDBSQL linked server pointed at the simulator's TDS endpoint — rests on the OLE DB schema-rowset procedures and the wire shapes its provider sends, in [`catalog-views.md`](catalog-views.md#ole-db-schema-rowsets-a-real-servers-linked-server).
 
 The public API expansion is one method: `Simulation.AddRemoteSimulation(string, Simulation)`.
-Listed in [`QualityTests.PublicApiWhitelist`](../../tests/SqlServerSimulator.Tests/QualityTests.cs).
+Listed in [`QualityTests.PublicApiWhitelist`](../tests/SqlServerSimulator.Tests/QualityTests.cs).
 
 Everything below was probed 2026-09-28 against SQL Server 2025 through a loopback MSOLEDBSQL linked server, and — for what a loopback can't show, the distributed-transaction refusal — against a second SQL Server 2025 instance; a 717-case differential sweep (2026-10-05, `.vs/edge-probe` `zzls_*`) re-probed and extended it where a statement says so.
 The edge-probe harness (`.vs/edge-probe`, `--linked`) maps a loopback `lb` on both sides.
 
 ## Reads
 
-Four-part-name `srv.db.schema.t` references in FROM (parsed in [`Selection.FromClause.cs::ParseSingleFromSource`](../../src/SqlServerSimulator/Parser/Selection.FromClause.cs)), and a MERGE's `USING` source, route through [`BatchContext.TryResolveLinkedServerTable`](../../src/SqlServerSimulator/Parser/BatchContext.Resolution.cs): leading segment → `Simulation.ActiveLinkedServers`, then 2nd/3rd/4th segments → the remote's table or view (direct in-process dict access, matching real SQL Server's "metadata at compile, data at execute" linked-server contract).
+Four-part-name `srv.db.schema.t` references in FROM (parsed in [`Selection.FromClause.cs::ParseSingleFromSource`](../src/SqlServerSimulator/Parser/Selection.FromClause.cs)), and a MERGE's `USING` source, route through [`BatchContext.TryResolveLinkedServerTable`](../src/SqlServerSimulator/Parser/BatchContext.Resolution.cs): leading segment → `Simulation.ActiveLinkedServers`, then 2nd/3rd/4th segments → the remote's table or view (direct in-process dict access, matching real SQL Server's "metadata at compile, data at execute" linked-server contract).
 A `sys` or `INFORMATION_SCHEMA` name reads the remote's catalog view, its columns found by running it once as `OPENQUERY` does.
 
 Execution opens a fresh `SimulatedDbConnection` on the remote, in the named database, and issues `SELECT <the columns the query names> FROM [db].[schema].[t]` through the remote's full pipeline: parser, planner, lock manager, exception factories, session state.
@@ -38,7 +38,7 @@ A read inside a local transaction needs no distributed transaction — only a `B
 It's a FROM / JOIN / derived-table source that runs a verbatim query string on a linked server and returns its **first result set** as a rowset, and a write target (see [Writes](#writes)).
 
 Grammar (probed against SQL Server 2025): exactly two arguments — a bare **identifier** (plain or bracketed) naming the linked server, and a bare **string literal** (`'...'` / `N'...'`, doubled-quote `''` escaping handled by the tokenizer) carrying the pass-through query.
-Parsed in [`Selection.LinkedServer.cs::ParseOpenQueryArguments`](../../src/SqlServerSimulator/Parser/Selection.LinkedServer.cs); dispatched from a `ReservedKeyword { Keyword: OpenQuery }` arm in `Selection.FromClause.cs::ParseSingleFromSourceCore` (OPENQUERY is a reserved keyword, so it never rides the Name-token rowset dispatch used by OPENJSON / STRING_SPLIT), from a keyword check in `ParseLateralFromSource` so it works in the JOIN / APPLY position too, and from the INSERT / UPDATE / DELETE target positions.
+Parsed in [`Selection.LinkedServer.cs::ParseOpenQueryArguments`](../src/SqlServerSimulator/Parser/Selection.LinkedServer.cs); dispatched from a `ReservedKeyword { Keyword: OpenQuery }` arm in `Selection.FromClause.cs::ParseSingleFromSourceCore` (OPENQUERY is a reserved keyword, so it never rides the Name-token rowset dispatch used by OPENJSON / STRING_SPLIT), from a keyword check in `ParseLateralFromSource` so it works in the JOIN / APPLY position too, and from the INSERT / UPDATE / DELETE target positions.
 Syntax errors fire **before** server resolution:
 
 - Server slot a literal / number / dotted `a.b` → **Msg 102** (the token after the identifier isn't `,`).
@@ -67,7 +67,7 @@ Divergence: a **scalar / select-list position** (`SELECT OPENQUERY(...)`) isn't 
 ## Writes
 
 `INSERT`, `UPDATE` and `DELETE` take a four-part name (a table or a view, directly or through a synonym) or an `OPENQUERY` as their target, and the joined `UPDATE` / `DELETE … FROM` forms take either through its alias.
-[`RemoteWrite`](../../src/SqlServerSimulator/Parser/RemoteWrite.cs) makes it work in two halves:
+[`RemoteWrite`](../src/SqlServerSimulator/Parser/RemoteWrite.cs) makes it work in two halves:
 
 - **Locally**, the statement runs unchanged against a stand-in: a table-variable-shaped `HeapTable` with the remote table's columns, nullable and unconstrained, loaded with the remote rows (none for an INSERT).
   So every source shape, join, `TOP`, conversion and length check the local engine has applies as-is, and so does `@@ROWCOUNT`.
@@ -95,7 +95,7 @@ What real reports, all modeled:
 
 ## Remote calls
 
-`EXEC ('text' [, argument [OUTPUT]] …) AT server` and `EXEC [@rc =] server.db.schema.proc …` run in a fresh session of the server ([`Simulation.RemoteCalls.cs`](../../src/SqlServerSimulator/Simulation/Simulation.RemoteCalls.cs)), and hand their result sets, messages, counts, `@@ROWCOUNT`, `OUTPUT` values and return code back.
+`EXEC ('text' [, argument [OUTPUT]] …) AT server` and `EXEC [@rc =] server.db.schema.proc …` run in a fresh session of the server ([`Simulation.RemoteCalls.cs`](../src/SqlServerSimulator/Simulation/Simulation.RemoteCalls.cs)), and hand their result sets, messages, counts, `@@ROWCOUNT`, `OUTPUT` values and return code back.
 - Each `?` in `EXEC … AT`'s text outside a string, comment or bracketed name binds the next argument, a character one sent as `nvarchar` and a `decimal` the call computed — a variable — as `numeric`, where a literal arrives as `decimal` (probed 2026-10-06 against SQL Server 2025); an `OUTPUT` constant is Msg 179, and arguments without `AT` are Msg 102 at state 3.
 - The server's batch runs on past an error, as a batch of its own does, and the error reaches the client in its place among the results, relayed in reverse as a write's is — but **outside the caller's control flow**: no `TRY` of the caller's catches it, and the caller's batch carries on.
   An `EXEC … AT` whose **last** statement fails is the exception: that error is the call's own failure, which a `TRY` catches, `@@ERROR` reads and `XACT_ABORT` ends the batch on; a procedure call's is only an error no procedure ran to raise — the procedure not found, its arguments refused (probed 2026-10-05).

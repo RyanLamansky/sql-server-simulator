@@ -445,7 +445,7 @@ internal sealed class HeapTable : SchemaObject
     /// ordinary heap; what changes is the surface — the DDL it refuses, its
     /// hash indexes, its catalog — and how it is reached: every read is a
     /// snapshot read and no write ever waits, a conflicting one failing at
-    /// once with Msg 41302 instead (see <c>docs/claude/memory-optimized.md</c>).
+    /// once with Msg 41302 instead (see <c>docs/memory-optimized.md</c>).
     /// </summary>
     public bool IsMemoryOptimized;
 

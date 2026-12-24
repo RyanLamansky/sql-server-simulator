@@ -11,7 +11,7 @@ namespace SqlServerSimulator.Parser.Expressions;
 /// to decide whether to flip <c>RegexOptions.IgnoreCase</c>). Other string
 /// operators continue to route through <see cref="Collation.Baseline"/>,
 /// matching the documented "COLLATE clause" caveat in
-/// <c>docs/claude/database-options.md</c>.
+/// <c>docs/database-options.md</c>.
 /// </summary>
 /// <remarks>
 /// <para>Precedence: tighter than <c>+</c> and the binary comparison

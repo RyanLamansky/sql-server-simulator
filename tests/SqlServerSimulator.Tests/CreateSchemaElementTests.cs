@@ -8,7 +8,7 @@ namespace SqlServerSimulator;
 /// statement rather than a run of trailing statements, and the point of that is
 /// the name scope: an unqualified name inside an element resolves to the schema
 /// being created. Probed against SQL Server 2025 — see
-/// <c>docs/claude/schemas.md</c>.
+/// <c>docs/schemas.md</c>.
 /// </summary>
 [TestClass]
 public sealed class CreateSchemaElementTests

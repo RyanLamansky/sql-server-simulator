@@ -17,7 +17,7 @@ namespace SqlServerSimulator.Parser;
 /// The rowpattern selects the row nodes and each column's colpattern selects a
 /// value relative to one of them; both are XPath 1.0, so both run straight
 /// through the DOM's own engine rather than the XQuery-subset translator the
-/// <c>xml</c> type's methods use. The deep-dive is in <c>docs/claude/xml.md</c>.
+/// <c>xml</c> type's methods use. The deep-dive is in <c>docs/xml.md</c>.
 /// </remarks>
 internal sealed partial class Selection
 {

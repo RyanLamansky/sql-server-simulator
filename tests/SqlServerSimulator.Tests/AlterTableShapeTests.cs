@@ -10,7 +10,7 @@ namespace SqlServerSimulator;
 /// FOR SYSTEM_TIME</c> — plus the Msg 4936 determinism gate a <c>PERSISTED</c>
 /// computed column takes and the Msg 128 a DEFAULT expression's column
 /// reference earns. Probed against SQL Server 2025 — see
-/// <c>docs/claude/alter-table.md</c>.
+/// <c>docs/alter-table.md</c>.
 /// </summary>
 [TestClass]
 public sealed class AlterTableShapeTests

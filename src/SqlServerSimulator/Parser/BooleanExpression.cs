@@ -479,7 +479,7 @@ internal abstract class BooleanExpression : ExpressionNode
         {
             // CONTAINS / FREETEXT are boolean-only (real reserves both names),
             // so they bind here rather than in ResolveBuiltIn. See
-            // [docs/claude/full-text.md] for the modeled search grammar.
+            // [docs/full-text.md] for the modeled search grammar.
             ReservedKeyword { Keyword: Keyword.Contains or Keyword.FreeText }
                 => Expressions.FullTextPredicate.Parse(context),
             ReservedKeyword { Keyword: Keyword.Exists } => ParseExists(context),

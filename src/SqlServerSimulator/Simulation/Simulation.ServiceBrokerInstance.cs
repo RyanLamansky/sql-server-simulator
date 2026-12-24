@@ -21,7 +21,7 @@ internal enum BrokerSwitch : byte
 
 // A database's broker instance — its service_broker_guid, whether its broker
 // is enabled, and the switches that change both — probed 2026-10-16 against
-// SQL Server 2025; see docs/claude/service-broker.md.
+// SQL Server 2025; see docs/service-broker.md.
 partial class Simulation
 {
     /// <summary>

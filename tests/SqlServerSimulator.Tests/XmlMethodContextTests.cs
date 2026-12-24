@@ -4,7 +4,7 @@ namespace SqlServerSimulator;
 
 /// <summary>
 /// The contexts that refuse an <c>xml</c> method call while compiling (probed
-/// 2026-09-28 against SQL Server 2025). See <c>docs/claude/xml.md</c>.
+/// 2026-09-28 against SQL Server 2025). See <c>docs/xml.md</c>.
 /// </summary>
 [TestClass]
 public sealed class XmlMethodContextTests

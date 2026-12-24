@@ -1111,7 +1111,7 @@ public sealed class ForeignKeyTests
     // second arrival is "multiple cascade paths", an arrival back at the root
     // is "cycles". Each case below is probed against SQL Server 2025 over its
     // own tables — sharing a set lets an earlier rejection change what the
-    // next case is asking. Full table in docs/claude/foreign-keys.md.
+    // next case is asking. Full table in docs/foreign-keys.md.
 
     /// <summary>
     /// The SET NULL first hop stops the delete, so C is reached once and the

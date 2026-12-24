@@ -324,7 +324,7 @@ internal static partial class BuiltInResources
         // 2025 (2026-07-16) and no rows — DacFx's bacpac-export
         // reverse-engineering references them (e.g. sys.symmetric_keys LEFT
         // JOIN sys.cryptographic_providers). cryptographic_providers is
-        // server-scoped (the row generator ignores the database). See docs/claude/catalog-views.md.
+        // server-scoped (the row generator ignores the database). See docs/catalog-views.md.
         Sys("symmetric_keys",
         [
             new("name", SqlType.SystemName, 128, false),

@@ -57,7 +57,7 @@ namespace SqlServerSimulator.Parser;
 /// <para>
 /// Results live on <see cref="StatementContext.SubqueryResults"/> rather than
 /// on the expression, per the shared-plan contract in
-/// <c>docs/claude/plan-cache.md</c>: one <c>Selection</c> is executed by many
+/// <c>docs/plan-cache.md</c>: one <c>Selection</c> is executed by many
 /// commands, possibly concurrently, so anything that varies per execution
 /// belongs to execution-scoped state.
 /// </para>

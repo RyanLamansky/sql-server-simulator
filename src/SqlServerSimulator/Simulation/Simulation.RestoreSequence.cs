@@ -10,7 +10,7 @@ namespace SqlServerSimulator;
 // RESTORE DATABASE and RESTORE LOG: a full set, then differential and log sets
 // applied to a database the sequence leaves restoring, a point-in-time stop
 // inside a log set, STANDBY, and the recovery that ends the sequence. Probed
-// 2026-10-16 against SQL Server 2025; see docs/claude/backup-restore.md.
+// 2026-10-16 against SQL Server 2025; see docs/backup-restore.md.
 partial class Simulation
 {
     /// <summary>How a restore leaves its database.</summary>

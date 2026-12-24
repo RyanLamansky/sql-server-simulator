@@ -17,7 +17,7 @@ namespace SqlServerSimulator.Storage.Backup;
 /// restore replays rows forward from the state the restore sequence stands at
 /// up to the first such commit, or backward from the log backup's own end
 /// image down to the last, and a stop point with one on either side is
-/// refused (see <c>docs/claude/backup-restore.md</c>). Past
+/// refused (see <c>docs/backup-restore.md</c>). Past
 /// <see cref="CapacityBytes"/> of row images the log stops recording rows
 /// until the next log backup, and a stop point inside that span is refused
 /// the same way rather than restored wrong.
