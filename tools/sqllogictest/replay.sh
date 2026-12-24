@@ -30,7 +30,11 @@ RUNNER="$TOOL/runner/bin/Release/net10.0/SltRunner.dll"
 # replay always measures the working tree.
 export MSBUILDDISABLENODEREUSE=1
 echo "rebuilding runner + simulator (Release)"
-dotnet build "$TOOL/runner" -c Release -m:1 2>&1 | grep -E "error|Error\(s\)" | tail -1
+if ! built="$(dotnet build "$TOOL/runner" -c Release -m:1 2>&1)"; then
+    grep -E "error|Error\(s\)" <<< "$built" | sort -u >&2
+    echo "the rebuild failed, so a replay would measure an older simulator" >&2
+    exit 1
+fi
 
 # Server GC won the pilot measurement at --parallel 16 (3.3 s against 4.2 s for
 # workstation GC). The csproj pins workstation GC for the differential run (16
