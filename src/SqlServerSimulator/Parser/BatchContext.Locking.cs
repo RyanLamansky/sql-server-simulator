@@ -1314,13 +1314,9 @@ internal sealed partial class BatchContext
         if (images.TryAdd((pageIndex, slotIndex), new SupersededRow(image, resource)))
             return;
         // The transaction wrote the row before: a rollback brings back the
-        // image from before that write, so this one joins it, and only where
-        // it stands under a key the row hasn't just been noted under.
+        // image from before that write, so this one joins it.
         var noted = images[(pageIndex, slotIndex)];
-        if (!ReferenceEquals(noted.Lock, resource))
-            images[(pageIndex, slotIndex)] = new SupersededRow(image, resource);
-        else if (table.KeysDiffer(noted.Latest, image))
-            images[(pageIndex, slotIndex)] = noted.Then(image);
+        images[(pageIndex, slotIndex)] = ReferenceEquals(noted.Lock, resource) ? noted.Then(table, image) : new SupersededRow(image, resource);
     }
 
     /// <summary>

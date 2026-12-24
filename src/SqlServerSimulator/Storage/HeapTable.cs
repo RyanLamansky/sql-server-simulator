@@ -1057,7 +1057,11 @@ internal sealed class HeapTable : SchemaObject
 #pragma warning restore SSS012
     }
 
-    /// <summary>Whether two images of a row differ in a key column of any of the table's keys and indexes.</summary>
+    /// <summary>
+    /// Whether two images of a row differ in a key column of any of the table's
+    /// keys and indexes. A key over a computed column that isn't stored, which
+    /// no image holds, may differ whenever the images do.
+    /// </summary>
     internal bool KeysDiffer(byte[] before, byte[] after)
     {
         foreach (var constraint in this.KeyConstraints)
@@ -1076,6 +1080,12 @@ internal sealed class HeapTable : SchemaObject
         {
             foreach (var ordinal in ordinals)
             {
+                if (ordinal < 0)
+                {
+                    if (!before.AsSpan().SequenceEqual(after))
+                        return true;
+                    continue;
+                }
                 var old = RowDecoder.DecodeColumn(this.StoredColumns, before, ordinal, this.Heap);
                 var now = RowDecoder.DecodeColumn(this.StoredColumns, after, ordinal, this.Heap);
                 if (old.IsNull != now.IsNull || (!old.IsNull && !old.IsIdenticalTo(now)))

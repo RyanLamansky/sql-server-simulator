@@ -74,6 +74,41 @@ public sealed class UncommittedKeyMoveTests
     }
 
     /// <summary>
+    /// A key over a computed column that isn't stored stands in no image of the
+    /// row, and a rollback of its row's writes undoes them all the same.
+    /// </summary>
+    [TestMethod]
+    [DataRow("create index ic on t (c)")]
+    [DataRow("alter table t add constraint uc unique (c)")]
+    public void RollbackUnderAKeyOnAnUnstoredColumn_UndoesEveryWrite(string key)
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches("create table t (k int not null primary key, a int not null, c as (a * 2)); insert t values (1, 1), (2, 2), (3, 3)", key);
+        AreEqual("1:1,2:2,3:3 0", sim.ExecuteScalar("begin tran; update t set a = a + 100; update t set a = a + 100 where k = 1; delete t where k = 2; rollback; select concat(string_agg(concat(k, ':', a), ',') within group (order by k), ' ', @@trancount) from t"));
+        AreEqual("1:5,2:2,3:3", sim.ExecuteScalar("begin tran; update t set a = 5 where k = 1; save tran s; update t set a = 6 where k = 1; rollback tran s; commit; select string_agg(concat(k, ':', a), ',') within group (order by k) from t"));
+        AreEqual(0, sim.ExecuteScalar("select count(*) from sys.dm_tran_locks where resource_type <> 'DATABASE'"));
+    }
+
+    /// <summary>
+    /// A rollback to a savepoint brings back the row as an earlier write of the
+    /// same transaction left it, which a write judging that value waits for.
+    /// </summary>
+    [TestMethod]
+    [DataRow("delete t where v = 7; select @@rowcount", "5:5,9:9,12:12")]
+    [DataRow("update t set v = 70 where v = 7; select @@rowcount", "1:70,5:5,9:9,12:12")]
+    public async Task WriteOfAValueASavepointRestores_WaitsForIt(string write, string expected)
+    {
+        var sim = Rows();
+        using var holder = sim.CreateOpenConnection();
+        using var writer = sim.CreateOpenConnection();
+        _ = holder.CreateCommand("begin tran; update t set v = 7 where k = 1; save tran s; delete t where k = 1").ExecuteNonQuery();
+        var blocked = await sim.StartBlocked(writer, write, TestContext.CancellationToken);
+        _ = holder.CreateCommand("rollback tran s; commit").ExecuteNonQuery();
+        AreEqual(1, (await blocked).Single());
+        AreEqual(expected, sim.ExecuteScalar(List));
+    }
+
+    /// <summary>
     /// A read in key order waits at the key's place in the order, and returns
     /// its rows sorted whichever way the write ends.
     /// </summary>
