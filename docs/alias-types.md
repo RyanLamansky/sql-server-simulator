@@ -86,7 +86,6 @@ A second argument on a base that takes one only in `decimal` / `numeric` is Msg 
 
 ## Known gaps
 
-- **Alias-type `max_length` not emitted in `sys.types`** — gap from the catalog view's shipped subset.
 - **`vector`'s own argument check** — real validates `vector(n, base)`'s arguments before refusing the alias (`float16` is Msg 195); the simulator refuses by name first.
 
 See [`table-valued-parameters.md`](table-valued-parameters.md) for the parallel `CREATE TYPE … AS TABLE` shape (table types share the namespace + collision check).

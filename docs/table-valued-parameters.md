@@ -41,7 +41,6 @@ Rejected at parse time (probe-confirmed against real SQL Server's grammar):
 
 - **`CONSTRAINT name`** (named constraints, inline or table-level) → **Msg 156** ("Incorrect syntax near the keyword 'CONSTRAINT'") — distinct from `DECLARE @t TABLE`'s Msg 102 wording.
 - **`REFERENCES`** (foreign keys) → **Msg 156** ("Incorrect syntax near the keyword 'REFERENCES'").
-- **Inline non-unique `INDEX`** (`INDEX ix_n (n)`) → Msg 102 (deferred; real SQL Server accepts this from 2014+ — adding it would benefit `DECLARE @t TABLE` too via the shared parser).
 - **`AS <basetype>` scalar UDT form** — only `AS TABLE` is modeled.
 
 Existence checks (probe-confirmed):

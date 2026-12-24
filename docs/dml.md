@@ -175,12 +175,12 @@ Probe-confirmed semantics (SQL Server 2025):
 - **Interactions.**
   `OUTPUT` emits exactly the capped set; `@@ROWCOUNT` reflects the cap.
   A single-table `UPDATE` or `DELETE` with a row-count `TOP` — or with none, under `SET ROWCOUNT` — stops reading rows once it has them, so a WHERE or SET value only a later row would raise never runs (`Simulation.DmlWalkCap`); a `PERCENT` cap and the joined forms compute every qualifying row's values first.
-  `UPDATE TOP … ORDER BY` is Msg 156 on the reference (ORDER BY isn't part of the DML grammar) — the simulator raises Msg 102 at the trailing `ORDER` for the same effect (no ORDER BY acceptance on DML).
+  `UPDATE TOP … ORDER BY` is Msg 156 on the reference (ORDER BY isn't part of the DML grammar), and here.
 - **Validation timing.**
   A written constant is judged while compiling, so `TOP (-1)`, `TOP (1.5)` or `TOP (101) PERCENT` reports alone, with no Msg 3621 (probed 2026-09-28 against SQL Server 2025); `ParseDmlTopClause` checks it.
   A variable or subquery is read as the statement runs, and its error reports at the statement's first line with a Msg 3621 after it — real attributes that Msg 3621 to line 1, which the simulator doesn't reproduce.
   `ResolveDmlTopCap` is always called when a limit is present (even at zero candidates) so the value errors fire regardless of match count.
-- **`TOP (1) WITH TIES`** is Msg 156 on both engines; real follows it with Msg 319, the simulator doesn't.
+- **`TOP (1) WITH TIES`** is Msg 156 followed by Msg 319 on both engines.
 - **INSERT TOP** caps the inserted-row count across `VALUES` (multiple tuples), `SELECT`, and `EXEC` sources — applied to the buffered `sourceRows` list in `ProcessHeapInsert` (and the view / INSTEAD OF paths).
   A `SELECT` source is read only until a `TOP (n)` or `SET ROWCOUNT` has its rows (`Simulation.SourceRowLimit`), so a later row's error never raises and draws no identity value — an `ORDER BY`'d source too, whose select list real computes past the sort (probed 2026-10-06 against SQL Server 2025).
   A `TOP (n) PERCENT` hands its percentage to the source plan (`BatchContext.SourceTopPercent`), which counts the rows before it computes any select list, as real's does whether or not the source filters or joins (probed 2026-10-11 against SQL Server 2025): a row past the cap never raises, the rows written draw identity values up to the one that fails, and a source that fails while it is counted draws none — the last also for a source the cap can't be handed to (one with a `TOP` of its own, a set operation), which is read whole before the cap applies.
@@ -238,7 +238,7 @@ The whole family is settled while the statement **compiles**, not when it runs: 
 
 Both engines compile a whole batch before running any of it, so a bad-arity statement stops its predecessors from running too ([batch compilation](control-flow.md#batch-compilation)).
 
-**Divergence:** real reports a statement offending several rules at once as a multi-error response (an unknown column name *and* a bad count come back as Msg 207 then Msg 110; a ragged constructor into a rowversion table as Msg 273 then Msg 10709) — the simulator raises the leading error alone.
+A statement offending several rules at once reports each, as on real: an unknown column name *and* a bad count are Msg 207 then Msg 110, a ragged constructor into a rowversion table Msg 273 then Msg 10709.
 
 ## Writing a value into a column
 
@@ -443,7 +443,7 @@ Probe-confirmed schema-inference rules:
 - **Schema rules + validation** live in `Selection.SelectInto.cs:ComputeIntoDestSchema`.
   Nullability uses `Expression.ResultIsNullable` (a virtual whose default is `true`, overridden per expression kind), threaded a `NullabilityContext` carrying the parsing batch plus the column nullability and column type resolvers — the type resolver is what tells string `+` from arithmetic `+`, and the batch is what evaluates the CASE family's folded conditions.
   Identity uses `UnwrapDirectRef` to drill through `NamedExpression` layers.
-- **Errors**: unnamed projection → **Msg 1038 Cl 15 St 5** (`SelectIntoMissingColumnName`); duplicate column name in projection → **Msg 2705 Cl 16 St 3** (`DuplicateColumnInSelectInto`, names the target table); target already exists → **Msg 2714** (reused factory); `##` global target → `NotSupportedException`.
+- **Errors**: unnamed projection → **Msg 1038 Cl 15 St 5** (`SelectIntoMissingColumnName`); duplicate column name in projection → **Msg 2705 Cl 16 St 3** (`DuplicateColumnInSelectInto`, names the target table); target already exists → **Msg 2714** (reused factory).
 - **INTO + UNION**: real SQL Server allows `SELECT … INTO #t FROM a UNION ALL SELECT … FROM b` (INTO on first branch).
   The simulator parses this, propagates `IntoTarget` from the left branch through `CombineSetOps`, and strips identity on the combined dest schema.
   A right branch carrying its own INTO → Msg 156 (`Incorrect syntax near the keyword 'into'.`).
@@ -592,7 +592,7 @@ EF Core's `ExecuteUpdate` / `ExecuteDelete` for batched single-statement DML emi
 
 ### Not modeled
 
-- An alias-form `DELETE` / `UPDATE` with an `OUTPUT` clause whose alias names no table in its `FROM`, a `SET c = DEFAULT` on an `UPDATE` shape that binds no target column, and through a view whose `INSTEAD OF` trigger takes the write, a multi-source `DELETE` or a positioned `UPDATE` / `DELETE` with an `OUTPUT` clause or over a view with no single base table — each raises `NotSupportedException`.
+- An alias-form `DELETE` / `UPDATE` with an `OUTPUT` clause whose alias names no table in its `FROM`, a `SET c = DEFAULT` on an `UPDATE` shape that binds no target column, and through a view whose `INSTEAD OF` trigger takes the write, a positioned `UPDATE` / `DELETE` with an `OUTPUT` clause or over a view with no single base table — each raises `NotSupportedException`.
 - `WHEN NOT MATCHED BY SOURCE` with `THEN INSERT` — Msg 10711 (parsing rejects).
 - MERGE into a view ships for a single-base updatable view (`MergeViewTests`), its `OUTPUT` reading the view's columns, for any view whose INSTEAD OF triggers take its actions, and for a join view whose actions each land in one base table — see [`programmable.md`](programmable.md#dml-through-a-join-view).
 - Multi-statement WHEN-clause bodies (real SQL Server only allows the one DML action per WHEN — same restriction here).

@@ -79,11 +79,10 @@ It is recorded on `StatementContext`, so a trigger's own statements don't inheri
 - **Nothing is ever cleaned up.**
   Retention and `AUTO_CLEANUP` are recorded and reported but never run, so the minimum valid version moves only on enable and truncation, and the cleanup columns stay NULL.
 - **A `MERGE` records the union of its `WHEN MATCHED THEN UPDATE` clauses' columns** for every row it updates, rather than the columns of the clause that fired.
-- **`WITH CHANGE_TRACKING_CONTEXT (…) WITH cte …`** reports real's Msg 156 without the Msg 319 real sends after it.
 - **Row order**: `CHANGETABLE(CHANGES …)` returns its rows in primary-key order, where real's follows its plan — a key declared `(a DESC, b)` came back in neither key's order (probed 2026-10-04); settled — don't re-pitch, since real doesn't guarantee it.
 
 ## Not modeled yet
 
 - How `SNAPSHOT` isolation shapes `CHANGETABLE` hasn't been probed; the simulator reads the latest committed history under every isolation level.
 - BACPAC import of the database's and tables' change tracking settings.
-- `TRUNCATE TABLE … WITH (PARTITIONS …)` and `ALTER TABLE … SWITCH` on a tracked table: neither records changes nor moves the minimum valid version.
+- `TRUNCATE TABLE … WITH (PARTITIONS …)` on a tracked table neither records changes nor moves the minimum valid version.

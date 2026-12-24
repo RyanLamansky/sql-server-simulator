@@ -169,7 +169,7 @@ Two elements naming one constraint alike are Msg 8168 before anything is added (
 ## Column attributes
 
 `ALTER COLUMN col { ADD | DROP } { ROWGUIDCOL | SPARSE }` toggles a marker.
-Both are metadata here: the `$ROWGUID` pseudo-column isn't modeled, and the row encoder already omits a NULL from the row, so `SPARSE`'s storage bargain has nothing to buy.
+`ROWGUIDCOL` names the column `$ROWGUID` reads, and `SPARSE` is metadata: the row encoder already omits a NULL from the row, so `SPARSE`'s storage bargain has nothing to buy.
 `sys.columns.is_rowguidcol` / `is_sparse` and `COLUMNPROPERTY(…, 'IsSparse')` are what observe the toggle.
 A column definition takes `SPARSE` too (`CREATE TABLE`, `ADD`), nullable by default, with the same refusals below plus **Msg 1919** state 3 (and Msg 1750) for a key over it and **Msg 1791** (and Msg 1750) for a DEFAULT on it (probed 2026-09-25).
 
@@ -267,7 +267,7 @@ Two refusals, both naming the table three-part (`db.schema.table`, unlike most o
 - `ForeignKey.IsNotTrusted` / `CheckConstraint.IsNotTrusted` are mutable bool fields, false on CREATE-time inline / true on WITH-NOCHECK ALTER ADD / true after `NOCHECK CONSTRAINT`.
   Cleared by `WITH CHECK CHECK CONSTRAINT` on successful revalidation.
 - `ForeignKey.IsDisabled` / `CheckConstraint.IsDisabled` are independent mutable bools — true after `NOCHECK CONSTRAINT`, false after either `CHECK CONSTRAINT` form.
-  The enforcement loops (`EnforceCheckConstraints`, `EnforceOutgoingForeignKeys`, `EnforceIncomingForeignKeys`, `EnforceIncomingFkOnUpdate`) skip when `IsDisabled` — including suppressing cascade actions.
+  The enforcement loops (`EnforceCheckConstraints`, `EnforceOutgoingForeignKeys`, `EnforceIncomingForeignKeysOnDelete`, `EnforceIncomingFkOnUpdate`) skip when `IsDisabled` — including suppressing cascade actions.
 - `CheckConstraint.IsSystemNamed` flags auto-named CHECKs; `KeyConstraint` infers the same from its name prefix (no explicit flag).
 - `HeapColumn.Default` is mutable (ALTER ADD DEFAULT sets, ALTER DROP CONSTRAINT clears).
 - `HeapColumn.DefaultConstraint` is the named metadata wrapper alongside `Default` — populated at inline DEFAULT (auto-named, `IsSystemNamed = true`) and named ALTER ADD DEFAULT (explicit name, `IsSystemNamed = false`).
@@ -293,7 +293,6 @@ Probe-confirmed rules:
 - A **trust toggle** (`ALTER TABLE … {NOCHECK|CHECK} CONSTRAINT`, either direction, `ALL` included) advances the constraint's `modify_date` alone, leaving `create_date` put.
 
 An `sp_rename` of a constraint advances its `modify_date` too (see [`catalog-views.md`](catalog-views.md)).
-A **DEFAULT** constraint also has no `sys.objects` row here, so only `sys.default_constraints` carries its dates.
 
 ## Definition columns
 
@@ -509,7 +508,7 @@ One Msg 5074 per blocker then Msg 4922 naming `ALTER COLUMN`, in DROP COLUMN's o
 | New type is rowversion / timestamp | Msg 4927 | `Cannot alter column 'X' to be data type timestamp.` (probed 2026-10-01) |
 | The table is a view | Msg 4909 | `Cannot alter 'v' because it is not a table.`, for every `ALTER TABLE` action (probed 2026-10-01). |
 | Column is `GENERATED ALWAYS AS ROW START/END` — a period column | Msg 13599 | `Period column 'X' in a system-versioned temporal table cannot be altered.` Checked ahead of the type reference, so a period column with an unparseable target type still reports 13599. |
-| ALTER COLUMN of an IDENTITY column to a non-integer type | Msg 2749 state 3 | `Identity column 'X' must be of data type int, bigint, smallint, tinyint, or decimal or numeric with a scale of 0…` Checked after the type resolves, since it reads the new type. The gate is `SqlType.IsIntegerCategory`, so the `decimal` / `numeric` scale-0 half of the message real honours isn't accepted yet — the same narrowing `CREATE TABLE` applies at state 2. |
+| ALTER COLUMN of an IDENTITY column to a non-integer type | Msg 2749 state 3 | `Identity column 'X' must be of data type int, bigint, smallint, tinyint, or decimal or numeric with a scale of 0…` Checked after the type resolves, since it reads the new type. The gate is `SqlType.IsIntegerCategory`, so the `decimal` / `numeric` scale-0 half of the message real honours isn't accepted yet, though `CREATE TABLE` takes one. |
 
 Adding or removing identity itself never reaches either check: real's `ALTER COLUMN` grammar has no IDENTITY slot, so it is a parse-level Msg 156.
 

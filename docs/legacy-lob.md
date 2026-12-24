@@ -193,7 +193,7 @@ Msg 7133 is what forces the classic initialization dance: a cell that has never 
 
 - **A bulk form in a trigger, in a procedure an RPC, `INSERT … EXEC` or `WITH RESULT SETS` calls, or on a MARS session** raises `NotSupportedException`, though a trigger's and a `WITH RESULT SETS` call's other outcomes stream.
   Those bodies send their outcomes with the statement that ran them, which has nowhere to suspend — a trigger's is a DML statement still writing; real suspends inside a trigger too, the firing statement's DONE and the rest of the batch following the data, and a `TRY` around the firing statement catches the trigger's Msg 4022 (probed 2026-10-07 against SQL Server 2025).
-- **`TEXTPTR` in a joined `UPDATE` / `DELETE`, a write through a join view, or a `MERGE`** raises `NotSupportedException`: those statements' row resolvers don't carry a row locator.
-  A single-target `UPDATE` / `DELETE` and every read path do.
-- **`READTEXT` / `WRITETEXT` / `UPDATETEXT` through a view or a `#temp` table** resolve like any other `table.column` reference, so a view name reaches the view's own object rather than the base table's column and reports Msg 7125.
+- **`TEXTPTR` in a `MERGE`** raises `NotSupportedException`, and in a write through a join view fails to bind (Msg 207): those statements' row resolvers don't carry a row locator.
+  An `UPDATE` / `DELETE`, joined or not, and every read path do.
+- **`READTEXT` / `WRITETEXT` / `UPDATETEXT` through a view** is Msg 208: the statement's name resolves tables, `#temp` ones included, and no view.
 - `SUBSTRING` over a `binary` / `varbinary` value under `SET ANSI_PADDING OFF` isn't distinguished; the simulator always reads the padded form.

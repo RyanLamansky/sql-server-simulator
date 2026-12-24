@@ -183,7 +183,6 @@ Real's `DatabaseBackup` checks that the root `@Directory` exists and relies on `
 - **A different simulator build refuses a backup** (Msg 3169) in either direction, where real restores an older version's backup.
 - **A session already using a database it detaches keeps its old copy.**
   Real lets another session in the database go on, its writes reaching the files, and a re-attach under the same `database_id` puts it back in the database; here the session keeps working in the detached copy, whose writes no file holds.
-- **`@skipchecks = 'false'`'s `sp_updatestats`** lists the database's user tables alone, where real's also lists some forty of its system tables.
 - **A detached database's file is refused as no database file** (Msg 5172) by a different simulator build, where real attaches an older version's.
 - **Real takes about a second** to refuse an attach of a file an online database holds; here the refusal is immediate.
 
@@ -192,7 +191,7 @@ Real's `DatabaseBackup` checks that the root `@Directory` exists and relies on `
 - File and filegroup backups.
 - `REWINDONLY`, `PARTIAL` and piecemeal restores, and `STOPATMARK = 'lsn:…'`.
 - A stop inside a log set with a definition change on both sides of it, or inside a span its database's log stopped recording; both raise `NotSupportedException`.
-- `RESTORE … WITH RECOVERY` alone combined with `NORECOVERY`, `STANDBY` or a stop point, and `RESTORE LOG` of a full or differential set its LSNs don't refuse.
+- `RESTORE DATABASE … WITH RECOVERY` alone combined with a stop point, and `RESTORE LOG` of a full or differential set its LSNs don't refuse.
 - Striped media (more than one device), `TAPE` and `URL` devices written as such (a registered tape device is refused as real's Linux server refuses it), `MIRROR TO`, encryption, `BACKUP`'s `EXPIREDATE` / `RETAINDAYS` / `FILE_SNAPSHOT` / `RESTART`, `BACKUP LOG … WITH STANDBY`, `METADATA_ONLY`, and `RESTORE`'s `PASSWORD` / `MEDIAPASSWORD` / `RESTART` / `FILESTREAM`.
 - Backing up a database holding CLR assemblies or modules, full-text catalogs, change tracking, security policies, `CREATE DEFAULT` / `CREATE RULE` objects or bindings, memory-optimized tables or table types, temporal or graph tables, XML / spatial / JSON / vector / columnstore / hash / hypothetical indexes, masked or `GENERATED ALWAYS` columns, edge constraints, encrypted or numbered modules, or a DDL trigger with a firing order.
 - Restoring `model` or `msdb`.

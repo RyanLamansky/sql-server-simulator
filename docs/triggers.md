@@ -49,7 +49,6 @@ Server-scope triggers (`CREATE TRIGGER … ON ALL SERVER`) — logon triggers an
   Unpinned triggers fire in creation (object id) order, which SQL Server documents as unspecified but was observed to follow (probed 2026-09-28 against SQL Server 2025).
   At most one INSTEAD OF per action per target.
 - **TRIGGER_NESTLEVEL()** — the current trigger nesting depth (0 outside any trigger, 1 at top-level DML's first trigger fire, 2+ when nested); with an object id, how many frames on the stack are that trigger's, and with a type and category only frames of that kind, a DDL trigger counting as AFTER (probed 2026-09-26 against SQL Server 2025).
-  One-arg form (filter by trigger object id) deferred.
 - **`sys.triggers` catalog view** with the documented load-bearing column subset (`name`, `object_id`, `parent_class=1`, `parent_class_desc='OBJECT_OR_COLUMN'`, `parent_id`, `type='TR'`, `type_desc='SQL_TRIGGER'`, `create_date`, `modify_date`, `is_disabled`, `is_instead_of_trigger`, `is_not_for_replication=0`).
   `parent_id` is the table's `object_id` or the view's `object_id` depending on parent kind.
   Triggers also appear in `sys.objects` with `type='TR'` and `parent_object_id` set accordingly.
@@ -127,7 +126,7 @@ Consequences worth stating separately, each probed:
 
 The staged / installed split matters here: a `sp_configure` write alone changes nothing, because the dispatcher reads the *installed* value (`value_in_use`) that only `RECONFIGURE` moves.
 And it reads it as the request begins (`SimulatedDbConnection.NestedTriggersThisRequest`): a `RECONFIGURE` takes effect from the next request, whatever the rest of its own batch, dynamic SQL and procedures included, fires (probed 2026-10-06 against SQL Server 2025).
-The sibling option `server trigger recursion` (id 116) round-trips through the catalog like any other but carries no behavior: a server-scope trigger takes the same innermost-frame rule a database-scope DDL trigger does.
+The sibling option `server trigger recursion` (id 116) decides whether a server-scope trigger fires again for DDL its own body issues; a database-scope DDL trigger never does ([below](#ddl-triggers--create-trigger--on-database)).
 See [`catalog-views.md`](catalog-views.md) for the `sp_configure` surface itself.
 
 ## `OUTPUT` on a triggered target — Msg 334
@@ -474,11 +473,9 @@ Unpinned triggers of one scope fire in creation order.
 
 ### Not modeled yet
 
-- **CLR server-scope triggers** (`ON ALL SERVER … AS EXTERNAL NAME`) raise `NotSupportedException`, and `sys.server_assembly_modules` isn't projected.
+- **CLR server-scope triggers** (`ON ALL SERVER … AS EXTERNAL NAME`) raise `NotSupportedException`, so `sys.server_assembly_modules` is always empty.
 - **Server-level events past logins and databases** — endpoints, credentials, server roles and permissions, linked servers and the rest of `DDL_SERVER_LEVEL_EVENTS` raise none.
-- **A logon trigger's `COMMIT`** is Msg 3902 here and refuses the login; real lets the login stand.
 - **A login's default database** — `ALTER LOGIN … DEFAULT_DATABASE` is recorded for the catalog (`sys.server_principals.default_database_name`) but no session reads it, so a login lands where the connection asks or on the simulator's default.
-- **Login-event `CommandText`** — real keeps the statement's `;` and the newline after it; the simulator trims them.
 
 ## EF Core reach
 

@@ -127,7 +127,7 @@ The aliased DELETE and the joined UPDATE each shipped that way, which is why eve
 **Which constraint is named when several conflict**: the first in `table.IncomingForeignKeys`, i.e. creation order, matching real's own first-by-object-id choice.
 Two databases built from one model by different tools can order their FKs differently, so the *name* in the message can differ between them even though both picked "first" correctly.
 
-After parent-side mutations, `EnforceIncomingForeignKeys` (for DELETE) and `EnforceIncomingFkOnUpdate` (for UPDATE) walk `table.IncomingForeignKeys`.
+After parent-side mutations, `EnforceIncomingForeignKeysOnDelete` (for DELETE) and `EnforceIncomingFkOnUpdate` (for UPDATE) walk `table.IncomingForeignKeys`.
 For each FK:
 
 - **UPDATE-side filter**: rows whose referenced-column tuple didn't change are skipped (a non-PK update on the parent is a no-op for the FK).
@@ -221,7 +221,7 @@ Real also rejects a *non-persisted* computed **referenced** column with **Msg 17
 
 A table with `IncomingForeignKeys.Count > 0` cannot be dropped — Msg 3726 (`Could not drop object '<name>' because it is referenced by a FOREIGN KEY constraint.`).
 A `DROP TABLE` list reports it and drops the list's other tables, and outside a transaction the batch goes on; inside one it ends the batch and rolls the transaction back as a structural statement's failure does (probed 2026-10-01 against SQL Server 2025).
-Drop the child first, or drop the FK via `ALTER TABLE … DROP CONSTRAINT` (deferred).
+Drop the child first, or drop the FK via `ALTER TABLE … DROP CONSTRAINT`.
 
 On a successful `DROP TABLE`, the dropped table's `OutgoingForeignKeys` are detached from each parent's `IncomingForeignKeys` list so subsequent DROPs on the parent see the up-to-date reference count.
 
@@ -273,8 +273,7 @@ Composite FKs emit one row per participating column with `constraint_column_id` 
 
 ### `OBJECT_ID(name, 'F')`
 
-Not modeled.
-The simulator's `OBJECT_ID` only recognizes `U` / `FN` / `IF` / `TF` / `V` / `P` filters today; adding `'F'` is straightforward but no application probed uses it.
+Resolves a foreign key by name, as the call without a filter does.
 
 ## Auto-generated FK name
 
@@ -290,7 +289,7 @@ The 8-hex suffix is deterministic across runs (FNV-1a over table name + column n
 ## EF Core integration
 
 `HasOne` / `WithMany` / `HasForeignKey` end-to-end.
-EF Core's SqlServer provider emits inline + table-level FK shapes during `EnsureCreated`, but `EnsureCreated` itself runs through `sys.extended_properties` which the simulator doesn't model — so the canonical pattern is to **bootstrap tables with raw `CREATE TABLE` containing the FK**, then exercise the LINQ surface against the schema (same convention as `EFCoreHiLo`).
+The tests **bootstrap tables with raw `CREATE TABLE` containing the FK**, then exercise the LINQ surface against the schema (same convention as `EFCoreHiLo`).
 Once tables exist:
 
 - Child INSERT through `SaveChanges` validates the FK; violations surface as `DbUpdateException` wrapping the simulator's Msg 547.
@@ -298,7 +297,5 @@ Once tables exist:
 
 ## Fidelity gaps
 
-- *(the referenced-column order gap is closed — `ReferencedColumnsFormKey` matches in declared order, so `REFERENCES p(y, x)` against `UNIQUE (x, y)` raises **Msg 1776** as real does; probe-confirmed)*
-- **`OBJECT_ID(name, 'F')`** — Returns NULL.
-  The handful of `F`-filter callers in the wild can use `select object_id from sys.foreign_keys where name = …` instead.
-- *(the `SET DEFAULT` gap is closed — a NOT NULL referencing column with no DEFAULT raises **Msg 1762** at declaration, matching real. The earlier note claimed Msg 1789; the probed number is 1762, and its text names the constraint in double quotes where Msg 1776 beside it uses single. A **nullable** referencing column without a default is accepted, since NULL is then the value SET DEFAULT sets.)*
+- `ReferencedColumnsFormKey` matches in declared order, so `REFERENCES p(y, x)` against `UNIQUE (x, y)` raises **Msg 1776** as real does (probe-confirmed).
+- **`SET DEFAULT`**: a NOT NULL referencing column with no DEFAULT raises **Msg 1762** at declaration, matching real; its text names the constraint in double quotes where Msg 1776 beside it uses single. A **nullable** referencing column without a default is accepted, since NULL is then the value SET DEFAULT sets.

@@ -214,7 +214,7 @@ Unknown collation name raises Msg 448 at parse time.
 
 Real accepts it in every predicate position — WHERE, HAVING, a JOIN `ON`, a CHECK constraint — over any value expression the parens can hold, a `CASE` and a scalar subquery included, and against every comparison form (probe-confirmed 2026-08-05, including `NOT LIKE` / `NOT IN` / `NOT BETWEEN` and a leading `NOT`).
 It refuses the same postfix on a parenthesized *boolean* — **Msg 156** near `COLLATE`, the way it refuses `(a = 'a') LIKE 'x'` (Msg 156) and `(a = 'a') + 1` (Msg 102) — so routing that spelling down the value path costs nothing real accepted.
-The simulator reports Msg 4145 rather than Msg 156 / 102 for all three of those, which is a message divergence inside a shape both engines reject.
+The simulator reports the same three.
 
 The disambiguation's other guards are untouched: a top-level `,` inside the parens still routes to the boolean-group path so a row constructor reports its own Msg 4145 at the comma, and a second `COLLATE` is the Msg 156 above.
 
@@ -284,7 +284,6 @@ A declared view column that takes the database's collation is declared in `Colla
 
 `Collation.Catalog` resolves to `Latin1_General_CI_AS_KS_WS`, the collation SQL Server 2025 reports on 425 of its catalog columns — the `_desc` enums, the type codes, `permission_name` — and the one its Msg 451 names when such a column meets a database-collation one (`sys.all_columns.collation_name` and `SQL_VARIANT_PROPERTY(…, 'Collation')`, probed 2026-09-25).
 The rest of real's collated catalog columns carry the server collation (`Collation.Baseline`) or a fixed one of their own — `Latin1_General_BIN` for the Service Broker and CLR-assembly names, `Latin1_General_CI_AI` for `sys.spatial_reference_systems`' text — and each declaration names whichever real reports, found by sweeping every view's `sp_describe_first_result_set` against real (2026-09-25); so not every `_desc` column is catalog-collated (the availability-group ones are the server's).
-Not modeled yet: in a database of another collation real's name columns carry the database's collation rather than the server's — `sys.objects.name` and `sys.columns.name` read `Latin1_General_CS_AS` in such a database, so a name comparison there is case-sensitive (observed 2026-10-17 against SQL Server 2025) — where the simulator's keep the server collation.
 The simulator once pinned `Latin1_General_100_CI_AS_KS_WS_SC` instead — the contained-database catalog collation Microsoft's "Contained Database Collations" doc names — but a non-contained instance never reports it, and the two sort some characters differently, so real's value is the one that matches both the metadata and the behavior.
 
 The catalog-view registrations (across the `BuiltInResources.<Topic>.cs` partials) share `nvarchar60Catalog` / `nvarchar128Catalog` / `charTwo` / `charOne` as `private static readonly` fields in root `BuiltInResources.cs`, all at `Collation.Catalog` + `Coercibility.Implicit`.
@@ -487,7 +486,7 @@ Measured by the probe itself: the simulator's ignorable set disagreed with real'
   .NET's `CompareOptions.IgnoreSymbols` would *strip* these (mis-ranking `'#500-75'` among the digits as `50075`); plain `CompareInfo` without it keeps them, which is what the comparer uses.
 - **Hyphen and apostrophe drop out of the primary key** but carry a secondary weight, so the copy bearing the mark sorts *after*: `'coop' < 'co-op'`, `'cant' < "can't"`, `'A' < "'A"`.
 
-Implementation: a fast path (`compareInfo.Compare(x, y, equalityOptions)`) when neither operand contains a minimal mark; otherwise a primary pass over hyphen/apostrophe-stripped copies, then `MinimalPunctuationTiebreak` (a two-pointer scan where a minimal mark sorts after a real character).
+Implementation: a fast path (`compareInfo.Compare(x, y, equalityOptions)`) when neither operand contains a minimal mark; otherwise a primary pass over hyphen/apostrophe-stripped copies, then `MinimalTiebreak` (`Collation.Weightless.cs`), where a minimal mark sorts after a real character.
 This is structurally faithful but not byte-exact for symbol-internal order or accent multi-level — only the [Latin1-General names](#the-latin1-general-names--byte-exact-sort) get exact tables.
 The same approach could extend to other heavily-used names if a divergence surfaces.
 
@@ -589,7 +588,7 @@ Net effects:
   Truncation walks runes to avoid splitting a UTF-8 sequence mid-codepoint.
 - **Sort** behavior is varchar-storage-specific: `BIN2_UTF8` substitutes the `Utf8CodepointBinaryCollation` body (codepoint order); the two `*_SC_UTF8` siblings keep their `CompareInfo`-routed bodies (operate on UTF-16 strings; storage encoding doesn't affect them).
 - **`nvarchar` / `nchar` with `*_UTF8` collation** is a partial no-op: storage stays UTF-16 (UTF-8 byte width never materializes), sort body stays the UTF-16-friendly one.
-  The `_SC_` flag (on `_CI_AS_SC_UTF8` / `_CS_AS_SC_UTF8`) still affects LEN / SUBSTRING semantics on nvarchar — modeled separately under the `_SC_` gap.
+  The `_SC_` flag (on `_CI_AS_SC_UTF8` / `_CS_AS_SC_UTF8`) still affects LEN / SUBSTRING semantics on nvarchar — see [`_SC_` function-semantics dispatch](#_sc_-function-semantics-dispatch).
 
 ### Microsoft-docs-vs-real-behavior gap: BIN2 is code *unit*, not code point
 
@@ -615,7 +614,7 @@ Probe-confirmed via `'Z'+emoji > 'Z'+nchar(0xE000)` returning TRUE under BIN and
 
 ## `_SC_` function-semantics dispatch
 
-`Collation.IsSupplementaryCharacterAware` (virtual, default `false`; overridden `true` on `Latin1_General_100_CI_AS_SC_UTF8` and `Latin1_General_100_CS_AS_SC_UTF8`) drives eight scalar functions to switch between UTF-16 code-unit semantics (non-`_SC_`) and Unicode-codepoint semantics (`_SC_`).
+`Collation.IsSupplementaryCharacterAware` (virtual, default `false`; `true` for an `_SC` name and for the `_140` names, which are supplementary-aware without the suffix) drives eight scalar functions to switch between UTF-16 code-unit semantics (non-`_SC_`) and Unicode-codepoint semantics (`_SC_`).
 Each function reads the dispatch flag off its input value's `SqlType.Collation`, so a postfix `COLLATE …_SC_UTF8` flips the semantic per-call.
 Probe-confirmed against SQL Server 2025.
 
@@ -774,7 +773,7 @@ A `CAST` does **not** resolve a conflict — the cast result inherits the source
   A Thai tone mark leading a string, with no letter to ride on, is the one in-table shape that diverges.
   Combining marks the table doesn't hold weigh in code-point order where real weighs Windows' additive diacritic values — acute below grave, then dot above, circumflex, diaeresis, caron, breve, macron and tilde, with two acutes equal to a ring, an acute and a grave in either order to an ogonek and two graves to a cedilla (probed 2026-10-25 against SQL Server 2025) — so two such marks after a letter they don't compose with, or leading a string, order apart from real's order.
 - **A space variant is a space to the culture comparers' `=`, and the weightless-mark order is approximate.**
-  A search holds the no-break space and the U+2000..U+200A spaces apart from U+0020 as real does — only U+0020 and the ideographic space U+3000 match a space in `CHARINDEX`, `REPLACE`, `PATINDEX`, `TRANSLATE`, `TRIM`, `STRING_SPLIT` and `LIKE` (probed 2026-09-29 against SQL Server 2025 over every BMP code unit; `WeightlessCharacters.ForSearch` gives each a private-use stand-in) — but `N'x' + NCHAR(160) = N'x ' COLLATE French_CI_AS` is still true here and false on real, since `=` under the culture comparers reads them through `CompareInfo` (the Latin1-General tables get it right).
+  A search holds the no-break space and the U+2000..U+200A spaces apart from U+0020 as real does — only U+0020 and the ideographic space U+3000 match a space in `CHARINDEX`, `REPLACE`, `PATINDEX`, `TRANSLATE`, `TRIM`, `STRING_SPLIT` and `LIKE` (probed 2026-09-29 against SQL Server 2025 over every BMP code unit; `WeightlessCharacters.ForSearch` gives each a private-use stand-in) — but `N'x' + NCHAR(160) + N'y' = N'x y' COLLATE French_CI_AS` is still true here and false on real (re-checked 2026-12-24), since `=` under the culture comparers reads them through `CompareInfo` (the Latin1-General tables get it right).
   The characters `CompareInfo` ignores and real weighs all take a final-level weight, where real gives U+200B and U+200C a low primary one and the Hebrew accents a diacritic one: under `French_CI_AS` real orders each followed by `a` as `space < U+3000 < U+00A0 < tab < U+200A < U+200B < U+200C < U+2028 < !`, where the simulator orders tab and U+2028 first and puts U+200B and U+200C after the Hebrew accents, so their order against other characters differs while equality matches (probed 2026-10-02 against SQL Server 2025).
   The Latin1-General tables place them all, U+3000 as the space it is a wide form of.
   Two further classes surfaced by the same sweep and aren't modeled yet: `CompareInfo` equates `ª`, `ℬ` and the circled letters `Ⓐ` `Ⓑ` `ⓐ` `ⓑ` with the Latin letter they decorate where real's search does not, and real equates `ʙ` (U+0299) with `b` where `CompareInfo` does not.
@@ -784,20 +783,19 @@ A `CAST` does **not** resolve a conflict — the cast result inherits the source
   A mark searched for on its own reaches past other marks too: real's `CHARINDEX(NCHAR(0x0301), x)` is 1 for `NCHAR(0x0308)`, `N'x' + NCHAR(0x0308)` and `N' ' + NCHAR(0x0308)` alike, `REPLACE(N'x' + NCHAR(0x0308), NCHAR(0x0301), N'Z')` is `ZZ` while `REPLACE(NCHAR(0x0308) + N'x', …)` is `Zx`, and `NCHAR(0x0308) = NCHAR(0x0301)` is false — no rule covering all of them was found (probed 2026-10-06 against SQL Server 2025).
 - **An unresolved collation reaching a consumer the marker model doesn't cover.**
   The catalog under [Msg 4191](#msg-4191--the-consuming-operation-reports) is what probing established; a value with no collation that reaches full-text, spatial, XML or the JSON builders isn't gated, and a conflict that survives to execution falls back to the left operand's collation rather than raising.
-  The consumers that fall through to that fallback here, each refused on real (probed 2026-10-07 against SQL Server 2025, `a + b` over two `nvarchar` columns of different collations): `SQL_VARIANT_PROPERTY` (Msg 456 converting to `sql_variant`), a window's `PARTITION BY` and `ORDER BY` (a Msg 451 for each clause), `UNION` (Msg 5335, where the simulator reports the output column's Msg 451), `EXCEPT` (Msg 4191 state 9, likewise), `HASHBYTES` / `CHECKSUM` / `BINARY_CHECKSUM` (Msg 446 state 13 for the checksum operation), and `TOP … WITH TIES` (Msg 451 naming the `ORDER BY` column, where the simulator names the `SELECT` one).
+  The consumers that fall through to that fallback here, each refused on real (probed 2026-10-07 against SQL Server 2025, `a + b` over two `nvarchar` columns of different collations): `SQL_VARIANT_PROPERTY` (Msg 456 converting to `sql_variant`), a window's `PARTITION BY` and `ORDER BY` (a Msg 451 for each clause), `UNION` (Msg 5335, where the simulator reports the output column's Msg 451), `EXCEPT` (Msg 4191 state 9, likewise), and `HASHBYTES` / `CHECKSUM` / `BINARY_CHECKSUM` (Msg 446 state 13 for the checksum operation).
 - **An operator that converts an unresolved string doesn't refuse it.**
-  Real raises Msg 456 when arithmetic or a set operator's type unification implicitly converts a `varchar` whose collation is unresolved (`concat(a, b) + 1`, `… UNION ALL SELECT 1`, `… UNION ALL SELECT N'q'`, each naming the destination type), and Msg 457 when `+` meets one (`SET @v += (SELECT concat(a, b) …)`); the simulator converts the value (a runtime Msg 245 for a non-number) or, at a statement's own set operation, reports the output column's Msg 451 (probed 2026-09-23).
+  Real raises Msg 456 when arithmetic or a set operator's type unification implicitly converts a `varchar` whose collation is unresolved (`concat(a, b) + 1`, `… UNION ALL SELECT 1`, `… UNION ALL SELECT N'q'`, each naming the destination type), and Msg 457 when `+` meets one (`SET @v += (SELECT concat(a, b) …)`); the simulator converts the value (a runtime Msg 245 for a non-number) or, at a statement's own set operation, reports the output column's Msg 451, and the `SET @v +=` form is Msg 456 as it runs (probed 2026-09-23).
   A conversion to `datetime` is the odd one out on real too: it raises the ordinary runtime Msg 241.
 - **Msg 456 names the source type as its destination too.**
   The seam that raises it carries the value's type, not the target's, so a *cross-family* assignment (`insert <nvarchar col> select concat(<varchar pair>)`) reads `varchar value to varchar` where real reads `varchar value to nvarchar`.
   Number, State, the collation pair and the producing operator all match; the same-family assignment — much the more common one — is verbatim.
-- **`text` / `ntext` columns can't be declared with an explicit COLLATE in the simulator.**
-  Real SQL Server allows it; the simulator's single-instance modeling collapses all text/ntext to the default, so a `text` column stores CP1252 regardless of the clause.
-  The clause is still *validated* — a Unicode-only collation on `text` raises Msg 459 from the column-declaration site (see [Unicode-only collations](#unicode-only-collations--msg-459)) — it just isn't pinned.
+- **A `text` / `ntext` column's explicit COLLATE reaches the catalog and nothing else.**
+  `sys.columns` reports the declared collation, but the simulator's single-instance modeling collapses all text/ntext values to the default, so the column stores CP1252 and compares under the default regardless of the clause.
+  The clause is still *validated* — a Unicode-only collation on `text` raises Msg 459 from the column-declaration site (see [Unicode-only collations](#unicode-only-collations--msg-459)).
   Low impact (text/ntext deprecated since SQL Server 2005).
-- **Pre-v100 collation sort divergence on supplementary chars at position 1+, outside the Latin1-General tables.**
-  Probe-confirmed against SQL Server 2025: the pre-v100 names sort `Z+emoji` BEFORE `Z+U+E000`, while the v100 family sorts the other way.
-  The Latin1-General tables reproduce both (the unversioned table weighs no surrogate); every other pre-v100 name routes through `CompareInfo`, which compares by code point and so behaves like v100.
+- **A `_100` name sorts a supplementary character ahead of U+E000, where real sorts it after.**
+  `Z` + U+1F600 sorts before `Z` + U+E000 under an unversioned name on both; under `Latin1_General_100_CI_AS`, its `_SC` form and `French_100_CI_AS` real puts U+E000 first and the simulator keeps the emoji first (probed 2026-12-24 against SQL Server 2025).
 - **Non-`_SC` `TRANSLATE` over surrogate halves.**
   Here each half maps by its own position; real reads the halves as weightless riders on one character, by a rule not yet explained: `TRANSLATE(N'x' + <pair>, <pair>, N'ZQ')` is `xZZ`, `TRANSLATE(N'a😀', N'😀', N'xy')` is `axx` (`axy` here), `TRANSLATE(N'😀😁', N'😁', N'xy')` is `xxxx`, a lone low surrogate looked up in a list holding only the high one translates (`TRANSLATE(N'a' + NCHAR(56832), NCHAR(55357), N'x')` is `ax`), yet `TRANSLATE(N'😀', N'x😀', N'abc')` leaves the input unchanged (probed 2026-09-29 and 2026-10-01, re-checked 2026-10-03 against SQL Server 2025).
 

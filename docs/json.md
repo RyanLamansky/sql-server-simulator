@@ -258,10 +258,6 @@ Per-function specifics:
 
 The related strict-mode errors carry State bytes of their own: `JSON_VALUE`'s **Msg 13623** ("Scalar value cannot be found in the specified JSON path.") on an object or array match is State 2, and `JSON_QUERY`'s complementary **Msg 13624** on a scalar match is State 2 where an `OPENJSON … WITH (… AS JSON)` column's is State 1.
 
-### Divergences
-
-A statement that fails partway surfaces as the error alone: real streams the rows a truncated `OPENJSON` got through ahead of the error token, while the simulator's failed statement carries no rows (see [`data-reader.md`](data-reader.md)).
-
 ### Not modeled yet
 
 - **A document holding an unpaired surrogate**: real's reader keeps it as the UTF-16 unit it is, so `JSON_VALUE(N'{"' + NCHAR(55357) + N'":1}', N'$."' + NCHAR(55357) + N'"')` is 1 (probed 2026-10-25 against SQL Server 2025); the UTF-8 object model the simulator builds can't hold one, and a read reaching it raises `NotSupportedException`.

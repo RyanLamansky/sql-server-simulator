@@ -456,11 +456,8 @@ A session without `VIEW SERVER STATE` sees only its own, and the wrong argument 
 - **A KEYSET cursor over a heap whose identifying key is a unique index** walks write order here, where real's READ_ONLY and SCROLL_LOCKS keysets walk the index's key order and its default and OPTIMISTIC ones the heap's (probed 2026-10-19 against SQL Server 2025); the order follows the plan real picks per concurrency, like the static join's order beside it.
 - **`@@CURSOR_ROWS` is `-1` throughout for DYNAMIC.**
   Real SQL Server may report a transient positive count for a freshly-opened dynamic cursor before the first fetch (asynchronous population heuristic); the simulator doesn't model the transition.
-- **A deleted keyset member's row follows the projection's inferred nullability**, so where that isn't inferred (a join, a deferred source) every column reads NULL where real zeroes the NOT NULL ones.
+- **A deleted keyset member's row follows the projection's inferred nullability**, so where that isn't inferred (a deferred source) every column reads NULL where real zeroes the NOT NULL ones.
   A NOT NULL `geography` / `geometry` column reads NULL too: real sends a zero-length spatial value, which the parsed value model can't carry.
-- **OPTIMISTIC over a forwarded (oversize) UPDATE**: detection reads `Heap.ReadSlotBytes` at the row's address.
-  A fits-in-place rewrite returns the new bytes (conflict detected); an oversize rewrite that installs a forwarding pointer isn't followed by `ReadSlotBytes`, so such a change may go undetected.
-  The common small-value case is exact.
 - **DECLARE CURSOR inside an un-taken `IF` branch** still parses (and resolves names in) its SELECT — the same eager-resolution quirk all statements share.
 - **FAST_FORWARD settles two more redundant operators at OPEN** that real's optimizer drops and then reads live: a `GROUP BY` over a key that carries an aggregate (`SELECT a, MAX(b) FROM t GROUP BY a`), and a set operation whose other branch a contradiction empties (`UNION … WHERE 1 = 0`) (probed 2026-10-17 against SQL Server 2025).
 - **Msg 1049's line** varies between runs on real (0 in most placements, a small number in others); the simulator reports 0.

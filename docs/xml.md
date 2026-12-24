@@ -577,7 +577,7 @@ They were exported by real SQL Server and are therefore already in its canonical
 - **No precision cap on `decimal`.** Real applies an internal one that rejects a 29-digit integer part and truncates a long fractional part (`0.1234567890123456789012345678` stores as `0.123456789`); the simulator canonicalizes the digits as written. Values of the size real data carries are unaffected.
 - A collection that exists but whose `EXECUTE` the principal lacks is Msg 229 on both, where a missing one is the Msg 6314 above.
 - **The XSD compile checks' residue** (probed 2026-10-16 against SQL Server 2025): a complex-content restriction's particle is mapped onto its base's for the same-compositor and element-to-wildcard pairings, an element against a group and a sequence against a choice; a sequence restricting an `all`, which real maps unordered, and a group restricting a wildcard are accepted here, as is anything the mapping can't place.
-  A pattern is checked by .NET's regular expressions after translating XSD's own escapes; Msg 572's state is real's for the syntax errors probed — an unclosed group or class, a stray `)`, a quantifier with nothing before it, a reversed range, an unknown escape or property, `(?`, a lazy quantifier, a `{,n}` — and another error .NET names is accepted, as is a pattern using character class subtraction or a negated name escape inside a class, which then matches every value.
+  A pattern is checked by .NET's regular expressions after translating XSD's own escapes; Msg 572's state is real's for the syntax errors probed — an unclosed group or class, a stray `)`, a quantifier with nothing before it, a reversed range, an unknown escape or property, `(?`, a lazy quantifier, a `{,n}` — and another error .NET names is accepted.
 - Real's expected-element list in a Msg 6965 isn't in declaration order (`'n','f','s','i','dt','b'` for a sequence declared `d, i, s, b, dt, n, f`); the simulator lists the names as declared.
 
 ## `.modify()` — XML-DML
@@ -716,7 +716,6 @@ This is the only place an `xml` payload is re-serialized — an unmodified value
 
 - **A `.nodes()` over a derived table's pass-through column names the derived table**, where real resolves it back to the base column the projection forwards: `FROM (SELECT d FROM dbo.xr) dt CROSS APPLY dt.d.nodes(…) n(c)` makes a downstream `.value()` report `dt.d` against real's `dbo.xr.d`. A derived column with no base of its own (`(VALUES(@x)) v(z)`) names the source on both, as does a direct `.value()` on `dt.d` — the tracing is what `.nodes()` alone does.
 - Real's **Msg 2209 quotes a token** the simulator's recursive-descent parser may name differently — `insert <b/> into /r extra` is real's `'r'` and the simulator's own stopping token.
-- **`SET t.col.modify(…)`** reports Msg 102 near `'.'` where real reports it near `'modify'`.
 - **An insert's position keyword is found textually**: a path whose element is named `into`, `after`, `before` or `as` in the content (`insert /r/into into …`) splits at the wrong word.
 
 ## `OPENXML`
@@ -1021,10 +1020,10 @@ A first branch with no FROM clause is still Msg 6800 / 13600.
 The columns count as computed there — no source binding survives the union — so an AUTO binary column in a set-op result reports **Msg 6830** for want of an owning table.
 `CombineSetOps` folds the binding down to that one name, and a longer chain keeps naming its leftmost source because the left operand already carries the folded array.
 
+A source with no written object name (derived table, CTE, table variable) is named after its alias, and a rowset function (`OPENJSON`, `STRING_SPLIT`), being no table, is Msg 6800.
+
 Divergences:
 
-- A source with no written object name (derived table, CTE, table variable, `OPENJSON` / `STRING_SPLIT`) is named after its alias.
-  That matches real for derived tables and CTEs; for the rowset functions real instead raises Msg 6800 (they aren't tables), which the simulator doesn't.
 - Grouping compares values through `SqlValue.Equals`, so it is **collation-aware** — under a case-insensitive collation `'A'` and `'a'` group together.
 
 ### EXPLICIT — the universal table
@@ -1204,7 +1203,7 @@ Rejections, in the order real applies them per binding (the whole clause validat
 | `'urn:x' AS xsi` with `ELEMENTS XSINIL` | **Msg 6873** — `Redefinition of 'xsi' XML namespace prefix is not supported with ELEMENTS XSINIL option of FOR XML.` |
 | the clause with `FOR XML EXPLICIT` / `, XMLSCHEMA` / `, XMLDATA` | **Msg 6868** — `The following FOR XML features are not supported with WITH XMLNAMESPACES list: EXPLICIT mode, XMLSCHEMA and XMLDATA directives.` |
 
-Msg 6873 and 6868 belong to the `FOR XML` clause rather than the declaration list, so they fire only when the statement actually carries one; 6868 beats the simulator's own unmodeled-feature rejection for EXPLICIT and XMLSCHEMA.
+Msg 6873 and 6868 belong to the `FOR XML` clause rather than the declaration list, so they fire only when the statement actually carries one.
 Two prefixes may share a URI, and a declared-but-unused prefix still emits.
 `FOR JSON` ignores the clause entirely, as do `INSERT` / `UPDATE` / `DELETE`.
 
@@ -1301,8 +1300,8 @@ The subset itself is read only for its entities, where a literal not followed by
 
 ### Not modeled yet
 
-- `FOR XML … XMLSCHEMA` over a column of a type its inline schema has no mapping for — spatial, `vector`, `json` or a CLR type — raises `NotSupportedException`.
-- **The internal subset's own grammar under `CONVERT` style 2**: a malformed `ELEMENT`, `ATTLIST` or `ENTITY` declaration, a `DOCTYPE` without a name or not first, a second one, text ahead of the root and an unparsed entity's reference raise `NotSupportedException` where real raises its parse errors (Msg 9412, 9413, 9421, 9422, 9426, 9429, 9449, 9455 — probed 2026-10-21 against SQL Server 2025), once .NET's reader refuses the subset.
+- `FOR XML … XMLSCHEMA` over a column of `vector` or `json` type, which its inline schema has no mapping for, raises `NotSupportedException`.
+- **The internal subset's own grammar under `CONVERT` style 2**: a malformed `ELEMENT`, `ATTLIST` or `ENTITY` declaration, a `DOCTYPE` without a name or not first, text ahead of the root and an unparsed entity's reference raise `NotSupportedException` where real raises its parse errors (Msg 9412, 9413, 9421, 9422, 9426, 9429, 9449, 9455 — probed 2026-10-21 against SQL Server 2025), once .NET's reader refuses the subset; a second `DOCTYPE` is Msg 6359 here and Msg 9422 on real (probed 2026-12-24).
 
 ## Known gaps
 

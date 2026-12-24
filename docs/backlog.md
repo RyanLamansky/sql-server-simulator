@@ -192,7 +192,7 @@ Low priority / niche — simulatable (as placeholder constants or a small model)
 
 - **Settled — don't re-pitch:** `msdb.dbo.syspolicy_configuration.current_value` stays `nvarchar` — it's a *view-body* projection (not a resource column) mixing `int` rows with a `binary` GUID row, every consumer reads a single named row and CASTs it, so a variant migration there would only touch the view SQL text for no observable gain.
 - **Graph residue** — `NOT MATCH` over a `{1, n}` path — see [`graph.md`](graph.md#not-modeled-yet).
-- **Ownership residue** — `ALTER AUTHORIZATION` on an endpoint (to a login other than `sa`) or a server role, whose owners aren't carried → [`permissions.md`](permissions.md#ownership).
+- **Ownership residue** — `ALTER AUTHORIZATION` on an endpoint (to a login other than `sa`) or a fixed server role → [`permissions.md`](permissions.md#ownership).
 
 ## Over-permissive register
 

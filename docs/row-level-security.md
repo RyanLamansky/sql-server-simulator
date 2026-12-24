@@ -93,10 +93,10 @@ A predicate function's own reads lock as any read at the statement's isolation d
 
 ## Divergences
 
-- The lock DMVs show no `PAGE` or `METADATA` rows, the simulator's lock model taking neither, and a SERIALIZABLE predicate's equality lookup into a keyed table takes the range locks a scan would where real takes one key `S`.
+- The lock DMVs show no `METADATA` rows, the simulator's lock model taking none.
 - A write meeting a non-schema-bound predicate that no longer binds reports the body's Msg 4413 at line 12, where real's is at the writing statement's line (probed 2026-10-06 against SQL Server 2025).
 - `CONTAINSTABLE` ranks follow the simulator's ranking, not real's (see [`full-text.md`](full-text.md#not-modeled-yet)).
 
 ## Not modeled yet
 
-- Block predicates on a memory-optimized table's natively compiled writes, and the replication behavior `NOT FOR REPLICATION` names.
+- The replication behavior `NOT FOR REPLICATION` names.

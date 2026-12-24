@@ -16,7 +16,7 @@ Probed against SQL Server 2025.
   Wording is quirky for a CREATE (says "does not exist"), but probe-confirmed verbatim — real SQL Server resolves the principal first and these schemas tie to system principals.
 - **Three-part `db.schema.t`** routes the db segment through `Simulation.Databases` (case-insensitive).
   Missing database surfaces as Msg 208 / 3701 / 4701 per callsite (same as a missing table); existing-but-other-database resolves cross-DB for reads (SELECT / JOIN / catalog views) and for writes (see [Cross-database writes](#cross-database-writes) below).
-  **Four-part `server.db.schema.t`** always returns false (linked-server names aren't modeled — real SQL Server raises Msg 7202 for unknown server; the simulator surfaces Msg 208 instead).
+  **Four-part `server.db.schema.t`** always returns false: a linked server's name is resolved ahead of it, an unknown one being Msg 7202 ([`linked-servers.md`](linked-servers.md)).
   Empty middle segment (`db..table`) parses as `db.dbo.table` marked `SchemaOmitted`, which the resolvers read as an unqualified name in that database, so it searches the principal's default schema first there as real does.
   This makes cross-database short-form queries (`SELECT * FROM sales..Customer`) land in the correct database; temp-table forms (`tempdb..#foo`) still work because `TryResolveTable`'s `IsLocalTempName` check operates on the leaf regardless of qualifier.
 - **`CREATE TABLE schema.t`** where `schema` doesn't exist → **Msg 2760** (target schema for the create must already exist).
@@ -48,7 +48,7 @@ The compile-time walk also **downgrades**: a scope whose own sources expose the 
 **Single-table DML narrows it further.** An `UPDATE` / `DELETE` with no FROM clause admits exactly one qualifier — the target **as written** — so `UPDATE dbo.t SET id = t.id`, `UPDATE t SET id = dbo.t.id` and `UPDATE v SET id = v.id` all bind while `UPDATE t SET id = zz.id` is 4104 *even though `id` is a real column*, and `UPDATE v SET id = t.id` is 4104 too though `t` is the view's own base table.
 `Selection.QualifierIsDmlTarget` is that check, applied ahead of the leaf lookup in `TargetColumnTypeResolver` and in `ResolveUpdateTargetColumnType` (the SET list's parse-time scope).
 
-Not yet: the SET list's own **left-hand side** (`UPDATE t SET zz.id = 5`) drops its qualifier at the parse, and an `INSERT … VALUES (zz.id)` expression reports 207 — both are Msg 4104 on real.
+The SET list's own **left-hand side** (`UPDATE t SET zz.id = 5`) and an `INSERT … VALUES (zz.id)` expression are Msg 4104 too.
 
 ### Members written on a column
 
@@ -131,7 +131,6 @@ Locks likewise: the `LockManager` is per-`Simulation` and its resources hang off
 
 **Not modeled yet**
 
-- **The `OBJECT_*` scalars' metadata-visibility gate** reads the session's database rather than the one a three-part argument names; catalog-view visibility already follows the target.
 
 ## Modules reached through a three-part name
 
@@ -297,12 +296,9 @@ A NULL on any argument propagates NULL.
 - **Runtime-evaluated arguments**: `DECLARE @n nvarchar(100) = 'foo'; SELECT OBJECT_ID(@n)` works — both args are full `Expression`s.
 - **Unqualified function names resolve as any unqualified name does.** `BatchContext.TryResolveFunction` takes 2-/3-part names only, because a bare `f()` at a *call* site is Msg 195 on real; `OBJECT_ID` is a name lookup rather than a call, and real returns the id for `OBJECT_ID('f')`, so it asks `TryResolveFunctionName`, which takes the 1-part form through the default-schema search.
   Skipping the function namespace silently broke the common `OBJECTPROPERTY(OBJECT_ID('f'), …)` idiom, which reported NULL rather than the property.
-- **Temp-table divergence**: `OBJECT_ID('#foo')` resolves the session's `#foo` directly because `BatchContext.TryResolveTable` routes `#` leaves to the connection's temp dict regardless of qualifier.
-  Real SQL Server requires the explicit `tempdb..#foo` three-part form (since unqualified resolution targets the current DB, not tempdb).
-  The simulator's existing temp-routing simplification carries through; `OBJECT_ID('tempdb..#foo')` also works (probe-confirmed real behavior).
-- **Bracket-handling fidelity gap**: the runtime-string name parser strips bracket pairs at segment level (`'[dbo].[foo]'` → `dbo`+`foo`) and decodes `]]` → `]` inside brackets — but bracketed segments containing a literal `.` (`'[a.b].[c]'`, the literal-dot case) don't parse correctly (split on `.` happens before bracket-aware tokenization).
-  Rare in practice; revisit if a real app hits it.
-- **Arity**: too-few-args (`OBJECT_ID()`) currently surfaces as Msg 102 (the inner Parse failure path) rather than Msg 174 — same pattern as other built-ins; the simulator doesn't enforce min-args.
+- **Temp tables**: `OBJECT_ID('tempdb..#foo')` finds the session's `#foo`, and `OBJECT_ID('#foo')` is NULL, since an unqualified name resolves in the current database, not `tempdb` (probe-confirmed real behavior).
+- **Brackets**: the runtime-string name parser reads bracketed and quoted segments as the tokenizer does, a literal `.` inside one included.
+- **Arity**: `OBJECT_ID()` is Msg 189.
   Too-many-args raises Msg 174 verbatim.
 
 ## The system databases + database ids
@@ -341,7 +337,7 @@ Two sibling msdb Policy objects are seeded the same way (directly on msdb's `dbo
 - **`msdb.dbo.syspolicy_configuration`** — a **VIEW** projecting four probe-confirmed rows: `Enabled` = `1`, `HistoryRetentionInDays` = `0`, `LogOnSuccess` = `0`, `PurgeHistoryJobGuid` = a binary GUID.
   Two columns: `name` + `current_value`.
   SSMS's PolicyStore setup reads `(SELECT current_value FROM msdb.dbo.syspolicy_configuration WHERE name = '…')` for the three integer rows and casts each to `bit` / `int`.
-  On the real server `current_value` is `sql_variant` (int base for the three named rows, `binary` for the GUID); the simulator doesn't model sql_variant, and a single column can't hold both an int and a binary GUID, so **`current_value` is surfaced as `nvarchar`** — the integer rows stay CAST-compatible with the `bit` / `int` targets SSMS applies, and the GUID row (never cast by SSMS) carries the hex text.
+  On the real server `current_value` is `sql_variant` (int base for the three named rows, `binary` for the GUID); here **`current_value` is surfaced as `nvarchar`**, settled in [`backlog.md`](backlog.md#built-in-functions) — the integer rows stay CAST-compatible with the `bit` / `int` targets SSMS applies, and the GUID row (never cast by SSMS) carries the hex text.
   Values copied verbatim from the reference.
 - **`msdb.dbo.fn_syspolicy_is_automation_enabled()`** — a scalar **FUNCTION** returning `bit` `1` (probe-confirmed; consistent with `syspolicy_configuration`'s `Enabled = 1`).
   Constructed directly as a `ScalarFunction` with body `return cast(1 as bit)`.
@@ -393,6 +389,5 @@ Result type: `sysname`.
 
 All three read through the metadata-visibility filter of whichever database the name or id lands in — see [`permissions.md`](permissions.md#cross-database-metadata-visibility) for the Msg-916-vs-NULL split between the name form and the id form.
 
-- **TableType / sys.objects gap**: `OBJECT_NAME` and `OBJECT_SCHEMA_NAME` both resolve table-type objects through `Schema.TableTypes` directly, so `SELECT OBJECT_NAME(type_table_object_id) FROM sys.table_types` works.
-  `sys.objects` itself doesn't currently surface TT-rows (separate namespace per the `SchemaObjects()` enumerator's design), so the same lookup via `sys.objects WHERE type = 'TT'` returns empty.
-  Closing the gap is a `BuiltInResources` change, not a scalar change.
+- **Table types**: `OBJECT_NAME` and `OBJECT_SCHEMA_NAME` both resolve table-type objects through `Schema.TableTypes` directly, so `SELECT OBJECT_NAME(type_table_object_id) FROM sys.table_types` works.
+  `sys.objects` lists them as type `TT`.

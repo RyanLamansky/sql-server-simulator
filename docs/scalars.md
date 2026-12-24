@@ -236,8 +236,7 @@ Every half the collation declares folds — case, accent, kanatype and width —
 
 - **`UNICODE(input)`** returns `int`.
   Same input-handling shape as `ASCII`, but reads the .NET `char` directly rather than encoding it, so it is code-page independent.
-  Supplementary code points (above U+FFFF, e.g. `N'😀'`) return the high surrogate value (55357 for 😀) under the non-SC default collation — not the full Unicode code point.
-  An SC-aware variant returning 128512 would need explicit collation modeling; matches the simulator's "default collation only" stance.
+  Supplementary code points (above U+FFFF, e.g. `N'😀'`) return the high surrogate value (55357 for 😀) under the non-SC default collation, and the full code point (128512) under an `_SC` one.
 - **`CHAR(code)`** returns `char(1)` (not `varchar(1)` — probe-confirmed via `sql_variant_property(CHAR(65), 'basetype')`).
   NULL → NULL; out-of-range (negative / > 255) → NULL.
   Non-integer inputs truncate-to-int (`CHAR(65.7)` → `'A'`, `CHAR('65')` → `'A'`).
@@ -367,8 +366,7 @@ What the sweep found that a simpler rule would miss:
 ### Divergences
 
 - `JSON_QUERY` with four arguments raises state 2 on real and state 3 here, as with three.
-- An ODBC `{fn LEFT(x)}` is Msg 156 here; real counts it as Msg 174.
-- A `JSON_VALUE` whose `RETURNING` clause is followed by a third argument is counted here; real refuses the comma as Msg 102.
+- A `JSON_VALUE` whose `RETURNING` clause is followed by a third argument is Msg 102 near `returning` here; real names the comma.
 
 ## An argument's type against the parameter's
 
@@ -429,7 +427,6 @@ The bit-manipulation family gates its own arguments under a separate rule — se
 ### Divergences
 
 - **Argument evaluation order.**
-  Real converts every argument before running the function body; the simulator converts each where it is used, so `INDEX_COL` / `INDEXKEY_PROPERTY` / `STATS_DATE` resolve the named object first and return NULL for a missing one where real reports the later argument's overflow.
 - **A system procedure's Msg 8114 spells a decimal source `numeric`.**
   Real spells it `numeric` for a literal argument and `decimal` for a declared-`decimal` variable; the simulator's `SqlValue` carries no such name by the time it reaches the parameter boundary, so it takes the literal spelling — exact for every argument the EXEC literal grammar admits, and the same deferred column/variable-source-name boundary [`arithmetic.md`](arithmetic.md#numeric-vs-decimal-reported-type-name) records.
 
@@ -479,7 +476,6 @@ This is the *argument* rule; the slots these types can't reach at all — sortin
 
 ### Divergences
 
-- **`TRIM` of a binary** answers its `varchar` rendering on real (`TRIM(0x41)` is `A`) and raises Msg 8116 here.
 
 ## Type-check / random scalars: `ISNUMERIC` / `ISDATE` / `RAND` / `CRYPT_GEN_RANDOM`
 - **`ISNUMERIC(expression)`** returns `int` (1 / 0); NULL → 0 (not NULL).
@@ -571,7 +567,7 @@ Non-integer input raises **Msg 8116** (`ArgumentDataTypeInvalidForBitFunction`).
 The `<<` / `>>` binary operators desugar to the same `BitShift` class as `LEFT_SHIFT` / `RIGHT_SHIFT` — probe-confirmed that operator and function are byte-identical (`5 << 1` = `LEFT_SHIFT(5, 1)` = 10; `0x05 << 1` = `0x0A`; `5 << -1` = 2 reverses direction; binary operand → varbinary).
 Tokenized as two adjacent `<` / `>` operators (the tokenizer emits single-char operators), the shift is recognized in `Expression.ParseBinaryContinuation` via a doubled-adjacent peek (`IsAdjacentDoubledOperator`), mirroring the `||`-concat detection — a lone `<` / `>` stays a comparison for the boolean layer.
 **Precedence sits at the `+ - & | ^` level** (below `* / %`), left-associative: `2 * 3 << 1` = 12, `4 | 1 << 2` = 20, `5 << 1 + 1` = 11 (all probe-confirmed).
-The shared `BitShift` class only accepts integer operands (binary-operand and negative-shift full fidelity remain a function gap — the corpus exercises integer positive shifts only).
+The shared `BitShift` class takes integer and binary operands and a negative distance.
 
 ## `HASHBYTES(algorithm, input)`
 
@@ -584,7 +580,6 @@ Probe-confirmed against SQL Server 2025:
 - **Input** must be a character or binary type: `char`/`varchar`/`text` encode through the collation's ANSI code page, `nchar`/`nvarchar`/`ntext` UTF-16LE, binary verbatim (so `HASHBYTES('SHA2_256','x')` == `HASHBYTES('SHA2_256',0x78)`).
   Probe-confirmed real: hashing a `Turkish_CI_AS` column holding `Ğğ` equals hashing `0xD0F0`, its CP1254 bytes.
   A non-character / non-binary argument (int, numeric, untyped `NULL` literal) raises **Msg 8116** (`InvalidArgumentDataType`, "…of hashbytes function"); a typed-but-NULL string / binary yields a NULL result.
-- Divergence: the bare `NULL` literal is typed `int` in the simulator, so `HASHBYTES(alg, NULL)` reports the type word `int` where real reports `NULL` — both error, non-corpus edge.
 
 ### Unary `~` (bitwise NOT)
 
@@ -654,9 +649,8 @@ The formatter is a C-runtime `printf` subset (not `.NET string.Format`), distinc
 - **Argument handling**: a NULL argument or a specifier with no argument renders the literal text `(null)`; extra arguments are ignored; a NULL format string → NULL.
 - **Error handling** (the key divergence from RAISERROR, which throws): only a *consumed* argument whose type is fundamentally disallowed — anything but the integer family excluding `bit`, the string family, or the binary family — raises **Msg 2748** (`"Cannot specify <type> data type (parameter N) as a substitution parameter."`, probe-confirmed verbatim).
   Every other failure — a supported-but-mismatched argument (int into `%s`, string/binary into `%d`, bigint into a 32-bit specifier, int into `%I64d`), a malformed specifier, or an **empty format string** — does *not* throw; the whole result becomes SQL Server's terse in-server formatting-error diagnostic (`"Error: 50000, Severity: -1, State: 1. (Params:). The error is printed in terse mode…"` + trailing CRLF), captured byte-exact and returned as data.
-- **`msg_id` overload not backed by `sys.messages`**: a numeric first argument (user id ≥50000 or any system id) returns **NULL**, matching real SQL Server's behavior for an *unknown* id.
-  Known system-message text isn't modeled (no `sys.messages`).
-- **Divergence**: a scale-0 `numeric`/`decimal` argument is a valid substitution type on real SQL Server (then fails formatting → terse diagnostic); the simulator raises Msg 2748 for any decimal/numeric regardless of scale.
+- **`msg_id` overload**: a numeric first argument formats a message `sp_addmessage` added; a system id returns **NULL**, real's answer for an *unknown* id, `sys.messages` holding none of real's own rows.
+- A `numeric` / `decimal` argument is a valid substitution type that then fails formatting (the terse diagnostic), as on real.
 
 ## Password hashing: `PWDENCRYPT` / `PWDCOMPARE`
 
@@ -690,15 +684,14 @@ Like real SQL Server, the result is **`sql_variant`** carrying a per-property in
 
 **`permissions([object_id [, 'column']])`** (`Parser/Expressions/PrincipalIdScalars.cs`, `Permissions`) — the deprecated statement/object/column permission bitmap.
 Real SQL Server still evaluates it (SSMS's Table Designer issues a pre-open probe batch — `select user_name(), @@MAX_PRECISION, is_member('db_owner'), permissions(), DatabasePropertyEx(db_name(), N'collation'), SERVERPROPERTY('IsFullTextInstalled'), schema_name()` — whose failure on the missing built-in blocked the designer with "Unspecified error"), so **no deprecation warning is raised**.
-The simulator's session principal is always the database-owning `dbo` (consistent with `HAS_PERMS_BY_NAME` always returning 1 and the current-principal placeholders resolving to `dbo`), so the returned masks are the fixed privileged (owner) defaults probed against SQL Server 2025 rather than a per-grant computation:
+For `dbo` the masks are the owner's, probed against SQL Server 2025, and a restricted principal's follow its grants:
 
 - **Niladic** → `50201342` — the statement-permission mask a `db_owner` (non-sysadmin) carries in a user database: low bits CREATE TABLE / PROCEDURE / VIEW / RULE / DEFAULT / FUNCTION + BACKUP DATABASE / LOG, each mirrored into the with-grant-option high half (`<<16`); the server-scope CREATE DATABASE bit (probed `+0x10001` in `master`) is absent.
 - **`permissions(object_id)`** → `1948217375` (the owner mask for a user table/view) when the id resolves to an object in the current database (walks `Schema.SchemaObjects()` + `Schema.TableTypes`); NULL argument or an id resolving to no object → NULL.
 - **`permissions(object_id, 'column')`** → `1082605703` when the id resolves to a table carrying the named column; NULL argument, an unresolved id, or an unknown column → NULL.
 
 Result type `int`.
-**Divergence**: because the simulator has no `EXECUTE AS` principal switching, the masks are the same regardless of grants/denies to other principals — dbo is always the owner.
-The object mask is the user-table shape for every resolvable object type (EXECUTE-only procedure/function masks aren't distinguished).
+A procedure's mask is its own (`EXECUTE` alone for a grantee of it).
 See [`permissions.md`](permissions.md) for the GRANT/REVOKE/DENY model these defaults stand in for.
 
 ## Varbinary-to-hex system functions: `sys.fn_varbintohexsubstring` / `sys.fn_varbintohexstr`
@@ -729,7 +722,7 @@ Constants whose values don't carry real session/server identity in the simulator
 - **`HOST_ID()`** — the client process id as a padded `char(10)`, never NULL: the process id a TDS client's LOGIN7 sent, the host process for an in-process session, the value `sys.dm_exec_sessions.host_process_id` and `sysprocesses.hostprocess` report (type probed 2026-10-15 against SQL Server 2025).
 - **`PUBLISHINGSERVERNAME()`** — `@@SERVERNAME` as `nvarchar(256)`, a database that isn't replicated publishing from its own server (probed 2026-10-15).
 - **`ORIGINAL_DB_NAME()`** — the database the login asked for (the connection string's `Initial Catalog`, LOGIN7's database), or the empty string when it named none, whatever `USE` has done since (probed 2026-09-28 against SQL Server 2025).
-- **`GETANSINULL([db])`** — returns 1 (the simulator's ANSI-NULL behavior matches `SET ANSI_NULLS ON`, which is the only modeled mode).
+- **`GETANSINULL([db])`** — returns 1, under `SET ANSI_NULLS OFF` too.
 - **`@@DATEFIRST`** — session state (`SimulatedDbConnection.DateFirst`), default 7 (Sunday), `tinyint`.
   `SET DATEFIRST` carries semantic effect — see [`SET DATEFIRST and the parts that read it`](#set-datefirst-and-the-parts-that-read-it).
 - **`@@OPTIONS`** — the fresh-session 5432 with two bits tracking the session: `QUOTED_IDENTIFIER` (256) at the parse position and `XACT_ABORT` (16384) at run time.
@@ -794,7 +787,7 @@ These carry real per-session state on `SimulatedDbConnection` (not placeholder c
   **Fresh-session defaults** (probe-confirmed against SQL Server 2025 on a SqlClient connection): every option is 1 **except `ARITHABORT` and `NUMERIC_ROUNDABORT`, which default 0**.
   The six ANSI toggles are recorded as live state on `SimulatedDbConnection` (`AnsiNulls` / `AnsiPadding` / `AnsiWarnings` / `Arithabort` / `ConcatNullYieldsNull` / `NumericRoundabort`) via their `SET` handlers (`RecordSessionStateOption` in `Simulation.Set.cs`, wired into both the single and comma-list `SET opt1, opt2, … ON|OFF` forms); `QUOTED_IDENTIFIER` reads the tracked `QuotedIdentifiers` state.
   A `SET` inside a procedure, trigger or dynamic-SQL body applies there and reverts on return, `ANSI_NULLS` aside, which a procedure or trigger body ignores — see [`session-options.md`](session-options.md#how-far-a-set-reaches).
-  `ANSI_PADDING` alone is recorded without its storage semantics: trailing-space padding on assignment isn't modeled.
+  `ANSI_PADDING OFF` trims trailing blanks as a column created under it stores them, a nullable `char` included.
   Names are case-insensitive; an unknown option name returns NULL.
 - **`CONTEXT_INFO()`** + **`SET CONTEXT_INFO <value>`** — the legacy single 128-byte slot.
   NULL until set; the value is kept as set, at most 128 bytes, and `CONTEXT_INFO()` right-pads it to 128, so `DATALENGTH(CONTEXT_INFO())` reads 128 — and NULL for an empty `0x`.
@@ -803,7 +796,7 @@ These carry real per-session state on `SimulatedDbConnection` (not placeholder c
 - **`CONNECTIONPROPERTY(name)`** — `sql_variant` (like real), reading the same transport `sys.dm_exec_connections` reports ([`catalog-views.md`](catalog-views.md)): `TCP` and the endpoints over the TDS endpoint, real's `Shared memory` shape in-process.
   Real's base types hold: `nvarchar` throughout, but a `varchar` `client_net_address` and a `smallint` `local_tcp_port` (probed 2026-09-25).
 - **`CURRENT_TRANSACTION_ID()`** — bigint from a server-wide counter: one id per user transaction, drawn at its BEGIN, and a fresh one for each autocommit statement that asks; `sys.dm_tran_current_transaction` / `dm_tran_active_transactions` / `dm_tran_session_transactions` list the same ids (probed 2026-09-25).
-- **`CURRENT_REQUEST_ID()`** — int, returns 0 (the simulator doesn't multiplex requests per session; probe-confirmed value for a single-request session).
+- **`CURRENT_REQUEST_ID()`** — int, 0 on a session without MARS (probe-confirmed) and the running request's own id on one with it, an in-process session being one.
 
 **`SESSION_ID()` is deliberately not modeled** — it's not a box-product function (raises Msg 195 on SQL Server 2025; it's a dedicated-SQL-pool / cloud surface).
 `@@SPID` is the box session-id mechanism.
@@ -914,7 +907,7 @@ Yields one row per substring split on the single-character separator.
   The third argument must be a parse-time-constant integer expression (the schema is shape-fixed at compile time).
   The gate first walks the arg for any variable via `Expression.ContainsVariableReference` — **every** variable-bearing shape raises Msg 8748, not only a bare `@v` (probe-confirmed: `cast(@v as int)`, `@v + 0`, and `(@v)` all reject) — then evaluates against an empty resolver to catch column references.
   Constant shapes with no variable are accepted (probe-confirmed: `cast(1 as int)`, `(1)`, `1 + 0` all add the ordinal column).
-  `ContainsVariableReference` recurses through the common containers (`VariableReference` / `Parenthesized` / `Cast` / `TwoSidedExpression`); a variable buried in a less-common container is a residual coverage gap.
+  `ContainsVariableReference` walks the whole expression, so a variable is found however deep it sits.
 - NULL `input` → zero rows; empty `input` → one row with empty value (and ordinal 1 in the ordinal-enabled form).
 - NULL / empty / multi-character `separator` → Msg 214 at runtime (probe-confirmed: validated before the input — NULL sep raises 214 even when input is also NULL).
 - The separator is **matched under the collation** the input and separator resolve to (`Collation.IndexOf`), so an accent-insensitive split on `N'e'` also splits at an `é` and a width-insensitive split on `N' '` also splits at an ideographic space.
@@ -1179,5 +1172,5 @@ Compiled patterns are cached per translated-pattern-plus-options key, bounded at
 - Matching runs over **UTF-16 code units** where RE2 runs over code points, so a supplementary character counts as two positions in `REGEXP_INSTR` / `REGEXP_MATCHES`.
 - `ERROR_STATE()` inside a T-SQL CATCH reads **one lower than the wire state** on real for Msg 19301 and Msg 19303 (`REGEXP_COUNT`'s START rejection is state 1 on the wire, 0 to `ERROR_STATE()`).
   The simulator has one state field and models the wire value, which is what every client sees.
-- `sp_describe_first_result_set` on real declares `REGEXP_REPLACE(<char(N)>, …)` as `char(8000)` while the value it returns is only the input's width — internally inconsistent, and unreachable in a value model that encodes by declared type.
-  The simulator declares `varchar(8000)`, which produces identical values and identical `DATALENGTH`.
+- `sp_describe_first_result_set` on real declares `REGEXP_REPLACE(<char(N)>, …)` as `char(8000)` while the value it returns is only the input's width — internally inconsistent.
+  The simulator declares and returns the same.

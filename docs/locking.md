@@ -526,7 +526,7 @@ A hint that locks the read — `UPDLOCK`, `XLOCK`, `TABLOCKX`, `HOLDLOCK` / `SER
 The reads once kept their level's behavior under every hint, so an `UPDLOCK` read-modify-write under READ UNCOMMITTED or `READ_COMMITTED_SNAPSHOT` read a value another transaction then overwrote — a lost update.
 
 The closed `TableHintNames` accept-list still raises Msg 321 on unknown names.
-Conflict-detection (`Msg 1047` on `NOLOCK + XLOCK`, `Msg 1065` on NOLOCK against a DML target) is unmodeled.
+Which hints conflict is under [Hint-conflict detection](#hint-conflict-detection).
 
 ## Isolation-level semantics
 

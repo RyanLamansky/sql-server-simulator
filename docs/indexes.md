@@ -33,7 +33,7 @@ It fires ahead of every name-resolution error (a missing table and a missing INC
 **The filter's grammar is a restricted one**: an `AND` of `column <op> constant`, `column IN (constants)` and `column IS [NOT] NULL`, the column on the left and each constant a literal, a negated one or a CAST of one.
 Real refuses the other connectives where its parser meets them — **Msg 156** at `OR`, `LIKE`, `BETWEEN`, `EXISTS` or a leading `NOT`, **Msg 102** near `'NOT'` for `NOT IN` — and any other comparison (`a = b`, `1 = a`, `a + 1 = 2`, `a = ABS(1)`, `a = @@SPID`) is **Msg 10735** (probed 2026-09-24).
 A bare column, parenthesized or not, is the plain syntax error at the token after it — Msg 102, or Msg 156 for a keyword — where a condition elsewhere would be Msg 4145 (`ParserContext.InFilterPredicate`; probed 2026-10-06), for a filtered statistic as for an index.
-One rendering divergence remains: real stores a CAST constant as `CONVERT([int],(1))` in `filter_definition`, where the simulator stores the folded `(1)`.
+A CAST constant is stored as real stores it, `CONVERT([int],(1))`.
 
 The simulator has no B-tree storage, so an index never constrains inserts (UNIQUE aside) and isn't a stored ordered structure.
 UNIQUE indexes participate in INSERT / UPDATE / MERGE enforcement alongside `KeyConstraint`.
@@ -41,7 +41,7 @@ The `WITH (...)` clause (`Simulation.ParseOptionalIndexWithClause`) is scanned f
 A `REBUILD` with `RESUMABLE = ON` and no `ONLINE = ON` is **Msg 11438** as `CREATE INDEX`'s is, a bare `WAIT_AT_LOW_PRIORITY` in the list is Msg 102 (it is legal only nested in `ONLINE`'s own list), and an integer given to an `ON` / `OFF` `SET` option — `ALLOW_ROW_LOCKS`, `ALLOW_PAGE_LOCKS`, `OPTIMIZE_FOR_SEQUENTIAL_KEY`, `STATISTICS_NORECOMPUTE` — is **Msg 153** naming it as written where `IGNORE_DUP_KEY`'s is Msg 102 (probed 2026-09-30).
 `DROP_EXISTING = ON` replaces the index of that name in place, keeping its `index_id` (the replacement reuses the old object id, which is what index ids are allocated by); a missing one is **Msg 7999**, clustered-to-nonclustered **Msg 1925**, and a PRIMARY KEY / UNIQUE constraint's index may be recreated only as the index the constraint enforces — **Msg 1907** otherwise — so only its options change (probed 2026-09-26).
 The rest (`ONLINE` / `SORT_IN_TEMPDB` / …) are parsed parens-balanced and discarded, once the statement has checked the names against the options it takes — an unknown one is **Msg 155** naming the statement, `REBUILD` and `ALTER TABLE` refuse a few known ones the same way, `COMPRESSION_DELAY` is **Msg 122** and `MAX_DURATION` without `RESUMABLE = ON` **Msg 11431** (probed 2026-09-26).
-The trailing `ON <filegroup>` placement clause (e.g. `ON [PRIMARY]`) must name a registered filegroup but isn't otherwise recorded; `ON scheme(column)` places the index on a partition scheme — see [`partitioning.md`](partitioning.md#placement).
+The trailing `ON <filegroup>` placement clause (e.g. `ON [PRIMARY]`) must name a registered filegroup, which `sys.indexes.data_space_id` then reports; `ON scheme(column)` places the index on a partition scheme — see [`partitioning.md`](partitioning.md#placement).
 The same two trailers are accepted on inline `CONSTRAINT … PRIMARY KEY | UNIQUE` clauses inside CREATE TABLE and on `ALTER TABLE … ADD CONSTRAINT … PRIMARY KEY | UNIQUE (cols)`, plus `) ON [PRIMARY] [TEXTIMAGE_ON [PRIMARY]]` at the end of CREATE TABLE — the full SSMS-scripting verbosity surface.
 
 ### Inline indexes in CREATE TABLE
@@ -98,7 +98,7 @@ While an index is disabled:
 
 `REBUILD` re-validates the rows that accumulated while the index was out, exactly as a fresh `CREATE UNIQUE INDEX` would: **Msg 1505** if any duplicate got in, naming the index (or constraint) whose key collided.
 Once rebuilt, enforcement returns with the wording of whatever declared it — Msg 2601 for an index, **Msg 2627** for a constraint.
-A `REBUILD` of an index that was never disabled is a no-op success, and the form accepts `PARTITION = ALL` plus its own `WITH (…)` block, both discarded.
+A `REBUILD` of an index that was never disabled changes no row, and the form accepts `PARTITION = ALL` plus its own `WITH (…)` block, whose options take effect (`FILLFACTOR`, `DATA_COMPRESSION` …).
 `sys.indexes.is_disabled` projects the flag.
 
 **A divergence worth naming**: the seek acceleration below does *not* consult `IsDisabled`.
@@ -543,7 +543,6 @@ The canonical form (probe-confirmed verbatim against SQL Server 2025):
 - `IN` renders each element parenthesized inside the list (`status in (1,2,3)` → `([status] IN ((1), (2), (3)))`).
 
 Any node outside that grammar returns `false`, so `RenderFilterDefinition` yields NULL and the catalog reports NULL with `has_filter` still set — those shapes (`OR`, `NOT`, `BETWEEN`, function calls) are exactly the ones a real server rejects at CREATE for a filtered index, so a NULL there never hides a definition a real server would have stored.
-(Two rare literal-typing corners still diverge — see [Fidelity gaps](#fidelity-gaps).)
 
 ## Existing-data validation at CREATE
 
@@ -664,7 +663,7 @@ A later `ALTER TABLE ADD CONSTRAINT` takes the next id up, since its own id is a
 A PK defaults **clustered** (unless declared `NONCLUSTERED`); a UNIQUE constraint defaults **nonclustered** (unless declared `CLUSTERED`) — captured at parse time (`ParseInlineKeyKindAndModifiers` → `KeyConstraint.IsClustered`) across inline column constraints, table-level constraints, and `ALTER TABLE ADD CONSTRAINT` (the shape the bacpac loader emits).
 At most one clustered index exists per table, enforced on every path: `CREATE INDEX` and `ALTER TABLE ADD CONSTRAINT … CLUSTERED` raise **Msg 1902 State 3** naming the existing clustered index, and two CLUSTERED constraints in one CREATE TABLE raise **Msg 8112** instead (real's distinct message for the case where neither entry exists yet to name). Two PRIMARY KEYs — both clustered by default — report Msg 8110 ahead of either, probe-confirmed.
 
-`compression_delay` is **NULL** on every row: it carries a minute-delay only for columnstore indexes (unmodeled), and is NULL for every rowstore index (probe-confirmed).
+`compression_delay` carries a columnstore index's delay in minutes and is NULL for every rowstore index (probe-confirmed).
 SMO's index-scripting query reads it as `CAST(i.compression_delay AS int)` with no `ISNULL` wrapper.
 
 ### `sys.index_columns` — 10-column probe-confirmed shape

@@ -223,7 +223,6 @@ A `VALUES` row has no query block to rank it and draws as it would without the c
 ## Deferred
 
 - Multi-name `DROP SEQUENCE a, b, c` — the comma-separated form works (inherited from the shared DROP parser); each name is dropped independently with `IF EXISTS` applied uniformly.
-- `INFORMATION_SCHEMA.SEQUENCES` — ISO-standard surface, not shipped.
   Apps that query catalogs typically use `sys.sequences` instead.
 
 ## Not modeled yet

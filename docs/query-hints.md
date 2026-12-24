@@ -142,7 +142,7 @@ The join hints, `FORCE ORDER` and the `TABLE HINT` clauses come back on an `Opti
 ### `USE HINT('name' [, 'name'] …)` — the one name-validated OPTION hint
 
 Every DacFx reverse-engineering query (`sqlpackage /Action:Export`) ends with `OPTION (USE HINT('FORCE_LEGACY_CARDINALITY_ESTIMATION'))`.
-Unlike the rest of the OPTION grammar (parse-and-discard, no argument check), `USE HINT` is the one hint whose string argument SQL Server validates by name, so the simulator does too (`ConsumeUseHint` in `Selection.Hints.cs`):
+`USE HINT` is the one hint whose string argument SQL Server validates by name, so the simulator does too (`ConsumeUseHint` in `Selection.Hints.cs`):
 
 - Each argument must be a **non-null string literal** (`'…'` or `N'…'`).
   A non-string argument or empty parens raises the generic **Msg 102** (probe-confirmed: `USE HINT()` → `Incorrect syntax near ')'`, `USE HINT(123)` → `near '123'`).
@@ -219,12 +219,11 @@ Beside it, `RECOMPILE` and `USE HINT('DISABLE_TSQL_SCALAR_UDF_INLINING')` set th
 - **A three-part name with an empty schema** — real names `db..t` as written in the index-hint messages; the simulator fills in the schema (`'db.dbo.t'`).
 - **Msg 364's companion warning**: real follows it with the view's Msg 4430, which the simulator, raising Msg 364 as the batch compiles, doesn't send.
 - **The order an index-hinted scan returns rows in** — real scans the hinted index and returns its key order (`WITH (INDEX(ix_c))` over `c DESC` comes back by `c` descending, a heap's `INDEX(ix)` by `ix`'s key, re-probed 2026-10-06); the simulator's scan keeps its own order.
-  So does an unhinted query real answers from a narrower covering index, and an `IN` list seeks its values in written order where real sorts them.
+  So does an unhinted query real answers from a narrower covering index.
   Not chased: the order is the physical one of the index real's plan reads.
 - **Join-hint feasibility through `APPLY` and semi-joins** — real refuses `OPTION (HASH JOIN)` over a `CROSS APPLY` or an `EXISTS` whose correlation isn't an equality once decorrelated, and some `RIGHT LOOP JOIN`s, as its decorrelation and join reordering decide; those are left alone here.
   Not chased: the shapes follow real's rewrites, not the query as written.
 - **`FORCESEEK` over a comparison that converts the column** — real can't seek a `varbinary` or `varchar` column compared with an `int`, whose comparison converts the column, and refuses the hint with Msg 8622 (probed 2026-10-25 against SQL Server 2025); the simulator answers the query, seeking where it can.
-- **Msg 8625 from dynamic SQL run by `sp_executesql`** after `EXEC (…)` ran the same text: real's cached plan sends none, where the simulator's separate compile sends it once more.
 - **`INDEX = (value-list)` equals-form** — probe-confirmed that real SQL Server raises `Msg 102` on the equals-with-multiple-values form anyway (the docs notwithstanding), so the simulator's "= takes one literal" rule matches by parsing as well.
 
 `FROM t NOLOCK` without parens is *not* a deprecated hint shape — it parses as the bare-alias form (`FROM t <alias>`) on both real SQL Server and the simulator.

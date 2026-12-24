@@ -61,8 +61,8 @@ CREATE TRIGGER <name> ON { <table> | <view> | DATABASE } [WITH <options>] { AFTE
 ```
 
 `PERMISSION_SET` defaults to `SAFE`.
-`AUTHORIZATION` parses and is discarded — assembly ownership by a named principal isn't modeled, so every assembly reports `principal_id` 1 (dbo).
-`FROM '<path>'` raises `NotSupportedException`: the simulator has no server-side filesystem.
+`CREATE ASSEMBLY`'s `AUTHORIZATION` parses and is discarded, so a new assembly reports `principal_id` 1 (dbo) until `ALTER AUTHORIZATION ON ASSEMBLY::` moves it ([`permissions.md`](permissions.md#ownership)).
+`FROM '<path>'` raises `NotSupportedException`: it doesn't read the simulation's server disk yet.
 
 The class segment is commonly bracketed (`asm.[Namespace.Class].Method`) because a namespace-qualified name contains dots; the object-name parser keeps a bracketed segment whole, so both spellings resolve.
 
@@ -348,7 +348,6 @@ The strong-named case is unprobed.
 - **Connections other than the context connection** from an `EXTERNAL_ACCESS` or `UNSAFE` assembly throw `NotSupportedException` inside Msg 6522 rather than connecting.
 - CLR type members beyond the modeled shapes: a member through a three-part column name, an `UPDATE … FROM` alias target's mutator, `SqlMethod(OnNullCall = false)` / `InvokeIfReceiverIsNull`, `SqlFacet` on a member, `ValidationMethodName`, and the `IsDeterministic` / `IsPrecise` flags a persisted computed column or index would read.
 - A CLR type as `sql_variant`'s base, in a partition function or an index's `INCLUDE`, an `ALTER ASSEMBLY` that re-shapes a registered class, and a client-side materialized instance (`GetValue` returns the bytes).
-- `OBJECT_ID(name, 'TA')` and the other CLR object-type codes as the filter argument.
 - `SqlMetaData`'s constructors taking a `SortOrder` or a UDT type.
 - The `SqlUserDefinedAggregate` flags `IsNullIfEmpty` / `IsInvariantTo*` and `MaxByteSize` — read by real's optimizer and serializer, ignored here.
 - `INSERT` into a CLR table-valued function reports Msg 208 where real reports its "derived table is not updatable" error; a T-SQL multi-statement function's is real's Msg 270.

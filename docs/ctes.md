@@ -51,7 +51,7 @@ That's why the parser records these at their parse sites (`ParserContext.Recursi
 They're recorded rather than raised on sight because a branch only becomes *the recursive member* once its parse turns up a self-reference, which can come after the construct — `Simulation.With.cs` raises once the branch is classified.
 The **anchor** member and a **non-recursive** CTE keep every one of these constructs.
 
-Two related rejections fire earlier and differ from real in *which* error, not in whether the query is refused: an `ORDER BY` in the CTE body is Msg 102 where real gives Msg 1033, and two self-references in one member surface as Msg 209 (ambiguous column) before the Msg 253 check meant for them.
+An `ORDER BY` in the CTE body is Msg 1033, and two self-references in one member Msg 253, as on real.
 
 `OPTION (MAXRECURSION N)` parses inside `Selection.ParseQueryExpression` after ORDER BY/OFFSET/FETCH and writes to every binding in scope.
 The rest of the statement `OPTION (…)` list parses here too — see [`query-hints.md`](query-hints.md) for which hints carry meaning and which are accepted and discarded.
@@ -105,7 +105,7 @@ The view forms compose with everything else the header carries: the column-renam
 A recursive CTE works in a body the same as at statement level — the body re-parses per invocation, so each execution owns fresh bindings.
 
 Parenthesized query positions never route through that seam and so keep rejecting the WITH, which is what real does: a derived table, a scalar or `IN` subquery, a scalar UDF's `RETURN (…)` expression, and `MERGE … USING (…)` all answer **Msg 156** (`Incorrect syntax near the keyword 'with'.`).
-Real follows that with Msg 319 and Msg 102; the simulator raises the first.
+Msg 319 and Msg 102 follow it, as on real.
 The FROM-clause leg takes one deliberate step to get there: a `(` whose first interior token is WITH is classified as a derived table rather than a parenthesized join group, so the rejection carries 156 instead of the join group's 102.
 
 Two body-side interactions live in their own features:

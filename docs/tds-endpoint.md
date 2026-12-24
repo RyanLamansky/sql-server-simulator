@@ -107,7 +107,7 @@ Not modeled yet: real's `max worker threads` cap and the `THREADPOOL` wait past 
   Batch-aborting errors (deadlock class 13, class ≥ 17, `NotSupportedException`) still throw out of the outcome stream into `ExecuteBatchAsync`'s / the RPC loop's top-level `catch`, which closes the batch with `DONE_ERROR`.
   Continuation applies to both SQLBatch and RPC (they share `StreamOutcomesAsync`); an RPC whose earlier statement set an output parameter before a later statement errored still writes that parameter's RETURNVALUE (probe-confirmed against real SQL Server 2025).
   The in-process ADO path never opts in — it stays fail-fast (first error throws).
-  Classification and the known gap (a genuine syntax error mid-batch continues over the wire) are in [`control-flow.md`](control-flow.md); `SET XACT_ABORT ON` suspends the continuation, ending the batch and rolling the transaction back — see [`transactions.md`](transactions.md#set-xact_abort).
+  Classification is in [`control-flow.md`](control-flow.md); `SET XACT_ABORT ON` suspends the continuation, ending the batch and rolling the transaction back — see [`transactions.md`](transactions.md#set-xact_abort).
 - **PRINT / low-severity RAISERROR and every other informational message**: each arrives as an info outcome in the engine's stream and goes out as one INFO token, ahead of the next outcome's tokens — except Msg 8153 and Msg 3621, which close the statement they follow and so are written before that statement's DONE, where real sends them.
   A `PRINT` or `RAISERROR` then closes with its own DONE (`0x00F7` / `0x00F6`), so an INFO never sits against a COLMETADATA with no DONE between — the adjacency SqlClient's token reader stalls on until command timeout, and go-mssqldb drops the message over (go-sqlcmd shakedown).
   An INFO token must never follow the final DONE either, so a response ending in messages closes with the batch's own DONE after them.
@@ -665,7 +665,7 @@ A real build number is load-bearing for SSMS's per-build client feature gates (A
 
 - Login INFO states are approximations.
 - MARS and TDS 8.0 / `Encrypt=Strict` ship (see [MARS](#mars-multiple-active-result-sets) below and the strict paragraph up top); no plaintext sessions, no integrated auth (an SSPI/FedAuth login presents an empty SQL username, which under a non-empty registry fails as Msg 18456 rather than negotiating).
-- Credential-enforcement edges not modeled: password policy (`CHECK_POLICY` / expiration / lockout) never enforced; no login auditing.
+- Credential-enforcement edges not modeled: password expiration and lockout.
 - RPC parameters are gap-free in both directions: every input TYPE_INFO is accepted — TVP / UDT / `sql_variant` / `text` / `ntext` / `image` — every client value-stream column type (bulk / TVP) decodes through the shared `TdsWireValue` / `TdsColumnDecoder`, and output-direction UDT / `sql_variant` parameters write back as RETURNVALUE tokens (see [CLR-UDT / sql_variant parameters](#clr-udt--sql_variant-parameters)).
   Non-cursor well-known ProcIDs beyond the sp_execute/sp_prepare family are rejected with ERROR 50000 naming the id.
 - Mid-stream attention (cancel) ships — see below, including inside a single statement.

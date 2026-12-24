@@ -267,7 +267,7 @@ The object-grain `IsGranted` is `minor_id`-aware too: its satisfiers carry `mino
 Every column *read* — select list, WHERE, JOIN ON, GROUP BY, HAVING, ORDER BY, an UPDATE `SET`'s RHS, and an `OUTPUT` clause's `INSERTED` / `DELETED` — requires SELECT on that column; `SELECT *` and `DELETED.*` expand to all columns.
 Every column *assigned* in an UPDATE `SET` requires UPDATE on that column.
 A base table touched **without naming a column** (`COUNT(*)` / `SELECT 1` / `EXISTS (SELECT * …)`, or a `MERGE`'s `USING` table no clause reads) is checked as requiring SELECT on **every** column (real's behavior — probed).
-**INSERT stays object-grain** (a table / schema / db INSERT grant suffices; column-level INSERT grants aren't modeled — see [Known gaps](#known-gaps)); `DELETE` is not column-grantable, so `DELETE` itself stays object-grain (only its read-implies-SELECT is column-grain).
+**INSERT stays object-grain** (a table / schema / db INSERT grant suffices; a column list on INSERT is real's Msg 1020); `DELETE` is not column-grantable, so `DELETE` itself stays object-grain (only its read-implies-SELECT is column-grain).
 
 **Msg 229 vs Msg 230.**
 A denied column raises **Msg 230** (`The <PERM> permission was denied on the column '<col>' of the object '<obj>', database '<db>', schema '<schema>'.`, sev 14 state 1), naming the first offending column in ascending ordinal order.
@@ -286,7 +286,8 @@ Both SELECT and the UPDATE pair (assigned columns need UPDATE, WHERE / SET-RHS c
 All probe-confirmed against SQL Server 2025.
 
 **Coverage note.**
-Column collection uses the structural expression visitors, which don't recurse through every container (fixed-return scalar functions like `DATALENGTH(col)`, and columns buried in some non-arithmetic function args, are missed) — a residual gap that can under- or over-report a column in those uncommon shapes.
+Column collection uses the structural expression visitors, which reach a column inside a function's arguments.
+They miss a **correlated outer reference**: with `SELECT` granted on `t(id)` alone, `SELECT id, (SELECT t.b) FROM t` and `… WHERE EXISTS (SELECT 1 WHERE t.b = 42)` read `b` where the uncorrelated spelling is Msg 230.
 Direct references, arithmetic / comparison, `CAST`, aggregates, and `SELECT *` are covered.
 
 ### Cross-database references
@@ -452,7 +453,7 @@ A role has an owner (`owning_principal_id`, dbo by default), itself allowed; a s
 
 **`ALTER AUTHORIZATION ON [<class>::]<entity> TO {<principal> | SCHEMA OWNER}`** (`Simulation.AlterAuthorization.cs`) covers `OBJECT` (the default, a queue included), `SCHEMA`, `TYPE`, `XML SCHEMA COLLECTION`, `ROLE`, `FULLTEXT CATALOG`, `ASSEMBLY`, `SYMMETRIC KEY`, `CERTIFICATE`, `ASYMMETRIC KEY`, `MESSAGE TYPE`, `CONTRACT`, `SERVICE`, `REMOTE SERVICE BINDING`, `ROUTE` and `DATABASE`, plus `sp_changedbowner`.
 Every class but `OBJECT`, `TYPE` and `XML SCHEMA COLLECTION` takes a one-part name: a dotted one is Msg 15151 quoting it whole (probed 2026-10-16 against SQL Server 2025).
-The classes nothing here carries — `FULLTEXT STOPLIST` (the system stoplist included), `SEARCH PROPERTY LIST`, `AVAILABILITY GROUP`, `DATABASE SCOPED CREDENTIAL` — find no entity (Msg 15151 in the class's words), an `ENDPOINT` resolves the system endpoints, all `sa`'s, a `SERVER ROLE` the server's roles, `LOGIN` is Msg 15344, and a class word outside real's grammar is Msg 102 near its first word as the batch compiles (probed 2026-10-16 against SQL Server 2025).
+The classes nothing here carries — `FULLTEXT STOPLIST` (the system stoplist included), `SEARCH PROPERTY LIST`, `AVAILABILITY GROUP` — find no entity (Msg 15151 in the class's words), an `ENDPOINT` resolves the system endpoints, all `sa`'s, a `SERVER ROLE` the server's roles, `LOGIN` is Msg 15344, and a class word outside real's grammar is Msg 102 near its first word as the batch compiles (probed 2026-10-16 against SQL Server 2025).
 Any database principal may own a database-scoped securable — users, `guest`, `dbo`, roles (fixed ones and `[public]` included) and application roles — but not `sys` / `INFORMATION_SCHEMA`; `SCHEMA OWNER` is accepted only for an object, type or XML schema collection.
 The refusals, each an error factory with its number: a trigger or constraint (Msg 15346), a temp table, a `USER::`, an `APPLICATION ROLE::` or a `LOGIN::` (Msg 15344), a system message type, contract or service (Msg 9663, once the new owner is known to exist — `AutoCreatedLocal` is no system route and changes hands), a service's owner that is a role (Msg 15345, which the other broker classes allow), the four fixed schemas `dbo` / `guest` / `sys` / `INFORMATION_SCHEMA` (Msg 15150; the fixed-role schemas are movable), a system type (Msg 15247), `master` / `model` / `tempdb` (Msg 15109), a database owner that is a server role (Msg 15353) or already a user there (Msg 15110), a certificate's or asymmetric key's owner that is a role (Msg 15345), and Msg 15151 for everything not found — worded by the class looked for, and a three-part object name is never found.
 The entity resolves before the new owner.
@@ -492,7 +493,7 @@ All probed 2026-09-27 against SQL Server 2025, which raises the SELECT denial an
 A `WITHOUT LOGIN` owner's or creator's `SYSTEM_USER` under `EXECUTE AS OWNER` / `SELF` is the deterministic SID every such user reports, where real's is random.
 
 **Not modeled yet.**
-Moving a system endpoint to a login other than `sa`, and any server role, raise `NotSupportedException`: neither owner is carried.
+Moving a system endpoint to a login other than `sa`, and a fixed server role, raise `NotSupportedException`; a custom server role changes owner.
 An `INSERT … SELECT` over two denied objects raises the target's INSERT denial, where real raises only the source's SELECT denial (probed 2026-10-19 against SQL Server 2025).
 `ALTER AUTHORIZATION ON DATABASE` raises no `ALTER_AUTHORIZATION_SERVER` event for a server-scope DDL trigger, among the server-level events [`triggers.md`](triggers.md#not-modeled-yet-1) lists.
 
@@ -810,7 +811,7 @@ A `DENY` binds even a login that also holds `ALTER ANY DATABASE`.
 #### Not modeled yet
 
 - A column-level permission on a catalog view (`GRANT SELECT (name) ON sys.objects`) raises `NotSupportedException`.
-- The permissions whose statements the simulator doesn't have stay catalog truth: the endpoint, event-notification and availability-group families and `ALTER RESOURCES`.
+- The permissions whose statements the simulator doesn't have stay catalog truth: the endpoint and availability-group families and `ALTER RESOURCES`.
 - `UNSAFE ASSEMBLY` as a signing certificate's or key's login holds it under `clr strict security`; it is read only as a `TRUSTWORTHY` database's owner's (see [`clr-assemblies.md`](clr-assemblies.md#what-the-server-takes-the-edition-the-catalog-and-clr-strict-security)).
 - `ALTER AUTHORIZATION` on a fixed server role raises `NotSupportedException`: on real it ended the probing session (2026-10-21).
 - `ALTER LOGIN [sa] DISABLE` is discarded, since `sa` isn't in the registry, and `ALTER LOGIN [sa] WITH PASSWORD` (or `sp_password` on it) meets real's policy check (Msg 33062 for a too-short password, probed 2026-09-30 against SQL Server 2025) and then `NotSupportedException`: recording a password for `sa` would switch the TDS endpoint from accepting any credentials to enforcing them, and real's own answer to a wrong `OLD_PASSWORD` is Msg 15151.
@@ -859,7 +860,7 @@ Guest's access follows its `CONNECT` alone, and `master` and `tempdb` refuse to 
 A catalog view is a securable of the database it's read in, `GRANT` / `REVOKE` / `DENY` resolving `sys.<view>` to its id.
 A restricted principal's read of one is refused with Msg 229 naming the view in `mssqlsystemresource` when a `DENY` reaches it, or when the view is one the seed grants `public` and no grant reaches it any more — a revoked seed row refuses `sys.tables`, while a view outside the seed answers only to a `DENY`, since real grants those elsewhere (`PermissionChecker.CanReadCatalogView`, the seed set being `master`'s larger one there).
 
-**Not modeled yet**: the grants real's `msdb` roles hold on msdb's own tables, procedures and XML schema collections, whose objects the simulator doesn't carry, and `master`'s `SELECT` for `public` on its five `spt_*` tables.
+**Not modeled yet**: the grants real's `msdb` roles hold on msdb's procedures and XML schema collections and on the tables the simulator doesn't carry, and `master`'s `SELECT` for `public` on its five `spt_*` tables.
 
 **`sys.database_role_members`** (2-col full row): `role_principal_id` / `member_principal_id`.
 
@@ -878,7 +879,7 @@ Rows carry the same restricted-session filter as `sys.server_principals`.
 **`sys.server_permissions`** (10-col, `sys.database_permissions` shape) projects `Simulation.ServerPermissions` — class 100 / `class_desc` `SERVER` / `major_id` 0 for the ON-less and `ON SERVER::` forms, class 101 / `class_desc` `SERVER_PRINCIPAL` / `major_id` = the target login's `principal_id` for `ON LOGIN::` — with canonical type codes and canonical uppercase `permission_name`s, starting with `sa`'s `CONNECT SQL` and `public`'s `VIEW ANY DATABASE`; a restricted session sees only the rows whose grantee it can see.
 **`sys.server_role_members`** (2-col) projects `Simulation.ServerRoleMembers` (`role_principal_id` / `member_principal_id`), which starts with `sa`'s `sysadmin` row.
 
-**Empty encryption-key views** (full probe-confirmed SQL Server 2025 shape, zero rows — no principal-security key model): `sys.asymmetric_keys` (16-col), `sys.certificates` (17-col), `sys.credentials` (7-col).
+**Key and credential views** (full probe-confirmed SQL Server 2025 shape): `sys.asymmetric_keys` (16-col), `sys.certificates` (17-col), `sys.credentials` (7-col) — see [`encryption-keys.md`](encryption-keys.md).
 SMO's Login / User property-bag and Script queries `LEFT JOIN` these — the User bag joins `sys.certificates` / `sys.asymmetric_keys` on `sid`; the Login bag joins `sys.credentials` on `credential_id`, `sys.server_permissions` on `grantee_principal_id`, and (as `master.sys.*`) certificates / asymmetric_keys on `sid`; Login scripting `INNER JOIN`s `sys.server_role_members` to enumerate fixed-server-role memberships.
 `sys.asymmetric_keys.cryptographic_provider_algid` is `sql_variant` in real SQL Server; surfaced as nvarchar (the view is always empty).
 Registered in `BuiltInResources.Security.cs` via the shared `EmptyCatalogRows`.
@@ -943,24 +944,24 @@ That makes it catchable (unlike the class-15 variant) and puts it ahead of the M
 Probed against SQL Server 2025 for shape + return type.
 The current-principal / id scalars read the session's effective principal; `HAS_PERMS_BY_NAME` / `IS_MEMBER` / `IS_ROLEMEMBER` route through the permission checker (a dbo session keeps its historical `1` / membership answers via the same dbo short-circuit).
 
-**Current-principal placeholders** (parens-less when reserved, parens-bearing otherwise) — these read the session's effective principal (see [Session principal & impersonation](#session-principal--impersonation)); an unauthenticated, unimpersonated session still returns `'dbo'` everywhere:
+**Current-principal placeholders** (parens-less when reserved, parens-bearing otherwise) — these read the session's effective principal (see [Session principal & impersonation](#session-principal--impersonation)); an unauthenticated, unimpersonated session answers `'dbo'` for its user and `'sa'` for its login:
 - `CURRENT_USER` — reserved keyword, no parens (dispatched directly from `Expression.Parse`'s expression-start switch, NOT through `ResolveBuiltIn`).
 - `SESSION_USER` — same shape, reserved + no parens.
 - `SYSTEM_USER` — same shape, reserved + no parens.
 - `USER` — same shape, reserved + no parens.
 - `USER_NAME([id])` — zero-arg returns `'dbo'`; with an arg, looks up `Database.Principals` by id (matching `DatabasePrincipal.PrincipalId`) and returns the name or NULL.
 - `SUSER_NAME([id])` / `SUSER_SNAME([sid])` — the effective login for the no-arg form, else the `sys.server_principals` row carrying that id or sid (NULL when none does).
-- `ORIGINAL_LOGIN()` — returns `'dbo'`.
+- `ORIGINAL_LOGIN()` — the login the session opened as, `'sa'` by default.
 
 **Principal-id scalars** (`Parser/Expressions/PrincipalIdScalars.cs`):
 - `USER_ID([name])` — zero-arg returns `Database.DboPrincipalId` (=1); with an arg, walks `Database.Principals` for a name match.
-- `SUSER_ID([login_name])` — same lookup walk as `USER_ID`; the simulator doesn't separate database principals from server logins in its model.
+- `SUSER_ID([login_name])` — the server principal's id, NULL for a name only a database user has.
   Result type `int`.
 - `DATABASE_PRINCIPAL_ID([name])` — alias of `USER_ID` with the same lookup behavior; real SQL Server exposes both names against the same backing lookup.
 
 **Permission-check placeholders**:
 - `HAS_PERMS_BY_NAME(securable, securable_class, permission [, …])` returns NULL for a NULL `permission`, `1` for a dbo session on whatever exists (preserving the DacFx bacpac-export gate `HAS_PERMS_BY_NAME(NULL, N'DATABASE', N'VIEW DEFINITION')` = 1), and otherwise the real checker result (1/0) for a `DATABASE` / `OBJECT` / `SCHEMA` securable_class; the server forms — a NULL class, `SERVER` and `LOGIN` — are in [Scalars and functions](#scalars-and-functions).
-  Even for dbo, real answers 0 for an object, schema or column that isn't there and NULL for a class it doesn't know or a NULL object (probed 2026-09-26 against SQL Server 2025); an unknown permission name is NULL on real but still 1 here, since the permission catalog covers only the modeled names.
+  Even for dbo, real answers 0 for an object, schema or column that isn't there and NULL for a class it doesn't know or a NULL object (probed 2026-09-26 against SQL Server 2025); an unknown permission name is NULL too.
   An unresolvable OBJECT / SCHEMA securable or an unrecognized class returns NULL.
 - `PERMISSIONS([object_id [, 'column']])` — dbo's masks are fixed per kind of object; anyone else's are built bit by bit from the checker, every bit grantable under `CONTROL`, NULL for an object it can't see (probed 2026-10-06 against SQL Server 2025).
   The bit layout is on the `Permissions` expression; its two quirks short of dbo are a view column's `0x80`, shown only in the grantable half, and a multi-statement function's write bits, never held.
@@ -970,14 +971,14 @@ The current-principal / id scalars read the session's effective principal; `HAS_
 
 ## Known gaps
 
-- **Column-level grants** ship for SELECT / UPDATE / REFERENCES reads and writes, on tables and views alike, and a column list on INSERT is real's Msg 1020 — see [Column-level grants](#column-level-grants). Residual gap: the structural-visitor coverage gap for columns buried in some non-arithmetic function containers.
+- **Column-level grants** ship for SELECT / UPDATE / REFERENCES reads and writes, on tables and views alike, and a column list on INSERT is real's Msg 1020 — see [Column-level grants](#column-level-grants). Residual gap: a correlated outer reference inside a subquery isn't checked.
 - **Server permissions whose statements aren't built** — endpoints and a signed assembly's login's `UNSAFE ASSEMBLY`; every modeled server-scope statement is gated — see [Server permissions and the fixed server roles](#not-modeled-yet).
-- **`master`'s and `msdb`'s own seeded grants** — `EXECUTE` on the system procedures and the grants to principals the simulator doesn't carry; a grant naming a system procedure is refused in a user database on real and unresolved here.
+- **`msdb`'s own seeded grants** — `EXECUTE` on its procedures and the grants to principals the simulator doesn't carry.
 - **`sys.server_permissions` endpoint rows** — real seeds `public` with per-endpoint `CONNECT` (class 105) alongside the class-100 rows the simulator seeds; the simulator models no endpoint class.
 - **Application-role edges** — a pooled TDS reset clears the role instead of killing the session (real's Msg 596), `sp_setapprole` under `EXECUTE AS` leaves the impersonated identity on top, and the ODBC `{Encrypt}` password escape doesn't parse.
   See [Application roles](#application-roles).
 - **DDL statement gates** cover every modeled CREATE / ALTER / DROP — see [DDL statement gates](#ddl-statement-gates).
   `CREATE ASSEMBLY` covers through `CONTROL` rather than real's `ALTER ANY ASSEMBLY`, which `sys.fn_builtin_permissions` lists but no check reads.
 - **`ALTER TABLE ADD`-column SET-reads detection** on the joined form isn't distinguished — a joined UPDATE / DELETE SELECT-checks all backing-table sources unconditionally.
-- **`CREATE USER … FROM EXTERNAL PROVIDER`** + the `WITH` option tail — parse-and-discard.
-- **Login-model edges** — password policy (`CHECK_POLICY` / expiration / lockout) is not enforced.
+- **`CREATE USER … FROM EXTERNAL PROVIDER`** — Msg 156 near `from`.
+- **Login-model edges** — password expiration and lockout are not enforced; `CHECK_POLICY`'s length and complexity rules are.

@@ -46,7 +46,7 @@ Coverage:
   Two rowversion columns in one `@t` raise Msg 2738.
 - **Inline `INDEX`** in both forms, with CREATE TABLE's grammar and enforcement (see [`indexes.md`](indexes.md)) — a unique one raises Msg 2601 naming `dbo.@t` (probed 2026-09-25).
   A read seeks a table variable's keys and indexes as it seeks a `#temp` table's, locking nothing: 2,000 point lookups by primary key over 100,000 rows took 21 s, every one a scan, and take 66 ms (measured 2026-10-26, Release).
-  A table type takes them too and builds them per instance; a multi-statement function's return table raises `NotSupportedException`.
+  A table type takes them too and builds them per instance; a multi-statement function's return table accepts one but doesn't enforce a unique one, where real raises Msg 2601 naming `dbo.@r` (probed 2026-12-24 against SQL Server 2025).
 
 Rejected at parse time (probe-confirmed against real SQL Server's grammar):
 - **`CONSTRAINT name`** (named constraints, inline or table-level) → Msg 102 ("Incorrect syntax near 'CONSTRAINT'").
@@ -121,11 +121,9 @@ The defaulted value is coerced into the target column's type via the same `Coerc
 
 ## Fidelity gaps remaining
 
-- A table type's backing table lists none of its indexes in `sys.indexes` — not its PRIMARY KEY's, nor an inline `INDEX` — where real lists both under `sys.table_types.type_table_object_id`.
-- A table variable carries a name inside `tempdb` — `#` and eight hex digits of a negative object id, a fresh one per declaration, typed or not (`Simulation.AllocateTableVariableInternalName`) — which real's messages and system-named constraints use (probed 2026-09-28 against SQL Server 2025): Msg 2628 names the table `tempdb.dbo.#B1B3DE12`, a CHECK or DEFAULT keeps all nine characters (`CK__#B678932F__a__…`), a PRIMARY KEY or UNIQUE the first eight (`PK__#BA49241__…`), and Msg 547 names the table `@t` with no column, while Msg 515 and Msg 2627 keep `@t`.
+- A table variable carries a name inside `tempdb` — `#` and eight hex digits of a negative object id, a fresh one per declaration, typed or not (`Simulation.AllocateTableVariableIdentity`) — which real's messages and system-named constraints use (probed 2026-09-28 against SQL Server 2025): Msg 2628 names the table `tempdb.dbo.#B1B3DE12`, a CHECK or DEFAULT keeps all nine characters (`CK__#B678932F__a__…`), a PRIMARY KEY or UNIQUE the first eight (`PK__#BA49241__…`), and Msg 547 names the table `@t` with no column, while Msg 515 and Msg 2627 keep `@t`.
   Real draws the id from `tempdb`'s allocator, whose values carry the instance's history, so the digits match its shape, not its value; the hex is the table variable's object id, which spends no id of the current database's; the constraint names' own hash suffixes follow the simulator's general constraint-name quirk.
 - `tempdb`'s catalog lists only the running batch's table variables, where real lists every session's, under the `#`-and-hex name that is also its object id ([`temp-tables.md`](temp-tables.md#tempdbs-catalog-lists-them)).
-- A multi-statement TVF's return table is named `tempdb.dbo.@r` in Msg 2628 and its Msg 547 names `tempdb`, where real names the function (`db.dbo.f`) and its database (probed 2026-09-28).
 
 ## Architecture notes
 

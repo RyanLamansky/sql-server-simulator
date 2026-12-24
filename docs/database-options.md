@@ -1,8 +1,8 @@
 # `ALTER DATABASE` SET-option surface
 
 Closed accept-list parser (`RecognizedDatabaseOptions` in `Simulation.Alter.cs`) covering every database-scope toggle SqlPackage emits from a bacpac's `SqlDatabaseOptions` element.
-Most options are recorded without behavior — see [Recorded switches](#recorded-switches) — and only the nine "load-bearing" toggles (`COMPATIBILITY_LEVEL`, `ALLOW_SNAPSHOT_ISOLATION`, `READ_COMMITTED_SNAPSHOT`, `RECURSIVE_TRIGGERS`, `TRUSTWORTHY`, `DB_CHAINING`, `READ_ONLY` / `READ_WRITE`, `CHANGE_TRACKING`, `MEMORY_OPTIMIZED_ELEVATE_TO_SNAPSHOT`) drive actual behavior.
-`RECOVERY` is tracked without driving anything — the simulator has no transaction log, but `sys.databases.recovery_model` / `recovery_model_desc` report it, and a bacpac carries the source database's value, so an imported database describes itself the way the original did.
+Most options are recorded without behavior — see [Recorded switches](#recorded-switches), which names the few of them that do more — and the "load-bearing" toggles (`COMPATIBILITY_LEVEL`, `ALLOW_SNAPSHOT_ISOLATION`, `READ_COMMITTED_SNAPSHOT`, `RECURSIVE_TRIGGERS`, `TRUSTWORTHY`, `DB_CHAINING`, `READ_ONLY` / `READ_WRITE`, `CHANGE_TRACKING`, `MEMORY_OPTIMIZED_ELEVATE_TO_SNAPSHOT`) drive actual behavior.
+`RECOVERY` governs the log chain, so `BACKUP LOG` under `SIMPLE` is Msg 4208 ([`backup-restore.md`](backup-restore.md)); `sys.databases.recovery_model` / `recovery_model_desc` report it, and a bacpac carries the source database's value, so an imported database describes itself the way the original did.
 Real ships `master` / `tempdb` / `msdb` SIMPLE and `model` FULL, which every new user database inherits (probe-confirmed).
 
 ## Target database
@@ -71,7 +71,8 @@ See [Query Store](#query-store).
 
 ## Recorded switches
 
-The `OnOff` options, `PAGE_VERIFY` (and its legacy `TORN_PAGE_DETECTION` spelling), `CURSOR_DEFAULT`, `PARAMETERIZATION`, the access mode, `TARGET_RECOVERY_TIME`, `DELAYED_DURABILITY`, and `FILESTREAM` are recorded on the database (`Database.Switches` / `PageVerify` / `UserAccess` / `TargetRecoveryTimeSeconds` / `DelayedDurability` / `FileStreamNonTransactedAccess`) without driving anything, and reported by `sys.databases`' option columns and `DATABASEPROPERTYEX` (probed 2026-09-26 against SQL Server 2025) — save `PARAMETERIZATION FORCED`, which decides the text [Query Store](#query-store) stores.
+The `OnOff` options, `PAGE_VERIFY` (and its legacy `TORN_PAGE_DETECTION` spelling), `CURSOR_DEFAULT`, `PARAMETERIZATION`, the access mode, `TARGET_RECOVERY_TIME`, `DELAYED_DURABILITY`, and `FILESTREAM` are recorded on the database (`Database.Switches` / `PageVerify` / `UserAccess` / `TargetRecoveryTimeSeconds` / `DelayedDurability` / `FileStreamNonTransactedAccess`), most without driving anything, and reported by `sys.databases`' option columns and `DATABASEPROPERTYEX` (probed 2026-09-26 against SQL Server 2025).
+Those that do drive something: `CURSOR_DEFAULT LOCAL` scopes a cursor whose `DECLARE` names neither scope, `ANSI_NULL_DEFAULT` settles an undeclared column's nullability where the session's `ANSI_NULL_DFLT_*` don't, `AUTO_CREATE_STATISTICS` and `AUTO_UPDATE_STATISTICS` gate [the statistics lifecycle](indexes.md#the-statistics-lifecycle), `SINGLE_USER` keeps other sessions out, and `PARAMETERIZATION FORCED` decides the text [Query Store](#query-store) stores.
 Every database, system or user, starts from the same defaults: automatic statistics creation and update and temporal history retention on, page verification `CHECKSUM`, `MULTI_USER`, a target recovery time of 60 seconds, Service Broker enabled, everything else off — save what the system databases ship with (`master` a recovery time of 0, `master` and `model` the broker off, `master` and `msdb` snapshot isolation allowed; probed 2026-09-30).
 `TORN_PAGE_DETECTION OFF` clears torn-page detection alone: a `CHECKSUM` database stays `CHECKSUM` (probed 2026-09-30).
 Turning `AUTO_CREATE_STATISTICS` off takes its incremental mode with it.
@@ -281,7 +282,7 @@ Login and server-role DDL don't: those write `master`, which can never be read-o
 | every `DROP` of an object | after — real checks existence before the access mode |
 
 The **full-text** statements report the subsystem's own **Msg 7690** instead (`Full-text operation failed because database is read only.`), at severity 16 and a state per statement: `CREATE FULLTEXT CATALOG` 100, `DROP FULLTEXT CATALOG` 102, `CREATE FULLTEXT INDEX` 103, `DROP FULLTEXT INDEX` 105.
-`CREATE SCHEMA` raises Msg 3906 and then real's own trailing Msg 2759, of which the simulator reports the 3906.
+`CREATE SCHEMA` raises Msg 3906 and then its trailing Msg 2759.
 
 `master` and `tempdb` **pin** the option and raise **Msg 5058** class 16 for either value asked for — `Option '<READ_ONLY|READ_WRITE>' cannot be set in database '<n>'.` — at their own states, **5** for `master` and **4** for `tempdb`.
 `model` and `msdb` both accept it.
@@ -289,9 +290,9 @@ The **full-text** statements report the subsystem's own **Msg 7690** instead (`F
 `COMPATIBILITY_LEVEL` is the one `SET` option a read-only database itself refuses (Msg 3906, followed by Msg 5069).
 `ALLOW_SNAPSHOT_ISOLATION`, `READ_COMMITTED_SNAPSHOT`, `RECURSIVE_TRIGGERS`, `ANSI_NULLS`, `RECOVERY` — and `READ_WRITE` itself — all move freely on one, probe-confirmed by reading the flags back.
 
-**A bacpac import lands writable.**
-DacFx omits the access mode from `SqlDatabaseOptions` even when exporting a read-only database (verified against the WideWorldImporters and AdventureWorks models, neither of which carries the property), and an `IsReadOnly` property is deliberately not translated: the element is read in phase 1, before the schema and data load, so a `READ_ONLY` set there would refuse the rest of its own import.
-Carrying it wants a post-load hook.
+**A bacpac import lands writable unless its model says otherwise.**
+DacFx omits the access mode from `SqlDatabaseOptions` even when exporting a read-only database (verified against the WideWorldImporters and AdventureWorks models, neither of which carries the property), and the element is read in phase 1, before the schema and data load, so a `READ_ONLY` set there would refuse the rest of its own import.
+A model that does declare `IsReadOnly` has it applied once the load finishes (`BacpacReader.ApplyDeferredDatabaseOptions`).
 
 ## `COLLATE` clause
 
@@ -305,8 +306,7 @@ Per-column declarations, the postfix `expr COLLATE name` operator, coercibility 
 
 ## `IsFullTextEnabled`
 
-Not handled here — emitted by SqlPackage as `EXEC sp_fulltext_database 'enable|disable'`, a system sproc the simulator doesn't model.
-See [`full-text.md`](full-text.md) for the broader full-text deferral.
+Not an `ALTER DATABASE` option: SqlPackage emits it as `EXEC sp_fulltext_database 'enable|disable'`, which sets `sys.databases.is_fulltext_enabled` (see [`full-text.md`](full-text.md)).
 
 ## Database states
 
@@ -354,7 +354,7 @@ All of it was probed 2026-09-27 against SQL Server 2025.
 **The system databases' files** are their install-time ones (`BuiltInResources.InitialFiles`, probed 2026-10-16 against SQL Server 2025's Linux setup).
 `tempdb` has eight data files in a `PRIMARY` that grows them all together (`is_autogrow_all_files` 1): `tempdev` at `tempdb.mdf` as file 1, its log `templog` as file 2, then `tempdev2` to `tempdev8` at `tempdb2.ndf` to `tempdb8.ndf` as files 3 to 9, each 8 MB and growing by 64 MB — the size `sys.master_files` lists, the one `tempdb` is recreated at on every start, where `tempdb.sys.database_files` on a server that has run a while reports what it has grown to.
 `master` and `msdb` grow by 10 percent, and the `master`, `model` and `tempdb` logs report their unlimited ceiling as -1 where `msdb`'s and every created database's report the 2 TB cap.
-**Divergence**: `master`'s and `msdb`'s sizes track their contents on real (664 and 256 pages for `master`, 1968 and 128 for `msdb` on the reference); here they start at 1024 like any other file.
+**Divergence**: `master`'s and `msdb`'s sizes track their contents on real (664 and 256 pages for `master`, 1968 and 128 for `msdb` on the reference); here `master`'s files and `msdb`'s log start at 1024 like any other file, and only `msdb`'s data file follows its contents.
 
 **Sizes.**
 A size, ceiling or growth is written in `KB`, `MB` (the default), `GB` or `TB` and kept in 8 KB pages, rounded up to a whole 64 KB extent (`21001KB` is the 2632 pages `21000KB` is); a growth may be a percentage instead.
@@ -413,7 +413,7 @@ Probed 2026-09-27 against SQL Server 2025.
   `FOR SECONDARY` on one of six primary-only options is Msg 12110, naming `GLOBAL_TEMPORARY_TABLE_AUTO_DROP` as `DISABLE_GLOBAL_TEMP_TABLE_AUTODROP` and the minutes option as `AUTO_ABORT_PAUSED_INDEX`.
   Real sets the *primary* `FULLTEXT_INDEX_VERSION` from a `FOR SECONDARY` set, and ignores a `FOR SECONDARY` ledger endpoint `OFF`; both are mirrored.
 - **Refusals by phase.** The value and replica refusals above are raised compiling the batch.
-  Running, a caller without `ALTER` on the database gets Msg 15247 state 13, a read-only database Msg 3906 for `SET` (`CLEAR` still succeeds), a plan handle Msg 12117 (the plan cache hands none out), a ledger endpoint Msg 12136 unless it is an `https://…blob.core.windows.net` URL and then Msg 37531, there being no credential to reach it, and the Synapse-only `DW_COMPATIBILITY_LEVEL` a class-16 Msg 102; each ends the batch, and a `TRY` catches it.
+  Running, a caller without `ALTER` on the database gets Msg 15247 state 13, a read-only database Msg 3906 for `SET` (`CLEAR` still succeeds), any plan handle Msg 12117, one `sys.dm_exec_cached_plans` lists included, a ledger endpoint Msg 12136 unless it is an `https://…blob.core.windows.net` URL and then Msg 37531, there being no credential to reach it, and the Synapse-only `DW_COMPATIBILITY_LEVEL` a class-16 Msg 102; each ends the batch, and a `TRY` catches it.
   Inside a user transaction the statement is Msg 226 state 7, which acts as under `XACT_ABORT` ([`transactions.md`](transactions.md)).
 - **What a value drives.** `PREVIEW_FEATURES` admits SQL Server 2025's preview vector surface — the `float16` base type, `CREATE VECTOR INDEX` and `VECTOR_SEARCH` ([`vector.md`](vector.md)) — read from the database compiling the statement.
   `VERBOSE_TRUNCATION_WARNINGS` is the other one that changes behavior: with it on, a compatibility level of 150 or more selects the verbose Msg 2628 for string truncation over Msg 8152, and trace flag 460 selects it whatever the option and level say.
@@ -428,12 +428,12 @@ Probed 2026-09-27 against SQL Server 2025.
 
 ### Not modeled yet
 
-- Every option but `VERBOSE_TRUNCATION_WARNINGS` and `PREVIEW_FEATURES` is recorded without effect — `IDENTITY_CACHE = OFF`, `GLOBAL_TEMPORARY_TABLE_AUTO_DROP = OFF` and the rest change nothing the simulator does.
+- Every option but `VERBOSE_TRUNCATION_WARNINGS`, `PREVIEW_FEATURES` and `TSQL_SCALAR_UDF_INLINING` is recorded without effect — `IDENTITY_CACHE = OFF`, `GLOBAL_TEMPORARY_TABLE_AUTO_DROP = OFF` and the rest change nothing the simulator does.
 
 ## Bacpac loader context
 
 `EmitDatabaseOptions` in `ModelXmlReader.cs` translates each `SqlDatabaseOptions` property to its `ALTER DATABASE … SET …` form.
-Options that fall outside the accept-list (e.g. unrecognized future toggles) record on `BacpacLoadResult.Warnings` and the load continues — graceful degradation per the load-best-effort contract.
+Options that fall outside the accept-list (e.g. unrecognized future toggles) record on `BacpacImportResult.Warnings` and the load continues — graceful degradation per the load-best-effort contract.
 See [`bacpac-loader.md`](bacpac-loader.md).
 
 The `QueryStore*` properties are the one family that can't go property by property, for two reasons that only show up together:

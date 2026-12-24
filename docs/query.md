@@ -57,7 +57,7 @@
   An arm real settles while compiling — a `THEN` whose condition folds TRUE behind ones that fold otherwise, the `ELSE` once every condition folds otherwise, `IIF`'s by its folded condition — types the result as itself when it is a string or binary of the unified type's kind short of `max`, in the unified collation: `IIF(1 = 1, CAST('a' AS char(5)), CAST('b' AS varchar(2)))` is `char(5)` and `CASE WHEN 1 = 1 THEN 'ab' ELSE 'abcde' END` `varchar(2)`, the arm a column or not, while an arm of the other string kind (`'ab'` beside `N'abcde'`), a `max` sibling, a number or a date keeps the unified type (`CASE WHEN 1 = 1 THEN 1 ELSE 2.5 END` is `numeric(2, 1)`) (probed 2026-10-06 against SQL Server 2025; `Expression.SettledArmType`).
   `COALESCE` settles over constants alone on its first non-NULL argument (`COALESCE(CAST('a' AS char(5)), CAST('b' AS varchar(10)))` is `char(5)`; `UPPER`, which real doesn't fold, isn't one), and beside a column only through leading NULL constants and a literal its metadata types NOT NULL — `'ab'`, `-5`, `'a' + 'b'` — so `COALESCE('ab', col)` is `varchar(2)` and NOT NULL while `COALESCE(CAST('ab' AS varchar(2)), col)` and `COALESCE(5 + 0, 7)` unify and read nullable.
   A fold over constants alone that converts its settled arm to a `max` type is nullable (`CASE WHEN 1 = 1 THEN 'ab' ELSE CAST('x' AS varchar(max)) END`), where the same arm beside a NOT NULL `max` column isn't.
-  The settled type also decides whether JSON text embeds raw in a JSON builder (see [`json.md`](json.md#divergences)).
+  The settled type also decides whether JSON text embeds raw in a JSON builder (see [`json.md`](json.md)).
   **Msg 8133** fires at parse when every result expression (every THEN body + the explicit ELSE if present; an absent ELSE counts as implicit bare NULL) is a bare `NULL` literal — `Expression.IsBareNullLiteral` unwraps `Parenthesized` so `(NULL)` still trips.
   A single typed branch (e.g. `CAST(NULL AS int)`) satisfies the rule.
   `IIF` enforces the same check on its two value arms (real SQL Server desugars IIF to CASE).
@@ -281,7 +281,7 @@ The Msg 8155 case reports the whole run rather than stopping at the first, so `(
 Before this shipped the simulator returned empty-named columns there, and resolved them to the wrong values.
 
 The 8155 check needs the alias for its message, so it only runs when the source has one.
-An **unaliased** derived table is still accepted, where real requires the alias — a separate over-permissive gap.
+A derived table without an alias is Msg 102, as on real.
 
 ## Pagination (`OFFSET ... FETCH`)
 - OFFSET requires ORDER BY (else Msg 102).
@@ -390,7 +390,6 @@ Inner plans (a join's sources, a subquery, a view body) are untouched, matching 
 
 **Argument errors.** A negative *literal* never reaches the option's own validation because the grammar has no sign slot, so real reports **Msg 102** near the `-`; a literal that isn't an int is **Msg 1080** echoing it (`The integer value 2.5 is out of range.`); a NULL or negative *variable* is **Msg 507** class 16 state 2 (`Invalid argument for SET ROWCOUNT. Must be a non-null non-negative integer.`).
 
-**Divergence.** Real counts a `MERGE`'s *actions* against the cap; the simulator caps the materialized source rows, which agrees whenever each source row draws an action and otherwise lets a declining row consume a slot.
 
 ## `WINDOW w AS (…)` named-window clause (SQL Server 2022+)
 - A trailing `WINDOW name AS (<over-body>) [, …]` clause (between HAVING and ORDER BY) defines named windows an `OVER w` reference resolves to.
@@ -430,7 +429,7 @@ Real answers this position with its own error numbers rather than the inline one
 A frame written in the *refinement* rather than inherited stays on the inline Msg 10752 path, and the refinement's ORDER BY reaches the same Msg 5308 / 5309 constant gate an inline one does.
 `PERCENTILE_CONT` / `PERCENTILE_DISC` take only PARTITION BY from the definition — their ordering always comes from WITHIN GROUP.
 
-`NEXT VALUE FOR seq OVER w` takes a named window too; like the inline body, the ordering it names is discarded, so values follow the row order (probed 2026-09-24).
+`NEXT VALUE FOR seq OVER w` takes a named window too, whose ordering the values follow ([`sequences.md`](sequences.md)).
 
 ## `TABLESAMPLE`
 - `TABLESAMPLE [SYSTEM] (n PERCENT | n ROWS) [REPEATABLE (seed)]` on a FROM source parses and is **discarded** — the query returns every row.
@@ -486,7 +485,7 @@ So the simulator carries its own probed list in `ConstantFolding.FoldedBuiltIns`
 Folding is bottom-up and one non-foldable argument stops it: `ABS(LEN('abc'))` is rejected, `LEN(UPPER('abc'))` and `CONCAT('a', GETDATE())` sort.
 A column, variable or subquery anywhere inside likewise stops it — `IIF(1 = 1, col, 2)`, `CASE WHEN col = 1 THEN 1 ELSE 2 END` and `CASE WHEN EXISTS (SELECT 1) THEN 1 ELSE 2 END` all sort.
 
-A term reading only a derived source's column of bare NULLs (`ORDER BY d.v + 1` or `ORDER BY CHARINDEX(d.v, N'abc')` over `(SELECT NULL AS v) d`) is Msg 408 on real, which folds the column as the NULL keyword it reads as, while a bare `ORDER BY d.v` sorts (probed 2026-12-17 against SQL Server 2025); the simulator sorts all three.
+A term reading only a derived source's column of bare NULLs (`ORDER BY d.v + 1` or `ORDER BY CHARINDEX(d.v, N'abc')` over `(SELECT NULL AS v) d`) is Msg 408 on real, which folds the column as the NULL keyword it reads as, while a bare `ORDER BY d.v` sorts (probed 2026-12-17 against SQL Server 2025); the simulator sorts the first and the last, and refuses the `CHARINDEX` with Msg 8116.
 Not modeled yet.
 
 Detection is `Expression.IsWrittenConstant` = a parse-time mark (set by the built-in dispatcher and the CASE parser when every argument parsed inside came back constant) OR a conservative structural walk over the literal-bearing node types, default false — so a shape neither half recognizes sorts rather than raising.
@@ -520,9 +519,6 @@ Nor is a non-NULL value of a type no sort compares a constant there: `OVER (ORDE
 **Divergences** on the window path:
 
 - An `int`-typed NULL a `TRY_` conversion produced is Msg 5308 on real — its index test is a "not less than one" comparison, which NULL answers UNKNOWN — while the simulator reports 5309 for every NULL, matching real only for the written `NULL` and `CAST(NULL AS int)` spellings.
-- Real doesn't fold some deterministic built-ins either — `OVER (ORDER BY UPPER('a'))` sorts (probed 2026-09-28) — where the simulator folds every written constant but a MAX-typed one and reports Msg 5309.
-- Two cells land on the wrong side of the 5308 / 5309 split for type-modeling reasons unrelated to the gate: `NULLIF(1, 2)` is `tinyint` on real (small integer literals are typed by magnitude) but `int` here, and `JSON_PATH_EXISTS` returns `int` on real but `bit` here.
-- `ROW_NUMBER() OVER w` — a named-window reference from a *non-aggregate* window function — isn't parsed at all (Msg 102); the aggregate form (`SUM(v) OVER w`) is, and carries the gate.
 
 ### Runtime constants at plan start
 
@@ -554,7 +550,6 @@ The same exemptions hold — a never-TRUE WHERE, `TOP (0)` (which reads no row a
 
 **Divergences**:
 
-- A one-row sort over constants evaluates its key: `SELECT 1 ORDER BY 1/0` and `SELECT x FROM (VALUES (1)) v(x) ORDER BY 1/0` raise Msg 8134 where real, knowing the row count, sorts nothing.
 - An uncorrelated subquery real also evaluates at plan start is left to the row: `SELECT id FROM empty WHERE id = (SELECT 1/0 FROM t WHERE id = 5)` raises there and returns nothing here.
 - A `WITHIN GROUP` key isn't collected, so `STRING_AGG(v, ',') WITHIN GROUP (ORDER BY 1/0)` over no qualifying row returns NULL where real raises.
 
@@ -1030,7 +1025,6 @@ What real refuses:
 A FROM-less `SELECT COUNT(*) WHERE 1 = 0 GROUP BY ALL ()` doesn't warn either, where the same shape over a variable that is false does (`Selection.GroupByAllWarns`).
 
 **Divergences.**
-- In a statement naming a table the batch itself creates, Msg 1028 surfaces when the statement runs, after the statements before it — the compile's deferral stops before such a statement's grouping list, as it does for its syntax errors (see [`control-flow.md`](control-flow.md#not-modeled-yet)).
 - A column that doesn't exist, in a query over a linked server, is Msg 7417 here and Msg 207 on real: the simulator binds a remote source's columns only when the query runs.
 - `OPENROWSET` over a provider and `OPENDATASOURCE` don't count as remote for Msg 7417 — not probed.
 - Real's Msg 7417 over a remote table the batch creates wasn't observable (the loopback server couldn't see it), so the simulator's deferral there — raising it when the statement runs, where a `TRY` catches it — is unconfirmed.
@@ -1048,7 +1042,7 @@ A FROM-less `SELECT COUNT(*) WHERE 1 = 0 GROUP BY ALL ()` doesn't warn either, w
   - `NTILE(N) OVER ([PARTITION BY ...] ORDER BY ...)` — bigint.
     Distributes the partition into `N` buckets; the first `count % N` buckets carry one extra row each.
     `N <= 0` at runtime → Msg 9819.
-    The bucket-count expression is evaluated once per query against the first buffered row's resolver (constants and parameters work; column references would surface as resolver errors — real SQL Server rejects non-constant bucket counts at compile time, the simulator surfaces it as a runtime issue).
+    The bucket-count expression is evaluated once per query against the first buffered row's resolver (constants and parameters work; a column of its own level is Msg 4195 while compiling, see [Argument rules](#argument-rules)).
     A constant count of zero or less is Msg 4116 while compiling, so it refuses over an empty input too.
 - Value functions (ORDER BY required, operand re-evaluated against another row's resolver):
   - `LAG(expr [, offset [, default]]) OVER (...)` — operand type.

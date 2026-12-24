@@ -7,7 +7,7 @@ So do the derived-point members each type carries alone — `geometry`'s `STCent
 So do the [constructive operations](#constructive-operations): the four set operations, the buffers, `ShortestLineTo`, `Reduce` and `MakeValid` for both types, `geometry`'s envelope, hull and boundary, `geography`'s hull, and the four spatial aggregates.
 So do the [curved kinds](#curved-shapes) — `CIRCULARSTRING`, `COMPOUNDCURVE` and `CURVEPOLYGON` for both types — with their linearization, and [`FULLGLOBE`](#fullglobe).
 So does [GML](#gml--asgml-and-geomfromgml) in both directions.
-The rest — `IsValidDetailed`'s report on an invalid instance beyond a single line or ring, and a handful of members — parse cleanly and raise `NotSupportedException` at execute; see [Not modeled yet](#not-modeled-yet).
+`IsValidDetailed`'s report on an invalid instance beyond a single line or ring parses cleanly and raises `NotSupportedException` at execute; see [Not modeled yet](#not-modeled-yet).
 
 The sole AW spatial column (`Person.Address.SpatialLocation`, geography) loads as a first-class spatial-typed column rather than degrading to `varbinary(MAX)`.
 
@@ -865,7 +865,7 @@ Where no query scope is installed, the parser asks what the site does know (prob
 A `hierarchyid` column takes the property form the same way, for its one property `IsNull` ([`hierarchyid.md`](hierarchyid.md)).
 A member name written on a value of another type is refused by that type, while compiling (probed 2026-10-26 against SQL Server 2025): `hierarchyid` reports Msg 6506 / 6592, `xml` Msg 227 and every other type Msg 258 or Msg 4121 ([`schemas.md`](schemas.md#members-written-on-a-column)).
 A SET target written `loc.STSrid = …` is the [mutator](#members--parserexpressionsspatialmethodcallcs) rather than a property read.
-A dotted name that binds neither way reports **Msg 207** where real reports **Msg 4104** for any unbindable multi-part name, which is a general column-resolution difference rather than a spatial one.
+A dotted name that binds neither way is **Msg 4104**, as on real, except in a computed column's expression, where it is **Msg 207** on the leaf here (probed 2026-12-24 against SQL Server 2025).
 
 ## Not modeled yet
 

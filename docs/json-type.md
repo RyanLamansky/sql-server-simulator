@@ -106,5 +106,5 @@ Over the TDS endpoint a client that negotiates json support (SqlClient 6+) recei
   The triggering shape isn't pinned down: re-probed 2026-10-07 on CU7 (17.0.4065.4) and RTM-GDR (17.0.1135.8), over sqlcmd and SqlClient, at compatibility levels 150–170, with `PREVIEW_FEATURES` on and off, over variables and a json table column, in SELECT, UPDATE and `.modify`, every form answered — so the 2026-09-27 probe differed in a way this record doesn't capture.
 - **The size model is fitted, not derived**: documents shaped unlike any probed one (very long property names, objects past 64 KB) may report a different `DATALENGTH`.
 - **A JSON index accelerates nothing**: it is catalog metadata, and reads never consult it, and its internal table's rowsets hold no rows where real's hold a row per indexed value.
-- **A deferred statement's Msg 8116 / 313 / 8144 from the `modify` method ends only its statement**, where real ends the batch.
+- **A deferred statement's Msg 313 / 8144 from the `modify` method ends only its statement**, where real ends the batch.
 

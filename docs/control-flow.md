@@ -62,7 +62,7 @@ An `IF` or `WHILE` condition resets it, so the branch or loop body reads 0; a cu
 `XACT_STATE()` (`Parser/Expressions/TransactionScalarFunctions.cs`) returns a tristate `smallint`: `0` = no active transaction, `1` = active and committable, `-1` = doomed (active but uncommittable — see [`transactions.md`](transactions.md)).
 It reads 1 with no user transaction too, for the transaction real opens for the statement it sits in, while `@@TRANCOUNT` stays 0 — see [The statement's own transaction](transactions.md#the-statements-own-transaction).
 
-**Compound assignment** (`SET @v += expr` / `-=` / `*=` / `/=` / `%=` / `&=` / `|=` / `^=`) is a parse-time desugar: `@v += rhs` is rewritten as `FromCompoundOp('+', VariableReference(@v), rhs)` and routed through the existing assignment path, so the arithmetic / string-concat dispatch handles three-valued logic (NULL on either side propagates), string `+=` concatenates `varchar` / `nvarchar`, decimal / money widening matches plain `+`, and divide-by-zero raises Msg 8134 from the decimal path (or surfaces a raw `DivideByZeroException` on the integer path — same simulator gap as plain `select 10/0`).
+**Compound assignment** (`SET @v += expr` / `-=` / `*=` / `/=` / `%=` / `&=` / `|=` / `^=`) is a parse-time desugar: `@v += rhs` is rewritten as `FromCompoundOp('+', VariableReference(@v), rhs)` and routed through the existing assignment path, so the arithmetic / string-concat dispatch handles three-valued logic (NULL on either side propagates), string `+=` concatenates `varchar` / `nvarchar`, decimal / money widening matches plain `+`, and divide-by-zero raises Msg 8134.
 The two characters of a compound op must be adjacent in source — probe-confirmed: `SET @v + = 5` (with a space) raises Msg 102 in real SQL Server, so an `EndIndex == StartIndex` adjacency check in `TryConsumeAssignmentOperator` matches.
 The same helper drives `UPDATE t SET col op= expr` (both bare and `t.col` qualified forms; mixed plain/compound across multiple SET-list entries).
 **Table variables** (`DECLARE @t TABLE (...)`) ship — see [Table variables](table-variables.md) for the storage scope, grammar coverage, non-transactional semantics, and `OUTPUT … INTO @t`.
@@ -81,7 +81,6 @@ Probed against SQL Server 2025.
 - **Cond must be a Boolean predicate** (`BooleanExpression`).
   Bare values raise **Msg 4145** (`"An expression of non-boolean type specified in a context where a condition is expected, near 'X'"`): `IF 1`, `IF NULL`, `IF 'abc'`, `IF (cast(null as bit))` — bit is *not* boolean in SQL Server's static type check.
   Implemented by changing `BooleanExpression.ParseComparison`'s default (atom-without-comparison-op) case from Msg 102 to Msg 4145 (cross-cuts WHERE / HAVING / ON / CHECK too; probe-confirmed they share the wording).
-  Slight positional gap on paren-wrapped value cases (`IF (1) select` — simulator reports "near ')'" where SQL Server reports "near 'select'") — wording correct, near-token off by one.
 - **Three-valued cond**: only an explicit `true` takes THEN; both `false` and UNKNOWN go to ELSE (`IF 1 = null …` → ELSE).
 - **`BEGIN` disambiguation**: peek the token after `BEGIN`.
   `TRAN`/`TRANSACTION` → existing `TryParseBeginTransaction`.
@@ -331,7 +330,7 @@ Regression: `BatchErrorRecoveryTests` (both `SqlServerSimulator.Tests` and `.Tes
 
 **Classification** — `IsStatementTerminating`: continue when `ex.Class is >= 11 and <= 16 && ex.Number != 1205`, or for a `RAISERROR` through severity 19 (`WITH LOG`), after which real's batch carries on too (probed 2026-09-28 against SQL Server 2025), unless the error is batch-aborting (name-resolution set or `TerminatesBatch`, checked in an earlier branch).
 Severity ≤ 10 are informational (not raised as errors — they flow to `InfoMessage`); severity ≥ 17 are batch/connection-terminating → abort; deadlock (Msg 1205, class 13) is the one in-range exception → abort (its class-13 rollback fires first).
-No factory produces class ≥ 17, so the reachable batch-aborting cases are deadlock (concurrent sessions), `NotSupportedException` (any unmodeled feature; it propagates out of the stream to the caller / wire top-level `catch`), the name-resolution set, and an uncaught THROW.
+The reachable batch-aborting cases are the few errors of class 17 and up (Msg 8631, a linked server's Msg 7215, `KILL`'s and `RAISERROR`'s session-ending ones), deadlock (concurrent sessions), `NotSupportedException` (any unmodeled feature; it propagates out of the stream to the caller / wire top-level `catch`), the name-resolution set, and an uncaught THROW.
 
 **In-process rendering** — `SimulatedDbCommand` + `SimulatedDbDataReader` convert the outcome stream to exceptions ([`data-reader.md`](data-reader.md) has the reader detail).
 `ExecuteNonQuery` / `ExecuteScalar` drain the whole batch (all side effects persist), then throw one `SimulatedSqlException` whose `Errors` collection aggregates every statement error in batch order, followed by the batch's informational messages (`SimulatedSqlException.Aggregate`; a lone error with no messages is rethrown as-is — see [`errors.md`](errors.md#the-message-stream)).
@@ -342,10 +341,9 @@ Reader `Dispose` drains the batch's remaining statements (side effects persist) 
 **Wire framing** — `StreamOutcomesAsync` has an arm for `SimulatedErrorOutcome`: write the error token(s) via `WriteErrors`, then a DONE carrying `DONE_ERROR` OR'd with the normal more/final bit.
 See [`tds-endpoint.md`](tds-endpoint.md).
 
-**Known divergences** (accepted):
-- **Row materialization**: a SELECT that errors mid-scan (`SELECT 10/id …`) materializes its rows up front, so the error fires before any partial row is yielded — real SQL Server streams the rows preceding the failing one, then throws.
-  The positional shape (Read throws, reader survives, tail clean) matches; the pre-error row count does not.
-  Continuation is also what `SET XACT_ABORT ON` suspends: under the option a statement-terminating run-time error ends the batch and rolls the transaction back instead of continuing, and caught by a `TRY` frame it leaves the transaction doomed — see [`transactions.md`](transactions.md#set-xact_abort).
+A `SELECT` that errors mid-scan (`SELECT 10/id …`) sends the rows ahead of the failing one first, as on real.
+
+Continuation is what `SET XACT_ABORT ON` suspends: under the option a statement-terminating run-time error ends the batch and rolls the transaction back instead of continuing, and caught by a `TRY` frame it leaves the transaction doomed — see [`transactions.md`](transactions.md#set-xact_abort).
 
 ### Procedure and dynamic-SQL bodies
 
@@ -363,7 +361,7 @@ A body's return status and `sp_executesql`'s are in [`programmable.md`](programm
 
 ## TRY/CATCH + ERROR_*() + live @@ERROR + THROW
 `BEGIN TRY ... END TRY BEGIN CATCH ... END CATCH` blocks parse via `Simulation.TryCatch.cs:ParseTryCatch`.
-TRY and CATCH aren't reserved keywords (contextual identifiers), so the BEGIN dispatch site peeks the next token: `Tran`/`Transaction` routes to `TryParseBeginTransaction`, `TRY` (unquoted) routes here, `ATOMIC` raises `NotSupportedException`, anything else falls through to `ParseBeginBlock`.
+TRY and CATCH aren't reserved keywords (contextual identifiers), so the BEGIN dispatch site peeks the next token: `Tran`/`Transaction` routes to `TryParseBeginTransaction`, `TRY` (unquoted) routes here, `ATOMIC` is Msg 10782 in a module that isn't natively compiled ([`memory-optimized.md`](memory-optimized.md)) and Msg 102 in an ad hoc batch, anything else falls through to `ParseBeginBlock`.
 Probed against SQL Server 2025.
 
 **Catch boundary mechanism.**
@@ -426,7 +424,7 @@ Statement adjacency requires `;` before THROW (probe-confirmed: `select 1 throw 
   Throws `SimulatedSqlException` with `Number=50000`, `Class=severity`, `State=state`.
   Caught by enclosing TRY/CATCH; outside TRY/CATCH it ends its statement and the batch runs on — severity 15 included, though every other severity-15 error is real's parse phase (probed 2026-10-02).
 - Severity 19 and up → Msg 2754 ("Error severity levels greater than 18 can only be specified by members of the sysadmin role, using the WITH LOG option") unless a sysadmin — or the in-process default session, which passes every server-scope gate — writes `WITH LOG`.
-  Severity 19 then raises like 11-18; 20 and up ends the connection on real, which isn't built yet (`NotSupportedException`).
+  Severity 19 then raises like 11-18; 20 and up ends the connection ([below](#raiserror)).
 
 **State**: a NULL variable is 0, a negative state reports 1, and anything past 255 wraps modulo 256 — 300 reports 44 (probed 2026-09-24 against SQL Server 2025; real doesn't raise).
 

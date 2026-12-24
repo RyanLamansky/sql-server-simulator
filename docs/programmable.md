@@ -328,9 +328,6 @@ Probed against SQL Server 2025.
   `OBJECT_ID(name, 'IF')` resolves TVFs only; `'FN'` filter doesn't match; no-filter form tries both kinds.
 
 **Fidelity gaps**:
-- **`is_nullable` always True** in `sys.columns` for TVF output.
-  Real SQL Server propagates per-projection nullability via the same rules SELECT INTO uses (`Expression.ResultIsNullable`); wiring it through requires exposing projection expressions on `Selection` post-parse.
-  Apps reading TVF rows through raw SQL aren't affected.
 - **Forward refs aren't deferred** — an inline TVF binds its body in full (real does too: probe-confirmed that a body over a missing table reports Msg 208 at CREATE, unlike a procedure's or a scalar UDF's), so a self-recursive one fails at CREATE with Msg 208 where real reports a different error path.
 
 ## Multi-statement table-valued functions
@@ -347,11 +344,10 @@ Probed against SQL Server 2025.
   Each call starts the identity over, and the rows reach the caller re-encoded with the computed columns evaluated.
   Named constraints (`CONSTRAINT pk PRIMARY KEY`) and FOREIGN KEY are rejected (Msg 102) at parse, inherited from the column-list parser's `isTableVariable: true` branch.
 - **Per-call execution**: `Simulation.InvokeMultiStatementTvf` allocates a child `BatchContext` (no `UdfFrame` / no `ProcFrame`), pre-seeds parameters as variables and constructs a fresh `HeapTable` for `@r` registered in `TableVariables[returnVariableName]`.
-  Constraint instances (`KeyConstraint[]` / `CheckConstraint[]`) are shared across calls — they're immutable, and the simulator runs single-threaded per `Simulation`.
+  Constraint instances (`KeyConstraint[]` / `CheckConstraint[]`) are shared across calls, being immutable.
   After body dispatch, the accumulated `@r` rows yield to the FROM-source driver.
 - **RETURN handling**: bare `RETURN;` sets `BatchContext.ReturnSignaled` (the dispatch loop bails the same way procedure bodies do).
-  Value-form `RETURN N` raises **Msg 178** at invoke time via the existing `ParseReturnStatement` check (both `UdfFrame` and `ProcFrame` are null).
-  Real SQL Server enforces Msg 178 at CREATE time; the simulator defers — same convention scalar UDFs use for body validation.
+  Value-form `RETURN N` raises **Msg 178** at CREATE, as on real.
 - **WITH-clause options**: `SCHEMABINDING` records on `UserDefinedFunction.IsSchemaBound` and enrolls the body in the dependency gate ([Schema binding](#schema-binding-with-schemabinding)); `EXECUTE AS` runs the body as that principal.
 - **CROSS APPLY / OUTER APPLY**: works through the same `ParseSingleFromSource` branch as inline TVF — both function kinds dispatch through `Selection.ForInlineTvf` / `Selection.ForMultiStatementTvf` returning a `FromSource.LateralPlan`.
   Arguments evaluate against the outer row scope per call.
@@ -367,9 +363,7 @@ Probed against SQL Server 2025.
   **Msg 178** (value-form RETURN) fires at CREATE too — the body bind carries no frame, which is the same absence the invocation relies on ([CREATE-time body binding](#create-time-body-binding)).
 
 **Fidelity gaps**:
-- **Constraint enforcement is row-level strict**: PK / UNIQUE / CHECK violations in the body surface as runtime errors (Msg 2627 / Msg 547).
-  Real SQL Server's probe-observed behavior is more forgiving in some cases — for shared-key collisions it returns an empty result set rather than raising.
-  Stricter behavior is defensible since apps that hit it are buggy.
+- PK / UNIQUE / CHECK violations in the body surface as runtime errors (Msg 2627 / Msg 547), as on real (probed 2026-12-24 against SQL Server 2025).
   Its PRIMARY KEY / UNIQUE / CHECK / DEFAULT constraints and their indexes are listed the same way, in `sys.objects`, `sys.key_constraints`, `sys.check_constraints`, `sys.indexes` and `sys.index_columns` (a heap row where no key is clustered), through `MultiStatementTableValuedFunction.CatalogShape`.
 - A return-table column's `SPARSE` is a syntax error at it (Msg 102), as a table type's is, where a table variable takes it; an inline `INDEX` is catalogued under the function in `sys.indexes`, `sys.index_columns` and `sys.stats`, the clustered one first and the rest in reverse declaration order, as a table's are; and the body reads `@@NESTLEVEL` as a level of its own, where a view's or an inline function's body reads its caller's (probed 2026-10-06 against SQL Server 2025).
   An earlier record had the multi-statement body reading 0; its probe's case, `SELECT n FROM dbo.tf()` beside `SELECT n FROM dbo.itf()` in separate batches, read 1 for the multi-statement function and 0 for the inline one then and when re-run (2026-10-08 against SQL Server 2025), so the 0 was the inline function's row.
@@ -830,7 +824,7 @@ Each `DbParameter` binds to a proc parameter by name (the `@` prefix is stripped
 The `WITH` trailer on an `EXECUTE` statement, parsed by `Simulation.ResultSets.cs` and layered over the invoked module's outcomes as a projection.
 Probed against SQL Server 2025 (2026-07-31).
 
-**Grammar**: `WITH <option> [, …]`, where an option is `RECOMPILE` (accepted and discarded — the simulator has no plan-reuse decision to override) or one of the three `RESULT SETS` forms.
+**Grammar**: `WITH <option> [, …]`, where an option is `RECOMPILE` (compiles the body afresh for this call without replacing its plan) or one of the three `RESULT SETS` forms.
 Order is free (`WITH RECOMPILE, RESULT SETS …` and the reverse both parse), a second `RESULT SETS` is Msg 102, and a stray token after the clause is Msg 102 naming it.
 A character string's `EXEC (…)` takes `RESULT SETS` alone: `RECOMPILE` is Msg 102 on the word and a second option Msg 102 on its comma (probed 2026-10-07 against SQL Server 2025).
 The `WITH` is claimed only when an execute option follows it, so a CTE behind an `EXEC` still dispatches as its own statement.
@@ -940,7 +934,6 @@ That scoping is what lets `sp_MSforeachdb`'s `'USE [?]; …'` idiom run each com
 - `AS USER = 'name'` / `AS LOGIN = 'name'` after the parenthesis runs the batch in that context, reverting when it returns (probed 2026-10-02).
 - NULL string operand → silent no-op (matches real SQL Server's permissive handling).
 - The form takes no return-code variable: `EXEC @rc = ('...')` is Msg 102 near the `(`.
-- **Not modeled yet**: `EXEC ('…', args) AT linked_server` — a comma after the string is Msg 102 at the comma here, where real, reading it as that form's argument list, reports the closing parenthesis (state 3).
 
 **`EXEC sp_executesql N'sql', N'@p1 type [OUTPUT], ...', @p1 = value, @p2 = @callervar OUTPUT, ...`**:
 - First argument is the SQL text; second (optional) is a parameter-declaration string parsed by `ParseSpExecuteSqlParamDefinitions` (mini-parser: `@name type [OUTPUT]` entries, comma-separated).

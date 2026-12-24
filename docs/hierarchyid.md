@@ -90,8 +90,8 @@ Anchored test vectors live in `HierarchyIdOrdPathTests` (Tests.Internal); the by
 - **`Operator { Character: '.' }`** extended — when the dotted-name component matches one of the closed accept-list method names (`GetLevel` / `GetAncestor` / `GetDescendant` / `GetReparentedValue` / `IsDescendantOf` / `ToString`) **and** the very next token is `(`, dispatch to `HierarchyIdMethodCall.Parse` instead of the existing multipart-`Reference` path.
   Uses `SaveCheckpoint` / `RestoreCheckpoint` to peek without committing.
 
-Known gap from the closed-list approach: a column literally named `GetLevel` (etc.) followed by `.MethodName(...)` would route through hierarchyid dispatch instead of multipart-reference resolution.
-AW doesn't exercise this collision; documented limitation.
+Known gap from the closed-list approach: a schema-qualified call of a user function carrying a method's name (`dbo.GetLevel(1)`, `dbo.ToString(1)`) dispatches as the method and fails on its argument count, Msg 174, where real calls the function (probed 2026-12-24 against SQL Server 2025); one named for a spatial method (`dbo.STArea(1)`) is Msg 4121 the same way.
+A column of such a name resolves as the column.
 
 `HierarchyIdMethodCall.Run` is also polymorphic on receiver type — a spatial receiver calling `.ToString()` falls through to the spatial WKT path (see [`spatial.md`](spatial.md)) rather than the hierarchyid canonical-path format.
 
@@ -103,7 +103,7 @@ It rides the spatial member node (`SpatialMethodCall`), whose catalog spells it 
 Every refusal is **Msg 6522 state 2** in the library's own wording — `hierarchyid::Parse` / a string conversion (24001), a non-canonical binary on decode (24000), `GetAncestor(-1)` (an `ArgumentOutOfRangeException` whose 24011 text rides the `Parameter name:` line), `GetDescendant`'s non-child (24008) and out-of-order (24007) arguments, `GetReparentedValue`'s non-ancestor (24009), and the too-big ordinal (24006).
 The text stops at the repeated exception-type line, before the stack frames real appends, as the spatial family's does ([`spatial.md`](spatial.md)).
 
-`.Read` / `.Write` raise `NotSupportedException` if encountered.
+`.Read` is Msg 156, as on real, where `Read` is a keyword; `.Write()` is Msg 6506 on a column and Msg 102 on a variable, where real counts its arguments (Msg 174; probed 2026-12-24 against SQL Server 2025).
 
 A written `varchar` constant converted to `hierarchyid` in a statement over a permanent table — `INSERT t (h) SELECT 'bad'`, `VALUES`, `UPDATE … SET`, `CAST` or `CONVERT` in a select list — fails at state 1, real folding the constant as the batch compiles as it does a CLR type's `Parse` ([`clr-assemblies.md`](clr-assemblies.md)); a Unicode constant stays at state 2 even there, as do a variable, a statement over no table or a temporary one, a subquery's constant and `hierarchyid::Parse` (probed 2026-10-17 against SQL Server 2025).
 **Not modeled yet**: a comparison's conversion (`WHERE h = 'bad'`) is state 1 on real and 2 here, where `CAST(CAST('bad' AS varchar(10)) AS hierarchyid)` is state 2 on both (probed 2026-10-19 against SQL Server 2025).

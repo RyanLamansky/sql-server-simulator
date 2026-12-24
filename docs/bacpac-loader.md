@@ -52,7 +52,7 @@ See [`docs/schemas.md`](schemas.md) for the full multi-database resolution rules
 Per-element exceptions land on `Skipped` with a `"Load failed: …"` prefix and the load continues; the entire load doesn't abort because one constraint / view / proc fails.
 A data entry outside a `Data/schema.table/` folder is skipped the same way.
 What can't load at all — an archive that doesn't read, one without `model.xml`, a model that doesn't parse — throws, and the half-made database is unregistered first, so its name takes the next import.
-Deferred-computed-column failures (phase 8, for the rare UDF-forward-ref table) use a `"Deferred: …"` prefix instead, so the `Load_AW_No_Per_Element_Failures` guard test stays meaningful — it would otherwise spuriously fire on known unmodeled-function gaps.
+Deferred-computed-column failures (phase 8, for the rare UDF-forward-ref table) use a `"Deferred: …"` prefix instead, which tells a known unmodeled-function gap from an element that failed to load.
 
 ## Code layout
 
@@ -200,11 +200,11 @@ DACFx-emitted BCP files exclude computed columns from the wire layout regardless
 
 **PERSISTED survives to the catalog.**
 `ModelXmlReader` reads the `SqlComputedColumn` element's `IsPersisted` property (and `IsPersistedNullable`) and appends a `PERSISTED` / `PERSISTED NOT NULL` marker to the `AS (expr)` fragment (`ComputedPersistedSuffix`) — without it, `sys.computed_columns.is_persisted` reads 0 and DacFx's re-export drops `IsPersisted=True` (WWI's `Application.People.SearchName` and the two `*Transactions.IsFinalized` columns lost the flag).
-The explicit `NOT NULL` is required because the simulator's parser defaults a bare `PERSISTED` computed column to nullable (it doesn't infer nullability from the expression), so `IsPersistedNullable=False` must map to `PERSISTED NOT NULL` for `sys.computed_columns.is_nullable` to match the source.
+`IsPersistedNullable=False` maps to `PERSISTED NOT NULL`, since a declared `NOT NULL` is a constraint of its own: an expression whose inferred nullability is nullable reads `is_nullable` 0 only through it.
 
 **ROWGUIDCOL and identity NOT FOR REPLICATION survive to the catalog.**
 `TranslateSimpleColumn` reads the `SqlSimpleColumn`'s `IsRowGuidColumn` property and appends a `ROWGUIDCOL` keyword after the type (round-trips through `sys.columns.is_rowguidcol`), and reads `IdentityIsNotForReplication` to append `NOT FOR REPLICATION` to the `IDENTITY(seed, increment)` clause (round-trips through `sys.identity_columns.is_not_for_replication`).
-Both are metadata-only — replication and the `$ROWGUID` pseudo-column aren't modeled — but DacFx reads the catalog columns on export, so without emitting the clauses the re-exported model dropped `IsRowGuidColumn=True` (29 AW columns) and `IdentityIsNotForReplication=True` (4 AW columns).
+`IDENTITY … NOT FOR REPLICATION` is metadata-only, replication not being modeled yet, but DacFx reads the catalog columns on export, so without emitting the clauses the re-exported model dropped `IsRowGuidColumn=True` (29 AW columns) and `IdentityIsNotForReplication=True` (4 AW columns).
 A CHECK's or foreign key's `IsNotForReplication` property (the name DacFx 170 exports under, checked 2026-09-26) becomes the constraint's own `NOT FOR REPLICATION` clause.
 The extended-property `value` similarly round-trips as `sql_variant` (see [`extended-properties.md`](extended-properties.md)) so DacFx re-scripts the N-prefix — together these closed the AW property-diff tail.
 
@@ -312,11 +312,3 @@ DacFx export (sqlpackage over the TDS endpoint) is verified in escalating rigor,
    Note the original AW bacpac needs full-text installed (`mssql-server-fts` on Linux) or its catalog aborts the import mid-script.
 
 Both AW and WWI exports pass all three layers (row/FK/collection/typed-column parity, 0 missing elements for both).
-
-## Deferred work
-
-- **Real XPath/XQuery evaluation** — see [`xml.md`](xml.md).
-- **Real OGC method evaluation** — see [`spatial.md`](spatial.md).
-- **Full-text search** — see [`full-text.md`](full-text.md).
-- **Per-collation comparison/sort/LIKE** — see [`database-options.md`](database-options.md).
-  The metadata round-trips; the comparison semantics still route through default.

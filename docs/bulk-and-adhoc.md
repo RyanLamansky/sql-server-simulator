@@ -140,7 +140,7 @@ The `Msg 7222` / `Msg 15281` refusals come first.
 
 - External data sources (`CREATE EXTERNAL DATA SOURCE`), so `DATA_SOURCE` is always Msg 12703, and the SQL Server 2022+ `OPENROWSET(BULK …)` forms over one (`FORMAT = 'PARQUET'` / `'DELTA'`, a `WITH` schema).
 - What an `ERRORFILE` would hold — the failed rows' bytes and a `Row N File Offset …` line per row in `.Error.Txt` on real.
-- `sql_variant` and CLR-typed fields in a native file or format file (`NotSupportedException`), and the `SQLDATETIM8` and `SQLVECTOR` host types.
+- `sql_variant` fields in a native file or format file (`NotSupportedException`), and the `SQLDATETIM8` and `SQLVECTOR` host types.
 - An XML format file whose markup doesn't parse: real raises the XML parsing error at state 48 (`NotSupportedException` here).
 - A format file's collation is checked but not applied: real reads a character field in its code page (`Cyrillic_General_CI_AS` reads `C0 E9` as `Ай`), where every character field here reads as UTF-8.
 - An XML `COLUMN`'s type converting its field on the way into `BULK INSERT`'s target: real refuses a field its type can't read (a `2` for `SQLBIT`) with Msg 4864, where the field reaches the target column as text here.

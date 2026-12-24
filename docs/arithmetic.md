@@ -73,7 +73,7 @@ What the cells say:
   In a comparison or an operator the order is fixed per pair whichever side each is written on (`int = date` and `date = int` both name `date` first; `int <> hierarchyid` names `int` first).
 - **Msg 257** `Implicit conversion from data type X to Y is not allowed. Use the CONVERT function to run this query.` (state 3) — a conversion real only performs explicitly: a binary to `date` / `time` / `datetime2` / `datetimeoffset` in a unification, a string to `timestamp`, `datetime` / `smalldatetime` / `sql_variant` meeting a number under `*` `/`, and `sql_variant` meeting a number under `+` `-`.
   An **operator** whose converted operand is a column reports **Msg 260** instead — `Disallowed implicit conversion from data type X to data type Y, table 'T', column 'C'.` — naming the object as the FROM clause wrote it, alias ignored (`#t`, `dbo.t`, a derived table or CTE by its alias, the column by its name there); a unification never does, even over two columns.
-  The subquery side of `IN (SELECT …)` / `= ANY (…)` has no column reachable to name, so there the simulator reports Msg 257 where real names the inner column with Msg 260.
+  The subquery side of `IN (SELECT …)` / `= ANY (…)` names the inner column with Msg 260 too.
 - **Msg 402** `The data types X and Y are incompatible in the <op> operator.` — written order, the operator spelled as `equal to` / `less than or equal to` / `add` / `modulo` / `is not` (for `IS [NOT] DISTINCT FROM`).
 - **Msg 8117** `Operand data type X is invalid for <op> operator.` — always the left operand.
 - **Msg 403** `Invalid operator for data type. Operator equals <op>, type equals X.` — a CLR type under an operator it doesn't define: `hierarchyid` and the spatial pair in arithmetic, a spatial type in a comparison; whichever side it is on.
@@ -336,8 +336,7 @@ A literal whose own type isn't `int` keeps that type, so `NULLIF(60.0, 76)` is `
 `Expression.IntegerLiteralValue` walks the same wrappers `IntegerLiteralDigits` does but reports the signed value (in `long`, so `-(-2147483648)` reports out of range rather than wrapping), and `NullIf` settles the narrowed type at construction — it depends only on the syntax tree — so `Run` and `GetSqlType` read one answer and the surviving value is coerced to it.
 Oracle: `NullIfLiteralNarrowingTests`.
 
-**Divergence.** A literal written with enough leading zeros to exceed 12 characters is `numeric(significant_digits, 0)` on real rather than `int` (`SELECT 0000000000300` → `numeric(3, 0)`, while the 11-character `00000000300` is `int`), which `NULLIF` then inherits — `NULLIF(0000000000300, 1)` is `numeric(3, 0)` on real and `smallint` here.
-That is the bare-literal typing rule's, not `NULLIF`'s; the simulator types `0000000000300` as `int` at the tokenizer.
+A literal written with enough leading zeros to exceed 12 characters is `numeric(significant_digits, 0)` rather than `int`, as on real (`SELECT 0000000000300` → `numeric(3, 0)`, while the 11-character `00000000300` is `int`), which `NULLIF` then inherits — `NULLIF(0000000000300, 1)` is `numeric(3, 0)`.
 
 ### Decimal-literal precision (leading zero, leading dot)
 A decimal literal's precision is its significant-digit count where an integer part of exactly `0` contributes nothing, plus the fractional digit count, floored at 1; scale is the fractional digit count.
@@ -359,7 +358,7 @@ Procedure and function parameters and a scalar function's return type keep the s
 A `sql_variant` keeps the name of the expression that filled it, so `SQL_VARIANT_PROPERTY(v, 'BaseType')` over a stored variant reads `decimal` for a `decimal` column, `CAST … AS decimal` or a scalar subquery over either, and `numeric` for a literal or `numeric` source (probed 2026-09-28 against SQL Server 2025).
 The flag rides the variant value itself (`SqlValue.VariantBaseIsDecimal`, a storage kind of its own), set where a value converts to `sql_variant` with its expression at hand — `CAST` / `CONVERT`, a variable assignment, and an `INSERT` / `UPDATE` / `MERGE` into a variant column (`SqlValue.NameVariantBase`); an implicit conversion elsewhere (a `CASE` arm unifying to `sql_variant`) reads `numeric`.
 An alias type over numeric keeps the spelling too (probed 2026-10-19 against SQL Server 2025).
-**Not modeled yet**: a numeric column's name in a type-pair message raised outside the select list — `WHERE nu = <xml>` names `decimal` where real names `numeric` (probed 2026-10-01 against SQL Server 2025) — because only the select list's references are marked before they are typed.
+A numeric column is named `numeric` in a type-pair message wherever it is raised, `WHERE nu = <xml>` included (probed 2026-10-01 against SQL Server 2025).
 
 ### Unary minus preserves the operand's type
 Unary minus is a dedicated `Negate` node, not `0 - x` — negating through a subtraction against a typed `int` zero would inflate an exact-numeric's precision by one (the additive `+1`) and re-type integers against `(10, 0)`.
@@ -431,4 +430,4 @@ Rejected because (a) the acute silent-kill is already neutralized generically by
 If a future length-0 crash vector surfaces, prefer per-scalar retyping over the blanket flip.
 
 ### Residual divergences
-- `@@VERSION` and the built-in message scalars stay container-class (`nvarchar(4000)`), not real's exact `nvarchar(300)` — retyping the built-in catalog *wholesale* to real's exact widths was weighed and rejected as broad churn (see the rejected flip); per-scalar retyping stays the route when a specific width is shown to matter.
+- `@@VERSION` is real's `nvarchar(300)`, while the built-in message scalars stay container-class (`nvarchar(4000)`) — retyping the built-in catalog *wholesale* to real's exact widths was weighed and rejected as broad churn (see the rejected flip); per-scalar retyping stays the route when a specific width is shown to matter.

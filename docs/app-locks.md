@@ -67,4 +67,3 @@ The functions differ from the procs on the same inputs: invalid mode string → 
 - The `resource_description` hash is FNV-1a-32 over the name — the shape matches, the hash value won't byte-match real SQL Server's undocumented hash.
 - No principal-membership gate: any existing database principal passes `@DbPrincipal`; real SQL Server additionally requires the caller to be a member of it.
 - After a mode conversion, `APPLOCK_MODE` between the two releases reports whichever converted-pair hold remains (strongest-first release order); the real server's intermediate report wasn't probed.
-- The shipped `dm_tran_locks` column subset has no `request_owner_type` column (seven-column shape), so SESSION-vs-TRANSACTION ownership isn't visible there.

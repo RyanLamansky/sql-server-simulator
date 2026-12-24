@@ -25,7 +25,7 @@ A fourth arrives over the network: TDS Transaction Manager requests map onto the
   Temp tables ride their own `TempTableCreation` / `TempTableRemoval` entries; a permanent object's create, alter, drop or rename records a `SchemaChange` entry through `Simulation.RecordDdlUndo`, whose closure puts the catalog slot, foreign-key wiring and cascaded triggers back and then bumps `SchemaVersion` so no cached plan keeps the rolled-back shape.
   The `ALTER TABLE` family, index DDL and column / index / constraint renames capture the table whole first (`HeapTableSnapshot`): those statements always swap in a fresh column array and `Heap` rather than rewriting in place, so keeping the old references restores the rows, and the flags and lists they do mutate are copied value by value.
   Schemas, types, `ALTER SCHEMA … TRANSFER` and extended properties log their own slot changes; the security statements — users, roles, logins, memberships, `GRANT` / `REVOKE` / `DENY` at either scope — snapshot the database's (or server's) principals, memberships and permissions before changing them (`RecordSecurityUndo` / `RecordServerSecurityUndo`), real rolling all of them back (probed 2026-09-25).
-  Not logged yet: an indexed view's own index, full-text catalogs and indexes, assemblies, and `ALTER DATABASE`.
+  Not logged yet: assemblies; the full-text DDL (Msg 574) and `ALTER DATABASE` (Msg 226) refuse a user transaction.
 - Locking + MVCC: full 8-mode matrix, row-X writers + row-mode readers per hints/iso, RR/SER/UPDLOCK/XLOCK/TABLOCK/HOLDLOCK/REPEATABLEREAD/NOLOCK/READPAST hints, per-statement escalation at real's threshold, Msg 1205 deadlock / Msg 1222 timeout, SNAPSHOT + RCSI (version chains + GC + DMVs).
   See [`locking.md`](locking.md).
 - **Sessions can share one transaction** — bound through `sp_bindsession`, or a loopback linked server's call enlisted in its caller's — each nesting on a `@@TRANCOUNT` of its own, any bound one's outermost `COMMIT` or `ROLLBACK` ending it for all, the others hearing Msg 3926 at their next batch, where an enlisted call's dooms it; see [`locking.md`](locking.md#sessions-sharing-a-transaction).
@@ -122,8 +122,8 @@ Probe-confirmed against SQL Server 2025 (2026-08-08) that the two spellings matc
 ## `WITH MARK`
 
 `BEGIN TRAN <name> WITH MARK ['description']` labels a point in the transaction log for a point-in-time restore to name.
-There is no log here, so the description is parsed and discarded — the name may be a variable, the description a literal or a variable, and both `WITH MARK 'm'` and the bare `WITH MARK` are accepted.
-Two consequences *are* observable and both are modeled:
+In a database whose log chain is running the mark is recorded (`msdb.dbo.logmarkhistory`) and `RESTORE LOG … WITH STOPATMARK` stops at it (see [`backup-restore.md`](backup-restore.md)); the name may be a variable, the description a literal or a variable, and both `WITH MARK 'm'` and the bare `WITH MARK` are accepted.
+Two rules hold in any database:
 
 - The transaction has to be **named**: an unnamed `BEGIN TRANSACTION WITH MARK` is **Msg 3901** (`The transaction name must be specified when it is used with the mark option.`) raised at run time, so `@@TRANCOUNT` stays where it was rather than the transaction opening anyway.
 - A second `WITH MARK` under a transaction that already carries one raises the severity-10 **Msg 3920** (`The WITH MARK option only applies to the first BEGIN TRAN WITH MARK statement. The option is ignored.`) through the `InfoMessage` surface, at class 0 on the wire.

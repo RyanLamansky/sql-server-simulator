@@ -381,7 +381,6 @@ A `DROP` of a kind no statement here creates (`UnbuiltDropKinds`) is answered in
 - **The word after an object-type opener that doesn't fit it**: a word after `CREATE`, `ALTER` or `DROP` that opens no object type is real's Msg 343 here as there (`CREATE BOGUS x`, `DROP NODE x`), and one that opens an object type of some verb but not this one Msg 102 (`ALTER TYPE x`, `CREATE SIGNATURE x`; `Simulation.ObjectTypeWords`), but real also raises Msg 343 naming the *second* word after some openers — `DROP SENSITIVITY x`, `CREATE WORKLOAD x` — where the simulator reports the Msg 102 its own parse meets (probed 2026-10-15 and 2026-10-21 against SQL Server 2025).
 - **A `(` after an `ORDER BY` or `GROUP BY` name** reads as a call to it, which real parses through its arguments first — `ORDER BY a (SELECT 3)` is Msg 156 at the `SELECT` on real and Msg 195 here.
 - **A `(` after a `DELETE` target** that holds no query is Msg 102 at the `(`, state 31, on real; here it is Msg 102 at the token inside it.
-- **A delimited one-part call as an `sp_executesql` argument** (`EXEC sp_executesql N'SELECT 1', N'@p int', [abs](1)`) is Msg 102 at the name here, where real takes the name as the argument and fails at the `1` of the next statement's `(1)`.
 - **Syntax-error recovery past a `(WITH …)` statement** misses the Msg 422 real's restart at the `WITH` reports for a common table expression nothing reads.
 - **A literal real's lexer refuses among several syntax errors**: the batch reports every such literal — a float past `float`'s range (Msg 168), a number past 38 digits (Msg 1007) — with the parse's syntax errors in source order, as real's lexer reads on past each one (`Simulation.WithLexErrors`), but places them all around the *first* syntax error, so past a recovered one they follow the parse's: `SELECT 1 +; SELECT 1e400; SELECT 2 +` is 102, 168, 102 on real and 102, 102, 168 here (probed 2026-10-21 against SQL Server 2025).
 - **Multi-statement-TVF bodies treat a `SET QUOTED_IDENTIFIER` as top-level** rather than rejecting it (real SQL Server disallows `SET QUOTED_IDENTIFIER` inside a function body).
@@ -397,10 +396,10 @@ Thresholds probed against SQL Server 2025.
 `Expression.Parse` parses binary-operator chains (`+ - * / % & | ^`) by **iterative precedence-climbing** (`ParseBinaryContinuation`) rather than constructor recursion, so `1 + 1 + … + 1` of any length builds a left-leaning tree with parse recursion bounded by the number of precedence levels (2), not the term count.
 Evaluation is iterative too: `TwoSidedExpression.Run` / `GetSqlType` walk the left spine in a loop (recursing only into right operands, whose depth is paren-bounded), and boolean `AND` / `OR` chains collapse to **n-ary** `AndExpression` / `OrExpression` nodes evaluated in a loop.
 A run of `NOT` prefixes collapses at parse (three-valued `NOT` is an involution).
-So flat `+` / concat / `AND` / `OR` chains of tens of thousands of terms parse and run without recursion.
+So flat `AND` / `OR` chains of tens of thousands of terms parse and run without recursion; an arithmetic or concatenation chain stops at real's own limit, Msg 8631 past 3,030 terms.
 
 **Divergence (acceptable direction):** real SQL Server caps flat chains at a genuine stack limit — a 3030-term `1 + 1 + …` or `'a' + 'a' + …` chain succeeds, 3031 raises **Msg 8631**; an `AND` chain succeeds to 8871, 8872 raises Msg 8631.
-The simulator has **no** artificial cap on flat chains — being more permissive than real on Msg 8631 (a physical limit, not a semantic one) is fine, so none is added.
+The simulator matches the first and puts no cap on `AND` / `OR` chains — being more permissive than real there (a physical limit, not a semantic one) is fine.
 `IN`-list length is likewise uncapped on both.
 
 ### Nested expressions — shared weighted budget, Msg 191

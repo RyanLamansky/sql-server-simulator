@@ -91,9 +91,8 @@ Views:
   The added columns are appended to the existing shape (name-addressable; sys.columns' own ordinal order needn't match real, and the SqlBulkCopy 7.x metadata query orders by the *destination* table's columns).
   Backed by `SqlType.SystemTypeId` (byte-typed switch on `this` matching real SQL Server's `sys.types.system_type_id`) and `SqlType.UserTypeId` (== `SystemTypeId` except `sysname=256`).
   `system_type_id` covers the 22 base types modeled.
-- **`sys.all_columns`** shares `sys.columns`'s exact shape and row generator — a deliberate **user-object-parity** shortcut: real SQL Server's `sys.all_columns` additionally surfaces system objects' negative-`object_id` columns, but SMO's Object-Explorer Tables node correlates only on user tables' object_ids (`HasSparseColumn` / `HasXmlData` / `HasSpatialData` probes: `select … from sys.all_columns where object_id = tbl.object_id …`), so the identical user-column row set suffices.
+- **`sys.all_columns`** shares `sys.columns`'s exact shape and adds the system objects' negative-`object_id` columns; SMO's Object-Explorer Tables node correlates it on user tables' object_ids (`HasSparseColumn` / `HasXmlData` / `HasSpatialData` probes: `select … from sys.all_columns where object_id = tbl.object_id …`).
   `is_sparse` reads off it.
-  Divergence: system/DMV columns don't appear.
 - **`sys.table_types`** projects one row per user-defined table type (`CREATE TYPE … AS TABLE`), keyed by `type_table_object_id int`: `name sysname`, `is_user_defined bit` (1), `schema_id int`, `user_type_id int`, `is_memory_optimized bit` (a memory-optimized table type — see [`memory-optimized.md`](memory-optimized.md#table-types-and-table-variables)).
   Because `sys.table_types` derives from `sys.types`, it also carries the sys.types column set — all **constant for a table type** (probe-confirmed SQL Server 2025): `system_type_id tinyint` (243), `max_length smallint` (-1), `precision` / `scale tinyint` (0), `collation_name sysname` (NULL), `is_nullable bit` (0), `is_assembly_type bit` (0), `is_table_type bit` (1); `principal_id int` is the type's explicit owner, else NULL.
   These are **appended** after the original six columns (not slotted into real SQL Server's `sys.table_types` position) so positional consumers of the first six keep working; SMO reads every column by name.
@@ -162,7 +161,7 @@ Views:
   SMO's Object-Explorer Views enumeration filters `sys.all_views` on `v.type = 'V'` and reads `create_date` / `modify_date datetime`, `principal_id int` (the explicit owner, else NULL), `is_ms_shipped bit` (0), and `ledger_view_type tinyint` (0 — ledger unmodeled) alongside the `type char(2)` = `'V '` + `type_desc nvarchar(60)` = `VIEW` pair and the load-bearing `object_id` / `name` / `schema_id` / `with_check_option` / `is_date_correlation_view` subset; its Script-As trigger query `LEFT JOIN`s `sys.all_sql_modules` to read `uses_native_compilation` / `is_schema_bound` off the trigger body.
   The simulator ships no system modules with stored T-SQL, so `sys.all_sql_modules` is just the user modules.
 - **`sys.assemblies`** (10-column, SQL Server 2025 shape: `name` / `principal_id` / `assembly_id` / `clr_name` / `permission_set` (+`_desc`) / `is_visible` / `create_date` / `modify_date` / `is_user_defined`) — one row per `CREATE ASSEMBLY` registration plus the `Microsoft.SqlServer.Types` system row real always carries.
-  SMO's Script-As trigger query `LEFT JOIN`s it via `sys.assembly_modules.assembly_id` to pull a CLR trigger's assembly name; CLR triggers aren't modeled, so none ever appears.
+  SMO's Script-As trigger query `LEFT JOIN`s it via `sys.assembly_modules.assembly_id` to pull a CLR trigger's assembly name.
   See [`clr-assemblies.md`](clr-assemblies.md).
 - **`sys.assembly_types`** projects the three CLR-backed system types (`hierarchyid` / `geometry` / `geography`), which the simulator models and whose `sys.types.is_assembly_type` already reads 1.
   Probe-confirmed shape (`name sysname`, `system_type_id tinyint` = 240, `user_type_id int` = 128/129/130, `schema_id int` = 4/sys, `principal_id int` NULL, `max_length smallint` = 892 for hierarchyid / -1 for the spatial pair, `precision` / `scale tinyint` 0, `collation_name` NULL, `is_nullable` 1, `is_user_defined bit` = 0, `is_assembly_type bit` = 1, `default_object_id` / `rule_object_id int` = 0, `assembly_id int` = 1, `assembly_class sysname`, `is_binary_ordered bit` = 1 for hierarchyid / 0 for the spatial pair, `is_fixed_length bit` = 0, `prog_id nvarchar(40)` NULL, `assembly_qualified_name nvarchar(4000)` = the full CLR AssemblyQualifiedName (`Microsoft.SqlServer.Types.Sql{HierarchyId,Geometry,Geography}, Microsoft.SqlServer.Types, Version=11.0.0.0, …`), `is_table_type bit` = 0).
@@ -199,7 +198,6 @@ Contracts:
 
 **Consumers surfacing true `sql_variant`:** the `SERVERPROPERTY` / `SESSIONPROPERTY` / `CONNECTIONPROPERTY` / `COLLATIONPROPERTY` / `LOGINPROPERTY` / `SESSION_CONTEXT` / `SQL_VARIANT_PROPERTY` / `DATABASEPROPERTYEX` / `OBJECTPROPERTYEX` scalar family (see [`scalars.md`](scalars.md)), `sys.configurations`.`value*`, `sys.database_scoped_configurations`.`value*`, `sys.sequences` (`start_value` / `increment` / `minimum_value` / `maximum_value` / `current_value` / `last_used_value`, inner = the sequence's declared type), `sys.identity_columns` (`seed_value` / `increment_value` / `last_value`, inner = the identity column's declared type), `sys.parameters.default_value` (always a NULL variant), `sys.partition_range_values.value` (inner = the partition function's parameter type), and the `sys.symmetric_keys` / `sys.asymmetric_keys` sql_variant columns (`key_thumbprint` / `cryptographic_provider_algid`, always NULL).
 No inner-type substitution remains.
-Remaining quirk: a decimal-declared sequence's inner reports BaseType `numeric` rather than real's `decimal` (the single-decimal-family naming divergence).
 - **`sys.filegroups`** is the row-filegroup subset of `sys.data_spaces` (same `Database.Filegroups` enumeration via `EnumerateFilegroupRows` — PRIMARY plus any registered filegroup like WWI's `[USERDATA]`) plus `filegroup_guid uniqueidentifier` (NULL), `log_filegroup_id int` (NULL), and `is_read_only` / `is_autogrow_all_files bit`, which `MODIFY FILEGROUP` sets — see [`database-options.md`](database-options.md#files-and-filegroups).
   SMO's CREATE-scripting index/full-text queries read it; DacFx's bacpac export re-emits a standalone `SqlFilegroup` element per non-PRIMARY row.
 - **`sys.periods`** projects one row per table carrying a `PERIOD FOR SYSTEM_TIME` declaration (`HeapTable.PeriodColumns`), **history siblings excluded** (they hold no period of their own even though the simulator copies `PeriodColumns` onto them for the `FOR SYSTEM_TIME` query machinery).
@@ -217,7 +215,7 @@ Remaining quirk: a decimal-declared sequence's inner reports BaseType `numeric` 
   DDL triggers aren't surfaced (their events are DDL event types SMO's per-table query never reads).
   SMO's trigger-scripting query `LEFT JOIN`s it three times (one per DML event) to build the `FOR` clause.
 - **`sys.syslanguages`** (legacy compatibility view) models the 34 languages a stock instance installs, with real's month, short-month and day names; the default-language configuration (`configuration_id 124`, `value_in_use 0`) resolves to us_english (`langid 0` / `lcid 1033`), which a stock instance's default-language configuration (`configuration_id 124`, `value_in_use 0`) resolves to — SMO's server-settings query joins it by `langid` to name the default language.
-- **Empty unmodeled-feature views** (full probe-confirmed SQL Server 2025 shape, zero rows — the AlwaysOn-DMV precedent): `sys.external_tables` (29), `sys.filetables` (5), `sys.external_data_sources` (11), `sys.external_file_formats` (13), `sys.column_encryption_keys` (4) / `sys.sensitivity_classifications` (10) (Always Encrypted / data classification), `sys.fulltext_stoplists` (5) / `sys.registered_search_property_lists` (5) / `sys.fulltext_languages` (2) (full-text feature surfaces), and the database-level `sys.database_filestream_options` (4).
+- **Empty unmodeled-feature views** (full probe-confirmed SQL Server 2025 shape, zero rows — the AlwaysOn-DMV precedent): `sys.external_tables` (29), `sys.filetables` (5), `sys.external_data_sources` (11), `sys.external_file_formats` (13), `sys.column_encryption_keys` (4) / `sys.sensitivity_classifications` (10) (Always Encrypted / data classification), `sys.fulltext_stoplists` (5) / `sys.registered_search_property_lists` (5) (full-text feature surfaces).
 - **`sys.database_recovery_status`** has a row per database: a `database_guid` and a `family_guid` equal to `recovery_fork_guid`, each drawn when the database is created, and no `last_log_backup_lsn` — a database that has never been backed up or restored (probed 2026-09-30 against SQL Server 2025).
   SMO reads `DatabaseGuid`, `RecoveryForkGuid` and `HasFullBackup` from it.
 - **Runtime views SMO's server and database bags join** (shapes probed 2026-09-30 against SQL Server 2025, `BuiltInResources.RuntimeDmvs.cs`), each gated as real gates it for a restricted session:
@@ -356,7 +354,6 @@ Probed *inlineable* despite looking otherwise, so deliberately not disqualifying
   `ROUTINE_DEFINITION` is `OBJECT_DEFINITION`'s text truncated to 4000 characters (NULL under `WITH ENCRYPTION`).
   Real's constants: a procedure `MODIFIES` SQL data with `MAX_DYNAMIC_RESULT_SETS` -1 and a NULL `IS_NULL_CALL`, a function `READS` with 0; `IS_DETERMINISTIC` is `OBJECTPROPERTY`'s `IsDeterministic`, so `'NO'` for every procedure.
   `SPECIFIC_NAME` is load-bearing: SSMS's aggregate-function enumeration joins `sysobjects.name = INFORMATION_SCHEMA.ROUTINES.SPECIFIC_NAME`.
-  Real SQL Server ships further columns (`CREATED`, `LAST_ALTERED`, …) — fidelity gap.
 - **`INFORMATION_SCHEMA.PARAMETERS`** (real's full 29 columns, probed 2026-09-26): one row per procedure / function parameter plus a scalar function's return value as row 0 (empty name, `OUT`, `IS_RESULT` `YES`); the type columns follow `INFORMATION_SCHEMA.COLUMNS`, the collation is the database's for a character type, and `USER_DEFINED_TYPE_*` names an alias parameter's alias or a table-valued parameter's table type (whose `DATA_TYPE` reads `table type`).
   `PARAMETER_MODE` is `'IN'` for non-OUTPUT and `'INOUT'` for OUTPUT-declared procedure parameters (functions have no OUTPUT semantics).
   `CHARACTER_MAXIMUM_LENGTH` covers the **binary family as well as the string one** — a `varbinary(20)` parameter reports 20 — carries the MAX sentinel `-1` for MAX-declared types and for `xml`, the documented sentinels for the legacy LOB types, and NULL for everything else (probed 2026-07-30).
@@ -622,12 +619,12 @@ Probed *inlineable* despite looking otherwise, so deliberately not disqualifying
     `TrimTrailingBlanks` reports `no` for `char` / `varchar` / `binary` / `varbinary` / `sql_variant` (ANSI_PADDING is always on) and `(n/a)` elsewhere — including `nchar` / `nvarchar`, matching real; `FixedLenNullInSource` reports the nullability for `char` / `varchar` / `binary` / `varbinary` and `(n/a)` elsewhere.
   - **Divergences.** An error one of these procs raises aborts the whole batch here; on real it is `raiserror` inside a procedure, so the proc returns and the **batch continues** (probe-confirmed for Msg 15009 / 15010 / 15330).
     This holds for the whole family, `sp_helpstats` and `sp_helprotect` included.
-    Real interleaves `print ' '` blanks between its result sets; the simulator omits them.
+    `print ' '` blanks go between its result sets, as on real.
     The no-argument object list projects **user** objects and their constraints only; real also lists the ~2000 `sys` objects.
     `Owner` is the effective owner's name — the object's explicit owner, else its schema's (probed 2026-09-27: a table in a `u1`-owned schema reports `u1`); a constraint reports its table's.
-    `Table is referenced by views` lists the schema-bound views the simulator tracks as dependencies (indexed views); a non-indexed schema-bound view isn't tracked, so it falls to Msg 15647.
+    `Table is referenced by views` lists every schema-bound view over the table, indexed or not.
     A constraint reports its **parent table's** create date (constraints carry no timestamp of their own).
-    A column typed with an alias type reports the underlying base type name — the simulator doesn't track a column's alias type, matching `sys.columns`.
+    A column typed with an alias type reports the alias.
 - **`sp_spaceused`** (`Simulation.SpaceUsed.cs`, dispatched like `sp_tables`): the size report for one object or for the whole current database.
   Result-set shapes, column types, wording and the KB / MB rendering are probe-confirmed against SQL Server 2025; the arithmetic mirrors the shipped procedure's own body applied to the simulator's page model.
   Page counts come from the same partitions `sys.dm_db_partition_stats` projects (`BuiltInResources.SpaceUsedTotals`), with real's formulas — `data` the heap's or clustered index's leaf pages and LOB and row-overflow pages in use — so the proc and the DMV can't disagree, and the database-level file size is the one `sys.database_files` reports.
@@ -639,7 +636,6 @@ Probed *inlineable* despite looking otherwise, so deliberately not disqualifying
     Anything else → **Msg 15143** with the value lower-cased, as real lower-cases it before validating.
   - `@mode` accepts `ALL` / `LOCAL_ONLY` / `REMOTE_ONLY`; anything else → **Msg 14822**, and `REMOTE_ONLY` → **Msg 14821** (no database is stretched) with state 1 on the database form and 2 on the object form.
   - Name resolution shares the `sp_help` preamble: **Msg 15250** for another database's qualifier, **Msg 15009** for an unresolvable name, and **Msg 15234** for an object kind with no storage (a procedure, a function, a constraint).
-  - **Divergences.** The page model reserves exactly what it uses, so `unused` is always `0 KB`; a nonclustered index contributes its base table's page count, the way the DMV already reports it.
 - **`sp_who` / `sp_who2`** (`Simulation.SessionProcs.cs`, dispatched like `sp_tables`): the session lists, one row per open `SimulatedDbConnection` in the live registry, sorted by spid.
   `@loginame` selects the same three ways real does — a numeric argument is a spid, `'active'` drops the sessions whose command is `AWAITING COMMAND`, anything else is a login name (unrecognized → **Msg 15007**, checked against the login registry plus `sa` and the logins the live sessions report, so a known login with no session simply reports nothing).
   - **`sp_who`** yields `spid` / `ecid smallint`, `status nchar(30)`, `loginame nvarchar(128)`, `hostname nchar(128)`, `blk char(5)`, `dbname nvarchar(128)`, `cmd nchar(26)`, `request_id int`.
@@ -712,7 +708,7 @@ Probed *inlineable* despite looking otherwise, so deliberately not disqualifying
   The table list is the one real's cursor selects — every object `OBJECTPROPERTY(id, 'IsUserTable')` reports 1 for whose `sysobjects.category` carries no MS-shipped bit — and `@whereand` is appended to that query verbatim, so the usual `'and o.name like ''…'''` filters bind against the same `o` alias real exposes.
   Substitution follows real's rules for the character preceding `@replacechar`: a `'` doubles every quote in the name and a `[` doubles every closing bracket; anywhere else the already-bracketed name goes in as-is.
   - **Divergences.** Real reads `dbo.sysobjects`; the simulator registers the legacy view unqualified and under `sys`, so the generated query says `sysobjects o`.
-    The table list is materialized up front instead of driven by a global `hCForEachTable` cursor, so that cursor isn't observable and `sp_MSforeach_worker` isn't separately dispatchable.
+    The table list is materialized up front instead of driven by a global `hCForEachTable` cursor, so that cursor isn't observable.
     Real's worker re-escapes an already-bracketed name a second time for a bare `?`, so a table whose name contains `]` comes back over-escaped there and correctly escaped here.
     The `++` command-continuation prefix and the 2000-character overflow splitting real's worker performs aren't modeled; a command is expanded and dispatched whole.
 - **`sp_MSforeachdb`** (`Simulation.ForEachDatabase.cs`, dispatched like `sp_tables`): the same shape one scope out — one to three command templates run once per accessible database, `@precommand` first and `@postcommand` last, each its own dynamic batch.
@@ -720,7 +716,7 @@ Probed *inlineable* despite looking otherwise, so deliberately not disqualifying
   The proc does **not** switch database context on the caller's behalf — probe-confirmed: a command reading `DB_NAME()` reports the session's own database every time.
   Running against each database is the caller's job through the idiomatic `'USE [?]; …'` command, and because each command is its own dynamic batch that `USE` binds for that command only (see [`programmable.md`](programmable.md#dynamic-sql-exec-sql--sp_executesql)).
   Substitution follows the same preceding-character rules, with one difference: a bare `?` expands to `[<database>]`, because real's worker `QUOTENAME`s a name that isn't already bracketed.
-  - **Divergences.** The database list is materialized up front instead of driven by a global `hCForEachDatabase` cursor, so that cursor isn't observable and `sp_MSforeach_worker` isn't separately dispatchable.
+  - **Divergences.** The database list is materialized up front instead of driven by a global `hCForEachDatabase` cursor, so that cursor isn't observable.
     Real's cursor also drops a database whose `sysdatabases.status` carries an inaccessible bit or whose `UserAccess` is `SINGLE_USER`; no simulator database is either, so only the `HAS_DBACCESS` filter carries.
 - **`sp_xml_preparedocument` / `sp_xml_removedocument`** (`Simulation.OpenXml.cs`, dispatched like `sp_tables`): the session-scoped document store `OPENXML` reads, with an `@hdoc OUTPUT` handle bound the way `sp_setapprole`'s `@cookie` is — see [`xml.md`](xml.md#openxml).
 - **`SCHEMA_ID([name])`** scalar: no-arg returns `Database.DboSchemaId` (=1) — the simulator's "caller default schema" (no user model means dbo is universal).
@@ -862,7 +858,7 @@ Every result set matches real's columns, types and order.
 `sp_BlitzIndex`'s findings match over a fresh fixture at every mode, its usage, read-to-write and recent-access rows reading the counters [`indexes.md`](indexes.md#usage-and-operational-counters) describes; what differs is the sizes it reads off storage (`0.0MB` where real's dedicated extents report `0.1MB`), the order of rows tied on real's hashed object ids, the operational counts the simulator's automatic statistics and access paths leave apart from real's, and the histogram steps real merges ([`indexes.md`](indexes.md#the-statistics-lifecycle)).
 `sp_BlitzFirst` (default and `@Seconds = 2, @ExpertMode = 1`), `sp_BlitzWho` (default and `@ExpertMode = 1`), `sp_BlitzCache` (default and `@SortOrder = 'reads', @Top = 5`) and `sp_BlitzLock` run to completion with every result set in real's shape; what they report follows the simulator's sessions, plan cache and waits, where real's reports its own workload's; `sp_BlitzLock` reads the deadlocks `system_health` keeps ([`extended-events.md`](extended-events.md#deadlock-reports)) — a two-session key deadlock reports its two queries, the victim marked, its database and object totals and the plan of the victim's statement.
 Installed through `sqlcmd` without `-I`, the procedures capture `QUOTED_IDENTIFIER OFF` and their XML methods are Msg 1934 on both servers alike.
-`sp_Blitz`'s findings over comparable state match; what differs is environmental — the host's memory, the plan cache's age, the uptime — or rests on state the simulator doesn't keep: the default trace's and memory history's events, and `msdb`'s backup history.
+`sp_Blitz`'s findings over comparable state match; what differs is environmental — the host's memory, the plan cache's age, the uptime — or rests on state the simulator doesn't keep: the default trace's and memory history's events.
 
 ### Performance counters
 
@@ -911,7 +907,7 @@ Every database lists real's own tables in its catalog: the system base tables (`
 **Not modeled yet**:
 
 - `sp_help`, `sp_spaceused`, `sp_columns` and `sp_helpindex` over a system table (Msg 15009 here), and `sys.system_internals_partition_columns`.
-- The internal tables a full-text index (`fulltext_index_docidstatus_<id>` and its three siblings), a spatial index (`extended_index_<id>_<index id>`), a JSON or vector index makes; a primary XML index's node table is listed in `sys.objects` and `sys.internal_tables` without its columns and indexes.
+- The internal tables a vector index makes.
 - `sys.dm_db_index_physical_stats` listing each queue's two message-table indexes under the queue's id, and `STATISTICS IO`'s system base table lines.
 
 ## Cross-statement row cache and indexes
@@ -1087,7 +1083,7 @@ Probed 2026-10-16 against SQL Server 2025 on Linux; the XML docs on those member
 ### Divergences
 
 - Real's preamble runs to some two hundred environmental lines — memory, CPU and NUMA, TLS, every database's recovery — which are left out; so are the system sessions' (`spidNNs`) lines and the diagnostic lines real writes around a startup (`[DBMgr::FindFreeDatabaseID] …`, `[n]. Feature Status: …`, `Parallel redo is started …`).
-- Real's log, differential and file backup lines (`Log was backed up.`, `Database differential changes were backed up.`, `Database file was backed up.` and their restore counterparts) have no counterpart, those backups not being built.
+- Real's file backup line (`Database file was backed up.`) and its restore counterpart have no counterpart, file backups not being built.
 - Real applies `ALTER DATABASE … SET FILESTREAM` while its batch compiles, so its lines lead the batch's — and a batch that then fails to compile has still written them; here they are written as the statement runs.
 - `ALTER DATABASE … COLLATE` writes real's ` index restored for d.<system table>.` line per system base table, which has no counterpart here.
 - A log keeps at most 20,000 entries, where real's file grows without bound: past it the oldest tenth is discarded and the reported size counts only what remains.
@@ -1366,7 +1362,7 @@ The refusals are real's: Msg 11508 for a parameter used twice, 11503 for two in 
 
 Its refusals report at line 1 (probed 2026-10-04 against SQL Server 2025), and a non-Unicode `@tsql` is Msg 214 as a NULL is.
 
-**Not modeled yet**: a parameter only `COALESCE`'s first argument types (Msg 11502 on real), a `SET @p = …` or `SELECT @p = …` target (real describes it as an `int` output parameter), a missing procedure's Msg 2812 then 11501, a `COLLATE`d comparison's type (`varchar(20)` from the column on real), `ISNULL`'s widening of a string to 8000 bytes, a built-in's argument typing (real types `LEN(@p)` / `UPPER(@p)` `nvarchar(4000)` and `DATEADD`'s number `bigint`; the simulator either refuses with Msg 11506 or takes its own declared parameter type, and answers `YEAR(@p)` with `datetime` where real refuses it); an output parameter (`SELECT @p = 1`, which real describes as output); and a `numeric` column's spelling in a comparison, which reads `decimal`.
+**Not modeled yet**: a parameter only `COALESCE`'s first argument types (Msg 11502 on real), a `SET @p = …` or `SELECT @p = …` target (real describes it as an `int` output parameter), a missing procedure's Msg 2812 then 11501, `ISNULL`'s widening of a string to 8000 bytes, a built-in's argument typing (real types `LEN(@p)` / `UPPER(@p)` `nvarchar(4000)` and `DATEADD`'s number `bigint`; the simulator either refuses with Msg 11506 or takes its own declared parameter type, and answers `YEAR(@p)` with `datetime` where real refuses it); and an output parameter (`SELECT @p = 1`, which real describes as output).
 
 ## Metadata scalars
 
@@ -1378,7 +1374,6 @@ Reads `SchemaObject.DefinitionText`, captured at CREATE / ALTER time by `Simulat
 A CHECK or DEFAULT constraint's id answers with the normalized expression text `sys.check_constraints` / `sys.default_constraints` project, and a key or foreign-key constraint's with NULL (probed 2026-10-02 against SQL Server 2025).
 Returns NULL for a NULL / missing / non-module id and for modules created `WITH ENCRYPTION` (whose `DefinitionText` is null).
 Single argument only — no `database_id` form (unlike `OBJECT_NAME`).
-**One documented divergence**: leading whitespace / comment trivia *before* the `CREATE` keyword isn't captured (the tokenizer skips it before `StartIndex` is recorded), so a definition SQL Server stores with a leading `\n` comes back without it.
 The canonical `OBJECT_DEFINITION(OBJECT_ID('trg'))` idiom works because `OBJECT_ID` resolves DML triggers (`'TR'`) via `BatchContext.TryResolveTrigger`.
 
 **`OBJECTPROPERTY(object_id, property)`** (`Parser/Expressions/ObjectProperty.cs`) answers every documented property as real does over every modeled object kind (probed 2026-09-26 against SQL Server 2025, the full property × kind grid), returning `int`, and NULL for an unknown property or a NULL argument.
@@ -1441,8 +1436,8 @@ Reads the same per-column direction `sys.index_columns.is_descending_key` report
 NULL on any NULL arg / unknown object / unknown index / out-of-range key (INCLUDE positions included) / unknown property → NULL.
 
 **`STATS_DATE(object_id, stats_id)`** (`Parser/Expressions/StatsDate.cs`): returns the `datetime` of the last statistics refresh.
-**Intentional divergence from real**: real SQL Server returns NULL on a freshly-created index that hasn't triggered an auto-stats run yet; the simulator returns the owning `HeapTable.CreateDate` as a fake-but-realistic placeholder — the simulator has no stats lifecycle (no `UPDATE STATISTICS`, no auto-stats threshold tracking), and "stats were computed when the table was created" is consistent with the no-update-stats-yet reality.
-`stats_id` follows the same `sys.indexes.index_id` resolution as `INDEX_COL` (standalone `CREATE STATISTICS` objects aren't modeled).
+NULL until the statistic is first built, as on real; see [the statistics lifecycle](indexes.md#the-statistics-lifecycle).
+`stats_id` names an index's statistic or a standalone one.
 NULL on any NULL arg / unknown object / unknown index → NULL.
 
 **`TYPEPROPERTY(type_name, property)`** (`Parser/Expressions/TypeProperty.cs`): per-type metadata returning `int`.
@@ -1512,9 +1507,6 @@ Cross-cutting notes:
   `IndexKeyColumn.ColumnOrdinal` + `Index.IncludedColumnOrdinals` carry the full column ordinals for the catalog (`sys.index_columns`, `sys.stats_columns`); storage ordinals remain the runtime (seek/enforcement) representation.
   ALTER TABLE's remap is guarded against the -1 storage ordinal for the same reason.
   Regression: `IndexIntrospectionTests.IndexColumns_ComputedKeyAndInclude_ReportDistinctColumnIds`.
-- **`precision` is a reserved keyword in the simulator's parser**: `select precision from sys.columns` raises Msg 102; bracket it (`[precision]`) or alias it.
-  Real SQL Server accepts the bare name.
-  Minor fidelity gap — fix would loosen `Keyword.Precision` to a contextual-keyword classification.
 
 - **`sys.dm_hadr_cluster`** (single-row failover-clustering DMV): probe-confirmed against a non-clustered SQL Server 2025 — even with no cluster the view returns **one row**: `cluster_name = N''`, `quorum_type 0` / `NODE_MAJORITY`, `quorum_state 1` / `NORMAL_QUORUM`.
   SSMS's Select-Top-1000 server-properties batch reads it inside a TRY/CATCH that tolerates only permission errors (297/300/15562/371), so an empty view or Msg 208 escapes to the user as a THROW.

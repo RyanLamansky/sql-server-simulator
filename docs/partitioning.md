@@ -165,8 +165,7 @@ The loader creates the functions and schemes and places tables, indexes and key 
 
 - **Page counts.** A partition's in-row pages are the heap pages holding at least one of its rows, so partitions sharing a page each count it; the LOB allocation unit stays on partition 1 where real gives every partition one.
   The page-count divergence unpartitioned tables already carry ([`catalog-views.md`](catalog-views.md)) applies too.
-- **`sys.partitions` of a filtered index** counts every row, as it does unpartitioned.
-- **Boundary variants.** A `decimal` boundary's `SQL_VARIANT_PROPERTY` reports `numeric` and the simulator's decimal width, and a `varbinary(n)` one its actual length rather than `n` — the variant surface's own limits.
+- **Boundary variants.** A `decimal` boundary's `SQL_VARIANT_PROPERTY` reports `numeric` and the simulator's decimal width, the variant surface's own limit.
 - **A `$PARTITION` call a view can no longer bind** reports its Msg 208 at the reading statement's line, where real reports the call's own line in the view; the Msg 4413 after it matches (probed 2026-10-06).
 - **A partition number that won't convert** (`PARTITIONS ('x')`, `NULL`) is reported as 0 where real prints an arbitrary number.
   **Settled — don't re-pitch**: real's number is whatever its uninitialized variable held, which no deterministic model can reproduce.

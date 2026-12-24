@@ -212,8 +212,8 @@ The simulator sends each statement's kind as real does; see [`tds-endpoint.md`](
 - **Mid-stream timing after a result set is exhausted.**
   Real's client reads tokens ahead to the next result-set boundary, so once `Read` has returned false the counts of the *following* non-row-returning statements are already in; the simulator folds them on the `NextResult` that steps over them.
   A batch's final value agrees, and a single-statement batch is unaffected.
-- **A DML statement's `OUTPUT` count lands early.**
-  A DML statement produces its `OUTPUT` rows whole before sending them, so `RecordsAffected` reports an `INSERT … OUTPUT`'s count the moment the reader parks on it; real learns it from the DONE that follows the rows, and reads `-1` until they are drained.
+- **A short DML `OUTPUT`'s count lands early.**
+  One whose rows fit the first window has finished by the time the reader parks on it, so `RecordsAffected` reports the count at once (a longer one reads `-1` until its rows are drained); real learns it from the DONE that follows the rows, and reads `-1` until they are drained.
 
 ## Batch-error surfacing (positional)
 

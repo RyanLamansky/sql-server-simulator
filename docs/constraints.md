@@ -151,7 +151,7 @@ Every behavior below was probed against SQL Server 2025.
 
 **Where it may be declared** — a unique index (`CREATE UNIQUE INDEX … WITH (IGNORE_DUP_KEY = ON)`), a table-level `PRIMARY KEY (…)` / `UNIQUE (…) WITH (…)` constraint, the same constraints inline on a column (`id int primary key with (…)`), and `ALTER TABLE … ADD CONSTRAINT … WITH (…)`.
 It stores on `Index.IgnoreDupKey` / `KeyConstraint.IgnoreDupKey` and surfaces as `sys.indexes.ignore_dup_key`.
-`ParseOptionalIndexWithClause` reads it out of the option list while still skipping every other option unexamined, so scripted DDL keeps flowing.
+`ParseOptionalIndexWithClause` reads it out of the option list; an option the statement doesn't take is Msg 155.
 
 **What the skip does.** The row isn't written, doesn't reach `OUTPUT`, doesn't reach a trigger's `INSERTED`, and doesn't count: rows-affected and `@@ROWCOUNT` report only the rows that landed, and `@@ERROR` stays 0.
 A severity-**0** Msg 3604 (`Duplicate key was ignored.`) rides the info-message stream **once per statement** however many rows were dropped, and not at all when none were — latched on `StatementContext.ReportedIgnoredDuplicate`, which the dispatch loop clears per statement.
@@ -177,7 +177,7 @@ Because filtered unique indexes reject the option outright, there is no filtered
 ### `ALTER INDEX … SET`
 
 `Simulation.AlterIndex.cs` implements `ALTER INDEX { name | ALL } ON <table> SET ( option [, …] )`.
-`IGNORE_DUP_KEY` is honored; `ALLOW_ROW_LOCKS` / `ALLOW_PAGE_LOCKS` / `OPTIMIZE_FOR_SEQUENTIAL_KEY` / `STATISTICS_NORECOMPUTE` / `COMPRESSION_DELAY` are recognized by name and discarded.
+`IGNORE_DUP_KEY` is honored, and `ALLOW_ROW_LOCKS` / `ALLOW_PAGE_LOCKS` / `OPTIMIZE_FOR_SEQUENTIAL_KEY` / `STATISTICS_NORECOMPUTE` / `COMPRESSION_DELAY` change what `sys.indexes` and `sys.stats` report; `COMPRESSION_DELAY = 30 MINUTES`, which `CREATE` takes, is Msg 102 here and accepted on real (probed 2026-12-24 against SQL Server 2025).
 An index option `SET` can't change (`FILLFACTOR`, `PAD_INDEX`, `ONLINE` …) is Msg 155 naming an "ALTER INDEX SET option", any other name Msg 155 naming an "ALTER INDEX option" (probed 2026-09-26 against SQL Server 2025).
 The list is validated **strictly**: an unknown name raises **Msg 155**, and a value that isn't `ON` / `OFF` (or a numeric where one belongs) is **Msg 102**, as is an empty list.
 A named target resolves against the table's indexes *and* its key constraints — that's what makes Msg 1979 reachable.
@@ -186,7 +186,7 @@ Missing index → **Msg 2727** (Level 11); missing table → **Msg 1088** (State
 
 `FILLFACTOR` is a reserved keyword where every other option name is an ordinary identifier, so the option name is read off `Token.Source` rather than as an identifier token, which is what lets its refusal name it.
 
-The `DISABLE` / `REBUILD` forms ship too — see [`indexes.md`](indexes.md#disabled-indexes); `REORGANIZE` / `RESUME` / `PAUSE` / `ABORT` raise `NotSupportedException`.
+The `DISABLE` / `REBUILD` / `REORGANIZE` / `RESUME` / `PAUSE` / `ABORT` forms ship too — see [`indexes.md`](indexes.md#disabled-indexes).
 A disabled index isn't enforced at all, so an `ALTER INDEX … DISABLE` earlier in a script silently stops later duplicate checks — worth knowing when reading probe transcripts, since it is exactly what made one of this feature's own probes look like a divergence.
 
 `IgnoreDupKeyTests` is the regression suite.
