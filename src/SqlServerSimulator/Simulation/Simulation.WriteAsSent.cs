@@ -278,13 +278,11 @@ partial class Simulation
                 if (Volatile.Read(ref heap.MutationGeneration) is var now && now != walk.Generation)
                 {
                     walk.Generation = now;
-                    var readKey = default(SqlValueKey);
-                    if (rowGroup is not null && (order is null ? ClusteredScan.ServesKeyedOrder(table) : keys is not null)
-                        && (lastRead is null || rowGroup.TryReadKey(lastRead, out readKey)))
+                    if (rowGroup is not null && (order is null ? ClusteredScan.ServesKeyedOrder(table) : keys is not null))
                     {
                         order = [];
                         keys = [];
-                        foreach (var (key, rids) in BatchContext.KeysArrivedBetween(table, rowGroup, lastRead is null ? null : readKey, null))
+                        foreach (var (key, rids) in BatchContext.KeysArrivedBetween(table, rowGroup, lastRead is null ? null : rowGroup.ReadKey(lastRead), null))
                         {
                             foreach (var rid in rids)
                             {

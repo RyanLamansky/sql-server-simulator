@@ -281,6 +281,7 @@ Three places discharge it:
 - **`Selection.SettleSerializablePhantomFence`**, for an interval of an index the walk can't read in key order — a descending or filtered one, a clustered key with a nullable column — which `BatchContext.AcquireKeyFence` locks up front, *before* any candidate address is read: it asks the seek cache (`HeapSeekCache.KeyLockAnchors`) for every key inside each interval and the first key past it — the infinity anchor when none follows — and locks them.
 - **`BatchContext.EnsureSerializableTableLock`**, for a read with no narrower interval — a whole-table scan, a non-sargable predicate, a predicate on an unindexed or non-leading column, a cross-column `OR`, an ordered scan — which locks the whole key space: every key of the clustered index plus the infinity anchor, or over a heap a table S (folding in the IS, which real reports converted).
   A plain scan of a clustered table takes it key by key as it reaches each row, the infinity anchor at its end (see [A reader suspended mid-result](#a-reader-suspended-mid-result)).
+  One whose clustered key is nullable or descending may read the heap's order instead, where it couldn't tell which keys it has passed, and locks them all before it begins; `scenarios/whole-key.txt` holds real's answers for each shape.
   Reached from `WrapWithRowConflictChecks` (the un-narrowed scan's own iterator), from the ordered-scan path over a nonclustered index, and from a union of an `OR`'s seeks.
   Idempotent per batch per table, since a source can be re-enumerated many times.
 
@@ -292,6 +293,10 @@ Every conjunct considered is a top-level `AND` factor of the predicate, so every
 A conjunct that can't be evaluated cleanly (cross-collation string, unpromotable pair) bounds the prefix there rather than narrowing the fence past what it can justify.
 So does a comparison that several keys satisfy with one value, an `int` key read as `real` or a `varchar` one under a `SQL_` collation as `nvarchar` (`SqlType.KeepsKeyOrder`): no single key stands for it.
 A NULL among the values matches no row whatever is inserted, so it locks nothing (probed 2026-12-25 against SQL Server 2025).
+
+**NULL sorts below every value**, as in real's index, so a row whose key begins with one lands in the gap below the first key and waits for whoever holds that key's range, a `k > 0` read's included.
+The seek cache's order holds no such row, so a read of the whole key locks each as it reads it (`KeyLockGroup.HasUnorderedRows`).
+`IS NULL`, and `= NULL` under `ANSI_NULLS OFF`, place no seek and hold the whole key, where real holds only that gap (probed 2026-12-25 against SQL Server 2025).
 
 Real meets another session's write of a key as a conflict on the key lock itself, where the simulator's writers hold their X on the row, so an anchor and the rows on it are locked as one (`BatchContext.TakeKeyAnchor`): the row's writer is waited out first, holding nothing of the key, since that writer may yet write the row again or delete it, and the key is let go again when a writer took the row meanwhile.
 On a nonclustered key only a transaction that brought the row there is waited for; one writing the row's other columns holds nothing there on real either.
@@ -331,7 +336,7 @@ They read `ActiveKeyRangeLocks` first and return immediately at zero, so a datab
 
 The gap is tested before the row is written, since a wait on a range can last until the reader commits, and a row in the heap with no row X on it yet would be dirty-readable for that whole window.
 Real holds `RangeI-N` until the key is in the index; here the two are apart, so each looks for the other's half:
-- the write asks again under the heap's latch, waiting for nothing, whether the locks it tested are all there are (`KeyGapTest.StillOpen`) — on the keys it lands on, the gaps it lands in, and the nonclustered keys it leaves, whose locks guard the gaps below them — and tests from the start when one was granted since that covers them, or a write since landed in the same gap;
+- the write asks again under the heap's latch, waiting for nothing, whether the locks it tested are all there are (`KeyGapTest.StillOpen`) — on the keys it lands on, the gaps it lands in, and the nonclustered keys it leaves, whose locks guard the gaps below them — and tests from the start when one was granted since that covers them, or a write since landed in the same gap or took away the key above it, since a range held on the next key up then covers the new one with no lock granted at all;
 - a session granted a key lock waits out a write in the middle of the heap (`Heap.AwaitWriteInProgress`) before it looks for what arrived in the range.
 
 Whichever comes first, the other sees it.

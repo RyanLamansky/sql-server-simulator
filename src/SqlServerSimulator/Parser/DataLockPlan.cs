@@ -216,7 +216,11 @@ internal sealed class PhantomFenceState
             return;
         this.FencedGroup = group;
         this.LocksRows = !group.IsRowGroup || intervals.TrueForAll(interval => interval.UniquePoint);
-        this.FencedGeneration = Volatile.Read(ref table.Heap.MutationGeneration);
+        // A read of every key reads the rows the keys leave out as well, each
+        // locked as it is read, whenever that is.
+        this.FencedGeneration = group.HasUnorderedRows && intervals.Exists(static interval => interval is { Lower: null, Upper: null })
+            ? long.MinValue
+            : Volatile.Read(ref table.Heap.MutationGeneration);
     }
 }
 

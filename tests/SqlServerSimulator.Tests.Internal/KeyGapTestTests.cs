@@ -111,10 +111,22 @@ public sealed class KeyGapTestTests
         using var fenced = this.FencingReader("k = 10");
         var test = Tested(table, group, 20);
         using var other = this.Open($"set lock_timeout 0; {write}");
-        // Without a lock granted since, none can cover the key wherever it lands.
-        IsTrue(this.StillOpen(test, table, writer));
-        using var later = this.FencingReader("k = 10");
         AreEqual(open, this.StillOpen(test, table, writer));
+    }
+
+    /// <summary>
+    /// A range locked before the test, above a key nobody locks, covers the gap
+    /// below that key once it is deleted, without a lock granted since.
+    /// </summary>
+    [TestMethod]
+    public void RangeHeldSinceBeforeComesToCoverTheGap_Refused()
+    {
+        var (writer, table, group) = this.Writer();
+        using var fenced = this.FencingReader("k between 21 and 29");
+        var test = Tested(table, group, 20);
+        IsTrue(this.StillOpen(test, table, writer));
+        using var delete = this.Open("delete t where k = 20");
+        IsFalse(this.StillOpen(test, table, writer));
     }
 
     [TestMethod]

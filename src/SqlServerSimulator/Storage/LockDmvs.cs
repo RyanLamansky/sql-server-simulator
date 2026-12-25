@@ -958,7 +958,7 @@ internal static class LockDmvs
         {
             if (filter is not null && Simulation.EvaluateIndexFilter(filter, table, Simulation.DecodeFullRow(table, image), batch) != true)
                 return;
-            if (group.TryReadKey(image, out var anchorKey) && group.Find(anchorKey) is { } anchor)
+            if (group.Find(group.ReadKey(image)) is { } anchor)
             {
                 foreach (var hold in locks.HoldersOf(anchor))
                 {
@@ -1314,10 +1314,11 @@ internal static class LockDmvs
         {
             foreach (var (address, deleted) in images)
             {
-                var stands = table.Heap.ReadLiveRow(address.PageIndex, address.SlotIndex) is { } live && group.TryReadKey(live, out var liveKey) ? liveKey : (SqlValueKey?)null;
+                var stands = table.Heap.ReadLiveRow(address.PageIndex, address.SlotIndex) is { } live ? group.ReadKey(live) : (SqlValueKey?)null;
                 foreach (var image in deleted)
                 {
-                    if (!group.TryReadKey(image, out var key) || (stands is { } standing && standing.Equals(key)) || group.Find(key) is not { } anchor)
+                    var key = group.ReadKey(image);
+                    if ((stands is { } standing && standing.Equals(key)) || group.Find(key) is not { } anchor)
                         continue;
                     foreach (var keyHold in locks.HoldersOf(anchor))
                     {
@@ -1343,7 +1344,7 @@ internal static class LockDmvs
                 var image = table.Heap.ReadSlotBytes(address.PageIndex, address.SlotIndex);
                 if (image is null && table.SupersededKeyImages.TryGetValue(rowHold.Owner, out var superseded) && superseded.TryGetValue(address, out var entry))
                     image = entry.Latest;
-                if (image is null || !group.TryReadKey(image, out var key) || group.Find(key) is not { } anchor)
+                if (image is null || group.Find(group.ReadKey(image)) is not { } anchor)
                     continue;
                 foreach (var keyHold in locks.HoldersOf(anchor))
                 {

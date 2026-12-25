@@ -137,11 +137,20 @@ internal sealed class KeyLockGroup
             : this.Infinity;
 
     /// <summary>
-    /// Reads <paramref name="image"/>'s anchor tuple; false when a component is
-    /// NULL, a key the seek cache doesn't order and so can't anchor.
+    /// Reads <paramref name="image"/>'s anchor tuple. NULL sorts below every
+    /// value, as in real's index, so a row whose first column is NULL lands
+    /// below the first key the seek cache orders, which holds no such row: the
+    /// lock on that first key covers them all, and one such key's own anchor
+    /// is found only through its row.
     /// </summary>
-    public bool TryReadKey(byte[] image, out SqlValueKey key) =>
-        HeapSeekCache.TryComputeKey(image, this.Ordinals, this.Commons, this.Table.StoredColumns, this.Table.Heap, out key);
+    public SqlValueKey ReadKey(byte[] image) =>
+        HeapSeekCache.ComputeKey(image, this.Ordinals, this.Commons, this.Table.StoredColumns, this.Table.Heap);
+
+    /// <summary>
+    /// Whether the seek cache's order of the keys leaves out rows, those whose
+    /// first column is NULL, which a read has to lock one by one.
+    /// </summary>
+    public bool HasUnorderedRows => this.Table.StoredColumns[this.Ordinals[0]].Nullable;
 
     /// <summary>
     /// Whether rewriting <paramref name="oldImage"/> as <paramref name="newImage"/>

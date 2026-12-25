@@ -181,4 +181,54 @@ public sealed class SerializableKeyTests
         AreEqual(1, reader.CreateCommand($"set transaction isolation level serializable; begin tran; declare @k real = 16777216; select count(*) from t where {where}").ExecuteScalar());
         _ = sim.AssertSqlError("set lock_timeout 0; insert t values (16777217)", 1222);
     }
+
+    /// <summary>
+    /// A clustered key the scan can't read in order from the index, nullable or
+    /// descending, is held whole all the same, its end and the rows whose key is
+    /// NULL included.
+    /// </summary>
+    [TestMethod]
+    [DataRow("k int not null, primary key clustered (k desc)", "")]
+    [DataRow("k int not null, primary key clustered (k desc)", "(5), (1)")]
+    [DataRow("k int not null, primary key clustered (k desc)", "(1), (5)")]
+    [DataRow("k int null, index ix clustered (k)", "")]
+    [DataRow("k int null, index ix clustered (k)", "(1), (5)")]
+    [DataRow("k int null unique clustered", "(1), (5)")]
+    [DataRow("k int null, index ix clustered (k)", "(null), (1), (5)")]
+    [DataRow("k int null unique", "(1), (5)")]
+    public void ScanOfAnyClusteredKey_HoldsAllOfIt(string key, string rows)
+    {
+        foreach (var read in (string[])["from t", "from t where v < 100", "from t with (updlock)", "from t where k is null or v = 0"])
+        {
+            var sim = new Simulation();
+            _ = sim.ExecuteNonQuery($"create table t ({key}, v int not null default 0)" + (rows.Length == 0 ? "" : $"; insert t (k) values {rows}"));
+            using var reader = sim.CreateOpenConnection();
+            _ = reader.CreateCommand($"set transaction isolation level serializable; begin tran; select count(*) {read}").ExecuteScalar();
+            foreach (var write in (string[])["insert t (k) values (0)", "insert t (k) values (3)", "insert t (k) values (7)", "insert t (k) values (null)", "update t set k = 9 where k is null", "delete t where k is null"])
+            {
+                var nulls = rows.Contains("null", StringComparison.Ordinal);
+                if (write.Contains("null", StringComparison.Ordinal) && (key.Contains("not null", StringComparison.Ordinal) || (write[0] != 'i' && !nulls)))
+                    continue;
+                _ = sim.AssertSqlError($"set lock_timeout 0; {write}", 1222);
+            }
+        }
+    }
+
+    [TestMethod]
+    [DataRow("where k is null")]
+    [DataRow("where k = null")]
+    [DataRow("where k = @p")]
+    [DataRow("where k in (@p, 99)")]
+    public void NullLookedForAsAValue_StaysMissing(string where)
+    {
+        foreach (var key in (string[])["k int null unique clustered", "k int null unique", "k int null index ix"])
+        {
+            var sim = new Simulation();
+            _ = sim.ExecuteNonQuery($"create table t (id int identity not null primary key nonclustered, {key}); insert t (k) values (1), (5)");
+            using var reader = sim.CreateOpenConnection();
+            _ = reader.CreateCommand("set ansi_nulls off").ExecuteNonQuery();
+            AreEqual(0, reader.CreateCommand($"set transaction isolation level serializable; begin tran; declare @p int; select count(*) from t {where}").ExecuteScalar());
+            _ = sim.AssertSqlError("set lock_timeout 0; insert t (k) values (null)", 1222);
+        }
+    }
 }

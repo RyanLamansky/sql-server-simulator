@@ -1,0 +1,719 @@
+## all, descending, no rows #01bc88d6
+A: set transaction isolation level serializable; begin tran; select count(*) from t
+  A: 1 rows [0]
+B: set lock_timeout 0; begin tran; insert t (k) values (0); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; insert t (k) values (3); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; insert t (k) values (7); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+A: commit
+  A: done
+
+## all, descending, rows stored in key order #6d4534da
+A: set transaction isolation level serializable; begin tran; select count(*) from t
+  A: 1 rows [2]
+B: set lock_timeout 0; begin tran; insert t (k) values (0); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; insert t (k) values (3); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; insert t (k) values (7); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+A: commit
+  A: done
+
+## all, descending, rows stored out of it #23935262
+A: set transaction isolation level serializable; begin tran; select count(*) from t
+  A: 1 rows [2]
+B: set lock_timeout 0; begin tran; insert t (k) values (0); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; insert t (k) values (3); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; insert t (k) values (7); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+A: commit
+  A: done
+
+## all, ascending, no rows #7f0d720a
+A: set transaction isolation level serializable; begin tran; select count(*) from t
+  A: 1 rows [0]
+B: set lock_timeout 0; begin tran; insert t (k) values (0); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; insert t (k) values (3); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; insert t (k) values (7); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+A: commit
+  A: done
+
+## all, ascending, rows stored in key order #16d93baa
+A: set transaction isolation level serializable; begin tran; select count(*) from t
+  A: 1 rows [2]
+B: set lock_timeout 0; begin tran; insert t (k) values (0); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; insert t (k) values (3); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; insert t (k) values (7); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+A: commit
+  A: done
+
+## all, ascending, rows stored out of it #622163f2
+A: set transaction isolation level serializable; begin tran; select count(*) from t
+  A: 1 rows [2]
+B: set lock_timeout 0; begin tran; insert t (k) values (0); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; insert t (k) values (3); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; insert t (k) values (7); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+A: commit
+  A: done
+
+## all, nullable, no rows #6a6f6209
+A: set transaction isolation level serializable; begin tran; select count(*) from t
+  A: 1 rows [0]
+B: set lock_timeout 0; begin tran; insert t (k) values (0); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; insert t (k) values (3); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; insert t (k) values (7); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+A: commit
+  A: done
+
+## all, nullable, rows stored in key order #b35803fb
+A: set transaction isolation level serializable; begin tran; select count(*) from t
+  A: 1 rows [2]
+B: set lock_timeout 0; begin tran; insert t (k) values (0); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; insert t (k) values (3); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; insert t (k) values (7); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+A: commit
+  A: done
+
+## all, nullable, rows stored out of it #aa5b86b5
+A: set transaction isolation level serializable; begin tran; select count(*) from t
+  A: 1 rows [2]
+B: set lock_timeout 0; begin tran; insert t (k) values (0); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; insert t (k) values (3); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; insert t (k) values (7); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+A: commit
+  A: done
+
+## all, second column nullable, no rows #a437f8e2
+A: set transaction isolation level serializable; begin tran; select count(*) from t
+  A: 1 rows [0]
+B: set lock_timeout 0; begin tran; insert t (k) values (0); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; insert t (k) values (3); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; insert t (k) values (7); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+A: commit
+  A: done
+
+## all, second column nullable, rows stored in key order #2a2a84b3
+A: set transaction isolation level serializable; begin tran; select count(*) from t
+  A: 1 rows [2]
+B: set lock_timeout 0; begin tran; insert t (k) values (0); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; insert t (k) values (3); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; insert t (k) values (7); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+A: commit
+  A: done
+
+## all, second column nullable, rows stored out of it #1e3a6941
+A: set transaction isolation level serializable; begin tran; select count(*) from t
+  A: 1 rows [2]
+B: set lock_timeout 0; begin tran; insert t (k) values (0); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; insert t (k) values (3); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; insert t (k) values (7); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+A: commit
+  A: done
+
+## by another column, descending, no rows #fa880e0a
+A: set transaction isolation level serializable; begin tran; select count(*) from t where v < 100
+  A: 1 rows [0]
+B: set lock_timeout 0; begin tran; insert t (k) values (0); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; insert t (k) values (3); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; insert t (k) values (7); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+A: commit
+  A: done
+
+## by another column, descending, rows stored in key order #54da1c0b
+A: set transaction isolation level serializable; begin tran; select count(*) from t where v < 100
+  A: 1 rows [2]
+B: set lock_timeout 0; begin tran; insert t (k) values (0); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; insert t (k) values (3); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; insert t (k) values (7); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+A: commit
+  A: done
+
+## by another column, descending, rows stored out of it #171db31b
+A: set transaction isolation level serializable; begin tran; select count(*) from t where v < 100
+  A: 1 rows [2]
+B: set lock_timeout 0; begin tran; insert t (k) values (0); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; insert t (k) values (3); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; insert t (k) values (7); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+A: commit
+  A: done
+
+## by another column, ascending, no rows #922187d7
+A: set transaction isolation level serializable; begin tran; select count(*) from t where v < 100
+  A: 1 rows [0]
+B: set lock_timeout 0; begin tran; insert t (k) values (0); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; insert t (k) values (3); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; insert t (k) values (7); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+A: commit
+  A: done
+
+## by another column, ascending, rows stored in key order #fc0f85bf
+A: set transaction isolation level serializable; begin tran; select count(*) from t where v < 100
+  A: 1 rows [2]
+B: set lock_timeout 0; begin tran; insert t (k) values (0); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; insert t (k) values (3); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; insert t (k) values (7); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+A: commit
+  A: done
+
+## by another column, ascending, rows stored out of it #23083454
+A: set transaction isolation level serializable; begin tran; select count(*) from t where v < 100
+  A: 1 rows [2]
+B: set lock_timeout 0; begin tran; insert t (k) values (0); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; insert t (k) values (3); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; insert t (k) values (7); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+A: commit
+  A: done
+
+## by another column, nullable, no rows #6693602a
+A: set transaction isolation level serializable; begin tran; select count(*) from t where v < 100
+  A: 1 rows [0]
+B: set lock_timeout 0; begin tran; insert t (k) values (0); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; insert t (k) values (3); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; insert t (k) values (7); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+A: commit
+  A: done
+
+## by another column, nullable, rows stored in key order #9807fa72
+A: set transaction isolation level serializable; begin tran; select count(*) from t where v < 100
+  A: 1 rows [2]
+B: set lock_timeout 0; begin tran; insert t (k) values (0); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; insert t (k) values (3); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; insert t (k) values (7); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+A: commit
+  A: done
+
+## by another column, nullable, rows stored out of it #23baad6d
+A: set transaction isolation level serializable; begin tran; select count(*) from t where v < 100
+  A: 1 rows [2]
+B: set lock_timeout 0; begin tran; insert t (k) values (0); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; insert t (k) values (3); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; insert t (k) values (7); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+A: commit
+  A: done
+
+## by another column, second column nullable, no rows #b114b819
+A: set transaction isolation level serializable; begin tran; select count(*) from t where v < 100
+  A: 1 rows [0]
+B: set lock_timeout 0; begin tran; insert t (k) values (0); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; insert t (k) values (3); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; insert t (k) values (7); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+A: commit
+  A: done
+
+## by another column, second column nullable, rows stored in key order #4dbd6dd2
+A: set transaction isolation level serializable; begin tran; select count(*) from t where v < 100
+  A: 1 rows [2]
+B: set lock_timeout 0; begin tran; insert t (k) values (0); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; insert t (k) values (3); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; insert t (k) values (7); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+A: commit
+  A: done
+
+## by another column, second column nullable, rows stored out of it #89719b43
+A: set transaction isolation level serializable; begin tran; select count(*) from t where v < 100
+  A: 1 rows [2]
+B: set lock_timeout 0; begin tran; insert t (k) values (0); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; insert t (k) values (3); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; insert t (k) values (7); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+A: commit
+  A: done
+
+## with UPDLOCK, descending, no rows #5f319e09
+A: set transaction isolation level serializable; begin tran; select count(*) from t with (updlock)
+  A: 1 rows [0]
+B: set lock_timeout 0; begin tran; insert t (k) values (0); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; insert t (k) values (3); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; insert t (k) values (7); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+A: commit
+  A: done
+
+## with UPDLOCK, descending, rows stored in key order #7d51106a
+A: set transaction isolation level serializable; begin tran; select count(*) from t with (updlock)
+  A: 1 rows [2]
+B: set lock_timeout 0; begin tran; insert t (k) values (0); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; insert t (k) values (3); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; insert t (k) values (7); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+A: commit
+  A: done
+
+## with UPDLOCK, descending, rows stored out of it #d880bc6f
+A: set transaction isolation level serializable; begin tran; select count(*) from t with (updlock)
+  A: 1 rows [2]
+B: set lock_timeout 0; begin tran; insert t (k) values (0); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; insert t (k) values (3); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; insert t (k) values (7); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+A: commit
+  A: done
+
+## with UPDLOCK, ascending, no rows #6fac9808
+A: set transaction isolation level serializable; begin tran; select count(*) from t with (updlock)
+  A: 1 rows [0]
+B: set lock_timeout 0; begin tran; insert t (k) values (0); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; insert t (k) values (3); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; insert t (k) values (7); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+A: commit
+  A: done
+
+## with UPDLOCK, ascending, rows stored in key order #a8f9fb3f
+A: set transaction isolation level serializable; begin tran; select count(*) from t with (updlock)
+  A: 1 rows [2]
+B: set lock_timeout 0; begin tran; insert t (k) values (0); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; insert t (k) values (3); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; insert t (k) values (7); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+A: commit
+  A: done
+
+## with UPDLOCK, ascending, rows stored out of it #b02359d7
+A: set transaction isolation level serializable; begin tran; select count(*) from t with (updlock)
+  A: 1 rows [2]
+B: set lock_timeout 0; begin tran; insert t (k) values (0); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; insert t (k) values (3); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; insert t (k) values (7); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+A: commit
+  A: done
+
+## with UPDLOCK, nullable, no rows #3df838b6
+A: set transaction isolation level serializable; begin tran; select count(*) from t with (updlock)
+  A: 1 rows [0]
+B: set lock_timeout 0; begin tran; insert t (k) values (0); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; insert t (k) values (3); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; insert t (k) values (7); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+A: commit
+  A: done
+
+## with UPDLOCK, nullable, rows stored in key order #676ae576
+A: set transaction isolation level serializable; begin tran; select count(*) from t with (updlock)
+  A: 1 rows [2]
+B: set lock_timeout 0; begin tran; insert t (k) values (0); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; insert t (k) values (3); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; insert t (k) values (7); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+A: commit
+  A: done
+
+## with UPDLOCK, nullable, rows stored out of it #4d3193ee
+A: set transaction isolation level serializable; begin tran; select count(*) from t with (updlock)
+  A: 1 rows [2]
+B: set lock_timeout 0; begin tran; insert t (k) values (0); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; insert t (k) values (3); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; insert t (k) values (7); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+A: commit
+  A: done
+
+## with UPDLOCK, second column nullable, no rows #9570cbc9
+A: set transaction isolation level serializable; begin tran; select count(*) from t with (updlock)
+  A: 1 rows [0]
+B: set lock_timeout 0; begin tran; insert t (k) values (0); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; insert t (k) values (3); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; insert t (k) values (7); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+A: commit
+  A: done
+
+## with UPDLOCK, second column nullable, rows stored in key order #36492ee6
+A: set transaction isolation level serializable; begin tran; select count(*) from t with (updlock)
+  A: 1 rows [2]
+B: set lock_timeout 0; begin tran; insert t (k) values (0); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; insert t (k) values (3); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; insert t (k) values (7); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+A: commit
+  A: done
+
+## with UPDLOCK, second column nullable, rows stored out of it #a40c75a7
+A: set transaction isolation level serializable; begin tran; select count(*) from t with (updlock)
+  A: 1 rows [2]
+B: set lock_timeout 0; begin tran; insert t (k) values (0); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; insert t (k) values (3); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; insert t (k) values (7); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+A: commit
+  A: done
+
+## all, clustered index, NULL written #0fba52ae
+A: set transaction isolation level serializable; begin tran; select count(*) from t
+  A: 1 rows [2]
+B: set lock_timeout 0; begin tran; insert t (k) values (null); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; update t set k = null where k = 5; rollback
+  B: Msg 1222 state 51: Lock request time out period exceeded. The statement has been terminated.
+A: commit
+  A: done
+
+## all, unique clustered, NULL written #72d3fea7
+A: set transaction isolation level serializable; begin tran; select count(*) from t
+  A: 1 rows [2]
+B: set lock_timeout 0; begin tran; insert t (k) values (null); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; update t set k = null where k = 5; rollback
+  B: Msg 1222 state 51: Lock request time out period exceeded. The statement has been terminated.
+A: commit
+  A: done
+
+## all, unique nonclustered, NULL written #19b12aa3
+A: set transaction isolation level serializable; begin tran; select count(*) from t
+  A: 1 rows [2]
+B: set lock_timeout 0; begin tran; insert t (k) values (null); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; update t set k = null where k = 5; rollback
+  B: Msg 1222 state 51: Lock request time out period exceeded. The statement has been terminated.
+A: commit
+  A: done
+
+## by another column, clustered index, NULL written #24642e9c
+A: set transaction isolation level serializable; begin tran; select count(*) from t where v < 100
+  A: 1 rows [2]
+B: set lock_timeout 0; begin tran; insert t (k) values (null); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; update t set k = null where k = 5; rollback
+  B: Msg 1222 state 51: Lock request time out period exceeded. The statement has been terminated.
+A: commit
+  A: done
+
+## by another column, unique clustered, NULL written #d0eb6116
+A: set transaction isolation level serializable; begin tran; select count(*) from t where v < 100
+  A: 1 rows [2]
+B: set lock_timeout 0; begin tran; insert t (k) values (null); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; update t set k = null where k = 5; rollback
+  B: Msg 1222 state 51: Lock request time out period exceeded. The statement has been terminated.
+A: commit
+  A: done
+
+## by another column, unique nonclustered, NULL written #f6678fca
+A: set transaction isolation level serializable; begin tran; select count(*) from t where v < 100
+  A: 1 rows [2]
+B: set lock_timeout 0; begin tran; insert t (k) values (null); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; update t set k = null where k = 5; rollback
+  B: Msg 1222 state 51: Lock request time out period exceeded. The statement has been terminated.
+A: commit
+  A: done
+
+## with UPDLOCK, clustered index, NULL written #71ef8978
+A: set transaction isolation level serializable; begin tran; select count(*) from t with (updlock)
+  A: 1 rows [2]
+B: set lock_timeout 0; begin tran; insert t (k) values (null); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; update t set k = null where k = 5; rollback
+  B: Msg 1222 state 51: Lock request time out period exceeded. The statement has been terminated.
+A: commit
+  A: done
+
+## with UPDLOCK, unique clustered, NULL written #ba99be93
+A: set transaction isolation level serializable; begin tran; select count(*) from t with (updlock)
+  A: 1 rows [2]
+B: set lock_timeout 0; begin tran; insert t (k) values (null); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; update t set k = null where k = 5; rollback
+  B: Msg 1222 state 51: Lock request time out period exceeded. The statement has been terminated.
+A: commit
+  A: done
+
+## with UPDLOCK, unique nonclustered, NULL written #727f53b0
+A: set transaction isolation level serializable; begin tran; select count(*) from t with (updlock)
+  A: 1 rows [2]
+B: set lock_timeout 0; begin tran; insert t (k) values (null); rollback
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+B: set lock_timeout 0; begin tran; update t set k = null where k = 5; rollback
+  B: Msg 1222 state 51: Lock request time out period exceeded. The statement has been terminated.
+A: commit
+  A: done
+
+## a row whose key is NULL updated beside a scan, clustered index #d5734ce3
+A: set transaction isolation level serializable; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: begin tran; update t set k = 9 where k is null
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+B?
+B: rollback
+  B: done
+
+## a row whose key is NULL updated beside a scan, unique clustered #6de66b7f
+A: set transaction isolation level serializable; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: begin tran; update t set k = 9 where k is null
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+B?
+B: rollback
+  B: done
+
+## a row whose key is NULL updated beside a scan, unique nonclustered #bdc4fbaf
+A: set transaction isolation level serializable; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: begin tran; update t set k = 9 where k is null
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+B?
+B: rollback
+  B: done
+
+## a row whose key is NULL deleted beside a scan, clustered index #ee86e5c4
+A: set transaction isolation level serializable; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: begin tran; delete t where k is null
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+B?
+B: rollback
+  B: done
+
+## a row whose key is NULL deleted beside a scan, unique clustered #380689e8
+A: set transaction isolation level serializable; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: begin tran; delete t where k is null
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+B?
+B: rollback
+  B: done
+
+## a row whose key is NULL deleted beside a scan, unique nonclustered #69ebaebf
+A: set transaction isolation level serializable; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: begin tran; delete t where k is null
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+B?
+B: rollback
+  B: done
+
+## NULL looked for and missing, is null, clustered index #d50333d5
+A: set ansi_nulls off
+  A: done
+A: set transaction isolation level serializable; begin tran; declare @p int; select count(*) from t where k is null
+  A: 1 rows [0]
+B: insert t (k) values (null)
+  B waits
+A: declare @p int; select count(*) from t where k is null
+  A: 1 rows [0]
+A: commit
+  A: done
+  B: 1 affected
+
+## NULL looked for and missing, is null, unique clustered #5a52035d
+A: set ansi_nulls off
+  A: done
+A: set transaction isolation level serializable; begin tran; declare @p int; select count(*) from t where k is null
+  A: 1 rows [0]
+B: insert t (k) values (null)
+  B waits
+A: declare @p int; select count(*) from t where k is null
+  A: 1 rows [0]
+A: commit
+  A: done
+  B: 1 affected
+
+## NULL looked for and missing, is null, unique nonclustered #151bc539
+A: set ansi_nulls off
+  A: done
+A: set transaction isolation level serializable; begin tran; declare @p int; select count(*) from t where k is null
+  A: 1 rows [0]
+B: insert t (k) values (null)
+  B waits
+A: declare @p int; select count(*) from t where k is null
+  A: 1 rows [0]
+A: commit
+  A: done
+  B: 1 affected
+
+## NULL looked for and missing, = null with ANSI_NULLS OFF, clustered index #dc8a9e40
+A: set ansi_nulls off
+  A: done
+A: set transaction isolation level serializable; begin tran; declare @p int; select count(*) from t where k = @p
+  A: 1 rows [0]
+B: insert t (k) values (null)
+  B waits
+A: declare @p int; select count(*) from t where k = @p
+  A: 1 rows [0]
+A: commit
+  A: done
+  B: 1 affected
+
+## NULL looked for and missing, = null with ANSI_NULLS OFF, unique clustered #50bbac82
+A: set ansi_nulls off
+  A: done
+A: set transaction isolation level serializable; begin tran; declare @p int; select count(*) from t where k = @p
+  A: 1 rows [0]
+B: insert t (k) values (null)
+  B waits
+A: declare @p int; select count(*) from t where k = @p
+  A: 1 rows [0]
+A: commit
+  A: done
+  B: 1 affected
+
+## NULL looked for and missing, = null with ANSI_NULLS OFF, unique nonclustered #aba79685
+A: set ansi_nulls off
+  A: done
+A: set transaction isolation level serializable; begin tran; declare @p int; select count(*) from t where k = @p
+  A: 1 rows [0]
+B: insert t (k) values (null)
+  B waits
+A: declare @p int; select count(*) from t where k = @p
+  A: 1 rows [0]
+A: commit
+  A: done
+  B: 1 affected
+
+## NULL looked for and missing, in a list with ANSI_NULLS OFF, clustered index #1ef62bb2
+A: set ansi_nulls off
+  A: done
+A: set transaction isolation level serializable; begin tran; declare @p int; select count(*) from t where k in (@p, 99)
+  A: 1 rows [0]
+B: insert t (k) values (null)
+  B waits
+A: declare @p int; select count(*) from t where k in (@p, 99)
+  A: 1 rows [0]
+A: commit
+  A: done
+  B: 1 affected
+
+## NULL looked for and missing, in a list with ANSI_NULLS OFF, unique clustered #372ef554
+A: set ansi_nulls off
+  A: done
+A: set transaction isolation level serializable; begin tran; declare @p int; select count(*) from t where k in (@p, 99)
+  A: 1 rows [0]
+B: insert t (k) values (null)
+  B waits
+A: declare @p int; select count(*) from t where k in (@p, 99)
+  A: 1 rows [0]
+A: commit
+  A: done
+  B: 1 affected
+
+## NULL looked for and missing, in a list with ANSI_NULLS OFF, unique nonclustered #69ec2846
+A: set ansi_nulls off
+  A: done
+A: set transaction isolation level serializable; begin tran; declare @p int; select count(*) from t where k in (@p, 99)
+  A: 1 rows [0]
+B: insert t (k) values (null)
+  B waits
+A: declare @p int; select count(*) from t where k in (@p, 99)
+  A: 1 rows [0]
+A: commit
+  A: done
+  B: 1 affected
+
+## NULL looked for and missing, the rest free #f634a840
+A: set transaction isolation level serializable; begin tran; select count(*) from t where k is null
+  A: 1 rows [0]
+B: set lock_timeout 0; begin tran; insert t (k) values (7); rollback
+  B: 1 affected
+A: commit
+  A: done
+

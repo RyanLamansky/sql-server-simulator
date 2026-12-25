@@ -795,8 +795,7 @@ internal sealed partial class BatchContext
         {
             if (Volatile.Read(ref group.Holds) != 0
                 && (purpose != RowLockPurpose.UpdatePreImage || group.IsRowGroup)
-                && group.TryReadKey(image, out var key)
-                && group.Find(key) is { } resource
+                && group.Find(group.ReadKey(image)) is { } resource
                 && manager.HasIncompatibleHolderOtherThan(resource, LockMode.Exclusive, connection.LockOwner))
             {
                 return true;
@@ -935,9 +934,9 @@ internal sealed partial class BatchContext
         }
         var session = this.Connection.LockOwner;
         LockResource? indexKey = null;
-        if (throughIndex is not null && throughIndex.TryReadKey(rowBytes, out var key))
+        if (throughIndex is not null)
         {
-            indexKey = throughIndex.GetOrCreate(key);
+            indexKey = throughIndex.GetOrCreate(throughIndex.ReadKey(rowBytes));
             this.AcquireOnTable(table, indexKey, LockMode.Update, session);
         }
         try
@@ -1089,11 +1088,12 @@ internal sealed partial class BatchContext
     /// <param name="priorImage">The row as it stood before the other session's write.</param>
     public bool AwaitSupersededTargetRow(HeapTable table, LockResource resource, LockMode mode = LockMode.Update, KeyLockGroup? throughIndex = null, byte[]? priorImage = null)
     {
-        if (throughIndex is null || priorImage is null || !throughIndex.TryReadKey(priorImage, out var key)
+        if (throughIndex is null || priorImage is null
             || !this.Connection.Simulation.LockManager.HasIncompatibleHolderOtherThan(resource, mode, this.Connection.LockOwner))
         {
             return this.AwaitRowWriters(table, resource, mode);
         }
+        var key = throughIndex.ReadKey(priorImage);
         if (resource.RowAddress is not { } address
             || table.Heap.ReadLiveRow(address.PageIndex, address.SlotIndex) is not { } live
             || throughIndex.RowChanges(priorImage, live))
@@ -1969,8 +1969,10 @@ internal sealed partial class BatchContext
             // it and the infinity anchor at its end (probed 2026-10-08 against
             // SQL Server 2025: a reader suspended twenty rows in holds twenty
             // RangeS-S, and an insert past the table's last key goes ahead
-            // meanwhile); see WrapWithRowConflictChecks.
-            if (asScanned)
+            // meanwhile); see WrapWithRowConflictChecks. One of a nullable
+            // or descending key may read the heap's order instead, where it
+            // couldn't tell what it has passed, and locks them all first.
+            if (asScanned && ClusteredScan.ServesKeyedOrder(table))
             {
                 fence.FencedGroup = group;
                 fence.FencedGeneration = long.MinValue;
@@ -2179,7 +2181,7 @@ internal sealed partial class BatchContext
                 continue;
             foreach (var image in superseded)
             {
-                if (!group.TryReadKey(image, out var before) || !before.Equals(key))
+                if (!group.ReadKey(image).Equals(key))
                     return true;
             }
         }
@@ -2370,8 +2372,7 @@ internal sealed partial class BatchContext
         if (KeyLockGroup.ClusteredOwner(table) is not { } owner
             || !table.KeyLockGroups.TryGetValue(owner, out var group)
             || Volatile.Read(ref group.Holds) == 0
-            || !group.TryReadKey(image, out var key)
-            || group.Find(key) is not { } resource)
+            || group.Find(group.ReadKey(image)) is not { } resource)
         {
             return true;
         }
@@ -2415,13 +2416,9 @@ internal sealed partial class BatchContext
     {
         foreach (var (_, group) in table.KeyLockGroups)
         {
-            if (Volatile.Read(ref group.Holds) == 0
-                || (purpose == RowLockPurpose.UpdatePreImage && !group.IsRowGroup)
-                || !group.TryReadKey(image, out var key))
-            {
+            if (Volatile.Read(ref group.Holds) == 0 || (purpose == RowLockPurpose.UpdatePreImage && !group.IsRowGroup))
                 continue;
-            }
-            if (group.Find(key) is { } resource)
+            if (group.Find(group.ReadKey(image)) is { } resource)
                 _ = this.TestKeyLock(table, resource, LockMode.Exclusive, skipIfBlocked: false);
         }
     }
@@ -2483,8 +2480,7 @@ internal sealed partial class BatchContext
             if (Volatile.Read(ref group.Holds) == 0)
                 continue;
             test.Note(group);
-            if (group.TryReadKey(row, out var key))
-                this.TestGapLock(table, group, key, test);
+            this.TestGapLock(table, group, group.ReadKey(row), test);
         }
         return test;
     }
@@ -2512,16 +2508,15 @@ internal sealed partial class BatchContext
             if (Volatile.Read(ref group.Holds) == 0)
                 continue;
             test.Note(group);
-            var hadOld = group.TryReadKey(oldImage, out var oldKey);
-            var hasNew = group.TryReadKey(newImage, out var newKey);
-            var moved = hadOld != hasNew || (hadOld && !oldKey.Equals(newKey));
-            if (!group.IsRowGroup && hadOld && (moved || group.RowChanges(oldImage, newImage)))
+            var (oldKey, newKey) = (group.ReadKey(oldImage), group.ReadKey(newImage));
+            var moved = !oldKey.Equals(newKey);
+            if (!group.IsRowGroup && (moved || group.RowChanges(oldImage, newImage)))
             {
                 test.NoteLeaving(group, oldKey);
                 if (group.Find(oldKey) is { } held)
                     _ = this.TestKeyLock(table, held, LockMode.Exclusive, skipIfBlocked: false);
             }
-            if (moved && hasNew)
+            if (moved)
                 this.TestGapLock(table, group, newKey, test);
         }
         return test;
@@ -2544,8 +2539,9 @@ internal sealed partial class BatchContext
             if (Volatile.Read(ref group.Holds) == 0)
                 continue;
             test.Note(group);
-            if (group.IsRowGroup || image is null || !group.TryReadKey(image, out var key))
+            if (group.IsRowGroup || image is null)
                 continue;
+            var key = group.ReadKey(image);
             test.NoteLeaving(group, key);
             if (group.Find(key) is { } held)
                 _ = this.TestKeyLock(table, held, LockMode.Exclusive, skipIfBlocked: false);
@@ -2674,12 +2670,10 @@ internal sealed partial class BatchContext
                 if (statement.Suspensions != suspensions)
                 {
                     suspensions = statement.Suspensions;
-                    var readKey = default(SqlValueKey);
                     if (Volatile.Read(ref heap.MutationGeneration) is var now && now != orderGeneration
-                        && ClusteredScan.ServesKeyedOrder(table) && KeyLockGroup.RowGroupOf(table) is { } rowGroup
-                        && (lastRead is null || rowGroup.TryReadKey(lastRead, out readKey)))
+                        && ClusteredScan.ServesKeyedOrder(table) && KeyLockGroup.RowGroupOf(table) is { } rowGroup)
                     {
-                        SqlValueKey? lastKey = lastRead is null ? null : readKey;
+                        SqlValueKey? lastKey = lastRead is null ? null : rowGroup.ReadKey(lastRead);
                         var (order, keys) = KeysAhead(table, rowGroup, lastKey, batch.OwnWritesOf(table));
                         foreach (var row in ScanInKeyOrder(table, batch, plan, order, keys, now, io, addresses))
                             yield return row;
@@ -2926,7 +2920,10 @@ internal sealed partial class BatchContext
                 bool MovedOff(byte[] image, out SqlValueKey carried)
                 {
                     carried = default;
-                    return key is { } listed && keyedBy is not null && keyedBy.TryReadKey(image, out carried) && !carried.Equals(listed);
+                    if (key is not { } listed || keyedBy is null)
+                        return false;
+                    carried = keyedBy.ReadKey(image);
+                    return !carried.Equals(listed);
                 }
             }
         }
@@ -3221,20 +3218,21 @@ internal sealed partial class BatchContext
             // the statement began is read, and keyed, as the statement found it.
             if (this.TryReadOwnWrite(table, (pageIndex, slotIndex), out var found))
             {
-                if (found is not null && group.TryReadKey(found, out var foundKey) && !manager.IsHeldBy(group.GetOrCreate(foundKey), mode, session))
+                if (found is not null && group.ReadKey(found) is var foundKey && !manager.IsHeldBy(group.GetOrCreate(foundKey), mode, session))
                 {
                     this.AcquireTransactionLock(group.GetOrCreate(foundKey), mode, this.NamedNoWait(table));
                     this.CountLocksForEscalation(table, 1, exclusive: LockManager.KeyPartOf(mode) != LockMode.Shared, rowsKeyLocked: group.IsRowGroup, index: group);
                 }
                 return;
             }
-            if (heap.ReadSlotBytes(pageIndex, slotIndex) is not { } image || !group.TryReadKey(image, out var key))
+            if (heap.ReadSlotBytes(pageIndex, slotIndex) is not { } image)
                 return;
+            var key = group.ReadKey(image);
             if (manager.IsHeldBy(group.GetOrCreate(key), mode, session))
                 return;
             if (this.TakeKeyAnchor(table, group, key, [(pageIndex, slotIndex)], mode))
                 this.CountLocksForEscalation(table, 1, exclusive: LockManager.KeyPartOf(mode) != LockMode.Shared, rowsKeyLocked: group.IsRowGroup, index: group);
-            if (heap.ReadSlotBytes(pageIndex, slotIndex) is not { } locked || !group.TryReadKey(locked, out var lockedKey) || lockedKey.Equals(key))
+            if (heap.ReadSlotBytes(pageIndex, slotIndex) is not { } locked || group.ReadKey(locked).Equals(key))
                 return;
         }
     }
@@ -3374,8 +3372,8 @@ internal sealed partial class BatchContext
         {
             if (table.RowLocks.TryGetValue((rowPage, slot), out var rowLock) && manager.HasIncompatibleHolderOtherThan(rowLock, pageMode, owner))
                 this.AwaitOnBehalfOfPage(table, rowLock, page, pageMode);
-            if (rowGroup is not null && table.Heap.ReadSlotBytes(rowPage, slot) is { } image && rowGroup.TryReadKey(image, out var key)
-                && rowGroup.Find(key) is { } anchor && manager.HasIncompatibleHolderOtherThan(anchor, pageMode, owner))
+            if (rowGroup is not null && table.Heap.ReadSlotBytes(rowPage, slot) is { } image
+                && rowGroup.Find(rowGroup.ReadKey(image)) is { } anchor && manager.HasIncompatibleHolderOtherThan(anchor, pageMode, owner))
             {
                 this.AwaitOnBehalfOfPage(table, anchor, page, pageMode);
             }

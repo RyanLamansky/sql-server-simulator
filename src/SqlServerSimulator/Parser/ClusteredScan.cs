@@ -298,13 +298,12 @@ internal static class ClusteredScan
                 if (Volatile.Read(ref heap.MutationGeneration) is var now && now != generation)
                 {
                     generation = now;
-                    var readKey = default(SqlValueKey);
-                    if (rowGroup is not null && (order is null ? ServesKeyedOrder(table) : keys is not null)
-                        && (lastRead is null || rowGroup.TryReadKey(lastRead, out readKey)))
+                    if (rowGroup is not null && (order is null ? ServesKeyedOrder(table) : keys is not null))
                     {
-                        var ahead = BatchContext.KeysArrivedBetween(table, rowGroup, lastRead is null ? null : readKey, null);
+                        SqlValueKey? lastKey = lastRead is null ? null : rowGroup.ReadKey(lastRead);
+                        var ahead = BatchContext.KeysArrivedBetween(table, rowGroup, lastKey, null);
                         if (batch.OwnWritesOf(table) is { } own)
-                            ahead = BatchContext.WithOwnWrites(table, own, rowGroup.Ordinals, rowGroup.Commons, ahead, lastRead is null ? null : readKey, false, null, false);
+                            ahead = BatchContext.WithOwnWrites(table, own, rowGroup.Ordinals, rowGroup.Commons, ahead, lastKey, false, null, false);
                         order = [];
                         keys = [];
                         foreach (var (key, rids) in ahead)

@@ -567,6 +567,19 @@ internal sealed class HeapSeekCache
         ReadOnlySpan<byte> image, int[] ordinals, SqlType[] commons, HeapColumn[] schema, Heap? lobStore, out SqlValueKey key) =>
         TryComputeKey(image, ordinals, commons, schema, lobStore, nullAfterLead: true, out key);
 
+    // The key tuple of a row image whatever is NULL in it, in the order an
+    // index holds it.
+    internal static SqlValueKey ComputeKey(ReadOnlySpan<byte> image, int[] ordinals, SqlType[] commons, HeapColumn[] schema, Heap? lobStore)
+    {
+        var components = new SqlValue[ordinals.Length];
+        for (var i = 0; i < ordinals.Length; i++)
+        {
+            var value = RowDecoder.DecodeColumn(schema, image, ordinals[i], lobStore);
+            components[i] = value.IsNull ? SqlValue.Null(commons[i]) : value.CoerceTo(commons[i]);
+        }
+        return new SqlValueKey(components);
+    }
+
     private static bool TryComputeKey(
         ReadOnlySpan<byte> image, int[] ordinals, SqlType[] commons, HeapColumn[] schema, Heap? lobStore, bool nullAfterLead, out SqlValueKey key)
     {
@@ -710,8 +723,8 @@ internal sealed class HeapSeekCache
             var n = Math.Min(x.ComponentCount, y.ComponentCount);
             for (var i = 0; i < n; i++)
             {
-                // A NULL component (never the lead, see TryComputeEntryKey)
-                // sorts first, as an index orders it.
+                // A NULL component sorts first, as an index orders it; a key
+                // in an entry never leads with one (see TryComputeEntryKey).
                 var a = x.ComponentAt(i);
                 var b = y.ComponentAt(i);
                 if (a.IsNull || b.IsNull)

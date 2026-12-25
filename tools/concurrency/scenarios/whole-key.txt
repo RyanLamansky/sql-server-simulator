@@ -1,0 +1,62 @@
+-- The gaps a SERIALIZABLE read holds over a clustered key whose order a scan
+-- needn't come in, descending or nullable: its end, and the rows and the gap of
+-- NULL, which sorts below every value.
+@table: descending = k int not null, v int not null default 0, primary key clustered (k desc)
+@table: ascending = k int not null, v int not null default 0, primary key clustered (k)
+@table: nullable = k int null, v int not null default 0, index ix clustered (k)
+@table: second column nullable = v int not null default 0, k int null, index ix clustered (v, k)
+@rows: no rows = print ''
+@rows: rows stored in key order = insert t (k) values (5); insert t (k) values (1)
+@rows: rows stored out of it = insert t (k) values (1); insert t (k) values (5)
+@read: all = select count(*) from t
+@read: by another column = select count(*) from t where v < 100
+@read: with UPDLOCK = select count(*) from t with (updlock)
+
+## {read}, {table}, {rows}
+S: create table t ({table}); {rows}
+A: set transaction isolation level serializable; begin tran; {read}
+B: set lock_timeout 0; begin tran; insert t (k) values (0); rollback
+B: set lock_timeout 0; begin tran; insert t (k) values (3); rollback
+B: set lock_timeout 0; begin tran; insert t (k) values (7); rollback
+A: commit
+
+@nullable: clustered index = k int null, v int not null default 0, index ix clustered (k)
+@nullable: unique clustered = k int null unique clustered, v int not null default 0
+@nullable: unique nonclustered = id int identity primary key, k int null unique, v int not null default 0
+
+## {read}, {nullable}, NULL written
+S: create table t ({nullable}); insert t (k) values (1), (5)
+A: set transaction isolation level serializable; begin tran; {read}
+B: set lock_timeout 0; begin tran; insert t (k) values (null); rollback
+B: set lock_timeout 0; begin tran; update t set k = null where k = 5; rollback
+A: commit
+
+@wait: updated = update t set k = 9 where k is null
+@wait: deleted = delete t where k is null
+
+## a row whose key is NULL {wait} beside a scan, {nullable}
+S: create table t ({nullable}); insert t (k) values (null), (1), (5)
+A: set transaction isolation level serializable; begin tran; select count(*) from t
+B: begin tran; {wait}
+A: commit
+B?
+B: rollback
+
+@find: is null = where k is null
+@find: = null with ANSI_NULLS OFF = where k = @p
+@find: in a list with ANSI_NULLS OFF = where k in (@p, 99)
+
+## NULL looked for and missing, {find}, {nullable}
+S: create table t ({nullable}); insert t (k) values (1), (5)
+A: set ansi_nulls off
+A: set transaction isolation level serializable; begin tran; declare @p int; select count(*) from t {find}
+B: insert t (k) values (null)
+A: declare @p int; select count(*) from t {find}
+A: commit
+
+## NULL looked for and missing, the rest free
+known: IS NULL places no seek, so the whole key is held (docs/locking.md, Key-range locks)
+S: create table t (k int null unique clustered); insert t (k) values (1), (5)
+A: set transaction isolation level serializable; begin tran; select count(*) from t where k is null
+B: set lock_timeout 0; begin tran; insert t (k) values (7); rollback
+A: commit

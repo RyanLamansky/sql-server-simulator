@@ -52,11 +52,9 @@ internal sealed class KeyGapTest(HeapTable table)
         {
             foreach (var (group, key, next) in this.landing)
             {
-                if (group.TryReadKey(image, out var moved) && HeapSeekCache.CompareKeys(moved, key) >= 0
-                    && (next is not { } above || HeapSeekCache.CompareKeys(moved, above) <= 0))
-                {
+                var moved = group.ReadKey(image);
+                if (HeapSeekCache.CompareKeys(moved, key) >= 0 && (next is not { } above || HeapSeekCache.CompareKeys(moved, above) <= 0))
                     return false;
-                }
             }
         }
         return true;
@@ -82,13 +80,12 @@ internal sealed class KeyGapTest(HeapTable table)
             return true;
         if (test is null)
             return false;
-        // No lock is new, so none covers the key: a range lock that did would be
-        // on the key above it too, as that stood when it was tested, and a
-        // session splitting its own range by a key locks that key.
-        if (Volatile.Read(ref table.KeyLocksGranted) == test.granted)
-            return true;
+        // Asked first: a lock held since before the test comes to cover the new
+        // key when the key between the two is taken away.
         if (!test.GapsStand(table.Heap))
             return false;
+        if (Volatile.Read(ref table.KeyLocksGranted) == test.granted)
+            return true;
         foreach (var (_, group) in table.KeyLockGroups)
         {
             if (Volatile.Read(ref group.Holds) != 0 && test.tested?.Contains(group) != true)

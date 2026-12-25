@@ -390,7 +390,7 @@ internal sealed partial class Selection
         public List<(int Page, int Slot)> InKeyOrder(BatchContext batch)
         {
             var heap = table.Heap;
-            SqlValueKey? last = this.LastRead is { } read && rowGroup.TryReadKey(read, out var key) ? key : null;
+            SqlValueKey? last = this.LastRead is { } read ? rowGroup.ReadKey(read) : null;
             var order = HeapSeekCache.For(heap).OrderedSeek(heap, table.StoredColumns, heap, rowGroup.Ordinals, rowGroup.Commons, last, last is not null, null, false);
             return batch.OwnWritesOf(table) is { } own
                 ? [.. BatchContext.WithOwnWrites(table, own, rowGroup.Ordinals, rowGroup.Commons, [.. order], last, last is not null, null, false)]
