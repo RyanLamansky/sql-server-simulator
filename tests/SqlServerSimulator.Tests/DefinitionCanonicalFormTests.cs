@@ -66,6 +66,9 @@ public sealed class DefinitionCanonicalFormTests
     [DataRow("parse(b as int)", "(parse([b]  AS int))")]
     [DataRow("e collate Latin1_General_CS_AS", "(([e]) collate Latin1_General_CS_AS)")]
     [DataRow("dto at time zone 'UTC'", "(([dto] AT TIME ZONE 'UTC'))")]
+    [DataRow("dto at time zone 'UTC' collate Latin1_General_BIN", "(([dto] AT TIME ZONE ('UTC') collate Latin1_General_BIN))")]
+    [DataRow("dto at time zone ('UTC' collate Latin1_General_BIN)", "(([dto] AT TIME ZONE ('UTC') collate Latin1_General_BIN))")]
+    [DataRow("dto at time zone 'UTC' collate Latin1_General_BIN at time zone 'UTC'", "((([dto] AT TIME ZONE ('UTC') collate Latin1_General_BIN) AT TIME ZONE 'UTC'))")]
     public void Conversions_RenderAsConvert(string expression, string expected)
         => AreEqual(expected, ComputedDefinition(expression));
 

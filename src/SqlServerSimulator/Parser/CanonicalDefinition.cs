@@ -347,6 +347,15 @@ internal sealed class CanonicalDefinition
                 this.position += 2;
                 if (!this.TakeWord("ZONE") || this.Primary() is not { } zone)
                     return null;
+                // A COLLATE after the zone is the zone's (probed 2026-12-25
+                // against SQL Server 2025).
+                if (this.TakeWord("COLLATE"))
+                {
+                    if (this.Current is not UnquotedString zoneCollation)
+                        return null;
+                    this.position++;
+                    zone = new($"({zone.Text}) collate {zoneCollation.Source}", Shape.Atom);
+                }
                 primary = new($"({primary.Text} AT TIME ZONE {zone.Text})", Shape.Atom);
                 continue;
             }

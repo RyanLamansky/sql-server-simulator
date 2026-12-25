@@ -189,6 +189,7 @@ Real's `DatabaseBackup` checks that the root `@Directory` exists and relies on `
 ## Not modeled yet
 
 - File and filegroup backups.
+- A computed column, `CHECK` or `DEFAULT` whose stored definition says something else than it was written as: a backup carries the definition, and the one form known, `d AT TIME ZONE (z + '')`, is stored without its parentheses, as real stores it, and fails its restore.
 - `REWINDONLY`, `PARTIAL` and piecemeal restores, and `STOPATMARK = 'lsn:…'`.
 - A stop inside a log set with a definition change on both sides of it, or inside a span its database's log stopped recording; both raise `NotSupportedException`.
 - `RESTORE DATABASE … WITH RECOVERY` alone combined with a stop point, and `RESTORE LOG` of a full or differential set its LSNs don't refuse.
