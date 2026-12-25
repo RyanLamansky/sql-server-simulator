@@ -51,4 +51,28 @@ public sealed class PromotedKeyOrderTests
             """));
         AreEqual(60, sim.ExecuteScalar("declare @a float = 9007199254740992; select count(*) from (select top 1000 b from t where a = @a order by b) x"));
     }
+
+    /// <summary>
+    /// A <c>sql_variant</c> compares strings under its own value's collation,
+    /// which needn't sort them as the column's index does, so it places no seek.
+    /// </summary>
+    [TestMethod]
+    [DataRow("k >= @p")]
+    [DataRow("k <= @p")]
+    [DataRow("k < @p")]
+    [DataRow("k = @p")]
+    [DataRow("k between @p and 'b'")]
+    [DataRow("k in (@p, 'b')")]
+    public void ComparedWithAVariant_ReturnsWhatAScanDoes(string where)
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("""
+            create table keyed (k varchar(10) collate Latin1_General_CS_AS not null primary key);
+            create table plain (k varchar(10) collate Latin1_General_CS_AS not null);
+            insert keyed values ('a'), ('A'), ('ab'), ('AB'), ('a-c'), ('ac'), ('b'), ('B'), ('ba');
+            insert plain select k from keyed
+            """);
+        string Read(string table) => sim.ExecuteScalar($"declare @p sql_variant = 'ab'; select string_agg(k, ',') within group (order by k) from {table} where {where}") as string ?? "";
+        AreEqual(Read("plain"), Read("keyed"));
+    }
 }

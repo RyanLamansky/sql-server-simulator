@@ -1672,6 +1672,8 @@ internal sealed partial class Selection
 
         if (evaluated.IsNull)
             return BoundEval.Null;
+        if (ComparesAsVariant(columnType, evaluated.Type))
+            return BoundEval.Decline;
 
         if (BooleanExpression.ComparesAtExactDateTime(columnType, evaluated.Type))
             return rounding == ExactRounding.Decline ? BoundEval.Decline : ExactDateTimeBound(evaluated, columnType, rounding, out value);
@@ -4323,6 +4325,10 @@ internal sealed partial class Selection
     // The resolver of a probe evaluated with no enclosing scope: a name reads NULL.
     private static readonly Func<MultiPartName, SqlValue> NullForEveryName = static _ => SqlValue.Null(SqlType.Int32);
 
+    // Whether a column meets the value as a sql_variant, which compares strings
+    // under the value's collation, not the one the column's index is sorted by.
+    private static bool ComparesAsVariant(SqlType column, SqlType value) => value is SqlVariantSqlType && column is not SqlVariantSqlType;
+
     // Whether a column compared as `a` and as `b` compares alike, so one probe
     // type stands for both: numeric types compare by value, and any other two
     // only when they're the same kind of type.
@@ -4366,6 +4372,9 @@ internal sealed partial class Selection
 
             if (value.IsNull)
                 continue;
+
+            if (ComparesAsVariant(columnType, value.Type))
+                return null;
 
             if (columnType.Category == SqlTypeCategory.String
                 && value.Type.Category == SqlTypeCategory.String
