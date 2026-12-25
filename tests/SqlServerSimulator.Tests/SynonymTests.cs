@@ -489,4 +489,16 @@ public sealed class SynonymTests
         sim.ExecuteBatches("create table t (a int)", "create synonym s for dbo.t");
         sim.AssertSqlError("create view vs with schemabinding as select a from dbo.s", 2788, "Synonyms are invalid in a schemabound object or a constraint expression.");
     }
+
+    /// <summary>A view read through a synonym is qualified by the synonym's name, as a table is.</summary>
+    [TestMethod]
+    public void SynonymOfAView_QualifiesItsColumns()
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches("create table t (id int); insert t values (3); create synonym st for t", "create view v as select id from t", "create synonym sv for v");
+        AreEqual(3, sim.ExecuteScalar("select st.id from st"));
+        AreEqual(3, sim.ExecuteScalar("select sv.id from sv where sv.id = 3"));
+        AreEqual(3, sim.ExecuteScalar("select sv.id from t join sv on sv.id = t.id"));
+        _ = sim.AssertSqlError("select v.id from sv", 4104);
+    }
 }

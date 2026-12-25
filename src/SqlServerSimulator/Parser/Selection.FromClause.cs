@@ -1728,7 +1728,7 @@ internal sealed partial class Selection
                     var viewPlan = Selection.ForView(resolvedView, viewColumns, systemTime: viewSystemTime, browseFlatten: viewFlattens, graphIdentity: viewGraphIdentity, lockHints: bodyLockHints).DeferringAs(viewBody);
                     viewPlan.OutputKeys = viewBody?.OutputKeys;
                     var viewSource = new FromSource(
-                        qualifier: viewAlias ?? resolvedView.Name,
+                        qualifier: viewAlias ?? objectName.Leaf,
                         columnNames: viewColumnNames,
                         columns: viewColumns,
                         storedSchema: viewColumns,
