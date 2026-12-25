@@ -134,7 +134,7 @@ partial class Simulation
         var assignments = ResolveSetAssignments(rawAssignments, table, context.CurrentDatabase, view, batch.BindErrors, derivedLabel: written);
         var setMasks = DataMasking.Applying(batch, UpdateSetMasks(batch, assignments, name => Selection.SourceColumnMask(sources, name)));
         FunctionBodyShape.NoteTableWrite(batch, "UPDATE", table);
-        LockWriteTable(batch, table, "UPDATE", checkFilegroup: true);
+        LockWriteTable(batch, table, "UPDATE", checkFilegroup: true, hints: new() { ReadPast = sources[targetIndex].ReadsPastLocks }, through: view);
 
         var tupleTypeResolver = Selection.ColumnTypeResolverFor(sources);
         BindSetValues(batch, table, assignments, tupleTypeResolver, _ => false);
@@ -178,10 +178,15 @@ partial class Simulation
 
         // An APPLY's correlated body yields its rows as the join runs it,
         // each carrying its base address into the statement's map.
+        // Locking each row it reaches, a READPAST walk stops where TOP does, so
+        // that the rows past it stay free.
+        var lockedCap = batch.WritesPastLocks(table) ? DmlWalkCap(top, batch) : int.MaxValue;
         using (ParserScope.Enter(ref batch.RowAddressProbe, target.Correlated ? Selection.AddressCarryingWalk : batch.RowAddressProbe))
         {
             foreach (var tuple in Selection.EnumerateJoinedRows(sources, joins, batch, outerResolver: null))
             {
+                if (affected.Count >= lockedCap)
+                    break;
                 currentTuple = tuple;
                 if (where is not null && where.Run(runtime) != true)
                     continue;
@@ -199,7 +204,10 @@ partial class Simulation
                     ? JudgeTuple(baseImage)
                     : Rejudge(address, rowBytes);
                 if (judged is not { } entry)
+                {
+                    batch.LetGoTargetRow(table, address.Page, address.Slot);
                     continue;
+                }
                 affected.Add((address.Page, address.Slot, entry.NewValues, entry.OldSnapshot));
                 judgedRows.Add((address.Page, address.Slot, rowBytes));
                 partners?.Note(address, currentTuple);
@@ -299,7 +307,7 @@ partial class Simulation
             return new SimulatedNonQuery(0);
         var table = view.BaseTable!;
         FunctionBodyShape.NoteTableWrite(batch, "DELETE", table);
-        LockWriteTable(batch, table, "DELETE", checkFilegroup: true);
+        LockWriteTable(batch, table, "DELETE", checkFilegroup: true, hints: new() { ReadPast = sources[targetIndex].ReadsPastLocks }, through: view);
         batch.RejectReferentialDeleteIntoVectorIndex(table);
 
         var output = ParseJoinedViewTargetOutput(context, leadingIdent, view, table, TriggerActions.Delete, new OutputPartnerScope(sources, targetIndex));
@@ -334,10 +342,15 @@ partial class Simulation
 
         // An APPLY's correlated body yields its rows as the join runs it,
         // each carrying its base address into the statement's map.
+        // Locking each row it reaches, a READPAST walk stops where TOP does, so
+        // that the rows past it stay free.
+        var lockedCap = batch.WritesPastLocks(table) ? DmlWalkCap(top, batch) : int.MaxValue;
         using (ParserScope.Enter(ref batch.RowAddressProbe, target.Correlated ? Selection.AddressCarryingWalk : batch.RowAddressProbe))
         {
             foreach (var tuple in Selection.EnumerateJoinedRows(sources, joins, batch, outerResolver: null))
             {
+                if (deleted.Count >= lockedCap)
+                    break;
                 currentTuple = tuple;
                 if (where is not null && where.Run(runtime) != true)
                     continue;
@@ -352,7 +365,10 @@ partial class Simulation
                 if (!batch.AwaitTargetRowWriters(table, address.Page, address.Slot, ref rowBytes))
                     continue;
                 if (!ReferenceEquals(rowBytes, baseImage) && !rowBytes.AsSpan().SequenceEqual(baseImage) && !Qualifies(address, rowBytes))
+                {
+                    batch.LetGoTargetRow(table, address.Page, address.Slot);
                     continue;
+                }
                 deleted.Add((address.Page, address.Slot, FullImage(rowBytes)));
                 judgedRows.Add((address.Page, address.Slot, rowBytes));
                 partners?.Note(address, currentTuple);
@@ -757,7 +773,8 @@ partial class Simulation
     /// key). The body's own read would wait in S, so the rows other sessions
     /// hold — and those their in-flight deletes and rewrites hid, whose prior
     /// image the view shows — are waited out in U first, the same outcome as
-    /// real's wait at the row's turn, moved earlier within the statement.
+    /// real's wait at the row's turn, moved earlier within the statement. Under
+    /// <c>READPAST</c> none is waited for, the body's read passing them.
     /// </remarks>
     private static ViewTargetRows MaterializeViewTarget(BatchContext batch, View view, HeapTable table, FromSource[] sources, int targetIndex, bool[]? targetReads)
     {
@@ -770,7 +787,7 @@ partial class Simulation
                 return view.VisibilityCheck?.Invoke(priorValues, batch) != false;
             });
         }
-        if (Volatile.Read(ref table.ActiveDataWriters) != 0 || Volatile.Read(ref table.ActiveUpdateLocks) != 0)
+        if (!batch.WritesPastLocks(table) && (Volatile.Read(ref table.ActiveDataWriters) != 0 || Volatile.Read(ref table.ActiveUpdateLocks) != 0))
         {
             foreach (var (page, slot, bytes) in table.Heap.EnumerateRowsWithAddress())
             {
@@ -796,7 +813,8 @@ partial class Simulation
         for (var i = 0; computes is not null && i < computes.Length && i < view.BaseColumnOrdinals.Length; i++)
             computes[i] |= view.BaseColumnOrdinals[i] >= 0;
         var rows = new List<byte[]>();
-        var bodyRows = ViewRowsWithAddresses(batch, view, computes, out var deferred, sources, targetIndex);
+        DeferredColumn?[]? deferred = null;
+        var bodyRows = batch.ReadForWrite(view, table, () => ViewRowsWithAddresses(batch, view, computes, out deferred, sources, targetIndex));
         target.Computes = computes;
         foreach (var (row, address) in bodyRows)
         {

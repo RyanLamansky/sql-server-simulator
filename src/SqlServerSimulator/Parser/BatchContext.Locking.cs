@@ -47,6 +47,77 @@ internal sealed partial class BatchContext
     private HashSet<HeapTable>? pageLockedWrites;
 
     /// <summary>
+    /// Tables the current statement writes with a <c>READPAST</c> hint, on the
+    /// target or in the body it is written through, whose rows another
+    /// session's lock refuses are passed over (<see cref="TryTakeTargetRow"/>),
+    /// each with whether an <c>UPDLOCK</c> beside it keeps the ones a body
+    /// reads; cleared with the statement's locks, as <see cref="noWaitTables"/> is.
+    /// </summary>
+    private Dictionary<HeapTable, bool>? readPastWrites;
+
+    /// <summary>
+    /// The view, CTE or derived table a <c>READPAST</c> write is reading for
+    /// the rows it yields, whose read of its base table is then the write's
+    /// target read (<see cref="PlanForRead"/>).
+    /// </summary>
+    private Schemas.View? readPastBody;
+
+    /// <summary>The locks of the statement of another batch this one reads a view's body for (<see cref="ReadForWriteOf"/>); null for a batch's own.</summary>
+    private List<(LockResource Resource, LockMode Mode, SessionToken Owner)>? writerLocks;
+
+    // The writing statement's locks, where the U of a READPAST write's target
+    // read goes.
+    private List<(LockResource Resource, LockMode Mode, SessionToken Owner)> TargetReadLocks() => this.writerLocks ?? this.StatementSchemaLocks;
+
+    /// <summary>Has this batch, running a view's body for a statement of <paramref name="outer"/>, read a <c>READPAST</c> write's target as that statement does.</summary>
+    internal void ReadForWriteOf(BatchContext outer)
+    {
+        if (outer.readPastBody is null)
+            return;
+        this.readPastBody = outer.readPastBody;
+        this.readPastWrites = new(outer.readPastWrites!, ReferenceEqualityComparer.Instance);
+        this.writerLocks = outer.TargetReadLocks();
+    }
+
+    /// <summary>
+    /// Runs <paramref name="read"/>, the read of the rows <paramref name="view"/>
+    /// yields for a write of <paramref name="table"/>, as the write's target
+    /// read when the write reads past locks: it locks each row as it reads it,
+    /// so that no other session takes one between the read and the write.
+    /// </summary>
+    internal T ReadForWrite<T>(Schemas.View view, HeapTable table, Func<T> read)
+    {
+        if (!this.WritesPastLocks(table))
+            return read();
+        this.readPastBody = view;
+        try
+        {
+            return read();
+        }
+        finally
+        {
+            this.readPastBody = null;
+        }
+    }
+
+    /// <summary>
+    /// The plan a base table is read under: <paramref name="plan"/>, or, for the
+    /// body of a <c>READPAST</c> write's target, one that takes each row in U or
+    /// passes it, whatever versions the session reads. Only the body's own
+    /// source is meant, which its hint tells from a subquery's over the same
+    /// table; where the hint is on the view rather than in it, both are.
+    /// </summary>
+    /// <exception cref="SimulatedSqlException">Msg 650: that source's own hint asks for SERIALIZABLE.</exception>
+    internal DataLockPlan PlanForRead(HeapTable table, in DataLockPlan plan)
+    {
+        if (this.readPastBody is not { } body || !ReferenceEquals(body.BaseTable, table) || plan.NoLockReader || (!plan.SkipBlockedRows && body.BodyReadsPast))
+            return plan;
+        return plan.SerializableRangeMode is null
+            ? plan.ForReadPastWrite(this.readPastWrites![table])
+            : throw SimulatedSqlException.ReadPastOutsideReadCommitted();
+    }
+
+    /// <summary>
     /// Whether a lock this batch's parse takes is only logged, for the run to
     /// take as it replays the parse (<see cref="ParsesForRun"/>); a lock no log
     /// would carry declines the parse instead of going untaken.
@@ -595,6 +666,12 @@ internal sealed partial class BatchContext
                 _ = (this.pageLockedWrites ??= []).Add(table);
                 this.HasSessionScopedReference = true;
             }
+            if (hints.ReadPast)
+            {
+                var kept = hints.UpdLock || hints.XLock || hints.Repeatable;
+                this.NoteReadPastWrite(table, kept);
+                this.ReplayLockLog?.Add(ReplayedLock.ForReadPastWrite(table, kept));
+            }
             return new DataLockPlan(rowMode: LockMode.Exclusive, rowTxScoped: true, skipBlockedRows: false, noLockReader: false);
         }
 
@@ -924,6 +1001,8 @@ internal sealed partial class BatchContext
     // waits on the row, as real's does (Selection.MutationSeekIndex).
     private TargetRowHold AwaitTargetRowIn(HeapTable table, int pageIndex, int slotIndex, ref byte[] rowBytes, LockMode mode, KeyLockGroup? throughIndex = null)
     {
+        if (this.WritesPastLocks(table))
+            return this.TryTakeTargetRow(table, pageIndex, slotIndex, ref rowBytes) ? TargetRowHold.Update : TargetRowHold.Gone;
         if (table.IsMemoryOptimized
             || (Volatile.Read(ref table.ActiveDataWriters) == 0 && Volatile.Read(ref table.ActiveUpdateLocks) == 0)
             || !table.RowLocks.TryGetValue((pageIndex, slotIndex), out var resource)
@@ -969,6 +1048,13 @@ internal sealed partial class BatchContext
     /// 2026-10-01 against SQL Server 2025: eight sessions each updating the
     /// same two rows forty times, single-table or joined, meet none). False
     /// when the row was deleted while the walk waited.
+    /// <para>
+    /// Under <c>READPAST</c> nothing is waited for: false when another session's
+    /// lock refuses the row's U, which the statement otherwise keeps to its end,
+    /// giving it back with <see cref="LetGoTargetRow"/> when it turns the row
+    /// away — so of two sessions taking rows off one queue, neither picks the
+    /// other's.
+    /// </para>
     /// </summary>
     /// <param name="table">The target.</param>
     /// <param name="pageIndex">The row's page.</param>
@@ -986,9 +1072,68 @@ internal sealed partial class BatchContext
     public bool AwaitTargetRowWriters(HeapTable table, int pageIndex, int slotIndex, ref byte[] rowBytes, LockMode mode = LockMode.Update, KeyLockGroup? throughIndex = null)
     {
         var hold = this.AwaitTargetRowIn(table, pageIndex, slotIndex, ref rowBytes, mode, throughIndex);
-        if (hold is TargetRowHold.Update or TargetRowHold.Exclusive)
+        if (hold is TargetRowHold.Update or TargetRowHold.Exclusive && !this.WritesPastLocks(table))
             this.ReleaseRowLockAcquisition(table, pageIndex, slotIndex, mode, countedForEscalation: false);
         return hold != TargetRowHold.Gone;
+    }
+
+    /// <summary>
+    /// Takes U on a row a <c>READPAST</c> write's target read reaches, or
+    /// answers false at once where another session's lock on it, its key or its
+    /// page refuses it, or the row is gone (probed 2026-12-25 against SQL Server
+    /// 2025). <paramref name="rowBytes"/> becomes the row as it stands.
+    /// </summary>
+    private bool TryTakeTargetRow(HeapTable table, int pageIndex, int slotIndex, ref byte[] rowBytes)
+    {
+        if (!this.TryTakeRow(table, pageIndex, slotIndex, LockMode.Update, this.TargetReadLocks()))
+            return false;
+        if (table.Heap.ReadLiveRow(pageIndex, slotIndex) is not { } current)
+        {
+            this.LetGoTargetRow(table, pageIndex, slotIndex);
+            return false;
+        }
+        rowBytes = current;
+        return true;
+    }
+
+    // Takes a row lock without waiting for it, noted in `held`: the statement's
+    // locks or the transaction's.
+    private bool TryTakeRow(HeapTable table, int pageIndex, int slotIndex, LockMode mode, List<(LockResource Resource, LockMode Mode, SessionToken Owner)> held, bool countForEscalation = false)
+    {
+        if (this.EscalatedModeOf(table) == LockMode.Exclusive)
+            return true;
+        var connection = this.Connection;
+        var manager = connection.Simulation.LockManager;
+        var owner = connection.LockOwner;
+        var resource = table.GetOrCreateRowLock(pageIndex, slotIndex);
+        if (manager.HasIncompatibleHolderOtherThan(resource, mode, owner)
+            || (Volatile.Read(ref table.ActivePageLocks) != 0
+                && manager.HasIncompatibleHolderOtherThan(table.GetOrCreatePageLock(RealPageLayout.For(table).PageOf((pageIndex, slotIndex))), LockMode.IntentUpdate, owner))
+            || manager.TryAcquire(resource, mode, owner, 0, sweepAbandoned: false) is not (LockAcquireOutcome.Granted or LockAcquireOutcome.GrantedAfterWait))
+        {
+            return false;
+        }
+        held.Add((resource, mode, owner));
+        // Looked at once the row is held, so that a key locked since is met.
+        if (Volatile.Read(ref table.ActiveKeyRangeLocks) != 0
+            && table.Heap.ReadSlotBytes(pageIndex, slotIndex) is { } image
+            && !this.TestRowKeyLock(table, image, mode, skipIfBlocked: true))
+        {
+            this.ReleaseRowLockAcquisition(table, pageIndex, slotIndex, mode, countedForEscalation: false);
+            return false;
+        }
+        if (Volatile.Read(ref table.ActivePageLocks) != 0)
+            this.LockRowPage(table, pageIndex, slotIndex, mode, writes: false);
+        if (countForEscalation && !table.IsMemoryOptimized)
+            this.CountLocksForEscalation(table, 1, exclusive: mode != LockMode.Shared, rowLock: true);
+        return true;
+    }
+
+    /// <summary>Gives back the U <see cref="AwaitTargetRowWriters"/> took under <c>READPAST</c> on a row the statement then turned away.</summary>
+    internal void LetGoTargetRow(HeapTable table, int pageIndex, int slotIndex)
+    {
+        if (this.WritesPastLocks(table))
+            this.ReleaseRowLockAcquisition(table, pageIndex, slotIndex, LockMode.Update, countedForEscalation: false);
     }
 
     /// <summary>
@@ -1182,8 +1327,11 @@ internal sealed partial class BatchContext
             return false;
         var connection = this.Connection;
         var held = connection.CurrentTransaction?.HeldLocks ?? this.StatementSchemaLocks;
-        var index = held.LastIndexOf((resource, mode, connection.LockOwner));
-        if (index < 0)
+        // A READPAST write's U is the statement's, whatever the transaction.
+        var index = -1;
+        if (mode == LockMode.Update && this.WritesPastLocks(table) && (index = this.TargetReadLocks().LastIndexOf((resource, mode, connection.LockOwner))) >= 0)
+            held = this.TargetReadLocks();
+        if (index < 0 && (index = held.LastIndexOf((resource, mode, connection.LockOwner))) < 0)
             return false;
         held.RemoveAt(index);
         connection.Simulation.LockManager.Release(resource, mode, connection.LockOwner);
@@ -3157,20 +3305,14 @@ internal sealed partial class BatchContext
                 _ = this.AwaitRowRewriter(table, (pageIndex, slotIndex), mode);
                 this.HoldFencedRowKey(table, scanned, pageIndex, slotIndex, plan.SerializableRangeMode!.Value);
             }
-            // READPAST beside UPDLOCK / XLOCK: probe before acquiring, since
-            // the acquire would block. The RC path's ActiveDataWriters gate
+            // READPAST beside UPDLOCK / XLOCK takes the lock or passes the row,
+            // never waiting. The RC path's ActiveDataWriters gate
             // doesn't serve here — it counts row-X grants only, and the holder
             // this pair most often meets is another UPDLOCK reader's row-U.
-            if (plan.SkipBlockedRows
-                && ((table.RowLocks.TryGetValue((pageIndex, slotIndex), out var held)
-                        && this.Connection.Simulation.LockManager.HasIncompatibleHolderOtherThan(held, mode, this.Connection.LockOwner))
-                    || (Volatile.Read(ref table.ActiveKeyRangeLocks) != 0
-                        && table.Heap.ReadSlotBytes(pageIndex, slotIndex) is { } image
-                        && !this.TestRowKeyLock(table, image, mode, skipIfBlocked: true))))
-            {
+            if (!plan.SkipBlockedRows)
+                this.AcquireRowLockTxScoped(table, pageIndex, slotIndex, mode);
+            else if (!this.TryTakeRow(table, pageIndex, slotIndex, mode, plan.HeldByStatement ? this.TargetReadLocks() : this.Connection.CurrentTransaction?.HeldLocks ?? this.StatementSchemaLocks, countForEscalation: true))
                 return false;
-            }
-            this.AcquireRowLockTxScoped(table, pageIndex, slotIndex, mode);
             if (plan.SnapshotConflictCheck)
                 Storage.VersionStore.CheckSnapshotUpdateConflict(this, table, (pageIndex, slotIndex));
             return true;
@@ -3296,6 +3438,20 @@ internal sealed partial class BatchContext
             this.ReleaseStatementLock(left, LockMode.Shared);
         pages.Standing = resource;
     }
+
+    /// <summary>Whether the current statement writes <paramref name="table"/> under <c>READPAST</c>.</summary>
+    internal bool WritesPastLocks(HeapTable table) => this.readPastWrites is { Count: > 0 } past && past.ContainsKey(table);
+
+    /// <summary>Notes that the current statement writes <paramref name="table"/> under <c>READPAST</c>, an <c>UPDLOCK</c> beside it saying the rows a body reads are <paramref name="kept"/>.</summary>
+    internal void NoteReadPastWrite(HeapTable table, bool kept) => (this.readPastWrites ??= new(ReferenceEqualityComparer.Instance))[table] = kept;
+
+    /// <summary>
+    /// Has the current statement wait for <paramref name="table"/>'s rows after
+    /// all, its <c>READPAST</c> notwithstanding: one whose plan writes through
+    /// the seek of the clustered key has no read of its own to pass them in
+    /// (probed 2026-12-25 against SQL Server 2025).
+    /// </summary>
+    internal void WaitForWrittenRows(HeapTable table) => _ = this.readPastWrites?.Remove(table);
 
     /// <summary>Whether the current statement writes <paramref name="table"/> under <c>PAGLOCK</c>.</summary>
     internal bool WritesPagesOf(HeapTable table) => this.pageLockedWrites is { Count: > 0 } paged && paged.Contains(table);
@@ -3556,6 +3712,7 @@ internal sealed partial class BatchContext
             this.StatementSchemaLocks.Clear();
             this.noWaitTables?.Clear();
             this.pageLockedWrites?.Clear();
+            this.readPastWrites?.Clear();
             return;
         }
         // Release in reverse acquisition order — symmetric to a stack of
@@ -3570,6 +3727,7 @@ internal sealed partial class BatchContext
         this.StatementSchemaLocks.Clear();
         this.noWaitTables?.Clear();
         this.pageLockedWrites?.Clear();
+        this.readPastWrites?.Clear();
     }
 
     /// <summary>Whether the current statement named <paramref name="table"/> with a <c>NOWAIT</c> table hint.</summary>

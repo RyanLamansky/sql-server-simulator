@@ -82,7 +82,7 @@ partial class Simulation
         // leadingTable is null, locks it once the FROM clause has named it.
         if (leadingTable is not null)
         {
-            LockWriteTable(context.Batch, leadingTable, "DELETE", hints: targetHints);
+            LockWriteTable(context.Batch, leadingTable, "DELETE", hints: targetHints, through: leadingView);
             context.Batch.RejectReferentialDeleteIntoVectorIndex(leadingTable);
         }
 
@@ -269,6 +269,8 @@ partial class Simulation
             // so `DELETE t WHERE id = 1/0` raises over an empty table.
             RunUpdateStartupConstants(context, table, [where], []);
         }
+        if (sourceView is null && where is not null && context.Batch.WritesPastLocks(table) && Selection.WhereIsClusteredKeySeek(table, where))
+            context.Batch.WaitForWrittenRows(table);
         var viewRows = MaterializeRowSelectiveViewRows(context, sourceView, positionedCursor is not null);
         // A write wholly through a seek of the clustered key waits in X, as
         // real's plan writes through that seek without reading ahead. Only
@@ -312,9 +314,13 @@ partial class Simulation
 
             // Judged as another session's write leaves it, as UPDATE's are.
             var rowBytes = scannedBytes;
-            if (!context.Batch.AwaitTargetRowWriters(table, pageIndex, slotIndex, ref rowBytes, targetWait, throughIndex)
-                || !JudgeRow(pageIndex, slotIndex, rowBytes, out var fullOld))
+            if (viewRows?.ContainsKey((pageIndex, slotIndex)) == false)
+                continue;
+            if (!context.Batch.AwaitTargetRowWriters(table, pageIndex, slotIndex, ref rowBytes, targetWait, throughIndex))
+                continue;
+            if (!JudgeRow(pageIndex, slotIndex, rowBytes, out var fullOld))
             {
+                context.Batch.LetGoTargetRow(table, pageIndex, slotIndex);
                 continue;
             }
             deleted.Add((pageIndex, slotIndex, fullOld));
@@ -325,7 +331,7 @@ partial class Simulation
         {
             if (!table.SupersededKeyImages.IsEmptyLockFree())
                 _ = AwaitSupersededTargetRows(context.Batch, table, (address, prior) => JudgeRow(address.Page, address.Slot, prior, out _), targetWait, throughIndex);
-            if (Volatile.Read(ref table.KeysPutBack) != keysPutBack)
+            if (Volatile.Read(ref table.KeysPutBack) != keysPutBack && !context.Batch.WritesPastLocks(table))
                 context.Batch.TargetKeyReinserted = true;
         }
         ApplyDmlTopCap(top, deleted, context.Batch);
@@ -380,9 +386,11 @@ partial class Simulation
                 if (!rows.MoveNext())
                     yield break;
                 var (pageIndex, slotIndex, rowBytes) = rows.Current;
-                if (!context.Batch.AwaitTargetRowWriters(table, pageIndex, slotIndex, ref rowBytes, targetWait, throughIndex)
-                    || !JudgeRow(pageIndex, slotIndex, rowBytes, out var fullOld))
+                if (!context.Batch.AwaitTargetRowWriters(table, pageIndex, slotIndex, ref rowBytes, targetWait, throughIndex))
+                    continue;
+                if (!JudgeRow(pageIndex, slotIndex, rowBytes, out var fullOld))
                 {
+                    context.Batch.LetGoTargetRow(table, pageIndex, slotIndex);
                     continue;
                 }
                 row.Clear();
@@ -603,6 +611,8 @@ partial class Simulation
         var targetAddresses = new RowAddressMap();
         sources[targetIndex] = sources[targetIndex].AsWriteTarget(targetAddresses);
         // Settled over the FROM clause as written, ahead of the reordering.
+        if (context.Batch.WritesPastLocks(table) && Selection.JoinedWriteIsClusteredKeySeek(table, sources, targetIndex, joins, where))
+            context.Batch.WaitForWrittenRows(table);
         var targetWait = JoinedTargetWait(table, sources, targetIndex, joins, where);
         sources = Selection.PrepareMutationJoinSources(sources, ref joins, where is null ? [] : [where], ref targetIndex, MutationMayReorder(top, context.Batch), context.Batch);
 
@@ -621,8 +631,13 @@ partial class Simulation
 
         if (!table.SupersededKeyImages.IsEmptyLockFree())
             _ = AwaitSupersededTargetRows(context.Batch, table, (_, prior) => Rejudge(prior, out var _), targetWait);
+        // Locking each row it reaches, a READPAST walk stops where TOP does, so
+        // that the rows past it stay free.
+        var lockedCap = context.Batch.WritesPastLocks(table) ? DmlWalkCap(top, context.Batch) : int.MaxValue;
         foreach (var tuple in Selection.EnumerateJoinedRows(sources, joins, context.Batch, outerResolver: null))
         {
+            if (deleted.Count >= lockedCap)
+                break;
             currentTuple = tuple;
 
             if (where is not null && where.Run(runtime) != true)
@@ -643,9 +658,14 @@ partial class Simulation
                 continue;
             SqlValue[]? fullOld;
             if (ReferenceEquals(rowBytes, targetBytes) || rowBytes.AsSpan().SequenceEqual(targetBytes))
+            {
                 fullOld = FullImage(targetBytes);
+            }
             else if (!Rejudge(rowBytes, out fullOld))
+            {
+                context.Batch.LetGoTargetRow(table, addr.Page, addr.Slot);
                 continue;
+            }
             deleted.Add((addr.Page, addr.Slot, fullOld));
             judgedRows.Add((addr.Page, addr.Slot, rowBytes));
             partners?.Note(addr, currentTuple);
@@ -656,7 +676,7 @@ partial class Simulation
         // again, as the plain walk's does.
         if (!table.SupersededKeyImages.IsEmptyLockFree())
             _ = AwaitSupersededTargetRows(context.Batch, table, (_, prior) => Rejudge(prior, out var _), targetWait);
-        if (Volatile.Read(ref table.KeysPutBack) != keysPutBack)
+        if (Volatile.Read(ref table.KeysPutBack) != keysPutBack && !context.Batch.WritesPastLocks(table))
             context.Batch.TargetKeyReinserted = true;
 
         ApplyDmlTopCap(top, deleted, context.Batch);

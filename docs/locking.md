@@ -532,7 +532,7 @@ The two deadlines keep their own errors: `SET LOCK_TIMEOUT` elapsing is Msg 1222
 | `REPEATABLEREAD`                  | Take table-IS + row-S tx-scoped per row returned. |
 | `UPDLOCK`                         | Take table-IX + row-U tx-scoped per row returned, plus `RangeS-U` key locks under SERIALIZABLE / `HOLDLOCK`. |
 | `XLOCK`                           | Take table-IX + row-X tx-scoped per row returned, plus `RangeX-X` key locks under SERIALIZABLE / `HOLDLOCK`. |
-| `READPAST`                        | Skip rows another connection holds incompatibly instead of waiting — the row-X a writer holds, and the row-U / row-X the `UPDLOCK` / `XLOCK` pairing meets. |
+| `READPAST`                        | Skip rows another connection holds incompatibly instead of waiting — the row-X a writer holds, and the row-U / row-X the `UPDLOCK` / `XLOCK` pairing meets, or [a write's target read](#a-writers-target-read). |
 | `TABLOCK`                         | Reader: table-S, or table-X to the transaction's end beside `UPDLOCK` or `XLOCK` at any level (probed 2026-10-09 against SQL Server 2025); Writer: table-X. Skip row-level. |
 | `TABLOCKX`                        | Take table-X regardless of direction.          |
 | `READCOMMITTED`                   | The default READ COMMITTED read — versioned under `READ_COMMITTED_SNAPSHOT`. |
@@ -838,6 +838,15 @@ The pieces, each shared by the single-table and joined forms:
 - **A MERGE into a join view holds its U.**
   It matches the view's rows as a whole before writing any, so the walk can't let a row go between its match and its write the way UPDATE does: `Simulation.LoadJoinViewMergeRows` takes U on each written-table row the join reaches as it meets it (`BatchContext.HoldTargetRowForUpdate`), reads a row a wait found changed again from its settled image, and gives the U back once the statement has written, its writes holding X.
   Without it eight sessions each running `MERGE` into a join view forty times lost increments.
+- **`READPAST` on the target** passes a row another session's lock refuses, which then doesn't count toward `TOP`, as a queue taken off a table wants it (probed 2026-12-25 against SQL Server 2025).
+  Each row the walk reaches is taken in U at once or passed (`BatchContext.TryTakeTargetRow`), and let go again when the statement turns it away, so two sessions running one statement never pick the same row and neither waits.
+  The U is the statement's, not its transaction's, so whatever it didn't write is free once it ends, after an error too — save the rows a body reads under `UPDLOCK` or `REPEATABLE READ`, kept in U.
+  The hint counts on the target, on its source in a joined write's `FROM`, and in the body of the view, CTE or derived table written through or on a view that body reads (`View.ReadsPastLocks`).
+  A body with a `TOP` or a window of its own is read first, and that read takes the U (`BatchContext.PlanForRead`), under `READ_COMMITTED_SNAPSHOT` too.
+  It once picked its rows without locking them, and a page or key-range lock or a row version made it pick rows the walk was then refused: consumers were told a queue was empty while rows waited in it.
+  Where the body sorts, over a heap with an `ORDER BY`, its read holds every row until the statement ends and another consumer finds none meanwhile, as on real: eight consumers taking 1,500 rows were told so about 2,000 times there, and never over a clustered key (measured 2026-12-25 against SQL Server 2025).
+  A body that sorts thousands of rows escalates, here as there under `ROWLOCK`, to an X on the table, which `READPAST` doesn't pass (probed 2026-12-25 over 20,000 rows); without `ROWLOCK` real locks the pages instead, and the second consumer waits all the same.
+  Real passes a row only in a read, so a write wholly through a seek of the clustered key, first above, waits in spite of the hint, unless it sets a column some nonclustered index carries.
 - **Rows the walk can't reach.**
   A row another session has deleted — the walk never meets a tombstoned slot — or rewritten so a seek or the join no longer reaches it, or the WHERE no longer passes it, is invisible to the wait above; real's read meets the deleted key, or the old index key, under that session's X, waits on it in U and, after a rollback, writes the restored row (probed 2026-10-01 against SQL Server 2025 for a scan and a seek over a deleted row, a nonclustered seek on a key moved away, and a joined write whose ON or WHERE the uncommitted image fails).
   Before the walk, each such row in flight (`HeapTable.SupersededKeyImages`) whose prior image the statement's predicate passes is waited out in U (`Simulation.AwaitSupersededTargetRows`), so the walk meets it settled; a seek is computed again after any such wait.
@@ -859,6 +868,10 @@ They now seek it where the WHERE or the join key pins it (see [`dml.md`](dml.md#
 
 Divergences:
 
+- **Where `READPAST` passes a row follows real's plan**, which the simulator doesn't have: real waits, where the write here passes the row, when it reads a nonclustered index whose entry nobody holds and then writes the row — a scan of an index narrower than the table, a nonclustered key over a heap — or when a CTE's own `WHERE` is the seek of the clustered key (probed 2026-12-25 against SQL Server 2025);
+- **`READPAST` through a join view or a partitioned view**, in its body or on its name, waits as a write without the hint does — not modeled yet;
+- **`READPAST` on the name of a view or CTE** passes locked rows of the table written alone, where real's reaches every table the body reads, its subqueries' included (probed 2026-12-25 against SQL Server 2025) — not modeled yet;
+- **`READPAST` under `READ UNCOMMITTED`** is taken on a write's own target, and refused with Msg 650 on its source in a `FROM` or CTE, where real, reading a write's target at `READ COMMITTED`, takes both;
 - **The partner row's S** — real holds S on the row of the other source while it waits on the target where it read that row by a single-row seek (probed 2026-10-07 against SQL Server 2025: `WHERE c1.k = 5` or `WHERE d1.k = 5` over `c1 JOIN d1 ON c1.k = d1.k` hold the partner key's S), and none where it scanned the partner; the simulator's READ COMMITTED read of the partner holds nothing by then.
 - **A non-joining row**: the joined forms wait only on rows that join, where real's scan of a target it can't seek — a heap, an unindexed join column — waits on every row another session holds; the outcome is the same.
 - **Constants the simulator doesn't fold**: a joined write whose target is an `APPLY` body over `VALUES` (`UPDATE x … FROM (VALUES (2)) d (id) CROSS APPLY (SELECT * FROM t WHERE t.id = d.id) x`) waits in U, where real waits `LCK_M_X`, the body's own `WHERE` being the seek; and an `APPLY` body reading the target beside the target joined to it waits in S here where real waits in U (probed 2026-10-08, 2026-10-17 and 2026-12-24 against SQL Server 2025), save where the statement's `WHERE` pins the target's key or the body has a `TOP`, which wait in S on both.

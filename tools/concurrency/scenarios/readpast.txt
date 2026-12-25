@@ -1,0 +1,225 @@
+-- READPAST on a write, the way a queue is taken off a table: a row another
+-- session has locked is passed over, and doesn't count toward TOP.
+@take: delete = delete q with (readpast) output deleted.id where state = 0
+@take: delete all = delete q with (readpast) output deleted.id
+@take: delete top 2 = delete top (2) q with (rowlock, readpast) output deleted.id where state = 0
+@take: update = update q with (readpast) set state = 1 output inserted.id where state = 0
+@take: update top 1 = update top (1) q with (updlock, readpast, rowlock) set state = 1 output inserted.id where state = 0
+@take: update by a cte = with n as (select top (2) id, state from q with (updlock, readpast, rowlock) where state = 0 order by id) update n set state = 1 output inserted.id
+@take: delete by a cte = with n as (select top (2) id, state from q with (rowlock, readpast) where state = 0 order by id) delete n output deleted.id
+@take: update joined = update q set state = 1 output inserted.id from q with (readpast) join (values (1), (2), (3), (4)) v (k) on v.k = q.id
+@take: merge = merge q with (readpast) using (values (1), (2), (3), (4)) v (k) on v.k = q.id when matched then update set state = 1 output inserted.id;
+@take: select updlock = select id from q with (updlock, readpast)
+@open: deleted 1 = delete q where id = 1
+@open: updated 2 = update q set state = 5 where id = 2
+@open: inserted 4 = insert q values (4, 0)
+@open: moved off 1 = update q set id = 9 where id = 1
+@shape: clustered = id int not null primary key, state int not null
+@shape: heap = id int not null, state int not null
+@shape: indexed = id int not null primary key, state int not null, index ix (state)
+@unindexed: clustered = id int not null primary key, state int not null
+@unindexed: heap = id int not null, state int not null
+
+## {take} beside {open}, {shape}
+S: create table q ({shape}); insert q values (1, 0), (2, 0), (3, 0)
+A: begin tran; {open}
+B: begin tran; {take}
+A: rollback
+B?
+B: rollback
+
+## {take} beside a row held in U, {unindexed}
+S: create table q ({unindexed}); insert q values (1, 0), (2, 0), (3, 0)
+A: begin tran; select id from q with (updlock) where id = 1
+B: begin tran; {take}
+A: rollback
+B?
+B: rollback
+
+@scan: delete = delete q with (readpast) output deleted.id where state = 0
+@scan: delete all = delete q with (readpast) output deleted.id
+@scan: delete top 2 = delete top (2) q with (rowlock, readpast) output deleted.id where state = 0
+@scan: update = update q with (readpast) set state = 1 output inserted.id where state = 0
+@scan: update top 1 = update top (1) q with (updlock, readpast, rowlock) set state = 1 output inserted.id where state = 0
+@scan: update by a cte = with n as (select top (2) id, state from q with (updlock, readpast, rowlock) where state = 0 order by id) update n set state = 1 output inserted.id
+@scan: delete by a cte = with n as (select top (2) id, state from q with (rowlock, readpast) where state = 0 order by id) delete n output deleted.id
+@scan: select updlock = select id from q with (updlock, readpast)
+@bykey: update joined = update q set state = 1 output inserted.id from q with (readpast) join (values (1), (2), (3), (4)) v (k) on v.k = q.id
+@bykey: merge = merge q with (readpast) using (values (1), (2), (3), (4)) v (k) on v.k = q.id when matched then update set state = 1 output inserted.id;
+
+## {scan} beside a row held in U, indexed
+known: real reads the narrower index, whose entry nobody holds, and then waits for the row (docs/locking.md, A writer's target read)
+S: create table q (id int not null primary key, state int not null, index ix (state)); insert q values (1, 0), (2, 0), (3, 0)
+A: begin tran; select id from q with (updlock) where id = 1
+B: begin tran; {scan}
+A: rollback
+B?
+B: rollback
+
+## {bykey} beside a row held in U, indexed
+S: create table q (id int not null primary key, state int not null, index ix (state)); insert q values (1, 0), (2, 0), (3, 0)
+A: begin tran; select id from q with (updlock) where id = 1
+B: begin tran; {bykey}
+A: rollback
+B?
+B: rollback
+
+-- A target whose body has a TOP of its own.
+@limited: cte updlock = with n as (select top (1) * from q with (updlock, readpast) where state = 0 order by id) update n set state = 1 output inserted.id
+@limited: cte = with n as (select top (1) * from q with (rowlock, readpast) where state = 0 order by id) update n set state = 1 output inserted.id
+@limited: cte delete = with n as (select top (1) * from q with (rowlock, readpast) where state = 0 order by id) delete n output deleted.id
+@limited: derived = delete n output deleted.id from (select top (1) * from q with (readpast) where state = 0 order by id) n
+@limited: derived update = update n set state = 1 output inserted.id from (select top (1) * from q with (rowlock, readpast) where state = 0 order by id) n
+@limited: derived plain = update n set state = 1 output inserted.id from (select * from q with (rowlock, readpast) where state = 0) n
+@limited: cte joined = with n as (select top (1) * from q with (rowlock, readpast) where state = 0 order by id) update n set state = 1 output inserted.id from n join (values (0), (7)) v (k) on v.k = n.state
+## three takers of {limited}, {unindexed}
+S: create table q ({unindexed}); insert q values (1, 0), (2, 0), (3, 0), (4, 1)
+A: begin tran; {limited}
+B: set lock_timeout 0; begin tran; {limited}
+C: set lock_timeout 0; begin tran; {limited}
+D: set lock_timeout 0; begin tran; {limited}
+A: rollback
+D: {limited}
+B: rollback
+C: rollback
+D: rollback
+
+-- The read that picks the rows locks them, whatever holds the ones it passes and
+-- whichever versions the session reads.
+@through: cte = with n as (select top (1) * from q with (rowlock, readpast) where state = 0 order by id) update n set state = 1 output inserted.id
+@through: cte updlock = with n as (select top (2) * from q with (updlock, rowlock, readpast) where state = 0 order by id) delete n output deleted.id
+@through: derived = delete n output deleted.id from (select top (1) * from q with (readpast) where state = 0 order by id) n
+@through: windowed cte = with n as (select id, state, row_number() over (order by id) r from q with (readpast) where state = 0) update n set state = 1 output inserted.id where r = 1
+@through: hint on the cte = with n as (select top (1) * from q where state = 0 order by id) update n with (readpast) set state = 1 output inserted.id
+@through: hint on a view of it = update w with (readpast) set state = 1 output inserted.id
+@through: hint on an inner view = with n as (select * from w with (readpast)) delete n output deleted.id
+@through: direct = update top (1) q with (readpast) set state = 1 output inserted.id where state = 0
+@through: joined no top = update n set state = 1 output inserted.id from (select * from q with (readpast)) n join (values (0), (7)) v (k) on v.k = n.state
+@through: merge = with n as (select top (2) * from q with (rowlock, readpast) where state = 0 order by id) merge n using (values (0)) v (k) on v.k = n.state when matched then update set state = 1 output inserted.id;
+@holder: a row's X = update q set pad = 'x' where id = 1
+@holder: a range over a missing key = select id from q with (updlock, holdlock) where id = 0
+@holder: a range over keys = select id from q with (holdlock) where id between 1 and 2
+@holder: an XLOCK range = select id from q with (xlock, holdlock) where id between 1 and 2
+@rcsi: versions off = off
+@rcsi: versions on = on
+## {through} beside {holder}, {rcsi}
+S: alter database current set read_committed_snapshot {rcsi}; create table q (id int not null primary key, state int not null, pad varchar(9) not null default ''); insert q (id, state) values (1, 0), (2, 0), (3, 0), (4, 1); exec('create view w as select top (1) * from q where state = 0 order by id')
+A: set transaction isolation level read committed; begin tran; {holder}
+B: set lock_timeout 200; begin tran; {through}
+A: rollback
+B: if @@trancount > 0 rollback
+
+-- What such a read keeps: nothing it didn't write, save under UPDLOCK or
+-- REPEATABLE READ.
+@body: sorted top = with n as (select top (1) * from q with (readpast) order by v, id) update n set v = 1
+@body: sorted, filtered = with n as (select top (1) * from q with (readpast) where s = 0 order by v, id) update n set v = 1
+@body: updlock on the name = with n as (select top (1) * from q order by v, id) update n with (updlock, readpast) set v = 1
+@body: updlock in the body = with n as (select top (1) * from q with (updlock, readpast) order by v, id) update n set v = 1
+@body: repeatableread in the body = with n as (select top (1) * from q with (repeatableread, readpast) order by v, id) update n set v = 1
+@body: none, top 1 = update top (1) q with (readpast) set v = 1
+@body: none, filtered = update q with (readpast) set v = 1 where s = 1
+@body: holdlock in the body = with n as (select top (1) * from q with (holdlock) order by id) update n with (readpast) set v = 1
+@body: holdlock on the name = with n as (select top (1) * from q with (readpast) order by id) update n with (holdlock) set v = 1
+@level: READ COMMITTED = read committed
+@level: REPEATABLE READ = repeatable read
+@keyed: clustered = id int not null primary key
+@keyed: heap = id int not null
+
+## what is kept, {body} under {level}, {keyed}
+S: create table q ({keyed}, v int not null, s int not null); insert q values (1, 0, 0), (2, 0, 0), (3, 0, 0), (4, 0, 1)
+B: set transaction isolation level {level}; begin tran; {body}
+locks
+B: if @@trancount > 0 rollback
+
+@big: sorted top = with n as (select top (1) * from q with (rowlock, readpast) order by v, id) update n set v = 1
+@big: derived delete = delete n from (select top (1) * from q with (rowlock, readpast) order by v, id) n
+@big: updlock = with n as (select top (1) * from q with (updlock, rowlock, readpast) order by v, id) update n set v = 1
+
+## {big} of 20,000 rows, {keyed}
+S: create table q ({keyed}, v int not null, s int not null); insert q select value, 0, 0 from generate_series(1, 20000)
+B: begin tran; {big}
+locks
+C: set lock_timeout 0; begin tran; {big}
+C: if @@trancount > 0 rollback
+B: rollback
+
+@sub: a subquery over the same table = with n as (select top (1) * from q where not exists (select 1 from q x where x.s = q.s and x.v = 5) order by id) update n with (readpast) set v = 1
+@sub: a subquery over another = with n as (select top (1) * from q where not exists (select 1 from o where o.id = q.id) order by id) update n with (readpast) set v = 1
+
+## a hint on the name beside {sub}
+known: the hint reaches the table written alone (docs/locking.md, A writer's target read)
+S: create table q (id int not null primary key, v int not null, s int not null); insert q values (1, 0, 0), (2, 0, 0), (3, 0, 0), (4, 0, 1); create table o (id int primary key); insert o values (1), (9)
+A: begin tran; update q set v = 5 where id = 3; update o set id = 2 where id = 9
+B: begin tran; {sub}
+A: rollback
+B?
+B: rollback
+
+## a hint in the body beside a subquery over the same table
+S: create table q (id int not null primary key, v int not null, s int not null); insert q values (1, 0, 0), (2, 0, 0), (3, 0, 0), (4, 0, 1)
+A: begin tran; update q set v = 5 where id = 3
+B: begin tran; with n as (select top (1) * from q with (readpast) where not exists (select 1 from q x where x.s = q.s and x.v = 5) order by id) update n set v = 1
+A: rollback
+B?
+B: rollback
+
+-- A write wholly through a seek of the clustered key has no read to pass the
+-- row in, and waits.
+@seek: update = update q with (readpast) set v = 1 where id = 1
+@seek: update indexed column = update q with (readpast) set state = 1 where id = 1
+@seek: update and another predicate = update q with (readpast) set v = 1 where id = 1 and state = 0
+@seek: update top 1 = update top (1) q with (readpast) set v = 1 where id = 1
+@seek: update range = update q with (readpast) set v = 1 where id between 1 and 2
+@seek: update in = update q with (readpast) set v = 1 where id in (1, 2)
+@seek: delete = delete q with (readpast) where id = 1
+@seek: delete range = delete q with (readpast) where id < 3
+@seek: joined = update q set v = 1 from q with (readpast) join (values (1)) x (k) on x.k = q.id
+@seekable: no index = id int not null primary key, state int not null, v int not null
+@seekable: an index = id int not null primary key, state int not null, v int not null, index ix (state)
+@held: updated = update q set v = 5 where id = 1
+@held: deleted = delete q where id = 1
+
+## {seek} by its key beside the row {held}, {seekable}
+S: create table q ({seekable}); insert q values (1, 0, 0), (2, 0, 0), (3, 0, 0)
+A: begin tran; {held}
+B: begin tran; {seek}
+A: rollback
+B?
+B: rollback
+
+## a cte by its key beside the row {held}
+known: a CTE's own WHERE isn't weighed as the write's seek (docs/locking.md, A writer's target read)
+S: create table q (id int not null primary key, state int not null, v int not null); insert q values (1, 0, 0), (2, 0, 0), (3, 0, 0)
+A: begin tran; {held}
+B: begin tran; with n as (select * from q with (readpast) where id = 1) update n set v = 1
+A: rollback
+B?
+B: rollback
+
+@m: update = when matched then update set v = 1
+@m: insert = when not matched then insert values (x.k, 0, 9)
+@m: upsert = when matched then update set v = 1 when not matched then insert values (x.k, 0, 9)
+
+## merge beside a locked row: {m}
+S: create table q (id int not null primary key, state int not null, v int not null); insert q values (1, 0, 0), (2, 0, 0)
+A: begin tran; update q set v = 5 where id = 1
+B: merge q with (readpast) using (values (1), (2), (3)) x (k) on x.k = q.id {m} output $action, inserted.id;
+A: rollback
+B?
+O: select id, v from q order by id
+
+@iso: SERIALIZABLE = serializable
+@iso: SNAPSHOT = snapshot
+@iso: REPEATABLE READ = repeatable read
+@v: update = update q with (readpast) set v = 1
+@v: joined = update q set v = 1 from q with (readpast)
+@v: merge = merge q with (readpast) using (values (1)) x (k) on x.k = q.id when matched then update set v = 1;
+@v: cte = with n as (select * from q with (readpast)) update n set v = 1
+
+## {v} under {iso}
+S: alter database current set allow_snapshot_isolation on; create table q (id int primary key, v int); insert q values (1, 0), (2, 0)
+B: set transaction isolation level {iso}; {v}
+
+## update under READ UNCOMMITTED
+S: create table q (id int primary key, v int); insert q values (1, 0), (2, 0)
+B: set transaction isolation level read uncommitted; update q with (readpast) set v = 1

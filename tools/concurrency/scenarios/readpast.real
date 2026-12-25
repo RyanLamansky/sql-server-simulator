@@ -1,0 +1,3756 @@
+## delete beside deleted 1, clustered #df7a2a31
+A: begin tran; delete q where id = 1
+  A: 1 affected
+B: begin tran; delete q with (readpast) output deleted.id where state = 0
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## delete beside deleted 1, heap #77b7c258
+A: begin tran; delete q where id = 1
+  A: 1 affected
+B: begin tran; delete q with (readpast) output deleted.id where state = 0
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## delete beside deleted 1, indexed #be093f0b
+A: begin tran; delete q where id = 1
+  A: 1 affected
+B: begin tran; delete q with (readpast) output deleted.id where state = 0
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## delete beside updated 2, clustered #93adf677
+A: begin tran; update q set state = 5 where id = 2
+  A: 1 affected
+B: begin tran; delete q with (readpast) output deleted.id where state = 0
+  B: 2 rows [1 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## delete beside updated 2, heap #a3ad2a6d
+A: begin tran; update q set state = 5 where id = 2
+  A: 1 affected
+B: begin tran; delete q with (readpast) output deleted.id where state = 0
+  B: 2 rows [1 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## delete beside updated 2, indexed #2fd9143f
+A: begin tran; update q set state = 5 where id = 2
+  A: 1 affected
+B: begin tran; delete q with (readpast) output deleted.id where state = 0
+  B: 2 rows [1 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## delete beside inserted 4, clustered #6601c13e
+A: begin tran; insert q values (4, 0)
+  A: 1 affected
+B: begin tran; delete q with (readpast) output deleted.id where state = 0
+  B: 3 rows [1 2 3] 3 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## delete beside inserted 4, heap #a36d83e5
+A: begin tran; insert q values (4, 0)
+  A: 1 affected
+B: begin tran; delete q with (readpast) output deleted.id where state = 0
+  B: 3 rows [1 2 3] 3 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## delete beside inserted 4, indexed #03ec95b3
+A: begin tran; insert q values (4, 0)
+  A: 1 affected
+B: begin tran; delete q with (readpast) output deleted.id where state = 0
+  B: 3 rows [1 2 3] 3 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## delete beside moved off 1, clustered #bca6e96b
+A: begin tran; update q set id = 9 where id = 1
+  A: 1 affected
+B: begin tran; delete q with (readpast) output deleted.id where state = 0
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## delete beside moved off 1, heap #5aa96c45
+A: begin tran; update q set id = 9 where id = 1
+  A: 1 affected
+B: begin tran; delete q with (readpast) output deleted.id where state = 0
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## delete beside moved off 1, indexed #ee3f6761
+A: begin tran; update q set id = 9 where id = 1
+  A: 1 affected
+B: begin tran; delete q with (readpast) output deleted.id where state = 0
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## delete all beside deleted 1, clustered #94f50b74
+A: begin tran; delete q where id = 1
+  A: 1 affected
+B: begin tran; delete q with (readpast) output deleted.id
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## delete all beside deleted 1, heap #41e9ca62
+A: begin tran; delete q where id = 1
+  A: 1 affected
+B: begin tran; delete q with (readpast) output deleted.id
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## delete all beside deleted 1, indexed #012c7166
+A: begin tran; delete q where id = 1
+  A: 1 affected
+B: begin tran; delete q with (readpast) output deleted.id
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## delete all beside updated 2, clustered #c824d7b1
+A: begin tran; update q set state = 5 where id = 2
+  A: 1 affected
+B: begin tran; delete q with (readpast) output deleted.id
+  B: 2 rows [1 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## delete all beside updated 2, heap #3cb1bbe9
+A: begin tran; update q set state = 5 where id = 2
+  A: 1 affected
+B: begin tran; delete q with (readpast) output deleted.id
+  B: 2 rows [1 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## delete all beside updated 2, indexed #69245d81
+A: begin tran; update q set state = 5 where id = 2
+  A: 1 affected
+B: begin tran; delete q with (readpast) output deleted.id
+  B: 2 rows [1 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## delete all beside inserted 4, clustered #75e5d101
+A: begin tran; insert q values (4, 0)
+  A: 1 affected
+B: begin tran; delete q with (readpast) output deleted.id
+  B: 3 rows [1 2 3] 3 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## delete all beside inserted 4, heap #50394459
+A: begin tran; insert q values (4, 0)
+  A: 1 affected
+B: begin tran; delete q with (readpast) output deleted.id
+  B: 3 rows [1 2 3] 3 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## delete all beside inserted 4, indexed #34d36db0
+A: begin tran; insert q values (4, 0)
+  A: 1 affected
+B: begin tran; delete q with (readpast) output deleted.id
+  B: 3 rows [1 2 3] 3 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## delete all beside moved off 1, clustered #9c3d48c0
+A: begin tran; update q set id = 9 where id = 1
+  A: 1 affected
+B: begin tran; delete q with (readpast) output deleted.id
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## delete all beside moved off 1, heap #a50159e0
+A: begin tran; update q set id = 9 where id = 1
+  A: 1 affected
+B: begin tran; delete q with (readpast) output deleted.id
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## delete all beside moved off 1, indexed #939460be
+A: begin tran; update q set id = 9 where id = 1
+  A: 1 affected
+B: begin tran; delete q with (readpast) output deleted.id
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## delete top 2 beside deleted 1, clustered #e549a549
+A: begin tran; delete q where id = 1
+  A: 1 affected
+B: begin tran; delete top (2) q with (rowlock, readpast) output deleted.id where state = 0
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## delete top 2 beside deleted 1, heap #8d772a96
+A: begin tran; delete q where id = 1
+  A: 1 affected
+B: begin tran; delete top (2) q with (rowlock, readpast) output deleted.id where state = 0
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## delete top 2 beside deleted 1, indexed #c190154e
+A: begin tran; delete q where id = 1
+  A: 1 affected
+B: begin tran; delete top (2) q with (rowlock, readpast) output deleted.id where state = 0
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## delete top 2 beside updated 2, clustered #86dd188f
+A: begin tran; update q set state = 5 where id = 2
+  A: 1 affected
+B: begin tran; delete top (2) q with (rowlock, readpast) output deleted.id where state = 0
+  B: 2 rows [1 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## delete top 2 beside updated 2, heap #39215af6
+A: begin tran; update q set state = 5 where id = 2
+  A: 1 affected
+B: begin tran; delete top (2) q with (rowlock, readpast) output deleted.id where state = 0
+  B: 2 rows [1 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## delete top 2 beside updated 2, indexed #661806e7
+A: begin tran; update q set state = 5 where id = 2
+  A: 1 affected
+B: begin tran; delete top (2) q with (rowlock, readpast) output deleted.id where state = 0
+  B: 2 rows [1 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## delete top 2 beside inserted 4, clustered #d930f779
+A: begin tran; insert q values (4, 0)
+  A: 1 affected
+B: begin tran; delete top (2) q with (rowlock, readpast) output deleted.id where state = 0
+  B: 2 rows [1 2] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## delete top 2 beside inserted 4, heap #eae61ff2
+A: begin tran; insert q values (4, 0)
+  A: 1 affected
+B: begin tran; delete top (2) q with (rowlock, readpast) output deleted.id where state = 0
+  B: 2 rows [1 2] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## delete top 2 beside inserted 4, indexed #33f3f1ff
+A: begin tran; insert q values (4, 0)
+  A: 1 affected
+B: begin tran; delete top (2) q with (rowlock, readpast) output deleted.id where state = 0
+  B: 2 rows [1 2] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## delete top 2 beside moved off 1, clustered #770bc47f
+A: begin tran; update q set id = 9 where id = 1
+  A: 1 affected
+B: begin tran; delete top (2) q with (rowlock, readpast) output deleted.id where state = 0
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## delete top 2 beside moved off 1, heap #dce56a03
+A: begin tran; update q set id = 9 where id = 1
+  A: 1 affected
+B: begin tran; delete top (2) q with (rowlock, readpast) output deleted.id where state = 0
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## delete top 2 beside moved off 1, indexed #7220197b
+A: begin tran; update q set id = 9 where id = 1
+  A: 1 affected
+B: begin tran; delete top (2) q with (rowlock, readpast) output deleted.id where state = 0
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## update beside deleted 1, clustered #f1a63f7a
+A: begin tran; delete q where id = 1
+  A: 1 affected
+B: begin tran; update q with (readpast) set state = 1 output inserted.id where state = 0
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## update beside deleted 1, heap #92ba2ee5
+A: begin tran; delete q where id = 1
+  A: 1 affected
+B: begin tran; update q with (readpast) set state = 1 output inserted.id where state = 0
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## update beside deleted 1, indexed #0ff37b74
+A: begin tran; delete q where id = 1
+  A: 1 affected
+B: begin tran; update q with (readpast) set state = 1 output inserted.id where state = 0
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## update beside updated 2, clustered #6f973a49
+A: begin tran; update q set state = 5 where id = 2
+  A: 1 affected
+B: begin tran; update q with (readpast) set state = 1 output inserted.id where state = 0
+  B: 2 rows [1 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## update beside updated 2, heap #e0848f43
+A: begin tran; update q set state = 5 where id = 2
+  A: 1 affected
+B: begin tran; update q with (readpast) set state = 1 output inserted.id where state = 0
+  B: 2 rows [1 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## update beside updated 2, indexed #4803fdc4
+A: begin tran; update q set state = 5 where id = 2
+  A: 1 affected
+B: begin tran; update q with (readpast) set state = 1 output inserted.id where state = 0
+  B: 2 rows [1 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## update beside inserted 4, clustered #01a742ae
+A: begin tran; insert q values (4, 0)
+  A: 1 affected
+B: begin tran; update q with (readpast) set state = 1 output inserted.id where state = 0
+  B: 3 rows [1 2 3] 3 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## update beside inserted 4, heap #a3eb5549
+A: begin tran; insert q values (4, 0)
+  A: 1 affected
+B: begin tran; update q with (readpast) set state = 1 output inserted.id where state = 0
+  B: 3 rows [1 2 3] 3 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## update beside inserted 4, indexed #70680193
+A: begin tran; insert q values (4, 0)
+  A: 1 affected
+B: begin tran; update q with (readpast) set state = 1 output inserted.id where state = 0
+  B: 3 rows [1 2 3] 3 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## update beside moved off 1, clustered #cca083c9
+A: begin tran; update q set id = 9 where id = 1
+  A: 1 affected
+B: begin tran; update q with (readpast) set state = 1 output inserted.id where state = 0
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## update beside moved off 1, heap #034d9f32
+A: begin tran; update q set id = 9 where id = 1
+  A: 1 affected
+B: begin tran; update q with (readpast) set state = 1 output inserted.id where state = 0
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## update beside moved off 1, indexed #454e8dee
+A: begin tran; update q set id = 9 where id = 1
+  A: 1 affected
+B: begin tran; update q with (readpast) set state = 1 output inserted.id where state = 0
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## update top 1 beside deleted 1, clustered #022f7ccc
+A: begin tran; delete q where id = 1
+  A: 1 affected
+B: begin tran; update top (1) q with (updlock, readpast, rowlock) set state = 1 output inserted.id where state = 0
+  B: 1 rows [2] 1 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## update top 1 beside deleted 1, heap #e2bc4590
+A: begin tran; delete q where id = 1
+  A: 1 affected
+B: begin tran; update top (1) q with (updlock, readpast, rowlock) set state = 1 output inserted.id where state = 0
+  B: 1 rows [2] 1 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## update top 1 beside deleted 1, indexed #00d1aea7
+A: begin tran; delete q where id = 1
+  A: 1 affected
+B: begin tran; update top (1) q with (updlock, readpast, rowlock) set state = 1 output inserted.id where state = 0
+  B: 1 rows [2] 1 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## update top 1 beside updated 2, clustered #892f099e
+A: begin tran; update q set state = 5 where id = 2
+  A: 1 affected
+B: begin tran; update top (1) q with (updlock, readpast, rowlock) set state = 1 output inserted.id where state = 0
+  B: 1 rows [1] 1 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## update top 1 beside updated 2, heap #dc4c51cd
+A: begin tran; update q set state = 5 where id = 2
+  A: 1 affected
+B: begin tran; update top (1) q with (updlock, readpast, rowlock) set state = 1 output inserted.id where state = 0
+  B: 1 rows [1] 1 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## update top 1 beside updated 2, indexed #d886f045
+A: begin tran; update q set state = 5 where id = 2
+  A: 1 affected
+B: begin tran; update top (1) q with (updlock, readpast, rowlock) set state = 1 output inserted.id where state = 0
+  B: 1 rows [1] 1 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## update top 1 beside inserted 4, clustered #915848db
+A: begin tran; insert q values (4, 0)
+  A: 1 affected
+B: begin tran; update top (1) q with (updlock, readpast, rowlock) set state = 1 output inserted.id where state = 0
+  B: 1 rows [1] 1 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## update top 1 beside inserted 4, heap #cb857341
+A: begin tran; insert q values (4, 0)
+  A: 1 affected
+B: begin tran; update top (1) q with (updlock, readpast, rowlock) set state = 1 output inserted.id where state = 0
+  B: 1 rows [1] 1 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## update top 1 beside inserted 4, indexed #3b332100
+A: begin tran; insert q values (4, 0)
+  A: 1 affected
+B: begin tran; update top (1) q with (updlock, readpast, rowlock) set state = 1 output inserted.id where state = 0
+  B: 1 rows [1] 1 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## update top 1 beside moved off 1, clustered #ebf02fea
+A: begin tran; update q set id = 9 where id = 1
+  A: 1 affected
+B: begin tran; update top (1) q with (updlock, readpast, rowlock) set state = 1 output inserted.id where state = 0
+  B: 1 rows [2] 1 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## update top 1 beside moved off 1, heap #72334008
+A: begin tran; update q set id = 9 where id = 1
+  A: 1 affected
+B: begin tran; update top (1) q with (updlock, readpast, rowlock) set state = 1 output inserted.id where state = 0
+  B: 1 rows [2] 1 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## update top 1 beside moved off 1, indexed #1164804e
+A: begin tran; update q set id = 9 where id = 1
+  A: 1 affected
+B: begin tran; update top (1) q with (updlock, readpast, rowlock) set state = 1 output inserted.id where state = 0
+  B: 1 rows [2] 1 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## update by a cte beside deleted 1, clustered #18e00271
+A: begin tran; delete q where id = 1
+  A: 1 affected
+B: begin tran; with n as (select top (2) id, state from q with (updlock, readpast, rowlock) where state = 0 order by id) update n set state = 1 output inserted.id
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## update by a cte beside deleted 1, heap #07f56cc7
+A: begin tran; delete q where id = 1
+  A: 1 affected
+B: begin tran; with n as (select top (2) id, state from q with (updlock, readpast, rowlock) where state = 0 order by id) update n set state = 1 output inserted.id
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## update by a cte beside deleted 1, indexed #912dc0c6
+A: begin tran; delete q where id = 1
+  A: 1 affected
+B: begin tran; with n as (select top (2) id, state from q with (updlock, readpast, rowlock) where state = 0 order by id) update n set state = 1 output inserted.id
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## update by a cte beside updated 2, clustered #59a836e2
+A: begin tran; update q set state = 5 where id = 2
+  A: 1 affected
+B: begin tran; with n as (select top (2) id, state from q with (updlock, readpast, rowlock) where state = 0 order by id) update n set state = 1 output inserted.id
+  B: 2 rows [1 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## update by a cte beside updated 2, heap #54075774
+A: begin tran; update q set state = 5 where id = 2
+  A: 1 affected
+B: begin tran; with n as (select top (2) id, state from q with (updlock, readpast, rowlock) where state = 0 order by id) update n set state = 1 output inserted.id
+  B: 2 rows [1 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## update by a cte beside updated 2, indexed #4c5fe605
+A: begin tran; update q set state = 5 where id = 2
+  A: 1 affected
+B: begin tran; with n as (select top (2) id, state from q with (updlock, readpast, rowlock) where state = 0 order by id) update n set state = 1 output inserted.id
+  B: 2 rows [1 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## update by a cte beside inserted 4, clustered #45a06e67
+A: begin tran; insert q values (4, 0)
+  A: 1 affected
+B: begin tran; with n as (select top (2) id, state from q with (updlock, readpast, rowlock) where state = 0 order by id) update n set state = 1 output inserted.id
+  B: 2 rows [1 2] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## update by a cte beside inserted 4, heap #60e357a9
+A: begin tran; insert q values (4, 0)
+  A: 1 affected
+B: begin tran; with n as (select top (2) id, state from q with (updlock, readpast, rowlock) where state = 0 order by id) update n set state = 1 output inserted.id
+  B: 2 rows [1 2] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## update by a cte beside inserted 4, indexed #5e71b6b6
+A: begin tran; insert q values (4, 0)
+  A: 1 affected
+B: begin tran; with n as (select top (2) id, state from q with (updlock, readpast, rowlock) where state = 0 order by id) update n set state = 1 output inserted.id
+  B: 2 rows [1 2] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## update by a cte beside moved off 1, clustered #03221abe
+A: begin tran; update q set id = 9 where id = 1
+  A: 1 affected
+B: begin tran; with n as (select top (2) id, state from q with (updlock, readpast, rowlock) where state = 0 order by id) update n set state = 1 output inserted.id
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## update by a cte beside moved off 1, heap #d7b4aede
+A: begin tran; update q set id = 9 where id = 1
+  A: 1 affected
+B: begin tran; with n as (select top (2) id, state from q with (updlock, readpast, rowlock) where state = 0 order by id) update n set state = 1 output inserted.id
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## update by a cte beside moved off 1, indexed #03e3ab7a
+A: begin tran; update q set id = 9 where id = 1
+  A: 1 affected
+B: begin tran; with n as (select top (2) id, state from q with (updlock, readpast, rowlock) where state = 0 order by id) update n set state = 1 output inserted.id
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## delete by a cte beside deleted 1, clustered #3c7ff038
+A: begin tran; delete q where id = 1
+  A: 1 affected
+B: begin tran; with n as (select top (2) id, state from q with (rowlock, readpast) where state = 0 order by id) delete n output deleted.id
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## delete by a cte beside deleted 1, heap #abe4936a
+A: begin tran; delete q where id = 1
+  A: 1 affected
+B: begin tran; with n as (select top (2) id, state from q with (rowlock, readpast) where state = 0 order by id) delete n output deleted.id
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## delete by a cte beside deleted 1, indexed #a6c96746
+A: begin tran; delete q where id = 1
+  A: 1 affected
+B: begin tran; with n as (select top (2) id, state from q with (rowlock, readpast) where state = 0 order by id) delete n output deleted.id
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## delete by a cte beside updated 2, clustered #4bb0c429
+A: begin tran; update q set state = 5 where id = 2
+  A: 1 affected
+B: begin tran; with n as (select top (2) id, state from q with (rowlock, readpast) where state = 0 order by id) delete n output deleted.id
+  B: 2 rows [1 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## delete by a cte beside updated 2, heap #2f2ef014
+A: begin tran; update q set state = 5 where id = 2
+  A: 1 affected
+B: begin tran; with n as (select top (2) id, state from q with (rowlock, readpast) where state = 0 order by id) delete n output deleted.id
+  B: 2 rows [1 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## delete by a cte beside updated 2, indexed #758c3d25
+A: begin tran; update q set state = 5 where id = 2
+  A: 1 affected
+B: begin tran; with n as (select top (2) id, state from q with (rowlock, readpast) where state = 0 order by id) delete n output deleted.id
+  B: 2 rows [1 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## delete by a cte beside inserted 4, clustered #a622c315
+A: begin tran; insert q values (4, 0)
+  A: 1 affected
+B: begin tran; with n as (select top (2) id, state from q with (rowlock, readpast) where state = 0 order by id) delete n output deleted.id
+  B: 2 rows [1 2] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## delete by a cte beside inserted 4, heap #2db679a3
+A: begin tran; insert q values (4, 0)
+  A: 1 affected
+B: begin tran; with n as (select top (2) id, state from q with (rowlock, readpast) where state = 0 order by id) delete n output deleted.id
+  B: 2 rows [1 2] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## delete by a cte beside inserted 4, indexed #e45e76f3
+A: begin tran; insert q values (4, 0)
+  A: 1 affected
+B: begin tran; with n as (select top (2) id, state from q with (rowlock, readpast) where state = 0 order by id) delete n output deleted.id
+  B: 2 rows [1 2] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## delete by a cte beside moved off 1, clustered #f3d2f5fb
+A: begin tran; update q set id = 9 where id = 1
+  A: 1 affected
+B: begin tran; with n as (select top (2) id, state from q with (rowlock, readpast) where state = 0 order by id) delete n output deleted.id
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## delete by a cte beside moved off 1, heap #61203b84
+A: begin tran; update q set id = 9 where id = 1
+  A: 1 affected
+B: begin tran; with n as (select top (2) id, state from q with (rowlock, readpast) where state = 0 order by id) delete n output deleted.id
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## delete by a cte beside moved off 1, indexed #2f1f9485
+A: begin tran; update q set id = 9 where id = 1
+  A: 1 affected
+B: begin tran; with n as (select top (2) id, state from q with (rowlock, readpast) where state = 0 order by id) delete n output deleted.id
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## update joined beside deleted 1, clustered #2159418f
+A: begin tran; delete q where id = 1
+  A: 1 affected
+B: begin tran; update q set state = 1 output inserted.id from q with (readpast) join (values (1), (2), (3), (4)) v (k) on v.k = q.id
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## update joined beside deleted 1, heap #bfe1ec1d
+A: begin tran; delete q where id = 1
+  A: 1 affected
+B: begin tran; update q set state = 1 output inserted.id from q with (readpast) join (values (1), (2), (3), (4)) v (k) on v.k = q.id
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## update joined beside deleted 1, indexed #1b81632f
+A: begin tran; delete q where id = 1
+  A: 1 affected
+B: begin tran; update q set state = 1 output inserted.id from q with (readpast) join (values (1), (2), (3), (4)) v (k) on v.k = q.id
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## update joined beside updated 2, clustered #977be2a4
+A: begin tran; update q set state = 5 where id = 2
+  A: 1 affected
+B: begin tran; update q set state = 1 output inserted.id from q with (readpast) join (values (1), (2), (3), (4)) v (k) on v.k = q.id
+  B: 2 rows [1 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## update joined beside updated 2, heap #128e0c34
+A: begin tran; update q set state = 5 where id = 2
+  A: 1 affected
+B: begin tran; update q set state = 1 output inserted.id from q with (readpast) join (values (1), (2), (3), (4)) v (k) on v.k = q.id
+  B: 2 rows [1 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## update joined beside updated 2, indexed #4d5c0f12
+A: begin tran; update q set state = 5 where id = 2
+  A: 1 affected
+B: begin tran; update q set state = 1 output inserted.id from q with (readpast) join (values (1), (2), (3), (4)) v (k) on v.k = q.id
+  B: 2 rows [1 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## update joined beside inserted 4, clustered #0461c52f
+A: begin tran; insert q values (4, 0)
+  A: 1 affected
+B: begin tran; update q set state = 1 output inserted.id from q with (readpast) join (values (1), (2), (3), (4)) v (k) on v.k = q.id
+  B: 3 rows [1 2 3] 3 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## update joined beside inserted 4, heap #b49e5f4a
+A: begin tran; insert q values (4, 0)
+  A: 1 affected
+B: begin tran; update q set state = 1 output inserted.id from q with (readpast) join (values (1), (2), (3), (4)) v (k) on v.k = q.id
+  B: 3 rows [1 2 3] 3 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## update joined beside inserted 4, indexed #ae7e029e
+A: begin tran; insert q values (4, 0)
+  A: 1 affected
+B: begin tran; update q set state = 1 output inserted.id from q with (readpast) join (values (1), (2), (3), (4)) v (k) on v.k = q.id
+  B: 3 rows [1 2 3] 3 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## update joined beside moved off 1, clustered #f385e283
+A: begin tran; update q set id = 9 where id = 1
+  A: 1 affected
+B: begin tran; update q set state = 1 output inserted.id from q with (readpast) join (values (1), (2), (3), (4)) v (k) on v.k = q.id
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## update joined beside moved off 1, heap #87955d74
+A: begin tran; update q set id = 9 where id = 1
+  A: 1 affected
+B: begin tran; update q set state = 1 output inserted.id from q with (readpast) join (values (1), (2), (3), (4)) v (k) on v.k = q.id
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## update joined beside moved off 1, indexed #034d55ba
+A: begin tran; update q set id = 9 where id = 1
+  A: 1 affected
+B: begin tran; update q set state = 1 output inserted.id from q with (readpast) join (values (1), (2), (3), (4)) v (k) on v.k = q.id
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## merge beside deleted 1, clustered #059f3a07
+A: begin tran; delete q where id = 1
+  A: 1 affected
+B: begin tran; merge q with (readpast) using (values (1), (2), (3), (4)) v (k) on v.k = q.id when matched then update set state = 1 output inserted.id;
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## merge beside deleted 1, heap #100efc6f
+A: begin tran; delete q where id = 1
+  A: 1 affected
+B: begin tran; merge q with (readpast) using (values (1), (2), (3), (4)) v (k) on v.k = q.id when matched then update set state = 1 output inserted.id;
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## merge beside deleted 1, indexed #89633f2c
+A: begin tran; delete q where id = 1
+  A: 1 affected
+B: begin tran; merge q with (readpast) using (values (1), (2), (3), (4)) v (k) on v.k = q.id when matched then update set state = 1 output inserted.id;
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## merge beside updated 2, clustered #344db12b
+A: begin tran; update q set state = 5 where id = 2
+  A: 1 affected
+B: begin tran; merge q with (readpast) using (values (1), (2), (3), (4)) v (k) on v.k = q.id when matched then update set state = 1 output inserted.id;
+  B: 2 rows [1 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## merge beside updated 2, heap #3b52345b
+A: begin tran; update q set state = 5 where id = 2
+  A: 1 affected
+B: begin tran; merge q with (readpast) using (values (1), (2), (3), (4)) v (k) on v.k = q.id when matched then update set state = 1 output inserted.id;
+  B: 2 rows [1 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## merge beside updated 2, indexed #620065bf
+A: begin tran; update q set state = 5 where id = 2
+  A: 1 affected
+B: begin tran; merge q with (readpast) using (values (1), (2), (3), (4)) v (k) on v.k = q.id when matched then update set state = 1 output inserted.id;
+  B: 2 rows [1 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## merge beside inserted 4, clustered #4ca92648
+A: begin tran; insert q values (4, 0)
+  A: 1 affected
+B: begin tran; merge q with (readpast) using (values (1), (2), (3), (4)) v (k) on v.k = q.id when matched then update set state = 1 output inserted.id;
+  B: 3 rows [1 2 3] 3 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## merge beside inserted 4, heap #5818a891
+A: begin tran; insert q values (4, 0)
+  A: 1 affected
+B: begin tran; merge q with (readpast) using (values (1), (2), (3), (4)) v (k) on v.k = q.id when matched then update set state = 1 output inserted.id;
+  B: 3 rows [1 2 3] 3 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## merge beside inserted 4, indexed #dfa04f5d
+A: begin tran; insert q values (4, 0)
+  A: 1 affected
+B: begin tran; merge q with (readpast) using (values (1), (2), (3), (4)) v (k) on v.k = q.id when matched then update set state = 1 output inserted.id;
+  B: 3 rows [1 2 3] 3 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## merge beside moved off 1, clustered #e9049941
+A: begin tran; update q set id = 9 where id = 1
+  A: 1 affected
+B: begin tran; merge q with (readpast) using (values (1), (2), (3), (4)) v (k) on v.k = q.id when matched then update set state = 1 output inserted.id;
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## merge beside moved off 1, heap #9abeaefc
+A: begin tran; update q set id = 9 where id = 1
+  A: 1 affected
+B: begin tran; merge q with (readpast) using (values (1), (2), (3), (4)) v (k) on v.k = q.id when matched then update set state = 1 output inserted.id;
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## merge beside moved off 1, indexed #7a96183b
+A: begin tran; update q set id = 9 where id = 1
+  A: 1 affected
+B: begin tran; merge q with (readpast) using (values (1), (2), (3), (4)) v (k) on v.k = q.id when matched then update set state = 1 output inserted.id;
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## select updlock beside deleted 1, clustered #5afb2c5a
+A: begin tran; delete q where id = 1
+  A: 1 affected
+B: begin tran; select id from q with (updlock, readpast)
+  B: 2 rows [2 3]
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## select updlock beside deleted 1, heap #548bd1a0
+A: begin tran; delete q where id = 1
+  A: 1 affected
+B: begin tran; select id from q with (updlock, readpast)
+  B: 2 rows [2 3]
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## select updlock beside deleted 1, indexed #2d203910
+A: begin tran; delete q where id = 1
+  A: 1 affected
+B: begin tran; select id from q with (updlock, readpast)
+  B: 2 rows [2 3]
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## select updlock beside updated 2, clustered #ec140084
+A: begin tran; update q set state = 5 where id = 2
+  A: 1 affected
+B: begin tran; select id from q with (updlock, readpast)
+  B: 2 rows [1 3]
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## select updlock beside updated 2, heap #d23e5bc7
+A: begin tran; update q set state = 5 where id = 2
+  A: 1 affected
+B: begin tran; select id from q with (updlock, readpast)
+  B: 2 rows [1 3]
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## select updlock beside updated 2, indexed #185f4f16
+A: begin tran; update q set state = 5 where id = 2
+  A: 1 affected
+B: begin tran; select id from q with (updlock, readpast)
+  B: 2 rows [1 3]
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## select updlock beside inserted 4, clustered #9489c954
+A: begin tran; insert q values (4, 0)
+  A: 1 affected
+B: begin tran; select id from q with (updlock, readpast)
+  B: 3 rows [1 2 3]
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## select updlock beside inserted 4, heap #f9aa685a
+A: begin tran; insert q values (4, 0)
+  A: 1 affected
+B: begin tran; select id from q with (updlock, readpast)
+  B: 3 rows [1 2 3]
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## select updlock beside inserted 4, indexed #332af377
+A: begin tran; insert q values (4, 0)
+  A: 1 affected
+B: begin tran; select id from q with (updlock, readpast)
+  B: 3 rows [1 2 3]
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## select updlock beside moved off 1, clustered #7e8c40d2
+A: begin tran; update q set id = 9 where id = 1
+  A: 1 affected
+B: begin tran; select id from q with (updlock, readpast)
+  B: 2 rows [2 3]
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## select updlock beside moved off 1, heap #0f221cd0
+A: begin tran; update q set id = 9 where id = 1
+  A: 1 affected
+B: begin tran; select id from q with (updlock, readpast)
+  B: 2 rows [2 3]
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## select updlock beside moved off 1, indexed #e12bccf5
+A: begin tran; update q set id = 9 where id = 1
+  A: 1 affected
+B: begin tran; select id from q with (updlock, readpast)
+  B: 2 rows [2 3]
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## delete beside a row held in U, clustered #8583e345
+A: begin tran; select id from q with (updlock) where id = 1
+  A: 1 rows [1]
+B: begin tran; delete q with (readpast) output deleted.id where state = 0
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## delete beside a row held in U, heap #348e5c8b
+A: begin tran; select id from q with (updlock) where id = 1
+  A: 1 rows [1]
+B: begin tran; delete q with (readpast) output deleted.id where state = 0
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## delete all beside a row held in U, clustered #c9ececc3
+A: begin tran; select id from q with (updlock) where id = 1
+  A: 1 rows [1]
+B: begin tran; delete q with (readpast) output deleted.id
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## delete all beside a row held in U, heap #61cc5cd8
+A: begin tran; select id from q with (updlock) where id = 1
+  A: 1 rows [1]
+B: begin tran; delete q with (readpast) output deleted.id
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## delete top 2 beside a row held in U, clustered #248abc87
+A: begin tran; select id from q with (updlock) where id = 1
+  A: 1 rows [1]
+B: begin tran; delete top (2) q with (rowlock, readpast) output deleted.id where state = 0
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## delete top 2 beside a row held in U, heap #b52d9ad2
+A: begin tran; select id from q with (updlock) where id = 1
+  A: 1 rows [1]
+B: begin tran; delete top (2) q with (rowlock, readpast) output deleted.id where state = 0
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## update beside a row held in U, clustered #5503123b
+A: begin tran; select id from q with (updlock) where id = 1
+  A: 1 rows [1]
+B: begin tran; update q with (readpast) set state = 1 output inserted.id where state = 0
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## update beside a row held in U, heap #cd1d2a31
+A: begin tran; select id from q with (updlock) where id = 1
+  A: 1 rows [1]
+B: begin tran; update q with (readpast) set state = 1 output inserted.id where state = 0
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## update top 1 beside a row held in U, clustered #080833ee
+A: begin tran; select id from q with (updlock) where id = 1
+  A: 1 rows [1]
+B: begin tran; update top (1) q with (updlock, readpast, rowlock) set state = 1 output inserted.id where state = 0
+  B: 1 rows [2] 1 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## update top 1 beside a row held in U, heap #b165b2fe
+A: begin tran; select id from q with (updlock) where id = 1
+  A: 1 rows [1]
+B: begin tran; update top (1) q with (updlock, readpast, rowlock) set state = 1 output inserted.id where state = 0
+  B: 1 rows [2] 1 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## update by a cte beside a row held in U, clustered #3bf476e5
+A: begin tran; select id from q with (updlock) where id = 1
+  A: 1 rows [1]
+B: begin tran; with n as (select top (2) id, state from q with (updlock, readpast, rowlock) where state = 0 order by id) update n set state = 1 output inserted.id
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## update by a cte beside a row held in U, heap #0936470a
+A: begin tran; select id from q with (updlock) where id = 1
+  A: 1 rows [1]
+B: begin tran; with n as (select top (2) id, state from q with (updlock, readpast, rowlock) where state = 0 order by id) update n set state = 1 output inserted.id
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## delete by a cte beside a row held in U, clustered #10bb8195
+A: begin tran; select id from q with (updlock) where id = 1
+  A: 1 rows [1]
+B: begin tran; with n as (select top (2) id, state from q with (rowlock, readpast) where state = 0 order by id) delete n output deleted.id
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## delete by a cte beside a row held in U, heap #025847f2
+A: begin tran; select id from q with (updlock) where id = 1
+  A: 1 rows [1]
+B: begin tran; with n as (select top (2) id, state from q with (rowlock, readpast) where state = 0 order by id) delete n output deleted.id
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## update joined beside a row held in U, clustered #64b88261
+A: begin tran; select id from q with (updlock) where id = 1
+  A: 1 rows [1]
+B: begin tran; update q set state = 1 output inserted.id from q with (readpast) join (values (1), (2), (3), (4)) v (k) on v.k = q.id
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## update joined beside a row held in U, heap #f35ab87e
+A: begin tran; select id from q with (updlock) where id = 1
+  A: 1 rows [1]
+B: begin tran; update q set state = 1 output inserted.id from q with (readpast) join (values (1), (2), (3), (4)) v (k) on v.k = q.id
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## merge beside a row held in U, clustered #280354bd
+A: begin tran; select id from q with (updlock) where id = 1
+  A: 1 rows [1]
+B: begin tran; merge q with (readpast) using (values (1), (2), (3), (4)) v (k) on v.k = q.id when matched then update set state = 1 output inserted.id;
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## merge beside a row held in U, heap #c9bc1426
+A: begin tran; select id from q with (updlock) where id = 1
+  A: 1 rows [1]
+B: begin tran; merge q with (readpast) using (values (1), (2), (3), (4)) v (k) on v.k = q.id when matched then update set state = 1 output inserted.id;
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## select updlock beside a row held in U, clustered #370d29ee
+A: begin tran; select id from q with (updlock) where id = 1
+  A: 1 rows [1]
+B: begin tran; select id from q with (updlock, readpast)
+  B: 2 rows [2 3]
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## select updlock beside a row held in U, heap #f30ea1b5
+A: begin tran; select id from q with (updlock) where id = 1
+  A: 1 rows [1]
+B: begin tran; select id from q with (updlock, readpast)
+  B: 2 rows [2 3]
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## delete beside a row held in U, indexed #fb00bc4f
+A: begin tran; select id from q with (updlock) where id = 1
+  A: 1 rows [1]
+B: begin tran; delete q with (readpast) output deleted.id where state = 0
+  B waits
+A: rollback
+  A: done
+  B: 3 rows [1 2 3] 3 affected
+B?
+B: rollback
+  B: done
+
+## delete all beside a row held in U, indexed #4fb3f1f6
+A: begin tran; select id from q with (updlock) where id = 1
+  A: 1 rows [1]
+B: begin tran; delete q with (readpast) output deleted.id
+  B waits
+A: rollback
+  A: done
+  B: 3 rows [1 2 3] 3 affected
+B?
+B: rollback
+  B: done
+
+## delete top 2 beside a row held in U, indexed #27d4d0f2
+A: begin tran; select id from q with (updlock) where id = 1
+  A: 1 rows [1]
+B: begin tran; delete top (2) q with (rowlock, readpast) output deleted.id where state = 0
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1 2] 2 affected
+B?
+B: rollback
+  B: done
+
+## update beside a row held in U, indexed #bcf84ed5
+A: begin tran; select id from q with (updlock) where id = 1
+  A: 1 rows [1]
+B: begin tran; update q with (readpast) set state = 1 output inserted.id where state = 0
+  B waits
+A: rollback
+  A: done
+  B: 3 rows [1 2 3] 3 affected
+B?
+B: rollback
+  B: done
+
+## update top 1 beside a row held in U, indexed #acd676b6
+A: begin tran; select id from q with (updlock) where id = 1
+  A: 1 rows [1]
+B: begin tran; update top (1) q with (updlock, readpast, rowlock) set state = 1 output inserted.id where state = 0
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1] 1 affected
+B?
+B: rollback
+  B: done
+
+## update by a cte beside a row held in U, indexed #3723f361
+A: begin tran; select id from q with (updlock) where id = 1
+  A: 1 rows [1]
+B: begin tran; with n as (select top (2) id, state from q with (updlock, readpast, rowlock) where state = 0 order by id) update n set state = 1 output inserted.id
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1 2] 2 affected
+B?
+B: rollback
+  B: done
+
+## delete by a cte beside a row held in U, indexed #e9192d74
+A: begin tran; select id from q with (updlock) where id = 1
+  A: 1 rows [1]
+B: begin tran; with n as (select top (2) id, state from q with (rowlock, readpast) where state = 0 order by id) delete n output deleted.id
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1 2] 2 affected
+B?
+B: rollback
+  B: done
+
+## select updlock beside a row held in U, indexed #30f40109
+A: begin tran; select id from q with (updlock) where id = 1
+  A: 1 rows [1]
+B: begin tran; select id from q with (updlock, readpast)
+  B: 3 rows [1 2 3]
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## update joined beside a row held in U, indexed #c48bd378
+A: begin tran; select id from q with (updlock) where id = 1
+  A: 1 rows [1]
+B: begin tran; update q set state = 1 output inserted.id from q with (readpast) join (values (1), (2), (3), (4)) v (k) on v.k = q.id
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## merge beside a row held in U, indexed #3177cf5d
+A: begin tran; select id from q with (updlock) where id = 1
+  A: 1 rows [1]
+B: begin tran; merge q with (readpast) using (values (1), (2), (3), (4)) v (k) on v.k = q.id when matched then update set state = 1 output inserted.id;
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## three takers of cte updlock, clustered #c8954da4
+A: begin tran; with n as (select top (1) * from q with (updlock, readpast) where state = 0 order by id) update n set state = 1 output inserted.id
+  A: 1 rows [1] 1 affected
+B: set lock_timeout 0; begin tran; with n as (select top (1) * from q with (updlock, readpast) where state = 0 order by id) update n set state = 1 output inserted.id
+  B: 1 rows [2] 1 affected
+C: set lock_timeout 0; begin tran; with n as (select top (1) * from q with (updlock, readpast) where state = 0 order by id) update n set state = 1 output inserted.id
+  C: 1 rows [3] 1 affected
+D: set lock_timeout 0; begin tran; with n as (select top (1) * from q with (updlock, readpast) where state = 0 order by id) update n set state = 1 output inserted.id
+  D: 0 rows [] 0 affected
+A: rollback
+  A: done
+D: with n as (select top (1) * from q with (updlock, readpast) where state = 0 order by id) update n set state = 1 output inserted.id
+  D: 1 rows [1] 1 affected
+B: rollback
+  B: done
+C: rollback
+  C: done
+D: rollback
+  D: done
+
+## three takers of cte updlock, heap #0a68b46a
+A: begin tran; with n as (select top (1) * from q with (updlock, readpast) where state = 0 order by id) update n set state = 1 output inserted.id
+  A: 1 rows [1] 1 affected
+B: set lock_timeout 0; begin tran; with n as (select top (1) * from q with (updlock, readpast) where state = 0 order by id) update n set state = 1 output inserted.id
+  B: 0 rows [] 0 affected
+C: set lock_timeout 0; begin tran; with n as (select top (1) * from q with (updlock, readpast) where state = 0 order by id) update n set state = 1 output inserted.id
+  C: 0 rows [] 0 affected
+D: set lock_timeout 0; begin tran; with n as (select top (1) * from q with (updlock, readpast) where state = 0 order by id) update n set state = 1 output inserted.id
+  D: 0 rows [] 0 affected
+A: rollback
+  A: done
+D: with n as (select top (1) * from q with (updlock, readpast) where state = 0 order by id) update n set state = 1 output inserted.id
+  D: 1 rows [1] 1 affected
+B: rollback
+  B: done
+C: rollback
+  C: done
+D: rollback
+  D: done
+
+## three takers of cte, clustered #54ae49ee
+A: begin tran; with n as (select top (1) * from q with (rowlock, readpast) where state = 0 order by id) update n set state = 1 output inserted.id
+  A: 1 rows [1] 1 affected
+B: set lock_timeout 0; begin tran; with n as (select top (1) * from q with (rowlock, readpast) where state = 0 order by id) update n set state = 1 output inserted.id
+  B: 1 rows [2] 1 affected
+C: set lock_timeout 0; begin tran; with n as (select top (1) * from q with (rowlock, readpast) where state = 0 order by id) update n set state = 1 output inserted.id
+  C: 1 rows [3] 1 affected
+D: set lock_timeout 0; begin tran; with n as (select top (1) * from q with (rowlock, readpast) where state = 0 order by id) update n set state = 1 output inserted.id
+  D: 0 rows [] 0 affected
+A: rollback
+  A: done
+D: with n as (select top (1) * from q with (rowlock, readpast) where state = 0 order by id) update n set state = 1 output inserted.id
+  D: 1 rows [1] 1 affected
+B: rollback
+  B: done
+C: rollback
+  C: done
+D: rollback
+  D: done
+
+## three takers of cte, heap #61d01958
+A: begin tran; with n as (select top (1) * from q with (rowlock, readpast) where state = 0 order by id) update n set state = 1 output inserted.id
+  A: 1 rows [1] 1 affected
+B: set lock_timeout 0; begin tran; with n as (select top (1) * from q with (rowlock, readpast) where state = 0 order by id) update n set state = 1 output inserted.id
+  B: 1 rows [2] 1 affected
+C: set lock_timeout 0; begin tran; with n as (select top (1) * from q with (rowlock, readpast) where state = 0 order by id) update n set state = 1 output inserted.id
+  C: 1 rows [3] 1 affected
+D: set lock_timeout 0; begin tran; with n as (select top (1) * from q with (rowlock, readpast) where state = 0 order by id) update n set state = 1 output inserted.id
+  D: 0 rows [] 0 affected
+A: rollback
+  A: done
+D: with n as (select top (1) * from q with (rowlock, readpast) where state = 0 order by id) update n set state = 1 output inserted.id
+  D: 1 rows [1] 1 affected
+B: rollback
+  B: done
+C: rollback
+  C: done
+D: rollback
+  D: done
+
+## three takers of cte delete, clustered #7efcadf0
+A: begin tran; with n as (select top (1) * from q with (rowlock, readpast) where state = 0 order by id) delete n output deleted.id
+  A: 1 rows [1] 1 affected
+B: set lock_timeout 0; begin tran; with n as (select top (1) * from q with (rowlock, readpast) where state = 0 order by id) delete n output deleted.id
+  B: 1 rows [2] 1 affected
+C: set lock_timeout 0; begin tran; with n as (select top (1) * from q with (rowlock, readpast) where state = 0 order by id) delete n output deleted.id
+  C: 1 rows [3] 1 affected
+D: set lock_timeout 0; begin tran; with n as (select top (1) * from q with (rowlock, readpast) where state = 0 order by id) delete n output deleted.id
+  D: 0 rows [] 0 affected
+A: rollback
+  A: done
+D: with n as (select top (1) * from q with (rowlock, readpast) where state = 0 order by id) delete n output deleted.id
+  D: 1 rows [1] 1 affected
+B: rollback
+  B: done
+C: rollback
+  C: done
+D: rollback
+  D: done
+
+## three takers of cte delete, heap #688d9fe8
+A: begin tran; with n as (select top (1) * from q with (rowlock, readpast) where state = 0 order by id) delete n output deleted.id
+  A: 1 rows [1] 1 affected
+B: set lock_timeout 0; begin tran; with n as (select top (1) * from q with (rowlock, readpast) where state = 0 order by id) delete n output deleted.id
+  B: 1 rows [2] 1 affected
+C: set lock_timeout 0; begin tran; with n as (select top (1) * from q with (rowlock, readpast) where state = 0 order by id) delete n output deleted.id
+  C: 1 rows [3] 1 affected
+D: set lock_timeout 0; begin tran; with n as (select top (1) * from q with (rowlock, readpast) where state = 0 order by id) delete n output deleted.id
+  D: 0 rows [] 0 affected
+A: rollback
+  A: done
+D: with n as (select top (1) * from q with (rowlock, readpast) where state = 0 order by id) delete n output deleted.id
+  D: 1 rows [1] 1 affected
+B: rollback
+  B: done
+C: rollback
+  C: done
+D: rollback
+  D: done
+
+## three takers of derived, clustered #95ee4054
+A: begin tran; delete n output deleted.id from (select top (1) * from q with (readpast) where state = 0 order by id) n
+  A: 1 rows [1] 1 affected
+B: set lock_timeout 0; begin tran; delete n output deleted.id from (select top (1) * from q with (readpast) where state = 0 order by id) n
+  B: 1 rows [2] 1 affected
+C: set lock_timeout 0; begin tran; delete n output deleted.id from (select top (1) * from q with (readpast) where state = 0 order by id) n
+  C: 1 rows [3] 1 affected
+D: set lock_timeout 0; begin tran; delete n output deleted.id from (select top (1) * from q with (readpast) where state = 0 order by id) n
+  D: 0 rows [] 0 affected
+A: rollback
+  A: done
+D: delete n output deleted.id from (select top (1) * from q with (readpast) where state = 0 order by id) n
+  D: 1 rows [1] 1 affected
+B: rollback
+  B: done
+C: rollback
+  C: done
+D: rollback
+  D: done
+
+## three takers of derived, heap #8ad4df3f
+A: begin tran; delete n output deleted.id from (select top (1) * from q with (readpast) where state = 0 order by id) n
+  A: 1 rows [1] 1 affected
+B: set lock_timeout 0; begin tran; delete n output deleted.id from (select top (1) * from q with (readpast) where state = 0 order by id) n
+  B: 1 rows [2] 1 affected
+C: set lock_timeout 0; begin tran; delete n output deleted.id from (select top (1) * from q with (readpast) where state = 0 order by id) n
+  C: 1 rows [3] 1 affected
+D: set lock_timeout 0; begin tran; delete n output deleted.id from (select top (1) * from q with (readpast) where state = 0 order by id) n
+  D: 0 rows [] 0 affected
+A: rollback
+  A: done
+D: delete n output deleted.id from (select top (1) * from q with (readpast) where state = 0 order by id) n
+  D: 1 rows [1] 1 affected
+B: rollback
+  B: done
+C: rollback
+  C: done
+D: rollback
+  D: done
+
+## three takers of derived update, clustered #2e2a1983
+A: begin tran; update n set state = 1 output inserted.id from (select top (1) * from q with (rowlock, readpast) where state = 0 order by id) n
+  A: 1 rows [1] 1 affected
+B: set lock_timeout 0; begin tran; update n set state = 1 output inserted.id from (select top (1) * from q with (rowlock, readpast) where state = 0 order by id) n
+  B: 1 rows [2] 1 affected
+C: set lock_timeout 0; begin tran; update n set state = 1 output inserted.id from (select top (1) * from q with (rowlock, readpast) where state = 0 order by id) n
+  C: 1 rows [3] 1 affected
+D: set lock_timeout 0; begin tran; update n set state = 1 output inserted.id from (select top (1) * from q with (rowlock, readpast) where state = 0 order by id) n
+  D: 0 rows [] 0 affected
+A: rollback
+  A: done
+D: update n set state = 1 output inserted.id from (select top (1) * from q with (rowlock, readpast) where state = 0 order by id) n
+  D: 1 rows [1] 1 affected
+B: rollback
+  B: done
+C: rollback
+  C: done
+D: rollback
+  D: done
+
+## three takers of derived update, heap #f91599ae
+A: begin tran; update n set state = 1 output inserted.id from (select top (1) * from q with (rowlock, readpast) where state = 0 order by id) n
+  A: 1 rows [1] 1 affected
+B: set lock_timeout 0; begin tran; update n set state = 1 output inserted.id from (select top (1) * from q with (rowlock, readpast) where state = 0 order by id) n
+  B: 1 rows [2] 1 affected
+C: set lock_timeout 0; begin tran; update n set state = 1 output inserted.id from (select top (1) * from q with (rowlock, readpast) where state = 0 order by id) n
+  C: 1 rows [3] 1 affected
+D: set lock_timeout 0; begin tran; update n set state = 1 output inserted.id from (select top (1) * from q with (rowlock, readpast) where state = 0 order by id) n
+  D: 0 rows [] 0 affected
+A: rollback
+  A: done
+D: update n set state = 1 output inserted.id from (select top (1) * from q with (rowlock, readpast) where state = 0 order by id) n
+  D: 1 rows [1] 1 affected
+B: rollback
+  B: done
+C: rollback
+  C: done
+D: rollback
+  D: done
+
+## three takers of derived plain, clustered #55d0c1fa
+A: begin tran; update n set state = 1 output inserted.id from (select * from q with (rowlock, readpast) where state = 0) n
+  A: 3 rows [1 2 3] 3 affected
+B: set lock_timeout 0; begin tran; update n set state = 1 output inserted.id from (select * from q with (rowlock, readpast) where state = 0) n
+  B: 0 rows [] 0 affected
+C: set lock_timeout 0; begin tran; update n set state = 1 output inserted.id from (select * from q with (rowlock, readpast) where state = 0) n
+  C: 0 rows [] 0 affected
+D: set lock_timeout 0; begin tran; update n set state = 1 output inserted.id from (select * from q with (rowlock, readpast) where state = 0) n
+  D: 0 rows [] 0 affected
+A: rollback
+  A: done
+D: update n set state = 1 output inserted.id from (select * from q with (rowlock, readpast) where state = 0) n
+  D: 3 rows [1 2 3] 3 affected
+B: rollback
+  B: done
+C: rollback
+  C: done
+D: rollback
+  D: done
+
+## three takers of derived plain, heap #d727f4a7
+A: begin tran; update n set state = 1 output inserted.id from (select * from q with (rowlock, readpast) where state = 0) n
+  A: 3 rows [1 2 3] 3 affected
+B: set lock_timeout 0; begin tran; update n set state = 1 output inserted.id from (select * from q with (rowlock, readpast) where state = 0) n
+  B: 0 rows [] 0 affected
+C: set lock_timeout 0; begin tran; update n set state = 1 output inserted.id from (select * from q with (rowlock, readpast) where state = 0) n
+  C: 0 rows [] 0 affected
+D: set lock_timeout 0; begin tran; update n set state = 1 output inserted.id from (select * from q with (rowlock, readpast) where state = 0) n
+  D: 0 rows [] 0 affected
+A: rollback
+  A: done
+D: update n set state = 1 output inserted.id from (select * from q with (rowlock, readpast) where state = 0) n
+  D: 3 rows [1 2 3] 3 affected
+B: rollback
+  B: done
+C: rollback
+  C: done
+D: rollback
+  D: done
+
+## three takers of cte joined, clustered #ea184cd9
+A: begin tran; with n as (select top (1) * from q with (rowlock, readpast) where state = 0 order by id) update n set state = 1 output inserted.id from n join (values (0), (7)) v (k) on v.k = n.state
+  A: 1 rows [1] 1 affected
+B: set lock_timeout 0; begin tran; with n as (select top (1) * from q with (rowlock, readpast) where state = 0 order by id) update n set state = 1 output inserted.id from n join (values (0), (7)) v (k) on v.k = n.state
+  B: 1 rows [2] 1 affected
+C: set lock_timeout 0; begin tran; with n as (select top (1) * from q with (rowlock, readpast) where state = 0 order by id) update n set state = 1 output inserted.id from n join (values (0), (7)) v (k) on v.k = n.state
+  C: 1 rows [3] 1 affected
+D: set lock_timeout 0; begin tran; with n as (select top (1) * from q with (rowlock, readpast) where state = 0 order by id) update n set state = 1 output inserted.id from n join (values (0), (7)) v (k) on v.k = n.state
+  D: 0 rows [] 0 affected
+A: rollback
+  A: done
+D: with n as (select top (1) * from q with (rowlock, readpast) where state = 0 order by id) update n set state = 1 output inserted.id from n join (values (0), (7)) v (k) on v.k = n.state
+  D: 1 rows [1] 1 affected
+B: rollback
+  B: done
+C: rollback
+  C: done
+D: rollback
+  D: done
+
+## three takers of cte joined, heap #207fc24f
+A: begin tran; with n as (select top (1) * from q with (rowlock, readpast) where state = 0 order by id) update n set state = 1 output inserted.id from n join (values (0), (7)) v (k) on v.k = n.state
+  A: 1 rows [1] 1 affected
+B: set lock_timeout 0; begin tran; with n as (select top (1) * from q with (rowlock, readpast) where state = 0 order by id) update n set state = 1 output inserted.id from n join (values (0), (7)) v (k) on v.k = n.state
+  B: 1 rows [2] 1 affected
+C: set lock_timeout 0; begin tran; with n as (select top (1) * from q with (rowlock, readpast) where state = 0 order by id) update n set state = 1 output inserted.id from n join (values (0), (7)) v (k) on v.k = n.state
+  C: 1 rows [3] 1 affected
+D: set lock_timeout 0; begin tran; with n as (select top (1) * from q with (rowlock, readpast) where state = 0 order by id) update n set state = 1 output inserted.id from n join (values (0), (7)) v (k) on v.k = n.state
+  D: 0 rows [] 0 affected
+A: rollback
+  A: done
+D: with n as (select top (1) * from q with (rowlock, readpast) where state = 0 order by id) update n set state = 1 output inserted.id from n join (values (0), (7)) v (k) on v.k = n.state
+  D: 1 rows [1] 1 affected
+B: rollback
+  B: done
+C: rollback
+  C: done
+D: rollback
+  D: done
+
+## cte beside a row's X, versions off #b8fd4cfa
+A: set transaction isolation level read committed; begin tran; update q set pad = 'x' where id = 1
+  A: 1 affected
+B: set lock_timeout 200; begin tran; with n as (select top (1) * from q with (rowlock, readpast) where state = 0 order by id) update n set state = 1 output inserted.id
+  B: 1 rows [2] 1 affected
+A: rollback
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## cte beside a row's X, versions on #1b312d56
+A: set transaction isolation level read committed; begin tran; update q set pad = 'x' where id = 1
+  A: 1 affected
+B: set lock_timeout 200; begin tran; with n as (select top (1) * from q with (rowlock, readpast) where state = 0 order by id) update n set state = 1 output inserted.id
+  B: 1 rows [2] 1 affected
+A: rollback
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## cte beside a range over a missing key, versions off #74da0eb9
+A: set transaction isolation level read committed; begin tran; select id from q with (updlock, holdlock) where id = 0
+  A: 0 rows []
+B: set lock_timeout 200; begin tran; with n as (select top (1) * from q with (rowlock, readpast) where state = 0 order by id) update n set state = 1 output inserted.id
+  B: 1 rows [2] 1 affected
+A: rollback
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## cte beside a range over a missing key, versions on #92d9de14
+A: set transaction isolation level read committed; begin tran; select id from q with (updlock, holdlock) where id = 0
+  A: 0 rows []
+B: set lock_timeout 200; begin tran; with n as (select top (1) * from q with (rowlock, readpast) where state = 0 order by id) update n set state = 1 output inserted.id
+  B: 1 rows [2] 1 affected
+A: rollback
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## cte beside a range over keys, versions off #60cfdced
+A: set transaction isolation level read committed; begin tran; select id from q with (holdlock) where id between 1 and 2
+  A: 2 rows [1 2]
+B: set lock_timeout 200; begin tran; with n as (select top (1) * from q with (rowlock, readpast) where state = 0 order by id) update n set state = 1 output inserted.id
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1] 1 affected
+B: if @@trancount > 0 rollback
+  B: done
+
+## cte beside a range over keys, versions on #44115f18
+A: set transaction isolation level read committed; begin tran; select id from q with (holdlock) where id between 1 and 2
+  A: 2 rows [1 2]
+B: set lock_timeout 200; begin tran; with n as (select top (1) * from q with (rowlock, readpast) where state = 0 order by id) update n set state = 1 output inserted.id
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1] 1 affected
+B: if @@trancount > 0 rollback
+  B: done
+
+## cte beside an XLOCK range, versions off #9dc26292
+A: set transaction isolation level read committed; begin tran; select id from q with (xlock, holdlock) where id between 1 and 2
+  A: 2 rows [1 2]
+B: set lock_timeout 200; begin tran; with n as (select top (1) * from q with (rowlock, readpast) where state = 0 order by id) update n set state = 1 output inserted.id
+  B: 0 rows [] 0 affected
+A: rollback
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## cte beside an XLOCK range, versions on #4a4201a6
+A: set transaction isolation level read committed; begin tran; select id from q with (xlock, holdlock) where id between 1 and 2
+  A: 2 rows [1 2]
+B: set lock_timeout 200; begin tran; with n as (select top (1) * from q with (rowlock, readpast) where state = 0 order by id) update n set state = 1 output inserted.id
+  B: 0 rows [] 0 affected
+A: rollback
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## cte updlock beside a row's X, versions off #be266628
+A: set transaction isolation level read committed; begin tran; update q set pad = 'x' where id = 1
+  A: 1 affected
+B: set lock_timeout 200; begin tran; with n as (select top (2) * from q with (updlock, rowlock, readpast) where state = 0 order by id) delete n output deleted.id
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## cte updlock beside a row's X, versions on #c150ebf4
+A: set transaction isolation level read committed; begin tran; update q set pad = 'x' where id = 1
+  A: 1 affected
+B: set lock_timeout 200; begin tran; with n as (select top (2) * from q with (updlock, rowlock, readpast) where state = 0 order by id) delete n output deleted.id
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## cte updlock beside a range over a missing key, versions off #9388efc1
+A: set transaction isolation level read committed; begin tran; select id from q with (updlock, holdlock) where id = 0
+  A: 0 rows []
+B: set lock_timeout 200; begin tran; with n as (select top (2) * from q with (updlock, rowlock, readpast) where state = 0 order by id) delete n output deleted.id
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## cte updlock beside a range over a missing key, versions on #aa0c7b99
+A: set transaction isolation level read committed; begin tran; select id from q with (updlock, holdlock) where id = 0
+  A: 0 rows []
+B: set lock_timeout 200; begin tran; with n as (select top (2) * from q with (updlock, rowlock, readpast) where state = 0 order by id) delete n output deleted.id
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## cte updlock beside a range over keys, versions off #32586f6d
+A: set transaction isolation level read committed; begin tran; select id from q with (holdlock) where id between 1 and 2
+  A: 2 rows [1 2]
+B: set lock_timeout 200; begin tran; with n as (select top (2) * from q with (updlock, rowlock, readpast) where state = 0 order by id) delete n output deleted.id
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1 2] 2 affected
+B: if @@trancount > 0 rollback
+  B: done
+
+## cte updlock beside a range over keys, versions on #4c13c09e
+A: set transaction isolation level read committed; begin tran; select id from q with (holdlock) where id between 1 and 2
+  A: 2 rows [1 2]
+B: set lock_timeout 200; begin tran; with n as (select top (2) * from q with (updlock, rowlock, readpast) where state = 0 order by id) delete n output deleted.id
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1 2] 2 affected
+B: if @@trancount > 0 rollback
+  B: done
+
+## cte updlock beside an XLOCK range, versions off #99bd2193
+A: set transaction isolation level read committed; begin tran; select id from q with (xlock, holdlock) where id between 1 and 2
+  A: 2 rows [1 2]
+B: set lock_timeout 200; begin tran; with n as (select top (2) * from q with (updlock, rowlock, readpast) where state = 0 order by id) delete n output deleted.id
+  B: 0 rows [] 0 affected
+A: rollback
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## cte updlock beside an XLOCK range, versions on #eccfc5d9
+A: set transaction isolation level read committed; begin tran; select id from q with (xlock, holdlock) where id between 1 and 2
+  A: 2 rows [1 2]
+B: set lock_timeout 200; begin tran; with n as (select top (2) * from q with (updlock, rowlock, readpast) where state = 0 order by id) delete n output deleted.id
+  B: 0 rows [] 0 affected
+A: rollback
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## derived beside a row's X, versions off #1866fcb1
+A: set transaction isolation level read committed; begin tran; update q set pad = 'x' where id = 1
+  A: 1 affected
+B: set lock_timeout 200; begin tran; delete n output deleted.id from (select top (1) * from q with (readpast) where state = 0 order by id) n
+  B: 1 rows [2] 1 affected
+A: rollback
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## derived beside a row's X, versions on #9d2f9e7d
+A: set transaction isolation level read committed; begin tran; update q set pad = 'x' where id = 1
+  A: 1 affected
+B: set lock_timeout 200; begin tran; delete n output deleted.id from (select top (1) * from q with (readpast) where state = 0 order by id) n
+  B: 1 rows [2] 1 affected
+A: rollback
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## derived beside a range over a missing key, versions off #0576c39c
+A: set transaction isolation level read committed; begin tran; select id from q with (updlock, holdlock) where id = 0
+  A: 0 rows []
+B: set lock_timeout 200; begin tran; delete n output deleted.id from (select top (1) * from q with (readpast) where state = 0 order by id) n
+  B: 1 rows [2] 1 affected
+A: rollback
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## derived beside a range over a missing key, versions on #de08f671
+A: set transaction isolation level read committed; begin tran; select id from q with (updlock, holdlock) where id = 0
+  A: 0 rows []
+B: set lock_timeout 200; begin tran; delete n output deleted.id from (select top (1) * from q with (readpast) where state = 0 order by id) n
+  B: 1 rows [2] 1 affected
+A: rollback
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## derived beside a range over keys, versions off #f4455bbf
+A: set transaction isolation level read committed; begin tran; select id from q with (holdlock) where id between 1 and 2
+  A: 2 rows [1 2]
+B: set lock_timeout 200; begin tran; delete n output deleted.id from (select top (1) * from q with (readpast) where state = 0 order by id) n
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1] 1 affected
+B: if @@trancount > 0 rollback
+  B: done
+
+## derived beside a range over keys, versions on #563457e4
+A: set transaction isolation level read committed; begin tran; select id from q with (holdlock) where id between 1 and 2
+  A: 2 rows [1 2]
+B: set lock_timeout 200; begin tran; delete n output deleted.id from (select top (1) * from q with (readpast) where state = 0 order by id) n
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1] 1 affected
+B: if @@trancount > 0 rollback
+  B: done
+
+## derived beside an XLOCK range, versions off #289d02e9
+A: set transaction isolation level read committed; begin tran; select id from q with (xlock, holdlock) where id between 1 and 2
+  A: 2 rows [1 2]
+B: set lock_timeout 200; begin tran; delete n output deleted.id from (select top (1) * from q with (readpast) where state = 0 order by id) n
+  B: 0 rows [] 0 affected
+A: rollback
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## derived beside an XLOCK range, versions on #9e19f559
+A: set transaction isolation level read committed; begin tran; select id from q with (xlock, holdlock) where id between 1 and 2
+  A: 2 rows [1 2]
+B: set lock_timeout 200; begin tran; delete n output deleted.id from (select top (1) * from q with (readpast) where state = 0 order by id) n
+  B: 0 rows [] 0 affected
+A: rollback
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## windowed cte beside a row's X, versions off #4c46198b
+A: set transaction isolation level read committed; begin tran; update q set pad = 'x' where id = 1
+  A: 1 affected
+B: set lock_timeout 200; begin tran; with n as (select id, state, row_number() over (order by id) r from q with (readpast) where state = 0) update n set state = 1 output inserted.id where r = 1
+  B: 1 rows [2] 1 affected
+A: rollback
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## windowed cte beside a row's X, versions on #abe06e90
+A: set transaction isolation level read committed; begin tran; update q set pad = 'x' where id = 1
+  A: 1 affected
+B: set lock_timeout 200; begin tran; with n as (select id, state, row_number() over (order by id) r from q with (readpast) where state = 0) update n set state = 1 output inserted.id where r = 1
+  B: 1 rows [2] 1 affected
+A: rollback
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## windowed cte beside a range over a missing key, versions off #c4b0a559
+A: set transaction isolation level read committed; begin tran; select id from q with (updlock, holdlock) where id = 0
+  A: 0 rows []
+B: set lock_timeout 200; begin tran; with n as (select id, state, row_number() over (order by id) r from q with (readpast) where state = 0) update n set state = 1 output inserted.id where r = 1
+  B: 1 rows [2] 1 affected
+A: rollback
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## windowed cte beside a range over a missing key, versions on #bbfbf1d7
+A: set transaction isolation level read committed; begin tran; select id from q with (updlock, holdlock) where id = 0
+  A: 0 rows []
+B: set lock_timeout 200; begin tran; with n as (select id, state, row_number() over (order by id) r from q with (readpast) where state = 0) update n set state = 1 output inserted.id where r = 1
+  B: 1 rows [2] 1 affected
+A: rollback
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## windowed cte beside a range over keys, versions off #d462d72e
+A: set transaction isolation level read committed; begin tran; select id from q with (holdlock) where id between 1 and 2
+  A: 2 rows [1 2]
+B: set lock_timeout 200; begin tran; with n as (select id, state, row_number() over (order by id) r from q with (readpast) where state = 0) update n set state = 1 output inserted.id where r = 1
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1] 1 affected
+B: if @@trancount > 0 rollback
+  B: done
+
+## windowed cte beside a range over keys, versions on #c7731d47
+A: set transaction isolation level read committed; begin tran; select id from q with (holdlock) where id between 1 and 2
+  A: 2 rows [1 2]
+B: set lock_timeout 200; begin tran; with n as (select id, state, row_number() over (order by id) r from q with (readpast) where state = 0) update n set state = 1 output inserted.id where r = 1
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1] 1 affected
+B: if @@trancount > 0 rollback
+  B: done
+
+## windowed cte beside an XLOCK range, versions off #258a4060
+A: set transaction isolation level read committed; begin tran; select id from q with (xlock, holdlock) where id between 1 and 2
+  A: 2 rows [1 2]
+B: set lock_timeout 200; begin tran; with n as (select id, state, row_number() over (order by id) r from q with (readpast) where state = 0) update n set state = 1 output inserted.id where r = 1
+  B: 0 rows [] 0 affected
+A: rollback
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## windowed cte beside an XLOCK range, versions on #68c819f9
+A: set transaction isolation level read committed; begin tran; select id from q with (xlock, holdlock) where id between 1 and 2
+  A: 2 rows [1 2]
+B: set lock_timeout 200; begin tran; with n as (select id, state, row_number() over (order by id) r from q with (readpast) where state = 0) update n set state = 1 output inserted.id where r = 1
+  B: 0 rows [] 0 affected
+A: rollback
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## hint on the cte beside a row's X, versions off #2b5905d9
+A: set transaction isolation level read committed; begin tran; update q set pad = 'x' where id = 1
+  A: 1 affected
+B: set lock_timeout 200; begin tran; with n as (select top (1) * from q where state = 0 order by id) update n with (readpast) set state = 1 output inserted.id
+  B: 1 rows [2] 1 affected
+A: rollback
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## hint on the cte beside a row's X, versions on #d3251460
+A: set transaction isolation level read committed; begin tran; update q set pad = 'x' where id = 1
+  A: 1 affected
+B: set lock_timeout 200; begin tran; with n as (select top (1) * from q where state = 0 order by id) update n with (readpast) set state = 1 output inserted.id
+  B: 1 rows [2] 1 affected
+A: rollback
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## hint on the cte beside a range over a missing key, versions off #b245b82a
+A: set transaction isolation level read committed; begin tran; select id from q with (updlock, holdlock) where id = 0
+  A: 0 rows []
+B: set lock_timeout 200; begin tran; with n as (select top (1) * from q where state = 0 order by id) update n with (readpast) set state = 1 output inserted.id
+  B: 1 rows [2] 1 affected
+A: rollback
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## hint on the cte beside a range over a missing key, versions on #c34393a0
+A: set transaction isolation level read committed; begin tran; select id from q with (updlock, holdlock) where id = 0
+  A: 0 rows []
+B: set lock_timeout 200; begin tran; with n as (select top (1) * from q where state = 0 order by id) update n with (readpast) set state = 1 output inserted.id
+  B: 1 rows [2] 1 affected
+A: rollback
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## hint on the cte beside a range over keys, versions off #6653276a
+A: set transaction isolation level read committed; begin tran; select id from q with (holdlock) where id between 1 and 2
+  A: 2 rows [1 2]
+B: set lock_timeout 200; begin tran; with n as (select top (1) * from q where state = 0 order by id) update n with (readpast) set state = 1 output inserted.id
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1] 1 affected
+B: if @@trancount > 0 rollback
+  B: done
+
+## hint on the cte beside a range over keys, versions on #00e409f2
+A: set transaction isolation level read committed; begin tran; select id from q with (holdlock) where id between 1 and 2
+  A: 2 rows [1 2]
+B: set lock_timeout 200; begin tran; with n as (select top (1) * from q where state = 0 order by id) update n with (readpast) set state = 1 output inserted.id
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1] 1 affected
+B: if @@trancount > 0 rollback
+  B: done
+
+## hint on the cte beside an XLOCK range, versions off #c6e3d4b5
+A: set transaction isolation level read committed; begin tran; select id from q with (xlock, holdlock) where id between 1 and 2
+  A: 2 rows [1 2]
+B: set lock_timeout 200; begin tran; with n as (select top (1) * from q where state = 0 order by id) update n with (readpast) set state = 1 output inserted.id
+  B: 0 rows [] 0 affected
+A: rollback
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## hint on the cte beside an XLOCK range, versions on #64fe36c5
+A: set transaction isolation level read committed; begin tran; select id from q with (xlock, holdlock) where id between 1 and 2
+  A: 2 rows [1 2]
+B: set lock_timeout 200; begin tran; with n as (select top (1) * from q where state = 0 order by id) update n with (readpast) set state = 1 output inserted.id
+  B: 0 rows [] 0 affected
+A: rollback
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## hint on a view of it beside a row's X, versions off #f0e733b8
+A: set transaction isolation level read committed; begin tran; update q set pad = 'x' where id = 1
+  A: 1 affected
+B: set lock_timeout 200; begin tran; update w with (readpast) set state = 1 output inserted.id
+  B: 1 rows [2] 1 affected
+A: rollback
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## hint on a view of it beside a row's X, versions on #f3b2fa2e
+A: set transaction isolation level read committed; begin tran; update q set pad = 'x' where id = 1
+  A: 1 affected
+B: set lock_timeout 200; begin tran; update w with (readpast) set state = 1 output inserted.id
+  B: 1 rows [2] 1 affected
+A: rollback
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## hint on a view of it beside a range over a missing key, versions off #a6dc0375
+A: set transaction isolation level read committed; begin tran; select id from q with (updlock, holdlock) where id = 0
+  A: 0 rows []
+B: set lock_timeout 200; begin tran; update w with (readpast) set state = 1 output inserted.id
+  B: 1 rows [2] 1 affected
+A: rollback
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## hint on a view of it beside a range over a missing key, versions on #8e353111
+A: set transaction isolation level read committed; begin tran; select id from q with (updlock, holdlock) where id = 0
+  A: 0 rows []
+B: set lock_timeout 200; begin tran; update w with (readpast) set state = 1 output inserted.id
+  B: 1 rows [2] 1 affected
+A: rollback
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## hint on a view of it beside a range over keys, versions off #4f270296
+A: set transaction isolation level read committed; begin tran; select id from q with (holdlock) where id between 1 and 2
+  A: 2 rows [1 2]
+B: set lock_timeout 200; begin tran; update w with (readpast) set state = 1 output inserted.id
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1] 1 affected
+B: if @@trancount > 0 rollback
+  B: done
+
+## hint on a view of it beside a range over keys, versions on #344a6114
+A: set transaction isolation level read committed; begin tran; select id from q with (holdlock) where id between 1 and 2
+  A: 2 rows [1 2]
+B: set lock_timeout 200; begin tran; update w with (readpast) set state = 1 output inserted.id
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1] 1 affected
+B: if @@trancount > 0 rollback
+  B: done
+
+## hint on a view of it beside an XLOCK range, versions off #1740323f
+A: set transaction isolation level read committed; begin tran; select id from q with (xlock, holdlock) where id between 1 and 2
+  A: 2 rows [1 2]
+B: set lock_timeout 200; begin tran; update w with (readpast) set state = 1 output inserted.id
+  B: 0 rows [] 0 affected
+A: rollback
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## hint on a view of it beside an XLOCK range, versions on #7c86bc47
+A: set transaction isolation level read committed; begin tran; select id from q with (xlock, holdlock) where id between 1 and 2
+  A: 2 rows [1 2]
+B: set lock_timeout 200; begin tran; update w with (readpast) set state = 1 output inserted.id
+  B: 0 rows [] 0 affected
+A: rollback
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## hint on an inner view beside a row's X, versions off #5366c27c
+A: set transaction isolation level read committed; begin tran; update q set pad = 'x' where id = 1
+  A: 1 affected
+B: set lock_timeout 200; begin tran; with n as (select * from w with (readpast)) delete n output deleted.id
+  B: 1 rows [2] 1 affected
+A: rollback
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## hint on an inner view beside a row's X, versions on #5197d26d
+A: set transaction isolation level read committed; begin tran; update q set pad = 'x' where id = 1
+  A: 1 affected
+B: set lock_timeout 200; begin tran; with n as (select * from w with (readpast)) delete n output deleted.id
+  B: 1 rows [2] 1 affected
+A: rollback
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## hint on an inner view beside a range over a missing key, versions off #c0c00c01
+A: set transaction isolation level read committed; begin tran; select id from q with (updlock, holdlock) where id = 0
+  A: 0 rows []
+B: set lock_timeout 200; begin tran; with n as (select * from w with (readpast)) delete n output deleted.id
+  B: 1 rows [2] 1 affected
+A: rollback
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## hint on an inner view beside a range over a missing key, versions on #32a49eb7
+A: set transaction isolation level read committed; begin tran; select id from q with (updlock, holdlock) where id = 0
+  A: 0 rows []
+B: set lock_timeout 200; begin tran; with n as (select * from w with (readpast)) delete n output deleted.id
+  B: 1 rows [2] 1 affected
+A: rollback
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## hint on an inner view beside a range over keys, versions off #e012f1de
+A: set transaction isolation level read committed; begin tran; select id from q with (holdlock) where id between 1 and 2
+  A: 2 rows [1 2]
+B: set lock_timeout 200; begin tran; with n as (select * from w with (readpast)) delete n output deleted.id
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1] 1 affected
+B: if @@trancount > 0 rollback
+  B: done
+
+## hint on an inner view beside a range over keys, versions on #17f2a722
+A: set transaction isolation level read committed; begin tran; select id from q with (holdlock) where id between 1 and 2
+  A: 2 rows [1 2]
+B: set lock_timeout 200; begin tran; with n as (select * from w with (readpast)) delete n output deleted.id
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1] 1 affected
+B: if @@trancount > 0 rollback
+  B: done
+
+## hint on an inner view beside an XLOCK range, versions off #d06811b5
+A: set transaction isolation level read committed; begin tran; select id from q with (xlock, holdlock) where id between 1 and 2
+  A: 2 rows [1 2]
+B: set lock_timeout 200; begin tran; with n as (select * from w with (readpast)) delete n output deleted.id
+  B: 0 rows [] 0 affected
+A: rollback
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## hint on an inner view beside an XLOCK range, versions on #629ab752
+A: set transaction isolation level read committed; begin tran; select id from q with (xlock, holdlock) where id between 1 and 2
+  A: 2 rows [1 2]
+B: set lock_timeout 200; begin tran; with n as (select * from w with (readpast)) delete n output deleted.id
+  B: 0 rows [] 0 affected
+A: rollback
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## direct beside a row's X, versions off #f0e44787
+A: set transaction isolation level read committed; begin tran; update q set pad = 'x' where id = 1
+  A: 1 affected
+B: set lock_timeout 200; begin tran; update top (1) q with (readpast) set state = 1 output inserted.id where state = 0
+  B: 1 rows [2] 1 affected
+A: rollback
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## direct beside a row's X, versions on #145a374d
+A: set transaction isolation level read committed; begin tran; update q set pad = 'x' where id = 1
+  A: 1 affected
+B: set lock_timeout 200; begin tran; update top (1) q with (readpast) set state = 1 output inserted.id where state = 0
+  B: 1 rows [2] 1 affected
+A: rollback
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## direct beside a range over a missing key, versions off #d710b8da
+A: set transaction isolation level read committed; begin tran; select id from q with (updlock, holdlock) where id = 0
+  A: 0 rows []
+B: set lock_timeout 200; begin tran; update top (1) q with (readpast) set state = 1 output inserted.id where state = 0
+  B: 1 rows [2] 1 affected
+A: rollback
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## direct beside a range over a missing key, versions on #97760156
+A: set transaction isolation level read committed; begin tran; select id from q with (updlock, holdlock) where id = 0
+  A: 0 rows []
+B: set lock_timeout 200; begin tran; update top (1) q with (readpast) set state = 1 output inserted.id where state = 0
+  B: 1 rows [2] 1 affected
+A: rollback
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## direct beside a range over keys, versions off #eb1eea4e
+A: set transaction isolation level read committed; begin tran; select id from q with (holdlock) where id between 1 and 2
+  A: 2 rows [1 2]
+B: set lock_timeout 200; begin tran; update top (1) q with (readpast) set state = 1 output inserted.id where state = 0
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1] 1 affected
+B: if @@trancount > 0 rollback
+  B: done
+
+## direct beside a range over keys, versions on #1443c237
+A: set transaction isolation level read committed; begin tran; select id from q with (holdlock) where id between 1 and 2
+  A: 2 rows [1 2]
+B: set lock_timeout 200; begin tran; update top (1) q with (readpast) set state = 1 output inserted.id where state = 0
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1] 1 affected
+B: if @@trancount > 0 rollback
+  B: done
+
+## direct beside an XLOCK range, versions off #676d6f8c
+A: set transaction isolation level read committed; begin tran; select id from q with (xlock, holdlock) where id between 1 and 2
+  A: 2 rows [1 2]
+B: set lock_timeout 200; begin tran; update top (1) q with (readpast) set state = 1 output inserted.id where state = 0
+  B: 0 rows [] 0 affected
+A: rollback
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## direct beside an XLOCK range, versions on #922809af
+A: set transaction isolation level read committed; begin tran; select id from q with (xlock, holdlock) where id between 1 and 2
+  A: 2 rows [1 2]
+B: set lock_timeout 200; begin tran; update top (1) q with (readpast) set state = 1 output inserted.id where state = 0
+  B: 0 rows [] 0 affected
+A: rollback
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## joined no top beside a row's X, versions off #e821f7ea
+A: set transaction isolation level read committed; begin tran; update q set pad = 'x' where id = 1
+  A: 1 affected
+B: set lock_timeout 200; begin tran; update n set state = 1 output inserted.id from (select * from q with (readpast)) n join (values (0), (7)) v (k) on v.k = n.state
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## joined no top beside a row's X, versions on #8de69638
+A: set transaction isolation level read committed; begin tran; update q set pad = 'x' where id = 1
+  A: 1 affected
+B: set lock_timeout 200; begin tran; update n set state = 1 output inserted.id from (select * from q with (readpast)) n join (values (0), (7)) v (k) on v.k = n.state
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## joined no top beside a range over a missing key, versions off #0ac4e005
+A: set transaction isolation level read committed; begin tran; select id from q with (updlock, holdlock) where id = 0
+  A: 0 rows []
+B: set lock_timeout 200; begin tran; update n set state = 1 output inserted.id from (select * from q with (readpast)) n join (values (0), (7)) v (k) on v.k = n.state
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## joined no top beside a range over a missing key, versions on #f5c7fc21
+A: set transaction isolation level read committed; begin tran; select id from q with (updlock, holdlock) where id = 0
+  A: 0 rows []
+B: set lock_timeout 200; begin tran; update n set state = 1 output inserted.id from (select * from q with (readpast)) n join (values (0), (7)) v (k) on v.k = n.state
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## joined no top beside a range over keys, versions off #9e288cd0
+A: set transaction isolation level read committed; begin tran; select id from q with (holdlock) where id between 1 and 2
+  A: 2 rows [1 2]
+B: set lock_timeout 200; begin tran; update n set state = 1 output inserted.id from (select * from q with (readpast)) n join (values (0), (7)) v (k) on v.k = n.state
+  B waits
+A: rollback
+  A: done
+  B: 3 rows [1 2 3] 3 affected
+B: if @@trancount > 0 rollback
+  B: done
+
+## joined no top beside a range over keys, versions on #dee6b347
+A: set transaction isolation level read committed; begin tran; select id from q with (holdlock) where id between 1 and 2
+  A: 2 rows [1 2]
+B: set lock_timeout 200; begin tran; update n set state = 1 output inserted.id from (select * from q with (readpast)) n join (values (0), (7)) v (k) on v.k = n.state
+  B waits
+A: rollback
+  A: done
+  B: 3 rows [1 2 3] 3 affected
+B: if @@trancount > 0 rollback
+  B: done
+
+## joined no top beside an XLOCK range, versions off #9dfc51a2
+A: set transaction isolation level read committed; begin tran; select id from q with (xlock, holdlock) where id between 1 and 2
+  A: 2 rows [1 2]
+B: set lock_timeout 200; begin tran; update n set state = 1 output inserted.id from (select * from q with (readpast)) n join (values (0), (7)) v (k) on v.k = n.state
+  B: 0 rows [] 0 affected
+A: rollback
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## joined no top beside an XLOCK range, versions on #c78479cd
+A: set transaction isolation level read committed; begin tran; select id from q with (xlock, holdlock) where id between 1 and 2
+  A: 2 rows [1 2]
+B: set lock_timeout 200; begin tran; update n set state = 1 output inserted.id from (select * from q with (readpast)) n join (values (0), (7)) v (k) on v.k = n.state
+  B: 0 rows [] 0 affected
+A: rollback
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## merge beside a row's X, versions off #ef8e28f3
+A: set transaction isolation level read committed; begin tran; update q set pad = 'x' where id = 1
+  A: 1 affected
+B: set lock_timeout 200; begin tran; with n as (select top (2) * from q with (rowlock, readpast) where state = 0 order by id) merge n using (values (0)) v (k) on v.k = n.state when matched then update set state = 1 output inserted.id;
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## merge beside a row's X, versions on #0ad4d035
+A: set transaction isolation level read committed; begin tran; update q set pad = 'x' where id = 1
+  A: 1 affected
+B: set lock_timeout 200; begin tran; with n as (select top (2) * from q with (rowlock, readpast) where state = 0 order by id) merge n using (values (0)) v (k) on v.k = n.state when matched then update set state = 1 output inserted.id;
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## merge beside a range over a missing key, versions off #0711fefc
+A: set transaction isolation level read committed; begin tran; select id from q with (updlock, holdlock) where id = 0
+  A: 0 rows []
+B: set lock_timeout 200; begin tran; with n as (select top (2) * from q with (rowlock, readpast) where state = 0 order by id) merge n using (values (0)) v (k) on v.k = n.state when matched then update set state = 1 output inserted.id;
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## merge beside a range over a missing key, versions on #745b724c
+A: set transaction isolation level read committed; begin tran; select id from q with (updlock, holdlock) where id = 0
+  A: 0 rows []
+B: set lock_timeout 200; begin tran; with n as (select top (2) * from q with (rowlock, readpast) where state = 0 order by id) merge n using (values (0)) v (k) on v.k = n.state when matched then update set state = 1 output inserted.id;
+  B: 2 rows [2 3] 2 affected
+A: rollback
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## merge beside a range over keys, versions off #b8fc9b42
+A: set transaction isolation level read committed; begin tran; select id from q with (holdlock) where id between 1 and 2
+  A: 2 rows [1 2]
+B: set lock_timeout 200; begin tran; with n as (select top (2) * from q with (rowlock, readpast) where state = 0 order by id) merge n using (values (0)) v (k) on v.k = n.state when matched then update set state = 1 output inserted.id;
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1 2] 2 affected
+B: if @@trancount > 0 rollback
+  B: done
+
+## merge beside a range over keys, versions on #e3f6af0a
+A: set transaction isolation level read committed; begin tran; select id from q with (holdlock) where id between 1 and 2
+  A: 2 rows [1 2]
+B: set lock_timeout 200; begin tran; with n as (select top (2) * from q with (rowlock, readpast) where state = 0 order by id) merge n using (values (0)) v (k) on v.k = n.state when matched then update set state = 1 output inserted.id;
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1 2] 2 affected
+B: if @@trancount > 0 rollback
+  B: done
+
+## merge beside an XLOCK range, versions off #4a45ec73
+A: set transaction isolation level read committed; begin tran; select id from q with (xlock, holdlock) where id between 1 and 2
+  A: 2 rows [1 2]
+B: set lock_timeout 200; begin tran; with n as (select top (2) * from q with (rowlock, readpast) where state = 0 order by id) merge n using (values (0)) v (k) on v.k = n.state when matched then update set state = 1 output inserted.id;
+  B: 0 rows [] 0 affected
+A: rollback
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## merge beside an XLOCK range, versions on #1042cb35
+A: set transaction isolation level read committed; begin tran; select id from q with (xlock, holdlock) where id between 1 and 2
+  A: 2 rows [1 2]
+B: set lock_timeout 200; begin tran; with n as (select top (2) * from q with (rowlock, readpast) where state = 0 order by id) merge n using (values (0)) v (k) on v.k = n.state when matched then update set state = 1 output inserted.id;
+  B: 0 rows [] 0 affected
+A: rollback
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## what is kept, sorted top under READ COMMITTED, clustered #50abb5a4
+B: set transaction isolation level read committed; begin tran; with n as (select top (1) * from q with (readpast) order by v, id) update n set v = 1
+  B: 1 affected
+locks
+  B KEY X GRANT q.1 x1
+  B OBJECT IX GRANT q
+  B PAGE IX GRANT q.1 x1
+B: if @@trancount > 0 rollback
+  B: done
+
+## what is kept, sorted top under READ COMMITTED, heap #a25756b8
+B: set transaction isolation level read committed; begin tran; with n as (select top (1) * from q with (readpast) order by v, id) update n set v = 1
+  B: 1 affected
+locks
+  B OBJECT IX GRANT q
+  B PAGE IX GRANT q.0 x1
+  B RID X GRANT q.0 x1
+B: if @@trancount > 0 rollback
+  B: done
+
+## what is kept, sorted top under REPEATABLE READ, clustered #b62a9ac5
+B: set transaction isolation level repeatable read; begin tran; with n as (select top (1) * from q with (readpast) order by v, id) update n set v = 1
+  B: 1 affected
+locks
+  B KEY U GRANT q.1 x3
+  B KEY X GRANT q.1 x1
+  B OBJECT IX GRANT q
+  B PAGE IX GRANT q.1 x1
+B: if @@trancount > 0 rollback
+  B: done
+
+## what is kept, sorted top under REPEATABLE READ, heap #cf1c079c
+B: set transaction isolation level repeatable read; begin tran; with n as (select top (1) * from q with (readpast) order by v, id) update n set v = 1
+  B: 1 affected
+locks
+  B OBJECT IX GRANT q
+  B PAGE IX GRANT q.0 x1
+  B RID U GRANT q.0 x3
+  B RID X GRANT q.0 x1
+B: if @@trancount > 0 rollback
+  B: done
+
+## what is kept, sorted, filtered under READ COMMITTED, clustered #577e3255
+B: set transaction isolation level read committed; begin tran; with n as (select top (1) * from q with (readpast) where s = 0 order by v, id) update n set v = 1
+  B: 1 affected
+locks
+  B KEY X GRANT q.1 x1
+  B OBJECT IX GRANT q
+  B PAGE IX GRANT q.1 x1
+B: if @@trancount > 0 rollback
+  B: done
+
+## what is kept, sorted, filtered under READ COMMITTED, heap #5d10d062
+B: set transaction isolation level read committed; begin tran; with n as (select top (1) * from q with (readpast) where s = 0 order by v, id) update n set v = 1
+  B: 1 affected
+locks
+  B OBJECT IX GRANT q
+  B PAGE IX GRANT q.0 x1
+  B RID X GRANT q.0 x1
+B: if @@trancount > 0 rollback
+  B: done
+
+## what is kept, sorted, filtered under REPEATABLE READ, clustered #71e0e859
+B: set transaction isolation level repeatable read; begin tran; with n as (select top (1) * from q with (readpast) where s = 0 order by v, id) update n set v = 1
+  B: 1 affected
+locks
+  B KEY U GRANT q.1 x2
+  B KEY X GRANT q.1 x1
+  B OBJECT IX GRANT q
+  B PAGE IX GRANT q.1 x1
+B: if @@trancount > 0 rollback
+  B: done
+
+## what is kept, sorted, filtered under REPEATABLE READ, heap #17e88c62
+B: set transaction isolation level repeatable read; begin tran; with n as (select top (1) * from q with (readpast) where s = 0 order by v, id) update n set v = 1
+  B: 1 affected
+locks
+  B OBJECT IX GRANT q
+  B PAGE IX GRANT q.0 x1
+  B RID U GRANT q.0 x2
+  B RID X GRANT q.0 x1
+B: if @@trancount > 0 rollback
+  B: done
+
+## what is kept, updlock on the name under READ COMMITTED, clustered #619fd215
+B: set transaction isolation level read committed; begin tran; with n as (select top (1) * from q order by v, id) update n with (updlock, readpast) set v = 1
+  B: 1 affected
+locks
+  B KEY U GRANT q.1 x3
+  B KEY X GRANT q.1 x1
+  B OBJECT IX GRANT q
+  B PAGE IX GRANT q.1 x1
+B: if @@trancount > 0 rollback
+  B: done
+
+## what is kept, updlock on the name under READ COMMITTED, heap #bd0c83e8
+B: set transaction isolation level read committed; begin tran; with n as (select top (1) * from q order by v, id) update n with (updlock, readpast) set v = 1
+  B: 1 affected
+locks
+  B OBJECT IX GRANT q
+  B PAGE IX GRANT q.0 x1
+  B RID U GRANT q.0 x3
+  B RID X GRANT q.0 x1
+B: if @@trancount > 0 rollback
+  B: done
+
+## what is kept, updlock on the name under REPEATABLE READ, clustered #42fd4213
+B: set transaction isolation level repeatable read; begin tran; with n as (select top (1) * from q order by v, id) update n with (updlock, readpast) set v = 1
+  B: 1 affected
+locks
+  B KEY U GRANT q.1 x3
+  B KEY X GRANT q.1 x1
+  B OBJECT IX GRANT q
+  B PAGE IX GRANT q.1 x1
+B: if @@trancount > 0 rollback
+  B: done
+
+## what is kept, updlock on the name under REPEATABLE READ, heap #e546a090
+B: set transaction isolation level repeatable read; begin tran; with n as (select top (1) * from q order by v, id) update n with (updlock, readpast) set v = 1
+  B: 1 affected
+locks
+  B OBJECT IX GRANT q
+  B PAGE IX GRANT q.0 x1
+  B RID U GRANT q.0 x3
+  B RID X GRANT q.0 x1
+B: if @@trancount > 0 rollback
+  B: done
+
+## what is kept, updlock in the body under READ COMMITTED, clustered #c9f62785
+B: set transaction isolation level read committed; begin tran; with n as (select top (1) * from q with (updlock, readpast) order by v, id) update n set v = 1
+  B: 1 affected
+locks
+  B KEY U GRANT q.1 x3
+  B KEY X GRANT q.1 x1
+  B OBJECT IX GRANT q
+  B PAGE IX GRANT q.1 x1
+B: if @@trancount > 0 rollback
+  B: done
+
+## what is kept, updlock in the body under READ COMMITTED, heap #a642ace8
+B: set transaction isolation level read committed; begin tran; with n as (select top (1) * from q with (updlock, readpast) order by v, id) update n set v = 1
+  B: 1 affected
+locks
+  B OBJECT IX GRANT q
+  B PAGE IX GRANT q.0 x1
+  B RID U GRANT q.0 x3
+  B RID X GRANT q.0 x1
+B: if @@trancount > 0 rollback
+  B: done
+
+## what is kept, updlock in the body under REPEATABLE READ, clustered #99d257ef
+B: set transaction isolation level repeatable read; begin tran; with n as (select top (1) * from q with (updlock, readpast) order by v, id) update n set v = 1
+  B: 1 affected
+locks
+  B KEY U GRANT q.1 x3
+  B KEY X GRANT q.1 x1
+  B OBJECT IX GRANT q
+  B PAGE IX GRANT q.1 x1
+B: if @@trancount > 0 rollback
+  B: done
+
+## what is kept, updlock in the body under REPEATABLE READ, heap #d2b0b133
+B: set transaction isolation level repeatable read; begin tran; with n as (select top (1) * from q with (updlock, readpast) order by v, id) update n set v = 1
+  B: 1 affected
+locks
+  B OBJECT IX GRANT q
+  B PAGE IX GRANT q.0 x1
+  B RID U GRANT q.0 x3
+  B RID X GRANT q.0 x1
+B: if @@trancount > 0 rollback
+  B: done
+
+## what is kept, repeatableread in the body under READ COMMITTED, clustered #cb9248e5
+B: set transaction isolation level read committed; begin tran; with n as (select top (1) * from q with (repeatableread, readpast) order by v, id) update n set v = 1
+  B: 1 affected
+locks
+  B KEY U GRANT q.1 x3
+  B KEY X GRANT q.1 x1
+  B OBJECT IX GRANT q
+  B PAGE IX GRANT q.1 x1
+B: if @@trancount > 0 rollback
+  B: done
+
+## what is kept, repeatableread in the body under READ COMMITTED, heap #19c15cb8
+B: set transaction isolation level read committed; begin tran; with n as (select top (1) * from q with (repeatableread, readpast) order by v, id) update n set v = 1
+  B: 1 affected
+locks
+  B OBJECT IX GRANT q
+  B PAGE IX GRANT q.0 x1
+  B RID U GRANT q.0 x3
+  B RID X GRANT q.0 x1
+B: if @@trancount > 0 rollback
+  B: done
+
+## what is kept, repeatableread in the body under REPEATABLE READ, clustered #9b1e0bd9
+B: set transaction isolation level repeatable read; begin tran; with n as (select top (1) * from q with (repeatableread, readpast) order by v, id) update n set v = 1
+  B: 1 affected
+locks
+  B KEY U GRANT q.1 x3
+  B KEY X GRANT q.1 x1
+  B OBJECT IX GRANT q
+  B PAGE IX GRANT q.1 x1
+B: if @@trancount > 0 rollback
+  B: done
+
+## what is kept, repeatableread in the body under REPEATABLE READ, heap #72b2cce2
+B: set transaction isolation level repeatable read; begin tran; with n as (select top (1) * from q with (repeatableread, readpast) order by v, id) update n set v = 1
+  B: 1 affected
+locks
+  B OBJECT IX GRANT q
+  B PAGE IX GRANT q.0 x1
+  B RID U GRANT q.0 x3
+  B RID X GRANT q.0 x1
+B: if @@trancount > 0 rollback
+  B: done
+
+## what is kept, none, top 1 under READ COMMITTED, clustered #da0e15ed
+B: set transaction isolation level read committed; begin tran; update top (1) q with (readpast) set v = 1
+  B: 1 affected
+locks
+  B KEY X GRANT q.1 x1
+  B OBJECT IX GRANT q
+  B PAGE IX GRANT q.1 x1
+B: if @@trancount > 0 rollback
+  B: done
+
+## what is kept, none, top 1 under READ COMMITTED, heap #5b347e80
+B: set transaction isolation level read committed; begin tran; update top (1) q with (readpast) set v = 1
+  B: 1 affected
+locks
+  B OBJECT IX GRANT q
+  B PAGE IX GRANT q.0 x1
+  B RID X GRANT q.0 x1
+B: if @@trancount > 0 rollback
+  B: done
+
+## what is kept, none, top 1 under REPEATABLE READ, clustered #2a86c651
+B: set transaction isolation level repeatable read; begin tran; update top (1) q with (readpast) set v = 1
+  B: 1 affected
+locks
+  B KEY X GRANT q.1 x1
+  B OBJECT IX GRANT q
+  B PAGE IX GRANT q.1 x1
+B: if @@trancount > 0 rollback
+  B: done
+
+## what is kept, none, top 1 under REPEATABLE READ, heap #17bec00b
+B: set transaction isolation level repeatable read; begin tran; update top (1) q with (readpast) set v = 1
+  B: 1 affected
+locks
+  B OBJECT IX GRANT q
+  B PAGE IX GRANT q.0 x1
+  B RID X GRANT q.0 x1
+B: if @@trancount > 0 rollback
+  B: done
+
+## what is kept, none, filtered under READ COMMITTED, clustered #e8098e8b
+B: set transaction isolation level read committed; begin tran; update q with (readpast) set v = 1 where s = 1
+  B: 1 affected
+locks
+  B KEY X GRANT q.1 x1
+  B OBJECT IX GRANT q
+  B PAGE IX GRANT q.1 x1
+B: if @@trancount > 0 rollback
+  B: done
+
+## what is kept, none, filtered under READ COMMITTED, heap #1b03eec7
+B: set transaction isolation level read committed; begin tran; update q with (readpast) set v = 1 where s = 1
+  B: 1 affected
+locks
+  B OBJECT IX GRANT q
+  B PAGE IX GRANT q.0 x1
+  B RID X GRANT q.0 x1
+B: if @@trancount > 0 rollback
+  B: done
+
+## what is kept, none, filtered under REPEATABLE READ, clustered #7e85b998
+B: set transaction isolation level repeatable read; begin tran; update q with (readpast) set v = 1 where s = 1
+  B: 1 affected
+locks
+  B KEY X GRANT q.1 x1
+  B OBJECT IX GRANT q
+  B PAGE IX GRANT q.1 x1
+B: if @@trancount > 0 rollback
+  B: done
+
+## what is kept, none, filtered under REPEATABLE READ, heap #8da0f7c7
+B: set transaction isolation level repeatable read; begin tran; update q with (readpast) set v = 1 where s = 1
+  B: 1 affected
+locks
+  B OBJECT IX GRANT q
+  B PAGE IX GRANT q.0 x1
+  B RID X GRANT q.0 x1
+B: if @@trancount > 0 rollback
+  B: done
+
+## what is kept, holdlock in the body under READ COMMITTED, clustered #347dcc37
+B: set transaction isolation level read committed; begin tran; with n as (select top (1) * from q with (holdlock) order by id) update n with (readpast) set v = 1
+  B: Msg 650 state 1: You can only specify the READPAST lock in the READ COMMITTED or REPEATABLE READ isolation levels.
+locks
+  none
+B: if @@trancount > 0 rollback
+  B: done
+
+## what is kept, holdlock in the body under READ COMMITTED, heap #171f31d4
+B: set transaction isolation level read committed; begin tran; with n as (select top (1) * from q with (holdlock) order by id) update n with (readpast) set v = 1
+  B: Msg 650 state 1: You can only specify the READPAST lock in the READ COMMITTED or REPEATABLE READ isolation levels.
+locks
+  none
+B: if @@trancount > 0 rollback
+  B: done
+
+## what is kept, holdlock in the body under REPEATABLE READ, clustered #0b6836e7
+B: set transaction isolation level repeatable read; begin tran; with n as (select top (1) * from q with (holdlock) order by id) update n with (readpast) set v = 1
+  B: Msg 650 state 1: You can only specify the READPAST lock in the READ COMMITTED or REPEATABLE READ isolation levels.
+locks
+  none
+B: if @@trancount > 0 rollback
+  B: done
+
+## what is kept, holdlock in the body under REPEATABLE READ, heap #06cfd938
+B: set transaction isolation level repeatable read; begin tran; with n as (select top (1) * from q with (holdlock) order by id) update n with (readpast) set v = 1
+  B: Msg 650 state 1: You can only specify the READPAST lock in the READ COMMITTED or REPEATABLE READ isolation levels.
+locks
+  none
+B: if @@trancount > 0 rollback
+  B: done
+
+## what is kept, holdlock on the name under READ COMMITTED, clustered #721f1585
+B: set transaction isolation level read committed; begin tran; with n as (select top (1) * from q with (readpast) order by id) update n with (holdlock) set v = 1
+  B: Msg 650 state 1: You can only specify the READPAST lock in the READ COMMITTED or REPEATABLE READ isolation levels.
+locks
+  none
+B: if @@trancount > 0 rollback
+  B: done
+
+## what is kept, holdlock on the name under READ COMMITTED, heap #0b37f174
+B: set transaction isolation level read committed; begin tran; with n as (select top (1) * from q with (readpast) order by id) update n with (holdlock) set v = 1
+  B: Msg 650 state 1: You can only specify the READPAST lock in the READ COMMITTED or REPEATABLE READ isolation levels.
+locks
+  none
+B: if @@trancount > 0 rollback
+  B: done
+
+## what is kept, holdlock on the name under REPEATABLE READ, clustered #56b43e5a
+B: set transaction isolation level repeatable read; begin tran; with n as (select top (1) * from q with (readpast) order by id) update n with (holdlock) set v = 1
+  B: Msg 650 state 1: You can only specify the READPAST lock in the READ COMMITTED or REPEATABLE READ isolation levels.
+locks
+  none
+B: if @@trancount > 0 rollback
+  B: done
+
+## what is kept, holdlock on the name under REPEATABLE READ, heap #dbfdfa49
+B: set transaction isolation level repeatable read; begin tran; with n as (select top (1) * from q with (readpast) order by id) update n with (holdlock) set v = 1
+  B: Msg 650 state 1: You can only specify the READPAST lock in the READ COMMITTED or REPEATABLE READ isolation levels.
+locks
+  none
+B: if @@trancount > 0 rollback
+  B: done
+
+## sorted top of 20,000 rows, clustered #61ef44c3
+B: begin tran; with n as (select top (1) * from q with (rowlock, readpast) order by v, id) update n set v = 1
+  B: 1 affected
+locks
+  B OBJECT X GRANT q
+C: set lock_timeout 0; begin tran; with n as (select top (1) * from q with (rowlock, readpast) order by v, id) update n set v = 1
+  C: Msg 1222 state 56: Lock request time out period exceeded.
+C: if @@trancount > 0 rollback
+  C: done
+B: rollback
+  B: done
+
+## sorted top of 20,000 rows, heap #075a8a4a
+B: begin tran; with n as (select top (1) * from q with (rowlock, readpast) order by v, id) update n set v = 1
+  B: 1 affected
+locks
+  B OBJECT X GRANT q
+C: set lock_timeout 0; begin tran; with n as (select top (1) * from q with (rowlock, readpast) order by v, id) update n set v = 1
+  C: Msg 1222 state 56: Lock request time out period exceeded.
+C: if @@trancount > 0 rollback
+  C: done
+B: rollback
+  B: done
+
+## derived delete of 20,000 rows, clustered #79f6a583
+B: begin tran; delete n from (select top (1) * from q with (rowlock, readpast) order by v, id) n
+  B: 1 affected
+locks
+  B OBJECT X GRANT q
+C: set lock_timeout 0; begin tran; delete n from (select top (1) * from q with (rowlock, readpast) order by v, id) n
+  C: Msg 1222 state 56: Lock request time out period exceeded.
+C: if @@trancount > 0 rollback
+  C: done
+B: rollback
+  B: done
+
+## derived delete of 20,000 rows, heap #e2fac67b
+B: begin tran; delete n from (select top (1) * from q with (rowlock, readpast) order by v, id) n
+  B: 1 affected
+locks
+  B OBJECT X GRANT q
+C: set lock_timeout 0; begin tran; delete n from (select top (1) * from q with (rowlock, readpast) order by v, id) n
+  C: Msg 1222 state 56: Lock request time out period exceeded.
+C: if @@trancount > 0 rollback
+  C: done
+B: rollback
+  B: done
+
+## updlock of 20,000 rows, clustered #bc493f9d
+B: begin tran; with n as (select top (1) * from q with (updlock, rowlock, readpast) order by v, id) update n set v = 1
+  B: 1 affected
+locks
+  B OBJECT X GRANT q
+C: set lock_timeout 0; begin tran; with n as (select top (1) * from q with (updlock, rowlock, readpast) order by v, id) update n set v = 1
+  C: Msg 1222 state 56: Lock request time out period exceeded.
+C: if @@trancount > 0 rollback
+  C: done
+B: rollback
+  B: done
+
+## updlock of 20,000 rows, heap #d59e5c2d
+B: begin tran; with n as (select top (1) * from q with (updlock, rowlock, readpast) order by v, id) update n set v = 1
+  B: 1 affected
+locks
+  B OBJECT X GRANT q
+C: set lock_timeout 0; begin tran; with n as (select top (1) * from q with (updlock, rowlock, readpast) order by v, id) update n set v = 1
+  C: Msg 1222 state 56: Lock request time out period exceeded.
+C: if @@trancount > 0 rollback
+  C: done
+B: rollback
+  B: done
+
+## a hint on the name beside a subquery over the same table #eb31c830
+A: begin tran; update q set v = 5 where id = 3; update o set id = 2 where id = 9
+  A: 2 affected
+B: begin tran; with n as (select top (1) * from q where not exists (select 1 from q x where x.s = q.s and x.v = 5) order by id) update n with (readpast) set v = 1
+  B: 1 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## a hint on the name beside a subquery over another #7b43c8f6
+A: begin tran; update q set v = 5 where id = 3; update o set id = 2 where id = 9
+  A: 2 affected
+B: begin tran; with n as (select top (1) * from q where not exists (select 1 from o where o.id = q.id) order by id) update n with (readpast) set v = 1
+  B: 1 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## a hint in the body beside a subquery over the same table #947677a6
+A: begin tran; update q set v = 5 where id = 3
+  A: 1 affected
+B: begin tran; with n as (select top (1) * from q with (readpast) where not exists (select 1 from q x where x.s = q.s and x.v = 5) order by id) update n set v = 1
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+B?
+B: rollback
+  B: done
+
+## update by its key beside the row updated, no index #859837ef
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: begin tran; update q with (readpast) set v = 1 where id = 1
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+B?
+B: rollback
+  B: done
+
+## update by its key beside the row updated, an index #bcd65c22
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: begin tran; update q with (readpast) set v = 1 where id = 1
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+B?
+B: rollback
+  B: done
+
+## update by its key beside the row deleted, no index #06935d55
+A: begin tran; delete q where id = 1
+  A: 1 affected
+B: begin tran; update q with (readpast) set v = 1 where id = 1
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+B?
+B: rollback
+  B: done
+
+## update by its key beside the row deleted, an index #fb1acd2c
+A: begin tran; delete q where id = 1
+  A: 1 affected
+B: begin tran; update q with (readpast) set v = 1 where id = 1
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+B?
+B: rollback
+  B: done
+
+## update indexed column by its key beside the row updated, no index #992b31a3
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: begin tran; update q with (readpast) set state = 1 where id = 1
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+B?
+B: rollback
+  B: done
+
+## update indexed column by its key beside the row updated, an index #8b8d0921
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: begin tran; update q with (readpast) set state = 1 where id = 1
+  B: 0 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## update indexed column by its key beside the row deleted, no index #fa5da22d
+A: begin tran; delete q where id = 1
+  A: 1 affected
+B: begin tran; update q with (readpast) set state = 1 where id = 1
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+B?
+B: rollback
+  B: done
+
+## update indexed column by its key beside the row deleted, an index #9ad92c4e
+A: begin tran; delete q where id = 1
+  A: 1 affected
+B: begin tran; update q with (readpast) set state = 1 where id = 1
+  B: 0 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## update and another predicate by its key beside the row updated, no index #75b300f5
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: begin tran; update q with (readpast) set v = 1 where id = 1 and state = 0
+  B: 0 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## update and another predicate by its key beside the row updated, an index #edb463d8
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: begin tran; update q with (readpast) set v = 1 where id = 1 and state = 0
+  B: 0 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## update and another predicate by its key beside the row deleted, no index #9fcd8416
+A: begin tran; delete q where id = 1
+  A: 1 affected
+B: begin tran; update q with (readpast) set v = 1 where id = 1 and state = 0
+  B: 0 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## update and another predicate by its key beside the row deleted, an index #548381f4
+A: begin tran; delete q where id = 1
+  A: 1 affected
+B: begin tran; update q with (readpast) set v = 1 where id = 1 and state = 0
+  B: 0 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## update top 1 by its key beside the row updated, no index #05c6e757
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: begin tran; update top (1) q with (readpast) set v = 1 where id = 1
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+B?
+B: rollback
+  B: done
+
+## update top 1 by its key beside the row updated, an index #8774e1cb
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: begin tran; update top (1) q with (readpast) set v = 1 where id = 1
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+B?
+B: rollback
+  B: done
+
+## update top 1 by its key beside the row deleted, no index #3c101810
+A: begin tran; delete q where id = 1
+  A: 1 affected
+B: begin tran; update top (1) q with (readpast) set v = 1 where id = 1
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+B?
+B: rollback
+  B: done
+
+## update top 1 by its key beside the row deleted, an index #7037418f
+A: begin tran; delete q where id = 1
+  A: 1 affected
+B: begin tran; update top (1) q with (readpast) set v = 1 where id = 1
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+B?
+B: rollback
+  B: done
+
+## update range by its key beside the row updated, no index #d71301a3
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: begin tran; update q with (readpast) set v = 1 where id between 1 and 2
+  B waits
+A: rollback
+  A: done
+  B: 2 affected
+B?
+B: rollback
+  B: done
+
+## update range by its key beside the row updated, an index #81d04de7
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: begin tran; update q with (readpast) set v = 1 where id between 1 and 2
+  B waits
+A: rollback
+  A: done
+  B: 2 affected
+B?
+B: rollback
+  B: done
+
+## update range by its key beside the row deleted, no index #51620f4f
+A: begin tran; delete q where id = 1
+  A: 1 affected
+B: begin tran; update q with (readpast) set v = 1 where id between 1 and 2
+  B waits
+A: rollback
+  A: done
+  B: 2 affected
+B?
+B: rollback
+  B: done
+
+## update range by its key beside the row deleted, an index #60ee1d65
+A: begin tran; delete q where id = 1
+  A: 1 affected
+B: begin tran; update q with (readpast) set v = 1 where id between 1 and 2
+  B waits
+A: rollback
+  A: done
+  B: 2 affected
+B?
+B: rollback
+  B: done
+
+## update in by its key beside the row updated, no index #3f4b1b02
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: begin tran; update q with (readpast) set v = 1 where id in (1, 2)
+  B: 1 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## update in by its key beside the row updated, an index #7f4d1d0e
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: begin tran; update q with (readpast) set v = 1 where id in (1, 2)
+  B: 1 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## update in by its key beside the row deleted, no index #9b9fc22c
+A: begin tran; delete q where id = 1
+  A: 1 affected
+B: begin tran; update q with (readpast) set v = 1 where id in (1, 2)
+  B: 1 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## update in by its key beside the row deleted, an index #e08b4879
+A: begin tran; delete q where id = 1
+  A: 1 affected
+B: begin tran; update q with (readpast) set v = 1 where id in (1, 2)
+  B: 1 affected
+A: rollback
+  A: done
+B?
+B: rollback
+  B: done
+
+## delete by its key beside the row updated, no index #dab5f31d
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: begin tran; delete q with (readpast) where id = 1
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+B?
+B: rollback
+  B: done
+
+## delete by its key beside the row updated, an index #134ccaa1
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: begin tran; delete q with (readpast) where id = 1
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+B?
+B: rollback
+  B: done
+
+## delete by its key beside the row deleted, no index #e59cc6b4
+A: begin tran; delete q where id = 1
+  A: 1 affected
+B: begin tran; delete q with (readpast) where id = 1
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+B?
+B: rollback
+  B: done
+
+## delete by its key beside the row deleted, an index #53a6ba51
+A: begin tran; delete q where id = 1
+  A: 1 affected
+B: begin tran; delete q with (readpast) where id = 1
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+B?
+B: rollback
+  B: done
+
+## delete range by its key beside the row updated, no index #1051e9c4
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: begin tran; delete q with (readpast) where id < 3
+  B waits
+A: rollback
+  A: done
+  B: 2 affected
+B?
+B: rollback
+  B: done
+
+## delete range by its key beside the row updated, an index #40658178
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: begin tran; delete q with (readpast) where id < 3
+  B waits
+A: rollback
+  A: done
+  B: 2 affected
+B?
+B: rollback
+  B: done
+
+## delete range by its key beside the row deleted, no index #4e4152a1
+A: begin tran; delete q where id = 1
+  A: 1 affected
+B: begin tran; delete q with (readpast) where id < 3
+  B waits
+A: rollback
+  A: done
+  B: 2 affected
+B?
+B: rollback
+  B: done
+
+## delete range by its key beside the row deleted, an index #822dece0
+A: begin tran; delete q where id = 1
+  A: 1 affected
+B: begin tran; delete q with (readpast) where id < 3
+  B waits
+A: rollback
+  A: done
+  B: 2 affected
+B?
+B: rollback
+  B: done
+
+## joined by its key beside the row updated, no index #9962c5e2
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: begin tran; update q set v = 1 from q with (readpast) join (values (1)) x (k) on x.k = q.id
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+B?
+B: rollback
+  B: done
+
+## joined by its key beside the row updated, an index #9a15ab45
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: begin tran; update q set v = 1 from q with (readpast) join (values (1)) x (k) on x.k = q.id
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+B?
+B: rollback
+  B: done
+
+## joined by its key beside the row deleted, no index #d79b2297
+A: begin tran; delete q where id = 1
+  A: 1 affected
+B: begin tran; update q set v = 1 from q with (readpast) join (values (1)) x (k) on x.k = q.id
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+B?
+B: rollback
+  B: done
+
+## joined by its key beside the row deleted, an index #f805fdc7
+A: begin tran; delete q where id = 1
+  A: 1 affected
+B: begin tran; update q set v = 1 from q with (readpast) join (values (1)) x (k) on x.k = q.id
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+B?
+B: rollback
+  B: done
+
+## a cte by its key beside the row updated #ffb0785b
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: begin tran; with n as (select * from q with (readpast) where id = 1) update n set v = 1
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+B?
+B: rollback
+  B: done
+
+## a cte by its key beside the row deleted #83b34731
+A: begin tran; delete q where id = 1
+  A: 1 affected
+B: begin tran; with n as (select * from q with (readpast) where id = 1) update n set v = 1
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+B?
+B: rollback
+  B: done
+
+## merge beside a locked row: update #d318c53f
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: merge q with (readpast) using (values (1), (2), (3)) x (k) on x.k = q.id when matched then update set v = 1 output $action, inserted.id;
+  B: 1 rows [UPDATE|2] 1 affected
+A: rollback
+  A: done
+B?
+O: select id, v from q order by id
+  2 rows [1|0 2|1]
+
+## merge beside a locked row: insert #3bc9f41d
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: merge q with (readpast) using (values (1), (2), (3)) x (k) on x.k = q.id when not matched then insert values (x.k, 0, 9) output $action, inserted.id;
+  B waits
+A: rollback
+  A: done
+  B: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__q'. Cannot insert duplicate key in object 'dbo.q'. The duplicate key value is (1).
+B?
+O: select id, v from q order by id
+  2 rows [1|0 2|0]
+
+## merge beside a locked row: upsert #48b4e928
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: merge q with (readpast) using (values (1), (2), (3)) x (k) on x.k = q.id when matched then update set v = 1 when not matched then insert values (x.k, 0, 9) output $action, inserted.id;
+  B waits
+A: rollback
+  A: done
+  B: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__q'. Cannot insert duplicate key in object 'dbo.q'. The duplicate key value is (1).
+B?
+O: select id, v from q order by id
+  2 rows [1|0 2|0]
+
+## update under SERIALIZABLE #5395116c
+B: set transaction isolation level serializable; update q with (readpast) set v = 1
+  B: Msg 650 state 1: You can only specify the READPAST lock in the READ COMMITTED or REPEATABLE READ isolation levels.
+
+## update under SNAPSHOT #983b756e
+B: set transaction isolation level snapshot; update q with (readpast) set v = 1
+  B: Msg 650 state 1: You can only specify the READPAST lock in the READ COMMITTED or REPEATABLE READ isolation levels.
+
+## update under REPEATABLE READ #a990f173
+B: set transaction isolation level repeatable read; update q with (readpast) set v = 1
+  B: 2 affected
+
+## joined under SERIALIZABLE #9239f717
+B: set transaction isolation level serializable; update q set v = 1 from q with (readpast)
+  B: Msg 650 state 1: You can only specify the READPAST lock in the READ COMMITTED or REPEATABLE READ isolation levels.
+
+## joined under SNAPSHOT #b1782bda
+B: set transaction isolation level snapshot; update q set v = 1 from q with (readpast)
+  B: Msg 650 state 1: You can only specify the READPAST lock in the READ COMMITTED or REPEATABLE READ isolation levels.
+
+## joined under REPEATABLE READ #ee47748c
+B: set transaction isolation level repeatable read; update q set v = 1 from q with (readpast)
+  B: 2 affected
+
+## merge under SERIALIZABLE #b7a67d24
+B: set transaction isolation level serializable; merge q with (readpast) using (values (1)) x (k) on x.k = q.id when matched then update set v = 1;
+  B: Msg 650 state 1: You can only specify the READPAST lock in the READ COMMITTED or REPEATABLE READ isolation levels.
+
+## merge under SNAPSHOT #ee217440
+B: set transaction isolation level snapshot; merge q with (readpast) using (values (1)) x (k) on x.k = q.id when matched then update set v = 1;
+  B: Msg 650 state 1: You can only specify the READPAST lock in the READ COMMITTED or REPEATABLE READ isolation levels.
+
+## merge under REPEATABLE READ #88bf685d
+B: set transaction isolation level repeatable read; merge q with (readpast) using (values (1)) x (k) on x.k = q.id when matched then update set v = 1;
+  B: 1 affected
+
+## cte under SERIALIZABLE #79df8230
+B: set transaction isolation level serializable; with n as (select * from q with (readpast)) update n set v = 1
+  B: Msg 650 state 1: You can only specify the READPAST lock in the READ COMMITTED or REPEATABLE READ isolation levels.
+
+## cte under SNAPSHOT #0ead8340
+B: set transaction isolation level snapshot; with n as (select * from q with (readpast)) update n set v = 1
+  B: Msg 650 state 1: You can only specify the READPAST lock in the READ COMMITTED or REPEATABLE READ isolation levels.
+
+## cte under REPEATABLE READ #3508ddba
+B: set transaction isolation level repeatable read; with n as (select * from q with (readpast)) update n set v = 1
+  B: 2 affected
+
+## update under READ UNCOMMITTED #3d08529c
+B: set transaction isolation level read uncommitted; update q with (readpast) set v = 1
+  B: 2 affected
+

@@ -131,16 +131,17 @@ partial class Simulation
         // variable targets reject hints — skip the parser for `@t`.
         context.MoveNextRequired();
         var serializableHint = false;
+        var targetHints = default(Selection.TableHintInfo);
         if (!BatchContext.IsTableVariableName(destinationName.Leaf))
         {
-            var targetHints = Selection.ParseOptionalTableHints(context, allowLegacyParenForm: false);
+            targetHints = Selection.ParseOptionalTableHints(context, allowLegacyParenForm: false);
             Selection.ValidateDmlTargetHints(targetHints, destinationName.ToString(), "MERGE");
             Selection.ValidateIndexHintArguments(context.Batch.CurrentDatabase.Collation, targetHints, destinationTable, Selection.IndexHintTableName(destinationName, destinationTable));
             serializableHint = targetHints.Serializable;
         }
         // Acquire table-IX on the MERGE target; row-X on each
         // affected row at mutation time.
-        LockWriteTable(context.Batch, destinationTable, "MERGE", checkFilegroup: true);
+        LockWriteTable(context.Batch, destinationTable, "MERGE", checkFilegroup: true, hints: targetHints, through: sourceView);
 
         // Optional target alias: AS <alias> or bare <alias>.
         if (context.Token is ReservedKeyword { Keyword: Keyword.As })

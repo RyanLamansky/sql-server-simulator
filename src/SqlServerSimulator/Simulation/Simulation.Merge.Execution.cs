@@ -802,7 +802,7 @@ partial class Simulation
         {
             if (!destinationTable.SupersededKeyImages.IsEmptyLockFree())
                 _ = AwaitSupersededTargetRows(context.Batch, destinationTable, (_, prior) => hasNotMatchedBySource || PriorImageMatches(prior));
-            if (Volatile.Read(ref destinationTable.KeysPutBack) != keysPutBack)
+            if (Volatile.Read(ref destinationTable.KeysPutBack) != keysPutBack && !context.Batch.WritesPastLocks(destinationTable))
             {
                 context.Batch.TargetKeyReinserted = true;
                 if (context.Batch.TargetWalkMayRunAgain)

@@ -141,11 +141,12 @@ internal sealed partial class Selection
         if (excluders.Count == 0 || source.BackingTable is not { } table || source.LateralPlan is not null)
             return default;
 
-        if (source.HeapPlan is not { } plan)
+        if (source.HeapPlan is not { } planned)
         {
             IndexSeekDiagnostics.Sink?.Add($"Scan({table.Name})");
             return default;
         }
+        var plan = batch.PlanForRead(table, planned);
 
         List<BooleanExpression> conjuncts;
         Dictionary<int, Expression[]> equalities;
@@ -1814,8 +1815,9 @@ internal sealed partial class Selection
         var source = sources[0];
         if (source.BackingTable is not { } table || source.LateralPlan is not null)
             return false;
-        if (source.HeapPlan is not { } plan)
+        if (source.HeapPlan is not { } planned)
             return false;
+        var plan = batch.PlanForRead(table, planned);
         // The scan counts the rows an OFFSET skips before any reaches the
         // filter predicate, which would skip rows it hides.
         if (RowSecurity.For(batch, table) is { Filter: not null })

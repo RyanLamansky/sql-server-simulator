@@ -20,7 +20,8 @@ internal readonly struct DataLockPlan(
     bool lockingRead = false,
     bool snapshotConflictCheck = false,
     RowAddressMap? writeTargetAddresses = null,
-    PagePosition? pages = null)
+    PagePosition? pages = null,
+    bool heldByStatement = false)
 {
     /// <summary>
     /// Lock mode to acquire per touched row, or <c>null</c> when no row-
@@ -112,6 +113,24 @@ internal readonly struct DataLockPlan(
     /// <summary>This plan with <see cref="LockingRead"/> and <see cref="SnapshotConflictCheck"/> set as given.</summary>
     public DataLockPlan WithVersioningRule(bool lockingRead, bool snapshotConflictCheck) =>
         new(this.RowMode, this.RowTxScoped, this.SkipBlockedRows, this.NoLockReader, this.SerializableRangeMode, this.Fence, lockingRead, snapshotConflictCheck, this.WriteTargetAddresses, this.Pages);
+
+    /// <summary>
+    /// Whether the row locks go with the statement rather than its
+    /// transaction: the U of a <c>READPAST</c> write's target read, save where
+    /// <c>UPDLOCK</c> or <c>REPEATABLE READ</c> has it kept (probed 2026-12-25
+    /// against SQL Server 2025, which keeps it in U at that level too).
+    /// </summary>
+    public readonly bool HeldByStatement = heldByStatement;
+
+    /// <summary>
+    /// This plan of a source some <c>READPAST</c> write reads its target
+    /// through: each row taken in U, or the X its hint asks for, or passed
+    /// where another session's lock refuses it, and read as it stands.
+    /// <paramref name="kept"/> says the hint on the target asks to keep them.
+    /// </summary>
+    public DataLockPlan ForReadPastWrite(bool kept) =>
+        new(this.RowMode == LockMode.Exclusive ? LockMode.Exclusive : LockMode.Update, rowTxScoped: true, skipBlockedRows: true, noLockReader: false,
+            lockingRead: true, heldByStatement: !(this.RowTxScoped || kept));
 
     /// <summary>
     /// Plan for a joined write's target read: the heap's live rows, every one
@@ -312,7 +331,7 @@ internal readonly struct KeyFenceInterval(SqlValueKey? lower, bool lowerInclusiv
 /// <summary>
 /// One step a cached statement's parse took that a replay takes again — a
 /// lock on <see cref="Resource"/>, the <c>NOWAIT</c> hint on
-/// <see cref="NoWaitTable"/>, the permission check <see cref="Check"/>, or a
+/// <see cref="NoWaitTable"/>, a write's <c>READPAST</c> on <see cref="ReadPastWrite"/>, the permission check <see cref="Check"/>, or a
 /// write's note of <see cref="RowSecurityWrite"/>'s security predicates —
 /// recorded so a plan-cache replay retakes it, in the parse's order, as the
 /// replaying session (<c>BatchContext.TakeReplayedLocks</c>).
@@ -333,6 +352,16 @@ internal readonly struct ReplayedLock
     }
 
     public ReplayedLock(CompiledPermissionCheck check) => this.Check = check;
+
+    private ReplayedLock(HeapTable readPastWrite, LockMode mode, bool kept)
+    {
+        this.ReadPastWrite = readPastWrite;
+        this.Mode = mode;
+        this.TransactionScoped = kept;
+    }
+
+    /// <summary>The step of a write noting that it reads past the locks on <paramref name="table"/>'s rows (<c>BatchContext.NoteReadPastWrite</c>).</summary>
+    public static ReplayedLock ForReadPastWrite(HeapTable table, bool kept) => new(table, LockMode.Update, kept);
 
     private ReplayedLock(HeapTable table, bool rowSecurityWrite)
     {
@@ -356,6 +385,9 @@ internal readonly struct ReplayedLock
 
     /// <summary>Held to the transaction's end rather than the statement's.</summary>
     public readonly bool TransactionScoped;
+
+    /// <summary>A table the statement writes with a <c>READPAST</c> hint.</summary>
+    public readonly HeapTable? ReadPastWrite;
 
     /// <summary>A table the statement named with a <c>NOWAIT</c> hint.</summary>
     public readonly HeapTable? NoWaitTable;

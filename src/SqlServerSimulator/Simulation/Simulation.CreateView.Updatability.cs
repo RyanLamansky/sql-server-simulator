@@ -460,7 +460,8 @@ partial class Simulation
         if (view is not ({ IsWindowed: true } or { IsRowLimited: true }) || positioned || context.Batch.IsSkipping)
             return null;
         var rows = new Dictionary<(int Page, int Slot), SqlValue[]>();
-        foreach (var (row, address) in ViewRowsWithAddresses(context.Batch, view))
+        var batch = context.Batch;
+        foreach (var (row, address) in batch.ReadForWrite(view, view.BaseTable!, () => ViewRowsWithAddresses(batch, view)))
             rows[address!.Value] = row;
         return rows;
     }
@@ -625,6 +626,16 @@ partial class Simulation
     internal static View DerivedTableDmlView(DerivedTableBinding binding) =>
         binding.DmlTarget ??= UnstoredDmlView(binding.Body, binding.Database, binding.Alias, binding.ColumnNames, isDerivedTable: true, binding.Correlated);
 
+    /// <summary>See <see cref="View.ReadsPastLocks"/>.</summary>
+    private static bool ReadsPastLocks(Selection body) =>
+        body.UpdatabilityProfile is { Sources: [var source] }
+        && (source.WrittenHints is { ReadPast: true } || source.ReadsPastLocks || source.UpdatableView() is { ReadsPastLocks: true });
+
+    /// <summary>See <see cref="View.BodyReadsPast"/>.</summary>
+    private static bool BodyReadsPast(Selection body) =>
+        body.UpdatabilityProfile is { Sources: [var source] }
+        && (source.WrittenHints is { ReadPast: true } || source.UpdatableView() is { BodyReadsPast: true });
+
     /// <summary>The unstored view over <paramref name="body"/> that a CTE or derived table named <paramref name="name"/> is to a write.</summary>
     private static View UnstoredDmlView(Selection body, Database database, string name, string[] columnNames, bool isDerivedTable, bool correlated = false)
     {
@@ -652,6 +663,8 @@ partial class Simulation
             UnionLeadsWithJoin = UnionLeadsWithJoinOf(body, rejection),
             IsRowLimited = IsRowLimitedBody(body),
             IsWindowed = IsWindowedBody(body),
+            ReadsPastLocks = ReadsPastLocks(body),
+            BodyReadsPast = BodyReadsPast(body),
             VolatileColumns = body.VolatileColumns,
             UnstoredBody = body,
             SeekExcluders = !correlated && body.UpdatabilityProfile is { Sources: [{ BackingTable: { } read }], Excluders: { Length: > 0 } excluders }

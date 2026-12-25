@@ -265,6 +265,8 @@ partial class Simulation
             IsRowLimited = IsRowLimitedBody(bodySelection),
             HiddenGraphColumns = ViewGraphColumns(bodySelection, viewName.Leaf),
             IsWindowed = IsWindowedBody(bodySelection),
+            ReadsPastLocks = ReadsPastLocks(bodySelection),
+            BodyReadsPast = BodyReadsPast(bodySelection),
             VolatileColumns = bodySelection.VolatileColumns,
             UpstreamView = upstreamView,
             UpstreamColumnOrdinals = upstreamOrdinals,

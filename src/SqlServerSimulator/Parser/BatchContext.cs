@@ -1217,6 +1217,10 @@ internal sealed partial class BatchContext
             {
                 _ = (this.noWaitTables ??= []).Add(table);
             }
+            else if (taken.ReadPastWrite is { } past)
+            {
+                this.NoteReadPastWrite(past, taken.TransactionScoped);
+            }
             else if (taken.RowSecurityWrite is { } written)
             {
                 if (schemaVersion is { } expected && Volatile.Read(ref this.Connection.Simulation.SchemaVersion) != expected)

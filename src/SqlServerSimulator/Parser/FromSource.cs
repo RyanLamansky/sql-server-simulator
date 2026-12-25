@@ -131,6 +131,9 @@ internal sealed class FromSource(
     /// </summary>
     public Selection.TableHintInfo? ForcedAccessPath;
 
+    /// <summary>Whether a reference to a view or CTE carries a <c>READPAST</c> hint, which counts for the table a write through it reaches.</summary>
+    public bool ReadsPastLocks;
+
     /// <summary>
     /// The hints a base table's own <c>WITH</c> clause wrote, which an
     /// <c>OPTION (TABLE HINT …)</c> clause for it is measured against; null
@@ -951,8 +954,11 @@ internal abstract class PerExecutionRows : IEnumerable<byte[]>
 /// </summary>
 internal sealed class LockCheckedScanRows(HeapTable table, DataLockPlan plan) : PerExecutionRows
 {
-    public override IEnumerable<byte[]> For(BatchContext batch) =>
-        RowSecurity.FilterLockedRows(table, plan, BatchContext.WrapWithRowConflictChecks(table, batch, plan), batch);
+    public override IEnumerable<byte[]> For(BatchContext batch)
+    {
+        var read = batch.PlanForRead(table, plan);
+        return RowSecurity.FilterLockedRows(table, read, BatchContext.WrapWithRowConflictChecks(table, batch, read), batch);
+    }
 }
 
 /// <summary>

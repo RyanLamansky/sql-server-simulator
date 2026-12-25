@@ -231,6 +231,7 @@ partial class Simulation
         var innerBatch = new BatchContext(bodyCommand, variables, new UdfFrame(SqlType.Int32)) { SuppressDiagnosticsResolution = true, BindsModuleDefinition = true, InlinedCalls = outerBatch.InlinedCalls, InheritedSystemTime = systemTime, ModuleSchema = view.Schema, LineOffset = view.BodyLineOffset };
         innerBatch.AdoptStatementFreezeFrom(outerBatch);
         innerBatch.InheritCallerTriggerFrame(outerBatch);
+        innerBatch.ReadForWriteOf(outerBatch);
         connection.NestingLevel++;
         connection.InlinedBodyDepth++;
         try
@@ -303,6 +304,7 @@ partial class Simulation
         // own, so its current-time calls read that statement's freeze.
         innerBatch.AdoptStatementFreezeFrom(outerBatch);
         innerBatch.InheritCallerTriggerFrame(outerBatch);
+        innerBatch.ReadForWriteOf(outerBatch);
         connection.NestingLevel++;
         connection.InlinedBodyDepth++;
         try

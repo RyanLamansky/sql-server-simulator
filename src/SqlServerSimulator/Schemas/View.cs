@@ -265,6 +265,16 @@ internal sealed class View(
     /// <summary>Each output column's ordinal (0-based) in <see cref="UpstreamView"/>'s output, or <c>-1</c> for a derived column.</summary>
     public int[] UpstreamColumnOrdinals = [];
 
+    /// <summary>
+    /// Whether the body reads towards <see cref="BaseTable"/> with a
+    /// <c>READPAST</c> hint, at this level or one below, so that a write through
+    /// it passes rows other sessions have locked.
+    /// </summary>
+    public bool ReadsPastLocks;
+
+    /// <summary>Whether that hint is on the source that reads <see cref="BaseTable"/> itself.</summary>
+    public bool BodyReadsPast;
+
     /// <summary>The parsed body of a CTE or derived table, which has no stored text to re-parse; null for a stored view.</summary>
     public Parser.Selection? UnstoredBody;
 

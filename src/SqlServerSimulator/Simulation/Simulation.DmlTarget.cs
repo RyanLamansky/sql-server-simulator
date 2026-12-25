@@ -192,9 +192,23 @@ partial class Simulation
     /// here rather than per written column — a filegroup it can't write;
     /// then its table-level write lock, taken transaction-scoped inside an
     /// explicit transaction. An <c>INSERT</c> locks first and checks after.
+    /// A <c>READPAST</c> in the body of the view or CTE the write goes
+    /// <paramref name="through"/> counts as the target's.
     /// </summary>
-    private static void LockWriteTable(BatchContext batch, HeapTable table, string verb, bool checkFilegroup = false, Selection.TableHintInfo hints = default)
+    private static void LockWriteTable(BatchContext batch, HeapTable table, string verb, bool checkFilegroup = false, Selection.TableHintInfo hints = default, View? through = null)
     {
+        // Refused as the statement runs, at the levels whose reads keep what
+        // they read or read versions; a write under READ UNCOMMITTED reads its
+        // target at READ COMMITTED (probed 2026-12-25 against SQL Server 2025).
+        if (hints.ReadPast && !batch.IsSkipping && !(hints.ReadCommitted || hints.ReadCommittedLock || hints.Repeatable)
+            && batch.Connection.SessionIsolationLevel is System.Data.IsolationLevel.Serializable or System.Data.IsolationLevel.Snapshot)
+        {
+            throw SimulatedSqlException.ReadPastOutsideReadCommitted();
+        }
+        hints.ReadPast |= through is { ReadsPastLocks: true };
+        // HOLDLOCK on the name beside READPAST in the body, as in one list.
+        if (hints is { ReadPast: true, Serializable: true } && !batch.IsSkipping)
+            throw SimulatedSqlException.ReadPastOutsideReadCommitted();
         // A memory-optimized table can't be a MERGE target, refused compiling
         // the batch (probed 2026-10-02 against SQL Server 2025).
         if (verb == "MERGE")
@@ -416,7 +430,7 @@ partial class Simulation
             PermissionEnforcement.CheckWhileParsing(context.Batch, verb, writtenName: null, (SchemaObject?)sources[targetIndex].ViaSynonym ?? table);
         }
         RejectIncorrectSetOptionsForWrite(table, context.Batch, verb);
-        _ = context.Batch.AcquireDataLockIfApplicable(table, default, isWrite: true);
+        _ = context.Batch.AcquireDataLockIfApplicable(table, new Selection.TableHintInfo { ReadPast = target.WrittenHints is { ReadPast: true } }, isWrite: true);
         return table;
     }
 

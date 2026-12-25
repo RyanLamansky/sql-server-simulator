@@ -48,6 +48,8 @@ internal sealed partial class ScenarioRun(string connectionString, string databa
         await Must($"if db_id('{database}') is null create database {database}");
         await Must($"use {database}");
         await Must(DropEverything);
+        // What an earlier scenario had its sessions read would be read here too.
+        await Must("if (select is_read_committed_snapshot_on from sys.databases where database_id = db_id()) = 1 alter database current set read_committed_snapshot off");
         foreach (var step in scenario.Steps)
         {
             try
