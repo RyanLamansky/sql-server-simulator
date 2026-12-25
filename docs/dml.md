@@ -467,6 +467,7 @@ Probe-confirmed schema-inference rules:
   A CTE prefix inside the parens is **Msg 156** (`Incorrect syntax near the keyword 'with'.`), matching real — the prefix belongs ahead of the MERGE (`WITH c AS (…) MERGE … USING c`), which ships.
 - bare-table / view / `#temp` / `@tablevar` / `schema.table` reference — alias is optional and defaults to the source's leaf name.
   Optional `WITH (hint [, …])` table hints sit alias-then-hint (same placement as FROM source); the trailing column-rename `(c1, c2)` list isn't legal here and parses as a hint clause (probe-confirmed Msg 321 on the first column name).
+- a table-valued function's call, a built-in rowset function (`OPENJSON(@j) WITH (…)`, `STRING_SPLIT`, `GENERATE_SERIES`) or a catalog view, read as a `FROM`'s source is (`NamesRowsetSource`).
 - a joined table source — `USING b JOIN c ON c.id = b.cid ON a.id = b.id` — read as a joined FROM is, its join's `ON` first, then the merge's own (`ParseJoinedMergeSource`).
 
 `<when-clause>` is one of:

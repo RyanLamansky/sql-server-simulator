@@ -721,6 +721,29 @@ partial class Simulation
     }
 
     /// <summary>
+    /// Whether the name at the cursor, which doesn't move, is a function's
+    /// call or a catalog view, which read as a <c>FROM</c>'s source does: any
+    /// name but a CTE's, a table's or a view's, whose parenthesis holds hints.
+    /// </summary>
+    private static bool NamesRowsetSource(ParserContext context)
+    {
+        var checkpoint = context.SaveCheckpoint();
+        try
+        {
+            var name = BatchContext.ParseObjectName(context);
+            if (name.Count == 4 || (name.Count == 1 && context.CteBindings?.ContainsKey(name.Leaf) == true))
+                return false;
+            var called = context.MoveNext() && context.Token is Operator { Character: '(' };
+            return (called || context.Batch.TryResolveCatalogView(name, out _, out _))
+                && !context.Batch.TryResolveView(name, out _) && !context.Batch.TryResolveTable(name, out _);
+        }
+        finally
+        {
+            context.RestoreCheckpoint(checkpoint);
+        }
+    }
+
+    /// <summary>
     /// Whether the <c>USING</c> under the cursor opens a table source with
     /// joins — <c>USING a JOIN b ON …</c>, <c>USING (a CROSS JOIN b)</c> —
     /// rather than one table, view or parenthesized query.
@@ -757,6 +780,8 @@ partial class Simulation
             }
             else
             {
+                if (context.Token is Name && NamesRowsetSource(context))
+                    return true;
                 while (context.Token is Name && context.GetNextOptional() is Operator { Character: '.' })
                     _ = context.MoveNext();
             }

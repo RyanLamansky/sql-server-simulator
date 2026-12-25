@@ -1154,6 +1154,31 @@ public sealed class MergeTests
         _ = simulation.ExecuteNonQuery("merge t using (values (1, 5), (9, 9), (8, 8)) x (id, v) on t.id = x.id when matched then update set v = x.v when not matched then insert values (x.id, x.v);");
         AreEqual("I:3|U:3", simulation.ExecuteScalar("select string_agg(concat(k, ':', rc), '|') within group (order by k) from seen"));
     }
+
+    /// <summary>A <c>USING</c> reads a function's call and a catalog view as a <c>FROM</c> does.</summary>
+    [TestMethod]
+    [DataRow("f(1) d on d.id = t.id", "d.id", "d.v", "1:10 2:21")]
+    [DataRow("dbo.f(0) as d on d.id = t.id", "d.id", "d.v", "1:20")]
+    [DataRow("m() d on d.id = t.id", "d.id", "d.v", "1:30")]
+    [DataRow("f(0) d join s on s.id = d.id on d.id = t.id", "s.id", "s.v", "1:20")]
+    [DataRow("openjson('[{\"id\":1,\"v\":7},{\"id\":3,\"v\":9}]') with (id int, v int) d on d.id = t.id", "d.id", "d.v", "1:7 3:9")]
+    [DataRow("openjson('[5,6]') d on d.[key] = t.id", "d.[key]", "d.value", "0:5 1:6")]
+    [DataRow("string_split('1,4', ',') d on d.value = t.id", "d.value", "80", "1:80 4:80")]
+    [DataRow("generate_series(1, 2) as d on d.value = t.id", "d.value", "60", "1:60 2:60")]
+    [DataRow("sys.schemas d on d.schema_id = t.id and d.name = 'dbo' and 1 = 1", "d.schema_id + 100", "0", null)]
+    [DataRow("s (nolock) on s.id = t.id", "s.id", "s.v", "1:20")]
+    public void Source_AnyRowset(string source, string id, string value, string? expected)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches(
+            "create table t (id int not null primary key, v int); insert t values (1, 10); create table s (id int not null primary key, v int); insert s values (1, 20)",
+            "create function f(@by int) returns table as return (select id + @by id, v + @by v from s)",
+            "create function m() returns @r table (id int, v int) as begin insert @r values (1, 30) return end");
+        _ = simulation.ExecuteNonQuery($"merge t using {source} when matched then update set v = {value} when not matched and {id} < 100 then insert values ({id}, {value});");
+        if (expected is not null)
+            AreEqual(expected, simulation.ExecuteScalar("select string_agg(concat(id, ':', v), ' ') within group (order by id) from t"));
+    }
+
     [TestMethod]
     public void UpdateAction_AssignsAVariable()
     {
