@@ -1,0 +1,546 @@
+## a dynamic scroll_locks cursor under READ_COMMITTED_SNAPSHOT versions beside the row it comes to changed, which ends in commit #edbd46dc
+B: declare c cursor global dynamic scroll_locks for select id, v from q where v > 0; open c; fetch c
+  B: 1 rows [0|1|1]
+A: begin tran; update q set v = 5 where id = 2
+  A: 1 affected
+B: fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [2|5|1]
+B?
+B: fetch c
+  B: 1 rows [4|1|1]
+B: fetch c
+  B: 1 rows [6|1|1]
+B: close c; deallocate c
+  B: done
+
+## a dynamic scroll_locks cursor under READ_COMMITTED_SNAPSHOT versions beside the row it comes to changed, which ends in rollback #e1e95b15
+B: declare c cursor global dynamic scroll_locks for select id, v from q where v > 0; open c; fetch c
+  B: 1 rows [0|1|1]
+A: begin tran; update q set v = 5 where id = 2
+  A: 1 affected
+B: fetch c
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [2|1|1]
+B?
+B: fetch c
+  B: 1 rows [4|1|1]
+B: fetch c
+  B: 1 rows [6|1|1]
+B: close c; deallocate c
+  B: done
+
+## a dynamic scroll_locks cursor under READ_COMMITTED_SNAPSHOT versions beside the row it comes to deleted, which ends in commit #6007a82d
+B: declare c cursor global dynamic scroll_locks for select id, v from q where v > 0; open c; fetch c
+  B: 1 rows [0|1|1]
+A: begin tran; delete q where id = 2
+  A: 1 affected
+B: fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [4|1|1]
+B?
+B: fetch c
+  B: 1 rows [6|1|1]
+B: fetch c
+  B: 0 rows []
+B: close c; deallocate c
+  B: done
+
+## a dynamic scroll_locks cursor under READ_COMMITTED_SNAPSHOT versions beside the row it comes to deleted, which ends in rollback #efdcaf84
+B: declare c cursor global dynamic scroll_locks for select id, v from q where v > 0; open c; fetch c
+  B: 1 rows [0|1|1]
+A: begin tran; delete q where id = 2
+  A: 1 affected
+B: fetch c
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [2|1|1]
+B?
+B: fetch c
+  B: 1 rows [4|1|1]
+B: fetch c
+  B: 1 rows [6|1|1]
+B: close c; deallocate c
+  B: done
+
+## a dynamic scroll_locks cursor under READ_COMMITTED_SNAPSHOT versions beside a row its WHERE leaves out, which ends in commit #22e577f5
+B: declare c cursor global dynamic scroll_locks for select id, v from q where v > 0; open c; fetch c
+  B: 1 rows [0|1|1]
+A: begin tran; update q set v = -7 where id = 3
+  A: 1 affected
+B: fetch c
+  B: 1 rows [2|1|1]
+A: commit
+  A: done
+B?
+B: fetch c
+  B: 1 rows [4|1|1]
+B: fetch c
+  B: 1 rows [6|1|1]
+B: close c; deallocate c
+  B: done
+
+## a dynamic scroll_locks cursor under READ_COMMITTED_SNAPSHOT versions beside a row its WHERE leaves out, which ends in rollback #2fcb1fcf
+B: declare c cursor global dynamic scroll_locks for select id, v from q where v > 0; open c; fetch c
+  B: 1 rows [0|1|1]
+A: begin tran; update q set v = -7 where id = 3
+  A: 1 affected
+B: fetch c
+  B: 1 rows [2|1|1]
+A: rollback
+  A: done
+B?
+B: fetch c
+  B: 1 rows [4|1|1]
+B: fetch c
+  B: 1 rows [6|1|1]
+B: close c; deallocate c
+  B: done
+
+## a dynamic scroll_locks cursor under READ_COMMITTED_SNAPSHOT versions beside a row its WHERE no longer leaves out, which ends in commit #f529e8e9
+B: declare c cursor global dynamic scroll_locks for select id, v from q where v > 0; open c; fetch c
+  B: 1 rows [0|1|1]
+A: begin tran; update q set v = 7 where id = 3
+  A: 1 affected
+B: fetch c
+  B: 1 rows [2|1|1]
+A: commit
+  A: done
+B?
+B: fetch c
+  B: 1 rows [3|7|1]
+B: fetch c
+  B: 1 rows [4|1|1]
+B: close c; deallocate c
+  B: done
+
+## a dynamic scroll_locks cursor under READ_COMMITTED_SNAPSHOT versions beside a row its WHERE no longer leaves out, which ends in rollback #293465f1
+B: declare c cursor global dynamic scroll_locks for select id, v from q where v > 0; open c; fetch c
+  B: 1 rows [0|1|1]
+A: begin tran; update q set v = 7 where id = 3
+  A: 1 affected
+B: fetch c
+  B: 1 rows [2|1|1]
+A: rollback
+  A: done
+B?
+B: fetch c
+  B: 1 rows [4|1|1]
+B: fetch c
+  B: 1 rows [6|1|1]
+B: close c; deallocate c
+  B: done
+
+## a dynamic scroll_locks cursor under READ_COMMITTED_SNAPSHOT versions beside a key moved ahead, which ends in commit #e19c522f
+B: declare c cursor global dynamic scroll_locks for select id, v from q where v > 0; open c; fetch c
+  B: 1 rows [0|1|1]
+A: begin tran; update q set id = 9 where id = 2
+  A: 1 affected
+B: fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [4|1|1]
+B?
+B: fetch c
+  B: 1 rows [6|1|1]
+B: fetch c
+  B: 1 rows [9|1|1]
+B: close c; deallocate c
+  B: done
+
+## a dynamic scroll_locks cursor under READ_COMMITTED_SNAPSHOT versions beside a key moved ahead, which ends in rollback #4a7d7000
+B: declare c cursor global dynamic scroll_locks for select id, v from q where v > 0; open c; fetch c
+  B: 1 rows [0|1|1]
+A: begin tran; update q set id = 9 where id = 2
+  A: 1 affected
+B: fetch c
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [2|1|1]
+B?
+B: fetch c
+  B: 1 rows [4|1|1]
+B: fetch c
+  B: 1 rows [6|1|1]
+B: close c; deallocate c
+  B: done
+
+## a dynamic scroll_locks cursor under READ_COMMITTED_SNAPSHOT versions beside an insert ahead of it, which ends in commit #24f5e96d
+B: declare c cursor global dynamic scroll_locks for select id, v from q where v > 0; open c; fetch c
+  B: 1 rows [0|1|1]
+A: begin tran; insert q values (1, 3)
+  A: 1 affected
+B: fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|3|1]
+B?
+B: fetch c
+  B: 1 rows [2|1|1]
+B: fetch c
+  B: 1 rows [4|1|1]
+B: close c; deallocate c
+  B: done
+
+## a dynamic scroll_locks cursor under READ_COMMITTED_SNAPSHOT versions beside an insert ahead of it, which ends in rollback #0344d0b0
+B: declare c cursor global dynamic scroll_locks for select id, v from q where v > 0; open c; fetch c
+  B: 1 rows [0|1|1]
+A: begin tran; insert q values (1, 3)
+  A: 1 affected
+B: fetch c
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [2|1|1]
+B?
+B: fetch c
+  B: 1 rows [4|1|1]
+B: fetch c
+  B: 1 rows [6|1|1]
+B: close c; deallocate c
+  B: done
+
+## a keyset scroll_locks cursor under READ_COMMITTED_SNAPSHOT versions beside the row it comes to changed, which ends in commit #2a767582
+B: declare c cursor global keyset scroll_locks for select id, v from q where v > 0; open c; fetch c
+  B: 1 rows [0|1|1]
+A: begin tran; update q set v = 5 where id = 2
+  A: 1 affected
+B: fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [2|5|1]
+B?
+B: fetch c
+  B: 1 rows [4|1|1]
+B: fetch c
+  B: 1 rows [6|1|1]
+B: close c; deallocate c
+  B: done
+
+## a keyset scroll_locks cursor under READ_COMMITTED_SNAPSHOT versions beside the row it comes to changed, which ends in rollback #be461e3b
+B: declare c cursor global keyset scroll_locks for select id, v from q where v > 0; open c; fetch c
+  B: 1 rows [0|1|1]
+A: begin tran; update q set v = 5 where id = 2
+  A: 1 affected
+B: fetch c
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [2|1|1]
+B?
+B: fetch c
+  B: 1 rows [4|1|1]
+B: fetch c
+  B: 1 rows [6|1|1]
+B: close c; deallocate c
+  B: done
+
+## a keyset scroll_locks cursor under READ_COMMITTED_SNAPSHOT versions beside the row it comes to deleted, which ends in commit #da28b0ed
+B: declare c cursor global keyset scroll_locks for select id, v from q where v > 0; open c; fetch c
+  B: 1 rows [0|1|1]
+A: begin tran; delete q where id = 2
+  A: 1 affected
+B: fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [0|0|2]
+B?
+B: fetch c
+  B: 1 rows [4|1|1]
+B: fetch c
+  B: 1 rows [6|1|1]
+B: close c; deallocate c
+  B: done
+
+## a keyset scroll_locks cursor under READ_COMMITTED_SNAPSHOT versions beside the row it comes to deleted, which ends in rollback #11014b8a
+B: declare c cursor global keyset scroll_locks for select id, v from q where v > 0; open c; fetch c
+  B: 1 rows [0|1|1]
+A: begin tran; delete q where id = 2
+  A: 1 affected
+B: fetch c
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [2|1|1]
+B?
+B: fetch c
+  B: 1 rows [4|1|1]
+B: fetch c
+  B: 1 rows [6|1|1]
+B: close c; deallocate c
+  B: done
+
+## a keyset scroll_locks cursor under READ_COMMITTED_SNAPSHOT versions beside a row its WHERE leaves out, which ends in commit #b82e746a
+B: declare c cursor global keyset scroll_locks for select id, v from q where v > 0; open c; fetch c
+  B: 1 rows [0|1|1]
+A: begin tran; update q set v = -7 where id = 3
+  A: 1 affected
+B: fetch c
+  B: 1 rows [2|1|1]
+A: commit
+  A: done
+B?
+B: fetch c
+  B: 1 rows [4|1|1]
+B: fetch c
+  B: 1 rows [6|1|1]
+B: close c; deallocate c
+  B: done
+
+## a keyset scroll_locks cursor under READ_COMMITTED_SNAPSHOT versions beside a row its WHERE leaves out, which ends in rollback #de3d672d
+B: declare c cursor global keyset scroll_locks for select id, v from q where v > 0; open c; fetch c
+  B: 1 rows [0|1|1]
+A: begin tran; update q set v = -7 where id = 3
+  A: 1 affected
+B: fetch c
+  B: 1 rows [2|1|1]
+A: rollback
+  A: done
+B?
+B: fetch c
+  B: 1 rows [4|1|1]
+B: fetch c
+  B: 1 rows [6|1|1]
+B: close c; deallocate c
+  B: done
+
+## a keyset scroll_locks cursor under READ_COMMITTED_SNAPSHOT versions beside a row its WHERE no longer leaves out, which ends in commit #d1b85ce5
+B: declare c cursor global keyset scroll_locks for select id, v from q where v > 0; open c; fetch c
+  B: 1 rows [0|1|1]
+A: begin tran; update q set v = 7 where id = 3
+  A: 1 affected
+B: fetch c
+  B: 1 rows [2|1|1]
+A: commit
+  A: done
+B?
+B: fetch c
+  B: 1 rows [4|1|1]
+B: fetch c
+  B: 1 rows [6|1|1]
+B: close c; deallocate c
+  B: done
+
+## a keyset scroll_locks cursor under READ_COMMITTED_SNAPSHOT versions beside a row its WHERE no longer leaves out, which ends in rollback #d82c042f
+B: declare c cursor global keyset scroll_locks for select id, v from q where v > 0; open c; fetch c
+  B: 1 rows [0|1|1]
+A: begin tran; update q set v = 7 where id = 3
+  A: 1 affected
+B: fetch c
+  B: 1 rows [2|1|1]
+A: rollback
+  A: done
+B?
+B: fetch c
+  B: 1 rows [4|1|1]
+B: fetch c
+  B: 1 rows [6|1|1]
+B: close c; deallocate c
+  B: done
+
+## a keyset scroll_locks cursor under READ_COMMITTED_SNAPSHOT versions beside a key moved ahead, which ends in commit #0985fb93
+B: declare c cursor global keyset scroll_locks for select id, v from q where v > 0; open c; fetch c
+  B: 1 rows [0|1|1]
+A: begin tran; update q set id = 9 where id = 2
+  A: 1 affected
+B: fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [0|0|2]
+B?
+B: fetch c
+  B: 1 rows [4|1|1]
+B: fetch c
+  B: 1 rows [6|1|1]
+B: close c; deallocate c
+  B: done
+
+## a keyset scroll_locks cursor under READ_COMMITTED_SNAPSHOT versions beside a key moved ahead, which ends in rollback #e40c344b
+B: declare c cursor global keyset scroll_locks for select id, v from q where v > 0; open c; fetch c
+  B: 1 rows [0|1|1]
+A: begin tran; update q set id = 9 where id = 2
+  A: 1 affected
+B: fetch c
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [2|1|1]
+B?
+B: fetch c
+  B: 1 rows [4|1|1]
+B: fetch c
+  B: 1 rows [6|1|1]
+B: close c; deallocate c
+  B: done
+
+## a keyset scroll_locks cursor under READ_COMMITTED_SNAPSHOT versions beside an insert ahead of it, which ends in commit #0abf9882
+B: declare c cursor global keyset scroll_locks for select id, v from q where v > 0; open c; fetch c
+  B: 1 rows [0|1|1]
+A: begin tran; insert q values (1, 3)
+  A: 1 affected
+B: fetch c
+  B: 1 rows [2|1|1]
+A: commit
+  A: done
+B?
+B: fetch c
+  B: 1 rows [4|1|1]
+B: fetch c
+  B: 1 rows [6|1|1]
+B: close c; deallocate c
+  B: done
+
+## a keyset scroll_locks cursor under READ_COMMITTED_SNAPSHOT versions beside an insert ahead of it, which ends in rollback #343740c0
+B: declare c cursor global keyset scroll_locks for select id, v from q where v > 0; open c; fetch c
+  B: 1 rows [0|1|1]
+A: begin tran; insert q values (1, 3)
+  A: 1 affected
+B: fetch c
+  B: 1 rows [2|1|1]
+A: rollback
+  A: done
+B?
+B: fetch c
+  B: 1 rows [4|1|1]
+B: fetch c
+  B: 1 rows [6|1|1]
+B: close c; deallocate c
+  B: done
+
+## a dynamic scroll_locks cursor opened under READ_COMMITTED_SNAPSHOT versions beside the row it comes to changed #3e558e46
+A: begin tran; update q set v = 5 where id = 2
+  A: 1 affected
+B: declare c cursor global dynamic scroll_locks for select id, v from q where v > 0; open c
+  B: done
+B: fetch c
+  B: 1 rows [0|1|1]
+B: fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [2|5|1]
+B?
+B: fetch c
+  B: 1 rows [4|1|1]
+B: close c; deallocate c
+  B: done
+
+## a dynamic scroll_locks cursor opened under READ_COMMITTED_SNAPSHOT versions beside the row it comes to deleted #55c36bf2
+A: begin tran; delete q where id = 2
+  A: 1 affected
+B: declare c cursor global dynamic scroll_locks for select id, v from q where v > 0; open c
+  B: done
+B: fetch c
+  B: 1 rows [0|1|1]
+B: fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [4|1|1]
+B?
+B: fetch c
+  B: 1 rows [6|1|1]
+B: close c; deallocate c
+  B: done
+
+## a dynamic scroll_locks cursor opened under READ_COMMITTED_SNAPSHOT versions beside a row its WHERE leaves out #280844b8
+A: begin tran; update q set v = -7 where id = 3
+  A: 1 affected
+B: declare c cursor global dynamic scroll_locks for select id, v from q where v > 0; open c
+  B: done
+B: fetch c
+  B: 1 rows [0|1|1]
+B: fetch c
+  B: 1 rows [2|1|1]
+A: commit
+  A: done
+B?
+B: fetch c
+  B: 1 rows [4|1|1]
+B: close c; deallocate c
+  B: done
+
+## a keyset scroll_locks cursor opened under READ_COMMITTED_SNAPSHOT versions beside the row it comes to changed #fee43520
+A: begin tran; update q set v = 5 where id = 2
+  A: 1 affected
+B: declare c cursor global keyset scroll_locks for select id, v from q where v > 0; open c
+  B: done
+B: fetch c
+  B: 1 rows [0|1|1]
+B: fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [2|5|1]
+B?
+B: fetch c
+  B: 1 rows [4|1|1]
+B: close c; deallocate c
+  B: done
+
+## a keyset scroll_locks cursor opened under READ_COMMITTED_SNAPSHOT versions beside the row it comes to deleted #b00c153c
+A: begin tran; delete q where id = 2
+  A: 1 affected
+B: declare c cursor global keyset scroll_locks for select id, v from q where v > 0; open c
+  B: done
+B: fetch c
+  B: 1 rows [0|1|1]
+B: fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [0|0|2]
+B?
+B: fetch c
+  B: 1 rows [4|1|1]
+B: close c; deallocate c
+  B: done
+
+## a keyset scroll_locks cursor opened under READ_COMMITTED_SNAPSHOT versions beside a row its WHERE leaves out #fdf35b36
+A: begin tran; update q set v = -7 where id = 3
+  A: 1 affected
+B: declare c cursor global keyset scroll_locks for select id, v from q where v > 0; open c
+  B: done
+B: fetch c
+  B: 1 rows [0|1|1]
+B: fetch c
+  B: 1 rows [2|1|1]
+A: commit
+  A: done
+B?
+B: fetch c
+  B: 1 rows [4|1|1]
+B: close c; deallocate c
+  B: done
+
+## a scroll_locks fetch refused its next row's lock keeps the one it stands on #a7f9fa95
+B: set lock_timeout 0; declare c cursor global scroll_locks for select id, v from q; open c; fetch c
+  B: 1 rows [1|1|1]
+A: begin tran; update q set v = 5 where id = 2
+  A: 1 affected
+B: fetch c
+  B: Msg 1222 state 51: Lock request time out period exceeded.
+C: set lock_timeout 0; update q set v = 9 where id = 1
+  C: Msg 1222 state 51: Lock request time out period exceeded. The statement has been terminated.
+A: rollback
+  A: done
+B: fetch c
+  B: 1 rows [2|1|1]
+C: update q set v = 9 where id = 1
+  C: 1 affected
+B: close c; deallocate c
+  B: done
+

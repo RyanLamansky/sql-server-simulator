@@ -677,8 +677,11 @@ partial class Selection
         var partner = sources[partnerIndex];
         if (partner.LateralPlan is not null || partner.IsPlaceholder)
             return null;
-        if (partner.HeapPlan is { SerializableRangeMode: not null } or { RowTxScoped: true } or { SkipBlockedRows: true })
+        if (partner is { BackingTable: { } locked, HeapPlan: { } planned }
+            && batch.PlanForRead(locked, planned) is { SerializableRangeMode: not null } or { RowTxScoped: true } or { SkipBlockedRows: true })
+        {
             return null;
+        }
 
         var (_, ordinal) = FindSourceColumn(sources, partnerColumn.ReferencedName);
         if (ordinal < 0 || partner.Columns[ordinal] is { Computed: not null, IsPersisted: false })

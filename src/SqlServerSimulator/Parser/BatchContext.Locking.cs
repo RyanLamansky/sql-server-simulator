@@ -103,7 +103,9 @@ internal sealed partial class BatchContext
     /// <summary>
     /// The plan a base table is read under: <paramref name="plan"/>, or, for the
     /// body of a <c>READPAST</c> write's target, one that takes each row in U or
-    /// passes it, whatever versions the session reads. Only the body's own
+    /// passes it, whatever versions the session reads, or, for a table of a
+    /// cursor being opened or fetched from, the one that read takes
+    /// (<see cref="Selection.CursorReads"/>). Only the body's own
     /// source is meant, which its hint tells from a subquery's over the same
     /// table; where the hint is on the view rather than in it, both are.
     /// </summary>
@@ -111,6 +113,8 @@ internal sealed partial class BatchContext
     internal DataLockPlan PlanForRead(HeapTable table, in DataLockPlan plan)
     {
         plan.Fence?.RenewFor(this.ConditionRuns);
+        if (plan.Site is { } site && this.CursorReads is { } reads)
+            return reads.PlanOf(site);
         if (this.readPastBody is not { } body || !ReferenceEquals(body.BaseTable, table) || plan.NoLockReader || (!plan.SkipBlockedRows && body.BodyReadsPast))
             return plan;
         return plan.SerializableRangeMode is null
@@ -516,9 +520,9 @@ internal sealed partial class BatchContext
     public DataLockPlan AcquireDataLockIfApplicable(HeapTable table, Selection.TableHintInfo hints, bool isWrite, bool readsRows = true)
     {
         var plan = this.AcquireDataLockCore(table, hints, isWrite, readsRows);
-        return isWrite || plan.NoLockReader || !hints.LocksRead
-            ? plan
-            : plan.WithVersioningRule(lockingRead: true, snapshotConflictCheck: hints.UpdLock || hints.XLock || hints.TabLockX);
+        if (!isWrite && !plan.NoLockReader && hints.LocksRead)
+            plan = plan.WithVersioningRule(lockingRead: true, snapshotConflictCheck: hints.UpdLock || hints.XLock || hints.TabLockX);
+        return this.DeclaresCursor && !isWrite && !this.IsSkipping && !table.IsTableVariable ? plan.At(new CursorReadSite(table, hints)) : plan;
     }
 
     /// <summary>
@@ -1557,22 +1561,74 @@ internal sealed partial class BatchContext
         }
     }
 
+    /// <summary>Whether another session may have a write of <paramref name="table"/>'s rows in flight.</summary>
+    public static bool HasWriters(HeapTable table) =>
+        Volatile.Read(ref table.ActiveDataWriters) != 0 || !table.SupersededKeyImages.IsEmptyLockFree();
+
+    /// <summary>
+    /// Whether another session's transaction has written the row at the
+    /// address, or is about to: it holds the row's X, and the table has changed
+    /// since it began, as <see cref="TouchRowForRead"/> judges a row to wait for.
+    /// </summary>
+    public bool IsBeingWritten(HeapTable table, int pageIndex, int slotIndex)
+    {
+        if (Volatile.Read(ref table.ActiveDataWriters) == 0 || !table.RowLocks.TryGetValue((pageIndex, slotIndex), out var resource))
+            return false;
+        var manager = this.Connection.Simulation.LockManager;
+        var owner = this.Connection.LockOwner;
+        return manager.HasIncompatibleHolderOtherThan(resource, LockMode.Shared, owner)
+            && manager.HasIncompatibleHolderOtherThan(resource, LockMode.Shared, owner, holder => ChangedWhileOpen(table, holder));
+    }
+
+    /// <summary>
+    /// The states the row at <paramref name="address"/> was in before each
+    /// write another session's transaction has made of it
+    /// (<see cref="HeapTable.SupersededKeyImages"/>): what it may be again.
+    /// </summary>
+    public byte[][] ImagesInFlight(HeapTable table, (int Page, int Slot) address)
+    {
+        if (table.SupersededKeyImages.IsEmptyLockFree())
+            return [];
+        List<byte[]>? found = null;
+        foreach (var (owner, images) in table.SupersededKeyImages)
+        {
+            if (ReferenceEquals(owner, this.Connection.LockOwner) || !images.TryGetValue(address, out var superseded))
+                continue;
+            foreach (var image in superseded)
+                (found ??= []).Add(image);
+        }
+        return found is null ? [] : [.. found];
+    }
+
     /// <summary>
     /// Whether the row a read found deleted at <paramref name="address"/> may
     /// be there yet: another session's delete of it is in flight, or has been
     /// rolled back since the read looked.
     /// </summary>
+    /// <remarks>
+    /// The two are looked at while nothing writes the heap: a delete rolled
+    /// back after the first look and made again by another session ahead of the
+    /// second read as one that had committed.
+    /// </remarks>
     public bool MayComeBack(HeapTable table, (int PageIndex, int SlotIndex) address)
     {
-        if (!table.SupersededKeyImages.IsEmptyLockFree())
+        var heap = table.Heap;
+        while (true)
         {
-            foreach (var (owner, images) in table.SupersededKeyImages)
+            var sequence = heap.WriteSequence;
+            if (!table.SupersededKeyImages.IsEmptyLockFree())
             {
-                if (!ReferenceEquals(owner, this.Connection.LockOwner) && images.ContainsKey(address))
-                    return true;
+                foreach (var (owner, images) in table.SupersededKeyImages)
+                {
+                    if (!ReferenceEquals(owner, this.Connection.LockOwner) && images.ContainsKey(address))
+                        return true;
+                }
             }
+            if (!heap.IsSlotTombstoned(address.PageIndex, address.SlotIndex))
+                return true;
+            if (heap.WriteSequence == sequence)
+                return false;
         }
-        return !table.Heap.IsSlotTombstoned(address.PageIndex, address.SlotIndex);
     }
 
     /// <summary>
@@ -1788,6 +1844,7 @@ internal sealed partial class BatchContext
                 if (HeapSeekCache.TryComputeKey(prior, ordinals, commons, schema, table.Heap, out var deleted) && deleted.Equals(key))
                 {
                     _ = Interlocked.Increment(ref table.KeysPutBack);
+                    _ = Interlocked.Increment(ref table.KeysReinserted);
                     return;
                 }
             }
@@ -2775,39 +2832,8 @@ internal sealed partial class BatchContext
         var heap = table.Heap;
         if (snapshotXid is { } sx)
         {
-            // A deleted slot comes through too: the snapshot may predate the
-            // delete. Each slot resolves once, against the chain as it stood
-            // with the slot, so a write landing mid-scan neither hides a row
-            // nor shows it twice. A row another request of the transaction
-            // wrote while the statement waited on its client reads as the
-            // statement found it, as a locking read's does.
-            var snapshotOwnWrites = new OwnWriteView(batch, table);
-            foreach (var (pageIndex, slotIndex, read, sequence) in heap.EnumerateSlots())
-            {
-                io?.Enter(pageIndex, ref lastPage);
-                var resolved = snapshotOwnWrites.TryRead(batch, table, (pageIndex, slotIndex), out var found)
-                    ? found
-                    : Storage.VersionStore.ReadSnapshotSlot(table, (pageIndex, slotIndex), read, sequence, sx, batch.Connection.LockOwner);
-                if (resolved is null)
-                    continue;
-                addresses?.Record(resolved, pageIndex, slotIndex);
+            foreach (var (_, _, resolved) in SnapshotRows(table, batch, sx, io, addresses))
                 yield return resolved;
-            }
-            // A chain whose address the heap no longer has — its page trimmed
-            // or truncated away — may still hold a version the snapshot
-            // predates.
-            foreach (var (address, chain) in table.Heap.RowVersions)
-            {
-                if (heap.TryReadSlot(address.PageIndex, address.SlotIndex, out _, out _))
-                    continue;
-                var resolved = snapshotOwnWrites.TryRead(batch, table, (address.PageIndex, address.SlotIndex), out var found)
-                    ? found
-                    : Storage.VersionStore.ResolveTombstonedSlotForSnapshot(chain, sx, batch.Connection.LockOwner);
-                if (resolved is null)
-                    continue;
-                addresses?.Record(resolved, address.PageIndex, address.SlotIndex);
-                yield return resolved;
-            }
         }
         else
         {
@@ -2938,6 +2964,50 @@ internal sealed partial class BatchContext
                 lastRead = bytes;
                 yield return bytes;
             }
+        }
+    }
+
+    /// <summary>
+    /// The rows of <paramref name="table"/> a snapshot at
+    /// <paramref name="snapshotXid"/> sees, with their addresses, each noted in
+    /// <paramref name="addresses"/> and each page in <paramref name="io"/>.
+    /// </summary>
+    internal static IEnumerable<(int Page, int Slot, byte[] Bytes)> SnapshotRows(HeapTable table, BatchContext batch, long snapshotXid, IoTableCounts? io = null, RowAddressMap? addresses = null)
+    {
+        // A deleted slot comes through too: the snapshot may predate the
+        // delete. Each slot resolves once, against the chain as it stood
+        // with the slot, so a write landing mid-scan neither hides a row
+        // nor shows it twice. A row another request of the transaction
+        // wrote while the statement waited on its client reads as the
+        // statement found it, as a locking read's does.
+        var heap = table.Heap;
+        var lastPage = -1;
+        var ownWrites = new OwnWriteView(batch, table);
+        foreach (var (pageIndex, slotIndex, read, sequence) in heap.EnumerateSlots())
+        {
+            io?.Enter(pageIndex, ref lastPage);
+            var resolved = ownWrites.TryRead(batch, table, (pageIndex, slotIndex), out var found)
+                ? found
+                : Storage.VersionStore.ReadSnapshotSlot(table, (pageIndex, slotIndex), read, sequence, snapshotXid, batch.Connection.LockOwner);
+            if (resolved is null)
+                continue;
+            addresses?.Record(resolved, pageIndex, slotIndex);
+            yield return (pageIndex, slotIndex, resolved);
+        }
+        // A chain whose address the heap no longer has — its page trimmed
+        // or truncated away — may still hold a version the snapshot
+        // predates.
+        foreach (var (address, chain) in heap.RowVersions)
+        {
+            if (heap.TryReadSlot(address.PageIndex, address.SlotIndex, out _, out _))
+                continue;
+            var resolved = ownWrites.TryRead(batch, table, (address.PageIndex, address.SlotIndex), out var found)
+                ? found
+                : Storage.VersionStore.ResolveTombstonedSlotForSnapshot(chain, snapshotXid, batch.Connection.LockOwner);
+            if (resolved is null)
+                continue;
+            addresses?.Record(resolved, address.PageIndex, address.SlotIndex);
+            yield return (address.PageIndex, address.SlotIndex, resolved);
         }
     }
 

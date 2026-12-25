@@ -1,0 +1,262 @@
+-- the level a cursor reads at, what it holds between fetches, and a fetch from a row in flight
+@kind1: static = static
+@kind1: keyset = keyset
+@kind1: dynamic = dynamic scroll
+@kind1: fast_forward = fast_forward
+@kind1: scroll_locks = scroll_locks
+@declared1: read committed = read committed
+@declared1: repeatable read = repeatable read
+@declared1: read uncommitted = read uncommitted
+@fetched1: read committed = read committed
+@fetched1: repeatable read = repeatable read
+@fetched1: read uncommitted = read uncommitted
+
+## {kind1} cursor declared under {declared1}, opened and fetched under {fetched1}
+S: create table q (id int not null primary key, v int not null); insert q values (1, 0), (2, 0), (3, 0), (4, 0); create table h (id int not null, v int not null); insert h values (1, 0), (2, 0), (3, 0)
+B: set transaction isolation level {declared1}; begin tran; declare c cursor global {kind1} for select id, v from q; set transaction isolation level {fetched1}
+B: open c; fetch c
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+A: set lock_timeout 200; begin tran; update q set v = 5 where id = 2
+B: fetch c
+A: rollback
+B?
+B: close c; deallocate c; rollback
+
+@level1: read committed = read committed
+@level1: repeatable read = repeatable read
+@level1: serializable = serializable
+## {kind1} cursor under {level1} in autocommit, its locks between fetches
+S: create table q (id int not null primary key, v int not null); insert q values (1, 0), (2, 0), (3, 0), (4, 0); create table h (id int not null, v int not null); insert h values (1, 0), (2, 0), (3, 0)
+B: set transaction isolation level {level1}; declare c cursor global {kind1} for select id, v from q; open c
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+B: fetch c; fetch c
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+B: close c
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+B: deallocate c
+
+@heapkind: static = static
+@heapkind: keyset = keyset
+@heapkind: dynamic = dynamic scroll
+@heapkind: fast_forward = fast_forward
+## {heapkind} cursor over a heap under {level1}, its locks
+S: create table q (id int not null primary key, v int not null); insert q values (1, 0), (2, 0), (3, 0), (4, 0); create table h (id int not null, v int not null); insert h values (1, 0), (2, 0), (3, 0)
+B: set transaction isolation level {level1}; begin tran; declare c cursor global {heapkind} for select id, v from h; open c; fetch c; fetch c
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+B: close c; deallocate c; rollback
+
+@heaplevel: read committed = read committed
+@heaplevel: repeatable read = repeatable read
+## scroll_locks cursor over a heap under {heaplevel}, its locks
+S: create table q (id int not null primary key, v int not null); insert q values (1, 0), (2, 0), (3, 0), (4, 0); create table h (id int not null, v int not null); insert h values (1, 0), (2, 0), (3, 0)
+B: set transaction isolation level {heaplevel}; begin tran; declare c cursor global scroll_locks for select id, v from h; open c; fetch c; fetch c
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+B: close c; deallocate c; rollback
+
+## scroll_locks cursor over a heap under serializable, its locks
+known: the row's U is reported beside the table's S that covers it (docs/cursors.md, Not modeled yet)
+S: create table q (id int not null primary key, v int not null); insert q values (1, 0), (2, 0), (3, 0), (4, 0); create table h (id int not null, v int not null); insert h values (1, 0), (2, 0), (3, 0)
+B: set transaction isolation level serializable; begin tran; declare c cursor global scroll_locks for select id, v from h; open c; fetch c; fetch c
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+B: close c; deallocate c; rollback
+
+@hint1: TABLOCK = with (tablock)
+@hint1: TABLOCKX = with (tablockx)
+@hint1: ROWLOCK = with (rowlock)
+@hint1: PAGLOCK = with (paglock)
+@hint1: UPDLOCK = with (updlock)
+## {kind1} cursor {hint1} in a transaction, its locks from DECLARE on
+S: create table q (id int not null primary key, v int not null); insert q values (1, 0), (2, 0), (3, 0), (4, 0); create table h (id int not null, v int not null); insert h values (1, 0), (2, 0), (3, 0)
+B: begin tran; declare c cursor global {kind1} for select id, v from q {hint1}
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+B: open c
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+B: fetch c
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+B: close c; deallocate c; rollback
+
+## {kind1} cursor beside an exclusive table lock taken after OPEN
+S: create table q (id int not null primary key, v int not null); insert q values (1, 0), (2, 0), (3, 0), (4, 0); create table h (id int not null, v int not null); insert h values (1, 0), (2, 0), (3, 0)
+B: declare c cursor global {kind1} for select id, v from q; open c; fetch c
+A: set lock_timeout 200; begin tran; select count(*) from q with (tablockx)
+B: fetch c
+A: rollback
+B?
+B: close c; deallocate c
+
+@move1: a key ahead of it moved behind = update q set id = 0 where id = 3
+@move1: a key behind it moved ahead = update q set id = 9 where id = 1
+@move1: the next key deleted = delete q where id = 3
+@move1: the row it is on deleted = delete q where id = 2
+@move1: a row put between = delete q where id = 4; insert q values (5, 5)
+@end1: commit = commit
+@end1: rollback = rollback
+## {kind1} cursor, {move1} in a transaction that ends in {end1}
+S: create table q (id int not null primary key, v int not null); insert q values (1, 0), (2, 0), (3, 0), (4, 0); create table h (id int not null, v int not null); insert h values (1, 0), (2, 0), (3, 0)
+B: declare c cursor global {kind1} for select id, v from q; open c; fetch c; fetch c
+A: begin tran; {move1}
+B: fetch c; fetch c; fetch c; fetch c
+A: {end1}
+B?
+B: close c; deallocate c
+
+@kind2: dynamic = dynamic scroll
+@kind2: fast_forward = fast_forward
+@kind2: keyset = keyset
+@change2: another column updated = update q set v = 99 where id = 3
+@change2: its key moved ahead = update q set id = 9 where id = 3
+@change2: its key moved behind = update q set id = 0 where id = 3
+@change2: deleted = delete q where id = 3
+@change2: deleted and put back = delete q where id = 3; insert q values (3, 33)
+@change2: the row behind it updated = update q set v = 99 where id = 2
+## {kind2} cursor on a row another transaction has {change2}, fetching next
+S: create table q (id int not null primary key, v int not null, index iv (v)); insert q values (1, 10), (2, 20), (3, 30), (4, 40), (5, 50); create table h (id int not null, v int not null); insert h values (1, 10), (2, 20), (3, 30), (4, 40), (5, 50)
+B: declare c cursor global {kind2} for select id, v from q; open c; fetch c; fetch c; fetch c
+A: begin tran; {change2}
+B: fetch next from c
+A: rollback
+B?
+B: close c; deallocate c
+
+@hchange2: another column updated = update h set v = 99 where id = 3
+@hchange2: its key moved ahead = update h set id = 9 where id = 3
+@hchange2: its key moved behind = update h set id = 0 where id = 3
+@hchange2: deleted = delete h where id = 3
+@hchange2: deleted and put back = delete h where id = 3; insert h values (3, 33)
+@hchange2: the row behind it updated = update h set v = 99 where id = 2
+## {kind2} cursor over a heap on a row another transaction has {hchange2}, fetching next
+S: create table q (id int not null primary key, v int not null, index iv (v)); insert q values (1, 10), (2, 20), (3, 30), (4, 40), (5, 50); create table h (id int not null, v int not null); insert h values (1, 10), (2, 20), (3, 30), (4, 40), (5, 50)
+B: declare c cursor global {kind2} for select id, v from h; open c; fetch c; fetch c; fetch c
+A: begin tran; {hchange2}
+B: fetch next from c
+A: rollback
+B?
+B: close c; deallocate c
+
+@how2: prior = fetch prior from c
+@how2: relative 0 = fetch relative 0 from c
+@how2: relative 2 = fetch relative 2 from c
+@how2: first = fetch first from c
+@how2: last = fetch last from c
+## dynamic cursor on a row another transaction has {change2}, fetching {how2}
+S: create table q (id int not null primary key, v int not null, index iv (v)); insert q values (1, 10), (2, 20), (3, 30), (4, 40), (5, 50); create table h (id int not null, v int not null); insert h values (1, 10), (2, 20), (3, 30), (4, 40), (5, 50)
+B: declare c cursor global dynamic scroll for select id, v from q; open c; fetch c; fetch c; fetch c
+A: begin tran; {change2}
+B: {how2}
+A: rollback
+B?
+B: close c; deallocate c
+
+@ordered2: its key descending = select id, v from q order by id desc
+@ordered2: an index = select id, v from q order by v
+@ordered2: a filter = select id, v from q where v > 10
+@ordered2: a join = select q.id, h.v from q join h on h.id = q.id
+## dynamic cursor by {ordered2} on a row another transaction has {change2}, fetching next
+S: create table q (id int not null primary key, v int not null, index iv (v)); insert q values (1, 10), (2, 20), (3, 30), (4, 40), (5, 50); create table h (id int not null, v int not null); insert h values (1, 10), (2, 20), (3, 30), (4, 40), (5, 50)
+B: declare c cursor global dynamic for {ordered2}; open c; fetch c; fetch c; fetch c
+A: begin tran; {change2}
+B: fetch next from c
+A: rollback
+B?
+B: close c; deallocate c
+
+## dynamic cursor under repeatable read stepping, its keys
+S: create table q (id int not null primary key, v int not null, index iv (v)); insert q values (1, 10), (2, 20), (3, 30), (4, 40), (5, 50); create table h (id int not null, v int not null); insert h values (1, 10), (2, 20), (3, 30), (4, 40), (5, 50)
+B: set transaction isolation level repeatable read; begin tran; declare c cursor global dynamic scroll for select id, v from q where id > 1 and v <> 30; open c; fetch c; fetch c
+O: select l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l where l.request_session_id = {B} and l.resource_type = 'KEY' group by l.request_mode order by l.request_mode
+B: fetch prior from c
+O: select l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l where l.request_session_id = {B} and l.resource_type = 'KEY' group by l.request_mode order by l.request_mode
+B: fetch last from c
+O: select l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l where l.request_session_id = {B} and l.resource_type = 'KEY' group by l.request_mode order by l.request_mode
+B: fetch next from c
+O: select l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l where l.request_session_id = {B} and l.resource_type = 'KEY' group by l.request_mode order by l.request_mode
+B: close c; deallocate c; rollback
+
+## dynamic cursor under serializable stepping, its keys
+known: a step back locks the key its range starts past (docs/cursors.md, Not modeled yet)
+S: create table q (id int not null primary key, v int not null, index iv (v)); insert q values (1, 10), (2, 20), (3, 30), (4, 40), (5, 50); create table h (id int not null, v int not null); insert h values (1, 10), (2, 20), (3, 30), (4, 40), (5, 50)
+B: set transaction isolation level serializable; begin tran; declare c cursor global dynamic scroll for select id, v from q where id > 1 and v <> 30; open c; fetch c; fetch c
+O: select l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l where l.request_session_id = {B} and l.resource_type = 'KEY' group by l.request_mode order by l.request_mode
+B: fetch prior from c
+O: select l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l where l.request_session_id = {B} and l.resource_type = 'KEY' group by l.request_mode order by l.request_mode
+B: fetch last from c
+O: select l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l where l.request_session_id = {B} and l.resource_type = 'KEY' group by l.request_mode order by l.request_mode
+B: fetch next from c
+O: select l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l where l.request_session_id = {B} and l.resource_type = 'KEY' group by l.request_mode order by l.request_mode
+B: close c; deallocate c; rollback
+
+@hint2: NOWAIT = with (nowait)
+@hint2: no hint and a timeout =
+## dynamic cursor {hint2} past a row it could not have
+S: create table q (id int not null primary key, v int not null, index iv (v)); insert q values (1, 10), (2, 20), (3, 30), (4, 40), (5, 50); create table h (id int not null, v int not null); insert h values (1, 10), (2, 20), (3, 30), (4, 40), (5, 50)
+A: begin tran; update q set v = 99 where id = 2
+B: set lock_timeout 0; declare c cursor global dynamic for select id, v from q {hint2}; open c; fetch c
+B: fetch c
+B: fetch c
+A: rollback
+B: fetch c
+B: fetch c
+B: close c; deallocate c
+
+@kind3: dynamic = dynamic
+@kind3: keyset = keyset
+@what3: a lock = select id, v from q
+@what3: a hint's = select id, v from q with (nowait)
+## {kind3} cursor whose fetch is refused {what3}, whether its batch goes on
+S: create table q (id int not null primary key, v int not null); insert q values (1, 0), (2, 0), (3, 0), (4, 0); create table did (n int); exec('create procedure p as fetch c; insert did values (100); return 5')
+B: set lock_timeout 0; declare c cursor global {kind3} for {what3}; open c
+A: begin tran; update q set v = 5 where id = 1
+B: fetch c; insert did values (1)
+B: exec p; insert did values (2)
+B: exec('fetch c; insert did values (3)'); insert did values (4)
+B: fetch c; insert did values (5); fetch c; insert did values (6)
+B: declare @x int, @y int; fetch c into @x, @y; insert did values (7)
+O: select string_agg(n, ',') within group (order by n) from did
+A: rollback
+
+@op3: a SELECT = select id, v from q
+@op3: an OPEN of a static cursor = declare s cursor local static for select id, v from q; open s
+@op3: an UPDATE = update q set v = 1
+@op3: a DELETE = delete q where id = 1
+@op3: a variable's SELECT = declare @x int; select @x = v from q
+@op3: an INSERT SELECT = insert did select v from q
+## {op3} refused a lock, whether its batch goes on
+S: create table q (id int not null primary key, v int not null); insert q values (1, 0), (2, 0), (3, 0), (4, 0); create table did (n int)
+B: set lock_timeout 0
+A: begin tran; update q set v = 5 where id = 1
+B: {op3}; insert did values (1)
+O: select string_agg(n, ',') within group (order by n) from did
+A: rollback
+
+## a fetch whose row fails, whether its batch goes on
+S: create table q (id int not null primary key, v int not null); insert q values (1, 0), (2, 0); create table did (n int)
+B: declare c cursor global dynamic for select 1 / v from q; open c; insert did values (0)
+B: fetch c; insert did values (1); fetch c; insert did values (2)
+O: select string_agg(n, ',') within group (order by n) from did
+
+@how4: a hint = select id, v from q with (nowait)
+@how4: the timeout = select id, v from q
+@kind4: dynamic = dynamic
+@kind4: keyset = keyset
+@kind4: static = static
+## {kind4} cursor refused a lock by {how4}, what comes after in the batch
+S: create table q (id int not null primary key, v int not null); insert q values (1, 0), (2, 0), (3, 0), (4, 0)
+B: set lock_timeout 0; declare c cursor global {kind4} for {how4}; open c
+A: begin tran; update q set v = 5 where id = 1
+B: fetch c; select 'after', @@error, @@fetch_status, @@trancount
+B: begin try fetch c; select 'after' end try begin catch select error_number(), xact_state(), @@fetch_status end catch; select 'end'
+B: begin tran; fetch c; select 'after', @@trancount
+B: select @@trancount
+A: rollback
+B: fetch c
+B: close c; open c
+B: deallocate c
+
+## a SELECT refused a lock by {how4}, what comes after in the batch
+S: create table q (id int not null primary key, v int not null); insert q values (1, 0), (2, 0), (3, 0), (4, 0)
+B: set lock_timeout 0
+A: begin tran; update q set v = 5 where id = 1
+B: {how4}; select 'after', @@error, @@trancount
+B: begin tran; {how4}; select 'after', @@trancount
+A: rollback
+B: select @@trancount

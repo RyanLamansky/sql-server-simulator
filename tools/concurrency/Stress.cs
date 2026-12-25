@@ -24,6 +24,8 @@ internal static class Stress
         var run = new StressRun(seconds, seed);
         RolledBackWritesNeverShow(run);
         MovedRowsStaySorted(run);
+        KeysPutBackAreMet(run);
+        JobsAreHandedOutOnce(run);
         var increments = IncrementsAllLand(run);
         KeysStayUnique(run);
         SerializableReadsRepeat(run);
@@ -60,6 +62,16 @@ internal static class Stress
             "select k from {t} where k > 0 order by k",
             "select top 40 k from {t} order by k",
         ];
+        (string Kind, bool InOrder)[] cursors =
+        [
+            ("for select k from {t}", false),
+            ("for select k from {t} where v > 0", false),
+            ("for select k from {t} order by k", true),
+            ("fast_forward for select k from {t}", false),
+            ("scroll_locks for select k from {t}", false),
+            ("static for select k from {t} order by k", true),
+            ("keyset for select k from {t} where k > 0", false),
+        ];
         // A narrow clustered table, one spread over pages a delete can empty,
         // and a heap.
         (string Table, string Key, int Width)[] tables = [("narrow", "primary key", 100), ("wide", "primary key", 3000), ("heap", "", 100)];
@@ -82,6 +94,17 @@ internal static class Stress
                 run.Check(
                     values.SequenceEqual(read.EndsWith("desc", StringComparison.Ordinal) ? whole.Reverse() : whole),
                     () => $"[{level}] {read}: {values.Count} of {Rows} rows, {Unlike(values, [.. whole])}");
+            });
+            // A cursor's fetches read as the reads do, one row after another.
+            run.Start($"cursor over {table}", (connection, random) =>
+            {
+                var (kind, inOrder) = Pick(cursors, random);
+                var level = Pick(IsolationLevels, random);
+                var values = Query(connection, $"set transaction isolation level {level}; declare @k int, @n int = 0; declare @read table (n int, k int); declare c cursor local {kind.Replace("{t}", table)}; open c; fetch c into @k; while @@fetch_status <> -1 begin if @@fetch_status = 0 insert @read values (@n, @k); set @n += 1; fetch c into @k end; select k from @read order by n");
+                if (!inOrder)
+                    values.Sort();
+                var whole = Enumerable.Range(1, Rows).Select(static row => row * 10);
+                run.Check(values.SequenceEqual(whole), () => $"[{level}] {kind.Replace("{t}", table)}: {values.Count} of {Rows} rows, {Unlike(values, [.. whole])}");
             });
         }
     }
@@ -133,6 +156,78 @@ internal static class Stress
                 if (level == "serializable" && !read.Contains("where", StringComparison.Ordinal))
                     run.Check(values.Count == MovedRows + StillRows, () => $"[{level}] {read}: {values.Count} of {MovedRows + StillRows} rows");
             });
+        }
+    }
+
+    // Keys here are only ever deleted by a transaction that puts them back, so
+    // each is there whenever a cursor comes to it, wherever its row is by then,
+    // its place in either index the same: none misses one or meets it twice.
+    private static void KeysPutBackAreMet(StressRun run)
+    {
+        string[] reads =
+        [
+            "select k from restored",
+            "select k from restored where v >= 0",
+            "select k from restored order by k",
+            "select k from restored order by v",
+            "select r.k from restored r join restored s on s.k = r.k",
+            "select r.k from restored r cross apply (select k from restored where k = r.k) s",
+        ];
+        string[] cursors = ["", "dynamic", "fast_forward", "keyset", "scroll_locks", "keyset scroll_locks"];
+        run.Setup($"create table restored (k int not null primary key, v int not null, index ix (v)); insert restored select value, value from generate_series(1, {Rows})");
+        for (var i = 0; i < 3; i++)
+        {
+            run.Start("restorer", (connection, random) =>
+            {
+                var k = random.Next(1, Rows + 1);
+                Execute(connection, $"set xact_abort on; begin tran; delete restored where k = {k}; insert restored values ({k}, {k}); commit");
+            });
+        }
+        for (var i = 0; i < 2; i++)
+        {
+            run.Start("cursor over restored", (connection, random) =>
+            {
+                var read = $"{Pick(cursors, random)} for {Pick(reads, random)}";
+                var values = Query(connection, $"declare @k int; declare @read table (n int identity, k int); declare c cursor local {read}; open c; fetch c into @k; while @@fetch_status <> -1 begin if @@fetch_status = 0 insert @read (k) values (@k); fetch c into @k end; close c; deallocate c; select k from @read order by n");
+                values.Sort();
+                var whole = Enumerable.Range(1, Rows);
+                run.Check(values.SequenceEqual(whole), () => $"{read}: {values.Count} of {Rows} keys, {Unlike(values, [.. whole])}");
+            });
+        }
+    }
+
+    // Workers taking jobs off a queue by one kind of cursor, each deleting the
+    // row it fetched: none gets a row that is no longer there, two never get
+    // the same, and as they lock in one order none is a deadlock's victim.
+    private static void JobsAreHandedOutOnce(StressRun run)
+    {
+        string[] cursors = ["dynamic scroll_locks for select id from {t}", "dynamic for select id from {t} with (updlock, rowlock)"];
+        for (var t = 0; t < cursors.Length; t++)
+        {
+            var table = $"jobs{t}";
+            var cursor = cursors[t].Replace("{t}", table);
+            var done = new ConcurrentDictionary<int, bool>();
+            run.Setup($"create table {table} (id int not null identity primary key, v int not null default 0); insert {table} (v) select value from generate_series(1, 50)");
+            for (var i = 0; i < 8; i++)
+            {
+                run.Start($"worker by {cursor.Split(" for ")[0]}", (connection, random) =>
+                {
+                    List<int> job;
+                    try
+                    {
+                        job = Query(connection, $"set nocount on; declare @i int, @n int = -1; begin tran; declare c cursor local {cursor}; open c; fetch next from c into @i; if @@fetch_status = 0 begin delete {table} where current of c; set @n = @@rowcount end; close c; deallocate c; commit; select @n union all select @i where @n = 1");
+                    }
+                    catch (SimulatedSqlException victim) when (victim.Number == 1205)
+                    {
+                        run.Check(false, () => $"{cursor}: two workers deadlocked");
+                        throw;
+                    }
+                    run.Check(job[0] != 0, () => $"{cursor}: a worker got a row that is no longer there");
+                    run.Check(job.Count == 1 || done.TryAdd(job[1], true), () => $"{cursor}: two workers got {job[1]}");
+                    if (job.Count == 1 || random.Next(3) == 0)
+                        Execute(connection, $"insert {table} (v) values (1), (2), (3)");
+                });
+            }
         }
     }
 
@@ -204,7 +299,7 @@ internal static class Stress
         return $"missing [{string.Join(' ', whole.Except(values))}], extra [{string.Join(", ", extra)}]{(values.Count == whole.Count ? " or out of order" : "")}";
     }
 
-    private static string Pick(string[] from, Random random) => from[random.Next(from.Length)];
+    private static T Pick<T>(T[] from, Random random) => from[random.Next(from.Length)];
 
     // Rows of a small table come, go and change key: a SERIALIZABLE transaction
     // that asks twice is answered alike, whether it seeks one key, there or

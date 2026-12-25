@@ -1120,6 +1120,14 @@ internal sealed class HeapTable : SchemaObject
     public long KeysPutBack;
 
     /// <summary>
+    /// The part of <see cref="KeysPutBack"/> that a deleting transaction's own
+    /// inserts count for, each once the new row shows: what a listing that
+    /// looks at each slot in one consistent state may still miss, the row
+    /// having come to a slot it had passed.
+    /// </summary>
+    public long KeysReinserted;
+
+    /// <summary>
     /// The key locks of each key and index that ever took one, keyed by the
     /// <see cref="KeyConstraint"/> / <see cref="Index"/> instance — the
     /// resources a SERIALIZABLE / HOLDLOCK reader's key and key-range locks

@@ -837,8 +837,8 @@ internal sealed class LockManager
     /// Past the holders, a request also waits behind an earlier waiter it
     /// conflicts with (<see cref="LockResource.Queue"/>) — every waiter, for a
     /// request not yet queued — unless its session already holds the
-    /// resource, a conversion, which real grants ahead of the queue
-    /// (<see cref="Converts"/>).
+    /// resource, for its cursor included, a conversion, which real grants
+    /// ahead of the queue (<see cref="Converts"/>).
     /// </remarks>
     [MethodImpl(Tiering.OptimizeFirstCall)]
     private bool TryGrant(LockResource resource, LockMode mode, SessionToken owner, bool queued)
@@ -846,12 +846,12 @@ internal sealed class LockManager
         var held = HeldBy.None;
         foreach (var hold in resource.Holders)
         {
-            if (ReferenceEquals(hold.Owner, owner))
+            if (ReferenceEquals(hold.Owner, owner) || SharesSessionScope(hold.Owner, owner))
             {
                 held |= hold.Mode == LockMode.SchemaStability ? HeldBy.SchemaStability : HeldBy.Other;
                 continue;
             }
-            if (!IsCompatible(hold.Mode, mode) && !SharesSessionScope(hold.Owner, owner))
+            if (!IsCompatible(hold.Mode, mode))
                 return false;
         }
         if ((held & HeldBy.Other) == 0 && resource.Queue is { Count: > 0 } queue)
@@ -1141,7 +1141,7 @@ internal sealed class LockManager
         LockMode? any = null;
         foreach (var hold in resource.Holders)
         {
-            if (!ReferenceEquals(hold.Owner, holder))
+            if (!ReferenceEquals(hold.Owner, holder) && !SharesSessionScope(hold.Owner, holder))
                 continue;
             if (!IsCompatible(hold.Mode, waitMode))
                 return hold.Mode;
@@ -1162,10 +1162,14 @@ internal sealed class LockManager
     /// resource <paramref name="target"/> holds? Skips already-visited
     /// connections to break finite cycles in the walk (degenerate
     /// cycles within the holder set itself). On success
-    /// <paramref name="path"/> holds the blockers the cycle runs through.
+    /// <paramref name="path"/> holds the blockers the cycle runs through. A
+    /// session holds its cursors' scroll locks under a token of their own, so
+    /// a blocker is followed through whichever of its session's tokens waits.
     /// </summary>
     private static bool WalkBack(SessionToken blocker, SessionToken target, HashSet<SessionToken> visited, List<SessionToken> path)
     {
+        if (blocker.WaitingOnResource is null && !blocker.RequestParked && blocker.TryResolveActing()?.WaitRecord is { } waiting)
+            blocker = waiting;
         if (!visited.Add(blocker))
             return false;
         if (blocker.WaitingOnResource is not { } waitsOn || blocker.WaitingForMode is not { } waitsFor)
@@ -1173,7 +1177,7 @@ internal sealed class LockManager
         path.Add(blocker);
         foreach (var next in Blockers(waitsOn, waitsFor, blocker))
         {
-            if (ReferenceEquals(next, target))
+            if (ReferenceEquals(next, target) || SharesSessionScope(next, target))
                 return true;
             if (WalkBack(next, target, visited, path))
                 return true;
@@ -1197,9 +1201,9 @@ internal sealed class LockManager
         var held = HeldBy.None;
         foreach (var hold in resource.Holders)
         {
-            if (ReferenceEquals(hold.Owner, requester))
+            if (ReferenceEquals(hold.Owner, requester) || SharesSessionScope(hold.Owner, requester))
                 held |= hold.Mode == LockMode.SchemaStability ? HeldBy.SchemaStability : HeldBy.Other;
-            else if (!IsCompatible(hold.Mode, mode) && !SharesSessionScope(hold.Owner, requester))
+            else if (!IsCompatible(hold.Mode, mode))
                 blockers.Add(hold.Owner);
         }
         if ((held & HeldBy.Other) == 0 && resource.Queue is { Count: > 0 } queue)
@@ -1222,11 +1226,16 @@ internal sealed class LockManager
     /// requests, or the requester a MARS request's token
     /// (<see cref="SessionToken.IsRequestOwner"/>) and the holder its session's
     /// own token while no request is parked on it, which then holds only what
-    /// the session holds — its application locks.
+    /// the session holds — its application locks — or the requester the cursor
+    /// scope and the holder its session, whose transaction has the table or
+    /// the row (probed 2026-12-25 against SQL Server 2025: a
+    /// <c>SCROLL_LOCKS</c> cursor over a table its transaction holds in X).
     /// </summary>
     private static bool SharesSessionScope(SessionToken holder, SessionToken requester) =>
         holder.IsSessionScope
             ? ReferenceEquals(holder.RunningMember, requester.Acting) && !requester.IsSessionScope
+            : requester.IsSessionScope
+            ? ReferenceEquals(requester.RunningMember, holder.Acting) && !holder.RequestParked
             : requester.IsRequestOwner && ReferenceEquals(requester.RunningMember, holder) && !holder.RequestParked;
 
     /// <summary>What a requester already holds on the resource it asks for.</summary>

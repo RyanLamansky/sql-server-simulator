@@ -1,0 +1,2642 @@
+## default cursor, filter on the row, beside an update #46cf3f27
+A: begin tran; update q set v = 5 where id = 2
+  A: 1 affected
+B: declare c cursor local  for select id, v from q where v = 0; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows [] 0 rows []
+B?
+
+## default cursor, filter on the row, beside a delete #235de99b
+A: begin tran; delete q where id = 2
+  A: 1 affected
+B: declare c cursor local  for select id, v from q where v = 0; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows [] 0 rows []
+B?
+
+## default cursor, filter on the row, beside an insert #f918a61d
+A: begin tran; insert q values (0, 7)
+  A: 1 affected
+B: declare c cursor local  for select id, v from q where v = 0; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows []
+B?
+
+## default cursor, filter on the row, beside a key moved #3a4035eb
+A: begin tran; update q set id = 9 where id = 2
+  A: 1 affected
+B: declare c cursor local  for select id, v from q where v = 0; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 1 rows [9|0|1] 0 rows []
+B?
+
+## default cursor, filter on the row, beside a delete put back #8505eb85
+A: begin tran; delete q where id = 2; insert q values (2, 8)
+  A: 2 affected
+B: declare c cursor local  for select id, v from q where v = 0; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows [] 0 rows []
+B?
+
+## default cursor, no filter, beside an update #5d75be7b
+A: begin tran; update q set v = 5 where id = 2
+  A: 1 affected
+B: declare c cursor local  for select id, v from q; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|5|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows []
+B?
+
+## default cursor, no filter, beside a delete #5df7d37d
+A: begin tran; delete q where id = 2
+  A: 1 affected
+B: declare c cursor local  for select id, v from q; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows [] 0 rows []
+B?
+
+## default cursor, no filter, beside an insert #cc2c604b
+A: begin tran; insert q values (0, 7)
+  A: 1 affected
+B: declare c cursor local  for select id, v from q; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [0|7|1] 1 rows [1|0|1] 1 rows [2|0|1] 1 rows [3|0|1] 1 rows [4|0|1]
+B?
+
+## default cursor, no filter, beside a key moved #d81f8e76
+A: begin tran; update q set id = 9 where id = 2
+  A: 1 affected
+B: declare c cursor local  for select id, v from q; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 1 rows [9|0|1] 0 rows []
+B?
+
+## default cursor, no filter, beside a delete put back #fce00b42
+A: begin tran; delete q where id = 2; insert q values (2, 8)
+  A: 2 affected
+B: declare c cursor local  for select id, v from q; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|8|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows []
+B?
+
+## default cursor, a key past it, beside an update #d517b818
+A: begin tran; update q set v = 5 where id = 2
+  A: 1 affected
+B: declare c cursor local  for select id, v from q where id > 2; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B: 1 rows [3|0|1] 1 rows [4|0|1] 0 rows [] 0 rows [] 0 rows []
+A: commit
+  A: done
+B?
+
+## default cursor, a key past it, beside a delete #8bccf3c8
+A: begin tran; delete q where id = 2
+  A: 1 affected
+B: declare c cursor local  for select id, v from q where id > 2; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B: 1 rows [3|0|1] 1 rows [4|0|1] 0 rows [] 0 rows [] 0 rows []
+A: commit
+  A: done
+B?
+
+## default cursor, a key past it, beside an insert #968505eb
+A: begin tran; insert q values (0, 7)
+  A: 1 affected
+B: declare c cursor local  for select id, v from q where id > 2; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B: 1 rows [3|0|1] 1 rows [4|0|1] 0 rows [] 0 rows [] 0 rows []
+A: commit
+  A: done
+B?
+
+## default cursor, a key past it, beside a key moved #66c85d29
+A: begin tran; update q set id = 9 where id = 2
+  A: 1 affected
+B: declare c cursor local  for select id, v from q where id > 2; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [3|0|1] 1 rows [4|0|1] 1 rows [9|0|1] 0 rows [] 0 rows []
+B?
+
+## default cursor, a key past it, beside a delete put back #3b0704eb
+A: begin tran; delete q where id = 2; insert q values (2, 8)
+  A: 2 affected
+B: declare c cursor local  for select id, v from q where id > 2; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B: 1 rows [3|0|1] 1 rows [4|0|1] 0 rows [] 0 rows [] 0 rows []
+A: commit
+  A: done
+B?
+
+## default cursor, a join, beside an update #74b1d3bd
+A: begin tran; update q set v = 5 where id = 2
+  A: 1 affected
+B: declare c cursor local  for select q.id, r.v from r join q on q.id = r.id; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows []
+B?
+
+## default cursor, a join, beside a delete #e4292014
+A: begin tran; delete q where id = 2
+  A: 1 affected
+B: declare c cursor local  for select q.id, r.v from r join q on q.id = r.id; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows [] 0 rows []
+B?
+
+## default cursor, a join, beside an insert #092362b1
+A: begin tran; insert q values (0, 7)
+  A: 1 affected
+B: declare c cursor local  for select q.id, r.v from r join q on q.id = r.id; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B: 1 rows [1|0|1] 1 rows [2|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows []
+A: commit
+  A: done
+B?
+
+## default cursor, a join, beside a key moved #fbbcae26
+A: begin tran; update q set id = 9 where id = 2
+  A: 1 affected
+B: declare c cursor local  for select q.id, r.v from r join q on q.id = r.id; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows [] 0 rows []
+B?
+
+## default cursor, a join, beside a delete put back #bfd13896
+A: begin tran; delete q where id = 2; insert q values (2, 8)
+  A: 2 affected
+B: declare c cursor local  for select q.id, r.v from r join q on q.id = r.id; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows []
+B?
+
+## default cursor, a derived table, beside an update #59a61e19
+A: begin tran; update q set v = 5 where id = 2
+  A: 1 affected
+B: declare c cursor local  for select id, v from (select id, v from q) d; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|5|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows []
+B?
+
+## default cursor, a derived table, beside a delete #91da9e0f
+A: begin tran; delete q where id = 2
+  A: 1 affected
+B: declare c cursor local  for select id, v from (select id, v from q) d; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows [] 0 rows []
+B?
+
+## default cursor, a derived table, beside an insert #6797f0af
+A: begin tran; insert q values (0, 7)
+  A: 1 affected
+B: declare c cursor local  for select id, v from (select id, v from q) d; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [0|7|1] 1 rows [1|0|1] 1 rows [2|0|1] 1 rows [3|0|1] 1 rows [4|0|1]
+B?
+
+## default cursor, a derived table, beside a key moved #047317af
+A: begin tran; update q set id = 9 where id = 2
+  A: 1 affected
+B: declare c cursor local  for select id, v from (select id, v from q) d; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 1 rows [9|0|1] 0 rows []
+B?
+
+## default cursor, a derived table, beside a delete put back #7807d6fc
+A: begin tran; delete q where id = 2; insert q values (2, 8)
+  A: 2 affected
+B: declare c cursor local  for select id, v from (select id, v from q) d; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|8|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows []
+B?
+
+## static cursor, filter on the row, beside an update #8430b4c9
+A: begin tran; update q set v = 5 where id = 2
+  A: 1 affected
+B: declare c cursor local static for select id, v from q where v = 0; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows [] 0 rows []
+B?
+
+## static cursor, filter on the row, beside a delete #b60b2b1c
+A: begin tran; delete q where id = 2
+  A: 1 affected
+B: declare c cursor local static for select id, v from q where v = 0; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows [] 0 rows []
+B?
+
+## static cursor, filter on the row, beside an insert #45380a44
+A: begin tran; insert q values (0, 7)
+  A: 1 affected
+B: declare c cursor local static for select id, v from q where v = 0; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows []
+B?
+
+## static cursor, filter on the row, beside a key moved #2e2a205e
+A: begin tran; update q set id = 9 where id = 2
+  A: 1 affected
+B: declare c cursor local static for select id, v from q where v = 0; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 1 rows [9|0|1] 0 rows []
+B?
+
+## static cursor, filter on the row, beside a delete put back #2f0b42bd
+A: begin tran; delete q where id = 2; insert q values (2, 8)
+  A: 2 affected
+B: declare c cursor local static for select id, v from q where v = 0; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows [] 0 rows []
+B?
+
+## static cursor, no filter, beside an update #a5054043
+A: begin tran; update q set v = 5 where id = 2
+  A: 1 affected
+B: declare c cursor local static for select id, v from q; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|5|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows []
+B?
+
+## static cursor, no filter, beside a delete #94539d64
+A: begin tran; delete q where id = 2
+  A: 1 affected
+B: declare c cursor local static for select id, v from q; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows [] 0 rows []
+B?
+
+## static cursor, no filter, beside an insert #da2e6641
+A: begin tran; insert q values (0, 7)
+  A: 1 affected
+B: declare c cursor local static for select id, v from q; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [0|7|1] 1 rows [1|0|1] 1 rows [2|0|1] 1 rows [3|0|1] 1 rows [4|0|1]
+B?
+
+## static cursor, no filter, beside a key moved #386da7d2
+A: begin tran; update q set id = 9 where id = 2
+  A: 1 affected
+B: declare c cursor local static for select id, v from q; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 1 rows [9|0|1] 0 rows []
+B?
+
+## static cursor, no filter, beside a delete put back #eeb1c0ca
+A: begin tran; delete q where id = 2; insert q values (2, 8)
+  A: 2 affected
+B: declare c cursor local static for select id, v from q; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|8|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows []
+B?
+
+## static cursor, a key past it, beside an update #e5cb5c81
+A: begin tran; update q set v = 5 where id = 2
+  A: 1 affected
+B: declare c cursor local static for select id, v from q where id > 2; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B: 1 rows [3|0|1] 1 rows [4|0|1] 0 rows [] 0 rows [] 0 rows []
+A: commit
+  A: done
+B?
+
+## static cursor, a key past it, beside a delete #622d080e
+A: begin tran; delete q where id = 2
+  A: 1 affected
+B: declare c cursor local static for select id, v from q where id > 2; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B: 1 rows [3|0|1] 1 rows [4|0|1] 0 rows [] 0 rows [] 0 rows []
+A: commit
+  A: done
+B?
+
+## static cursor, a key past it, beside an insert #0185400c
+A: begin tran; insert q values (0, 7)
+  A: 1 affected
+B: declare c cursor local static for select id, v from q where id > 2; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B: 1 rows [3|0|1] 1 rows [4|0|1] 0 rows [] 0 rows [] 0 rows []
+A: commit
+  A: done
+B?
+
+## static cursor, a key past it, beside a key moved #a46c786c
+A: begin tran; update q set id = 9 where id = 2
+  A: 1 affected
+B: declare c cursor local static for select id, v from q where id > 2; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [3|0|1] 1 rows [4|0|1] 1 rows [9|0|1] 0 rows [] 0 rows []
+B?
+
+## static cursor, a key past it, beside a delete put back #b2c77071
+A: begin tran; delete q where id = 2; insert q values (2, 8)
+  A: 2 affected
+B: declare c cursor local static for select id, v from q where id > 2; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B: 1 rows [3|0|1] 1 rows [4|0|1] 0 rows [] 0 rows [] 0 rows []
+A: commit
+  A: done
+B?
+
+## static cursor, a join, beside an update #df7ce2e5
+A: begin tran; update q set v = 5 where id = 2
+  A: 1 affected
+B: declare c cursor local static for select q.id, r.v from r join q on q.id = r.id; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows []
+B?
+
+## static cursor, a join, beside a delete #a99a3cbf
+A: begin tran; delete q where id = 2
+  A: 1 affected
+B: declare c cursor local static for select q.id, r.v from r join q on q.id = r.id; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows [] 0 rows []
+B?
+
+## static cursor, a join, beside an insert #d780356c
+A: begin tran; insert q values (0, 7)
+  A: 1 affected
+B: declare c cursor local static for select q.id, r.v from r join q on q.id = r.id; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B: 1 rows [1|0|1] 1 rows [2|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows []
+A: commit
+  A: done
+B?
+
+## static cursor, a join, beside a key moved #75f4f9e6
+A: begin tran; update q set id = 9 where id = 2
+  A: 1 affected
+B: declare c cursor local static for select q.id, r.v from r join q on q.id = r.id; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows [] 0 rows []
+B?
+
+## static cursor, a join, beside a delete put back #77dc5fdb
+A: begin tran; delete q where id = 2; insert q values (2, 8)
+  A: 2 affected
+B: declare c cursor local static for select q.id, r.v from r join q on q.id = r.id; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows []
+B?
+
+## static cursor, a derived table, beside an update #2921db1c
+A: begin tran; update q set v = 5 where id = 2
+  A: 1 affected
+B: declare c cursor local static for select id, v from (select id, v from q) d; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|5|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows []
+B?
+
+## static cursor, a derived table, beside a delete #3604ad67
+A: begin tran; delete q where id = 2
+  A: 1 affected
+B: declare c cursor local static for select id, v from (select id, v from q) d; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows [] 0 rows []
+B?
+
+## static cursor, a derived table, beside an insert #26f2c84b
+A: begin tran; insert q values (0, 7)
+  A: 1 affected
+B: declare c cursor local static for select id, v from (select id, v from q) d; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [0|7|1] 1 rows [1|0|1] 1 rows [2|0|1] 1 rows [3|0|1] 1 rows [4|0|1]
+B?
+
+## static cursor, a derived table, beside a key moved #4756c714
+A: begin tran; update q set id = 9 where id = 2
+  A: 1 affected
+B: declare c cursor local static for select id, v from (select id, v from q) d; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 1 rows [9|0|1] 0 rows []
+B?
+
+## static cursor, a derived table, beside a delete put back #ca949b3d
+A: begin tran; delete q where id = 2; insert q values (2, 8)
+  A: 2 affected
+B: declare c cursor local static for select id, v from (select id, v from q) d; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|8|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows []
+B?
+
+## keyset cursor, filter on the row, beside an update #21885f9b
+A: begin tran; update q set v = 5 where id = 2
+  A: 1 affected
+B: declare c cursor local keyset for select id, v from q where v = 0; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows [] 0 rows []
+B?
+
+## keyset cursor, filter on the row, beside a delete #980a5f7c
+A: begin tran; delete q where id = 2
+  A: 1 affected
+B: declare c cursor local keyset for select id, v from q where v = 0; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows [] 0 rows []
+B?
+
+## keyset cursor, filter on the row, beside an insert #f2531c37
+A: begin tran; insert q values (0, 7)
+  A: 1 affected
+B: declare c cursor local keyset for select id, v from q where v = 0; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows []
+B?
+
+## keyset cursor, filter on the row, beside a key moved #5fae4ec1
+A: begin tran; update q set id = 9 where id = 2
+  A: 1 affected
+B: declare c cursor local keyset for select id, v from q where v = 0; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 1 rows [9|0|1] 0 rows []
+B?
+
+## keyset cursor, filter on the row, beside a delete put back #caf15369
+A: begin tran; delete q where id = 2; insert q values (2, 8)
+  A: 2 affected
+B: declare c cursor local keyset for select id, v from q where v = 0; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows [] 0 rows []
+B?
+
+## keyset cursor, no filter, beside an update #330f6c99
+A: begin tran; update q set v = 5 where id = 2
+  A: 1 affected
+B: declare c cursor local keyset for select id, v from q; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|5|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows []
+B?
+
+## keyset cursor, no filter, beside a delete #bbf9fc1a
+A: begin tran; delete q where id = 2
+  A: 1 affected
+B: declare c cursor local keyset for select id, v from q; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows [] 0 rows []
+B?
+
+## keyset cursor, no filter, beside an insert #316450f6
+A: begin tran; insert q values (0, 7)
+  A: 1 affected
+B: declare c cursor local keyset for select id, v from q; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [0|7|1] 1 rows [1|0|1] 1 rows [2|0|1] 1 rows [3|0|1] 1 rows [4|0|1]
+B?
+
+## keyset cursor, no filter, beside a key moved #981d95d4
+A: begin tran; update q set id = 9 where id = 2
+  A: 1 affected
+B: declare c cursor local keyset for select id, v from q; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 1 rows [9|0|1] 0 rows []
+B?
+
+## keyset cursor, no filter, beside a delete put back #a108c9a0
+A: begin tran; delete q where id = 2; insert q values (2, 8)
+  A: 2 affected
+B: declare c cursor local keyset for select id, v from q; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|8|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows []
+B?
+
+## keyset cursor, a key past it, beside an update #c0a5b48f
+A: begin tran; update q set v = 5 where id = 2
+  A: 1 affected
+B: declare c cursor local keyset for select id, v from q where id > 2; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B: 1 rows [3|0|1] 1 rows [4|0|1] 0 rows [] 0 rows [] 0 rows []
+A: commit
+  A: done
+B?
+
+## keyset cursor, a key past it, beside a delete #18390802
+A: begin tran; delete q where id = 2
+  A: 1 affected
+B: declare c cursor local keyset for select id, v from q where id > 2; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B: 1 rows [3|0|1] 1 rows [4|0|1] 0 rows [] 0 rows [] 0 rows []
+A: commit
+  A: done
+B?
+
+## keyset cursor, a key past it, beside an insert #7392dba7
+A: begin tran; insert q values (0, 7)
+  A: 1 affected
+B: declare c cursor local keyset for select id, v from q where id > 2; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B: 1 rows [3|0|1] 1 rows [4|0|1] 0 rows [] 0 rows [] 0 rows []
+A: commit
+  A: done
+B?
+
+## keyset cursor, a key past it, beside a key moved #42cb2e3a
+A: begin tran; update q set id = 9 where id = 2
+  A: 1 affected
+B: declare c cursor local keyset for select id, v from q where id > 2; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [3|0|1] 1 rows [4|0|1] 1 rows [9|0|1] 0 rows [] 0 rows []
+B?
+
+## keyset cursor, a key past it, beside a delete put back #52383751
+A: begin tran; delete q where id = 2; insert q values (2, 8)
+  A: 2 affected
+B: declare c cursor local keyset for select id, v from q where id > 2; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B: 1 rows [3|0|1] 1 rows [4|0|1] 0 rows [] 0 rows [] 0 rows []
+A: commit
+  A: done
+B?
+
+## keyset cursor, a join, beside an update #cf279854
+A: begin tran; update q set v = 5 where id = 2
+  A: 1 affected
+B: declare c cursor local keyset for select q.id, r.v from r join q on q.id = r.id; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows []
+B?
+
+## keyset cursor, a join, beside a delete #a2cc08f1
+A: begin tran; delete q where id = 2
+  A: 1 affected
+B: declare c cursor local keyset for select q.id, r.v from r join q on q.id = r.id; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows [] 0 rows []
+B?
+
+## keyset cursor, a join, beside an insert #2d14ce03
+A: begin tran; insert q values (0, 7)
+  A: 1 affected
+B: declare c cursor local keyset for select q.id, r.v from r join q on q.id = r.id; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B: 1 rows [1|0|1] 1 rows [2|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows []
+A: commit
+  A: done
+B?
+
+## keyset cursor, a join, beside a key moved #e4e82c76
+A: begin tran; update q set id = 9 where id = 2
+  A: 1 affected
+B: declare c cursor local keyset for select q.id, r.v from r join q on q.id = r.id; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows [] 0 rows []
+B?
+
+## keyset cursor, a join, beside a delete put back #246a38c3
+A: begin tran; delete q where id = 2; insert q values (2, 8)
+  A: 2 affected
+B: declare c cursor local keyset for select q.id, r.v from r join q on q.id = r.id; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows []
+B?
+
+## keyset cursor, a derived table, beside an update #86fc6309
+A: begin tran; update q set v = 5 where id = 2
+  A: 1 affected
+B: declare c cursor local keyset for select id, v from (select id, v from q) d; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|5|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows []
+B?
+
+## keyset cursor, a derived table, beside a delete #5be73fd7
+A: begin tran; delete q where id = 2
+  A: 1 affected
+B: declare c cursor local keyset for select id, v from (select id, v from q) d; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows [] 0 rows []
+B?
+
+## keyset cursor, a derived table, beside an insert #b2edc674
+A: begin tran; insert q values (0, 7)
+  A: 1 affected
+B: declare c cursor local keyset for select id, v from (select id, v from q) d; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [0|7|1] 1 rows [1|0|1] 1 rows [2|0|1] 1 rows [3|0|1] 1 rows [4|0|1]
+B?
+
+## keyset cursor, a derived table, beside a key moved #9609d202
+A: begin tran; update q set id = 9 where id = 2
+  A: 1 affected
+B: declare c cursor local keyset for select id, v from (select id, v from q) d; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 1 rows [9|0|1] 0 rows []
+B?
+
+## keyset cursor, a derived table, beside a delete put back #9f5833a8
+A: begin tran; delete q where id = 2; insert q values (2, 8)
+  A: 2 affected
+B: declare c cursor local keyset for select id, v from (select id, v from q) d; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|8|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows []
+B?
+
+## dynamic scroll cursor, filter on the row, beside an update #a39cfeba
+A: begin tran; update q set v = 5 where id = 2
+  A: 1 affected
+B: declare c cursor local dynamic scroll for select id, v from q where v = 0; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows [] 0 rows []
+B?
+
+## dynamic scroll cursor, filter on the row, beside a delete #c4b15fe6
+A: begin tran; delete q where id = 2
+  A: 1 affected
+B: declare c cursor local dynamic scroll for select id, v from q where v = 0; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows [] 0 rows []
+B?
+
+## dynamic scroll cursor, filter on the row, beside an insert #ef502b59
+A: begin tran; insert q values (0, 7)
+  A: 1 affected
+B: declare c cursor local dynamic scroll for select id, v from q where v = 0; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows []
+B?
+
+## dynamic scroll cursor, filter on the row, beside a key moved #465ef065
+A: begin tran; update q set id = 9 where id = 2
+  A: 1 affected
+B: declare c cursor local dynamic scroll for select id, v from q where v = 0; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 1 rows [9|0|1] 0 rows []
+B?
+
+## dynamic scroll cursor, filter on the row, beside a delete put back #0281c2e7
+A: begin tran; delete q where id = 2; insert q values (2, 8)
+  A: 2 affected
+B: declare c cursor local dynamic scroll for select id, v from q where v = 0; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows [] 0 rows []
+B?
+
+## dynamic scroll cursor, no filter, beside an update #74a1ce72
+A: begin tran; update q set v = 5 where id = 2
+  A: 1 affected
+B: declare c cursor local dynamic scroll for select id, v from q; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|5|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows []
+B?
+
+## dynamic scroll cursor, no filter, beside a delete #28d52aa0
+A: begin tran; delete q where id = 2
+  A: 1 affected
+B: declare c cursor local dynamic scroll for select id, v from q; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows [] 0 rows []
+B?
+
+## dynamic scroll cursor, no filter, beside an insert #8c205bd3
+A: begin tran; insert q values (0, 7)
+  A: 1 affected
+B: declare c cursor local dynamic scroll for select id, v from q; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [0|7|1] 1 rows [1|0|1] 1 rows [2|0|1] 1 rows [3|0|1] 1 rows [4|0|1]
+B?
+
+## dynamic scroll cursor, no filter, beside a key moved #8961807f
+A: begin tran; update q set id = 9 where id = 2
+  A: 1 affected
+B: declare c cursor local dynamic scroll for select id, v from q; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 1 rows [9|0|1] 0 rows []
+B?
+
+## dynamic scroll cursor, no filter, beside a delete put back #4187df71
+A: begin tran; delete q where id = 2; insert q values (2, 8)
+  A: 2 affected
+B: declare c cursor local dynamic scroll for select id, v from q; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|8|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows []
+B?
+
+## dynamic scroll cursor, a key past it, beside an update #b0db6537
+A: begin tran; update q set v = 5 where id = 2
+  A: 1 affected
+B: declare c cursor local dynamic scroll for select id, v from q where id > 2; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B: 1 rows [3|0|1] 1 rows [4|0|1] 0 rows [] 0 rows [] 0 rows []
+A: commit
+  A: done
+B?
+
+## dynamic scroll cursor, a key past it, beside a delete #dada25fd
+A: begin tran; delete q where id = 2
+  A: 1 affected
+B: declare c cursor local dynamic scroll for select id, v from q where id > 2; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B: 1 rows [3|0|1] 1 rows [4|0|1] 0 rows [] 0 rows [] 0 rows []
+A: commit
+  A: done
+B?
+
+## dynamic scroll cursor, a key past it, beside an insert #386121b7
+A: begin tran; insert q values (0, 7)
+  A: 1 affected
+B: declare c cursor local dynamic scroll for select id, v from q where id > 2; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B: 1 rows [3|0|1] 1 rows [4|0|1] 0 rows [] 0 rows [] 0 rows []
+A: commit
+  A: done
+B?
+
+## dynamic scroll cursor, a key past it, beside a key moved #51cede20
+A: begin tran; update q set id = 9 where id = 2
+  A: 1 affected
+B: declare c cursor local dynamic scroll for select id, v from q where id > 2; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [3|0|1] 1 rows [4|0|1] 1 rows [9|0|1] 0 rows [] 0 rows []
+B?
+
+## dynamic scroll cursor, a key past it, beside a delete put back #a6de262c
+A: begin tran; delete q where id = 2; insert q values (2, 8)
+  A: 2 affected
+B: declare c cursor local dynamic scroll for select id, v from q where id > 2; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B: 1 rows [3|0|1] 1 rows [4|0|1] 0 rows [] 0 rows [] 0 rows []
+A: commit
+  A: done
+B?
+
+## dynamic scroll cursor, a join, beside an update #2b6b36d4
+A: begin tran; update q set v = 5 where id = 2
+  A: 1 affected
+B: declare c cursor local dynamic scroll for select q.id, r.v from r join q on q.id = r.id; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows []
+B?
+
+## dynamic scroll cursor, a join, beside a delete #3cf037c2
+A: begin tran; delete q where id = 2
+  A: 1 affected
+B: declare c cursor local dynamic scroll for select q.id, r.v from r join q on q.id = r.id; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows [] 0 rows []
+B?
+
+## dynamic scroll cursor, a join, beside an insert #e9022205
+A: begin tran; insert q values (0, 7)
+  A: 1 affected
+B: declare c cursor local dynamic scroll for select q.id, r.v from r join q on q.id = r.id; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B: 1 rows [1|0|1] 1 rows [2|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows []
+A: commit
+  A: done
+B?
+
+## dynamic scroll cursor, a join, beside a key moved #67c27e36
+A: begin tran; update q set id = 9 where id = 2
+  A: 1 affected
+B: declare c cursor local dynamic scroll for select q.id, r.v from r join q on q.id = r.id; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows [] 0 rows []
+B?
+
+## dynamic scroll cursor, a join, beside a delete put back #79c2970d
+A: begin tran; delete q where id = 2; insert q values (2, 8)
+  A: 2 affected
+B: declare c cursor local dynamic scroll for select q.id, r.v from r join q on q.id = r.id; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows []
+B?
+
+## dynamic scroll cursor, a derived table, beside an update #e336608c
+A: begin tran; update q set v = 5 where id = 2
+  A: 1 affected
+B: declare c cursor local dynamic scroll for select id, v from (select id, v from q) d; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|5|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows []
+B?
+
+## dynamic scroll cursor, a derived table, beside a delete #ea2d8920
+A: begin tran; delete q where id = 2
+  A: 1 affected
+B: declare c cursor local dynamic scroll for select id, v from (select id, v from q) d; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows [] 0 rows []
+B?
+
+## dynamic scroll cursor, a derived table, beside an insert #24a746b1
+A: begin tran; insert q values (0, 7)
+  A: 1 affected
+B: declare c cursor local dynamic scroll for select id, v from (select id, v from q) d; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [0|7|1] 1 rows [1|0|1] 1 rows [2|0|1] 1 rows [3|0|1] 1 rows [4|0|1]
+B?
+
+## dynamic scroll cursor, a derived table, beside a key moved #c43edc74
+A: begin tran; update q set id = 9 where id = 2
+  A: 1 affected
+B: declare c cursor local dynamic scroll for select id, v from (select id, v from q) d; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 1 rows [9|0|1] 0 rows []
+B?
+
+## dynamic scroll cursor, a derived table, beside a delete put back #36fea2df
+A: begin tran; delete q where id = 2; insert q values (2, 8)
+  A: 2 affected
+B: declare c cursor local dynamic scroll for select id, v from (select id, v from q) d; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|8|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows []
+B?
+
+## fast_forward cursor, filter on the row, beside an update #606298bd
+A: begin tran; update q set v = 5 where id = 2
+  A: 1 affected
+B: declare c cursor local fast_forward for select id, v from q where v = 0; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows [] 0 rows []
+B?
+
+## fast_forward cursor, filter on the row, beside a delete #4dd1e2ea
+A: begin tran; delete q where id = 2
+  A: 1 affected
+B: declare c cursor local fast_forward for select id, v from q where v = 0; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows [] 0 rows []
+B?
+
+## fast_forward cursor, filter on the row, beside an insert #04e827b5
+A: begin tran; insert q values (0, 7)
+  A: 1 affected
+B: declare c cursor local fast_forward for select id, v from q where v = 0; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows []
+B?
+
+## fast_forward cursor, filter on the row, beside a key moved #aa8508e4
+A: begin tran; update q set id = 9 where id = 2
+  A: 1 affected
+B: declare c cursor local fast_forward for select id, v from q where v = 0; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 1 rows [9|0|1] 0 rows []
+B?
+
+## fast_forward cursor, filter on the row, beside a delete put back #3e5b2ead
+A: begin tran; delete q where id = 2; insert q values (2, 8)
+  A: 2 affected
+B: declare c cursor local fast_forward for select id, v from q where v = 0; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows [] 0 rows []
+B?
+
+## fast_forward cursor, no filter, beside an update #536bb459
+A: begin tran; update q set v = 5 where id = 2
+  A: 1 affected
+B: declare c cursor local fast_forward for select id, v from q; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|5|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows []
+B?
+
+## fast_forward cursor, no filter, beside a delete #d4851d60
+A: begin tran; delete q where id = 2
+  A: 1 affected
+B: declare c cursor local fast_forward for select id, v from q; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows [] 0 rows []
+B?
+
+## fast_forward cursor, no filter, beside an insert #1c4d29d7
+A: begin tran; insert q values (0, 7)
+  A: 1 affected
+B: declare c cursor local fast_forward for select id, v from q; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [0|7|1] 1 rows [1|0|1] 1 rows [2|0|1] 1 rows [3|0|1] 1 rows [4|0|1]
+B?
+
+## fast_forward cursor, no filter, beside a key moved #d623d3aa
+A: begin tran; update q set id = 9 where id = 2
+  A: 1 affected
+B: declare c cursor local fast_forward for select id, v from q; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 1 rows [9|0|1] 0 rows []
+B?
+
+## fast_forward cursor, no filter, beside a delete put back #180c0674
+A: begin tran; delete q where id = 2; insert q values (2, 8)
+  A: 2 affected
+B: declare c cursor local fast_forward for select id, v from q; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|8|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows []
+B?
+
+## fast_forward cursor, a key past it, beside an update #a23131de
+A: begin tran; update q set v = 5 where id = 2
+  A: 1 affected
+B: declare c cursor local fast_forward for select id, v from q where id > 2; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B: 1 rows [3|0|1] 1 rows [4|0|1] 0 rows [] 0 rows [] 0 rows []
+A: commit
+  A: done
+B?
+
+## fast_forward cursor, a key past it, beside a delete #dc635c41
+A: begin tran; delete q where id = 2
+  A: 1 affected
+B: declare c cursor local fast_forward for select id, v from q where id > 2; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B: 1 rows [3|0|1] 1 rows [4|0|1] 0 rows [] 0 rows [] 0 rows []
+A: commit
+  A: done
+B?
+
+## fast_forward cursor, a key past it, beside an insert #3fdaa614
+A: begin tran; insert q values (0, 7)
+  A: 1 affected
+B: declare c cursor local fast_forward for select id, v from q where id > 2; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B: 1 rows [3|0|1] 1 rows [4|0|1] 0 rows [] 0 rows [] 0 rows []
+A: commit
+  A: done
+B?
+
+## fast_forward cursor, a key past it, beside a key moved #86f3cd89
+A: begin tran; update q set id = 9 where id = 2
+  A: 1 affected
+B: declare c cursor local fast_forward for select id, v from q where id > 2; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [3|0|1] 1 rows [4|0|1] 1 rows [9|0|1] 0 rows [] 0 rows []
+B?
+
+## fast_forward cursor, a key past it, beside a delete put back #187109ce
+A: begin tran; delete q where id = 2; insert q values (2, 8)
+  A: 2 affected
+B: declare c cursor local fast_forward for select id, v from q where id > 2; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B: 1 rows [3|0|1] 1 rows [4|0|1] 0 rows [] 0 rows [] 0 rows []
+A: commit
+  A: done
+B?
+
+## fast_forward cursor, a join, beside an update #a996a7e4
+A: begin tran; update q set v = 5 where id = 2
+  A: 1 affected
+B: declare c cursor local fast_forward for select q.id, r.v from r join q on q.id = r.id; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows []
+B?
+
+## fast_forward cursor, a join, beside a delete #3bb3d416
+A: begin tran; delete q where id = 2
+  A: 1 affected
+B: declare c cursor local fast_forward for select q.id, r.v from r join q on q.id = r.id; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows [] 0 rows []
+B?
+
+## fast_forward cursor, a join, beside an insert #8df17263
+A: begin tran; insert q values (0, 7)
+  A: 1 affected
+B: declare c cursor local fast_forward for select q.id, r.v from r join q on q.id = r.id; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B: 1 rows [1|0|1] 1 rows [2|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows []
+A: commit
+  A: done
+B?
+
+## fast_forward cursor, a join, beside a key moved #aafeea2c
+A: begin tran; update q set id = 9 where id = 2
+  A: 1 affected
+B: declare c cursor local fast_forward for select q.id, r.v from r join q on q.id = r.id; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows [] 0 rows []
+B?
+
+## fast_forward cursor, a join, beside a delete put back #201d35c0
+A: begin tran; delete q where id = 2; insert q values (2, 8)
+  A: 2 affected
+B: declare c cursor local fast_forward for select q.id, r.v from r join q on q.id = r.id; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows []
+B?
+
+## fast_forward cursor, a derived table, beside an update #aa1dd69f
+A: begin tran; update q set v = 5 where id = 2
+  A: 1 affected
+B: declare c cursor local fast_forward for select id, v from (select id, v from q) d; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|5|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows []
+B?
+
+## fast_forward cursor, a derived table, beside a delete #c1249524
+A: begin tran; delete q where id = 2
+  A: 1 affected
+B: declare c cursor local fast_forward for select id, v from (select id, v from q) d; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows [] 0 rows []
+B?
+
+## fast_forward cursor, a derived table, beside an insert #106bbc5b
+A: begin tran; insert q values (0, 7)
+  A: 1 affected
+B: declare c cursor local fast_forward for select id, v from (select id, v from q) d; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [0|7|1] 1 rows [1|0|1] 1 rows [2|0|1] 1 rows [3|0|1] 1 rows [4|0|1]
+B?
+
+## fast_forward cursor, a derived table, beside a key moved #286ac891
+A: begin tran; update q set id = 9 where id = 2
+  A: 1 affected
+B: declare c cursor local fast_forward for select id, v from (select id, v from q) d; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 1 rows [9|0|1] 0 rows []
+B?
+
+## fast_forward cursor, a derived table, beside a delete put back #3a639fb6
+A: begin tran; delete q where id = 2; insert q values (2, 8)
+  A: 2 affected
+B: declare c cursor local fast_forward for select id, v from (select id, v from q) d; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|8|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows []
+B?
+
+## scroll_locks cursor, filter on the row, beside an update #b6e0e877
+A: begin tran; update q set v = 5 where id = 2
+  A: 1 affected
+B: declare c cursor local scroll_locks for select id, v from q where v = 0; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows [] 0 rows []
+B?
+
+## scroll_locks cursor, filter on the row, beside a delete #0201a9be
+A: begin tran; delete q where id = 2
+  A: 1 affected
+B: declare c cursor local scroll_locks for select id, v from q where v = 0; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows [] 0 rows []
+B?
+
+## scroll_locks cursor, filter on the row, beside an insert #9fa20513
+A: begin tran; insert q values (0, 7)
+  A: 1 affected
+B: declare c cursor local scroll_locks for select id, v from q where v = 0; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows []
+B?
+
+## scroll_locks cursor, filter on the row, beside a key moved #747cc237
+A: begin tran; update q set id = 9 where id = 2
+  A: 1 affected
+B: declare c cursor local scroll_locks for select id, v from q where v = 0; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 1 rows [9|0|1] 0 rows []
+B?
+
+## scroll_locks cursor, filter on the row, beside a delete put back #a4750a91
+A: begin tran; delete q where id = 2; insert q values (2, 8)
+  A: 2 affected
+B: declare c cursor local scroll_locks for select id, v from q where v = 0; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows [] 0 rows []
+B?
+
+## scroll_locks cursor, no filter, beside an update #f73b78c7
+A: begin tran; update q set v = 5 where id = 2
+  A: 1 affected
+B: declare c cursor local scroll_locks for select id, v from q; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|5|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows []
+B?
+
+## scroll_locks cursor, no filter, beside a delete #7214eb84
+A: begin tran; delete q where id = 2
+  A: 1 affected
+B: declare c cursor local scroll_locks for select id, v from q; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows [] 0 rows []
+B?
+
+## scroll_locks cursor, no filter, beside an insert #da4f76d0
+A: begin tran; insert q values (0, 7)
+  A: 1 affected
+B: declare c cursor local scroll_locks for select id, v from q; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [0|7|1] 1 rows [1|0|1] 1 rows [2|0|1] 1 rows [3|0|1] 1 rows [4|0|1]
+B?
+
+## scroll_locks cursor, no filter, beside a key moved #40bcaa7d
+A: begin tran; update q set id = 9 where id = 2
+  A: 1 affected
+B: declare c cursor local scroll_locks for select id, v from q; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 1 rows [9|0|1] 0 rows []
+B?
+
+## scroll_locks cursor, no filter, beside a delete put back #3d0eeeb2
+A: begin tran; delete q where id = 2; insert q values (2, 8)
+  A: 2 affected
+B: declare c cursor local scroll_locks for select id, v from q; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|8|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows []
+B?
+
+## scroll_locks cursor, a key past it, beside an update #b8f08f1d
+A: begin tran; update q set v = 5 where id = 2
+  A: 1 affected
+B: declare c cursor local scroll_locks for select id, v from q where id > 2; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B: 1 rows [3|0|1] 1 rows [4|0|1] 0 rows [] 0 rows [] 0 rows []
+A: commit
+  A: done
+B?
+
+## scroll_locks cursor, a key past it, beside a delete #98843ec8
+A: begin tran; delete q where id = 2
+  A: 1 affected
+B: declare c cursor local scroll_locks for select id, v from q where id > 2; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B: 1 rows [3|0|1] 1 rows [4|0|1] 0 rows [] 0 rows [] 0 rows []
+A: commit
+  A: done
+B?
+
+## scroll_locks cursor, a key past it, beside an insert #2685cf88
+A: begin tran; insert q values (0, 7)
+  A: 1 affected
+B: declare c cursor local scroll_locks for select id, v from q where id > 2; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B: 1 rows [3|0|1] 1 rows [4|0|1] 0 rows [] 0 rows [] 0 rows []
+A: commit
+  A: done
+B?
+
+## scroll_locks cursor, a key past it, beside a key moved #53198784
+A: begin tran; update q set id = 9 where id = 2
+  A: 1 affected
+B: declare c cursor local scroll_locks for select id, v from q where id > 2; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [3|0|1] 1 rows [4|0|1] 1 rows [9|0|1] 0 rows [] 0 rows []
+B?
+
+## scroll_locks cursor, a key past it, beside a delete put back #db1c6693
+A: begin tran; delete q where id = 2; insert q values (2, 8)
+  A: 2 affected
+B: declare c cursor local scroll_locks for select id, v from q where id > 2; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B: 1 rows [3|0|1] 1 rows [4|0|1] 0 rows [] 0 rows [] 0 rows []
+A: commit
+  A: done
+B?
+
+## scroll_locks cursor, a join, beside an update #5c6a780a
+A: begin tran; update q set v = 5 where id = 2
+  A: 1 affected
+B: declare c cursor local scroll_locks for select q.id, r.v from r join q on q.id = r.id; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows []
+B?
+
+## scroll_locks cursor, a join, beside a delete #99862f74
+A: begin tran; delete q where id = 2
+  A: 1 affected
+B: declare c cursor local scroll_locks for select q.id, r.v from r join q on q.id = r.id; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows [] 0 rows []
+B?
+
+## scroll_locks cursor, a join, beside an insert #c5fff572
+A: begin tran; insert q values (0, 7)
+  A: 1 affected
+B: declare c cursor local scroll_locks for select q.id, r.v from r join q on q.id = r.id; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B: 1 rows [1|0|1] 1 rows [2|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows []
+A: commit
+  A: done
+B?
+
+## scroll_locks cursor, a join, beside a key moved #de2a4658
+A: begin tran; update q set id = 9 where id = 2
+  A: 1 affected
+B: declare c cursor local scroll_locks for select q.id, r.v from r join q on q.id = r.id; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows [] 0 rows []
+B?
+
+## scroll_locks cursor, a join, beside a delete put back #7ed08d6b
+A: begin tran; delete q where id = 2; insert q values (2, 8)
+  A: 2 affected
+B: declare c cursor local scroll_locks for select q.id, r.v from r join q on q.id = r.id; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows []
+B?
+
+## scroll_locks cursor, a derived table, beside an update #47263a0b
+A: begin tran; update q set v = 5 where id = 2
+  A: 1 affected
+B: declare c cursor local scroll_locks for select id, v from (select id, v from q) d; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|5|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows []
+B?
+
+## scroll_locks cursor, a derived table, beside a delete #70a0589e
+A: begin tran; delete q where id = 2
+  A: 1 affected
+B: declare c cursor local scroll_locks for select id, v from (select id, v from q) d; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows [] 0 rows []
+B?
+
+## scroll_locks cursor, a derived table, beside an insert #b3144eb8
+A: begin tran; insert q values (0, 7)
+  A: 1 affected
+B: declare c cursor local scroll_locks for select id, v from (select id, v from q) d; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [0|7|1] 1 rows [1|0|1] 1 rows [2|0|1] 1 rows [3|0|1] 1 rows [4|0|1]
+B?
+
+## scroll_locks cursor, a derived table, beside a key moved #239d982b
+A: begin tran; update q set id = 9 where id = 2
+  A: 1 affected
+B: declare c cursor local scroll_locks for select id, v from (select id, v from q) d; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [3|0|1] 1 rows [4|0|1] 1 rows [9|0|1] 0 rows []
+B?
+
+## scroll_locks cursor, a derived table, beside a delete put back #2d117418
+A: begin tran; delete q where id = 2; insert q values (2, 8)
+  A: 2 affected
+B: declare c cursor local scroll_locks for select id, v from (select id, v from q) d; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|8|1] 1 rows [3|0|1] 1 rows [4|0|1] 0 rows []
+B?
+
+## default cursor under read committed #2d56900b
+A: begin tran; update q set v = 5 where id = 2
+  A: 1 affected
+B: set transaction isolation level read committed; declare c cursor local  for select id, v from q; open c; fetch c; fetch c; fetch c
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|0|1] 1 rows [3|0|1]
+B?
+
+## default cursor under read uncommitted #e3b547eb
+A: begin tran; update q set v = 5 where id = 2
+  A: 1 affected
+B: set transaction isolation level read uncommitted; declare c cursor local  for select id, v from q; open c; fetch c; fetch c; fetch c
+  B: 1 rows [1|0|1] 1 rows [2|5|1] 1 rows [3|0|1]
+A: rollback
+  A: done
+B?
+
+## default cursor under repeatable read #f5e219e8
+A: begin tran; update q set v = 5 where id = 2
+  A: 1 affected
+B: set transaction isolation level repeatable read; declare c cursor local  for select id, v from q; open c; fetch c; fetch c; fetch c
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|0|1] 1 rows [3|0|1]
+B?
+
+## default cursor under serializable #362cba36
+A: begin tran; update q set v = 5 where id = 2
+  A: 1 affected
+B: set transaction isolation level serializable; declare c cursor local  for select id, v from q; open c; fetch c; fetch c; fetch c
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|0|1] 1 rows [3|0|1]
+B?
+
+## static cursor under read committed #eac23701
+A: begin tran; update q set v = 5 where id = 2
+  A: 1 affected
+B: set transaction isolation level read committed; declare c cursor local static for select id, v from q; open c; fetch c; fetch c; fetch c
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|0|1] 1 rows [3|0|1]
+B?
+
+## static cursor under read uncommitted #db0145fa
+A: begin tran; update q set v = 5 where id = 2
+  A: 1 affected
+B: set transaction isolation level read uncommitted; declare c cursor local static for select id, v from q; open c; fetch c; fetch c; fetch c
+  B: 1 rows [1|0|1] 1 rows [2|5|1] 1 rows [3|0|1]
+A: rollback
+  A: done
+B?
+
+## static cursor under repeatable read #9e7f468e
+A: begin tran; update q set v = 5 where id = 2
+  A: 1 affected
+B: set transaction isolation level repeatable read; declare c cursor local static for select id, v from q; open c; fetch c; fetch c; fetch c
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|0|1] 1 rows [3|0|1]
+B?
+
+## static cursor under serializable #82410888
+A: begin tran; update q set v = 5 where id = 2
+  A: 1 affected
+B: set transaction isolation level serializable; declare c cursor local static for select id, v from q; open c; fetch c; fetch c; fetch c
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|0|1] 1 rows [3|0|1]
+B?
+
+## keyset cursor under read committed #64a012b5
+A: begin tran; update q set v = 5 where id = 2
+  A: 1 affected
+B: set transaction isolation level read committed; declare c cursor local keyset for select id, v from q; open c; fetch c; fetch c; fetch c
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|0|1] 1 rows [3|0|1]
+B?
+
+## keyset cursor under read uncommitted #db6ad813
+A: begin tran; update q set v = 5 where id = 2
+  A: 1 affected
+B: set transaction isolation level read uncommitted; declare c cursor local keyset for select id, v from q; open c; fetch c; fetch c; fetch c
+  B: 1 rows [1|0|1] 1 rows [2|5|1] 1 rows [3|0|1]
+A: rollback
+  A: done
+B?
+
+## keyset cursor under repeatable read #f18952c7
+A: begin tran; update q set v = 5 where id = 2
+  A: 1 affected
+B: set transaction isolation level repeatable read; declare c cursor local keyset for select id, v from q; open c; fetch c; fetch c; fetch c
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|0|1] 1 rows [3|0|1]
+B?
+
+## keyset cursor under serializable #7a2bfb26
+A: begin tran; update q set v = 5 where id = 2
+  A: 1 affected
+B: set transaction isolation level serializable; declare c cursor local keyset for select id, v from q; open c; fetch c; fetch c; fetch c
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|0|1] 1 rows [3|0|1]
+B?
+
+## dynamic scroll cursor under read committed #4160220e
+A: begin tran; update q set v = 5 where id = 2
+  A: 1 affected
+B: set transaction isolation level read committed; declare c cursor local dynamic scroll for select id, v from q; open c; fetch c; fetch c; fetch c
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|0|1] 1 rows [3|0|1]
+B?
+
+## dynamic scroll cursor under read uncommitted #8a1934de
+A: begin tran; update q set v = 5 where id = 2
+  A: 1 affected
+B: set transaction isolation level read uncommitted; declare c cursor local dynamic scroll for select id, v from q; open c; fetch c; fetch c; fetch c
+  B: 1 rows [1|0|1] 1 rows [2|5|1] 1 rows [3|0|1]
+A: rollback
+  A: done
+B?
+
+## dynamic scroll cursor under repeatable read #3fe9014c
+A: begin tran; update q set v = 5 where id = 2
+  A: 1 affected
+B: set transaction isolation level repeatable read; declare c cursor local dynamic scroll for select id, v from q; open c; fetch c; fetch c; fetch c
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|0|1] 1 rows [3|0|1]
+B?
+
+## dynamic scroll cursor under serializable #93c91057
+A: begin tran; update q set v = 5 where id = 2
+  A: 1 affected
+B: set transaction isolation level serializable; declare c cursor local dynamic scroll for select id, v from q; open c; fetch c; fetch c; fetch c
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|0|1] 1 rows [3|0|1]
+B?
+
+## fast_forward cursor under read committed #f3dc9d2f
+A: begin tran; update q set v = 5 where id = 2
+  A: 1 affected
+B: set transaction isolation level read committed; declare c cursor local fast_forward for select id, v from q; open c; fetch c; fetch c; fetch c
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|0|1] 1 rows [3|0|1]
+B?
+
+## fast_forward cursor under read uncommitted #00a3bd1f
+A: begin tran; update q set v = 5 where id = 2
+  A: 1 affected
+B: set transaction isolation level read uncommitted; declare c cursor local fast_forward for select id, v from q; open c; fetch c; fetch c; fetch c
+  B: 1 rows [1|0|1] 1 rows [2|5|1] 1 rows [3|0|1]
+A: rollback
+  A: done
+B?
+
+## fast_forward cursor under repeatable read #5c468e4b
+A: begin tran; update q set v = 5 where id = 2
+  A: 1 affected
+B: set transaction isolation level repeatable read; declare c cursor local fast_forward for select id, v from q; open c; fetch c; fetch c; fetch c
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|0|1] 1 rows [3|0|1]
+B?
+
+## fast_forward cursor under serializable #49063a52
+A: begin tran; update q set v = 5 where id = 2
+  A: 1 affected
+B: set transaction isolation level serializable; declare c cursor local fast_forward for select id, v from q; open c; fetch c; fetch c; fetch c
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|0|1] 1 rows [3|0|1]
+B?
+
+## scroll_locks cursor under read committed #af73e2e5
+A: begin tran; update q set v = 5 where id = 2
+  A: 1 affected
+B: set transaction isolation level read committed; declare c cursor local scroll_locks for select id, v from q; open c; fetch c; fetch c; fetch c
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|0|1] 1 rows [3|0|1]
+B?
+
+## scroll_locks cursor under read uncommitted #6cdcb6ed
+A: begin tran; update q set v = 5 where id = 2
+  A: 1 affected
+B: set transaction isolation level read uncommitted; declare c cursor local scroll_locks for select id, v from q; open c; fetch c; fetch c; fetch c
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|5|1] 1 rows [3|0|1]
+B?
+
+## scroll_locks cursor under repeatable read #07917396
+A: begin tran; update q set v = 5 where id = 2
+  A: 1 affected
+B: set transaction isolation level repeatable read; declare c cursor local scroll_locks for select id, v from q; open c; fetch c; fetch c; fetch c
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|0|1] 1 rows [3|0|1]
+B?
+
+## scroll_locks cursor under serializable #42e4f3ef
+A: begin tran; update q set v = 5 where id = 2
+  A: 1 affected
+B: set transaction isolation level serializable; declare c cursor local scroll_locks for select id, v from q; open c; fetch c; fetch c; fetch c
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|0|1] 1 rows [3|0|1]
+B?
+
+## default cursor under read committed, its locks #3aabfbcb
+B: set transaction isolation level read committed; begin tran; declare c cursor global  for select id, v from q; open c; fetch c; fetch c
+  B: 1 rows [1|0|1] 1 rows [2|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: fetch c
+  B: 1 rows [3|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: close c; deallocate c
+  B: done
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## default cursor under read uncommitted, its locks #92fa9066
+B: set transaction isolation level read uncommitted; begin tran; declare c cursor global  for select id, v from q; open c; fetch c; fetch c
+  B: 1 rows [1|0|1] 1 rows [2|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: fetch c
+  B: 1 rows [3|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: close c; deallocate c
+  B: done
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## default cursor under repeatable read, its locks #2a9205b4
+B: set transaction isolation level repeatable read; begin tran; declare c cursor global  for select id, v from q; open c; fetch c; fetch c
+  B: 1 rows [1|0|1] 1 rows [2|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|S|2]
+B: fetch c
+  B: 1 rows [3|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|S|3]
+B: close c; deallocate c
+  B: done
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|S|3]
+B: rollback
+  B: done
+
+## default cursor under serializable, its locks #2f06c6ff
+B: set transaction isolation level serializable; begin tran; declare c cursor global  for select id, v from q; open c; fetch c; fetch c
+  B: 1 rows [1|0|1] 1 rows [2|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|RangeS-S|2]
+B: fetch c
+  B: 1 rows [3|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|RangeS-S|3]
+B: close c; deallocate c
+  B: done
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|RangeS-S|3]
+B: rollback
+  B: done
+
+## static cursor under read committed, its locks #19dc5115
+B: set transaction isolation level read committed; begin tran; declare c cursor global static for select id, v from q; open c; fetch c; fetch c
+  B: 1 rows [1|0|1] 1 rows [2|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: fetch c
+  B: 1 rows [3|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: close c; deallocate c
+  B: done
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## static cursor under read uncommitted, its locks #e41e4203
+B: set transaction isolation level read uncommitted; begin tran; declare c cursor global static for select id, v from q; open c; fetch c; fetch c
+  B: 1 rows [1|0|1] 1 rows [2|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: fetch c
+  B: 1 rows [3|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: close c; deallocate c
+  B: done
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## static cursor under repeatable read, its locks #c3eff9fc
+B: set transaction isolation level repeatable read; begin tran; declare c cursor global static for select id, v from q; open c; fetch c; fetch c
+  B: 1 rows [1|0|1] 1 rows [2|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|S|4]
+B: fetch c
+  B: 1 rows [3|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|S|4]
+B: close c; deallocate c
+  B: done
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|S|4]
+B: rollback
+  B: done
+
+## static cursor under serializable, its locks #623e9880
+B: set transaction isolation level serializable; begin tran; declare c cursor global static for select id, v from q; open c; fetch c; fetch c
+  B: 1 rows [1|0|1] 1 rows [2|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|RangeS-S|5]
+B: fetch c
+  B: 1 rows [3|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|RangeS-S|5]
+B: close c; deallocate c
+  B: done
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|RangeS-S|5]
+B: rollback
+  B: done
+
+## keyset cursor under read committed, its locks #c1fe139f
+B: set transaction isolation level read committed; begin tran; declare c cursor global keyset for select id, v from q; open c; fetch c; fetch c
+  B: 1 rows [1|0|1] 1 rows [2|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: fetch c
+  B: 1 rows [3|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: close c; deallocate c
+  B: done
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## keyset cursor under read uncommitted, its locks #c2b94c6f
+B: set transaction isolation level read uncommitted; begin tran; declare c cursor global keyset for select id, v from q; open c; fetch c; fetch c
+  B: 1 rows [1|0|1] 1 rows [2|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: fetch c
+  B: 1 rows [3|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: close c; deallocate c
+  B: done
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## keyset cursor under repeatable read, its locks #2286e75d
+B: set transaction isolation level repeatable read; begin tran; declare c cursor global keyset for select id, v from q; open c; fetch c; fetch c
+  B: 1 rows [1|0|1] 1 rows [2|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|S|4]
+B: fetch c
+  B: 1 rows [3|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|S|4]
+B: close c; deallocate c
+  B: done
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|S|4]
+B: rollback
+  B: done
+
+## keyset cursor under serializable, its locks #523d3f6b
+B: set transaction isolation level serializable; begin tran; declare c cursor global keyset for select id, v from q; open c; fetch c; fetch c
+  B: 1 rows [1|0|1] 1 rows [2|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|RangeS-S|5]
+B: fetch c
+  B: 1 rows [3|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|RangeS-S|5]
+B: close c; deallocate c
+  B: done
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|RangeS-S|5]
+B: rollback
+  B: done
+
+## dynamic scroll cursor under read committed, its locks #a1e34cd9
+B: set transaction isolation level read committed; begin tran; declare c cursor global dynamic scroll for select id, v from q; open c; fetch c; fetch c
+  B: 1 rows [1|0|1] 1 rows [2|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: fetch c
+  B: 1 rows [3|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: close c; deallocate c
+  B: done
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## dynamic scroll cursor under read uncommitted, its locks #7bd4855b
+B: set transaction isolation level read uncommitted; begin tran; declare c cursor global dynamic scroll for select id, v from q; open c; fetch c; fetch c
+  B: 1 rows [1|0|1] 1 rows [2|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: fetch c
+  B: 1 rows [3|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: close c; deallocate c
+  B: done
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## dynamic scroll cursor under repeatable read, its locks #c34d215f
+B: set transaction isolation level repeatable read; begin tran; declare c cursor global dynamic scroll for select id, v from q; open c; fetch c; fetch c
+  B: 1 rows [1|0|1] 1 rows [2|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|S|2]
+B: fetch c
+  B: 1 rows [3|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|S|3]
+B: close c; deallocate c
+  B: done
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|S|3]
+B: rollback
+  B: done
+
+## dynamic scroll cursor under serializable, its locks #3a395d57
+B: set transaction isolation level serializable; begin tran; declare c cursor global dynamic scroll for select id, v from q; open c; fetch c; fetch c
+  B: 1 rows [1|0|1] 1 rows [2|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|RangeS-S|2]
+B: fetch c
+  B: 1 rows [3|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|RangeS-S|3]
+B: close c; deallocate c
+  B: done
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|RangeS-S|3]
+B: rollback
+  B: done
+
+## fast_forward cursor under read committed, its locks #467c5ea7
+B: set transaction isolation level read committed; begin tran; declare c cursor global fast_forward for select id, v from q; open c; fetch c; fetch c
+  B: 1 rows [1|0|1] 1 rows [2|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: fetch c
+  B: 1 rows [3|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: close c; deallocate c
+  B: done
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## fast_forward cursor under read uncommitted, its locks #b7d225bb
+B: set transaction isolation level read uncommitted; begin tran; declare c cursor global fast_forward for select id, v from q; open c; fetch c; fetch c
+  B: 1 rows [1|0|1] 1 rows [2|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: fetch c
+  B: 1 rows [3|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: close c; deallocate c
+  B: done
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## fast_forward cursor under repeatable read, its locks #4ad520e5
+B: set transaction isolation level repeatable read; begin tran; declare c cursor global fast_forward for select id, v from q; open c; fetch c; fetch c
+  B: 1 rows [1|0|1] 1 rows [2|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|S|2]
+B: fetch c
+  B: 1 rows [3|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|S|3]
+B: close c; deallocate c
+  B: done
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|S|3]
+B: rollback
+  B: done
+
+## fast_forward cursor under serializable, its locks #9ee3a326
+B: set transaction isolation level serializable; begin tran; declare c cursor global fast_forward for select id, v from q; open c; fetch c; fetch c
+  B: 1 rows [1|0|1] 1 rows [2|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|RangeS-S|2]
+B: fetch c
+  B: 1 rows [3|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|RangeS-S|3]
+B: close c; deallocate c
+  B: done
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|RangeS-S|3]
+B: rollback
+  B: done
+
+## scroll_locks cursor under read committed, its locks #3ad03104
+B: set transaction isolation level read committed; begin tran; declare c cursor global scroll_locks for select id, v from q; open c; fetch c; fetch c
+  B: 1 rows [1|0|1] 1 rows [2|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|U|1]
+B: fetch c
+  B: 1 rows [3|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|U|1]
+B: close c; deallocate c
+  B: done
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## scroll_locks cursor under read uncommitted, its locks #ef1896f6
+B: set transaction isolation level read uncommitted; begin tran; declare c cursor global scroll_locks for select id, v from q; open c; fetch c; fetch c
+  B: 1 rows [1|0|1] 1 rows [2|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|U|1]
+B: fetch c
+  B: 1 rows [3|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|U|1]
+B: close c; deallocate c
+  B: done
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## scroll_locks cursor under repeatable read, its locks #64734b11
+B: set transaction isolation level repeatable read; begin tran; declare c cursor global scroll_locks for select id, v from q; open c; fetch c; fetch c
+  B: 1 rows [1|0|1] 1 rows [2|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  2 rows [q|KEY|S|2 q|KEY|U|1]
+B: fetch c
+  B: 1 rows [3|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  2 rows [q|KEY|S|3 q|KEY|U|1]
+B: close c; deallocate c
+  B: done
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|S|3]
+B: rollback
+  B: done
+
+## scroll_locks cursor under serializable, its locks #65c71445
+B: set transaction isolation level serializable; begin tran; declare c cursor global scroll_locks for select id, v from q; open c; fetch c; fetch c
+  B: 1 rows [1|0|1] 1 rows [2|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  2 rows [q|KEY|RangeS-S|2 q|KEY|U|1]
+B: fetch c
+  B: 1 rows [3|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  2 rows [q|KEY|RangeS-S|3 q|KEY|U|1]
+B: close c; deallocate c
+  B: done
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|RangeS-S|3]
+B: rollback
+  B: done
+
+## default cursor UPDLOCK, its locks #b63991f1
+B: begin tran; declare c cursor global  for select id, v from q with (updlock); open c; fetch c; fetch c
+  B: 1 rows [1|0|1] 1 rows [2|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|U|2]
+B: close c; deallocate c
+  B: done
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|U|2]
+B: rollback
+  B: done
+
+## default cursor XLOCK, its locks #132e1e2a
+B: begin tran; declare c cursor global  for select id, v from q with (xlock); open c; fetch c; fetch c
+  B: 1 rows [1|0|1] 1 rows [2|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|X|2]
+B: close c; deallocate c
+  B: done
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|X|2]
+B: rollback
+  B: done
+
+## default cursor HOLDLOCK, its locks #166fd1ab
+B: begin tran; declare c cursor global  for select id, v from q with (holdlock); open c; fetch c; fetch c
+  B: 1 rows [1|0|1] 1 rows [2|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|RangeS-S|2]
+B: close c; deallocate c
+  B: done
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|RangeS-S|2]
+B: rollback
+  B: done
+
+## default cursor REPEATABLEREAD, its locks #d0e84b6f
+B: begin tran; declare c cursor global  for select id, v from q with (repeatableread); open c; fetch c; fetch c
+  B: 1 rows [1|0|1] 1 rows [2|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|S|2]
+B: close c; deallocate c
+  B: done
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|S|2]
+B: rollback
+  B: done
+
+## static cursor UPDLOCK, its locks #bac79e9f
+B: begin tran; declare c cursor global static for select id, v from q with (updlock); open c; fetch c; fetch c
+  B: 1 rows [1|0|1] 1 rows [2|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|U|4]
+B: close c; deallocate c
+  B: done
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|U|4]
+B: rollback
+  B: done
+
+## static cursor XLOCK, its locks #63c7bc5b
+B: begin tran; declare c cursor global static for select id, v from q with (xlock); open c; fetch c; fetch c
+  B: 1 rows [1|0|1] 1 rows [2|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|X|4]
+B: close c; deallocate c
+  B: done
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|X|4]
+B: rollback
+  B: done
+
+## static cursor HOLDLOCK, its locks #f9b6add0
+B: begin tran; declare c cursor global static for select id, v from q with (holdlock); open c; fetch c; fetch c
+  B: 1 rows [1|0|1] 1 rows [2|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|RangeS-S|5]
+B: close c; deallocate c
+  B: done
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|RangeS-S|5]
+B: rollback
+  B: done
+
+## static cursor REPEATABLEREAD, its locks #2be939f5
+B: begin tran; declare c cursor global static for select id, v from q with (repeatableread); open c; fetch c; fetch c
+  B: 1 rows [1|0|1] 1 rows [2|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|S|4]
+B: close c; deallocate c
+  B: done
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|S|4]
+B: rollback
+  B: done
+
+## keyset cursor UPDLOCK, its locks #9905c137
+B: begin tran; declare c cursor global keyset for select id, v from q with (updlock); open c; fetch c; fetch c
+  B: 1 rows [1|0|1] 1 rows [2|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|U|4]
+B: close c; deallocate c
+  B: done
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|U|4]
+B: rollback
+  B: done
+
+## keyset cursor XLOCK, its locks #83da53c8
+B: begin tran; declare c cursor global keyset for select id, v from q with (xlock); open c; fetch c; fetch c
+  B: 1 rows [1|0|1] 1 rows [2|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|X|4]
+B: close c; deallocate c
+  B: done
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|X|4]
+B: rollback
+  B: done
+
+## keyset cursor HOLDLOCK, its locks #a2bf1c31
+B: begin tran; declare c cursor global keyset for select id, v from q with (holdlock); open c; fetch c; fetch c
+  B: 1 rows [1|0|1] 1 rows [2|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|RangeS-S|5]
+B: close c; deallocate c
+  B: done
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|RangeS-S|5]
+B: rollback
+  B: done
+
+## keyset cursor REPEATABLEREAD, its locks #aaaaf94f
+B: begin tran; declare c cursor global keyset for select id, v from q with (repeatableread); open c; fetch c; fetch c
+  B: 1 rows [1|0|1] 1 rows [2|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|S|4]
+B: close c; deallocate c
+  B: done
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|S|4]
+B: rollback
+  B: done
+
+## dynamic scroll cursor UPDLOCK, its locks #01e2b0dd
+B: begin tran; declare c cursor global dynamic scroll for select id, v from q with (updlock); open c; fetch c; fetch c
+  B: 1 rows [1|0|1] 1 rows [2|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|U|2]
+B: close c; deallocate c
+  B: done
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|U|2]
+B: rollback
+  B: done
+
+## dynamic scroll cursor XLOCK, its locks #bc54f28d
+B: begin tran; declare c cursor global dynamic scroll for select id, v from q with (xlock); open c; fetch c; fetch c
+  B: 1 rows [1|0|1] 1 rows [2|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|X|2]
+B: close c; deallocate c
+  B: done
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|X|2]
+B: rollback
+  B: done
+
+## dynamic scroll cursor HOLDLOCK, its locks #e7b621e9
+B: begin tran; declare c cursor global dynamic scroll for select id, v from q with (holdlock); open c; fetch c; fetch c
+  B: 1 rows [1|0|1] 1 rows [2|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|RangeS-S|2]
+B: close c; deallocate c
+  B: done
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|RangeS-S|2]
+B: rollback
+  B: done
+
+## dynamic scroll cursor REPEATABLEREAD, its locks #5a02ce96
+B: begin tran; declare c cursor global dynamic scroll for select id, v from q with (repeatableread); open c; fetch c; fetch c
+  B: 1 rows [1|0|1] 1 rows [2|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|S|2]
+B: close c; deallocate c
+  B: done
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|S|2]
+B: rollback
+  B: done
+
+## fast_forward cursor UPDLOCK, its locks #cbaab491
+B: begin tran; declare c cursor global fast_forward for select id, v from q with (updlock); open c; fetch c; fetch c
+  B: 1 rows [1|0|1] 1 rows [2|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|U|2]
+B: close c; deallocate c
+  B: done
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|U|2]
+B: rollback
+  B: done
+
+## fast_forward cursor XLOCK, its locks #820d7e13
+B: begin tran; declare c cursor global fast_forward for select id, v from q with (xlock); open c; fetch c; fetch c
+  B: 1 rows [1|0|1] 1 rows [2|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|X|2]
+B: close c; deallocate c
+  B: done
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|X|2]
+B: rollback
+  B: done
+
+## fast_forward cursor HOLDLOCK, its locks #adaf7da6
+B: begin tran; declare c cursor global fast_forward for select id, v from q with (holdlock); open c; fetch c; fetch c
+  B: 1 rows [1|0|1] 1 rows [2|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|RangeS-S|2]
+B: close c; deallocate c
+  B: done
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|RangeS-S|2]
+B: rollback
+  B: done
+
+## fast_forward cursor REPEATABLEREAD, its locks #62c7d812
+B: begin tran; declare c cursor global fast_forward for select id, v from q with (repeatableread); open c; fetch c; fetch c
+  B: 1 rows [1|0|1] 1 rows [2|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|S|2]
+B: close c; deallocate c
+  B: done
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|S|2]
+B: rollback
+  B: done
+
+## scroll_locks cursor UPDLOCK, its locks #29898a9c
+B: begin tran; declare c cursor global scroll_locks for select id, v from q with (updlock); open c; fetch c; fetch c
+  B: 1 rows [1|0|1] 1 rows [2|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|U|2]
+B: close c; deallocate c
+  B: done
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|U|2]
+B: rollback
+  B: done
+
+## scroll_locks cursor XLOCK, its locks #7bc284ff
+B: begin tran; declare c cursor global scroll_locks for select id, v from q with (xlock); open c; fetch c; fetch c
+  B: 1 rows [1|0|1] 1 rows [2|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  2 rows [q|KEY|U|1 q|KEY|X|2]
+B: close c; deallocate c
+  B: done
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|X|2]
+B: rollback
+  B: done
+
+## scroll_locks cursor HOLDLOCK, its locks #1fc495f6
+B: begin tran; declare c cursor global scroll_locks for select id, v from q with (holdlock); open c; fetch c; fetch c
+  B: 1 rows [1|0|1] 1 rows [2|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  2 rows [q|KEY|RangeS-S|2 q|KEY|U|1]
+B: close c; deallocate c
+  B: done
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|RangeS-S|2]
+B: rollback
+  B: done
+
+## scroll_locks cursor REPEATABLEREAD, its locks #e541ed8b
+B: begin tran; declare c cursor global scroll_locks for select id, v from q with (repeatableread); open c; fetch c; fetch c
+  B: 1 rows [1|0|1] 1 rows [2|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  2 rows [q|KEY|S|2 q|KEY|U|1]
+B: close c; deallocate c
+  B: done
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  1 rows [q|KEY|S|2]
+B: rollback
+  B: done
+
+## default cursor under READ_COMMITTED_SNAPSHOT versions, a write between its fetches #0d8b8f78
+B: set transaction isolation level read committed; begin tran; declare c cursor global  for select id, v from q; open c; fetch c
+  B: 1 rows [1|0|1]
+A: update q set v = 5 where id in (2, 3)
+  A: 2 affected
+B: fetch c
+  B: 1 rows [2|5|1]
+A: begin tran; update q set v = 6 where id = 3
+  A: 1 affected
+B: fetch c
+  B: 1 rows [3|5|1]
+A: rollback
+  A: done
+B?
+B: close c; deallocate c; commit
+  B: done
+
+## default cursor under SNAPSHOT versions, a write between its fetches #83f16fd6
+B: set transaction isolation level snapshot; begin tran; declare c cursor global  for select id, v from q; open c; fetch c
+  B: 1 rows [1|0|1]
+A: update q set v = 5 where id in (2, 3)
+  A: 2 affected
+B: fetch c
+  B: 1 rows [2|0|1]
+A: begin tran; update q set v = 6 where id = 3
+  A: 1 affected
+B: fetch c
+  B: 1 rows [3|0|1]
+A: rollback
+  A: done
+B?
+B: close c; deallocate c; commit
+  B: done
+
+## static cursor under READ_COMMITTED_SNAPSHOT versions, a write between its fetches #3d0a0c3c
+B: set transaction isolation level read committed; begin tran; declare c cursor global static for select id, v from q; open c; fetch c
+  B: 1 rows [1|0|1]
+A: update q set v = 5 where id in (2, 3)
+  A: 2 affected
+B: fetch c
+  B: 1 rows [2|0|1]
+A: begin tran; update q set v = 6 where id = 3
+  A: 1 affected
+B: fetch c
+  B: 1 rows [3|0|1]
+A: rollback
+  A: done
+B?
+B: close c; deallocate c; commit
+  B: done
+
+## static cursor under SNAPSHOT versions, a write between its fetches #ce2ce5a6
+B: set transaction isolation level snapshot; begin tran; declare c cursor global static for select id, v from q; open c; fetch c
+  B: 1 rows [1|0|1]
+A: update q set v = 5 where id in (2, 3)
+  A: 2 affected
+B: fetch c
+  B: 1 rows [2|0|1]
+A: begin tran; update q set v = 6 where id = 3
+  A: 1 affected
+B: fetch c
+  B: 1 rows [3|0|1]
+A: rollback
+  A: done
+B?
+B: close c; deallocate c; commit
+  B: done
+
+## keyset cursor under READ_COMMITTED_SNAPSHOT versions, a write between its fetches #c4ebf958
+B: set transaction isolation level read committed; begin tran; declare c cursor global keyset for select id, v from q; open c; fetch c
+  B: 1 rows [1|0|1]
+A: update q set v = 5 where id in (2, 3)
+  A: 2 affected
+B: fetch c
+  B: 1 rows [2|5|1]
+A: begin tran; update q set v = 6 where id = 3
+  A: 1 affected
+B: fetch c
+  B: 1 rows [3|5|1]
+A: rollback
+  A: done
+B?
+B: close c; deallocate c; commit
+  B: done
+
+## keyset cursor under SNAPSHOT versions, a write between its fetches #8763b2ff
+B: set transaction isolation level snapshot; begin tran; declare c cursor global keyset for select id, v from q; open c; fetch c
+  B: 1 rows [1|0|1]
+A: update q set v = 5 where id in (2, 3)
+  A: 2 affected
+B: fetch c
+  B: 1 rows [2|0|1]
+A: begin tran; update q set v = 6 where id = 3
+  A: 1 affected
+B: fetch c
+  B: 1 rows [3|0|1]
+A: rollback
+  A: done
+B?
+B: close c; deallocate c; commit
+  B: done
+
+## dynamic scroll cursor under READ_COMMITTED_SNAPSHOT versions, a write between its fetches #019422b5
+B: set transaction isolation level read committed; begin tran; declare c cursor global dynamic scroll for select id, v from q; open c; fetch c
+  B: 1 rows [1|0|1]
+A: update q set v = 5 where id in (2, 3)
+  A: 2 affected
+B: fetch c
+  B: 1 rows [2|5|1]
+A: begin tran; update q set v = 6 where id = 3
+  A: 1 affected
+B: fetch c
+  B: 1 rows [3|5|1]
+A: rollback
+  A: done
+B?
+B: close c; deallocate c; commit
+  B: done
+
+## dynamic scroll cursor under SNAPSHOT versions, a write between its fetches #94dd3391
+B: set transaction isolation level snapshot; begin tran; declare c cursor global dynamic scroll for select id, v from q; open c; fetch c
+  B: 1 rows [1|0|1]
+A: update q set v = 5 where id in (2, 3)
+  A: 2 affected
+B: fetch c
+  B: 1 rows [2|0|1]
+A: begin tran; update q set v = 6 where id = 3
+  A: 1 affected
+B: fetch c
+  B: 1 rows [3|0|1]
+A: rollback
+  A: done
+B?
+B: close c; deallocate c; commit
+  B: done
+
+## fast_forward cursor under READ_COMMITTED_SNAPSHOT versions, a write between its fetches #485905a1
+B: set transaction isolation level read committed; begin tran; declare c cursor global fast_forward for select id, v from q; open c; fetch c
+  B: 1 rows [1|0|1]
+A: update q set v = 5 where id in (2, 3)
+  A: 2 affected
+B: fetch c
+  B: 1 rows [2|5|1]
+A: begin tran; update q set v = 6 where id = 3
+  A: 1 affected
+B: fetch c
+  B: 1 rows [3|5|1]
+A: rollback
+  A: done
+B?
+B: close c; deallocate c; commit
+  B: done
+
+## fast_forward cursor under SNAPSHOT versions, a write between its fetches #d5361ee0
+B: set transaction isolation level snapshot; begin tran; declare c cursor global fast_forward for select id, v from q; open c; fetch c
+  B: 1 rows [1|0|1]
+A: update q set v = 5 where id in (2, 3)
+  A: 2 affected
+B: fetch c
+  B: 1 rows [2|0|1]
+A: begin tran; update q set v = 6 where id = 3
+  A: 1 affected
+B: fetch c
+  B: 1 rows [3|0|1]
+A: rollback
+  A: done
+B?
+B: close c; deallocate c; commit
+  B: done
+
+## scroll_locks cursor under READ_COMMITTED_SNAPSHOT versions, a write between its fetches #e46ed766
+B: set transaction isolation level read committed; begin tran; declare c cursor global scroll_locks for select id, v from q; open c; fetch c
+  B: 1 rows [1|0|1]
+A: update q set v = 5 where id in (2, 3)
+  A: 2 affected
+B: fetch c
+  B: 1 rows [2|5|1]
+A: begin tran; update q set v = 6 where id = 3
+  A: 1 affected
+B: fetch c
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [3|5|1]
+B?
+B: close c; deallocate c; commit
+  B: done
+
+## scroll_locks cursor under SNAPSHOT versions, a write between its fetches #aa92f2a5
+B: set transaction isolation level snapshot; begin tran; declare c cursor global scroll_locks for select id, v from q; open c; fetch c
+  B: 1 rows [1|0|1]
+A: update q set v = 5 where id in (2, 3)
+  A: 2 affected
+B: fetch c
+  B: Msg 3960 state 2: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.q' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+A: begin tran; update q set v = 6 where id = 3
+  A: 1 affected
+B: fetch c
+  B: 1 rows [2|5|1]
+A: rollback
+  A: done
+B?
+B: close c; deallocate c; commit
+  B: Msg 3902 state 1: The COMMIT TRANSACTION request has no corresponding BEGIN TRANSACTION.
+
+## default cursor over a heap, beside a delete #415a2ae0
+A: begin tran; delete h where id = 2; insert h values (9, 9)
+  A: 2 affected
+B: declare c cursor local  for select id, v from h; open c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|0|1] 1 rows [3|0|1] 0 rows []
+B?
+
+## static cursor over a heap, beside a delete #41a29bba
+A: begin tran; delete h where id = 2; insert h values (9, 9)
+  A: 2 affected
+B: declare c cursor local static for select id, v from h; open c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|0|1] 1 rows [3|0|1] 0 rows []
+B?
+
+## keyset cursor over a heap, beside a delete #a6ee2053
+A: begin tran; delete h where id = 2; insert h values (9, 9)
+  A: 2 affected
+B: declare c cursor local keyset for select id, v from h; open c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|0|1] 1 rows [3|0|1] 0 rows []
+B?
+
+## dynamic scroll cursor over a heap, beside a delete #c5937283
+A: begin tran; delete h where id = 2; insert h values (9, 9)
+  A: 2 affected
+B: declare c cursor local dynamic scroll for select id, v from h; open c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|0|1] 1 rows [3|0|1] 0 rows []
+B?
+
+## fast_forward cursor over a heap, beside a delete #74cab26e
+A: begin tran; delete h where id = 2; insert h values (9, 9)
+  A: 2 affected
+B: declare c cursor local fast_forward for select id, v from h; open c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|0|1] 1 rows [3|0|1] 0 rows []
+B?
+
+## scroll_locks cursor over a heap, beside a delete #d2351fa1
+A: begin tran; delete h where id = 2; insert h values (9, 9)
+  A: 2 affected
+B: declare c cursor local scroll_locks for select id, v from h; open c; fetch c; fetch c; fetch c; fetch c
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|0|1] 1 rows [3|0|1] 0 rows []
+B?
+

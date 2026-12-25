@@ -1,0 +1,80 @@
+-- cursors and lock hints
+@kind: default = 
+@kind: static = static
+@kind: keyset = keyset
+@kind: dynamic = dynamic
+@kind: fast_forward = fast_forward
+@kind: scroll_locks = scroll_locks
+@kind: read_only = read_only
+@from: table = q
+@from: view = w
+@hint: no hint = 
+@hint: NOLOCK = with (nolock)
+@hint: READPAST = with (readpast)
+@hint: NOWAIT = with (nowait)
+
+## {kind} cursor over {from} {hint}
+S: create table q (id int not null primary key, v int not null); insert q values (1, 0), (2, 0); create table r (id int not null primary key, v int not null); insert r values (1, 0), (2, 0); create table e (id int not null primary key); exec('create view w as select * from q'); exec('create view ws as select id, (select v from q where q.id = r.id) v from r'); exec('create view wl as select * from q with (tablockx)')
+A: begin tran; update q set v = 5 where id = 1
+B: declare c cursor local {kind} for select id, v from {from} {hint}; open c; fetch c; fetch c; fetch c
+A: rollback
+B?
+
+## {kind} cursor over {from} {hint}, the locks of its fetches
+S: create table q (id int not null primary key, v int not null); insert q values (1, 0), (2, 0); create table r (id int not null primary key, v int not null); insert r values (1, 0), (2, 0); create table e (id int not null primary key); exec('create view w as select * from q'); exec('create view ws as select id, (select v from q where q.id = r.id) v from r'); exec('create view wl as select * from q with (tablockx)')
+B: begin tran; declare c cursor local {kind} for select id, v from {from} {hint}; open c; fetch c
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+B: rollback
+
+@kind2: default = 
+@kind2: static = static
+@kind2: keyset = keyset
+@kind2: dynamic = dynamic
+@kind2: fast_forward = fast_forward
+@kind2: scroll_locks = scroll_locks
+@kind2: read_only = read_only
+@from2: subquery view = ws
+@hint2: no hint = 
+@hint2: NOLOCK = with (nolock)
+@hint2: READPAST = with (readpast)
+## {kind2} cursor over {from2} {hint2}
+S: create table q (id int not null primary key, v int not null); insert q values (1, 0), (2, 0); create table r (id int not null primary key, v int not null); insert r values (1, 0), (2, 0); create table e (id int not null primary key); exec('create view w as select * from q'); exec('create view ws as select id, (select v from q where q.id = r.id) v from r'); exec('create view wl as select * from q with (tablockx)')
+A: begin tran; update q set v = 5 where id = 1
+B: declare c cursor local {kind2} for select id, v from {from2} {hint2}; open c; fetch c; fetch c; fetch c
+A: rollback
+B?
+
+## {kind2} cursor over {from2} {hint2}, the locks of its fetches
+S: create table q (id int not null primary key, v int not null); insert q values (1, 0), (2, 0); create table r (id int not null primary key, v int not null); insert r values (1, 0), (2, 0); create table e (id int not null primary key); exec('create view w as select * from q'); exec('create view ws as select id, (select v from q where q.id = r.id) v from r'); exec('create view wl as select * from q with (tablockx)')
+B: begin tran; declare c cursor local {kind2} for select id, v from {from2} {hint2}; open c; fetch c
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+B: rollback
+
+@kind3: default = 
+@kind3: static = static
+@kind3: dynamic = dynamic
+@kind3: fast_forward = fast_forward
+@kind3: scroll_locks = scroll_locks
+@kind3: read_only = read_only
+@from3: subquery view = ws
+@hint3: NOWAIT = with (nowait)
+## {kind3} cursor over {from3} {hint3}
+S: create table q (id int not null primary key, v int not null); insert q values (1, 0), (2, 0); create table r (id int not null primary key, v int not null); insert r values (1, 0), (2, 0); create table e (id int not null primary key); exec('create view w as select * from q'); exec('create view ws as select id, (select v from q where q.id = r.id) v from r'); exec('create view wl as select * from q with (tablockx)')
+A: begin tran; update q set v = 5 where id = 1
+B: declare c cursor local {kind3} for select id, v from {from3} {hint3}; open c; fetch c; fetch c; fetch c
+A: rollback
+B?
+
+## {kind3} cursor over {from3} {hint3}, the locks of its fetches
+S: create table q (id int not null primary key, v int not null); insert q values (1, 0), (2, 0); create table r (id int not null primary key, v int not null); insert r values (1, 0), (2, 0); create table e (id int not null primary key); exec('create view w as select * from q'); exec('create view ws as select id, (select v from q where q.id = r.id) v from r'); exec('create view wl as select * from q with (tablockx)')
+B: begin tran; declare c cursor local {kind3} for select id, v from {from3} {hint3}; open c; fetch c
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+B: rollback
+
+## keyset cursor over a view whose subquery is refused a lock
+known: a body's select list is read by the OPEN (docs/cursors.md, Not modeled yet)
+S: create table q (id int not null primary key, v int not null); insert q values (1, 0), (2, 0); create table r (id int not null primary key, v int not null); insert r values (1, 0), (2, 0); create table e (id int not null primary key); exec('create view w as select * from q'); exec('create view ws as select id, (select v from q where q.id = r.id) v from r'); exec('create view wl as select * from q with (tablockx)')
+A: begin tran; update q set v = 5 where id = 1
+B: declare c cursor local keyset for select id, v from ws with (nowait); open c; fetch c; fetch c; fetch c
+A: rollback
+B?

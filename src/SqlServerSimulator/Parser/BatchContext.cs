@@ -1480,6 +1480,17 @@ internal sealed partial class BatchContext
     public int ConditionRuns;
 
     /// <summary>
+    /// Set while a cursor's query, or a body it reads through, is bound at its
+    /// <c>DECLARE</c>, whose reads note where they were bound
+    /// (<see cref="DataLockPlan.Site"/>) for the <c>OPEN</c> and
+    /// <c>FETCH</c>es that run them.
+    /// </summary>
+    public bool DeclaresCursor;
+
+    /// <summary>What the <c>OPEN</c> or <c>FETCH</c> running reads its cursor's tables under; null outside one.</summary>
+    public Selection.CursorReads? CursorReads;
+
+    /// <summary>
     /// Set on a body parsed for its shape alone — by its <c>CREATE</c>, or for
     /// its columns and what else it offers the statement referencing it — and
     /// parsed again to run, which takes the locks on the rows it reads (probed

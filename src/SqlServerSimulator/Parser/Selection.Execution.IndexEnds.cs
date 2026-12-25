@@ -25,7 +25,8 @@ internal sealed partial class Selection
         BatchContext batch, Func<MultiPartName, SqlValue>? outerResolver)
     {
         if (sources.Length != 1 || joins.Length != 0 || aggregates.Count == 0
-            || sources[0] is not { BackingTable: { } table, LateralPlan: null, HeapPlan: { RowMode: null, SerializableRangeMode: null, Pages: null, WriteTargetAddresses: null, RowTxScoped: false } })
+            || sources[0] is not { BackingTable: { } table, LateralPlan: null, HeapPlan: { } planned }
+            || batch.PlanForRead(table, planned) is not { RowMode: null, SerializableRangeMode: null, Pages: null, WriteTargetAddresses: null, RowTxScoped: false })
         {
             return null;
         }

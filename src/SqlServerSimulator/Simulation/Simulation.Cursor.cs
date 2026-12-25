@@ -143,6 +143,7 @@ partial class Simulation
         using (ParserScope.Enter(ref context.PartitionedWriteReads, reads))
         {
             batch.CursorDeclarationSnapshot = new(BatchContext.VariableNameComparer);
+            batch.DeclaresCursor = true;
             try
             {
                 selection = ParseBodyQuery(context);
@@ -150,6 +151,7 @@ partial class Simulation
             finally
             {
                 batch.CursorDeclarationSnapshot = null;
+                batch.DeclaresCursor = false;
             }
         }
         // A cursor's query can't create a table (probed 2026-10-02 against
@@ -678,14 +680,25 @@ partial class Simulation
         // SQL Server 2025).
         int status;
         SqlValue[]? values;
+        SimulatedSqlException? failed = null;
         try
         {
             (status, values) = cursor.Fetch(batch, direction, offset);
         }
-        catch (SimulatedSqlException)
+        catch (SimulatedSqlException error)
         {
             connection.LastFetchStatus = -1;
-            throw;
+            if (intoVariables is not null || error.Number is >= 16900 and < 17000)
+                throw;
+            (status, values, failed) = (-1, null, error);
+        }
+        if (failed is not null)
+        {
+            // One that fails reading its row, or waiting for it, has sent its
+            // result's shape by then, ahead of the error (probed 2026-12-25
+            // against SQL Server 2025).
+            yield return cursor.FetchResult([]);
+            throw failed;
         }
         // A principal without UNMASK fetches masked values, as its SELECT
         // would read them (probed 2026-09-27 against SQL Server 2025).

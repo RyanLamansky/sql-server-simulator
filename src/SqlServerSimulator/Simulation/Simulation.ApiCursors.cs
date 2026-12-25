@@ -239,26 +239,37 @@ partial class Simulation
         using var fetchCommand = connection.CreateCommand();
         fetchCommand.CommandText = " ";
         var batch = api.FetchBatch(fetchCommand);
+        // The batch runs no statement of its own, whose end would let go of
+        // what the fetch locks and the snapshot it reads at.
+        var enclosingSnapshot = Volatile.Read(ref connection.Session.StatementSnapshotXid);
         var start = -1;
         var status = 0;
-        for (var i = 0L; i < skip && status == 0; i++)
-            (status, _) = api.Cursor.Fetch(batch, FetchDirection.Next, 0);
-        for (var i = 0; i < nrows && status is 0 or -2; i++)
+        try
         {
-            (status, var values) = api.Cursor.Fetch(batch, i == 0 ? firstDirection : FetchDirection.Next, offset);
-            if (i == 0 && status is 0 or -2)
-                start = api.Cursor.FetchBufferStart;
-            if (status == -2)
+            for (var i = 0L; i < skip && status == 0; i++)
+                (status, _) = api.Cursor.Fetch(batch, FetchDirection.Next, 0);
+            for (var i = 0; i < nrows && status is 0 or -2; i++)
             {
-                rows.Add(Cursor.WithRowStat(api.Cursor.DeletedMemberValues(), 2));
-                api.Buffer.Add(new (int Page, int Slot)?[api.Cursor.BaseTables.Length]);
-                continue;
+                (status, var values) = api.Cursor.Fetch(batch, i == 0 ? firstDirection : FetchDirection.Next, offset);
+                if (i == 0 && status is 0 or -2)
+                    start = api.Cursor.FetchBufferStart;
+                if (status == -2)
+                {
+                    rows.Add(Cursor.WithRowStat(api.Cursor.DeletedMemberValues(), 2));
+                    api.Buffer.Add(new (int Page, int Slot)?[api.Cursor.BaseTables.Length]);
+                    continue;
+                }
+                if (status != 0 || values is null)
+                    break;
+                rows.Add(Cursor.WithRowStat(values, 1));
+                if (api.Cursor.CurrentRids is { } rids)
+                    api.Buffer.Add(rids);
             }
-            if (status != 0 || values is null)
-                break;
-            rows.Add(Cursor.WithRowStat(values, 1));
-            if (api.Cursor.CurrentRids is { } rids)
-                api.Buffer.Add(rids);
+        }
+        finally
+        {
+            batch.ReleaseStatementSchemaLocks();
+            LeaveSnapshot(connection.Session, enclosingSnapshot);
         }
         api.Cursor.ApiFetchBuffer = (rows.Count, rows.Count == 0 ? -1 : start);
         // The fetch leaves @@ROWCOUNT at the rows it sent and

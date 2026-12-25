@@ -21,7 +21,8 @@ internal readonly struct DataLockPlan(
     bool snapshotConflictCheck = false,
     RowAddressMap? writeTargetAddresses = null,
     PagePosition? pages = null,
-    bool heldByStatement = false)
+    bool heldByStatement = false,
+    CursorReadSite? site = null)
 {
     /// <summary>
     /// Lock mode to acquire per touched row, or <c>null</c> when no row-
@@ -109,6 +110,17 @@ internal readonly struct DataLockPlan(
     /// (<c>BatchContext.TouchPage</c>).
     /// </summary>
     public readonly PagePosition? Pages = pages;
+
+    /// <summary>
+    /// For a table a cursor's query reads, where <c>DECLARE</c> bound it: its
+    /// <c>OPEN</c> and <c>FETCH</c>es read under a plan made anew from there
+    /// (<c>BatchContext.PlanForRead</c>). Null for every other read.
+    /// </summary>
+    public readonly CursorReadSite? Site = site;
+
+    /// <summary>This plan, bound at <paramref name="site"/>.</summary>
+    public DataLockPlan At(CursorReadSite site) =>
+        new(this.RowMode, this.RowTxScoped, this.SkipBlockedRows, this.NoLockReader, this.SerializableRangeMode, this.Fence, this.LockingRead, this.SnapshotConflictCheck, this.WriteTargetAddresses, this.Pages, this.HeldByStatement, site);
 
     /// <summary>This plan with <see cref="LockingRead"/> and <see cref="SnapshotConflictCheck"/> set as given.</summary>
     public DataLockPlan WithVersioningRule(bool lockingRead, bool snapshotConflictCheck) =>

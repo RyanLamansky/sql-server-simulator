@@ -1,0 +1,78 @@
+-- what an OPEN and a FETCH read and lock at each isolation level, beside each write
+@kind: default = 
+@kind: static = static
+@kind: keyset = keyset
+@kind: dynamic scroll = dynamic scroll
+@kind: fast_forward = fast_forward
+@kind: scroll_locks = scroll_locks
+@write: an update = update q set v = 5 where id = 2
+@write: a delete = delete q where id = 2
+@write: an insert = insert q values (0, 7)
+@write: a key moved = update q set id = 9 where id = 2
+@write: a delete put back = delete q where id = 2; insert q values (2, 8)
+@from: filter on the row = select id, v from q where v = 0
+@from: no filter = select id, v from q
+@from: a key past it = select id, v from q where id > 2
+@from: a join = select q.id, r.v from r join q on q.id = r.id
+@from: a derived table = select id, v from (select id, v from q) d
+
+## {kind} cursor, {from}, beside {write}
+S: create table q (id int not null primary key, v int not null); insert q values (1, 0), (2, 0), (3, 0), (4, 0); create table r (id int not null primary key, v int not null); insert r values (1, 0), (2, 0), (3, 0), (4, 0); create table h (id int not null, v int not null); insert h values (1, 0), (2, 0), (3, 0)
+A: begin tran; {write}
+B: declare c cursor local {kind} for {from}; open c; fetch c; fetch c; fetch c; fetch c; fetch c
+A: commit
+B?
+
+@level: read committed = read committed
+@level: read uncommitted = read uncommitted
+@level: repeatable read = repeatable read
+@level: serializable = serializable
+
+## {kind} cursor under {level}
+S: create table q (id int not null primary key, v int not null); insert q values (1, 0), (2, 0), (3, 0), (4, 0); create table r (id int not null primary key, v int not null); insert r values (1, 0), (2, 0), (3, 0), (4, 0); create table h (id int not null, v int not null); insert h values (1, 0), (2, 0), (3, 0)
+A: begin tran; update q set v = 5 where id = 2
+B: set transaction isolation level {level}; declare c cursor local {kind} for select id, v from q; open c; fetch c; fetch c; fetch c
+A: rollback
+B?
+
+## {kind} cursor under {level}, its locks
+S: create table q (id int not null primary key, v int not null); insert q values (1, 0), (2, 0), (3, 0), (4, 0); create table r (id int not null primary key, v int not null); insert r values (1, 0), (2, 0), (3, 0), (4, 0); create table h (id int not null, v int not null); insert h values (1, 0), (2, 0), (3, 0)
+B: set transaction isolation level {level}; begin tran; declare c cursor global {kind} for select id, v from q; open c; fetch c; fetch c
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+B: fetch c
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+B: close c; deallocate c
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+B: rollback
+
+@hint: UPDLOCK = with (updlock)
+@hint: XLOCK = with (xlock)
+@hint: HOLDLOCK = with (holdlock)
+@hint: REPEATABLEREAD = with (repeatableread)
+## {kind} cursor {hint}, its locks
+S: create table q (id int not null primary key, v int not null); insert q values (1, 0), (2, 0), (3, 0), (4, 0); create table r (id int not null primary key, v int not null); insert r values (1, 0), (2, 0), (3, 0), (4, 0); create table h (id int not null, v int not null); insert h values (1, 0), (2, 0), (3, 0)
+B: begin tran; declare c cursor global {kind} for select id, v from q {hint}; open c; fetch c; fetch c
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+B: close c; deallocate c
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type in ('KEY', 'RID') group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+B: rollback
+
+@version: READ_COMMITTED_SNAPSHOT = read committed
+@version: SNAPSHOT = snapshot
+## {kind} cursor under {version} versions, a write between its fetches
+S: alter database current set read_committed_snapshot on; alter database current set allow_snapshot_isolation on; create table q (id int not null primary key, v int not null); insert q values (1, 0), (2, 0), (3, 0), (4, 0); create table r (id int not null primary key, v int not null); insert r values (1, 0), (2, 0), (3, 0), (4, 0); create table h (id int not null, v int not null); insert h values (1, 0), (2, 0), (3, 0)
+B: set transaction isolation level {version}; begin tran; declare c cursor global {kind} for select id, v from q; open c; fetch c
+A: update q set v = 5 where id in (2, 3)
+B: fetch c
+A: begin tran; update q set v = 6 where id = 3
+B: fetch c
+A: rollback
+B?
+B: close c; deallocate c; commit
+
+## {kind} cursor over a heap, beside a delete
+S: create table q (id int not null primary key, v int not null); insert q values (1, 0), (2, 0), (3, 0), (4, 0); create table r (id int not null primary key, v int not null); insert r values (1, 0), (2, 0), (3, 0), (4, 0); create table h (id int not null, v int not null); insert h values (1, 0), (2, 0), (3, 0)
+A: begin tran; delete h where id = 2; insert h values (9, 9)
+B: declare c cursor local {kind} for select id, v from h; open c; fetch c; fetch c; fetch c; fetch c
+A: rollback
+B?

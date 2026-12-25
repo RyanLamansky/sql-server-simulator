@@ -12,6 +12,7 @@ Behavior probed against SQL Server 2025.
   Cleared on `Dispose` (cursors auto-deallocate at session close).
 - **`Simulation.Cursor.cs`** — the `DECLARE CURSOR` grammar (SQL-92 + T-SQL extended), `OPEN` / `FETCH` / `CLOSE` / `DEALLOCATE` dispatch, the `FETCH` direction parser, and the `WHERE CURRENT OF` helpers (`ParseWhereCurrentOf` / `CursorRowMatches`) shared by UPDATE / DELETE.
 - **`Selection.Cursor.cs`** — `CursorShape` (the parse-time capture of a SELECT's cursor-navigability), `CursorSourcePlan` / `CursorSlot` (the resolved plan and its per-slot backing), `TryBuildCursorPlan` (the DECLARE-time resolution that follows deferred slots down to base tables), the ORDER BY index-coverage rule `CursorSourcePlan.OrderBySuppliedByIndex` and the row-locator rule `CursorSourcePlan.SupportsKeyset`, both resolved at construction, `EnumerateForCursor` (live enumeration over the base heaps, folding the JOIN chain and reusing `ResolveAcrossTuple` + `ComputeOrderKeys`), `ReadKeysetMember` (a KEYSET fetch's read of its member by identity), and the `CursorRow` / identity-comparison helpers, kept inside `Selection` where the private projection / ORDER BY machinery lives.
+- **`Selection.CursorReads.cs`** — what an OPEN or a FETCH reads its tables under: the lock plan of each, made then, its rows with those in flight, the waits; see [What a fetch reads](#what-a-fetch-reads).
 - **`Simulation.InvokeView.cs`'s `TryParseViewBodyPlan`** — the parse-only view-body seam cursor planning looks through a view with; mirrors `InvokeViewCore`'s child-batch setup but stops at parse and returns null rather than propagating a body error.
 - **`Parser/Expressions/CursorScalars.cs`** — `@@FETCH_STATUS`, `@@CURSOR_ROWS`, `CURSOR_STATUS(scope, name)`.
 - **`Errors/SimulatedSqlException.CursorErrors.cs`** — Msg 16905 / 16911 / 16915 / 16916 / 16917 / 16924 / 16925 / 16929 / 16931 / 16932 (FOR UPDATE OF) / 16933 (target not one of the cursor's tables) / 16947+3621 (nothing to mutate) / 16947+16934+3621 (OPTIMISTIC conflict chain) / 16950 (unallocated cursor variable) — all probe-confirmed verbatim.
@@ -367,7 +368,7 @@ A slot a view stamps is matched against the **view's** output columns rather tha
 
 `Cursor.Concurrency` (`Default` / `ScrollLocks` / `Optimistic`) is resolved at DECLARE for updatable cursors (read-only cursors ignore it).
 
-- **SCROLL_LOCKS** holds a **cursor-scoped U lock** on the currently-fetched row plus a table-IX for the cursor's open lifetime.
+- **SCROLL_LOCKS** holds a **cursor-scoped U lock** on the currently-fetched row plus a table-IX from its first fetched row until it closes, neither over a table read `WITH (NOLOCK)`.
   The locks live directly on the `Cursor` (`scrollTableLock` / `scrollRowLock`), *not* in the statement / transaction release lists — probe-confirmed they persist across autocommit statement boundaries while the cursor is positioned.
   Each FETCH moves the U onto the new row (`MoveScrollLock` releases the row scrolled off); a concurrent writer of the held row blocks (U-X conflict), a writer of any other row proceeds.
   Positioned UPDATE upgrades the row to X through the normal writer path (the cursor's U and the writer's X coexist under same-owner re-entrance).
@@ -377,9 +378,6 @@ A slot a view stamps is matched against the **view's** output columns rather tha
   At each FETCH, and after the cursor's own positioned UPDATE, the row's full stored bytes are snapshotted (`optimisticSnapshot`); a positioned UPDATE / DELETE re-reads the live bytes at the row's address and, if they differ (a value change, a rowversion bump, or the row's deletion), raises the optimistic-conflict chain: **Msg 16947** (`"No rows were updated or deleted."`, class 16 state 1 — the number a SqlClient consumer catches) plus the descriptive class-0 **Msg 16934** (`"Optimistic concurrency check failed. The row was modified outside of this cursor."`) and **Msg 3621**, all reproduced in `SimulatedSqlException.Errors`.
   A full-row byte compare subsumes both of real SQL Server's detection bases — the rowversion column when the table has one (its bytes change on any update), a column checksum otherwise.
   The compare comes after the write's U has waited out the row's other writers (`Cursor.CheckOptimisticConflict`), as real's does (probed 2026-10-03 against SQL Server 2025: `LCK_M_U`, then the conflict chain for a row deleted and inserted again meanwhile); comparing first let the write find its row gone afterwards and report success having changed nothing.
-- **A KEYSET cursor reads committed rows.**
-  OPEN reads its keyset and each FETCH its member as a READ COMMITTED read would — waiting out the writers of the rows it lands on, and the deletes in flight on its tables when a member is missing, then reading again while a wait let a write land (`Cursor.ReadKeyset`, `Cursor.SettleKeysetFetch`); under `SCROLL_LOCKS` the fetch's U is that wait (probed 2026-10-03 against SQL Server 2025: `LCK_M_S` on a member's key another transaction holds, then the row it committed or restored).
-  Both once read the rows as the heap held them, so a member another transaction was deleting and putting back was missing from the keyset or fetched as deleted (-2), and a row that transaction then rolled back was read dirty.
 
 ## TYPE_WARNING
 
@@ -388,6 +386,31 @@ The request the keywords **imply** counts as much as one spelled out, probe-conf
 `STATIC` / `INSENSITIVE` / `FAST_FORWARD` never warn — a snapshot is what they asked for.
 It surfaces through the standard `InfoMessage` pipeline.
 A deferred body the cursor *can* follow warns about nothing, matching real: `DECLARE … DYNAMIC TYPE_WARNING` over a plain view is silent on both, and over a DISTINCT or TOP view fires on both (probe-confirmed).
+
+## What a fetch reads
+
+An `OPEN` and each `FETCH` read as a `SELECT` of the cursor's query would at that moment, under a lock plan made then (`Selection.CursorReads`): `tools/concurrency/scenarios/cursor*.txt` hold real's answers for every kind of cursor at every isolation level, beside every kind of write and hint (probed 2026-12-25 against SQL Server 2025).
+
+- **The level is the session's at the `OPEN` or `FETCH`**, whatever it was at the `DECLARE`, and each takes its tables' locks anew, so a `TABLOCKX` taken since the `OPEN` holds a fetch up.
+  `DECLARE` notes where it bound each table (`DataLockPlan.Site`), and `BatchContext.PlanForRead` makes the plan from there, a subquery's in the select list and a static cursor's whole query included.
+- **A row another transaction is writing is waited for as the fetch reaches it**, one it deleted or moved to another key where it stood, and none further along or that the `WHERE` seeks past, even through a view; `READPAST`, `NOLOCK`, `NOWAIT` and the versioned reads act as they do in a `SELECT`.
+- **A dynamic cursor's `NEXT`, `PRIOR` or `RELATIVE` starts from the row it stands on**, and so waits for whoever is writing that one; `FIRST`, `LAST` and a keyset cursor's steps don't.
+  `RELATIVE` steps one row at a time, waiting on each it passes, and a key deleted and put back where the cursor stands is one it has met.
+- **Under `REPEATABLE READ` and `SERIALIZABLE`, or their hints, `UPDLOCK` and `XLOCK`**, a transaction keeps each row fetched, a keyset cursor every member from its `OPEN` on.
+- **`SCROLL_LOCKS`** takes its U on the row besides, waiting for it, a dirty read's row included; under `SNAPSHOT` a row changed since the snapshot is Msg 3960.
+  Its fetches read the rows as they stand and wait for whoever is writing one even under `READ_COMMITTED_SNAPSHOT`, where a keyset's `OPEN` still reads versions (`tools/concurrency/scenarios/scroll-locks.txt`).
+- **A fetch refused a lock stays where it was**, and has sent its result's shape ahead of the error, as one whose select list raises has.
+
+The rows a fetch chooses among are listed before any is locked: the cursor's kept order lists those in flight at every place they have been.
+A row waited for is then taken as it stands, and one gone from its place is followed by its key to where a delete and insert put it (`CursorTableRead.Follow`), so the fetch goes on from row to row as real's scan does; after a wait, or for a row that has moved, it goes on in an order read anew, from the place it had reached.
+Listing the rows again from the start instead never ends beside writers that never pause, and locking the table to end it holds a cursor up on rows it doesn't read and deadlocks sessions taking rows off a queue.
+A listing goes on to the slots written as it ran, which a key a transaction deleted ahead of the walk and inserted again behind it takes (`Heap.EnumerateSlotsPast`).
+A keyset cursor's `OPEN` waits for each member in its place in the same way.
+A query whose rows can't be read one by one, an `APPLY` or a row limit under it or a side an outer join leaves without a match, is still listed again after each wait, and locks its tables in S for the rest of the statement once it has been 16 times (`CursorReads.ListAgain`), which no lock of real's answers to; a fetch whose session writes the table takes no such lock, as two would each wait on the other, where a keyset's `OPEN`, which has to have every row at rest at once, takes it all the same.
+A `SCROLL_LOCKS` fetch has its U only after it has read the row, and so reads it again when it isn't what it was by then.
+A session holds a cursor's scroll locks under a token of their own, which its transaction's locks don't conflict with and the deadlock detector follows (`LockManager.SharesSessionScope`): a fetch waiting while a scroll lock blocks the writer it waits for is a deadlock.
+
+A fetch loop over 4,000 rows takes 47 ms over one table and 41 ms over a join, against 49 and 40 ms when it took no lock (measured 2026-12-25, Release).
 
 ## SET options and `SET ROWCOUNT`
 
@@ -431,6 +454,14 @@ A session without `VIEW SERVER STATE` sees only its own, and the wrong argument 
 - **`name`** is NULL for an API server cursor, whose `properties` lead with `API` where a T-SQL cursor's lead with `TSQL` (probed 2026-10-06).
 - **`fetch_buffer_start`** is 0 before a `FETCH` since `OPEN`, before the first row and while closed, -1 past the last row, and on a row its 1-based position for a STATIC or KEYSET cursor and -1 for a DYNAMIC or FAST_FORWARD one.
 - **`is_open`** follows `OPEN` / `CLOSE`; `is_async_population` and `is_close_on_commit` read 0 — the former under any `cursor threshold` too, real populating a 200,000-row KEYSET synchronously with the option at 0 and at 1000 and reporting its full `@@CURSOR_ROWS` straight after `OPEN` (probed 2026-10-17 against SQL Server 2025) — the latter for a cursor declared under `SET CURSOR_CLOSE_ON_COMMIT ON` too, as real reports one before its `OPEN` — and `ansi_position` 1.
+
+## Not modeled yet
+
+- **A dynamic cursor ordering a heap by its nonclustered key** may fetch a key again that others delete and insert again behind it: rows equal under the `ORDER BY` stand by their addresses here, and the new row's is further along.
+- **A view's or derived table's select list is evaluated by a keyset cursor's `OPEN`**, where real leaves it to the `FETCH`: a lock its subquery is refused fails the `OPEN`.
+- **A SERIALIZABLE dynamic cursor stepping back over a range** doesn't lock the key the range starts past, which real's backward scan does.
+- **A SCROLL_LOCKS cursor over a heap SERIALIZABLE holds in S** reports its row's U in the lock DMVs beside it, where real reports the table's locks alone.
+- **An outer join's unmatched side** isn't held up by a row in flight that matches in neither the state it is in nor the ones it was in.
 
 ## Divergences from SQL Server (documented, not byte-identical)
 

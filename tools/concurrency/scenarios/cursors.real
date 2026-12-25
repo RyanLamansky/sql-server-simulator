@@ -1,0 +1,1441 @@
+## default cursor over table no hint #6129eb0f
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local  for select id, v from q ; open c; fetch c; fetch c; fetch c
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|0|1] 0 rows []
+B?
+
+## default cursor over table NOLOCK #3c146198
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local  for select id, v from q with (nolock); open c; fetch c; fetch c; fetch c
+  B: 1 rows [1|5|1] 1 rows [2|0|1] 0 rows []
+A: rollback
+  A: done
+B?
+
+## default cursor over table READPAST #829f41e3
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local  for select id, v from q with (readpast); open c; fetch c; fetch c; fetch c
+  B: 1 rows [2|0|1] 0 rows [] 0 rows []
+A: rollback
+  A: done
+B?
+
+## default cursor over table NOWAIT #0978b24e
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local  for select id, v from q with (nowait); open c; fetch c; fetch c; fetch c
+  B: Msg 1222 state 51: Lock request time out period exceeded.
+A: rollback
+  A: done
+B?
+
+## default cursor over view no hint #e63837f6
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local  for select id, v from w ; open c; fetch c; fetch c; fetch c
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|0|1] 0 rows []
+B?
+
+## default cursor over view NOLOCK #bb78afd5
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local  for select id, v from w with (nolock); open c; fetch c; fetch c; fetch c
+  B: 1 rows [1|5|1] 1 rows [2|0|1] 0 rows []
+A: rollback
+  A: done
+B?
+
+## default cursor over view READPAST #9fd75858
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local  for select id, v from w with (readpast); open c; fetch c; fetch c; fetch c
+  B: 1 rows [2|0|1] 0 rows [] 0 rows []
+A: rollback
+  A: done
+B?
+
+## default cursor over view NOWAIT #fc3f2f8a
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local  for select id, v from w with (nowait); open c; fetch c; fetch c; fetch c
+  B: Msg 1222 state 51: Lock request time out period exceeded.
+A: rollback
+  A: done
+B?
+
+## static cursor over table no hint #dac7578c
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local static for select id, v from q ; open c; fetch c; fetch c; fetch c
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|0|1] 0 rows []
+B?
+
+## static cursor over table NOLOCK #318ae229
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local static for select id, v from q with (nolock); open c; fetch c; fetch c; fetch c
+  B: 1 rows [1|5|1] 1 rows [2|0|1] 0 rows []
+A: rollback
+  A: done
+B?
+
+## static cursor over table READPAST #c4168052
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local static for select id, v from q with (readpast); open c; fetch c; fetch c; fetch c
+  B: 1 rows [2|0|1] 0 rows [] 0 rows []
+A: rollback
+  A: done
+B?
+
+## static cursor over table NOWAIT #cb916d32
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local static for select id, v from q with (nowait); open c; fetch c; fetch c; fetch c
+  B: Msg 1222 state 51: Lock request time out period exceeded. Cursor is not open. Cursor is not open. Cursor is not open.
+A: rollback
+  A: done
+B?
+
+## static cursor over view no hint #76000849
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local static for select id, v from w ; open c; fetch c; fetch c; fetch c
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|0|1] 0 rows []
+B?
+
+## static cursor over view NOLOCK #8ab467d9
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local static for select id, v from w with (nolock); open c; fetch c; fetch c; fetch c
+  B: 1 rows [1|5|1] 1 rows [2|0|1] 0 rows []
+A: rollback
+  A: done
+B?
+
+## static cursor over view READPAST #20a25cf0
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local static for select id, v from w with (readpast); open c; fetch c; fetch c; fetch c
+  B: 1 rows [2|0|1] 0 rows [] 0 rows []
+A: rollback
+  A: done
+B?
+
+## static cursor over view NOWAIT #61d6b398
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local static for select id, v from w with (nowait); open c; fetch c; fetch c; fetch c
+  B: Msg 1222 state 51: Lock request time out period exceeded. Cursor is not open. Cursor is not open. Cursor is not open.
+A: rollback
+  A: done
+B?
+
+## keyset cursor over table no hint #6638c0ee
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local keyset for select id, v from q ; open c; fetch c; fetch c; fetch c
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|0|1] 0 rows []
+B?
+
+## keyset cursor over table NOLOCK #eed58630
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local keyset for select id, v from q with (nolock); open c; fetch c; fetch c; fetch c
+  B: 1 rows [1|5|1] 1 rows [2|0|1] 0 rows []
+A: rollback
+  A: done
+B?
+
+## keyset cursor over table READPAST #2655be13
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local keyset for select id, v from q with (readpast); open c; fetch c; fetch c; fetch c
+  B: 1 rows [2|0|1] 0 rows [] 0 rows []
+A: rollback
+  A: done
+B?
+
+## keyset cursor over table NOWAIT #ea2c9600
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local keyset for select id, v from q with (nowait); open c; fetch c; fetch c; fetch c
+  B: Msg 1222 state 51: Lock request time out period exceeded. Cursor is not open. Cursor is not open. Cursor is not open.
+A: rollback
+  A: done
+B?
+
+## keyset cursor over view no hint #cb3993c4
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local keyset for select id, v from w ; open c; fetch c; fetch c; fetch c
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|0|1] 0 rows []
+B?
+
+## keyset cursor over view NOLOCK #79e04e27
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local keyset for select id, v from w with (nolock); open c; fetch c; fetch c; fetch c
+  B: 1 rows [1|5|1] 1 rows [2|0|1] 0 rows []
+A: rollback
+  A: done
+B?
+
+## keyset cursor over view READPAST #59d43f14
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local keyset for select id, v from w with (readpast); open c; fetch c; fetch c; fetch c
+  B: 1 rows [2|0|1] 0 rows [] 0 rows []
+A: rollback
+  A: done
+B?
+
+## keyset cursor over view NOWAIT #5c1f249c
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local keyset for select id, v from w with (nowait); open c; fetch c; fetch c; fetch c
+  B: Msg 1222 state 51: Lock request time out period exceeded. Cursor is not open. Cursor is not open. Cursor is not open.
+A: rollback
+  A: done
+B?
+
+## dynamic cursor over table no hint #22f3da97
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local dynamic for select id, v from q ; open c; fetch c; fetch c; fetch c
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|0|1] 0 rows []
+B?
+
+## dynamic cursor over table NOLOCK #0848b689
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local dynamic for select id, v from q with (nolock); open c; fetch c; fetch c; fetch c
+  B: 1 rows [1|5|1] 1 rows [2|0|1] 0 rows []
+A: rollback
+  A: done
+B?
+
+## dynamic cursor over table READPAST #b870eb01
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local dynamic for select id, v from q with (readpast); open c; fetch c; fetch c; fetch c
+  B: 1 rows [2|0|1] 0 rows [] 0 rows []
+A: rollback
+  A: done
+B?
+
+## dynamic cursor over table NOWAIT #2481c819
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local dynamic for select id, v from q with (nowait); open c; fetch c; fetch c; fetch c
+  B: Msg 1222 state 51: Lock request time out period exceeded.
+A: rollback
+  A: done
+B?
+
+## dynamic cursor over view no hint #c57ce878
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local dynamic for select id, v from w ; open c; fetch c; fetch c; fetch c
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|0|1] 0 rows []
+B?
+
+## dynamic cursor over view NOLOCK #ea6e5e30
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local dynamic for select id, v from w with (nolock); open c; fetch c; fetch c; fetch c
+  B: 1 rows [1|5|1] 1 rows [2|0|1] 0 rows []
+A: rollback
+  A: done
+B?
+
+## dynamic cursor over view READPAST #ce928a54
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local dynamic for select id, v from w with (readpast); open c; fetch c; fetch c; fetch c
+  B: 1 rows [2|0|1] 0 rows [] 0 rows []
+A: rollback
+  A: done
+B?
+
+## dynamic cursor over view NOWAIT #4966768d
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local dynamic for select id, v from w with (nowait); open c; fetch c; fetch c; fetch c
+  B: Msg 1222 state 51: Lock request time out period exceeded.
+A: rollback
+  A: done
+B?
+
+## fast_forward cursor over table no hint #67024d82
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local fast_forward for select id, v from q ; open c; fetch c; fetch c; fetch c
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|0|1] 0 rows []
+B?
+
+## fast_forward cursor over table NOLOCK #7a954882
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local fast_forward for select id, v from q with (nolock); open c; fetch c; fetch c; fetch c
+  B: 1 rows [1|5|1] 1 rows [2|0|1] 0 rows []
+A: rollback
+  A: done
+B?
+
+## fast_forward cursor over table READPAST #ecdb51bb
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local fast_forward for select id, v from q with (readpast); open c; fetch c; fetch c; fetch c
+  B: 1 rows [2|0|1] 0 rows [] 0 rows []
+A: rollback
+  A: done
+B?
+
+## fast_forward cursor over table NOWAIT #cc51e6e5
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local fast_forward for select id, v from q with (nowait); open c; fetch c; fetch c; fetch c
+  B: Msg 1222 state 51: Lock request time out period exceeded.
+A: rollback
+  A: done
+B?
+
+## fast_forward cursor over view no hint #e6648e26
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local fast_forward for select id, v from w ; open c; fetch c; fetch c; fetch c
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|0|1] 0 rows []
+B?
+
+## fast_forward cursor over view NOLOCK #e241c40b
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local fast_forward for select id, v from w with (nolock); open c; fetch c; fetch c; fetch c
+  B: 1 rows [1|5|1] 1 rows [2|0|1] 0 rows []
+A: rollback
+  A: done
+B?
+
+## fast_forward cursor over view READPAST #3bac1de1
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local fast_forward for select id, v from w with (readpast); open c; fetch c; fetch c; fetch c
+  B: 1 rows [2|0|1] 0 rows [] 0 rows []
+A: rollback
+  A: done
+B?
+
+## fast_forward cursor over view NOWAIT #7f0e0a00
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local fast_forward for select id, v from w with (nowait); open c; fetch c; fetch c; fetch c
+  B: Msg 1222 state 51: Lock request time out period exceeded.
+A: rollback
+  A: done
+B?
+
+## scroll_locks cursor over table no hint #2dbb7a6c
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local scroll_locks for select id, v from q ; open c; fetch c; fetch c; fetch c
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|0|1] 0 rows []
+B?
+
+## scroll_locks cursor over table NOLOCK #8d84e6f7
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local scroll_locks for select id, v from q with (nolock); open c; fetch c; fetch c; fetch c
+  B: 1 rows [1|5|1] 1 rows [2|0|1] 0 rows []
+A: rollback
+  A: done
+B?
+
+## scroll_locks cursor over table READPAST #fef8d87b
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local scroll_locks for select id, v from q with (readpast); open c; fetch c; fetch c; fetch c
+  B: 1 rows [2|0|1] 0 rows [] 0 rows []
+A: rollback
+  A: done
+B?
+
+## scroll_locks cursor over table NOWAIT #aa03e73c
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local scroll_locks for select id, v from q with (nowait); open c; fetch c; fetch c; fetch c
+  B: Msg 1222 state 51: Lock request time out period exceeded.
+A: rollback
+  A: done
+B?
+
+## scroll_locks cursor over view no hint #bacdb01a
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local scroll_locks for select id, v from w ; open c; fetch c; fetch c; fetch c
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|0|1] 0 rows []
+B?
+
+## scroll_locks cursor over view NOLOCK #faba7b28
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local scroll_locks for select id, v from w with (nolock); open c; fetch c; fetch c; fetch c
+  B: 1 rows [1|5|1] 1 rows [2|0|1] 0 rows []
+A: rollback
+  A: done
+B?
+
+## scroll_locks cursor over view READPAST #6385ff61
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local scroll_locks for select id, v from w with (readpast); open c; fetch c; fetch c; fetch c
+  B: 1 rows [2|0|1] 0 rows [] 0 rows []
+A: rollback
+  A: done
+B?
+
+## scroll_locks cursor over view NOWAIT #1d889e93
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local scroll_locks for select id, v from w with (nowait); open c; fetch c; fetch c; fetch c
+  B: Msg 1222 state 51: Lock request time out period exceeded.
+A: rollback
+  A: done
+B?
+
+## read_only cursor over table no hint #0c8e3314
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local read_only for select id, v from q ; open c; fetch c; fetch c; fetch c
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|0|1] 0 rows []
+B?
+
+## read_only cursor over table NOLOCK #52c08bc2
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local read_only for select id, v from q with (nolock); open c; fetch c; fetch c; fetch c
+  B: 1 rows [1|5|1] 1 rows [2|0|1] 0 rows []
+A: rollback
+  A: done
+B?
+
+## read_only cursor over table READPAST #d85b0eb5
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local read_only for select id, v from q with (readpast); open c; fetch c; fetch c; fetch c
+  B: 1 rows [2|0|1] 0 rows [] 0 rows []
+A: rollback
+  A: done
+B?
+
+## read_only cursor over table NOWAIT #c6af5732
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local read_only for select id, v from q with (nowait); open c; fetch c; fetch c; fetch c
+  B: Msg 1222 state 51: Lock request time out period exceeded.
+A: rollback
+  A: done
+B?
+
+## read_only cursor over view no hint #c252d494
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local read_only for select id, v from w ; open c; fetch c; fetch c; fetch c
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|0|1] 0 rows []
+B?
+
+## read_only cursor over view NOLOCK #020a9190
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local read_only for select id, v from w with (nolock); open c; fetch c; fetch c; fetch c
+  B: 1 rows [1|5|1] 1 rows [2|0|1] 0 rows []
+A: rollback
+  A: done
+B?
+
+## read_only cursor over view READPAST #88d0cb55
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local read_only for select id, v from w with (readpast); open c; fetch c; fetch c; fetch c
+  B: 1 rows [2|0|1] 0 rows [] 0 rows []
+A: rollback
+  A: done
+B?
+
+## read_only cursor over view NOWAIT #341bcda7
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local read_only for select id, v from w with (nowait); open c; fetch c; fetch c; fetch c
+  B: Msg 1222 state 51: Lock request time out period exceeded.
+A: rollback
+  A: done
+B?
+
+## default cursor over table no hint, the locks of its fetches #0c04e146
+B: begin tran; declare c cursor local  for select id, v from q ; open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## default cursor over table NOLOCK, the locks of its fetches #534663e4
+B: begin tran; declare c cursor local  for select id, v from q with (nolock); open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## default cursor over table READPAST, the locks of its fetches #722a7d8e
+B: begin tran; declare c cursor local  for select id, v from q with (readpast); open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## default cursor over table NOWAIT, the locks of its fetches #cb7d1983
+B: begin tran; declare c cursor local  for select id, v from q with (nowait); open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## default cursor over view no hint, the locks of its fetches #01f94034
+B: begin tran; declare c cursor local  for select id, v from w ; open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## default cursor over view NOLOCK, the locks of its fetches #8c96e335
+B: begin tran; declare c cursor local  for select id, v from w with (nolock); open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## default cursor over view READPAST, the locks of its fetches #d7719cb9
+B: begin tran; declare c cursor local  for select id, v from w with (readpast); open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## default cursor over view NOWAIT, the locks of its fetches #0141bb2c
+B: begin tran; declare c cursor local  for select id, v from w with (nowait); open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## static cursor over table no hint, the locks of its fetches #388850eb
+B: begin tran; declare c cursor local static for select id, v from q ; open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## static cursor over table NOLOCK, the locks of its fetches #e7957ec7
+B: begin tran; declare c cursor local static for select id, v from q with (nolock); open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## static cursor over table READPAST, the locks of its fetches #0a299389
+B: begin tran; declare c cursor local static for select id, v from q with (readpast); open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## static cursor over table NOWAIT, the locks of its fetches #14c27569
+B: begin tran; declare c cursor local static for select id, v from q with (nowait); open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## static cursor over view no hint, the locks of its fetches #9889788b
+B: begin tran; declare c cursor local static for select id, v from w ; open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## static cursor over view NOLOCK, the locks of its fetches #999b0de8
+B: begin tran; declare c cursor local static for select id, v from w with (nolock); open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## static cursor over view READPAST, the locks of its fetches #6032f8e5
+B: begin tran; declare c cursor local static for select id, v from w with (readpast); open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## static cursor over view NOWAIT, the locks of its fetches #70c822d7
+B: begin tran; declare c cursor local static for select id, v from w with (nowait); open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## keyset cursor over table no hint, the locks of its fetches #f339ca27
+B: begin tran; declare c cursor local keyset for select id, v from q ; open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## keyset cursor over table NOLOCK, the locks of its fetches #350db023
+B: begin tran; declare c cursor local keyset for select id, v from q with (nolock); open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## keyset cursor over table READPAST, the locks of its fetches #19f03874
+B: begin tran; declare c cursor local keyset for select id, v from q with (readpast); open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## keyset cursor over table NOWAIT, the locks of its fetches #2ecc52d8
+B: begin tran; declare c cursor local keyset for select id, v from q with (nowait); open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## keyset cursor over view no hint, the locks of its fetches #4b44d0ab
+B: begin tran; declare c cursor local keyset for select id, v from w ; open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## keyset cursor over view NOLOCK, the locks of its fetches #7a24e362
+B: begin tran; declare c cursor local keyset for select id, v from w with (nolock); open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## keyset cursor over view READPAST, the locks of its fetches #5d4cb2d8
+B: begin tran; declare c cursor local keyset for select id, v from w with (readpast); open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## keyset cursor over view NOWAIT, the locks of its fetches #65ddbf5e
+B: begin tran; declare c cursor local keyset for select id, v from w with (nowait); open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## dynamic cursor over table no hint, the locks of its fetches #a6e768e9
+B: begin tran; declare c cursor local dynamic for select id, v from q ; open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## dynamic cursor over table NOLOCK, the locks of its fetches #9d90aae2
+B: begin tran; declare c cursor local dynamic for select id, v from q with (nolock); open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## dynamic cursor over table READPAST, the locks of its fetches #48ee2e0e
+B: begin tran; declare c cursor local dynamic for select id, v from q with (readpast); open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## dynamic cursor over table NOWAIT, the locks of its fetches #c95a46ad
+B: begin tran; declare c cursor local dynamic for select id, v from q with (nowait); open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## dynamic cursor over view no hint, the locks of its fetches #22f9a64e
+B: begin tran; declare c cursor local dynamic for select id, v from w ; open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## dynamic cursor over view NOLOCK, the locks of its fetches #4fd2c649
+B: begin tran; declare c cursor local dynamic for select id, v from w with (nolock); open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## dynamic cursor over view READPAST, the locks of its fetches #95086325
+B: begin tran; declare c cursor local dynamic for select id, v from w with (readpast); open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## dynamic cursor over view NOWAIT, the locks of its fetches #aa563f07
+B: begin tran; declare c cursor local dynamic for select id, v from w with (nowait); open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## fast_forward cursor over table no hint, the locks of its fetches #96296007
+B: begin tran; declare c cursor local fast_forward for select id, v from q ; open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## fast_forward cursor over table NOLOCK, the locks of its fetches #4c629015
+B: begin tran; declare c cursor local fast_forward for select id, v from q with (nolock); open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## fast_forward cursor over table READPAST, the locks of its fetches #cead3e4d
+B: begin tran; declare c cursor local fast_forward for select id, v from q with (readpast); open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## fast_forward cursor over table NOWAIT, the locks of its fetches #c7394b3a
+B: begin tran; declare c cursor local fast_forward for select id, v from q with (nowait); open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## fast_forward cursor over view no hint, the locks of its fetches #7537dbb7
+B: begin tran; declare c cursor local fast_forward for select id, v from w ; open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## fast_forward cursor over view NOLOCK, the locks of its fetches #9e3135f6
+B: begin tran; declare c cursor local fast_forward for select id, v from w with (nolock); open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## fast_forward cursor over view READPAST, the locks of its fetches #437da361
+B: begin tran; declare c cursor local fast_forward for select id, v from w with (readpast); open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## fast_forward cursor over view NOWAIT, the locks of its fetches #a5a73229
+B: begin tran; declare c cursor local fast_forward for select id, v from w with (nowait); open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## scroll_locks cursor over table no hint, the locks of its fetches #b691359f
+B: begin tran; declare c cursor local scroll_locks for select id, v from q ; open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## scroll_locks cursor over table NOLOCK, the locks of its fetches #4c21a828
+B: begin tran; declare c cursor local scroll_locks for select id, v from q with (nolock); open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## scroll_locks cursor over table READPAST, the locks of its fetches #30561b3f
+B: begin tran; declare c cursor local scroll_locks for select id, v from q with (readpast); open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## scroll_locks cursor over table NOWAIT, the locks of its fetches #4b2b671b
+B: begin tran; declare c cursor local scroll_locks for select id, v from q with (nowait); open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## scroll_locks cursor over view no hint, the locks of its fetches #b69fc634
+B: begin tran; declare c cursor local scroll_locks for select id, v from w ; open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## scroll_locks cursor over view NOLOCK, the locks of its fetches #e49f7482
+B: begin tran; declare c cursor local scroll_locks for select id, v from w with (nolock); open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## scroll_locks cursor over view READPAST, the locks of its fetches #84f7217e
+B: begin tran; declare c cursor local scroll_locks for select id, v from w with (readpast); open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## scroll_locks cursor over view NOWAIT, the locks of its fetches #36641575
+B: begin tran; declare c cursor local scroll_locks for select id, v from w with (nowait); open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## read_only cursor over table no hint, the locks of its fetches #2a602f45
+B: begin tran; declare c cursor local read_only for select id, v from q ; open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## read_only cursor over table NOLOCK, the locks of its fetches #f30f5d2a
+B: begin tran; declare c cursor local read_only for select id, v from q with (nolock); open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## read_only cursor over table READPAST, the locks of its fetches #fdf1bf45
+B: begin tran; declare c cursor local read_only for select id, v from q with (readpast); open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## read_only cursor over table NOWAIT, the locks of its fetches #8b53c244
+B: begin tran; declare c cursor local read_only for select id, v from q with (nowait); open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## read_only cursor over view no hint, the locks of its fetches #5355d9e3
+B: begin tran; declare c cursor local read_only for select id, v from w ; open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## read_only cursor over view NOLOCK, the locks of its fetches #5d9c30af
+B: begin tran; declare c cursor local read_only for select id, v from w with (nolock); open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## read_only cursor over view READPAST, the locks of its fetches #5f80aa4f
+B: begin tran; declare c cursor local read_only for select id, v from w with (readpast); open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## read_only cursor over view NOWAIT, the locks of its fetches #b305dcf7
+B: begin tran; declare c cursor local read_only for select id, v from w with (nowait); open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## default cursor over subquery view no hint #1c1657c3
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local  for select id, v from ws ; open c; fetch c; fetch c; fetch c
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|0|1] 0 rows []
+B?
+
+## default cursor over subquery view NOLOCK #056109ea
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local  for select id, v from ws with (nolock); open c; fetch c; fetch c; fetch c
+  B: 1 rows [1|5|1] 1 rows [2|0|1] 0 rows []
+A: rollback
+  A: done
+B?
+
+## default cursor over subquery view READPAST #9516dca0
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local  for select id, v from ws with (readpast); open c; fetch c; fetch c; fetch c
+  B: 1 rows [1|NULL|1] 1 rows [2|0|1] 0 rows []
+A: rollback
+  A: done
+B?
+
+## static cursor over subquery view no hint #10f74304
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local static for select id, v from ws ; open c; fetch c; fetch c; fetch c
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|0|1] 0 rows []
+B?
+
+## static cursor over subquery view NOLOCK #10c18810
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local static for select id, v from ws with (nolock); open c; fetch c; fetch c; fetch c
+  B: 1 rows [1|5|1] 1 rows [2|0|1] 0 rows []
+A: rollback
+  A: done
+B?
+
+## static cursor over subquery view READPAST #0de22669
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local static for select id, v from ws with (readpast); open c; fetch c; fetch c; fetch c
+  B: 1 rows [1|NULL|1] 1 rows [2|0|1] 0 rows []
+A: rollback
+  A: done
+B?
+
+## keyset cursor over subquery view no hint #2ceff436
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local keyset for select id, v from ws ; open c; fetch c; fetch c; fetch c
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|0|1] 0 rows []
+B?
+
+## keyset cursor over subquery view NOLOCK #e52f7306
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local keyset for select id, v from ws with (nolock); open c; fetch c; fetch c; fetch c
+  B: 1 rows [1|5|1] 1 rows [2|0|1] 0 rows []
+A: rollback
+  A: done
+B?
+
+## keyset cursor over subquery view READPAST #98331846
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local keyset for select id, v from ws with (readpast); open c; fetch c; fetch c; fetch c
+  B: 1 rows [1|NULL|1] 1 rows [2|0|1] 0 rows []
+A: rollback
+  A: done
+B?
+
+## dynamic cursor over subquery view no hint #95acd440
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local dynamic for select id, v from ws ; open c; fetch c; fetch c; fetch c
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|0|1] 0 rows []
+B?
+
+## dynamic cursor over subquery view NOLOCK #4b4ed91f
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local dynamic for select id, v from ws with (nolock); open c; fetch c; fetch c; fetch c
+  B: 1 rows [1|5|1] 1 rows [2|0|1] 0 rows []
+A: rollback
+  A: done
+B?
+
+## dynamic cursor over subquery view READPAST #7f25078d
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local dynamic for select id, v from ws with (readpast); open c; fetch c; fetch c; fetch c
+  B: 1 rows [1|NULL|1] 1 rows [2|0|1] 0 rows []
+A: rollback
+  A: done
+B?
+
+## fast_forward cursor over subquery view no hint #9fdb40a8
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local fast_forward for select id, v from ws ; open c; fetch c; fetch c; fetch c
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|0|1] 0 rows []
+B?
+
+## fast_forward cursor over subquery view NOLOCK #8d1c435c
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local fast_forward for select id, v from ws with (nolock); open c; fetch c; fetch c; fetch c
+  B: 1 rows [1|5|1] 1 rows [2|0|1] 0 rows []
+A: rollback
+  A: done
+B?
+
+## fast_forward cursor over subquery view READPAST #ca640e1a
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local fast_forward for select id, v from ws with (readpast); open c; fetch c; fetch c; fetch c
+  B: 1 rows [1|NULL|1] 1 rows [2|0|1] 0 rows []
+A: rollback
+  A: done
+B?
+
+## scroll_locks cursor over subquery view no hint #f99a46f7
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local scroll_locks for select id, v from ws ; open c; fetch c; fetch c; fetch c
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|0|1] 0 rows []
+B?
+
+## scroll_locks cursor over subquery view NOLOCK #089cab15
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local scroll_locks for select id, v from ws with (nolock); open c; fetch c; fetch c; fetch c
+  B: 1 rows [1|5|1] 1 rows [2|0|1] 0 rows []
+A: rollback
+  A: done
+B?
+
+## scroll_locks cursor over subquery view READPAST #e261863f
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local scroll_locks for select id, v from ws with (readpast); open c; fetch c; fetch c; fetch c
+  B: 1 rows [1|NULL|1] 1 rows [2|0|1] 0 rows []
+A: rollback
+  A: done
+B?
+
+## read_only cursor over subquery view no hint #260613f7
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local read_only for select id, v from ws ; open c; fetch c; fetch c; fetch c
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|0|1] 0 rows []
+B?
+
+## read_only cursor over subquery view NOLOCK #ca1d50c5
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local read_only for select id, v from ws with (nolock); open c; fetch c; fetch c; fetch c
+  B: 1 rows [1|5|1] 1 rows [2|0|1] 0 rows []
+A: rollback
+  A: done
+B?
+
+## read_only cursor over subquery view READPAST #ab5332fc
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local read_only for select id, v from ws with (readpast); open c; fetch c; fetch c; fetch c
+  B: 1 rows [1|NULL|1] 1 rows [2|0|1] 0 rows []
+A: rollback
+  A: done
+B?
+
+## default cursor over subquery view no hint, the locks of its fetches #2fc4c436
+B: begin tran; declare c cursor local  for select id, v from ws ; open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## default cursor over subquery view NOLOCK, the locks of its fetches #0ac00e76
+B: begin tran; declare c cursor local  for select id, v from ws with (nolock); open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## default cursor over subquery view READPAST, the locks of its fetches #0df82960
+B: begin tran; declare c cursor local  for select id, v from ws with (readpast); open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## static cursor over subquery view no hint, the locks of its fetches #37cd8a76
+B: begin tran; declare c cursor local static for select id, v from ws ; open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## static cursor over subquery view NOLOCK, the locks of its fetches #749f0208
+B: begin tran; declare c cursor local static for select id, v from ws with (nolock); open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## static cursor over subquery view READPAST, the locks of its fetches #5d246abd
+B: begin tran; declare c cursor local static for select id, v from ws with (readpast); open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## keyset cursor over subquery view no hint, the locks of its fetches #8dce01b3
+B: begin tran; declare c cursor local keyset for select id, v from ws ; open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## keyset cursor over subquery view NOLOCK, the locks of its fetches #ef40d7a3
+B: begin tran; declare c cursor local keyset for select id, v from ws with (nolock); open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## keyset cursor over subquery view READPAST, the locks of its fetches #732d4a63
+B: begin tran; declare c cursor local keyset for select id, v from ws with (readpast); open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## dynamic cursor over subquery view no hint, the locks of its fetches #e6b4e0cc
+B: begin tran; declare c cursor local dynamic for select id, v from ws ; open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## dynamic cursor over subquery view NOLOCK, the locks of its fetches #a78bcd9d
+B: begin tran; declare c cursor local dynamic for select id, v from ws with (nolock); open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## dynamic cursor over subquery view READPAST, the locks of its fetches #5aaeda81
+B: begin tran; declare c cursor local dynamic for select id, v from ws with (readpast); open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## fast_forward cursor over subquery view no hint, the locks of its fetches #97a4b66a
+B: begin tran; declare c cursor local fast_forward for select id, v from ws ; open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## fast_forward cursor over subquery view NOLOCK, the locks of its fetches #762ea321
+B: begin tran; declare c cursor local fast_forward for select id, v from ws with (nolock); open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## fast_forward cursor over subquery view READPAST, the locks of its fetches #2ad8b24b
+B: begin tran; declare c cursor local fast_forward for select id, v from ws with (readpast); open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## scroll_locks cursor over subquery view no hint, the locks of its fetches #9eb92995
+B: begin tran; declare c cursor local scroll_locks for select id, v from ws ; open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## scroll_locks cursor over subquery view NOLOCK, the locks of its fetches #8e1264cb
+B: begin tran; declare c cursor local scroll_locks for select id, v from ws with (nolock); open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## scroll_locks cursor over subquery view READPAST, the locks of its fetches #bc6c7b65
+B: begin tran; declare c cursor local scroll_locks for select id, v from ws with (readpast); open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## read_only cursor over subquery view no hint, the locks of its fetches #bf1f1b93
+B: begin tran; declare c cursor local read_only for select id, v from ws ; open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## read_only cursor over subquery view NOLOCK, the locks of its fetches #41461d7d
+B: begin tran; declare c cursor local read_only for select id, v from ws with (nolock); open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## read_only cursor over subquery view READPAST, the locks of its fetches #4f7335b4
+B: begin tran; declare c cursor local read_only for select id, v from ws with (readpast); open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## default cursor over subquery view NOWAIT #a5dd1d80
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local  for select id, v from ws with (nowait); open c; fetch c; fetch c; fetch c
+  B: Msg 1222 state 51: Lock request time out period exceeded.
+A: rollback
+  A: done
+B?
+
+## static cursor over subquery view NOWAIT #d4111514
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local static for select id, v from ws with (nowait); open c; fetch c; fetch c; fetch c
+  B: Msg 1222 state 51: Lock request time out period exceeded. Cursor is not open. Cursor is not open. Cursor is not open.
+A: rollback
+  A: done
+B?
+
+## dynamic cursor over subquery view NOWAIT #f4e55182
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local dynamic for select id, v from ws with (nowait); open c; fetch c; fetch c; fetch c
+  B: Msg 1222 state 51: Lock request time out period exceeded.
+A: rollback
+  A: done
+B?
+
+## fast_forward cursor over subquery view NOWAIT #a5a5af67
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local fast_forward for select id, v from ws with (nowait); open c; fetch c; fetch c; fetch c
+  B: Msg 1222 state 51: Lock request time out period exceeded.
+A: rollback
+  A: done
+B?
+
+## scroll_locks cursor over subquery view NOWAIT #cf752c50
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local scroll_locks for select id, v from ws with (nowait); open c; fetch c; fetch c; fetch c
+  B: Msg 1222 state 51: Lock request time out period exceeded.
+A: rollback
+  A: done
+B?
+
+## read_only cursor over subquery view NOWAIT #69d0f6da
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local read_only for select id, v from ws with (nowait); open c; fetch c; fetch c; fetch c
+  B: Msg 1222 state 51: Lock request time out period exceeded.
+A: rollback
+  A: done
+B?
+
+## default cursor over subquery view NOWAIT, the locks of its fetches #12a4fbe6
+B: begin tran; declare c cursor local  for select id, v from ws with (nowait); open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## static cursor over subquery view NOWAIT, the locks of its fetches #e49c48d0
+B: begin tran; declare c cursor local static for select id, v from ws with (nowait); open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## dynamic cursor over subquery view NOWAIT, the locks of its fetches #645962d8
+B: begin tran; declare c cursor local dynamic for select id, v from ws with (nowait); open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## fast_forward cursor over subquery view NOWAIT, the locks of its fetches #4bc63fa7
+B: begin tran; declare c cursor local fast_forward for select id, v from ws with (nowait); open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## scroll_locks cursor over subquery view NOWAIT, the locks of its fetches #9d0ad001
+B: begin tran; declare c cursor local scroll_locks for select id, v from ws with (nowait); open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## read_only cursor over subquery view NOWAIT, the locks of its fetches #f6bc13f5
+B: begin tran; declare c cursor local read_only for select id, v from ws with (nowait); open c; fetch c
+  B: 1 rows [1|0|1]
+O: select o.name, l.resource_type, l.request_mode, count(distinct l.resource_description) from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' group by o.name, l.resource_type, l.request_mode order by o.name, l.resource_type, l.request_mode
+  0 rows []
+B: rollback
+  B: done
+
+## keyset cursor over a view whose subquery is refused a lock #1cdf53c9
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local keyset for select id, v from ws with (nowait); open c; fetch c; fetch c; fetch c
+  B: Msg 1222 state 51: Lock request time out period exceeded.
+A: rollback
+  A: done
+B?
+

@@ -1,0 +1,44 @@
+-- a dynamic fetch over rows in flight, a key put back, and a state no fetch comes to
+@over: an insert between = insert t values (25, 99)
+@over: an insert its WHERE leaves out = insert t values (25, -1)
+@over: a delete between = delete t where id = 30
+@over: a key moved ahead = update t set id = 55 where id = 30
+@over: a key moved behind = update t set id = 5 where id = 30
+@over: a row put back = delete t where id = 30; insert t values (30, 33)
+@over: a row changed to pass = update t set v = 7 where id = 20
+@end: commit = commit
+@end: rollback = rollback
+@by: 3 = fetch next from c; fetch relative 3 from c
+@by: -3 = fetch last from c; fetch prior from c; fetch prior from c; fetch prior from c; fetch relative -3 from c
+## a dynamic fetch RELATIVE {by} over {over}, which ends in {end}
+S: create table t (id int not null primary key, v int not null); insert t select value * 10, iif(value = 2, -2, value) from generate_series(1, 8)
+A: begin tran; {over}
+B: declare c cursor global dynamic scroll for select id, v from t where v > 0; open c
+B: {by}
+A: {end}
+B?
+B: fetch next from c
+B: close c; deallocate c
+
+@kind: dynamic = dynamic
+@kind: keyset = keyset
+@kind: scroll_locks = scroll_locks
+## a {kind} cursor whose key is deleted and put back once fetched
+S: create table t (id int not null primary key, v int not null); insert t select value * 10, value from generate_series(1, 5)
+B: declare c cursor global {kind} for select id, v from t; open c; fetch c; fetch c
+A: set lock_timeout 300; begin tran; delete t where id = 30; insert t values (30, 33); commit
+A: begin tran; delete t where id = 20; insert t values (20, 22); commit
+B: fetch c
+B: fetch c
+A: if @@trancount > 0 rollback
+B: close c; deallocate c
+
+@ored: a join's ON = select t.id from t join u on u.id = t.id and 10 / t.v >= 0
+@ored: a WHERE = select id from t where 10 / v >= 0
+@ored: an APPLY = select t.id, d.x from t cross apply (select 10 / t.v x from u where u.id = t.id) d
+## a dynamic cursor by {ored} that fails for a state a row further on was in
+S: create table t (id int not null primary key, v int not null); insert t select value, value from generate_series(1, 6); create table u (id int not null primary key); insert u select value from generate_series(1, 6)
+A: begin tran; update t set v = 0 where id = 6; update t set v = 6 where id = 6
+B: declare c cursor global dynamic for {ored}; open c; fetch c; fetch c
+A: rollback
+B: close c; deallocate c

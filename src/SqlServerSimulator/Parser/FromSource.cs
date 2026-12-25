@@ -974,6 +974,8 @@ internal sealed class LockCheckedScanRows(HeapTable table, DataLockPlan plan) : 
     public override IEnumerable<byte[]> For(BatchContext batch)
     {
         var read = batch.PlanForRead(table, plan);
+        if (read.NoLockReader)
+            return new UnlockedScanRows(table).For(batch);
         return RowSecurity.FilterLockedRows(table, read, BatchContext.WrapWithRowConflictChecks(table, batch, read), batch);
     }
 }

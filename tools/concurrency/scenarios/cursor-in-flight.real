@@ -1,0 +1,527 @@
+## a dynamic fetch RELATIVE 3 over an insert between, which ends in commit #128ab200
+A: begin tran; insert t values (25, 99)
+  A: 1 affected
+B: declare c cursor global dynamic scroll for select id, v from t where v > 0; open c
+  B: done
+B: fetch next from c; fetch relative 3 from c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [10|1|1] 1 rows [40|4|1]
+B?
+B: fetch next from c
+  B: 1 rows [50|5|1]
+B: close c; deallocate c
+  B: done
+
+## a dynamic fetch RELATIVE 3 over an insert between, which ends in rollback #80f4cdab
+A: begin tran; insert t values (25, 99)
+  A: 1 affected
+B: declare c cursor global dynamic scroll for select id, v from t where v > 0; open c
+  B: done
+B: fetch next from c; fetch relative 3 from c
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [10|1|1] 1 rows [50|5|1]
+B?
+B: fetch next from c
+  B: 1 rows [60|6|1]
+B: close c; deallocate c
+  B: done
+
+## a dynamic fetch RELATIVE 3 over an insert its WHERE leaves out, which ends in commit #96ab4cb5
+A: begin tran; insert t values (25, -1)
+  A: 1 affected
+B: declare c cursor global dynamic scroll for select id, v from t where v > 0; open c
+  B: done
+B: fetch next from c; fetch relative 3 from c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [10|1|1] 1 rows [50|5|1]
+B?
+B: fetch next from c
+  B: 1 rows [60|6|1]
+B: close c; deallocate c
+  B: done
+
+## a dynamic fetch RELATIVE 3 over an insert its WHERE leaves out, which ends in rollback #b3e9d216
+A: begin tran; insert t values (25, -1)
+  A: 1 affected
+B: declare c cursor global dynamic scroll for select id, v from t where v > 0; open c
+  B: done
+B: fetch next from c; fetch relative 3 from c
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [10|1|1] 1 rows [50|5|1]
+B?
+B: fetch next from c
+  B: 1 rows [60|6|1]
+B: close c; deallocate c
+  B: done
+
+## a dynamic fetch RELATIVE 3 over a delete between, which ends in commit #bb67dfbf
+A: begin tran; delete t where id = 30
+  A: 1 affected
+B: declare c cursor global dynamic scroll for select id, v from t where v > 0; open c
+  B: done
+B: fetch next from c; fetch relative 3 from c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [10|1|1] 1 rows [60|6|1]
+B?
+B: fetch next from c
+  B: 1 rows [70|7|1]
+B: close c; deallocate c
+  B: done
+
+## a dynamic fetch RELATIVE 3 over a delete between, which ends in rollback #3128dede
+A: begin tran; delete t where id = 30
+  A: 1 affected
+B: declare c cursor global dynamic scroll for select id, v from t where v > 0; open c
+  B: done
+B: fetch next from c; fetch relative 3 from c
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [10|1|1] 1 rows [50|5|1]
+B?
+B: fetch next from c
+  B: 1 rows [60|6|1]
+B: close c; deallocate c
+  B: done
+
+## a dynamic fetch RELATIVE 3 over a key moved ahead, which ends in commit #50bd397f
+A: begin tran; update t set id = 55 where id = 30
+  A: 1 affected
+B: declare c cursor global dynamic scroll for select id, v from t where v > 0; open c
+  B: done
+B: fetch next from c; fetch relative 3 from c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [10|1|1] 1 rows [55|3|1]
+B?
+B: fetch next from c
+  B: 1 rows [60|6|1]
+B: close c; deallocate c
+  B: done
+
+## a dynamic fetch RELATIVE 3 over a key moved ahead, which ends in rollback #f3ef657f
+A: begin tran; update t set id = 55 where id = 30
+  A: 1 affected
+B: declare c cursor global dynamic scroll for select id, v from t where v > 0; open c
+  B: done
+B: fetch next from c; fetch relative 3 from c
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [10|1|1] 1 rows [50|5|1]
+B?
+B: fetch next from c
+  B: 1 rows [60|6|1]
+B: close c; deallocate c
+  B: done
+
+## a dynamic fetch RELATIVE 3 over a key moved behind, which ends in commit #c2bb6a07
+A: begin tran; update t set id = 5 where id = 30
+  A: 1 affected
+B: declare c cursor global dynamic scroll for select id, v from t where v > 0; open c
+  B: done
+B: fetch next from c; fetch relative 3 from c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [5|3|1] 1 rows [50|5|1]
+B?
+B: fetch next from c
+  B: 1 rows [60|6|1]
+B: close c; deallocate c
+  B: done
+
+## a dynamic fetch RELATIVE 3 over a key moved behind, which ends in rollback #52cf230a
+A: begin tran; update t set id = 5 where id = 30
+  A: 1 affected
+B: declare c cursor global dynamic scroll for select id, v from t where v > 0; open c
+  B: done
+B: fetch next from c; fetch relative 3 from c
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [10|1|1] 1 rows [50|5|1]
+B?
+B: fetch next from c
+  B: 1 rows [60|6|1]
+B: close c; deallocate c
+  B: done
+
+## a dynamic fetch RELATIVE 3 over a row put back, which ends in commit #46415d96
+A: begin tran; delete t where id = 30; insert t values (30, 33)
+  A: 2 affected
+B: declare c cursor global dynamic scroll for select id, v from t where v > 0; open c
+  B: done
+B: fetch next from c; fetch relative 3 from c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [10|1|1] 1 rows [50|5|1]
+B?
+B: fetch next from c
+  B: 1 rows [60|6|1]
+B: close c; deallocate c
+  B: done
+
+## a dynamic fetch RELATIVE 3 over a row put back, which ends in rollback #8496409f
+A: begin tran; delete t where id = 30; insert t values (30, 33)
+  A: 2 affected
+B: declare c cursor global dynamic scroll for select id, v from t where v > 0; open c
+  B: done
+B: fetch next from c; fetch relative 3 from c
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [10|1|1] 1 rows [50|5|1]
+B?
+B: fetch next from c
+  B: 1 rows [60|6|1]
+B: close c; deallocate c
+  B: done
+
+## a dynamic fetch RELATIVE 3 over a row changed to pass, which ends in commit #b9368d14
+A: begin tran; update t set v = 7 where id = 20
+  A: 1 affected
+B: declare c cursor global dynamic scroll for select id, v from t where v > 0; open c
+  B: done
+B: fetch next from c; fetch relative 3 from c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [10|1|1] 1 rows [40|4|1]
+B?
+B: fetch next from c
+  B: 1 rows [50|5|1]
+B: close c; deallocate c
+  B: done
+
+## a dynamic fetch RELATIVE 3 over a row changed to pass, which ends in rollback #756d8442
+A: begin tran; update t set v = 7 where id = 20
+  A: 1 affected
+B: declare c cursor global dynamic scroll for select id, v from t where v > 0; open c
+  B: done
+B: fetch next from c; fetch relative 3 from c
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [10|1|1] 1 rows [50|5|1]
+B?
+B: fetch next from c
+  B: 1 rows [60|6|1]
+B: close c; deallocate c
+  B: done
+
+## a dynamic fetch RELATIVE -3 over an insert between, which ends in commit #6c04ca62
+A: begin tran; insert t values (25, 99)
+  A: 1 affected
+B: declare c cursor global dynamic scroll for select id, v from t where v > 0; open c
+  B: done
+B: fetch last from c; fetch prior from c; fetch prior from c; fetch prior from c; fetch relative -3 from c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [80|8|1] 1 rows [70|7|1] 1 rows [60|6|1] 1 rows [50|5|1] 1 rows [25|99|1]
+B?
+B: fetch next from c
+  B: 1 rows [30|3|1]
+B: close c; deallocate c
+  B: done
+
+## a dynamic fetch RELATIVE -3 over an insert between, which ends in rollback #2e842445
+A: begin tran; insert t values (25, 99)
+  A: 1 affected
+B: declare c cursor global dynamic scroll for select id, v from t where v > 0; open c
+  B: done
+B: fetch last from c; fetch prior from c; fetch prior from c; fetch prior from c; fetch relative -3 from c
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [80|8|1] 1 rows [70|7|1] 1 rows [60|6|1] 1 rows [50|5|1] 1 rows [10|1|1]
+B?
+B: fetch next from c
+  B: 1 rows [30|3|1]
+B: close c; deallocate c
+  B: done
+
+## a dynamic fetch RELATIVE -3 over an insert its WHERE leaves out, which ends in commit #4dd02638
+A: begin tran; insert t values (25, -1)
+  A: 1 affected
+B: declare c cursor global dynamic scroll for select id, v from t where v > 0; open c
+  B: done
+B: fetch last from c; fetch prior from c; fetch prior from c; fetch prior from c; fetch relative -3 from c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [80|8|1] 1 rows [70|7|1] 1 rows [60|6|1] 1 rows [50|5|1] 1 rows [10|1|1]
+B?
+B: fetch next from c
+  B: 1 rows [30|3|1]
+B: close c; deallocate c
+  B: done
+
+## a dynamic fetch RELATIVE -3 over an insert its WHERE leaves out, which ends in rollback #f650e66e
+A: begin tran; insert t values (25, -1)
+  A: 1 affected
+B: declare c cursor global dynamic scroll for select id, v from t where v > 0; open c
+  B: done
+B: fetch last from c; fetch prior from c; fetch prior from c; fetch prior from c; fetch relative -3 from c
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [80|8|1] 1 rows [70|7|1] 1 rows [60|6|1] 1 rows [50|5|1] 1 rows [10|1|1]
+B?
+B: fetch next from c
+  B: 1 rows [30|3|1]
+B: close c; deallocate c
+  B: done
+
+## a dynamic fetch RELATIVE -3 over a delete between, which ends in commit #3b8c0f7c
+A: begin tran; delete t where id = 30
+  A: 1 affected
+B: declare c cursor global dynamic scroll for select id, v from t where v > 0; open c
+  B: done
+B: fetch last from c; fetch prior from c; fetch prior from c; fetch prior from c; fetch relative -3 from c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [80|8|1] 1 rows [70|7|1] 1 rows [60|6|1] 1 rows [50|5|1] 0 rows []
+B?
+B: fetch next from c
+  B: 1 rows [10|1|1]
+B: close c; deallocate c
+  B: done
+
+## a dynamic fetch RELATIVE -3 over a delete between, which ends in rollback #bf105eff
+A: begin tran; delete t where id = 30
+  A: 1 affected
+B: declare c cursor global dynamic scroll for select id, v from t where v > 0; open c
+  B: done
+B: fetch last from c; fetch prior from c; fetch prior from c; fetch prior from c; fetch relative -3 from c
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [80|8|1] 1 rows [70|7|1] 1 rows [60|6|1] 1 rows [50|5|1] 1 rows [10|1|1]
+B?
+B: fetch next from c
+  B: 1 rows [30|3|1]
+B: close c; deallocate c
+  B: done
+
+## a dynamic fetch RELATIVE -3 over a key moved ahead, which ends in commit #84ff6598
+A: begin tran; update t set id = 55 where id = 30
+  A: 1 affected
+B: declare c cursor global dynamic scroll for select id, v from t where v > 0; open c
+  B: done
+B: fetch last from c; fetch prior from c; fetch prior from c; fetch prior from c; fetch relative -3 from c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [80|8|1] 1 rows [70|7|1] 1 rows [60|6|1] 1 rows [55|3|1] 1 rows [10|1|1]
+B?
+B: fetch next from c
+  B: 1 rows [40|4|1]
+B: close c; deallocate c
+  B: done
+
+## a dynamic fetch RELATIVE -3 over a key moved ahead, which ends in rollback #270803fa
+A: begin tran; update t set id = 55 where id = 30
+  A: 1 affected
+B: declare c cursor global dynamic scroll for select id, v from t where v > 0; open c
+  B: done
+B: fetch last from c; fetch prior from c; fetch prior from c; fetch prior from c; fetch relative -3 from c
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [80|8|1] 1 rows [70|7|1] 1 rows [60|6|1] 1 rows [50|5|1] 1 rows [10|1|1]
+B?
+B: fetch next from c
+  B: 1 rows [30|3|1]
+B: close c; deallocate c
+  B: done
+
+## a dynamic fetch RELATIVE -3 over a key moved behind, which ends in commit #f6087be4
+A: begin tran; update t set id = 5 where id = 30
+  A: 1 affected
+B: declare c cursor global dynamic scroll for select id, v from t where v > 0; open c
+  B: done
+B: fetch last from c; fetch prior from c; fetch prior from c; fetch prior from c; fetch relative -3 from c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [80|8|1] 1 rows [70|7|1] 1 rows [60|6|1] 1 rows [50|5|1] 1 rows [5|3|1]
+B?
+B: fetch next from c
+  B: 1 rows [10|1|1]
+B: close c; deallocate c
+  B: done
+
+## a dynamic fetch RELATIVE -3 over a key moved behind, which ends in rollback #80a0ad36
+A: begin tran; update t set id = 5 where id = 30
+  A: 1 affected
+B: declare c cursor global dynamic scroll for select id, v from t where v > 0; open c
+  B: done
+B: fetch last from c; fetch prior from c; fetch prior from c; fetch prior from c; fetch relative -3 from c
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [80|8|1] 1 rows [70|7|1] 1 rows [60|6|1] 1 rows [50|5|1] 1 rows [10|1|1]
+B?
+B: fetch next from c
+  B: 1 rows [30|3|1]
+B: close c; deallocate c
+  B: done
+
+## a dynamic fetch RELATIVE -3 over a row put back, which ends in commit #821e7b0b
+A: begin tran; delete t where id = 30; insert t values (30, 33)
+  A: 2 affected
+B: declare c cursor global dynamic scroll for select id, v from t where v > 0; open c
+  B: done
+B: fetch last from c; fetch prior from c; fetch prior from c; fetch prior from c; fetch relative -3 from c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [80|8|1] 1 rows [70|7|1] 1 rows [60|6|1] 1 rows [50|5|1] 1 rows [10|1|1]
+B?
+B: fetch next from c
+  B: 1 rows [30|33|1]
+B: close c; deallocate c
+  B: done
+
+## a dynamic fetch RELATIVE -3 over a row put back, which ends in rollback #e17a5593
+A: begin tran; delete t where id = 30; insert t values (30, 33)
+  A: 2 affected
+B: declare c cursor global dynamic scroll for select id, v from t where v > 0; open c
+  B: done
+B: fetch last from c; fetch prior from c; fetch prior from c; fetch prior from c; fetch relative -3 from c
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [80|8|1] 1 rows [70|7|1] 1 rows [60|6|1] 1 rows [50|5|1] 1 rows [10|1|1]
+B?
+B: fetch next from c
+  B: 1 rows [30|3|1]
+B: close c; deallocate c
+  B: done
+
+## a dynamic fetch RELATIVE -3 over a row changed to pass, which ends in commit #960c6327
+A: begin tran; update t set v = 7 where id = 20
+  A: 1 affected
+B: declare c cursor global dynamic scroll for select id, v from t where v > 0; open c
+  B: done
+B: fetch last from c; fetch prior from c; fetch prior from c; fetch prior from c; fetch relative -3 from c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [80|8|1] 1 rows [70|7|1] 1 rows [60|6|1] 1 rows [50|5|1] 1 rows [20|7|1]
+B?
+B: fetch next from c
+  B: 1 rows [30|3|1]
+B: close c; deallocate c
+  B: done
+
+## a dynamic fetch RELATIVE -3 over a row changed to pass, which ends in rollback #0cd22cff
+A: begin tran; update t set v = 7 where id = 20
+  A: 1 affected
+B: declare c cursor global dynamic scroll for select id, v from t where v > 0; open c
+  B: done
+B: fetch last from c; fetch prior from c; fetch prior from c; fetch prior from c; fetch relative -3 from c
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [80|8|1] 1 rows [70|7|1] 1 rows [60|6|1] 1 rows [50|5|1] 1 rows [10|1|1]
+B?
+B: fetch next from c
+  B: 1 rows [30|3|1]
+B: close c; deallocate c
+  B: done
+
+## a dynamic cursor whose key is deleted and put back once fetched #0d7032b2
+B: declare c cursor global dynamic for select id, v from t; open c; fetch c; fetch c
+  B: 1 rows [10|1|1] 1 rows [20|2|1]
+A: set lock_timeout 300; begin tran; delete t where id = 30; insert t values (30, 33); commit
+  A: 2 affected
+A: begin tran; delete t where id = 20; insert t values (20, 22); commit
+  A: 2 affected
+B: fetch c
+  B: 1 rows [30|33|1]
+B: fetch c
+  B: 1 rows [40|4|1]
+A: if @@trancount > 0 rollback
+  A: done
+B: close c; deallocate c
+  B: done
+
+## a keyset cursor whose key is deleted and put back once fetched #4b849b8c
+B: declare c cursor global keyset for select id, v from t; open c; fetch c; fetch c
+  B: 1 rows [10|1|1] 1 rows [20|2|1]
+A: set lock_timeout 300; begin tran; delete t where id = 30; insert t values (30, 33); commit
+  A: 2 affected
+A: begin tran; delete t where id = 20; insert t values (20, 22); commit
+  A: 2 affected
+B: fetch c
+  B: 1 rows [30|33|1]
+B: fetch c
+  B: 1 rows [40|4|1]
+A: if @@trancount > 0 rollback
+  A: done
+B: close c; deallocate c
+  B: done
+
+## a scroll_locks cursor whose key is deleted and put back once fetched #72aadbca
+B: declare c cursor global scroll_locks for select id, v from t; open c; fetch c; fetch c
+  B: 1 rows [10|1|1] 1 rows [20|2|1]
+A: set lock_timeout 300; begin tran; delete t where id = 30; insert t values (30, 33); commit
+  A: 2 affected
+A: begin tran; delete t where id = 20; insert t values (20, 22); commit
+  A waits
+B: fetch c
+  A: 2 affected
+  B: 1 rows [30|33|1]
+B: fetch c
+  B: 1 rows [40|4|1]
+A: if @@trancount > 0 rollback
+  A: done
+B: close c; deallocate c
+  B: done
+
+## a dynamic cursor by a join's ON that fails for a state a row further on was in #a1f92d7d
+A: begin tran; update t set v = 0 where id = 6; update t set v = 6 where id = 6
+  A: 2 affected
+B: declare c cursor global dynamic for select t.id from t join u on u.id = t.id and 10 / t.v >= 0; open c; fetch c; fetch c
+  B: 1 rows [1|1] 1 rows [2|1]
+A: rollback
+  A: done
+B: close c; deallocate c
+  B: done
+
+## a dynamic cursor by a WHERE that fails for a state a row further on was in #3862a0d8
+A: begin tran; update t set v = 0 where id = 6; update t set v = 6 where id = 6
+  A: 2 affected
+B: declare c cursor global dynamic for select id from t where 10 / v >= 0; open c; fetch c; fetch c
+  B: 1 rows [1|1] 1 rows [2|1]
+A: rollback
+  A: done
+B: close c; deallocate c
+  B: done
+
+## a dynamic cursor by an APPLY that fails for a state a row further on was in #51cf8bd0
+A: begin tran; update t set v = 0 where id = 6; update t set v = 6 where id = 6
+  A: 2 affected
+B: declare c cursor global dynamic for select t.id, d.x from t cross apply (select 10 / t.v x from u where u.id = t.id) d; open c; fetch c; fetch c
+  B: 1 rows [1|10|1] 1 rows [2|5|1]
+A: rollback
+  A: done
+B: close c; deallocate c
+  B: done
+

@@ -984,6 +984,20 @@ internal sealed class Heap(bool sessionPrivate = false)
             this.slotCounts.Add(slotCount);
         }
 
+        /// <summary>Covers the page's first <paramref name="slotCount"/> slots, and says how many it had.</summary>
+        public int Extend(int page, int slotCount)
+        {
+            if (this.slotCounts.Count == 0)
+                this.firstPage = page;
+            for (; page < this.firstPage; this.firstPage--)
+                this.slotCounts.Insert(0, 0);
+            while (page - this.firstPage >= this.slotCounts.Count)
+                this.slotCounts.Add(0);
+            var covered = this.slotCounts[page - this.firstPage];
+            this.slotCounts[page - this.firstPage] = Math.Max(covered, slotCount);
+            return covered;
+        }
+
         /// <summary>Whether the walk covered <paramref name="address"/>.</summary>
         public bool Covers((int Page, int Slot) address) =>
             address.Page >= this.firstPage && address.Page - this.firstPage < this.slotCounts.Count && address.Slot < this.slotCounts[address.Page - this.firstPage];
@@ -1020,6 +1034,23 @@ internal sealed class Heap(bool sessionPrivate = false)
                         break;
                 }
             }
+        }
+    }
+
+    /// <summary>
+    /// The slots written since a walk passed where they are, which
+    /// <paramref name="reach"/> then covers: an insert always takes a slot of
+    /// its own, in a page behind the walk as like as not.
+    /// <paramref name="firstPage"/> is as <see cref="EnumerateRowsAndDeletes"/>
+    /// takes it.
+    /// </summary>
+    public IEnumerable<(int Page, int Slot)> EnumerateSlotsPast(int firstPage, WalkReach reach)
+    {
+        for (var p = Math.Min(firstPage, Volatile.Read(ref this.FirstLivePage)); p < this.Pages.Count; p++)
+        {
+            var slotCount = this.Pages[p].SlotCount;
+            for (var slot = reach.Extend(p, slotCount); slot < slotCount; slot++)
+                yield return (p, slot);
         }
     }
 

@@ -1029,7 +1029,7 @@ internal sealed partial class Selection
     // looser `col > 0` alongside `col > 5`) stays as a residual filter. A
     // column bounded by a LIKE instead carries its pattern and escape, whose
     // range is settled per execution from their values (EvaluateLikeBounds).
-    private sealed class RangeBoundExprs
+    internal sealed class RangeBoundExprs
     {
         public Expression? Lower;
         public bool LowerInclusive;

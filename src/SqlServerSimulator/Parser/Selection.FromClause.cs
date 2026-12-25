@@ -2027,7 +2027,7 @@ internal sealed partial class Selection
                 var heapSynonym = RecordSecurableRead(context, heapTable, objectName);
                 var heapQualifier = heapAlias ?? objectName.Leaf;
                 var heapRows = temporalRowSource
-                    ?? (heapPlan.NoLockReader
+                    ?? (heapPlan is { NoLockReader: true, Site: null }
                         ? new UnlockedScanRows(heapTable)
                         : (PerExecutionRows)new LockCheckedScanRows(heapTable, heapPlan));
 

@@ -394,7 +394,8 @@ internal sealed class Cursor(
             case CursorSensitivity.Static:
                 // SET ROWCOUNT caps the population as it caps a SELECT (probed
                 // 2026-10-06 against SQL Server 2025: @@CURSOR_ROWS reads the cap).
-                this.staticRows = [.. this.Selection.Execute(batch).WithRowCountLimit(batch.Connection.RowCountLimit).RowBytes.Select(b => StaticWorktableRow(RowDecoder.DecodeRow(this.Selection.Schema, b)))];
+                using (new Selection.CursorReads(batch, cursorPlan: null))
+                    this.staticRows = [.. this.Selection.Execute(batch).WithRowCountLimit(batch.Connection.RowCountLimit).RowBytes.Select(b => StaticWorktableRow(RowDecoder.DecodeRow(this.Selection.Schema, b)))];
                 this.position = -1;
                 batch.Connection.LastCursorRows = this.FastForward ? -1 : this.staticRows.Count;
                 break;
@@ -426,24 +427,6 @@ internal sealed class Cursor(
         // cursors opened inside it (probed 2026-09-28 against SQL Server 2025).
         if (batch.Connection.CurrentTransaction is { } transaction)
             (transaction.OpenedCursors ??= []).Add(this);
-
-        // SCROLL_LOCKS: take table-IX on every participating table for the
-        // cursor's open lifetime (the per-row U locks ride the fetch position).
-        // Held cursor-scoped, so they outlive individual statements and any
-        // autocommit boundary — matching real SQL Server, where scroll locks
-        // persist while the cursor is positioned regardless of an enclosing
-        // transaction.
-        if (this.Concurrency == CursorConcurrency.ScrollLocks)
-        {
-            var connection = batch.Connection;
-            foreach (var table in this.BaseTables)
-            {
-                if (this.scrollTableLocks.Contains(table.TableDataLock))
-                    continue;
-                connection.Simulation.LockManager.Acquire(table.TableDataLock, LockMode.IntentExclusive, connection.SessionScope, connection.LockTimeoutMillis);
-                this.scrollTableLocks.Add(table.TableDataLock);
-            }
-        }
     }
 
     /// <summary>CLOSE the cursor: release the materialized state and reset
@@ -484,33 +467,74 @@ internal sealed class Cursor(
     }
 
     /// <summary>
-    /// Moves the SCROLL_LOCKS row-U locks onto the freshly-fetched row:
-    /// releases the rows we scrolled off (if any) and acquires U on every
-    /// non-NULL-extended slot of <see cref="CurrentRids"/>. A concurrent writer
-    /// of a currently-held row then blocks (U conflicts with the writer's X);
-    /// scrolling away frees it.
+    /// Takes the SCROLL_LOCKS row-U locks of the row a fetch came to, on every
+    /// non-NULL-extended slot of <see cref="CurrentRids"/>, into
+    /// <paramref name="taken"/>, letting go of any there it no longer needs,
+    /// <paramref name="wanted"/> receiving them all. A
+    /// concurrent writer of the row then blocks (U conflicts with the writer's
+    /// X). The first row of a table takes the table's IX with it, kept while
+    /// the cursor is open and beyond any statement or transaction, as the
+    /// rows' locks are; a table read <c>WITH (NOLOCK)</c> takes neither, and
+    /// under SNAPSHOT a row changed since the snapshot is the conflict an
+    /// update of it would be (each probed 2026-12-25 against SQL Server 2025).
+    /// False when it had them all, the row then having been read under them.
     /// </summary>
-    private void MoveScrollLock(BatchContext batch)
+    private bool TakeScrollLocks(BatchContext batch, Selection.CursorReads reads, List<LockResource> taken, List<(HeapTable Table, (int Page, int Slot) Address, LockResource Row)> wanted)
     {
         var connection = batch.Connection;
         var lockManager = connection.Simulation.LockManager;
-        foreach (var prior in this.scrollRowLocks)
-            lockManager.Release(prior, LockMode.Update, connection.SessionScope);
-        this.scrollRowLocks.Clear();
-        if (this.CurrentRids is not { } rids)
-            return;
-        for (var i = 0; i < rids.Length; i++)
+        var scope = connection.SessionScope;
+        wanted.Clear();
+        for (var i = 0; this.CurrentRids is { } rids && i < rids.Length; i++)
         {
-            if (rids[i] is not { } rid)
+            if (rids[i] is { } rid && !reads.Tables[i].ReadsDirtyByHint)
+                wanted.Add((this.BaseTables[i], rid, this.BaseTables[i].GetOrCreateRowLock(rid.Page, rid.Slot)));
+        }
+        for (var i = taken.Count - 1; i >= 0; i--)
+        {
+            if (wanted.Exists(lockable => lockable.Row == taken[i]))
                 continue;
+            lockManager.Release(taken[i], LockMode.Update, scope);
+            taken.RemoveAt(i);
+        }
+        var took = false;
+        foreach (var (table, address, row) in wanted)
+        {
+            if (!this.scrollTableLocks.Contains(table.TableDataLock))
+            {
+                lockManager.Acquire(table.TableDataLock, LockMode.IntentExclusive, scope, connection.LockTimeoutMillis);
+                this.scrollTableLocks.Add(table.TableDataLock);
+            }
             // A self-join reaches the same row through two slots; one U lock
             // covers it, and holding one reference keeps the release balanced.
-            var resource = this.BaseTables[i].GetOrCreateRowLock(rid.Page, rid.Slot);
-            if (this.scrollRowLocks.Contains(resource))
-                continue;
-            lockManager.Acquire(resource, LockMode.Update, connection.SessionScope, connection.LockTimeoutMillis);
-            this.scrollRowLocks.Add(resource);
+            if (!this.scrollRowLocks.Contains(row) && !taken.Contains(row))
+            {
+                lockManager.Acquire(row, LockMode.Update, scope, connection.LockTimeoutMillis);
+                taken.Add(row);
+                took = true;
+            }
+            VersionStore.CheckSnapshotUpdateConflict(batch, table, address);
         }
+        return took;
+    }
+
+    /// <summary>
+    /// Makes the locks of the row a fetch landed on, <paramref name="wanted"/>,
+    /// <paramref name="taken"/> among them, the cursor's, those of the row it
+    /// left going only now that the fetch has succeeded.
+    /// </summary>
+    private void KeepScrollLocks(BatchContext batch, List<LockResource> taken, List<(HeapTable Table, (int Page, int Slot) Address, LockResource Row)> wanted)
+    {
+        var connection = batch.Connection;
+        for (var i = this.scrollRowLocks.Count - 1; i >= 0; i--)
+        {
+            if (wanted.Exists(lockable => lockable.Row == this.scrollRowLocks[i]))
+                continue;
+            connection.Simulation.LockManager.Release(this.scrollRowLocks[i], LockMode.Update, connection.SessionScope);
+            this.scrollRowLocks.RemoveAt(i);
+        }
+        this.scrollRowLocks.AddRange(taken);
+        taken.Clear();
     }
 
     /// <summary>
@@ -753,15 +777,9 @@ internal sealed class Cursor(
                     throw SimulatedSqlException.CursorTableSchemaChanged();
             }
         }
-        var generations = this.Sensitivity == CursorSensitivity.Keyset ? this.BaseGenerations() : null;
-        var (status, values) = this.Sensitivity switch
-        {
-            CursorSensitivity.Static => this.FetchStatic(direction, offset),
-            CursorSensitivity.Keyset => this.FetchKeyset(batch, direction, offset),
-            _ => this.FetchDynamic(batch, direction, offset),
-        };
-        if (generations is not null && status != -1)
-            (status, values) = this.SettleKeysetFetch(batch, status, values, generations);
+        var (status, values) = this.Sensitivity == CursorSensitivity.Static
+            ? this.FetchStatic(direction, offset)
+            : this.FetchLive(batch, direction, offset);
         this.OnKeysetHole = status == -2;
         this.FetchStatus = status;
         this.fetchedSinceOpen = true;
@@ -770,10 +788,7 @@ internal sealed class Cursor(
 
         // OPTIMISTIC: snapshot the landed row's live bytes (per source) so a
         // later positioned UPDATE / DELETE can detect out-of-band modification.
-        // SCROLL_LOCKS: move the cursor-scoped U locks onto the newly-fetched
-        // row (releasing the rows we scrolled off), so a concurrent writer of a
-        // current row blocks. Both are no-ops when the fetch didn't land on a
-        // live row.
+        // A no-op when the fetch didn't land on a live row.
         this.optimisticSnapshot = null;
         if (this.Concurrency == CursorConcurrency.Optimistic && this.CurrentRids is { } fetched)
         {
@@ -782,99 +797,91 @@ internal sealed class Cursor(
                 snapshot[i] = fetched[i] is { } orid ? this.BaseTables[i].Heap.ReadSlotBytes(orid.Page, orid.Slot) : null;
             this.optimisticSnapshot = snapshot;
         }
-        if (this.Concurrency == CursorConcurrency.ScrollLocks && generations is null)
-            this.MoveScrollLock(batch);
-
         return (status, values);
     }
 
     /// <summary>
-    /// The keyset OPEN freezes, read as a READ COMMITTED read reads: the
-    /// deletes in flight on its tables waited out first and the writers of
-    /// every member row after, the rows read again while a wait let a write
-    /// land. Read off the heap as it stood, a member another transaction was
-    /// deleting and putting back was missing from the keyset altogether.
+    /// FETCH from a cursor that reads its tables' rows as they stand, under
+    /// what the session reads at now (<see cref="Selection.CursorReads"/>).
+    /// </summary>
+    private (int, SqlValue[]?) FetchLive(BatchContext batch, FetchDirection direction, long offset)
+    {
+        var transaction = batch.Connection.CurrentTransaction;
+        var dynamic = this.Sensitivity == CursorSensitivity.Dynamic;
+        using var reads = new Selection.CursorReads(
+            batch, this.Plan!, this.Concurrency == CursorConcurrency.ScrollLocks, stepped: dynamic && direction == FetchDirection.Next, fenced: this.fencedIn is { } holder && ReferenceEquals(holder, transaction));
+        if (reads.FencesWhole)
+            this.fencedIn = transaction;
+        var stood = (this.position, this.dynamicLast, this.dynamicBeforeFirst, this.dynamicAfterLast, this.CurrentRids);
+        var fetched = false;
+        List<LockResource> scrollLocks = [];
+        List<(HeapTable Table, (int Page, int Slot) Address, LockResource Row)> wanted = [];
+        try
+        {
+            while (true)
+            {
+                var result = dynamic ? this.FetchDynamic(reads, direction, offset) : this.FetchKeyset(reads, direction, offset);
+                // The row may have been written between its read and its U,
+                // waited for or not, and is read again with the U in hand.
+                if (this.Concurrency != CursorConcurrency.ScrollLocks || !this.TakeScrollLocks(batch, reads, scrollLocks, wanted)
+                    || reads.StandsAsRead(this.CurrentRids!))
+                {
+                    if (this.Concurrency == CursorConcurrency.ScrollLocks)
+                        this.KeepScrollLocks(batch, scrollLocks, wanted);
+                    fetched = true;
+                    reads.Keep();
+                    return result;
+                }
+                (this.position, this.dynamicLast, this.dynamicBeforeFirst, this.dynamicAfterLast, this.CurrentRids) = stood;
+                reads.Reject();
+                reads.Begin();
+            }
+        }
+        finally
+        {
+            // One that fails, a lock refused or the row's select list raising,
+            // leaves the cursor where it was.
+            if (!fetched)
+            {
+                (this.position, this.dynamicLast, this.dynamicBeforeFirst, this.dynamicAfterLast, this.CurrentRids) = stood;
+                foreach (var row in scrollLocks)
+                    batch.Connection.Simulation.LockManager.Release(row, LockMode.Update, batch.Connection.SessionScope);
+            }
+        }
+    }
+
+    // The transaction whose locks hold every key the cursor's reads reach,
+    // which its next fetch then needn't take again.
+    private SimulatedDbTransaction? fencedIn;
+
+    /// <summary>
+    /// The keyset OPEN freezes, read as a <c>SELECT</c> reads
+    /// (<see cref="Selection.CursorReads"/>): whoever is writing a row it
+    /// meets is waited for there, or where that can't say what the row is, the
+    /// rows listed again, and each member's lock is kept as the read's level
+    /// says (probed 2026-12-25 against SQL Server
+    /// 2025: every member's under REPEATABLE READ from the OPEN on).
     /// </summary>
     private List<Selection.CursorRow> ReadKeyset(BatchContext batch)
     {
-        var waits = batch.Connection.SessionIsolationLevel != System.Data.IsolationLevel.ReadUncommitted;
-        for (var attempt = 1; ; attempt++)
+        using var reads = new Selection.CursorReads(batch, this.Plan!);
+        if (Selection.ReadMembers(this.Plan!, reads) is { } members)
+            return members;
+        for (var listings = 0; ;)
         {
-            // Noted before the wait: a delete starting after it moves the
-            // generation, and the keyset is read again.
-            var generations = this.BaseGenerations();
-            if (waits)
+            reads.ListAgain(ref listings, whole: true);
+            batch.ThrowIfCancelled();
+            var rows = Selection.EnumerateForCursor(this.Plan!, reads, applyRowLimit: true);
+            if (!reads.AwaitInFlight(rows) && rows.TrueForAll(reads.Lock))
             {
-                foreach (var table in this.BaseTables)
-                    batch.AwaitUncommittedDeletes(table);
-            }
-            var rows = Selection.EnumerateForCursor(this.Plan!, batch, applyRowLimit: true);
-            if (!waits)
+                reads.Keep();
                 return rows;
-            foreach (var row in rows)
-            {
-                for (var i = 0; i < row.Rids.Length; i++)
-                {
-                    if (row.Rids[i] is { } rid)
-                        _ = batch.TouchRowForRead(this.BaseTables[i], rid.Page, rid.Slot, ReadCommittedProbe);
-                }
             }
-            if (attempt == Simulation.MaxTargetWalks || this.BaseGenerations().AsSpan().SequenceEqual(generations))
-                return rows;
         }
     }
 
     // The U a positioned write reads its row under before it compares it.
     private static readonly DataLockPlan PositionedWriteLock = new(rowMode: LockMode.Update, rowTxScoped: false, skipBlockedRows: false, noLockReader: false);
-
-    // A READ COMMITTED reader's wait on a row's writers (BatchContext.TouchRowForRead).
-    private static readonly DataLockPlan ReadCommittedProbe = new(rowMode: null, rowTxScoped: false, skipBlockedRows: false, noLockReader: false);
-
-    private long[] BaseGenerations() => Array.ConvertAll(this.BaseTables, static table => Volatile.Read(ref table.Heap.MutationGeneration));
-
-    /// <summary>
-    /// Settles the keyset member a fetch landed on: waits out the sessions
-    /// writing its rows — in U, taking the cursor's scroll locks, under
-    /// <c>SCROLL_LOCKS</c>, else as a READ COMMITTED read waits — and, when
-    /// the member was missing, the deletes in flight on its tables, then reads
-    /// the member again in place while a wait let a write land, as real's
-    /// fetch waits on the member's key and reads what it holds then (probed
-    /// 2026-10-03 against SQL Server 2025: <c>LCK_M_S</c> on a key another
-    /// transaction deleted and inserted again, then the reinserted row). The
-    /// fetch once read the rows as the heap held them, so a member another
-    /// transaction was deleting and putting back read as deleted (-2) and a
-    /// row that transaction then rolled back read dirty.
-    /// </summary>
-    private (int, SqlValue[]?) SettleKeysetFetch(BatchContext batch, int status, SqlValue[]? values, long[] generations)
-    {
-        if (batch.Connection.SessionIsolationLevel == System.Data.IsolationLevel.ReadUncommitted && this.Concurrency != CursorConcurrency.ScrollLocks)
-            return (status, values);
-        for (var attempt = 1; ; attempt++)
-        {
-            if (this.Concurrency == CursorConcurrency.ScrollLocks)
-            {
-                this.MoveScrollLock(batch);
-            }
-            else if (this.CurrentRids is { } rids)
-            {
-                for (var i = 0; i < rids.Length; i++)
-                {
-                    if (rids[i] is { } rid)
-                        _ = batch.TouchRowForRead(this.BaseTables[i], rid.Page, rid.Slot, ReadCommittedProbe);
-                }
-            }
-            if (status == -2)
-            {
-                foreach (var table in this.BaseTables)
-                    batch.AwaitUncommittedDeletes(table);
-            }
-            var settled = this.BaseGenerations();
-            if (attempt == Simulation.MaxTargetWalks || settled.AsSpan().SequenceEqual(generations))
-                return (status, values);
-            generations = settled;
-            (status, values) = this.FetchKeyset(batch, FetchDirection.Relative, 0);
-        }
-    }
 
     /// <summary>
     /// A dynamic-sensitivity cursor can't position by ordinal, so ABSOLUTE
@@ -929,10 +936,9 @@ internal sealed class Cursor(
         return (0, this.staticRows[this.position]);
     }
 
-    private (int, SqlValue[]?) FetchKeyset(BatchContext batch, FetchDirection direction, long offset)
+    private (int, SqlValue[]?) FetchKeyset(Selection.CursorReads reads, FetchDirection direction, long offset)
     {
         var count = this.keysetIdentities!.Count;
-        var from = this.position;
         if (!this.TryMoveIndex(direction, offset, count))
         {
             this.CurrentRids = null;
@@ -941,7 +947,14 @@ internal sealed class Cursor(
 
         var member = this.keysetIdentities[this.position];
         var plan = this.Plan!;
-        var row = Selection.ReadKeysetMember(plan, batch, member);
+        var row = Selection.ReadKeysetMember(plan, reads, member);
+        // Not found after a wait, it may have come back meanwhile.
+        for (var listings = 1; row is null && reads.StartsOver;)
+        {
+            reads.Batch.ThrowIfCancelled();
+            reads.ListAgain(ref listings);
+            row = Selection.ReadKeysetMember(plan, reads, member);
+        }
         // Member deleted out from under the keyset (or its key columns
         // changed, making the row no longer findable by the snapshotted key,
         // or its view no longer returns it — on a join, either side going
@@ -951,13 +964,8 @@ internal sealed class Cursor(
             this.CurrentRids = null;
             return (-2, null);
         }
-        // A row whose select list raises fails the fetch and leaves the cursor
-        // where it was, so a NEXT meets the row again.
         if (row.ProjectionError is { } error)
-        {
-            this.position = from;
             throw error;
-        }
         this.CurrentRids = row.Rids;
         return (0, row.Values);
     }
@@ -993,21 +1001,38 @@ internal sealed class Cursor(
         return true;
     }
 
-    private (int, SqlValue[]?) FetchDynamic(BatchContext batch, FetchDirection direction, long offset)
+    /// <summary>
+    /// A dynamic FETCH, a RELATIVE one row at a time, since there is no stable
+    /// ordinal to jump to: a zero offset re-reads the row the cursor sits on,
+    /// and walking off either end leaves the cursor there, exactly as the
+    /// single steps do.
+    /// </summary>
+    private (int, SqlValue[]?) FetchDynamic(Selection.CursorReads reads, FetchDirection direction, long offset)
     {
-        // A one-table cursor's single steps search its live rows in order and
-        // evaluate only the rows they pass, where the walk below projects and
-        // sorts every live row to find one.
-        var target = direction is not FetchDirection.Relative
-            && (this.dynamicOrder = Selection.DynamicOrder(this.Plan!, batch, this.dynamicOrder)) is { } order
-            ? direction switch
-            {
-                FetchDirection.First => order.FirstPassing(batch, 0, step: 1),
-                FetchDirection.Last => order.FirstPassing(batch, order.Count - 1, step: -1),
-                FetchDirection.Prior => this.DynamicPrior(order, batch),
-                _ => this.DynamicNext(order, batch), // Next
-            }
-            : this.DynamicByWalk(Selection.EnumerateForCursor(this.Plan!, batch), direction, offset);
+        // A step goes from the row the cursor stands on, and so waits for
+        // whoever is writing it (probed 2026-12-25 against SQL Server 2025:
+        // FIRST and LAST don't, nor does a keyset cursor's step).
+        if (direction is FetchDirection.Next or FetchDirection.Prior or FetchDirection.Relative
+            && this.dynamicLast is { } standing && !this.dynamicBeforeFirst && !this.dynamicAfterLast)
+        {
+            reads.AwaitRow(standing);
+            reads.Begin();
+        }
+        var (step, steps) = direction != FetchDirection.Relative || offset == 0 ? (direction, 1L)
+            : (offset > 0 ? FetchDirection.Next : FetchDirection.Prior, Math.Abs(offset));
+        List<Selection.CursorRow>? listed = null;
+        Selection.CursorRow? target = null;
+        for (var i = 0L; i < steps; i++)
+        {
+            target = this.Step(reads, step, ref listed);
+            if (target is null)
+                break;
+            this.dynamicLast = target;
+            this.dynamicBeforeFirst = false;
+            this.dynamicAfterLast = false;
+            // The row it passes stays locked as a row read does.
+            reads.Keep();
+        }
 
         if (target is null)
         {
@@ -1016,122 +1041,105 @@ internal sealed class Cursor(
         }
         if (target.ProjectionError is { } error)
             throw error;
-
-        this.dynamicLast = target;
-        this.dynamicBeforeFirst = false;
-        this.dynamicAfterLast = false;
         this.CurrentRids = target.Rids;
         return (0, target.Values);
     }
 
-    private Selection.CursorRow? DynamicByWalk(List<Selection.CursorRow> live, FetchDirection direction, long offset) => direction switch
-    {
-        FetchDirection.First => live.Count > 0 ? live[0] : null,
-        FetchDirection.Last => live.Count > 0 ? live[^1] : null,
-        FetchDirection.Prior => this.DynamicPrior(live),
-        FetchDirection.Relative => this.DynamicRelative(live, offset),
-        _ => this.DynamicNext(live), // Next
-    };
-
-    /// <summary><see cref="DynamicNext(List{Selection.CursorRow})"/> over the table's live rows in order, evaluating only the rows it passes.</summary>
-    private Selection.CursorRow? DynamicNext(Selection.CursorOrder order, BatchContext batch)
-    {
-        if (this.dynamicAfterLast)
-            return null;
-        var start = this.dynamicBeforeFirst || this.dynamicLast is null ? 0 : order.IndexAfter(this.dynamicLast);
-        if (order.FirstPassing(batch, start, step: 1) is { } row)
-            return row;
-        this.dynamicAfterLast = true;
-        return null;
-    }
-
-    /// <summary><see cref="DynamicPrior(List{Selection.CursorRow})"/> over the table's live rows in order, evaluating only the rows it passes.</summary>
-    private Selection.CursorRow? DynamicPrior(Selection.CursorOrder order, BatchContext batch)
-    {
-        if (this.dynamicBeforeFirst)
-            return null;
-        if (this.dynamicAfterLast)
-            return order.FirstPassing(batch, order.Count - 1, step: -1);
-        if (this.dynamicLast is null)
-            return null;
-        if (order.FirstPassing(batch, order.IndexAfter(this.dynamicLast, before: true), step: -1) is { } row)
-            return row;
-        this.dynamicBeforeFirst = true;
-        return null;
-    }
-
     /// <summary>
-    /// RELATIVE on a dynamic cursor walks the live set one row at a time,
-    /// since there is no stable ordinal to jump to. A zero offset re-reads the
-    /// row the cursor sits on; walking off either end leaves the cursor there,
-    /// exactly as the single-step forms do.
+    /// The row one step of a dynamic FETCH lands on, null past either end,
+    /// which it leaves the cursor at. Steps search the cursor's joined rows in
+    /// order and evaluate only the rows they pass, going on from there in an
+    /// order read anew where this one falls short, or for a plan no order
+    /// serves go by <paramref name="listed"/>, every live row projected and
+    /// sorted, kept from one step to the next and listed again after a wait.
     /// </summary>
-    private Selection.CursorRow? DynamicRelative(List<Selection.CursorRow> live, long offset)
+    private Selection.CursorRow? Step(Selection.CursorReads reads, FetchDirection step, ref List<Selection.CursorRow>? listed)
     {
-        if (offset == 0)
-            return this.dynamicLast is null ? null : this.DynamicCurrent(live);
-
-        Selection.CursorRow? target = null;
-        for (var i = 0L; i < Math.Abs(offset); i++)
+        (reads.Passed, reads.Fenced, reads.EndFenced) = (null, null, false);
+        var listings = 1;
+        while (true)
         {
-            target = offset > 0 ? this.DynamicNext(live) : this.DynamicPrior(live);
-            if (target is null)
-                return null;
-            this.dynamicLast = target;
-            this.dynamicBeforeFirst = false;
-            this.dynamicAfterLast = false;
-        }
-        return target;
-    }
-
-    /// <summary>The live row the cursor currently sits on, or null once it has moved off the set.</summary>
-    private Selection.CursorRow? DynamicCurrent(List<Selection.CursorRow> live)
-    {
-        foreach (var row in live)
-        {
-            if (Selection.CompareCursorRows(this.Plan!, row, this.dynamicLast!) == 0)
-                return row;
-        }
-        return null;
-    }
-
-    private Selection.CursorRow? DynamicNext(List<Selection.CursorRow> live)
-    {
-        if (this.dynamicAfterLast)
-            return null;
-        if (this.dynamicBeforeFirst || this.dynamicLast is null)
-        {
-            if (live.Count == 0)
+            reads.Batch.ThrowIfCancelled();
+            Selection.CursorRow? target;
+            if ((this.dynamicOrder = Selection.DynamicOrder(this.Plan!, reads, this.dynamicOrder)) is { } order)
             {
-                this.dynamicAfterLast = true;
-                return null;
+                target = this.StepAlong(order, reads, step);
+                if (reads.LooksAgain)
+                {
+                    reads.Reject();
+                    reads.Begin();
+                    continue;
+                }
             }
-            return live[0];
+            else
+            {
+                if (listed is null)
+                {
+                    reads.ReachEnd();
+                    listed = Selection.EnumerateForCursor(this.Plan!, reads);
+                }
+                target = reads.StartsOver ? null : this.StepAmong(listed, step);
+                if (target is not null && !reads.Settles(target))
+                    target = null;
+                if (target is null && reads.StartsOver)
+                {
+                    listed = null;
+                    reads.ListAgain(ref listings);
+                    continue;
+                }
+            }
+            if (target is null && step == FetchDirection.Next)
+                this.dynamicAfterLast = true;
+            else if (target is null && step == FetchDirection.Prior && (this.dynamicLast is not null || this.dynamicBeforeFirst) && !this.dynamicAfterLast)
+                this.dynamicBeforeFirst = true;
+            return target;
         }
-        foreach (var row in live)
-        {
-            if (Selection.CompareCursorRows(this.Plan!, row, this.dynamicLast) > 0)
-                return row;
-        }
-        this.dynamicAfterLast = true;
-        return null;
     }
 
-    private Selection.CursorRow? DynamicPrior(List<Selection.CursorRow> live)
+    private Selection.CursorRow? StepAlong(Selection.CursorOrder order, Selection.CursorReads reads, FetchDirection step)
     {
-        if (this.dynamicBeforeFirst)
-            return null;
-        if (this.dynamicAfterLast)
-            return live.Count > 0 ? live[^1] : null;
-        if (this.dynamicLast is null)
-            return null;
-        for (var i = live.Count - 1; i >= 0; i--)
+        var rules = this.Plan!.OrderRules!;
+        var stands = !this.dynamicBeforeFirst && !this.dynamicAfterLast ? this.dynamicLast : null;
+        switch (step)
         {
-            if (Selection.CompareCursorRows(this.Plan!, live[i], this.dynamicLast) < 0)
-                return live[i];
+            case FetchDirection.Next when this.dynamicAfterLast:
+            case FetchDirection.Prior when this.dynamicBeforeFirst:
+                return null;
+            case FetchDirection.First:
+            case FetchDirection.Next:
+                return order.FirstPassing(reads, rules, (reads.Passed ?? (step == FetchDirection.Next ? stands : null)) is { } behind ? order.IndexAfter(behind) : 0, step: 1);
+            case FetchDirection.Last:
+            case FetchDirection.Prior:
+                return order.FirstPassing(reads, rules, (reads.Passed ?? (step == FetchDirection.Prior ? stands : null)) is { } ahead ? order.IndexAfter(ahead, before: true) : order.Count - 1, step: -1);
+            default: // the row it sits on
+                return this.dynamicLast is { } last ? order.FirstPassing(reads, rules, order.IndexOf(last), step: 1, only: last) : null;
         }
-        this.dynamicBeforeFirst = true;
-        return null;
+    }
+
+    private Selection.CursorRow? StepAmong(List<Selection.CursorRow> live, FetchDirection step)
+    {
+        switch (step)
+        {
+            case FetchDirection.First:
+                return live.Count > 0 ? live[0] : null;
+            case FetchDirection.Last:
+                return live.Count > 0 ? live[^1] : null;
+            case FetchDirection.Next when this.dynamicAfterLast:
+            case FetchDirection.Prior when this.dynamicBeforeFirst:
+                return null;
+            case FetchDirection.Next when this.dynamicBeforeFirst || this.dynamicLast is null:
+                return live.Count > 0 ? live[0] : null;
+            case FetchDirection.Prior when this.dynamicAfterLast:
+                return live.Count > 0 ? live[^1] : null;
+            default:
+                if (this.dynamicLast is not { } last)
+                    return null;
+                // Past the row the cursor sits on, ahead of it, or on it.
+                var side = step == FetchDirection.Next ? 1 : step == FetchDirection.Prior ? -1 : 0;
+                return side < 0
+                    ? live.FindLast(row => Selection.CompareCursorRows(this.Plan!, row, last) < 0)
+                    : live.Find(row => Math.Sign(Selection.CompareCursorRows(this.Plan!, row, last)) == side);
+        }
     }
 }
 

@@ -272,6 +272,30 @@ internal sealed class CursorSourcePlan
     /// </summary>
     public Selection.CursorOrderRules? OrderRules;
 
+    /// <summary>Per WHERE predicate, the last of the sources it reads, which decide it alone; the plan's last for one that reads more than its rows.</summary>
+    public readonly int[] ExcluderLevels;
+
+    /// <summary>
+    /// Whether a row of the plan's can be read again at the addresses of its
+    /// base rows, whatever this plan's own row limit makes of it
+    /// (<see cref="Selection.ReadsAtAddresses"/>).
+    /// </summary>
+    public readonly bool ReadsRowByRow;
+
+    /// <summary>Whether an outer join in this plan or below may leave a side without a row.</summary>
+    public readonly bool NullExtends;
+
+    // Per slot over a base table, what the WHERE, this plan's or one above it,
+    // gives an index to seek by; collected once per plan.
+    private readonly (Dictionary<int, Expression[]> Equalities, Dictionary<int, Selection.RangeBoundExprs> Bounds)[] seeks;
+
+    /// <summary>
+    /// The columns of the base table in <paramref name="slot"/> that the
+    /// <c>WHERE</c> equates with a value or bounds, by storage ordinal, which
+    /// settle the keys a read of it seeks.
+    /// </summary>
+    public (Dictionary<int, Expression[]> Equalities, Dictionary<int, Selection.RangeBoundExprs> Bounds) SeeksOf(int slot) => this.seeks[slot];
+
     public CursorSourcePlan(
         FromSource[] sources,
         JoinSpec[] joins,
@@ -331,6 +355,50 @@ internal sealed class CursorSourcePlan
         this.IdentityKeys = [.. keys];
         this.OrderBySuppliedByIndex = OrderIsIndexSupplied(sources, slots, projections, columnNames, orderBy);
         this.SupportsKeyset = Array.TrueForAll(this.IdentityTables, KeysetIdentifiable);
+        this.ReadsRowByRow = Selection.ReadsAtAddresses(this);
+        this.ExcluderLevels = Array.ConvertAll(this.Excluders, excluder => Selection.LevelOf(excluder, this.Sources));
+        this.NullExtends = Array.Exists(joins, static join => join.Kind is JoinKind.Left or JoinKind.Right or JoinKind.Full)
+            || Array.Exists(slots, static slot => slot.Nested is { NullExtends: true });
+        this.seeks = Array.ConvertAll(slots, static _ => (new Dictionary<int, Expression[]>(), new Dictionary<int, Selection.RangeBoundExprs>()));
+        for (var i = 0; i < slots.Length; i++)
+        {
+            var (equalities, bounds) = Selection.CollectCursorSeeks(sources, i, excluders, correlated: slots[i].Table is not null);
+            this.TakeSeeks(i, equalities, bounds);
+        }
+    }
+
+    // Notes what slot's columns are sought by: a base table's here, and a
+    // body's on the columns below that its select list passes up, unless a row
+    // limit picks its rows before anything above filters them.
+    private void TakeSeeks(int slot, Dictionary<int, Expression[]> equalities, Dictionary<int, Selection.RangeBoundExprs> bounds)
+    {
+        if (equalities.Count == 0 && bounds.Count == 0)
+            return;
+        if (this.Slots[slot].Nested is not { } nested)
+        {
+            foreach (var (column, values) in equalities)
+                _ = this.seeks[slot].Equalities.TryAdd(column, values);
+            foreach (var (column, bound) in bounds)
+                _ = this.seeks[slot].Bounds.TryAdd(column, bound);
+            return;
+        }
+        if (nested.RowLimit is not null)
+            return;
+        for (var below = 0; below < nested.Slots.Length; below++)
+        {
+            Dictionary<int, Expression[]> passed = [];
+            Dictionary<int, Selection.RangeBoundExprs> bounding = [];
+            for (var column = 0; column < nested.Projections.Length; column++)
+            {
+                if (!Selection.PassesColumn(nested.Projections[column], nested.Sources, below, out var beneath))
+                    continue;
+                if (equalities.TryGetValue(column, out var values))
+                    _ = passed.TryAdd(beneath, values);
+                if (bounds.TryGetValue(column, out var bound))
+                    _ = bounding.TryAdd(beneath, bound);
+            }
+            nested.TakeSeeks(below, passed, bounding);
+        }
     }
 
     /// <summary>
@@ -673,9 +741,17 @@ internal sealed partial class Selection
     /// address alone), its <see cref="Heap.Uniquifiers"/> entry, and its
     /// stable address (null on a NULL-extended outer-join side).
     /// </summary>
-    internal sealed class CursorRow(SqlValue[] values, SqlValue[] orderKey, SqlValue[]?[] identityKeys, long[] uniquifiers, (int Page, int Slot)?[] rids, SimulatedSqlException? projectionError = null)
+    internal sealed class CursorRow(SqlValue[] values, SqlValue[] orderKey, SqlValue[]?[] identityKeys, long[] uniquifiers, (int Page, int Slot)?[] rids, SimulatedSqlException? projectionError = null, bool inFlight = false)
     {
         public readonly SqlValue[] Values = values;
+
+        /// <summary>
+        /// Whether another transaction is writing one of the row's base rows,
+        /// or has deleted it, so that the row is listed only for a read to
+        /// wait on should it come to it (<see cref="CursorReads"/>); nothing
+        /// has judged it by the <c>WHERE</c>.
+        /// </summary>
+        public readonly bool InFlight = inFlight;
 
         /// <summary>
         /// The error the row's select list raised, which real raises only when
@@ -706,6 +782,49 @@ internal sealed partial class Selection
         public readonly List<(int Page, int Slot)?> Rids = [];
         public readonly List<SqlValue[]?> IdentityKeys = [];
         public readonly List<long> Uniquifiers = [];
+
+        /// <summary>The rows another transaction has in flight, by position; null while there are none.</summary>
+        public HashSet<int>? InFlight;
+
+        /// <summary>
+        /// Drops, of a base table's rows from <paramref name="first"/> on, each
+        /// whose key is listed again after it: deleted and inserted again as
+        /// the table was walked, by one transaction or two, it had a committed
+        /// row in both places when the walk came to them.
+        /// </summary>
+        public void DropTwins(int first)
+        {
+            var last = new Dictionary<SqlValueKey, int>();
+            var superseded = new HashSet<int>();
+            for (var i = first; i < this.Bytes.Count; i++)
+            {
+                if (this.InFlight?.Contains(i) == true)
+                    continue;
+                var key = new SqlValueKey(this.IdentityKeys[i]!);
+                if (last.TryGetValue(key, out var earlier))
+                    _ = superseded.Add(earlier);
+                last[key] = i;
+            }
+            if (superseded.Count == 0)
+                return;
+            var kept = first;
+            for (var i = first; i < this.Bytes.Count; i++)
+            {
+                if (superseded.Contains(i))
+                    continue;
+                this.Bytes[kept] = this.Bytes[i];
+                this.Rids[kept] = this.Rids[i];
+                this.IdentityKeys[kept] = this.IdentityKeys[i];
+                this.Uniquifiers[kept] = this.Uniquifiers[i];
+                if (this.InFlight?.Remove(i) == true)
+                    _ = this.InFlight.Add(kept);
+                kept++;
+            }
+            this.Bytes.RemoveRange(kept, this.Bytes.Count - kept);
+            this.Rids.RemoveRange(kept, this.Rids.Count - kept);
+            this.IdentityKeys.RemoveRange(kept, this.IdentityKeys.Count - kept);
+            this.Uniquifiers.RemoveRange(kept, this.Uniquifiers.Count - kept);
+        }
     }
 
     /// <summary>
@@ -810,8 +929,113 @@ internal sealed partial class Selection
     /// reason the flag is re-raised per view slot rather than threaded
     /// straight down.
     /// </remarks>
-    internal static List<CursorRow> EnumerateForCursor(CursorSourcePlan plan, BatchContext batch, bool applyRowLimit = false) =>
-        EnumerateCursorRows(plan, batch, outerResolver: null, applyRowLimit);
+    internal static List<CursorRow> EnumerateForCursor(CursorSourcePlan plan, CursorReads reads, bool applyRowLimit = false) =>
+        EnumerateCursorRows(plan, reads, offset: 0, outerResolver: null, applyRowLimit, projects: !applyRowLimit);
+
+    /// <summary>
+    /// <paramref name="listed"/> as <paramref name="reads"/> reads it now, at
+    /// its addresses, whoever was writing it waited for, or, with
+    /// <paramref name="follows"/>, wherever a delete and insert of its key put
+    /// it; null when it is gone, or no longer joins or passes the WHERE. For a
+    /// plan whose rows can be read so (<see cref="CursorSourcePlan.ReadsRowByRow"/>).
+    /// </summary>
+    internal static CursorRow? ReadListed(CursorSourcePlan plan, CursorReads reads, CursorRow listed, bool follows, bool projects = true)
+    {
+        if (EnumerateCursorRows(plan, reads, offset: 0, outerResolver: null, applyRowLimit: false, onlyAddresses: listed.Rids, projects: projects, followKeys: follows ? listed.IdentityKeys : null) is not [var read])
+            return null;
+        // A side found empty that wasn't, or filled that was, is another row.
+        for (var i = 0; i < listed.Rids.Length; i++)
+        {
+            if ((read.Rids[i] is null) != (listed.Rids[i] is null))
+                return null;
+        }
+        return read;
+    }
+
+    /// <summary>
+    /// A KEYSET's members as its OPEN finds them: listed, and then, in their
+    /// order, each that another transaction was writing, or for a read that
+    /// locks its rows every one, read again in its place, waited for there
+    /// and kept while it passes the WHERE. A row limit counts the rows kept,
+    /// so none past it is waited for, as none is in a <c>SELECT</c>. Null for a
+    /// query whose rows can't be read one by one, which is listed again
+    /// instead.
+    /// </summary>
+    internal static List<CursorRow>? ReadMembers(CursorSourcePlan plan, CursorReads reads)
+    {
+        var limit = plan.RowLimit;
+        if (!plan.ReadsRowByRow || limit is { Percent: true } or { WithTies: true })
+            return null;
+        var rows = EnumerateCursorRows(plan, reads, offset: 0, outerResolver: null, applyRowLimit: false, projects: false);
+        var locks = reads.LocksRows;
+        var anyInFlight = rows.Exists(static row => row.InFlight);
+        if (!locks && !anyInFlight)
+            return limit is null ? rows : ApplyCursorRowLimit(plan, rows, limit, reads.Batch);
+        // What a side left without a match would be isn't among the rows.
+        if (plan.NullExtends)
+            return null;
+        var cap = limit is null ? long.MaxValue
+            : ResolveRowCountLimit(limit.Top, RowLimitKind.Top, reads.Batch) is { } top ? Math.Max(top, 0L)
+            : ResolveRowCountLimit(limit.Fetch, RowLimitKind.Fetch, reads.Batch) is { } fetch ? Math.Max(fetch, 0L) + Math.Max(ResolveRowCountLimit(limit.Offset, RowLimitKind.Offset, reads.Batch).GetValueOrDefault(), 0L)
+            : long.MaxValue;
+        var members = new List<CursorRow>((int)Math.Min(rows.Count, cap));
+        // A row in flight is listed at each state it has been in.
+        var met = anyInFlight ? new HashSet<SqlValueKey>() : null;
+        for (var i = 0; i < rows.Count && members.Count < cap; i++)
+        {
+            reads.Batch.ThrowIfCancelled();
+            var row = rows[i];
+            if (met?.Contains(IdentityOf(plan, row)) == true)
+                continue;
+            if (row.InFlight || (locks && !reads.LockAsListed(row)))
+            {
+                if (ReadListed(plan, reads, row, follows: true, projects: false) is not { } read)
+                {
+                    reads.Reject();
+                    continue;
+                }
+                reads.Keep();
+                // Its place is further along by now: it is met there.
+                if (CompareCursorRows(plan, read, row) > 0)
+                {
+                    var at = rows.FindIndex(i + 1, later => CompareCursorRows(plan, later, read) >= 0);
+                    rows.Insert(at < 0 ? rows.Count : at, read);
+                    continue;
+                }
+                row = read;
+            }
+            if (met?.Add(IdentityOf(plan, row)) == false)
+                continue;
+            reads.Keep();
+            members.Add(row);
+        }
+        members.Sort((a, b) => CompareCursorRows(plan, a, b));
+        return limit is null ? members : ApplyCursorRowLimit(plan, members, limit, reads.Batch);
+    }
+
+    // What makes a row the row it is, over all its base rows: the key each
+    // table's rows are its alone by, else their addresses.
+    private static SqlValueKey IdentityOf(CursorSourcePlan plan, CursorRow row)
+    {
+        var parts = new List<SqlValue>(row.Rids.Length);
+        for (var i = 0; i < row.Rids.Length; i++)
+        {
+            if (row.Rids[i] is not { } address)
+            {
+                parts.Add(SqlValue.Null(SqlType.Int32));
+            }
+            else if (plan.IdentityKeys[i].Uniquified || row.IdentityKeys[i] is not { } key)
+            {
+                parts.Add(SqlValue.FromInt32(address.Page));
+                parts.Add(SqlValue.FromInt32(address.Slot));
+            }
+            else
+            {
+                parts.AddRange(key);
+            }
+        }
+        return new([.. parts]);
+    }
 
     /// <summary>
     /// KEYSET member <paramref name="member"/>'s row as a fetch reads it: each
@@ -824,11 +1048,12 @@ internal sealed partial class Selection
     /// Null when a row is gone — deleted, its key changed, filtered out by
     /// row-level security, no longer one its view returns.
     /// </summary>
-    internal static CursorRow? ReadKeysetMember(CursorSourcePlan plan, BatchContext batch, CursorRow member)
+    internal static CursorRow? ReadKeysetMember(CursorSourcePlan plan, CursorReads reads, CursorRow member)
     {
+        var batch = reads.Batch;
         if (plan.InstallsRowAddresses)
             batch.CurrentStatement.RowAddresses ??= new();
-        var row = ReadMemberRow(plan, batch, member, offset: 0, outerResolver: null);
+        var row = ReadMemberRow(plan, reads, member, offset: 0, outerResolver: null);
         // The keyset's work table, which real lists ahead of the tables read.
         batch.Connection.StatementIo?.UseWorktable();
         return row;
@@ -840,8 +1065,9 @@ internal sealed partial class Selection
     /// <paramref name="outerResolver"/> is the enclosing tuple's resolver, as
     /// <see cref="EnumerateCursorRows"/> takes it.
     /// </summary>
-    private static CursorRow? ReadMemberRow(CursorSourcePlan plan, BatchContext batch, CursorRow member, int offset, Func<MultiPartName, SqlValue>? outerResolver)
+    private static CursorRow? ReadMemberRow(CursorSourcePlan plan, CursorReads reads, CursorRow member, int offset, Func<MultiPartName, SqlValue>? outerResolver)
     {
+        var batch = reads.Batch;
         var sources = plan.Sources;
         var current = new byte[]?[sources.Length];
         var memo = new SourceColumnMemo();
@@ -859,7 +1085,7 @@ internal sealed partial class Selection
             var slot = plan.Slots[i];
             if (slot.Table is { } table)
             {
-                if (ReadMemberBaseRow(table, plan.IdentityKeys[start], member, offset + start, batch) is not var (bytes, address))
+                if (ReadMemberBaseRow(table, reads.Tables[offset + start], plan.IdentityKeys[start], member, offset + start, batch) is not var (bytes, address))
                     return null;
                 current[i] = bytes;
                 rids[start] = address;
@@ -870,8 +1096,8 @@ internal sealed partial class Selection
             // An APPLY body reads the tuple left of it, as it does in the walk.
             var bodyResolver = IsApplySlot(plan, i) ? resolve : outerResolver;
             var body = slot.ThroughView is null
-                ? ReadMemberRow(slot.Nested!, batch, member, offset + start, bodyResolver)
-                : ReadViewMemberRow(slot.Nested!, batch, member, offset + start, bodyResolver);
+                ? ReadMemberRow(slot.Nested!, reads, member, offset + start, bodyResolver)
+                : ReadViewMemberRow(slot.Nested!, reads, member, offset + start, bodyResolver);
             if (body is null)
                 return null;
             if (body.ProjectionError is { } error)
@@ -891,17 +1117,23 @@ internal sealed partial class Selection
     /// its WHERE, or where a row moved, a NULL-extended side could join now or
     /// a row limit picks rows from all of them, the walk of the body's rows.
     /// </summary>
-    private static CursorRow? ReadViewMemberRow(CursorSourcePlan body, BatchContext batch, CursorRow member, int offset, Func<MultiPartName, SqlValue>? outerResolver)
+    private static CursorRow? ReadViewMemberRow(CursorSourcePlan body, CursorReads reads, CursorRow member, int offset, Func<MultiPartName, SqlValue>? outerResolver)
     {
         var end = offset + body.IdentityTables.Length;
         var own = new CursorRow([], [], member.IdentityKeys[offset..end], member.Uniquifiers[offset..end], member.Rids[offset..end]);
         if (!body.HasRowLimit && Array.TrueForAll(own.Rids, static rid => rid is not null)
-            && EnumerateCursorRows(body, batch, outerResolver, applyRowLimit: true, onlyAddresses: own.Rids) is [var read]
+            && EnumerateCursorRows(body, reads, offset, outerResolver, applyRowLimit: true, onlyAddresses: own.Rids, followKeys: own.IdentityKeys) is [var read]
             && CursorIdentityMatches(body, read, own))
         {
             return read;
         }
-        return EnumerateCursorRows(body, batch, outerResolver, applyRowLimit: true).Find(row => CursorIdentityMatches(body, row, own));
+        // A row in flight anywhere in the body may be the member's, or take its
+        // place under a row limit; whoever is writing it is waited for, and the
+        // fetch starts over.
+        var rows = EnumerateCursorRows(body, reads, offset, outerResolver, applyRowLimit: true);
+        if (body.HasRowLimit ? reads.AwaitInFlight() : reads.AwaitInFlight(rows.FindAll(row => row.InFlight && CursorIdentityMatches(body, row, own)), offset))
+            return null;
+        return rows.Find(row => !row.InFlight && CursorIdentityMatches(body, row, own));
     }
 
     /// <summary>
@@ -909,36 +1141,50 @@ internal sealed partial class Selection
     /// identity entry <paramref name="entry"/>, and its address: the row at
     /// the member's address while it is still the member's, else, for a key
     /// no address joins, the row a delete and insert of the key put
-    /// elsewhere; null when there is none, or row-level security filters it.
+    /// elsewhere; null when there is none, row-level security filters it, or a
+    /// transaction writing it was waited for, the read then starting over
+    /// (<see cref="CursorReads.StartsOver"/>).
     /// </summary>
-    private static (byte[] Bytes, (int Page, int Slot) Address)? ReadMemberBaseRow(HeapTable table, CursorIdentityKey identity, CursorRow member, int entry, BatchContext batch)
+    private static (byte[] Bytes, (int Page, int Slot) Address)? ReadMemberBaseRow(HeapTable table, CursorTableRead read, CursorIdentityKey identity, CursorRow member, int entry, BatchContext batch)
     {
         if (member.Rids[entry] is not { } address)
             return null;
         var counts = batch.Connection.StatementIo?.Touch(table);
         var lastPage = -1;
-        IEnumerable<(int Page, int Slot, byte[] Bytes)> rows;
-        if (table.Heap.ReadLiveRow(address.Page, address.Slot) is { } atAddress && IsMembersRow(table, identity, atAddress, address, member, entry))
-        {
-            rows = [(address.Page, address.Slot, atAddress)];
-        }
-        else
-        {
-            // A uniquified key, and an address, name the address alone.
-            if (identity is not { Ordinals: not null, Uniquified: false })
-                return null;
-            _ = counts?.ScanCount += 1;
-            rows = table.Heap.EnumerateRowsWithAddress();
-        }
-        foreach (var (page, slot, bytes) in RowSecurity.FilterAddressedRows(table, rows, batch))
+        var filter = RowSecurity.For(batch, table) is { Filter: { } predicate } ? SecurityPredicateRunner.For(batch, predicate) : null;
+        if (read.RowAt(address, null, byKey: true) is { } atAddress && IsMembersRow(table, identity, atAddress, address, member, entry))
+            return Found(address, atAddress);
+        // A uniquified key, and an address, name the address alone.
+        if (identity is not { Ordinals: not null, Uniquified: false })
+            return null;
+        if (read.Follows)
+            return read.Follow(address, member.IdentityKeys[entry]) is var (followed, place) && IsMembersRow(table, identity, followed, place, member, entry) ? Found(place, followed) : null;
+        _ = counts?.ScanCount += 1;
+        foreach (var (page, slot, listed, inFlight) in read.Rows(null, seeks: false))
         {
             counts?.Enter(page, ref lastPage);
-            if (!IsMembersRow(table, identity, bytes, (page, slot), member, entry))
+            if (!IsMembersRow(table, identity, listed, (page, slot), member, entry))
                 continue;
-            batch.CurrentStatement.RowAddresses?.Record(bytes, page, slot);
-            return (bytes, (page, slot));
+            if (inFlight)
+            {
+                // Where it stands is for the transaction writing it to say.
+                read.Await((page, slot));
+                read.Reads.Waited = true;
+                return null;
+            }
+            if (read.RowAt((page, slot), null, byKey: true) is { } settled && IsMembersRow(table, identity, settled, (page, slot), member, entry))
+                return Found((page, slot), settled);
         }
         return null;
+
+        (byte[] Bytes, (int Page, int Slot) Address)? Found((int Page, int Slot) at, byte[] bytes)
+        {
+            if (filter is not null && !filter.AdmitsStored(bytes))
+                return null;
+            counts?.Enter(at.Page, ref lastPage);
+            batch.CurrentStatement.RowAddresses?.Record(bytes, at.Page, at.Slot);
+            return (bytes, at);
+        }
     }
 
     /// <summary>
@@ -973,7 +1219,7 @@ internal sealed partial class Selection
     /// rows the left row decides, and no row limit under it, which a view's
     /// body applies again over all its rows at every fetch.
     /// </summary>
-    private static bool ReadsAtAddresses(CursorSourcePlan plan)
+    internal static bool ReadsAtAddresses(CursorSourcePlan plan)
     {
         for (var i = 0; i < plan.Slots.Length; i++)
         {
@@ -993,7 +1239,7 @@ internal sealed partial class Selection
     /// (<see cref="EnumerateForCursor"/>) would find next, the two sharing
     /// <see cref="CompareCursorRows"/>.
     /// </summary>
-    internal sealed class CursorOrder(CursorSourcePlan plan, long[] generations, CursorRow[] rows)
+    internal sealed class CursorOrder(CursorSourcePlan plan, long[] generations, CursorRow[] rows, CursorOrderView view)
     {
         public int Count => rows.Length;
 
@@ -1042,26 +1288,123 @@ internal sealed partial class Selection
                 }
                 (reached ??= (long[])generations.Clone())[i] = current;
             }
-            return reached is null ? this : new(plan, reached, rows);
+            return reached is null ? this : new(plan, reached, rows, view);
         }
 
-        /// <summary>The first row from position <paramref name="from"/> on, stepping by <paramref name="step"/>, that joins and passes the cursor's WHERE where it stood, evaluated as the walk would.</summary>
-        public CursorRow? FirstPassing(BatchContext batch, int from, int step)
+        /// <summary>
+        /// This order where it holds every row <paramref name="reads"/> may
+        /// see, in its place: whatever has been written since, for reads that
+        /// see the very state it was read in (<see cref="CursorOrderView.IsOf"/>),
+        /// and else while the writes since kept it (<see cref="ReadOn"/>).
+        /// </summary>
+        public CursorOrder? For(CursorReads reads, CursorOrderRules rules) =>
+            view.IsOf(reads) ? this : view.Covers(reads) ? this.ReadOn(rules) : null;
+
+        /// <summary>
+        /// The first row from position <paramref name="from"/> on, stepping by
+        /// <paramref name="step"/>, that joins and passes the cursor's WHERE
+        /// where it stood, evaluated as the walk would, each row read as
+        /// <paramref name="reads"/> says and taken as it stands once whoever
+        /// was writing it is waited for, or where a delete and insert of its
+        /// key put it; null at the end. With <paramref name="only"/>, a row
+        /// placed as that one alone. What a wait let others write further
+        /// along, or a row met in another place than the order's, is for a new
+        /// order to list, from the place passed on
+        /// (<see cref="CursorReads.LooksAgain"/>).
+        /// </summary>
+        public CursorRow? FirstPassing(CursorReads reads, CursorOrderRules rules, int from, int step, CursorRow? only = null)
         {
+            // This order read on, null once a write it doesn't list is found.
+            var current = this;
+            var complete = view.IsOf(reads) || reads.AreVersioned;
+            var session = reads.Batch.Connection.LockOwner;
             for (var i = from; i >= 0 && i < rows.Length; i += step)
             {
-                var read = EnumerateCursorRows(plan, batch, outerResolver: null, applyRowLimit: false, onlyAddresses: rows[i].Rids);
-                if (read.Count == 1 && SameAddresses(read[0].Rids, rows[i].Rids))
-                    return read[0];
+                if (only is not null && CompareCursorRows(plan, rows[i], only) != 0)
+                    return null;
+                var waits = session.LockWaits;
+                reads.MetGone = false;
+                var read = ReadListed(plan, reads, rows[i], follows: false);
+                if (read is null && reads.MetGone && !complete && (current = current?.ReadOn(rules)) is null)
+                    read = ReadListed(plan, reads, rows[i], follows: true);
+                if (read is not null && CompareCursorRows(plan, read, rows[i]) == 0)
+                {
+                    // A key that came in ahead of this one before its range
+                    // was locked is read first.
+                    if (!reads.FencesAsScanned || (reads.Fenced is { } fenced && CompareCursorRows(plan, rows[i], fenced) <= 0) || current?.ReadOn(rules) is not null)
+                        return read;
+                    reads.Fenced = read;
+                    reads.Keep();
+                    reads.LooksAgain = true;
+                    return null;
+                }
+                // The order lists a row a transaction in flight moved, or a
+                // snapshot sees elsewhere, at each place it has been.
+                if ((read is not null || session.LockWaits != waits) && !complete && only is null && (current = current?.ReadOn(rules)) is null)
+                {
+                    // What was waited for was there to be passed; what moved
+                    // before it was come to stands where it stands now.
+                    if (session.LockWaits != waits)
+                        reads.Passed = rows[i];
+                    else if (i != from)
+                        reads.Passed = rows[i - step];
+                    reads.LooksAgain = true;
+                    return null;
+                }
+                reads.Reject();
+            }
+            if (only is null && !reads.EndFenced)
+            {
+                reads.ReachEnd();
+                reads.EndFenced = true;
+                reads.LooksAgain = reads.FencesAsScanned && current?.ReadOn(rules) is null;
             }
             return null;
         }
 
-        private static bool SameAddresses((int Page, int Slot)?[] a, (int Page, int Slot)?[] b)
+        /// <summary>The position of the first row placed as <paramref name="row"/> is, or where it would be.</summary>
+        public int IndexOf(CursorRow row) => this.IndexAfter(row, before: true) + 1;
+    }
+
+    /// <summary>What a DYNAMIC cursor's order (<see cref="CursorOrder"/>) was read as of, noted before its rows are.</summary>
+    internal sealed class CursorOrderView(CursorReads reads)
+    {
+        private readonly long builtAt = reads.Batch.Connection.Simulation.CurrentTransactionCommitId;
+        private readonly long?[] snapshots = Array.ConvertAll(reads.Tables, static table => table.Snapshot);
+        private readonly SimulatedDbTransaction? unwritten = Unwritten(reads);
+
+        // The reads' transaction while it has written nothing, so that its
+        // snapshot is all it sees.
+        private static SimulatedDbTransaction? Unwritten(CursorReads reads) =>
+            reads.Batch.Connection.CurrentTransaction is { UndoLog.Position: 0 } transaction ? transaction : null;
+
+        /// <summary>
+        /// Whether <paramref name="reads"/> see the tables in the one state the
+        /// order was read in: a SNAPSHOT transaction's, itself writing nothing.
+        /// </summary>
+        public bool IsOf(CursorReads reads)
         {
-            for (var i = 0; i < a.Length; i++)
+            if (this.unwritten is null || !ReferenceEquals(this.unwritten, Unwritten(reads)))
+                return false;
+            for (var i = 0; i < this.snapshots.Length; i++)
             {
-                if (!Nullable.Equals(a[i], b[i]))
+                if (this.snapshots[i] is not { } snapshot || reads.Tables[i].Snapshot != snapshot)
+                    return false;
+            }
+            return true;
+        }
+
+        /// <summary>
+        /// Whether every row the snapshots <paramref name="reads"/> sees its
+        /// tables at hold is in the order: it lists the rows as they stood,
+        /// those in flight then and those its own snapshots saw, and so
+        /// whatever one of those or a snapshot taken since sees.
+        /// </summary>
+        public bool Covers(CursorReads reads)
+        {
+            for (var i = 0; i < this.snapshots.Length; i++)
+            {
+                if (reads.Tables[i].Snapshot is { } snapshot && snapshot < this.builtAt && this.snapshots[i] != snapshot)
                     return false;
             }
             return true;
@@ -1248,8 +1591,9 @@ internal sealed partial class Selection
     /// order turns on, so a <c>WHERE CURRENT OF</c> update loop reads the
     /// order once rather than at every fetch after an update.
     /// </remarks>
-    internal static CursorOrder? DynamicOrder(CursorSourcePlan plan, BatchContext batch, CursorOrder? cached)
+    internal static CursorOrder? DynamicOrder(CursorSourcePlan plan, CursorReads reads, CursorOrder? cached)
     {
+        var batch = reads.Batch;
         var rules = plan.OrderRules ??= CursorOrderRules.For(plan);
         if (rules == CursorOrderRules.Unordered || batch.Connection.StatementIo is not null)
             return null;
@@ -1259,12 +1603,17 @@ internal sealed partial class Selection
             if (RowSecurity.For(batch, table) is { Filter: not null })
                 return null;
         }
-        if (cached?.ReadOn(rules) is { } kept)
+        // A side an outer join leaves without a match is judged against rows
+        // that may yet come back, or that only a snapshot sees, by the walk.
+        if (plan.NullExtends && Array.Exists(reads.Tables, static table => table.HasOtherStates))
+            return null;
+        if (cached?.For(reads, rules) is { } kept)
             return kept;
         // Read before the scan, so a write landing during it is journaled past
         // the order's generation for the next fetch to judge.
+        var view = new CursorOrderView(reads);
         var generations = Array.ConvertAll(tables, static table => table.Heap.ActivateSeekJournal());
-        return new CursorOrder(plan, generations, [.. EnumerateCursorRows(plan, batch, outerResolver: null, applyRowLimit: false, identityOnly: true)]);
+        return new CursorOrder(plan, generations, [.. EnumerateCursorRows(plan, reads, offset: 0, outerResolver: null, applyRowLimit: false, identityOnly: true, candidates: true)], view);
     }
 
     /// <summary>
@@ -1277,16 +1626,31 @@ internal sealed partial class Selection
     /// confines each base table's scan to the row at its address, or to none
     /// where the address is null. <paramref name="identityOnly"/> leaves the
     /// rows' WHERE unjudged and their select list read only for their ORDER BY
-    /// key, for the order a DYNAMIC cursor keeps (<see cref="DynamicOrder"/>).
+    /// key, for the order a DYNAMIC cursor keeps (<see cref="DynamicOrder"/>),
+    /// and <paramref name="candidates"/> lists every state a row may be read
+    /// in (<see cref="CursorTableRead.Candidates"/>). The plan's tables are
+    /// <paramref name="reads"/>'s from <paramref name="offset"/> on. A row in
+    /// flight is listed unjudged (<see cref="CursorRow.InFlight"/>). Without
+    /// <paramref name="projects"/> the select list goes unread save for an
+    /// ORDER BY, as a KEYSET's OPEN leaves it: a lock its subquery is refused
+    /// fails the FETCH (probed 2026-12-25 against SQL Server 2025). With
+    /// <paramref name="followKeys"/>, each base row's own key beside its
+    /// address, one gone from there is read where its key stands
+    /// (<see cref="CursorTableRead.Follow"/>).
     /// </summary>
     private static List<CursorRow> EnumerateCursorRows(
         CursorSourcePlan plan,
-        BatchContext batch,
+        CursorReads reads,
+        int offset,
         Func<MultiPartName, SqlValue>? outerResolver,
         bool applyRowLimit,
         (int Page, int Slot)?[]? onlyAddresses = null,
-        bool identityOnly = false)
+        bool identityOnly = false,
+        bool candidates = false,
+        bool projects = true,
+        SqlValue[]?[]? followKeys = null)
     {
+        var batch = reads.Batch;
         if (plan.InstallsRowAddresses)
             batch.CurrentStatement.RowAddresses ??= new();
         var sources = plan.Sources;
@@ -1317,10 +1681,21 @@ internal sealed partial class Selection
         {
             scans[i] = new CursorSlotScan(plan.SlotIdentityWidth[i]);
             if (!IsApplySlot(plan, i))
-                AppendCursorSlotRows(scans[i], plan, i, batch, outerResolver, applyRowLimit, onlyAddresses);
+                AppendCursorSlotRows(scans[i], plan, i, reads, offset, outerResolver, applyRowLimit, onlyAddresses, candidates, followKeys);
+            // A row read at its addresses is one tuple, let go at the first of
+            // its tables that rules it out, the next neither locked nor waited
+            // for.
+            if (onlyAddresses is not null && i < width - 1 && plan.ReadsRowByRow && !plan.NullExtends)
+            {
+                if (scans[i].Bytes is not [var only])
+                    return [];
+                current[i] = only;
+                if (RulesOut(plan, i, runtime))
+                    return [];
+            }
         }
 
-        var tuples = FoldCursorTuples(plan, scans, current, runtime, batch, resolve, applyRowLimit);
+        var tuples = FoldCursorTuples(plan, scans, current, runtime, reads, offset, resolve, applyRowLimit);
 
         var rows = new List<CursorRow>(tuples.Count);
         foreach (var tuple in tuples)
@@ -1328,22 +1703,24 @@ internal sealed partial class Selection
             var rids = new (int Page, int Slot)?[identityWidth];
             var identityKeys = new SqlValue[]?[identityWidth];
             var uniquifiers = new long[identityWidth];
+            var inFlight = false;
             for (var i = 0; i < width; i++)
             {
                 var scan = scans[i];
-                var offset = plan.SlotIdentityOffset[i];
+                var first = plan.SlotIdentityOffset[i];
                 if (tuple[i] < 0)
                 {
                     current[i] = null;
                     continue; // NULL-extended: identity span stays null
                 }
                 current[i] = scan.Bytes[tuple[i]];
+                inFlight |= scan.InFlight?.Contains(tuple[i]) == true;
                 var span = tuple[i] * scan.IdentityWidth;
                 for (var k = 0; k < scan.IdentityWidth; k++)
                 {
-                    rids[offset + k] = scan.Rids[span + k];
-                    identityKeys[offset + k] = scan.IdentityKeys[span + k];
-                    uniquifiers[offset + k] = scan.Uniquifiers[span + k];
+                    rids[first + k] = scan.Rids[span + k];
+                    identityKeys[first + k] = scan.IdentityKeys[span + k];
+                    uniquifiers[first + k] = scan.Uniquifiers[span + k];
                 }
             }
             if (identityOnly)
@@ -1358,7 +1735,7 @@ internal sealed partial class Selection
             var keep = true;
             foreach (var excluder in plan.Excluders)
             {
-                if (excluder.Run(runtime) != true)
+                if (!inFlight && excluder.Run(runtime) != true)
                 {
                     keep = false;
                     break;
@@ -1367,16 +1744,58 @@ internal sealed partial class Selection
             if (!keep)
                 continue;
 
-            var values = ProjectCursorRow(plan, runtime, out var projectionError);
+            SimulatedSqlException? projectionError = null;
+            var values = projects || orderBy.Count != 0 ? ProjectCursorRow(plan, runtime, out projectionError) : [];
             var orderKey = orderBy.Count == 0
                 ? []
                 : ComputeOrderKeys(orderBy, values, plan.ColumnNames, projectionSources: null, distinct: false, batch, resolve);
 
-            rows.Add(new CursorRow(values, orderKey, identityKeys, uniquifiers, rids, projectionError));
+            rows.Add(new CursorRow(values, orderKey, identityKeys, uniquifiers, rids, projectionError, inFlight));
         }
 
         rows.Sort((a, b) => CompareCursorRows(plan, a, b));
         return applyRowLimit && plan.RowLimit is { } limit ? ApplyCursorRowLimit(plan, rows, limit, batch) : rows;
+    }
+
+    /// <summary>What <see cref="CursorSourcePlan.ExcluderLevels"/> holds of <paramref name="excluder"/>.</summary>
+    internal static int LevelOf(BooleanExpression excluder, FromSource[] sources)
+    {
+        if (!excluder.ParallelSafe || sources.Length == 1)
+            return sources.Length - 1;
+        var walk = (Sources: sources, Level: 0);
+        excluder.Walk(ref walk, static (node, _, ref walk) =>
+        {
+            if (node is not Reference reference)
+                return true;
+            var (source, _) = FindSourceColumn(walk.Sources, reference.ReferencedName, reads: false);
+            walk.Level = Math.Max(walk.Level, source < 0 ? walk.Sources.Length - 1 : source);
+            return false;
+        });
+        return walk.Level;
+    }
+
+    /// <summary>
+    /// Whether a WHERE predicate over the sources up to <paramref name="level"/>,
+    /// the last read, rejects the tuple as far as it goes. One that raises
+    /// leaves that to the whole tuple, which may never join.
+    /// </summary>
+    private static bool RulesOut(CursorSourcePlan plan, int level, RuntimeContext runtime)
+    {
+        for (var i = 0; i < plan.Excluders.Length; i++)
+        {
+            if (plan.ExcluderLevels[i] != level)
+                continue;
+            try
+            {
+                if (plan.Excluders[i].Run(runtime) != true)
+                    return true;
+            }
+            catch (SimulatedSqlException error) when (!error.EndedLockWait)
+            {
+                return false;
+            }
+        }
+        return false;
     }
 
     /// <summary>
@@ -1433,13 +1852,6 @@ internal sealed partial class Selection
         return rows.GetRange(start, length);
     }
 
-    /// <summary>The live row at <paramref name="address"/>, as the heap's walk would yield it there, or none.</summary>
-    private static IEnumerable<(int PageIndex, int SlotIndex, byte[] Bytes)> RowAt(Heap heap, (int Page, int Slot) address)
-    {
-        if (heap.ReadLiveRow(address.Page, address.Slot) is { } bytes)
-            yield return (address.Page, address.Slot, bytes);
-    }
-
     /// <summary>True when slot <paramref name="index"/> is the right side of a
     /// <c>CROSS</c> / <c>OUTER APPLY</c>, whose rows depend on the left tuple
     /// and so can't be scanned once up front.</summary>
@@ -1458,17 +1870,22 @@ internal sealed partial class Selection
     /// a derived table's or CTE's limit only picks the KEYSET membership at
     /// OPEN (both probe-confirmed). <paramref name="onlyAddresses"/> confines
     /// the slot to its span of them, as <see cref="EnumerateCursorRows"/>
-    /// takes them.
+    /// takes them, and <paramref name="reads"/>, <paramref name="offset"/> and
+    /// <paramref name="candidates"/> as it does.
     /// </summary>
     private static void AppendCursorSlotRows(
         CursorSlotScan scan,
         CursorSourcePlan plan,
         int index,
-        BatchContext batch,
+        CursorReads reads,
+        int offset,
         Func<MultiPartName, SqlValue>? outerResolver,
         bool applyRowLimit,
-        (int Page, int Slot)?[]? onlyAddresses = null)
+        (int Page, int Slot)?[]? onlyAddresses = null,
+        bool candidates = false,
+        SqlValue[]?[]? followKeys = null)
     {
+        var batch = reads.Batch;
         if (plan.Slots[index].Table is { } table)
         {
             var identity = plan.IdentityKeys[plan.SlotIdentityOffset[index]];
@@ -1481,13 +1898,22 @@ internal sealed partial class Selection
             _ = counts?.ScanCount += 1;
             var lastPage = -1;
             var addresses = batch.CurrentStatement.RowAddresses;
-            var rows = onlyAddresses is null ? table.Heap.EnumerateRowsWithAddress()
-                : onlyAddresses[plan.SlotIdentityOffset[index]] is { } address ? RowAt(table.Heap, address)
+            var read = reads.Tables[offset + plan.SlotIdentityOffset[index]];
+            var filter = RowSecurity.For(batch, table) is { Filter: { } predicate } ? SecurityPredicateRunner.For(batch, predicate) : null;
+            var first = scan.Bytes.Count;
+            var rows = onlyAddresses is null ? candidates ? read.Candidates() : read.Rows(outerResolver)
+                : onlyAddresses[plan.SlotIdentityOffset[index]] is not { } address ? []
+                : read.RowAt(address, outerResolver) is { } atAddress ? [(address.Page, address.Slot, atAddress, false)]
+                : followKeys is not null && read.Follow(address, followKeys[plan.SlotIdentityOffset[index]]) is var (followed, place) ? [(place.Page, place.Slot, followed, false)]
                 : [];
-            foreach (var (page, slot, bytes) in RowSecurity.FilterAddressedRows(table, rows, batch))
+            foreach (var (page, slot, bytes, inFlight) in rows)
             {
+                if (filter is not null && !filter.AdmitsStored(bytes))
+                    continue;
                 counts?.Enter(page, ref lastPage);
                 addresses?.Record(bytes, page, slot);
+                if (inFlight)
+                    _ = (scan.InFlight ??= []).Add(scan.Bytes.Count);
                 scan.Bytes.Add(bytes);
                 scan.Rids.Add((page, slot));
                 scan.Uniquifiers.Add(uniquified ? table.Heap.UniquifierOf((page, slot)) : 0);
@@ -1501,6 +1927,8 @@ internal sealed partial class Selection
                     key[k] = RowDecoder.DecodeColumn(storedColumns, bytes, keyOrdinals[k], table.Heap);
                 scan.IdentityKeys.Add(key);
             }
+            if (onlyAddresses is null && !candidates && !uniquified && ordinals is not null && read.Overtaken)
+                scan.DropTwins(first);
             io?.UseWorktable();
             return;
         }
@@ -1511,10 +1939,13 @@ internal sealed partial class Selection
         // stream carries on the ordinary read path.
         var deferred = plan.Slots[index];
         var storedSchema = plan.Sources[index].StoredSchema;
-        var nestedAddresses = onlyAddresses?[plan.SlotIdentityOffset[index]..(plan.SlotIdentityOffset[index] + plan.SlotIdentityWidth[index])];
-        foreach (var row in EnumerateCursorRows(deferred.Nested!, batch, outerResolver, applyRowLimit || deferred.ThroughView is not null, nestedAddresses))
+        var span = plan.SlotIdentityOffset[index]..(plan.SlotIdentityOffset[index] + plan.SlotIdentityWidth[index]);
+        var nestedAddresses = onlyAddresses?[span];
+        foreach (var row in EnumerateCursorRows(deferred.Nested!, reads, offset + plan.SlotIdentityOffset[index], outerResolver, applyRowLimit || deferred.ThroughView is not null, nestedAddresses, candidates: candidates, followKeys: followKeys?[span]))
         {
-            if (row.ProjectionError is { } error)
+            if (row.InFlight)
+                _ = (scan.InFlight ??= []).Add(scan.Bytes.Count);
+            else if (row.ProjectionError is { } error)
                 throw error;
             scan.Bytes.Add(EncodeDeferredRow(storedSchema, row.Values));
             scan.Rids.AddRange(row.Rids);
@@ -1564,7 +1995,8 @@ internal sealed partial class Selection
         CursorSlotScan[] scans,
         byte[]?[] current,
         RuntimeContext runtime,
-        BatchContext batch,
+        CursorReads reads,
+        int offset,
         Func<MultiPartName, SqlValue> resolve,
         bool applyRowLimit)
     {
@@ -1588,13 +2020,20 @@ internal sealed partial class Selection
             var keepUnmatchedRight = join.Kind is JoinKind.Right or JoinKind.Full;
             var matched = new bool[lateral ? 0 : right.Bytes.Count];
             var next = new List<int[]>();
-            var hashed = lateral || join.OnPredicate is not { } predicate || TryPlanEquiKeys(predicate, plan.Sources, level, batch) is not { } equi
+            // Rows in flight are judged one by one, for a key none of their
+            // states has to be able to give.
+            var hashed = lateral || join.OnPredicate is not { } predicate || Array.Exists(scans, static scan => scan.InFlight is not null)
+                || TryPlanEquiKeys(predicate, plan.Sources, level, reads.Batch) is not { } equi
                 ? null
                 : new CursorLevelBuckets(equi, right, current, level, runtime);
             foreach (var left in accumulated)
             {
+                var leftInFlight = false;
                 for (var i = 0; i < width; i++)
+                {
                     current[i] = i < level && left[i] >= 0 ? scans[i].Bytes[left[i]] : null;
+                    leftInFlight |= i < level && scans[i].InFlight?.Contains(left[i]) == true;
+                }
 
                 var from = 0;
                 var to = right.Bytes.Count;
@@ -1604,7 +2043,17 @@ internal sealed partial class Selection
                     // holds at this point; its rows append to the shared scan so
                     // the tuple indices below stay valid for the projection pass.
                     from = to;
-                    AppendCursorSlotRows(right, plan, level, batch, resolve, applyRowLimit);
+                    try
+                    {
+                        AppendCursorSlotRows(right, plan, level, reads, offset, resolve, applyRowLimit);
+                    }
+                    catch (SimulatedSqlException error) when (leftInFlight && !error.EndedLockWait)
+                    {
+                        // A state the left row may never settle in: it is
+                        // listed for the read to wait on, joined to nothing.
+                        next.Add((int[])left.Clone());
+                        continue;
+                    }
                     to = right.Bytes.Count;
                 }
 
@@ -1614,7 +2063,7 @@ internal sealed partial class Selection
                 for (var r = hashed?.First(runtime) ?? from; r >= 0 && r < to; r = hashed?.Next(r) ?? (r + 1))
                 {
                     current[level] = right.Bytes[r];
-                    if (hashed is null ? join.OnPredicate is { } on && on.Run(runtime) != true : !ResidualMatches(hashed.Residual, runtime))
+                    if (!Joins(join, hashed, runtime, inFlight: leftInFlight || right.InFlight?.Contains(r) == true))
                         continue;
                     var row = (int[])left.Clone();
                     row[level] = r;
@@ -1642,6 +2091,21 @@ internal sealed partial class Selection
         }
 
         return accumulated;
+    }
+
+    // Whether the tuple the runtime reads joins at a level: where an error
+    // says it can't be told of a row in flight, it does, for the read to wait
+    // on, since no fetch may come to the state that raised it.
+    private static bool Joins(JoinSpec join, CursorLevelBuckets? hashed, RuntimeContext runtime, bool inFlight)
+    {
+        try
+        {
+            return hashed is null ? join.OnPredicate is not { } on || on.Run(runtime) == true : ResidualMatches(hashed.Residual, runtime);
+        }
+        catch (SimulatedSqlException error) when (inFlight && !error.EndedLockWait)
+        {
+            return true;
+        }
     }
 
     /// <summary>
@@ -1731,6 +2195,8 @@ internal sealed partial class Selection
                 && b.IdentityKeys[i] is { } right)
             {
                 c = CompareKeyTuples(left, right, descending);
+                if (c == 0 && !plan.IdentityKeys[i].Uniquified)
+                    continue; // one row's, wherever a delete and insert put it
                 if (c == 0)
                     c = a.Uniquifiers[i].CompareTo(b.Uniquifiers[i]);
             }
