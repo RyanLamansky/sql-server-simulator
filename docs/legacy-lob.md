@@ -109,7 +109,7 @@ Every operand is a literal, a variable or the `NULL` keyword — nothing composi
 - **`READTEXT`** returns one row of one column carrying the read column's own name and type, so the session's `SET TEXTSIZE` caps it at the client boundary like any other LOB read.
   A size of **0** reads to the end of the value.
   Its offset and size take an unsigned integer or a variable, so a written sign is Msg 102; through a variable the two halves read differently — a **negative offset** is Msg 7116 at state 3 while a **negative size** reads to the end exactly as 0 does, and a **NULL offset** reads from the start.
-  `HOLDLOCK` parses and asks for the SERIALIZABLE read a transaction already gives.
+  `HOLDLOCK` keeps the read's lock to the transaction's end.
   `@@ROWCOUNT` is 1.
 - **`WRITETEXT`** replaces the whole value; a NULL operand sets the cell NULL.
   `@@ROWCOUNT` is 0.
@@ -145,6 +145,16 @@ Probed 2026-10-07 against SQL Server 2025 with a raw TDS client, all modeled:
 
 In process no bulk-load packet can follow, so the connection's next command meets Msg 4022, as SqlClient's next command would against real, and a transaction call — `BeginTransaction`, `Commit`, `Rollback`, `Save`, each the transaction-manager request SqlClient would send in the data's place — ends the session with Msg 4014, Msg 3621 and Msg 596, closing the connection.
 The suspended batch is parked on the connection (`SimulatedDbConnection.ParkedBulkText`) and resumed by whichever request comes next; the statement then runs a second time from its first token to write what arrived (see `SimulatedBulkTextRequest`).
+
+### Locks
+
+`READTEXT` reads at the session's isolation level, and so does the copy form of its source: it waits for a session writing the text, reads the snapshot's version under `SNAPSHOT` and `READ_COMMITTED_SNAPSHOT`, and keeps S on it under `REPEATABLE READ`, `SERIALIZABLE` and `HOLDLOCK` (probed 2026-12-25 against SQL Server 2025).
+A write takes X, reads the value it splices into once it has it, and under `SNAPSHOT` is Msg 3960 when the text changed since the snapshot.
+
+Real locks the text by itself, a `RID` of its own, so one session writes a row's text while another has an uncommitted write of its other columns, and neither waits.
+Here a row and its text are one image, so the lock is the row's: the write waits, then writes the row as the other session left it (`HoldTextRow`), or finds it deleted, Msg 7123, where real's went in ahead of the delete.
+Written over the row as read before the wait, it once committed the other session's rolled-back values with its own, and rewrote rows that were gone.
+A lock timeout on the text is Msg 1222 at state 51 rather than real's 12.
 
 ### Errors abort as under `XACT_ABORT`
 

@@ -1,0 +1,505 @@
+## writetext meets an open update of the text, then commit #82647d1b
+A: begin tran; update t set doc = 'theirs' where id = 1
+  A: 1 affected
+B: declare @p varbinary(16) = (select textptr(doc) from t with (nolock) where id = 1); writetext t.doc @p 'NEW'
+  B waits
+A: commit
+  A: done
+  B: done
+B?
+O: select id, a, cast(doc as varchar(20)) from t order by id
+  2 rows [1|0|NEW 2|0|world]
+
+## writetext meets an open update of the text, then rollback #d37b418d
+A: begin tran; update t set doc = 'theirs' where id = 1
+  A: 1 affected
+B: declare @p varbinary(16) = (select textptr(doc) from t with (nolock) where id = 1); writetext t.doc @p 'NEW'
+  B waits
+A: rollback
+  A: done
+  B: done
+B?
+O: select id, a, cast(doc as varchar(20)) from t order by id
+  2 rows [1|0|NEW 2|0|world]
+
+## updatetext meets an open update of the text, then commit #672e8447
+A: begin tran; update t set doc = 'theirs' where id = 1
+  A: 1 affected
+B: declare @p varbinary(16) = (select textptr(doc) from t with (nolock) where id = 1); updatetext t.doc @p 0 1 'J'
+  B waits
+A: commit
+  A: done
+  B: done
+B?
+O: select id, a, cast(doc as varchar(20)) from t order by id
+  2 rows [1|0|Jheirs 2|0|world]
+
+## updatetext meets an open update of the text, then rollback #6b4bf33a
+A: begin tran; update t set doc = 'theirs' where id = 1
+  A: 1 affected
+B: declare @p varbinary(16) = (select textptr(doc) from t with (nolock) where id = 1); updatetext t.doc @p 0 1 'J'
+  B waits
+A: rollback
+  A: done
+  B: done
+B?
+O: select id, a, cast(doc as varchar(20)) from t order by id
+  2 rows [1|0|Jello 2|0|world]
+
+## readtext meets an open update of the text, then commit #d5a3ac6d
+A: begin tran; update t set doc = 'theirs' where id = 1
+  A: 1 affected
+B: declare @p varbinary(16) = (select textptr(doc) from t with (nolock) where id = 1); readtext t.doc @p 0 0
+  B waits
+A: commit
+  A: done
+  B: 1 rows [theirs] 1 affected
+B?
+O: select id, a, cast(doc as varchar(20)) from t order by id
+  2 rows [1|0|theirs 2|0|world]
+
+## readtext meets an open update of the text, then rollback #dd4ef76a
+A: begin tran; update t set doc = 'theirs' where id = 1
+  A: 1 affected
+B: declare @p varbinary(16) = (select textptr(doc) from t with (nolock) where id = 1); readtext t.doc @p 0 0
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [hello] 1 affected
+B?
+O: select id, a, cast(doc as varchar(20)) from t order by id
+  2 rows [1|0|hello 2|0|world]
+
+## writetext meets an open update of another column, then commit #56981c01
+A: begin tran; update t set a = 5 where id = 1
+  A: 1 affected
+B: declare @p varbinary(16) = (select textptr(doc) from t with (nolock) where id = 1); writetext t.doc @p 'NEW'
+  B: done
+A: commit
+  A: done
+B?
+O: select id, a, cast(doc as varchar(20)) from t order by id
+  2 rows [1|5|NEW 2|0|world]
+
+## writetext meets an open update of another column, then rollback #610429c1
+A: begin tran; update t set a = 5 where id = 1
+  A: 1 affected
+B: declare @p varbinary(16) = (select textptr(doc) from t with (nolock) where id = 1); writetext t.doc @p 'NEW'
+  B: done
+A: rollback
+  A: done
+B?
+O: select id, a, cast(doc as varchar(20)) from t order by id
+  2 rows [1|0|NEW 2|0|world]
+
+## updatetext meets an open update of another column, then commit #ef612dbe
+A: begin tran; update t set a = 5 where id = 1
+  A: 1 affected
+B: declare @p varbinary(16) = (select textptr(doc) from t with (nolock) where id = 1); updatetext t.doc @p 0 1 'J'
+  B: done
+A: commit
+  A: done
+B?
+O: select id, a, cast(doc as varchar(20)) from t order by id
+  2 rows [1|5|Jello 2|0|world]
+
+## updatetext meets an open update of another column, then rollback #df5720a1
+A: begin tran; update t set a = 5 where id = 1
+  A: 1 affected
+B: declare @p varbinary(16) = (select textptr(doc) from t with (nolock) where id = 1); updatetext t.doc @p 0 1 'J'
+  B: done
+A: rollback
+  A: done
+B?
+O: select id, a, cast(doc as varchar(20)) from t order by id
+  2 rows [1|0|Jello 2|0|world]
+
+## readtext meets an open update of another column, then commit #e2e4d57b
+A: begin tran; update t set a = 5 where id = 1
+  A: 1 affected
+B: declare @p varbinary(16) = (select textptr(doc) from t with (nolock) where id = 1); readtext t.doc @p 0 0
+  B: 1 rows [hello] 1 affected
+A: commit
+  A: done
+B?
+O: select id, a, cast(doc as varchar(20)) from t order by id
+  2 rows [1|5|hello 2|0|world]
+
+## readtext meets an open update of another column, then rollback #3997e410
+A: begin tran; update t set a = 5 where id = 1
+  A: 1 affected
+B: declare @p varbinary(16) = (select textptr(doc) from t with (nolock) where id = 1); readtext t.doc @p 0 0
+  B: 1 rows [hello] 1 affected
+A: rollback
+  A: done
+B?
+O: select id, a, cast(doc as varchar(20)) from t order by id
+  2 rows [1|0|hello 2|0|world]
+
+## writetext meets an open delete of the row, then commit #1a4212c5
+A: begin tran; delete t where id = 1
+  A: 1 affected
+B: declare @p varbinary(16) = (select textptr(doc) from t with (nolock) where id = 1); if @p is null print 'no pointer'; writetext t.doc @p 'NEW'
+  B: Msg 7133 state 2: NULL textptr (text, ntext, or image pointer) passed to WRITE TEXT function. The statement has been terminated.
+A: commit
+  A: done
+B?
+O: select id, a, cast(doc as varchar(20)) from t order by id
+  1 rows [2|0|world]
+
+## writetext meets an open delete of the row, then rollback #6acf667f
+A: begin tran; delete t where id = 1
+  A: 1 affected
+B: declare @p varbinary(16) = (select textptr(doc) from t with (nolock) where id = 1); if @p is null print 'no pointer'; writetext t.doc @p 'NEW'
+  B: Msg 7133 state 2: NULL textptr (text, ntext, or image pointer) passed to WRITE TEXT function. The statement has been terminated.
+A: rollback
+  A: done
+B?
+O: select id, a, cast(doc as varchar(20)) from t order by id
+  2 rows [1|0|hello 2|0|world]
+
+## updatetext meets an open delete of the row, then commit #be0cefd8
+A: begin tran; delete t where id = 1
+  A: 1 affected
+B: declare @p varbinary(16) = (select textptr(doc) from t with (nolock) where id = 1); if @p is null print 'no pointer'; updatetext t.doc @p 0 1 'J'
+  B: Msg 7133 state 2: NULL textptr (text, ntext, or image pointer) passed to UPDATE TEXT function. The statement has been terminated.
+A: commit
+  A: done
+B?
+O: select id, a, cast(doc as varchar(20)) from t order by id
+  1 rows [2|0|world]
+
+## updatetext meets an open delete of the row, then rollback #d3156ae7
+A: begin tran; delete t where id = 1
+  A: 1 affected
+B: declare @p varbinary(16) = (select textptr(doc) from t with (nolock) where id = 1); if @p is null print 'no pointer'; updatetext t.doc @p 0 1 'J'
+  B: Msg 7133 state 2: NULL textptr (text, ntext, or image pointer) passed to UPDATE TEXT function. The statement has been terminated.
+A: rollback
+  A: done
+B?
+O: select id, a, cast(doc as varchar(20)) from t order by id
+  2 rows [1|0|hello 2|0|world]
+
+## readtext meets an open delete of the row, then commit #7441d9cc
+A: begin tran; delete t where id = 1
+  A: 1 affected
+B: declare @p varbinary(16) = (select textptr(doc) from t with (nolock) where id = 1); if @p is null print 'no pointer'; readtext t.doc @p 0 0
+  B: Msg 7133 state 1: NULL textptr (text, ntext, or image pointer) passed to READ TEXT function.
+A: commit
+  A: done
+B?
+O: select id, a, cast(doc as varchar(20)) from t order by id
+  1 rows [2|0|world]
+
+## readtext meets an open delete of the row, then rollback #4c29dc2a
+A: begin tran; delete t where id = 1
+  A: 1 affected
+B: declare @p varbinary(16) = (select textptr(doc) from t with (nolock) where id = 1); if @p is null print 'no pointer'; readtext t.doc @p 0 0
+  B: Msg 7133 state 1: NULL textptr (text, ntext, or image pointer) passed to READ TEXT function.
+A: rollback
+  A: done
+B?
+O: select id, a, cast(doc as varchar(20)) from t order by id
+  2 rows [1|0|hello 2|0|world]
+
+## writetext beside a lock on the row whose holder then writes another column #54b7e9eb
+A: begin tran; select id from t with (xlock, rowlock) where id = 1
+  A: 1 rows [1]
+B: declare @p varbinary(16) = (select textptr(doc) from t with (nolock) where id = 1); writetext t.doc @p 'NEW'
+  B: done
+A: update t set a = 5 where id = 1
+  A: 1 affected
+A: commit
+  A: done
+B?
+O: select id, a, cast(doc as varchar(20)) from t order by id
+  2 rows [1|5|NEW 2|0|world]
+
+## writetext beside a lock on the row whose holder then writes the text #5e5ffe37
+A: begin tran; select id from t with (xlock, rowlock) where id = 1
+  A: 1 rows [1]
+B: declare @p varbinary(16) = (select textptr(doc) from t with (nolock) where id = 1); writetext t.doc @p 'NEW'
+  B: done
+A: update t set doc = 'theirs' where id = 1
+  A: 1 affected
+A: commit
+  A: done
+B?
+O: select id, a, cast(doc as varchar(20)) from t order by id
+  2 rows [1|0|theirs 2|0|world]
+
+## writetext beside a lock on the row whose holder then writes the row deleted #0a8e4327
+A: begin tran; select id from t with (xlock, rowlock) where id = 1
+  A: 1 rows [1]
+B: declare @p varbinary(16) = (select textptr(doc) from t with (nolock) where id = 1); writetext t.doc @p 'NEW'
+  B: done
+A: delete t where id = 1
+  A: 1 affected
+A: commit
+  A: done
+B?
+O: select id, a, cast(doc as varchar(20)) from t order by id
+  1 rows [2|0|world]
+
+## updatetext beside a lock on the row whose holder then writes another column #3a0ed5dd
+A: begin tran; select id from t with (xlock, rowlock) where id = 1
+  A: 1 rows [1]
+B: declare @p varbinary(16) = (select textptr(doc) from t with (nolock) where id = 1); updatetext t.doc @p 0 1 'J'
+  B: done
+A: update t set a = 5 where id = 1
+  A: 1 affected
+A: commit
+  A: done
+B?
+O: select id, a, cast(doc as varchar(20)) from t order by id
+  2 rows [1|5|Jello 2|0|world]
+
+## updatetext beside a lock on the row whose holder then writes the text #63c2ed1d
+A: begin tran; select id from t with (xlock, rowlock) where id = 1
+  A: 1 rows [1]
+B: declare @p varbinary(16) = (select textptr(doc) from t with (nolock) where id = 1); updatetext t.doc @p 0 1 'J'
+  B: done
+A: update t set doc = 'theirs' where id = 1
+  A: 1 affected
+A: commit
+  A: done
+B?
+O: select id, a, cast(doc as varchar(20)) from t order by id
+  2 rows [1|0|theirs 2|0|world]
+
+## updatetext beside a lock on the row whose holder then writes the row deleted #da7f79b0
+A: begin tran; select id from t with (xlock, rowlock) where id = 1
+  A: 1 rows [1]
+B: declare @p varbinary(16) = (select textptr(doc) from t with (nolock) where id = 1); updatetext t.doc @p 0 1 'J'
+  B: done
+A: delete t where id = 1
+  A: 1 affected
+A: commit
+  A: done
+B?
+O: select id, a, cast(doc as varchar(20)) from t order by id
+  1 rows [2|0|world]
+
+## writetext in a transaction, the row read and written beside it #38ebc6e7
+B: begin tran; declare @p varbinary(16) = (select textptr(doc) from t with (nolock) where id = 1); writetext t.doc @p 'NEW'
+  B: done
+C: select id from t with (nowait) where id = 1
+  C: 1 rows [1]
+C: update t with (nowait) set a = 7 where id = 1
+  C: 1 affected
+B: rollback
+  B: done
+O: select id, a, cast(doc as varchar(20)) from t order by id
+  2 rows [1|7|hello 2|0|world]
+
+## updatetext in a transaction, the row read and written beside it #c5b55953
+B: begin tran; declare @p varbinary(16) = (select textptr(doc) from t with (nolock) where id = 1); updatetext t.doc @p 0 1 'J'
+  B: done
+C: select id from t with (nowait) where id = 1
+  C: 1 rows [1]
+C: update t with (nowait) set a = 7 where id = 1
+  C: 1 affected
+B: rollback
+  B: done
+O: select id, a, cast(doc as varchar(20)) from t order by id
+  2 rows [1|7|hello 2|0|world]
+
+## writetext in a transaction, the text read and written beside it #71ac8072
+B: begin tran; declare @p varbinary(16) = (select textptr(doc) from t with (nolock) where id = 1); writetext t.doc @p 'NEW'
+  B: done
+C: set lock_timeout 0; select cast(doc as varchar(20)) from t where id = 1
+  C: Msg 1222 state 12: Lock request time out period exceeded.
+C: set lock_timeout 0; update t set doc = 'x' where id = 1
+  C: Msg 1222 state 12: Lock request time out period exceeded. The statement has been terminated.
+B: rollback
+  B: done
+O: select id, a, cast(doc as varchar(20)) from t order by id
+  2 rows [1|0|hello 2|0|world]
+
+## updatetext in a transaction, the text read and written beside it #87ca8814
+B: begin tran; declare @p varbinary(16) = (select textptr(doc) from t with (nolock) where id = 1); updatetext t.doc @p 0 1 'J'
+  B: done
+C: set lock_timeout 0; select cast(doc as varchar(20)) from t where id = 1
+  C: Msg 1222 state 12: Lock request time out period exceeded.
+C: set lock_timeout 0; update t set doc = 'x' where id = 1
+  C: Msg 1222 state 12: Lock request time out period exceeded. The statement has been terminated.
+B: rollback
+  B: done
+O: select id, a, cast(doc as varchar(20)) from t order by id
+  2 rows [1|0|hello 2|0|world]
+
+## writetext under SNAPSHOT, the text changed since the transaction began #37911797
+B: set transaction isolation level snapshot; begin tran; select id from t where id = 2
+  B: 1 rows [2]
+A: update t set doc = 'theirs' where id = 1
+  A: 1 affected
+B: declare @p varbinary(16) = (select textptr(doc) from t with (nolock) where id = 1); writetext t.doc @p 'NEW'
+  B: Msg 3960 state 2: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.t' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement. The statement has been terminated.
+B: if @@trancount > 0 commit
+  B: done
+O: select id, a, cast(doc as varchar(20)) from t order by id
+  2 rows [1|0|theirs 2|0|world]
+
+## writetext under REPEATABLE READ, the text changed since the transaction began #dbee98ba
+B: set transaction isolation level repeatable read; begin tran; select id from t where id = 2
+  B: 1 rows [2]
+A: update t set doc = 'theirs' where id = 1
+  A: 1 affected
+B: declare @p varbinary(16) = (select textptr(doc) from t with (nolock) where id = 1); writetext t.doc @p 'NEW'
+  B: done
+B: if @@trancount > 0 commit
+  B: done
+O: select id, a, cast(doc as varchar(20)) from t order by id
+  2 rows [1|0|NEW 2|0|world]
+
+## writetext under READ UNCOMMITTED, the text changed since the transaction began #511f824c
+B: set transaction isolation level read uncommitted; begin tran; select id from t where id = 2
+  B: 1 rows [2]
+A: update t set doc = 'theirs' where id = 1
+  A: 1 affected
+B: declare @p varbinary(16) = (select textptr(doc) from t with (nolock) where id = 1); writetext t.doc @p 'NEW'
+  B: done
+B: if @@trancount > 0 commit
+  B: done
+O: select id, a, cast(doc as varchar(20)) from t order by id
+  2 rows [1|0|NEW 2|0|world]
+
+## updatetext under SNAPSHOT, the text changed since the transaction began #d8eb2334
+B: set transaction isolation level snapshot; begin tran; select id from t where id = 2
+  B: 1 rows [2]
+A: update t set doc = 'theirs' where id = 1
+  A: 1 affected
+B: declare @p varbinary(16) = (select textptr(doc) from t with (nolock) where id = 1); updatetext t.doc @p 0 1 'J'
+  B: Msg 3960 state 2: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.t' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement. The statement has been terminated.
+B: if @@trancount > 0 commit
+  B: done
+O: select id, a, cast(doc as varchar(20)) from t order by id
+  2 rows [1|0|theirs 2|0|world]
+
+## updatetext under REPEATABLE READ, the text changed since the transaction began #08248297
+B: set transaction isolation level repeatable read; begin tran; select id from t where id = 2
+  B: 1 rows [2]
+A: update t set doc = 'theirs' where id = 1
+  A: 1 affected
+B: declare @p varbinary(16) = (select textptr(doc) from t with (nolock) where id = 1); updatetext t.doc @p 0 1 'J'
+  B: done
+B: if @@trancount > 0 commit
+  B: done
+O: select id, a, cast(doc as varchar(20)) from t order by id
+  2 rows [1|0|Jheirs 2|0|world]
+
+## updatetext under READ UNCOMMITTED, the text changed since the transaction began #9351ab5e
+B: set transaction isolation level read uncommitted; begin tran; select id from t where id = 2
+  B: 1 rows [2]
+A: update t set doc = 'theirs' where id = 1
+  A: 1 affected
+B: declare @p varbinary(16) = (select textptr(doc) from t with (nolock) where id = 1); updatetext t.doc @p 0 1 'J'
+  B: done
+B: if @@trancount > 0 commit
+  B: done
+O: select id, a, cast(doc as varchar(20)) from t order by id
+  2 rows [1|0|Jheirs 2|0|world]
+
+## readtext under SNAPSHOT, the text changed since the transaction began #c7f09b74
+B: set transaction isolation level snapshot; begin tran; select id from t where id = 2
+  B: 1 rows [2]
+A: update t set doc = 'theirs' where id = 1
+  A: 1 affected
+B: declare @p varbinary(16) = (select textptr(doc) from t with (nolock) where id = 1); readtext t.doc @p 0 0
+  B: 1 rows [hello] 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select id, a, cast(doc as varchar(20)) from t order by id
+  2 rows [1|0|theirs 2|0|world]
+
+## readtext under REPEATABLE READ, the text changed since the transaction began #dc7011be
+B: set transaction isolation level repeatable read; begin tran; select id from t where id = 2
+  B: 1 rows [2]
+A: update t set doc = 'theirs' where id = 1
+  A: 1 affected
+B: declare @p varbinary(16) = (select textptr(doc) from t with (nolock) where id = 1); readtext t.doc @p 0 0
+  B: 1 rows [theirs] 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select id, a, cast(doc as varchar(20)) from t order by id
+  2 rows [1|0|theirs 2|0|world]
+
+## readtext under READ UNCOMMITTED, the text changed since the transaction began #003fd3a5
+B: set transaction isolation level read uncommitted; begin tran; select id from t where id = 2
+  B: 1 rows [2]
+A: update t set doc = 'theirs' where id = 1
+  A: 1 affected
+B: declare @p varbinary(16) = (select textptr(doc) from t with (nolock) where id = 1); readtext t.doc @p 0 0
+  B: 1 rows [theirs] 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select id, a, cast(doc as varchar(20)) from t order by id
+  2 rows [1|0|theirs 2|0|world]
+
+## a text read under REPEATABLE READ, then written #82674919
+B: set transaction isolation level repeatable read; begin tran; declare @p varbinary(16) = (select textptr(doc) from t with (nolock) where id = 1); readtext t.doc @p 0 0
+  B: 1 rows [hello] 1 affected
+A: update t set doc = 'x' where id = 1
+  A waits
+B: commit
+  A: 1 affected
+  B: done
+O: select id, a, cast(doc as varchar(20)) from t order by id
+  2 rows [1|0|x 2|0|world]
+
+## a text read under SERIALIZABLE, then written #193298c2
+B: set transaction isolation level serializable; begin tran; declare @p varbinary(16) = (select textptr(doc) from t with (nolock) where id = 1); readtext t.doc @p 0 0
+  B: 1 rows [hello] 1 affected
+A: update t set doc = 'x' where id = 1
+  A waits
+B: commit
+  A: 1 affected
+  B: done
+O: select id, a, cast(doc as varchar(20)) from t order by id
+  2 rows [1|0|x 2|0|world]
+
+## a text read under HOLDLOCK, then written #7a9e36cb
+B: begin tran; declare @p varbinary(16) = (select textptr(doc) from t with (nolock) where id = 1); readtext t.doc @p 0 0 holdlock
+  B: 1 rows [hello] 1 affected
+A: update t set doc = 'x' where id = 1
+  A waits
+B: commit
+  A: 1 affected
+  B: done
+O: select id, a, cast(doc as varchar(20)) from t order by id
+  2 rows [1|0|x 2|0|world]
+
+## a text read under READ COMMITTED, then written #89a4291c
+B: begin tran; declare @p varbinary(16) = (select textptr(doc) from t with (nolock) where id = 1); readtext t.doc @p 0 0
+  B: 1 rows [hello] 1 affected
+A: update t set doc = 'x' where id = 1
+  A: 1 affected
+B: commit
+  B: done
+O: select id, a, cast(doc as varchar(20)) from t order by id
+  2 rows [1|0|x 2|0|world]
+
+## updatetext copies from a row another session writes, then commit #794fecff
+A: begin tran; update t set doc = 'theirs' where id = 2
+  A: 1 affected
+B: declare @p varbinary(16) = (select textptr(doc) from t with (nolock) where id = 1); declare @q varbinary(16) = (select textptr(doc) from t with (nolock) where id = 2); updatetext t.doc @p 0 1 t.doc @q
+  B waits
+A: commit
+  A: done
+  B: done
+B?
+O: select id, a, cast(doc as varchar(20)) from t order by id
+  2 rows [1|0|theirsello 2|0|theirs]
+
+## updatetext copies from a row another session writes, then rollback #ce891478
+A: begin tran; update t set doc = 'theirs' where id = 2
+  A: 1 affected
+B: declare @p varbinary(16) = (select textptr(doc) from t with (nolock) where id = 1); declare @q varbinary(16) = (select textptr(doc) from t with (nolock) where id = 2); updatetext t.doc @p 0 1 t.doc @q
+  B waits
+A: rollback
+  A: done
+  B: done
+B?
+O: select id, a, cast(doc as varchar(20)) from t order by id
+  2 rows [1|0|worldello 2|0|world]
+

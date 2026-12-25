@@ -3085,7 +3085,7 @@ public sealed partial class Simulation
         error.Number is 1505 or 4457
         || (error.Number is 8418 or 8420 or 8426 && error.State == 20)
         || (error.Number == 3908 && batch.CurrentStatement.WritesRows)
-        || ((batch.CurrentStatement.WritesText || error.EndedTextWrite) && error.Number is 518 or 4002 or 4022 or 7116 or 7123 or 7125 or 7133 or 7135)
+        || ((batch.CurrentStatement.WritesText || error.EndedTextWrite) && error.Number is 518 or 3960 or 4002 or 4022 or 7116 or 7123 or 7125 or 7133 or 7135)
         || error.EndedColumnRewrite
         || ((!batch.BatchAborted || error.EndedTriggerBody || error.Number == 127) && !error.RefusedRecompilingDeferred
             && (batch.CurrentStatement.WritesRows || error.EndedFunctionWrite || batch.Connection.FiringTriggers.Count > 0)

@@ -41,11 +41,9 @@ partial class Simulation
         var offsetExpression = ParseLegacyLobCount(context);
         context.MoveNextRequired();
         var sizeExpression = ParseLegacyLobCount(context);
-        // HOLDLOCK asks for the SERIALIZABLE read the simulator's table-level
-        // lock already gives a read inside a transaction, so it parses and
-        // carries no further effect.
         var afterSize = context.SaveCheckpoint();
-        if (!context.MoveNext() || context.Token is not ReservedKeyword { Keyword: Keyword.HoldLock })
+        var holdLock = context.MoveNext() && context.Token is ReservedKeyword { Keyword: Keyword.HoldLock };
+        if (!holdLock)
             context.RestoreCheckpoint(afterSize);
         if (batch.IsSkipping)
             return null;
@@ -53,7 +51,7 @@ partial class Simulation
         var runtime = new RuntimeContext(NoColumnResolver, batch);
         var (table, columnIndex) = ResolveLegacyLobColumn(batch, target);
         var address = ResolveTextPointerRow(table, columnIndex, pointer.Run(runtime), "READ TEXT", state: 1);
-        var current = ReadLobCell(table, columnIndex, address);
+        var current = ReadLobCell(table, columnIndex, ReadTextRow(batch, table, address, holdLock));
         var offset = ReadTextOffset(offsetExpression, runtime);
         var size = ReadTextSize(sizeExpression, runtime);
         var length = LegacyLobLength(current);
@@ -122,7 +120,7 @@ partial class Simulation
             {
                 written = BulkTextValue(columnType, reply);
             }
-            WriteLobCell(batch, table, columnIndex, address, written);
+            WriteLobCell(batch, table, columnIndex, address, HoldTextRow(batch, table, columnIndex, address, pointer.Run(runtime), "WRITE TEXT"), written);
         }
         catch (SimulatedSqlException ex) when (TextWriteFailure(ex) is { } failure)
         {
@@ -203,7 +201,8 @@ partial class Simulation
             if (bulk && reply is null)
                 return AwaitBulkText(batch, "UPDATETEXT");
             var bulkValue = reply is null ? (SqlValue?)null : BulkTextValue(column.Type, reply);
-            var current = ReadLobCell(table, columnIndex, address);
+            var row = HoldTextRow(batch, table, columnIndex, address, pointer.Run(runtime), "UPDATE TEXT");
+            var current = ReadLobCell(table, columnIndex, row);
             var length = LegacyLobLength(current);
 
             var offsetValue = offsetExpression is null ? null : LegacyLobNullableCount(offsetExpression, runtime);
@@ -229,7 +228,7 @@ partial class Simulation
                 var sourceType = sourceTable.Columns[sourceColumnIndex].Type;
                 if (sourceType != column.Type)
                     throw SimulatedSqlException.CannotConvertDataType(sourceType.SqlServerName, column.Type.SqlServerName);
-                insertedValue = ReadLobCell(sourceTable, sourceColumnIndex, sourceAddress);
+                insertedValue = ReadLobCell(sourceTable, sourceColumnIndex, ReadTextRow(batch, sourceTable, sourceAddress, holdLock: false));
             }
             else
             {
@@ -239,7 +238,7 @@ partial class Simulation
                     : written.Value.CoerceTo(column.Type);
             }
 
-            WriteLobCell(batch, table, columnIndex, address, SpliceLobValue(column.Type, current, offset, deleteLength, insertedValue));
+            WriteLobCell(batch, table, columnIndex, address, row, SpliceLobValue(column.Type, current, offset, deleteLength, insertedValue));
         }
         catch (SimulatedSqlException ex) when (TextWriteFailure(ex) is { } failure)
         {
@@ -574,44 +573,83 @@ partial class Simulation
         }
     }
 
-    private static SqlValue ReadLobCell(HeapTable table, int columnIndex, (int PageIndex, int SlotIndex) address)
+    private static SqlValue ReadLobCell(HeapTable table, int columnIndex, byte[] row) =>
+        RowDecoder.DecodeColumn(table.StoredColumns, row, table.StorageOrdinals[columnIndex], table.Heap);
+
+    /// <summary>
+    /// The row at <paramref name="address"/> as a <c>READTEXT</c> or the copy
+    /// form's source reads it, at the session's isolation level: waited for
+    /// while another session writes it, the version the snapshot sees, or as
+    /// it stands under <c>READ UNCOMMITTED</c>; kept in S under
+    /// <c>REPEATABLE READ</c>, <c>SERIALIZABLE</c> and
+    /// <paramref name="holdLock"/> (probed 2026-12-25 against SQL Server 2025).
+    /// </summary>
+    private static byte[] ReadTextRow(BatchContext batch, HeapTable table, (int PageIndex, int SlotIndex) address, bool holdLock)
     {
-        var bytes = table.Heap.ReadSlotBytes(address.PageIndex, address.SlotIndex)
-            ?? throw SimulatedSqlException.InvalidTextPointerValue("0x");
-        return RowDecoder.DecodeColumn(table.StoredColumns, bytes, table.StorageOrdinals[columnIndex], table.Heap);
+        var (page, slot) = address;
+        var plan = batch.AcquireDataLockIfApplicable(table, new Selection.TableHintInfo { Serializable = holdLock }, isWrite: false);
+        var heap = table.Heap;
+        if (batch.ResolveSnapshotXidForRead(table, plan) is { } snapshotXid)
+        {
+            if (!heap.TryReadSlot(page, slot, out var live, out var read))
+                live = null;
+            return VersionStore.ReadSnapshotSlot(table, address, live, read, snapshotXid, batch.Connection.LockOwner)
+                ?? throw SimulatedSqlException.InvalidTextPointerValue("0x");
+        }
+        // The one row is all there is to fence.
+        if (plan.SerializableRangeMode is not null)
+            batch.AcquireRowLockTxScoped(table, page, slot, LockMode.Shared);
+        var sequence = heap.WriteSequence;
+        return batch.TouchRowForRead(table, page, slot, plan) && heap.ReadLiveRow(page, slot) is { } bytes
+            && batch.SettleReadCommitted(table, page, slot, plan, bytes, sequence) is { } settled
+                ? settled
+                : throw SimulatedSqlException.InvalidTextPointerValue("0x");
     }
 
     /// <summary>
-    /// Rewrites one LOB cell in place, through the heap's ordinary update path
-    /// so the write rolls back with its transaction and a snapshot reader still
-    /// sees the pre-write version. No trigger runs and no other column moves —
-    /// which is what makes these statements invisible to a <c>rowversion</c>
-    /// column, as on real.
+    /// Takes X on the row a <c>WRITETEXT</c> or <c>UPDATETEXT</c> writes a cell
+    /// of, and answers the row as it stands then: the session it was waited for
+    /// may have written it, or deleted it, which leaves
+    /// <paramref name="pointer"/> addressing nothing. Real locks the text
+    /// alone, so its write passes one of the row's other columns.
     /// </summary>
-    private static void WriteLobCell(BatchContext batch, HeapTable table, int columnIndex, (int PageIndex, int SlotIndex) address, SqlValue newValue)
+    private static byte[] HoldTextRow(BatchContext batch, HeapTable table, int columnIndex, (int PageIndex, int SlotIndex) address, SqlValue pointer, string utility)
+    {
+        _ = batch.AcquireDataLockIfApplicable(table, default, isWrite: true);
+        if (IsLockableTable(table))
+        {
+            batch.AcquireRowLockTxScoped(table, address.PageIndex, address.SlotIndex, LockMode.Exclusive, RowLockPurpose.UpdatePreImage);
+            VersionStore.CheckSnapshotUpdateConflict(batch, table, address);
+        }
+        address = ResolveTextPointerRow(table, columnIndex, pointer, utility, state: 2);
+        return table.Heap.ReadLiveRow(address.PageIndex, address.SlotIndex) ?? throw SimulatedSqlException.InvalidTextPointerValue("0x");
+    }
+
+    /// <summary>
+    /// Rewrites one LOB cell of <paramref name="oldRow"/>, the row at
+    /// <paramref name="address"/> as <see cref="HoldTextRow"/> holds it,
+    /// through the path any rewrite takes, so the write rolls back with its
+    /// transaction and a snapshot reader still sees the pre-write version. No
+    /// trigger runs and no other column moves — which is what makes these
+    /// statements invisible to a <c>rowversion</c> column, as on real.
+    /// </summary>
+    private static void WriteLobCell(BatchContext batch, HeapTable table, int columnIndex, (int PageIndex, int SlotIndex) address, byte[] oldRow, SqlValue newValue)
     {
         table.OwningDatabase?.RejectWriteWhenReadOnly();
-        var oldBytes = table.Heap.ReadSlotBytes(address.PageIndex, address.SlotIndex)
-            ?? throw SimulatedSqlException.InvalidTextPointerValue("0x");
-        var values = RowDecoder.DecodeRow(table.StoredColumns, oldBytes, table.Heap);
+        var values = RowDecoder.DecodeRow(table.StoredColumns, oldRow, table.Heap);
         var storedOrdinal = table.StorageOrdinals[columnIndex];
         // A cell written NULL keeps its LOB root, and with it its pointer.
         if (newValue.IsNull && !values[storedOrdinal].IsNull)
             table.Heap.MarkRootedNullLob(address.PageIndex, address.SlotIndex, storedOrdinal);
         values[storedOrdinal] = newValue;
-        var lockable = IsLockableTable(table);
-        if (lockable)
-            batch.AcquireRowLockTxScoped(table, address.PageIndex, address.SlotIndex, LockMode.Exclusive, RowLockPurpose.UpdatePreImage);
         if (table.ChangeTracking is { } tracking)
         {
             var keyOrdinals = TableChangeTracking.KeyOrdinals(table);
-            tracking.Record(batch, table, TableChangeTracking.KeyOf(DecodeFullRow(table, oldBytes), keyOrdinals), ChangeTrackingOperation.Update,
+            tracking.Record(batch, table, TableChangeTracking.KeyOf(DecodeFullRow(table, oldRow), keyOrdinals), ChangeTrackingOperation.Update,
                 tracking.UpdatedColumns(table, keyOrdinals, [columnIndex]));
         }
-        var undoLog = table.IsTableVariable ? batch.CurrentTableVarUndoLog : batch.CurrentUndoLog;
-        if (lockable && VersionStore.IsVersioningEnabled(batch.DatabaseFor(table)))
-            VersionStore.CaptureWrite(batch, table, address, address, oldBytes, VersionWriteKind.Update);
-        table.Heap.UpdateAt(address.PageIndex, address.SlotIndex, RowEncoder.EncodeRow(table.StoredColumns, values, table.Heap), undoLog);
+        RewriteRowAt(batch.Parser, table, address.PageIndex, address.SlotIndex, RowEncoder.EncodeRow(table.StoredColumns, values, table.Heap),
+            table.IsTableVariable ? batch.CurrentTableVarUndoLog : batch.CurrentUndoLog, rowLocked: true);
     }
 
     /// <summary>

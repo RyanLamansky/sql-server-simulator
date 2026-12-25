@@ -1,0 +1,99 @@
+-- WRITETEXT, UPDATETEXT and READTEXT against a row another session writes or
+-- holds: the pointer is taken past its locks, as a client holds one. Real
+-- locks the text, not the row.
+@write: writetext = writetext t.doc @p 'NEW'
+@write: updatetext = updatetext t.doc @p 0 1 'J'
+@act: writetext = writetext t.doc @p 'NEW'
+@act: updatetext = updatetext t.doc @p 0 1 'J'
+@act: readtext = readtext t.doc @p 0 0
+@end: commit = commit
+@end: rollback = rollback
+
+## {act} meets an open update of the text, then {end}
+S: alter database current set allow_snapshot_isolation on; create table t (id int primary key, a int not null, doc text null); insert t values (1, 0, 'hello'), (2, 0, 'world')
+A: begin tran; update t set doc = 'theirs' where id = 1
+B: declare @p varbinary(16) = (select textptr(doc) from t with (nolock) where id = 1); {act}
+A: {end}
+B?
+O: select id, a, cast(doc as varchar(20)) from t order by id
+
+## {act} meets an open update of another column, then {end}
+known: a text's lock is its whole row's here (docs/legacy-lob.md, Locks)
+S: alter database current set allow_snapshot_isolation on; create table t (id int primary key, a int not null, doc text null); insert t values (1, 0, 'hello'), (2, 0, 'world')
+A: begin tran; update t set a = 5 where id = 1
+B: declare @p varbinary(16) = (select textptr(doc) from t with (nolock) where id = 1); {act}
+A: {end}
+B?
+O: select id, a, cast(doc as varchar(20)) from t order by id
+
+## {act} meets an open delete of the row, then {end}
+S: alter database current set allow_snapshot_isolation on; create table t (id int primary key, a int not null, doc text null); insert t values (1, 0, 'hello'), (2, 0, 'world')
+A: begin tran; delete t where id = 1
+B: declare @p varbinary(16) = (select textptr(doc) from t with (nolock) where id = 1); if @p is null print 'no pointer'; {act}
+A: {end}
+B?
+O: select id, a, cast(doc as varchar(20)) from t order by id
+
+@theirs: another column = update t set a = 5 where id = 1
+@theirs: the text = update t set doc = 'theirs' where id = 1
+@theirs: the row deleted = delete t where id = 1
+
+## {write} beside a lock on the row whose holder then writes {theirs}
+known: a text's lock is its whole row's here (docs/legacy-lob.md, Locks)
+S: alter database current set allow_snapshot_isolation on; create table t (id int primary key, a int not null, doc text null); insert t values (1, 0, 'hello'), (2, 0, 'world')
+A: begin tran; select id from t with (xlock, rowlock) where id = 1
+B: declare @p varbinary(16) = (select textptr(doc) from t with (nolock) where id = 1); {write}
+A: {theirs}
+A: commit
+B?
+O: select id, a, cast(doc as varchar(20)) from t order by id
+
+## {write} in a transaction, the row read and written beside it
+known: a text's lock is its whole row's here (docs/legacy-lob.md, Locks)
+S: alter database current set allow_snapshot_isolation on; create table t (id int primary key, a int not null, doc text null); insert t values (1, 0, 'hello'), (2, 0, 'world')
+B: begin tran; declare @p varbinary(16) = (select textptr(doc) from t with (nolock) where id = 1); {write}
+C: select id from t with (nowait) where id = 1
+C: update t with (nowait) set a = 7 where id = 1
+B: rollback
+O: select id, a, cast(doc as varchar(20)) from t order by id
+
+## {write} in a transaction, the text read and written beside it
+known: real times out on a text's own lock at state 12 (docs/legacy-lob.md, Locks)
+S: alter database current set allow_snapshot_isolation on; create table t (id int primary key, a int not null, doc text null); insert t values (1, 0, 'hello'), (2, 0, 'world')
+B: begin tran; declare @p varbinary(16) = (select textptr(doc) from t with (nolock) where id = 1); {write}
+C: set lock_timeout 0; select cast(doc as varchar(20)) from t where id = 1
+C: set lock_timeout 0; update t set doc = 'x' where id = 1
+B: rollback
+O: select id, a, cast(doc as varchar(20)) from t order by id
+
+@level: SNAPSHOT = snapshot
+@level: REPEATABLE READ = repeatable read
+@level: READ UNCOMMITTED = read uncommitted
+
+## {act} under {level}, the text changed since the transaction began
+S: alter database current set allow_snapshot_isolation on; create table t (id int primary key, a int not null, doc text null); insert t values (1, 0, 'hello'), (2, 0, 'world')
+B: set transaction isolation level {level}; begin tran; select id from t where id = 2
+A: update t set doc = 'theirs' where id = 1
+B: declare @p varbinary(16) = (select textptr(doc) from t with (nolock) where id = 1); {act}
+B: if @@trancount > 0 commit
+O: select id, a, cast(doc as varchar(20)) from t order by id
+
+@held: REPEATABLE READ = set transaction isolation level repeatable read; begin tran; declare @p varbinary(16) = (select textptr(doc) from t with (nolock) where id = 1); readtext t.doc @p 0 0
+@held: SERIALIZABLE = set transaction isolation level serializable; begin tran; declare @p varbinary(16) = (select textptr(doc) from t with (nolock) where id = 1); readtext t.doc @p 0 0
+@held: HOLDLOCK = begin tran; declare @p varbinary(16) = (select textptr(doc) from t with (nolock) where id = 1); readtext t.doc @p 0 0 holdlock
+@held: READ COMMITTED = begin tran; declare @p varbinary(16) = (select textptr(doc) from t with (nolock) where id = 1); readtext t.doc @p 0 0
+
+## a text read under {held}, then written
+S: alter database current set allow_snapshot_isolation on; create table t (id int primary key, a int not null, doc text null); insert t values (1, 0, 'hello'), (2, 0, 'world')
+B: {held}
+A: update t set doc = 'x' where id = 1
+B: commit
+O: select id, a, cast(doc as varchar(20)) from t order by id
+
+## updatetext copies from a row another session writes, then {end}
+S: alter database current set allow_snapshot_isolation on; create table t (id int primary key, a int not null, doc text null); insert t values (1, 0, 'hello'), (2, 0, 'world')
+A: begin tran; update t set doc = 'theirs' where id = 2
+B: declare @p varbinary(16) = (select textptr(doc) from t with (nolock) where id = 1); declare @q varbinary(16) = (select textptr(doc) from t with (nolock) where id = 2); updatetext t.doc @p 0 1 t.doc @q
+A: {end}
+B?
+O: select id, a, cast(doc as varchar(20)) from t order by id
