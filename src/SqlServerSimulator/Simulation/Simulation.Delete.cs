@@ -908,14 +908,16 @@ partial class Simulation
     /// UPDATE rewrites its own: under the row's X with its pre-image noted,
     /// the new image tested against the key ranges a SERIALIZABLE reader
     /// holds, and the pre-update version captured ahead of the write.
+    /// <paramref name="rowLocked"/> says the caller holds the row's X already.
     /// </summary>
-    internal static void RewriteRowAt(ParserContext context, HeapTable table, int pageIndex, int slotIndex, byte[] rewritten, UndoLog? undoLog)
+    internal static void RewriteRowAt(ParserContext context, HeapTable table, int pageIndex, int slotIndex, byte[] rewritten, UndoLog? undoLog, bool rowLocked = false)
     {
         RejectLobOnEmptyFilegroup(context.Batch, table, rewritten);
         KeyGapTest? gaps = null;
         if (IsLockableTable(table))
         {
-            context.Batch.AcquireRowLockTxScoped(table, pageIndex, slotIndex, LockMode.Exclusive, RowLockPurpose.UpdatePreImage);
+            if (!rowLocked)
+                context.Batch.AcquireRowLockTxScoped(table, pageIndex, slotIndex, LockMode.Exclusive, RowLockPurpose.UpdatePreImage);
             context.Batch.NoteSupersededRow(table, pageIndex, slotIndex);
             gaps = context.Batch.ProbeKeyLocksForUpdate(table, pageIndex, slotIndex, rewritten);
             if (VersionStore.WillCaptureVersions(context.Batch.DatabaseFor(table), table) && table.Heap.ReadSlotBytes(pageIndex, slotIndex) is { } oldBytes)

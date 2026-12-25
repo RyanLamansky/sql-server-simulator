@@ -27,7 +27,8 @@ internal static class Stress
         var increments = IncrementsAllLand(run);
         KeysStayUnique(run);
         SerializableReadsRepeat(run);
-        return run.Finish(increments);
+        var written = CascadesKeepUp(run);
+        return run.Finish(written, increments);
     }
 
     // Writers here only ever roll back, so every read at READ COMMITTED or
@@ -256,6 +257,52 @@ internal static class Stress
         });
     }
 
+    // Children come, go, move between parents and count their own updates while
+    // the parents are deleted, put back and renumbered under each cascading
+    // action: no child is left pointing at a parent that isn't there, and none
+    // loses an update to a cascade that read it before waiting for it.
+    private static Func<string?> CascadesKeepUp(StressRun run)
+    {
+        string[] actions = ["on delete cascade on update cascade", "on delete set null on update cascade", "on delete set default on update set null"];
+        string[] writes =
+        [
+            "insert child{t} (p) values ({k})",
+            "delete parent{t} where k = {k}; insert parent{t} values ({k})",
+            "delete child{t} where p = {k}",
+            "delete child{t} where id = {i}",
+            "update child{t} set p = {k} where id = {i}",
+            "update child{t} set n = n + 1 where id = {i}; if @@rowcount = 1 insert counted{t} values ({i})",
+            "update parent{t} set k = k + 100 where k = {k}; update parent{t} set k = k - 100 where k = {k} + 100",
+        ];
+        for (var t = 0; t < actions.Length; t++)
+        {
+            run.Setup($"""
+                create table parent{t} (k int not null primary key); insert parent{t} select value from generate_series(1, 6);
+                create table child{t} (id int not null identity primary key, p int null default 1 references parent{t} (k) {actions[t]}, n int not null default 0, index ip (p));
+                create table counted{t} (id int not null)
+                """);
+        }
+        for (var i = 0; i < 3; i++)
+        {
+            run.Start("family", (connection, random) =>
+            {
+                var write = Pick(writes, random).Replace("{t}", $"{random.Next(actions.Length)}").Replace("{k}", $"{random.Next(1, 7)}").Replace("{i}", $"{random.Next(1, 200)}");
+                Execute(connection, $"set xact_abort on; begin tran; {write}; {(random.Next(4) == 0 ? "rollback" : "commit")}");
+            });
+        }
+        return () =>
+        {
+            for (var t = 0; t < actions.Length; t++)
+            {
+                var orphans = run.Ask($"select count(*) from child{t} where p is not null and not exists (select 1 from parent{t} where k = p)");
+                var lost = run.Ask($"select count(*) from child{t} where n <> (select count(*) from counted{t} where counted{t}.id = child{t}.id)");
+                if (orphans + lost != 0)
+                    return $"[{actions[t]}]: {orphans} children without their parent, {lost} short of an update";
+            }
+            return null;
+        };
+    }
+
     private static List<string> Texts(DbConnection connection, string sql)
     {
         using var command = connection.CreateCommand();
@@ -305,6 +352,13 @@ internal sealed class StressRun(int seconds, int seed)
         _ = Stress.Query(connection, sql);
     }
 
+    /// <summary>The number <paramref name="sql"/> answers, on a session of its own.</summary>
+    public long Ask(string sql)
+    {
+        using var connection = this.Open();
+        return Stress.Query(connection, sql)[0];
+    }
+
     public void Check(bool holds, Func<string> otherwise)
     {
         if (!holds)
@@ -332,9 +386,10 @@ internal sealed class StressRun(int seconds, int seed)
                 {
                     _ = Interlocked.Increment(ref this.deadlocks);
                 }
-                catch (SimulatedSqlException taken) when (taken.Number is 2627 or 2601 && name is "mover" or "writer of few")
+                catch (SimulatedSqlException taken) when ((taken.Number is 2627 or 2601 && name is "mover" or "writer of few") || (taken.Number is 547 or 2627 && name == "family"))
                 {
-                    // Wrote a key another row has, and rolled back here.
+                    // Wrote a key another row has, or one without its parent,
+                    // and rolled back here.
                     _ = Stress.Query(connection, "if @@trancount > 0 rollback");
                 }
                 catch (Exception error)
@@ -348,7 +403,7 @@ internal sealed class StressRun(int seconds, int seed)
     }
 
     /// <summary>Runs the sessions to the end and reports; the exit code.</summary>
-    public int Finish(Func<long> landed)
+    public int Finish(Func<string?> settled, Func<long> landed)
     {
         this.clock.Start();
         foreach (var (_, thread) in this.sessions)
@@ -366,6 +421,8 @@ internal sealed class StressRun(int seconds, int seed)
             var total = Stress.Query(connection, "select sum(n) from counters")[0];
             this.Check(total == landed(), () => $"counters: {landed()} increments landed and {total} are there");
         }
+        var unsettled = settled();
+        this.Check(unsettled is null, () => $"cascades: {unsettled}");
         foreach (var (name, ran) in this.statements.OrderBy(static entry => entry.Key))
             Console.WriteLine($"  {name,-24} {ran,9:N0}");
         Console.WriteLine($"  deadlock victims         {this.deadlocks,9:N0}");

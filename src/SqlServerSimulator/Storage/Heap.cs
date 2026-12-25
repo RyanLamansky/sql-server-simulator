@@ -1277,8 +1277,16 @@ internal sealed class Heap(bool sessionPrivate = false)
     // journalEvent is false for the forwarding-UPDATE path's internal old-target
     // delete — the old target is a superseded relocated payload, not the removal
     // of a visible row, so it must not produce a seek-journal Delete.
+    // A writer reads its row again once it holds X on it. Deleted twice, a row
+    // whose first delete committed has its bytes reclaimed, and the second's
+    // rollback would bring back whatever is there then.
+    [Conditional("DEBUG")]
+    private static void AssertLive(HeapPage page, int slotIndex) =>
+        Debug.Assert(!page.IsSlotTombstoned(slotIndex), "A write of a row that is gone.");
+
     private void DeleteAtCore(int pageIndex, int slotIndex, UndoLog? undoLog, bool reclaimSuperseded, bool journalEvent)
     {
+        AssertLive(this.Pages[pageIndex], slotIndex);
         var oldImage = journalEvent && this.SeekJournalActive ? this.ReadSlotBytes(pageIndex, slotIndex) : null;
         this.MutationGeneration++;
         if (journalEvent)
@@ -1380,6 +1388,7 @@ internal sealed class Heap(bool sessionPrivate = false)
         // so the seek journal records one Update at that address. Capture the
         // pre-UPDATE visible image before the mutation; the internal target
         // Insert / old-target Delete the relocating paths run are NOT journaled.
+        AssertLive(this.Pages[pageIndex], slotIndex);
         _ = this.TouchedSlots?.Add((pageIndex, slotIndex));
         var oldImage = this.SeekJournalActive ? this.ReadSlotBytes(pageIndex, slotIndex) : null;
         if (undoLog is not null && this.Owner is not null)

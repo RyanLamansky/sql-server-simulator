@@ -147,6 +147,8 @@ Statement-level atomicity continues to apply: a Msg 547 raised mid-cascade unwin
 Cascade chains recurse up to `MaxCascadeDepth` (32) and then raise `NotSupportedException`.
 
 **An action writes its child rows as a DELETE or UPDATE of them does** (`Simulation.DeleteRowAt` / `RewriteRowAt`, probed 2026-10-01 against SQL Server 2025): under each row's X with its pre-image noted, its version captured for a SNAPSHOT or RCSI reader — who reads the children as they were through the cascade's commit — and a system-versioned child's old row written to its history, the rewritten row's period starting at the statement's time.
+Every child row is held in X and read again before the first is written (`HoldChildRowsOfParents`): the session its lock was waited for may have deleted the row or given it another parent, and it is then left alone, or written its other columns, which stay.
+Writing the rows as first matched deleted one twice, and the rollback of the second delete brought back a row whose bytes the first had given away, after which every read of the table failed; `Heap` asserts in debug builds that no write reaches a row that is gone.
 A SNAPSHOT transaction whose cascade meets a child another transaction changed since its snapshot raises Msg 3960 naming the child table.
 The writes once skipped the version store, so a snapshot read the cascade's effect while it was still in flight, and a delete cascade took no row X at all.
 

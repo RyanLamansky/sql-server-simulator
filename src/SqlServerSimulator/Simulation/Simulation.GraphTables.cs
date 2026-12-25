@@ -389,9 +389,15 @@ partial class Simulation
             // Unlike a foreign key's cascade, this one fires no DELETE trigger
             // on the edge table (probed 2026-09-27 against SQL Server 2025).
             var undoLog = context.Batch.CurrentUndoLog;
-            CheckCascadeSnapshotConflicts(context.Batch, edge, reaching);
+            // An edge keeps the nodes it was made between, so one still there
+            // still reaches them.
+            _ = reaching.RemoveAll(row =>
+            {
+                HoldCascadedRow(context.Batch, edge, row.PageIndex, row.SlotIndex, RowLockPurpose.Delete);
+                return edge.Heap.ReadLiveRow(row.PageIndex, row.SlotIndex) is null;
+            });
             foreach (var (pageIndex, slotIndex, full) in reaching)
-                DeleteRowAt(context, edge, pageIndex, slotIndex, full, undoLog);
+                DeleteRowAt(context, edge, pageIndex, slotIndex, full, undoLog, rowLocked: true);
         }
     }
 
