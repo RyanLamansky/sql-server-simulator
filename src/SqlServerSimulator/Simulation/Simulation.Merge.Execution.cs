@@ -1193,14 +1193,15 @@ partial class Simulation
             this.tracking?.RecordUpdate(batch, table, this.keyOrdinals, oldValues, newValues, this.trackedColumns, setsKey: false, ref keyMoves);
             var storedNew = ProjectStoredValues(table, newValues);
             var rewritten = RowEncoder.EncodeRow(table.StoredColumns, storedNew, table.Heap);
+            KeyGapTest? gaps = null;
             if (this.lockableTable)
             {
                 batch.AcquireRowLockTxScoped(table, page, slot, LockMode.Exclusive, RowLockPurpose.UpdatePreImage);
                 batch.NoteSupersededRow(table, page, slot);
-                batch.ProbeKeyLocksForUpdate(table, page, slot, rewritten);
+                gaps = batch.ProbeKeyLocksForUpdate(table, page, slot, rewritten);
                 CaptureMergeVersion(batch, table, page, slot, VersionWriteKind.Update);
             }
-            UpdateCheckedRow(batch, table, this.affected, 0, rewritten, storedNew, this.undoLog, ReclaimSuperseded(table, this.context), this.keyGuard);
+            UpdateCheckedRow(batch, table, this.affected, 0, rewritten, storedNew, this.undoLog, ReclaimSuperseded(table, this.context), this.keyGuard, gaps);
             ClusteredScan.NoteKeyAssignment(table, this.updatedColumnOrdinals, (page, slot), this.undoLog);
             EnforceLandedRowChecks(table, newValues, batch, "MERGE");
             table.NoteColumnsUpdated(this.updatedColumnOrdinals, 1);
@@ -1728,14 +1729,15 @@ partial class Simulation
                 tracking?.RecordUpdate(context.Batch, destinationTable, keyOrdinals, oldValues, newValues, trackedColumns, setsKey, ref keyMoves);
                 var storedNew = ProjectStoredValues(destinationTable, newValues);
                 var rewritten = RowEncoder.EncodeRow(destinationTable.StoredColumns, storedNew, destinationTable.Heap);
+                KeyGapTest? gaps = null;
                 if (lockableTable)
                 {
                     context.Batch.AcquireRowLockTxScoped(destinationTable, page, slot, LockMode.Exclusive, RowLockPurpose.UpdatePreImage);
                     context.Batch.NoteSupersededRow(destinationTable, page, slot);
-                    context.Batch.ProbeKeyLocksForUpdate(destinationTable, page, slot, rewritten);
+                    gaps = context.Batch.ProbeKeyLocksForUpdate(destinationTable, page, slot, rewritten);
                     CaptureMergeVersion(context.Batch, destinationTable, page, slot, VersionWriteKind.Update);
                 }
-                UpdateCheckedRow(context.Batch, destinationTable, pseudoAffected!, u, rewritten, storedNew, undoLog, ReclaimSuperseded(destinationTable, context), keyGuard);
+                UpdateCheckedRow(context.Batch, destinationTable, pseudoAffected!, u, rewritten, storedNew, undoLog, ReclaimSuperseded(destinationTable, context), keyGuard, gaps);
                 ClusteredScan.NoteKeyAssignment(destinationTable, updatedColumnOrdinals, (page, slot), undoLog);
                 EnforceLandedRowChecks(destinationTable, newValues, context.Batch, "MERGE");
             }

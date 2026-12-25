@@ -26,6 +26,7 @@ internal static class Stress
         MovedRowsStaySorted(run);
         var increments = IncrementsAllLand(run);
         KeysStayUnique(run);
+        SerializableReadsRepeat(run);
         return run.Finish(increments);
     }
 
@@ -204,6 +205,68 @@ internal static class Stress
 
     private static string Pick(string[] from, Random random) => from[random.Next(from.Length)];
 
+    // Rows of a small table come, go and change key: a SERIALIZABLE transaction
+    // that asks twice is answered alike, whether it seeks one key, there or
+    // missing, or a range, and one that inserts a key it looked for and missed
+    // finds it still missing. Any error but a deadlock's fails the run.
+    private static void SerializableReadsRepeat(StressRun run)
+    {
+        string[] writes =
+        [
+            "insert few select {k}, {n}, 0 where not exists (select 1 from few where k = {k})",
+            "delete few where k = {k}",
+            "update few set v = {n} where k = {k}",
+            "update few set k = {k} where k = {k} + 1 and not exists (select 1 from few where k = {k})",
+            "begin tran; delete few where k = {k}; insert few values ({k}, {n}, 1); commit",
+            "begin tran; delete few where k = {k}; rollback",
+            "begin tran; insert few select {k}, {n}, 2 where not exists (select 1 from few where k = {k}); rollback",
+        ];
+        string[] reads =
+        [
+            "select concat(k, ':', v) from few where k = {k}",
+            "select concat(k, ':', v) from few where u = {k}",
+            "select concat(k, ':', v) from few where k between {k} and {k} + 3",
+            "select concat(k, ':', v) from few where k > {k} order by k desc",
+            "select concat(k, ':', v) from few where v = {n}",
+            "select top 2 concat(k, ':', v) from few order by k",
+        ];
+        string[] upserts =
+        [
+            "begin tran; if exists (select 1 from few with (updlock, holdlock) where k = {k}) update few set v = v + 1 where k = {k} else insert few values ({k}, {n}, 3); commit",
+            "begin tran; update few with (serializable) set v = v + 1 where k = {k}; if @@rowcount = 0 insert few values ({k}, {n}, 4); commit",
+            "merge few with (holdlock) using (values ({k})) s (k) on few.k = s.k when matched then update set v = v + 1 when not matched then insert values (s.k, {n}, 5);",
+        ];
+        string Fill(string sql, Random random) => sql.Replace("{k}", $"{random.Next(12)}").Replace("{n}", $"{random.Next(20)}");
+        run.Setup("create table few (k int not null primary key, v int not null, s int not null, u as k persisted not null, index iv (v), index iu unique (u)); insert few select value, value, 0 from generate_series(0, 11, 2)");
+        for (var i = 0; i < 2; i++)
+        {
+            run.Start("writer of few", (connection, random) => Execute(connection, $"set xact_abort on; {Fill(Pick(writes, random), random)}"));
+            run.Start("upserts of few", (connection, random) => Execute(connection, $"set xact_abort on; {Fill(Pick(upserts, random), random)}"));
+        }
+        run.Start("repeated reads of few", (connection, random) =>
+        {
+            var read = Fill(Pick(reads, random), random);
+            Execute(connection, "set transaction isolation level serializable; set xact_abort on; begin tran");
+            var first = Texts(connection, read);
+            if (random.Next(2) == 0)
+                Thread.Yield();
+            var second = Texts(connection, read);
+            Execute(connection, "commit");
+            run.Check(first.SequenceEqual(second), () => $"[serializable] {read}: first [{string.Join(' ', first)}], then [{string.Join(' ', second)}]");
+        });
+    }
+
+    private static List<string> Texts(DbConnection connection, string sql)
+    {
+        using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        using var reader = command.ExecuteReader();
+        var texts = new List<string>();
+        while (reader.Read())
+            texts.Add(reader.GetString(0));
+        return texts;
+    }
+
     private static void Execute(DbConnection connection, string sql) => _ = Query(connection, sql);
 
     /// <summary>The first column of every row <paramref name="sql"/> returns.</summary>
@@ -269,9 +332,9 @@ internal sealed class StressRun(int seconds, int seed)
                 {
                     _ = Interlocked.Increment(ref this.deadlocks);
                 }
-                catch (SimulatedSqlException moved) when (moved.Number == 2627 && name == "mover")
+                catch (SimulatedSqlException taken) when (taken.Number is 2627 or 2601 && name is "mover" or "writer of few")
                 {
-                    // Moved onto a key another row has, and rolled back here.
+                    // Wrote a key another row has, and rolled back here.
                     _ = Stress.Query(connection, "if @@trancount > 0 rollback");
                 }
                 catch (Exception error)

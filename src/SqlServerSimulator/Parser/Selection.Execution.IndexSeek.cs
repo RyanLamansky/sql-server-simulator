@@ -173,22 +173,6 @@ internal sealed partial class Selection
         // unseen yet unfenced. Settling it before the seek is even known to
         // apply costs at worst the whole-table fallback the scan path would
         // have taken anyway.
-        // A locking read meets a key another session's uncommitted delete took
-        // away under that session's lock, and waits there before it locks
-        // anything past it (probed 2026-10-03 against SQL Server 2025: a
-        // SERIALIZABLE UPDLOCK seek of a key deleted and then reinserted in
-        // one transaction waits on the key and reads the reinserted row).
-        // Fencing first held the next key's range while waiting, which the
-        // deleting transaction's reinsert of the key then waited on: a
-        // deadlock real never meets.
-        if (!plan.NoLockReader && !plan.SkipBlockedRows && !table.SupersededKeyImages.IsEmptyLockFree()
-            && batch.ResolveSnapshotXidForRead(table, plan) is null)
-        {
-            if (equalities.Count != 0)
-                _ = AwaitUncommittedDeletesMatching(table, batch, outerResolver, equalities);
-            else if (bounds.Count != 0)
-                _ = AwaitUncommittedDeletesInRange(table, batch, outerResolver, bounds);
-        }
         // A read offering no interval to fence scans the table, which locks
         // each key as it reaches it (BatchContext.EnsureSerializableTableLock)
         // and settles its fence itself; a path reading through a seek instead
@@ -196,6 +180,20 @@ internal sealed partial class Selection
         KeyFence? keyFence = null;
         var scanFences = plan.SerializableRangeMode is not null
             && ((equalities.Count == 0 && bounds.Count == 0) || (keyFence = ComputeKeyFence(source, table, batch, outerResolver, equalities, bounds)) is null);
+        // A locking read meets a key another session's uncommitted delete took
+        // away under that session's lock, and waits there before it locks
+        // anything past it (probed 2026-10-03 against SQL Server 2025: a
+        // SERIALIZABLE UPDLOCK seek of a key deleted and then reinserted in
+        // one transaction waits on the key and reads the reinserted row).
+        // A fenced read waits for it as it locks its keys (AcquireKeyFence).
+        if (keyFence is null && !plan.NoLockReader && !plan.SkipBlockedRows && !table.SupersededKeyImages.IsEmptyLockFree()
+            && batch.ResolveSnapshotXidForRead(table, plan) is null)
+        {
+            if (equalities.Count != 0)
+                _ = AwaitUncommittedDeletesMatching(table, batch, outerResolver, equalities);
+            else if (bounds.Count != 0)
+                _ = AwaitUncommittedDeletesInRange(table, batch, outerResolver, bounds);
+        }
         if (keyFence is not null)
         {
             // An interval of the clustered key is read by walking its keys,
@@ -264,6 +262,15 @@ internal sealed partial class Selection
         if (equalities.Count != 0
             && TrySeekByLongestPrefix(source, table, plan, batch, snapshotXid, outerResolver, equalities, bounds, qualifier, spanGate, out var seekRows, out width, out var rangeExtended, out var equalityCandidates, out var equalityKeyed))
         {
+            // A seek no interval stands for, its comparison one that more keys
+            // than its value satisfy: the whole key space is locked, and the
+            // candidates read again under it.
+            if (scanFences)
+            {
+                batch.EnsureSerializableTableLock(table, plan);
+                if (!TrySeekByLongestPrefix(source, table, plan, batch, snapshotXid, outerResolver, equalities, bounds, qualifier, spanGate, out seekRows, out width, out rangeExtended, out equalityCandidates, out equalityKeyed))
+                    return default;
+            }
             IndexSeekDiagnostics.Sink?.Add($"Seek({table.Name})");
             IndexSeekDiagnostics.Sink?.Add($"SeekWidth({table.Name},{width})");
             if (rangeExtended)
@@ -316,6 +323,12 @@ internal sealed partial class Selection
         // narrows the candidate set.
         if (TrySeekByRange(source, table, plan, batch, snapshotXid, outerResolver, bounds, qualifier, out var rangeRows, out var rangeCandidates))
         {
+            if (scanFences)
+            {
+                batch.EnsureSerializableTableLock(table, plan);
+                if (!TrySeekByRange(source, table, plan, batch, snapshotXid, outerResolver, bounds, qualifier, out rangeRows, out rangeCandidates))
+                    return default;
+            }
             IndexSeekDiagnostics.Sink?.Add($"Seek({table.Name})");
             IndexSeekDiagnostics.Sink?.Add($"RangeSeek({table.Name})");
             IndexSeekDiagnostics.Sink?.Add($"SeekWidth({table.Name},1)");
@@ -441,7 +454,7 @@ internal sealed partial class Selection
     }
 
     /// <summary>
-    /// <see cref="EvaluateProbeComponent"/>, noting in
+    /// <c>EvaluateProbeComponent</c>, noting in
     /// <paramref name="readsOuter"/> whether the probe read the outer row.
     /// </summary>
     private static (SqlType Common, SqlValue[] Probes)? EvaluateProbeComponentReadingOuter(
@@ -791,8 +804,9 @@ internal sealed partial class Selection
             // can phantom into it; an unevaluatable one can't narrow anything.
             // Either way the equality prefix behind it is still a sound fence,
             // so keep that and drop the continuation.
-            if (EvaluateRangeBounds(bound, source.StoredSchema[boundOrdinal].Type, batch, outerResolver,
-                out var boundCommon, out hasLower, out lowerValue, out hasUpper, out upperValue) == BoundEval.Value)
+            var boundEval = EvaluateRangeBounds(bound, source.StoredSchema[boundOrdinal].Type, batch, outerResolver,
+                out var boundCommon, out hasLower, out lowerValue, out hasUpper, out upperValue);
+            if (boundEval == BoundEval.Value && SqlType.KeepsKeyOrder(source.StoredSchema[boundOrdinal].Type, boundCommon))
             {
                 commons[bestLength] = boundCommon;
                 lowerInclusive = !hasLower || bound.LowerInclusive;
@@ -800,7 +814,7 @@ internal sealed partial class Selection
             }
             else if (bestLength == 0)
             {
-                return null;
+                return boundEval == BoundEval.Null ? new KeyFence(best, commons, []) : null;
             }
             else
             {
@@ -858,19 +872,21 @@ internal sealed partial class Selection
 
         // Resolves (and memoizes) the probe components for one column, null for
         // a column that can't anchor the fence — no stable-value equality, or a
-        // dropped probe (NULL, cross-collation, unpromotable) whose value the
-        // residual predicate might still admit through some other path. Either
+        // dropped probe (cross-collation, unpromotable) whose value the
+        // residual predicate might still admit through some other path, or a
+        // comparison that more keys than the one it names can satisfy. Each
         // bounds the prefix there rather than under-fencing.
         (SqlType Common, SqlValue[] Probes)? ResolveComponent(int storageOrdinal)
         {
             if (resolved.TryGetValue(storageOrdinal, out var cached))
                 return cached;
             (SqlType Common, SqlValue[] Probes)? component = null;
-            if (equalities.TryGetValue(storageOrdinal, out var valueSides)
-                && EvaluateProbeComponent(source, storageOrdinal, valueSides, batch, outerResolver) is { } evaluated
-                && evaluated.Probes.Length == valueSides.Length)
+            if (equalities.TryGetValue(storageOrdinal, out var valueSides))
             {
-                component = evaluated;
+                var columnType = source.StoredSchema[storageOrdinal].Type;
+                var evaluated = EvaluateProbeComponent(source, storageOrdinal, valueSides, batch, outerResolver, out var complete);
+                if (complete && (evaluated is not { } probed || SqlType.KeepsKeyOrder(columnType, probed.Common)))
+                    component = evaluated ?? (columnType, []);
             }
 
             resolved[storageOrdinal] = component;
@@ -2107,7 +2123,6 @@ internal sealed partial class Selection
                 Array.Copy(commons, walkCommons, commons.Length);
                 walked = [new KeyFenceInterval(lowerKey, lowerKeyInclusive, upperKey, upperKeyInclusive, uniquePoint: false)];
             }
-            batch.AwaitUncommittedDeletes(table);
             plan.Fence!.Settled = true;
             skipped = 0;
             IndexSeekDiagnostics.Sink?.Add($"OrderedScan({table.Name})");
@@ -4318,8 +4333,16 @@ internal sealed partial class Selection
                 && b.Category is SqlTypeCategory.Integer or SqlTypeCategory.Decimal or SqlTypeCategory.Money or SqlTypeCategory.Approximate;
 
     private static (SqlType Common, SqlValue[] Probes)? EvaluateProbeComponent(
-        FromSource source, int storageOrdinal, Expression[] valueSides, BatchContext batch, Func<MultiPartName, SqlValue>? outerResolver)
+        FromSource source, int storageOrdinal, Expression[] valueSides, BatchContext batch, Func<MultiPartName, SqlValue>? outerResolver) =>
+        EvaluateProbeComponent(source, storageOrdinal, valueSides, batch, outerResolver, out _);
+
+    // `complete` says the probes are every value a row could match: one left
+    // out is NULL, which no row does.
+    private static (SqlType Common, SqlValue[] Probes)? EvaluateProbeComponent(
+        FromSource source, int storageOrdinal, Expression[] valueSides, BatchContext batch, Func<MultiPartName, SqlValue>? outerResolver, out bool complete)
     {
+        complete = false;
+        var unusable = false;
         var columnType = source.StoredSchema[storageOrdinal].Type;
         // The values kept, coerced in place below into the probes themselves
         // when every value side kept one — the one array a seek per outer row
@@ -4337,6 +4360,7 @@ internal sealed partial class Selection
             }
             catch (SimulatedSqlException)
             {
+                unusable = true;
                 continue;
             }
 
@@ -4347,6 +4371,7 @@ internal sealed partial class Selection
                 && value.Type.Category == SqlTypeCategory.String
                 && Collation.Resolve(columnType, value.Type) is null)
             {
+                unusable = true;
                 continue;
             }
 
@@ -4357,6 +4382,7 @@ internal sealed partial class Selection
             }
             catch (Exception ex) when (ex is NotSupportedException or SimulatedSqlException)
             {
+                unusable = true;
                 continue;
             }
 
@@ -4375,7 +4401,10 @@ internal sealed partial class Selection
         }
 
         if (common is null || kept == 0)
+        {
+            complete = !unusable;
             return null;
+        }
 
         var probes = kept == raw.Length ? raw : raw[..kept];
         for (var i = 0; i < kept; i++)
@@ -4396,6 +4425,7 @@ internal sealed partial class Selection
         if (probes.Length > 1)
             Array.Sort(probes, static (x, y) => x.CompareTo(y));
 
+        complete = !unusable;
         return (common, probes);
     }
 

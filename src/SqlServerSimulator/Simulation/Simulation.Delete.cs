@@ -892,7 +892,14 @@ partial class Simulation
         // The row's lock entry stays until its X goes (HeapTable.RetireRowLock):
         // a rollback restores the row at this address, and a session already
         // waiting on the lock then holds the row it waited for.
-        table.Heap.DeleteAt(pageIndex, slotIndex, undoLog, ReclaimSuperseded(table, context));
+        var tests = 0;
+        KeyGapTest? keys;
+        do
+        {
+            keys = context.Batch.ProbeKeyLocksForDelete(table, pageIndex, slotIndex);
+        }
+        while (!table.Heap.TryDeleteAt(pageIndex, slotIndex, undoLog, ReclaimSuperseded(table, context), (context.Batch, table, keys, lastTest: ++tests == MaxKeyGapTests),
+            static state => state.lastTest || state.Batch.GapsStillOpen(state.table, state.keys)));
         IndexUsageAccounting.NoteWrite(context.Batch, table, WriteKind.Delete, 1);
     }
 
@@ -905,15 +912,16 @@ partial class Simulation
     internal static void RewriteRowAt(ParserContext context, HeapTable table, int pageIndex, int slotIndex, byte[] rewritten, UndoLog? undoLog)
     {
         RejectLobOnEmptyFilegroup(context.Batch, table, rewritten);
+        KeyGapTest? gaps = null;
         if (IsLockableTable(table))
         {
             context.Batch.AcquireRowLockTxScoped(table, pageIndex, slotIndex, LockMode.Exclusive, RowLockPurpose.UpdatePreImage);
             context.Batch.NoteSupersededRow(table, pageIndex, slotIndex);
-            context.Batch.ProbeKeyLocksForUpdate(table, pageIndex, slotIndex, rewritten);
+            gaps = context.Batch.ProbeKeyLocksForUpdate(table, pageIndex, slotIndex, rewritten);
             if (VersionStore.WillCaptureVersions(context.Batch.DatabaseFor(table), table) && table.Heap.ReadSlotBytes(pageIndex, slotIndex) is { } oldBytes)
                 VersionStore.CaptureWrite(context.Batch, table, (pageIndex, slotIndex), (pageIndex, slotIndex), oldBytes, VersionWriteKind.Update);
         }
-        table.Heap.UpdateAt(pageIndex, slotIndex, rewritten, undoLog, ReclaimSuperseded(table, context));
+        _ = WriteTestedRow(context.Batch, table, pageIndex, slotIndex, rewritten, undoLog, ReclaimSuperseded(table, context), guard: null, storedValues: null, ref gaps);
     }
 
     private static List<byte[]> ProjectDeleteOutput(

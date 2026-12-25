@@ -376,6 +376,7 @@ internal sealed partial class BatchContext
             connection.RefuseDefinitionBesideSuspendedRead(resource);
         var owner = connection.LockOwner;
         connection.Simulation.LockManager.Acquire(resource, mode, owner, noWait ? 0 : connection.LockTimeoutMillis);
+        resource.KeyGroup?.Table.Heap.AwaitWriteInProgress();
         if (connection.CurrentTransaction is { } tx)
         {
             tx.HeldLocks.Add((resource, mode, owner));
@@ -1700,17 +1701,34 @@ internal sealed partial class BatchContext
     /// at once, requesting X on it; probed 2026-10-01 against SQL Server
     /// 2025). <paramref name="mode"/> is
     /// <see cref="AwaitSupersededKeyHolders"/>'s, as is <paramref name="reportedKey"/>.
-    /// True when it waited, so the caller checks again.
+    /// A SERIALIZABLE session's lock on the key itself is waited for alike,
+    /// ahead of reporting the duplicate (probed 2026-12-25 against SQL Server
+    /// 2025). True when it waited, so the caller checks again.
     /// </summary>
     public bool AwaitLiveKeyHolders(HeapTable table, int[] storageOrdinals, SqlType[] commons, SqlValueKey probe, LockMode mode, bool reportedKey = false)
     {
-        if (Volatile.Read(ref table.ActiveDataWriters) == 0)
+        var keysLocked = Volatile.Read(ref table.ActiveKeyRangeLocks) != 0;
+        if (Volatile.Read(ref table.ActiveDataWriters) == 0 && !keysLocked)
             return false;
         var waited = false;
+        var found = false;
         foreach (var (page, slot, _) in HeapSeekCache.For(table.Heap).MatchingRows(table.Heap, table.StoredColumns, storageOrdinals, commons, probe))
         {
-            if (table.RowLocks.TryGetValue((page, slot), out var resource))
+            found = true;
+            // An IGNORE_DUP_KEY check reads its index under U, where another
+            // session's U on the row, its clustered key's, is no obstacle.
+            if (table.RowLocks.TryGetValue((page, slot), out var resource)
+                && (mode != LockMode.Update || this.Connection.Simulation.LockManager.HasIncompatibleHolderOtherThan(resource, LockMode.Shared, this.Connection.LockOwner)))
+            {
                 waited |= this.AwaitRowWriters(table, resource, mode, reportedKey ? DescribeUniqueKey(table, storageOrdinals, probe) : null);
+            }
+        }
+        if (!found || !keysLocked)
+            return waited;
+        foreach (var (_, group) in table.KeyLockGroups)
+        {
+            if (Volatile.Read(ref group.Holds) != 0 && group.Ordinals.AsSpan().SequenceEqual(storageOrdinals) && group.Find(Normalize(group, probe)) is { } anchor)
+                waited |= this.AwaitRowWriters(table, anchor, mode);
         }
         return waited;
     }
@@ -1971,13 +1989,10 @@ internal sealed partial class BatchContext
     }
 
     /// <summary>
-    /// For a SERIALIZABLE scan locking keys as it reaches them
-    /// (<see cref="PhantomFenceState.LocksAsScanned"/>), the keys between
-    /// <paramref name="after"/> and <paramref name="before"/> — exclusive, an
-    /// open side null — that rows carry now, with their rows: keys inserted
-    /// since the scan read its order, which it reads before it passes them.
-    /// Asked once the key at <paramref name="before"/> is locked, so no more can
-    /// arrive between the two; empty when none did.
+    /// The keys between <paramref name="after"/> and <paramref name="before"/> —
+    /// exclusive, an open side null — that rows carry now, with their rows, for
+    /// a scan reading on from where it stood after a wait on its client. One
+    /// that locks what it reads asks <see cref="SettledKeysBetween"/> instead.
     /// </summary>
     internal static List<(SqlValueKey? Key, (int Page, int Slot)[] Rids)> KeysArrivedBetween(HeapTable table, KeyLockGroup group, SqlValueKey? after, SqlValueKey? before)
     {
@@ -2000,7 +2015,7 @@ internal sealed partial class BatchContext
     {
         List<KeyFenceInterval> rest = [new KeyFenceInterval(lastKey, false, null, false, false)];
         this.AcquireKeyFence(table, group, group.Commons, rest, plan.SerializableRangeMode!.Value, KeyFenceKind.Read, lookupRows: false);
-        return KeysArrivedBetween(table, group, lastKey, null);
+        return this.SettledKeysBetween(table, group, group.Commons, lastKey, false, null, false, plan.SerializableRangeMode!.Value);
     }
 
     /// <summary>
@@ -2028,9 +2043,11 @@ internal sealed partial class BatchContext
     /// anchor when none follows — real's next-key locking, which is what fences
     /// the gap below each key and past the read's end (probed 2026-09-28
     /// against SQL Server 2025). An interval naming one full key of a unique
-    /// index is the exception real makes when it finds that key: a reader
-    /// takes a plain key lock there (a row S for the clustered key), a writer
-    /// nothing past its own row X; a miss locks the next key like any range.
+    /// index is the exception real makes when it finds that key: it locks the
+    /// key alone, in the range mode's own part, a writer in U until its row X;
+    /// a miss locks the next key like any range. The key stays locked when its
+    /// row goes while the lock is waited for, so no other row takes the key
+    /// (probed 2026-12-25 against SQL Server 2025).
     /// <para>
     /// Bounds are compared in <paramref name="commons"/>, the types the
     /// predicate promoted the key columns to. A clustered key's anchors are
@@ -2039,47 +2056,191 @@ internal sealed partial class BatchContext
     /// the row S real's lookup from a nonclustered index takes on each row it
     /// reads. Past the escalation threshold the whole read escalates instead.
     /// </para>
+    /// <para>
+    /// The keys are listed and then locked one by one, so one written between
+    /// the two would go unlocked, and its row, or another landing just below
+    /// it, could still move: when the table changed meanwhile they are listed
+    /// again, until all of them are held.
+    /// </para>
     /// </summary>
     public void AcquireKeyFence(
         HeapTable table, KeyLockGroup group, SqlType[] commons, List<KeyFenceInterval> intervals, LockMode mode, KeyFenceKind kind, bool lookupRows)
     {
-        var keyPart = LockManager.KeyPartOf(mode);
-        if (this.EscalatedModeOf(table) is { } escalated && (escalated == LockMode.Exclusive || keyPart == LockMode.Shared))
-            return;
+        for (var pass = 1; pass <= Simulation.MaxTargetWalks; pass++)
+        {
+            var generation = Volatile.Read(ref table.Heap.MutationGeneration);
+            if (!this.LockFenceKeys(table, group, commons, intervals, mode, kind, lookupRows, again: pass > 1)
+                || Volatile.Read(ref table.Heap.MutationGeneration) == generation)
+            {
+                return;
+            }
+        }
+    }
 
+    /// <summary>
+    /// The keys a lock of the interval between the bounds reaches
+    /// (<see cref="HeapSeekCache.KeyLockAnchors"/>), none of them, nor the one
+    /// past the end whose range covers the last gap, standing for one another
+    /// session's open transaction has taken away: real keeps such a key locked
+    /// in its place and a range lock waits there, where the key past it would
+    /// guard the wrong gap once a rollback puts it back (probed 2026-12-25
+    /// against SQL Server 2025). Waits in <paramref name="mode"/>. The one key of
+    /// a <paramref name="uniquePoint"/>, when it is there, is all that is
+    /// locked, and nothing past it is waited for.
+    /// </summary>
+    private List<(SqlValueKey? Key, (int Page, int Slot)[] Rids)>? SettledFenceKeys(
+        HeapTable table, KeyLockGroup group, SqlType[] commons, SqlValueKey? lower, bool lowerInclusive, SqlValueKey? upper, bool upperInclusive, LockMode mode, int cap, bool uniquePoint = false)
+    {
         var heap = table.Heap;
         var cache = HeapSeekCache.For(heap);
+        for (var reads = 1; ; reads++)
+        {
+            var putBack = Volatile.Read(ref table.KeysPutBack);
+            var generation = Volatile.Read(ref heap.MutationGeneration);
+            var keys = cache.KeyLockAnchors(heap, table.StoredColumns, heap, group.Ordinals, commons, lower, lowerInclusive, upper, upperInclusive, cap);
+            if (keys is null || reads == Simulation.MaxTargetWalks
+                || (!this.AwaitKeysTakenAway(table, group, commons, lower, lowerInclusive, uniquePoint && keys.Count == 2 ? upper : keys[^1].Key, lastInclusive: true, mode, generation) && Volatile.Read(ref table.KeysPutBack) == putBack))
+            {
+                return keys;
+            }
+        }
+    }
+
+    /// <summary>
+    /// The keys inside the bounds, without the one past them, none of them
+    /// missing for an open transaction of another session that deleted it or
+    /// moved its row off (<see cref="SettledFenceKeys"/>).
+    /// </summary>
+    internal List<(SqlValueKey? Key, (int Page, int Slot)[] Rids)> SettledKeysBetween(
+        HeapTable table, KeyLockGroup group, SqlType[] commons, SqlValueKey? lower, bool lowerInclusive, SqlValueKey? upper, bool upperInclusive, LockMode mode)
+    {
+        var heap = table.Heap;
+        for (var reads = 1; ; reads++)
+        {
+            var putBack = Volatile.Read(ref table.KeysPutBack);
+            var generation = Volatile.Read(ref heap.MutationGeneration);
+            var keys = HeapSeekCache.For(heap).KeyLockAnchors(heap, table.StoredColumns, heap, group.Ordinals, commons, lower, lowerInclusive, upper, upperInclusive, int.MaxValue)!;
+            if (reads == Simulation.MaxTargetWalks
+                || (!this.AwaitKeysTakenAway(table, group, commons, lower, lowerInclusive, upper, upperInclusive, mode, generation) && Volatile.Read(ref table.KeysPutBack) == putBack))
+            {
+                keys.RemoveAt(keys.Count - 1);
+                return keys;
+            }
+        }
+    }
+
+    // Waits on a key from `lower` up to `last`, the end of the index when null,
+    // that another session's open transaction deleted or moved its row off;
+    // whether there was one, so that the keys, listed as of `generation`, are
+    // to be listed again. One whose row stands under it is among them, unless
+    // the transaction moved it back there since.
+    private bool AwaitKeysTakenAway(HeapTable table, KeyLockGroup group, SqlType[] commons, SqlValueKey? lower, bool lowerInclusive, SqlValueKey? last, bool lastInclusive, LockMode mode, long generation)
+    {
+        if (table.SupersededKeyImages.IsEmptyLockFree())
+            return false;
+        var heap = table.Heap;
+        var schema = table.StoredColumns;
+        var session = this.Connection.LockOwner;
+        foreach (var (owner, images) in table.SupersededKeyImages)
+        {
+            if (ReferenceEquals(owner, session))
+                continue;
+            foreach (var (address, superseded) in images)
+            {
+                var stands = heap.ReadLiveRow(address.PageIndex, address.SlotIndex) is { } live && HeapSeekCache.TryComputeKey(live, group.Ordinals, commons, schema, heap, out var liveKey) ? liveKey : (SqlValueKey?)null;
+                foreach (var image in superseded)
+                {
+                    if (HeapSeekCache.TryComputeKey(image, group.Ordinals, commons, schema, heap, out var key)
+                        && (lower is not { } from || (HeapSeekCache.CompareKeys(key, from) is var low && (low > 0 || (low == 0 && lowerInclusive))))
+                        && (last is not { } to || (HeapSeekCache.CompareKeys(key, to) is var high && (high < 0 || (high == 0 && lastInclusive))))
+                        && (stands is { } standing && standing.Equals(key)
+                            ? Volatile.Read(ref heap.MutationGeneration) != generation
+                            : this.AwaitRowWritersOf(table, superseded.Lock, mode)))
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    // Whether another session's open transaction put the row at `rid`, whose
+    // lock it holds, under `key` of a nonclustered index, whose own key lock
+    // real then holds: a write of the row's other columns leaves that free.
+    private bool IsKeyInFlight(HeapTable table, KeyLockGroup group, SqlValueKey key, (int Page, int Slot) rid, LockResource rowLock)
+    {
+        var session = this.Connection.LockOwner;
+        if (rowLock.InsertedBy is { } inserter && !ReferenceEquals(inserter, session))
+            return true;
+        foreach (var (owner, images) in table.SupersededKeyImages)
+        {
+            if (ReferenceEquals(owner, session) || !images.TryGetValue(rid, out var superseded))
+                continue;
+            foreach (var image in superseded)
+            {
+                if (!group.TryReadKey(image, out var before) || !before.Equals(key))
+                    return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Locks the key that closes the interval past its last — the first above
+    /// <paramref name="upper"/>, the infinity anchor when none is — for a walk
+    /// that has read as far as <paramref name="lower"/>, and again whatever
+    /// key closes it once the wait is over.
+    /// </summary>
+    internal void LockFenceEnd(
+        HeapTable table, KeyLockGroup group, SqlType[] commons, SqlValueKey? lower, bool lowerInclusive, SqlValueKey? upper, bool upperInclusive, LockMode mode)
+    {
+        for (var pass = 1; pass <= Simulation.MaxTargetWalks; pass++)
+        {
+            var generation = Volatile.Read(ref table.Heap.MutationGeneration);
+            this.LockFenceAnchor(table, group, this.SettledFenceKeys(table, group, commons, lower, lowerInclusive, upper, upperInclusive, mode, int.MaxValue)![^1].Key, mode);
+            if (Volatile.Read(ref table.Heap.MutationGeneration) == generation)
+                return;
+        }
+    }
+
+    // One pass of the above over the keys the table holds; whether it took a
+    // lock on any. `again` looks up only the rows of keys it takes itself.
+    private bool LockFenceKeys(
+        HeapTable table, KeyLockGroup group, SqlType[] commons, List<KeyFenceInterval> intervals, LockMode mode, KeyFenceKind kind, bool lookupRows, bool again)
+    {
+        var keyPart = LockManager.KeyPartOf(mode);
+        if (this.EscalatedModeOf(table) is { } escalated && (escalated == LockMode.Exclusive || keyPart == LockMode.Shared))
+            return false;
+
         var requests = new List<(SqlValueKey? Key, LockMode Mode, (int Page, int Slot)[] Rids, bool Lookup)>();
         var cap = LockEscalationTally.FirstAttempt;
         var capped = false;
         foreach (var interval in intervals)
         {
-            var anchors = cache.KeyLockAnchors(heap, table.StoredColumns, heap, group.Ordinals, commons,
-                interval.Lower, interval.LowerInclusive, interval.Upper, interval.UpperInclusive, capped ? int.MaxValue : cap);
+            var anchors = this.SettledFenceKeys(table, group, commons,
+                interval.Lower, interval.LowerInclusive, interval.Upper, interval.UpperInclusive, mode, capped ? int.MaxValue : cap, interval.UniquePoint);
             if (anchors is null)
             {
                 // Too many keys to lock one by one: escalate if that can be
                 // granted, else lock them all after all.
                 if (table.LockEscalation != 1 && this.TryEscalate(table, keyPart != LockMode.Shared, cap))
-                    return;
+                    return false;
                 capped = true;
-                anchors = cache.KeyLockAnchors(heap, table.StoredColumns, heap, group.Ordinals, commons,
-                    interval.Lower, interval.LowerInclusive, interval.Upper, interval.UpperInclusive, int.MaxValue)!;
+                anchors = this.SettledFenceKeys(table, group, commons,
+                    interval.Lower, interval.LowerInclusive, interval.Upper, interval.UpperInclusive, mode, int.MaxValue)!;
             }
 
             if (interval.UniquePoint && anchors.Count == 2)
             {
                 // The one key a unique equality can find.
-                var (_, rids) = anchors[0];
-                if (kind == KeyFenceKind.Read && mode == LockMode.RangeSharedShared && group.IsRowGroup)
-                {
-                    foreach (var (page, slot) in rids)
-                        this.AcquireRowLockTxScoped(table, page, slot, LockMode.Shared);
-                }
-                else if (kind == KeyFenceKind.Read && !group.IsRowGroup)
-                {
-                    requests.Add((anchors[0].Key, keyPart, rids, lookupRows));
-                }
+                requests.Add((anchors[0].Key, kind == KeyFenceKind.Write ? LockMode.Update : keyPart, anchors[0].Rids, lookupRows && !group.IsRowGroup));
+                continue;
+            }
+            // Found by an earlier pass and held since, its row gone meanwhile.
+            if (interval.UniquePoint && again && group.Find(Normalize(group, interval.Lower!.Value)) is { } found
+                && this.Connection.Simulation.LockManager.HoldsAny(found, this.Connection.LockOwner))
+            {
                 continue;
             }
 
@@ -2090,9 +2251,10 @@ internal sealed partial class BatchContext
         var acquired = 0;
         foreach (var (key, requestMode, rids, lookup) in requests)
         {
-            if (this.TakeKeyAnchor(table, group, key, rids, requestMode))
+            var taken = this.TakeKeyAnchor(table, group, key, rids, requestMode);
+            if (taken)
                 acquired++;
-            if (lookup)
+            if (lookup && (taken || !again))
             {
                 foreach (var (page, slot) in rids)
                     this.AcquireRowLockTxScoped(table, page, slot, LockMode.Shared);
@@ -2100,6 +2262,7 @@ internal sealed partial class BatchContext
         }
 
         this.CountLocksForEscalation(table, acquired, exclusive: keyPart != LockMode.Shared, rowsKeyLocked: group.IsRowGroup, index: group);
+        return acquired != 0;
     }
 
     /// <summary>
@@ -2107,33 +2270,51 @@ internal sealed partial class BatchContext
     /// the infinity anchor when null — in <paramref name="mode"/>, unless the
     /// session holds it already, and, on the clustered key, waits out another
     /// session's lock on the rows it anchors (<paramref name="rids"/>), which
-    /// real meets as the key lock itself. Whether it took the lock.
+    /// real meets as the key lock itself, as on a nonclustered one it does a
+    /// key that session's transaction brought. So that lock is waited for holding
+    /// nothing of the key: its owner may write the row again, or delete it,
+    /// which a lock on the key would keep it from. Whether it took the lock.
     /// </summary>
     private bool TakeKeyAnchor(HeapTable table, KeyLockGroup group, SqlValueKey? key, (int Page, int Slot)[] rids, LockMode mode)
     {
         var connection = this.Connection;
         var manager = connection.Simulation.LockManager;
         var session = connection.LockOwner;
-        var resource = group.GetOrCreate(key is { } k ? Normalize(group, k) : null);
+        var anchored = key is { } k ? Normalize(group, k) : (SqlValueKey?)null;
+        var resource = group.GetOrCreate(anchored);
         var taken = false;
-        if (!manager.IsHeldBy(resource, mode, session))
+        for (var attempt = 1; ; attempt++)
         {
+            var waited = false;
+            foreach (var rid in rids)
+            {
+                if (table.RowLocks.TryGetValue(rid, out var rowLock) && manager.HasIncompatibleHolderOtherThan(rowLock, mode, session)
+                    && (group.IsRowGroup || this.IsKeyInFlight(table, group, anchored!.Value, rid, rowLock)))
+                {
+                    if (taken && attempt < Simulation.MaxTargetWalks)
+                    {
+                        this.ReleaseTransactionLock(resource, mode);
+                        taken = false;
+                    }
+                    this.AcquireOnTable(table, rowLock, mode, session);
+                    manager.Release(rowLock, mode, session);
+                    waited = true;
+                }
+            }
+            if (taken ? !waited || attempt >= Simulation.MaxTargetWalks : manager.IsHeldBy(resource, mode, session))
+                return taken;
             this.AcquireTransactionLock(resource, mode, this.NamedNoWait(table));
             taken = true;
         }
-        if (group.IsRowGroup)
-        {
-            var rowMode = LockManager.KeyPartOf(mode);
-            foreach (var rid in rids)
-            {
-                if (table.RowLocks.TryGetValue(rid, out var rowLock) && manager.HasIncompatibleHolderOtherThan(rowLock, rowMode, session))
-                {
-                    this.AcquireOnTable(table, rowLock, rowMode, session);
-                    manager.Release(rowLock, rowMode, session);
-                }
-            }
-        }
-        return taken;
+    }
+
+    // Gives back one acquisition AcquireTransactionLock made.
+    private void ReleaseTransactionLock(LockResource resource, LockMode mode)
+    {
+        var connection = this.Connection;
+        var held = connection.CurrentTransaction?.HeldLocks ?? this.StatementSchemaLocks;
+        held.RemoveAt(held.LastIndexOf((resource, mode, connection.LockOwner)));
+        connection.Simulation.LockManager.Release(resource, mode, connection.LockOwner);
     }
 
     /// <summary>
@@ -2149,7 +2330,7 @@ internal sealed partial class BatchContext
         if (this.EscalatedModeOf(table) is { } escalated && (escalated == LockMode.Exclusive || keyPart == LockMode.Shared))
             return;
         (int Page, int Slot)[] rids = [];
-        if (key is { } anchored && group.IsRowGroup)
+        if (key is { } anchored)
         {
             var heap = table.Heap;
             List<(int Page, int Slot)> found = [];
@@ -2226,10 +2407,10 @@ internal sealed partial class BatchContext
         return true;
     }
 
-    // A write's tests against every index somebody holds a key lock in: an
-    // insert tests the gap its key lands in, a delete the lock on its key,
-    // and an update's pre-image only the clustered key's (the rewrite site
-    // tests a nonclustered index once it knows the update touches it).
+    // The tests of the row a write takes away against every index somebody
+    // holds a key lock in: a delete tests the lock on its key, an update's
+    // pre-image only the clustered key's (the rewrite site tests a
+    // nonclustered index once it knows the update touches it).
     private void TestKeyLocksForWrite(HeapTable table, byte[] image, RowLockPurpose purpose)
     {
         foreach (var (_, group) in table.KeyLockGroups)
@@ -2240,22 +2421,25 @@ internal sealed partial class BatchContext
             {
                 continue;
             }
-            if (purpose == RowLockPurpose.Insert)
-                this.TestGapLock(table, group, key);
-            else if (group.Find(key) is { } resource)
+            if (group.Find(key) is { } resource)
                 _ = this.TestKeyLock(table, resource, LockMode.Exclusive, skipIfBlocked: false);
         }
     }
 
     // Real's insert-range test: RangeI-N, instant, on the first key above the
     // one being written — the anchor whose range the new key lands in — or on
-    // the infinity anchor past the last key. A key written into a gap this
+    // the infinity anchor past the last key; then the X on the new key itself,
+    // which waits for a session that looked for this one key and found its row
+    // going (probed 2026-12-25 against SQL Server 2025). A key written into a gap this
     // session itself range-locks splits that gap, so the new key takes
     // RangeX-X to keep the lower half fenced, as real's does (probed
     // 2026-09-28 against SQL Server 2025: a HOLDLOCK MERGE's insert).
-    private void TestGapLock(HeapTable table, KeyLockGroup group, SqlValueKey key)
+    private void TestGapLock(HeapTable table, KeyLockGroup group, SqlValueKey key, KeyGapTest test)
     {
         var next = HeapSeekCache.For(table.Heap).NextKeyAbove(table.Heap, table.StoredColumns, table.Heap, group.Ordinals, group.Commons, key);
+        test.NoteLanding(group, key, next);
+        if (group.Find(key) is { } own)
+            _ = this.TestKeyLock(table, own, LockMode.Exclusive, skipIfBlocked: false);
         if (group.Find(next) is not { } resource)
             return;
         _ = this.TestKeyLock(table, resource, LockMode.RangeInsertNull, skipIfBlocked: false);
@@ -2280,14 +2464,29 @@ internal sealed partial class BatchContext
     /// Costs nothing when no key lock is held anywhere on the table (the
     /// <see cref="HeapTable.ActiveKeyRangeLocks"/> read).
     /// </para>
+    /// <para>
+    /// The answer, null when no key lock was held, is for
+    /// <see cref="KeyGapTest.StillOpen"/> to ask of again as the row is written.
+    /// </para>
     /// </summary>
     /// <exception cref="SimulatedSqlException">
     /// Msg 1222 on lock timeout, Msg 1205 when waiting would close a cycle.
     /// </exception>
-    public void ProbeKeyLocksForInsert(HeapTable table, ReadOnlySpan<byte> image)
+    public KeyGapTest? ProbeKeyLocksForInsert(HeapTable table, ReadOnlySpan<byte> image)
     {
-        if (Volatile.Read(ref table.ActiveKeyRangeLocks) != 0)
-            this.TestKeyLocksForWrite(table, image.ToArray(), RowLockPurpose.Insert);
+        if (Volatile.Read(ref table.ActiveKeyRangeLocks) == 0)
+            return null;
+        var test = new KeyGapTest(table);
+        var row = image.ToArray();
+        foreach (var (_, group) in table.KeyLockGroups)
+        {
+            if (Volatile.Read(ref group.Holds) == 0)
+                continue;
+            test.Note(group);
+            if (group.TryReadKey(row, out var key))
+                this.TestGapLock(table, group, key, test);
+        }
+        return test;
     }
 
     /// <summary>
@@ -2298,25 +2497,68 @@ internal sealed partial class BatchContext
     /// and any index whose key moves has the gap the new key lands in tested,
     /// since a row moving into a fenced gap is a phantom its old image can't
     /// reveal. An update touching no column of an index takes nothing there,
-    /// as on real (probed 2026-09-28 against SQL Server 2025).
+    /// as on real (probed 2026-09-28 against SQL Server 2025). Its answer is
+    /// <see cref="ProbeKeyLocksForInsert"/>'s.
     /// </summary>
-    public void ProbeKeyLocksForUpdate(HeapTable table, int pageIndex, int slotIndex, byte[] newImage)
+    public KeyGapTest? ProbeKeyLocksForUpdate(HeapTable table, int pageIndex, int slotIndex, byte[] newImage)
     {
-        if (Volatile.Read(ref table.ActiveKeyRangeLocks) == 0 || table.Heap.ReadSlotBytes(pageIndex, slotIndex) is not { } oldImage)
-            return;
+        if (Volatile.Read(ref table.ActiveKeyRangeLocks) == 0)
+            return null;
+        var test = new KeyGapTest(table);
+        if (table.Heap.ReadSlotBytes(pageIndex, slotIndex) is not { } oldImage)
+            return test;
         foreach (var (_, group) in table.KeyLockGroups)
         {
             if (Volatile.Read(ref group.Holds) == 0)
                 continue;
+            test.Note(group);
             var hadOld = group.TryReadKey(oldImage, out var oldKey);
             var hasNew = group.TryReadKey(newImage, out var newKey);
             var moved = hadOld != hasNew || (hadOld && !oldKey.Equals(newKey));
-            if (!group.IsRowGroup && hadOld && (moved || group.RowChanges(oldImage, newImage)) && group.Find(oldKey) is { } held)
-                _ = this.TestKeyLock(table, held, LockMode.Exclusive, skipIfBlocked: false);
+            if (!group.IsRowGroup && hadOld && (moved || group.RowChanges(oldImage, newImage)))
+            {
+                test.NoteLeaving(group, oldKey);
+                if (group.Find(oldKey) is { } held)
+                    _ = this.TestKeyLock(table, held, LockMode.Exclusive, skipIfBlocked: false);
+            }
             if (moved && hasNew)
-                this.TestGapLock(table, group, newKey);
+                this.TestGapLock(table, group, newKey, test);
         }
+        return test;
     }
+
+    /// <summary>
+    /// A DELETE's test of the nonclustered keys it takes away, once more after
+    /// the one its row lock made (<see cref="AcquireRowLockTxScoped"/>), for
+    /// the row at <paramref name="pageIndex"/> / <paramref name="slotIndex"/>.
+    /// Its answer is <see cref="ProbeKeyLocksForInsert"/>'s.
+    /// </summary>
+    public KeyGapTest? ProbeKeyLocksForDelete(HeapTable table, int pageIndex, int slotIndex)
+    {
+        if (Volatile.Read(ref table.ActiveKeyRangeLocks) == 0)
+            return null;
+        var test = new KeyGapTest(table);
+        var image = table.Heap.ReadSlotBytes(pageIndex, slotIndex);
+        foreach (var (_, group) in table.KeyLockGroups)
+        {
+            if (Volatile.Read(ref group.Holds) == 0)
+                continue;
+            test.Note(group);
+            if (group.IsRowGroup || image is null || !group.TryReadKey(image, out var key))
+                continue;
+            test.NoteLeaving(group, key);
+            if (group.Find(key) is { } held)
+                _ = this.TestKeyLock(table, held, LockMode.Exclusive, skipIfBlocked: false);
+        }
+        return test;
+    }
+
+    /// <summary>
+    /// Whether a write may go ahead on <paramref name="test"/>, asked under the
+    /// heap's latch (<see cref="KeyGapTest.StillOpen"/>).
+    /// </summary>
+    public bool GapsStillOpen(HeapTable table, KeyGapTest? test) =>
+        KeyGapTest.StillOpen(test, table, this.Connection.Simulation.LockManager, this.Connection.LockOwner);
 
     /// <summary>
     /// Wraps <paramref name="table"/>'s row enumeration with per-row
@@ -2627,7 +2869,7 @@ internal sealed partial class BatchContext
                     if (scanned is not null && key is { } reached && Volatile.Read(ref table.Heap.MutationGeneration) != orderGeneration)
                     {
                         followed.Push(next);
-                        if (PushArrivals(followed, batch.WithoutOwnWrites(table, KeysArrivedBetween(table, scanned, lastKey, reached)), seen))
+                        if (PushArrivals(followed, batch.WithoutOwnWrites(table, batch.SettledKeysBetween(table, scanned, scanned.Commons, lastKey, false, reached, false, plan.SerializableRangeMode!.Value)), seen))
                         {
                             _ = seen.Remove((pageIndex, slotIndex));
                             continue;
@@ -2988,11 +3230,10 @@ internal sealed partial class BatchContext
             }
             if (heap.ReadSlotBytes(pageIndex, slotIndex) is not { } image || !group.TryReadKey(image, out var key))
                 return;
-            var resource = group.GetOrCreate(key);
-            if (manager.IsHeldBy(resource, mode, session))
+            if (manager.IsHeldBy(group.GetOrCreate(key), mode, session))
                 return;
-            this.AcquireTransactionLock(resource, mode, this.NamedNoWait(table));
-            this.CountLocksForEscalation(table, 1, exclusive: LockManager.KeyPartOf(mode) != LockMode.Shared, rowsKeyLocked: group.IsRowGroup, index: group);
+            if (this.TakeKeyAnchor(table, group, key, [(pageIndex, slotIndex)], mode))
+                this.CountLocksForEscalation(table, 1, exclusive: LockManager.KeyPartOf(mode) != LockMode.Shared, rowsKeyLocked: group.IsRowGroup, index: group);
             if (heap.ReadSlotBytes(pageIndex, slotIndex) is not { } locked || !group.TryReadKey(locked, out var lockedKey) || lockedKey.Equals(key))
                 return;
         }
@@ -3016,11 +3257,10 @@ internal sealed partial class BatchContext
         if (this.EscalatedModeOf(table) is not null)
             return;
         var connection = this.Connection;
-        var resource = group.GetOrCreate(Normalize(group, walked));
-        if (connection.Simulation.LockManager.IsHeldBy(resource, mode, connection.LockOwner))
+        if (connection.Simulation.LockManager.IsHeldBy(group.GetOrCreate(Normalize(group, walked)), mode, connection.LockOwner))
             return;
-        this.AcquireTransactionLock(resource, mode, this.NamedNoWait(table));
-        this.CountLocksForEscalation(table, 1, exclusive: LockManager.KeyPartOf(mode) != LockMode.Shared, rowsKeyLocked: group.IsRowGroup, index: group);
+        if (this.TakeKeyAnchor(table, group, walked, [(pageIndex, slotIndex)], mode))
+            this.CountLocksForEscalation(table, 1, exclusive: LockManager.KeyPartOf(mode) != LockMode.Shared, rowsKeyLocked: group.IsRowGroup, index: group);
         // A write landing during the wait may have moved the row off the key.
         if (Volatile.Read(ref table.Heap.MutationGeneration) != generation)
             this.HoldFencedRowKey(table, group, pageIndex, slotIndex, mode);
@@ -3244,10 +3484,13 @@ internal sealed partial class BatchContext
         // which is when real's READ COMMITTED takes its S at all (probed
         // 2026-09-28 against SQL Server 2025: the same lock behind an XLOCK
         // read, or a DELETE that removed nothing, lets the read through until
-        // a write lands).
+        // a write lands). A SERIALIZABLE read always takes its locks, and let
+        // through would read ahead of a writer that has the row and is about to
+        // write it.
+        var passesClean = plan.SerializableRangeMode is null;
         if (Volatile.Read(ref table.ActiveKeyRangeLocks) != 0
             && table.Heap.ReadSlotBytes(pageIndex, slotIndex) is { } keyedImage
-            && !this.TestRowKeyLock(table, keyedImage, LockMode.Shared, plan.SkipBlockedRows, unlockedWhenClean: true))
+            && !this.TestRowKeyLock(table, keyedImage, LockMode.Shared, plan.SkipBlockedRows, unlockedWhenClean: passesClean))
         {
             return false;
         }
@@ -3263,7 +3506,7 @@ internal sealed partial class BatchContext
         // transaction began, as for the key-range lock above, so the read
         // passes a row locked WITH (XLOCK) and left as it was (probed
         // 2026-10-25 against SQL Server 2025).
-        if (!manager.HasIncompatibleHolderOtherThan(resource, LockMode.Shared, connection.LockOwner, holder => ChangedWhileOpen(table, holder)))
+        if (passesClean && !manager.HasIncompatibleHolderOtherThan(resource, LockMode.Shared, connection.LockOwner, holder => ChangedWhileOpen(table, holder)))
             return true;
         if (plan.SkipBlockedRows)
             return false;

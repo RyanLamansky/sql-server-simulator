@@ -1823,13 +1823,12 @@ partial class Simulation
             // nonclustered index the update touches, and a key change carrying
             // the row INTO a gap some SERIALIZABLE reader fences, are only
             // judged once the post-update image is known.
-            if (lockableTable)
-                context.Batch.ProbeKeyLocksForUpdate(table, pageIndex, slotIndex, newImage);
+            var gaps = lockableTable ? context.Batch.ProbeKeyLocksForUpdate(table, pageIndex, slotIndex, newImage) : null;
             // Captured ahead of the rewrite, so a snapshot never meets the new
             // image before the chain marks it in flight.
             if (lockableTable && oldBytesPerAffected is not null)
                 Storage.VersionStore.CaptureWrite(context.Batch, table, (pageIndex, slotIndex), (pageIndex, slotIndex), oldBytesPerAffected[i], Storage.VersionWriteKind.Update);
-            UpdateCheckedRow(context.Batch, table, affected, i, newImage, storedNew, undoLog, ReclaimSuperseded(table, context), keyGuard);
+            UpdateCheckedRow(context.Batch, table, affected, i, newImage, storedNew, undoLog, ReclaimSuperseded(table, context), keyGuard, gaps);
             ClusteredScan.NoteKeyAssignment(table, updatedColumnOrdinals, (pageIndex, slotIndex), undoLog);
             // Row by row, as real's pipeline judges them: a function the
             // CHECK calls sees this row's new image and the rows before it.
@@ -1934,7 +1933,8 @@ partial class Simulation
     /// with the row (<see cref="Heap.Insert{TState}"/>), so a READ COMMITTED
     /// reader meets the row already locked and a snapshot meets it already in
     /// flight, rather than reading an uncommitted row as committed. The
-    /// key-range test, which can wait, runs first, outside the latch.
+    /// key-range test, which can wait, runs first, outside the latch, and is
+    /// run again while the latch finds it out of date (<see cref="KeyGapTest"/>).
     /// With a <paramref name="guard"/>, the uniqueness check that cleared
     /// <paramref name="storedValues"/> takes its last look under the latch,
     /// and a refusal writes nothing and returns <c>(-1, -1)</c>.
@@ -1955,19 +1955,26 @@ partial class Simulation
             }
             return unlocked;
         }
-        batch.ProbeKeyLocksForInsert(table, image);
-        var address = table.Heap.Insert(
-            image,
-            undoLog,
-            (batch, table, captureVersion),
-            static (state, address) =>
-            {
-                state.batch.AcquireInsertedRowLock(state.table, address.PageIndex, address.SlotIndex);
-                if (state.captureVersion)
-                    VersionStore.CaptureWrite(state.batch, state.table, address, oldRid: null, oldPayload: null, VersionWriteKind.Insert);
-            },
-            guard,
-            storedValues);
+        (int PageIndex, int SlotIndex) address;
+        var tests = 0;
+        do
+        {
+            var gaps = batch.ProbeKeyLocksForInsert(table, image);
+            address = table.Heap.Insert(
+                image,
+                undoLog,
+                (batch, table, captureVersion, gaps, lastTest: ++tests == MaxKeyGapTests),
+                static state => state.lastTest || state.batch.GapsStillOpen(state.table, state.gaps),
+                static (state, address) =>
+                {
+                    state.batch.AcquireInsertedRowLock(state.table, address.PageIndex, address.SlotIndex);
+                    if (state.captureVersion)
+                        VersionStore.CaptureWrite(state.batch, state.table, address, oldRid: null, oldPayload: null, VersionWriteKind.Insert);
+                },
+                guard,
+                storedValues);
+        }
+        while (address == Heap.Refused);
         if (address.PageIndex >= 0)
         {
             IndexUsageAccounting.NoteWrite(batch, table, WriteKind.Insert, 1);
@@ -2004,7 +2011,8 @@ partial class Simulation
     /// Rewrites row <paramref name="row"/> of <paramref name="affected"/>, an
     /// UPDATE or MERGE target row whose keys the statement's check cleared,
     /// checking its keys again whenever <paramref name="guard"/> finds another
-    /// session wrote one of them since.
+    /// session wrote one of them since, and the key ranges other sessions lock
+    /// whenever <paramref name="gaps"/>, the row's test of them, is out of date.
     /// </summary>
     private static void UpdateCheckedRow(
         BatchContext batch,
@@ -2015,21 +2023,61 @@ partial class Simulation
         SqlValue[] storedValues,
         UndoLog? undoLog,
         bool reclaimSuperseded,
-        UniqueKeyWriteGuard? guard)
+        UniqueKeyWriteGuard? guard,
+        KeyGapTest? gaps)
     {
         var (pageIndex, slotIndex, _, _) = affected[row];
         RejectLobOnEmptyFilegroup(batch, table, newImage);
-        if (guard is null)
-        {
-            table.Heap.UpdateAt(pageIndex, slotIndex, newImage, undoLog, reclaimSuperseded);
-            return;
-        }
         // The statement's guard keeps judging the rows after this one; the
         // second check vouches for this row alone, so its retry takes a guard
         // of its own.
-        while (!table.Heap.TryUpdateAt(pageIndex, slotIndex, newImage, undoLog, reclaimSuperseded, guard, storedValues))
+        while (!WriteTestedRow(batch, table, pageIndex, slotIndex, newImage, undoLog, reclaimSuperseded, guard, storedValues, ref gaps))
             guard = RecheckAffectedRow(batch, table, affected, row);
     }
+
+    /// <summary>
+    /// Rewrites the row at <paramref name="pageIndex"/> / <paramref name="slotIndex"/>,
+    /// testing the key ranges other sessions lock again while
+    /// <paramref name="gaps"/>, the last test of them, is out of date; false
+    /// when <paramref name="guard"/> refuses it.
+    /// </summary>
+    private static bool WriteTestedRow(
+        BatchContext batch,
+        HeapTable table,
+        int pageIndex,
+        int slotIndex,
+        byte[] newImage,
+        UndoLog? undoLog,
+        bool reclaimSuperseded,
+        UniqueKeyWriteGuard? guard,
+        SqlValue[]? storedValues,
+        ref KeyGapTest? gaps)
+    {
+        for (var tests = 1; ; tests++)
+        {
+            var written = table.Heap.TryUpdateAt(
+                pageIndex,
+                slotIndex,
+                newImage,
+                undoLog,
+                reclaimSuperseded,
+                (batch, table, gaps, lastTest: tests == MaxKeyGapTests),
+                static state => state.lastTest || state.batch.GapsStillOpen(state.table, state.gaps),
+                guard,
+                storedValues);
+            if (written != Heap.RowWrite.Refused)
+                return written == Heap.RowWrite.Done;
+            gaps = batch.ProbeKeyLocksForUpdate(table, pageIndex, slotIndex, newImage);
+        }
+    }
+
+    /// <summary>
+    /// How many times a row's write tests the key ranges other sessions lock:
+    /// the last test stands whatever changed since, so the cap only bounds a
+    /// write starved by others changing the table between every test and its
+    /// write.
+    /// </summary>
+    private const int MaxKeyGapTests = 64;
 
     /// <summary>
     /// Checks row <paramref name="row"/> of <paramref name="affected"/> again

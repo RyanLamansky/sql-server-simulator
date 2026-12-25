@@ -309,6 +309,29 @@ public sealed class UncommittedKeyMoveTests
     }
 
     /// <summary>
+    /// A <c>SERIALIZABLE</c> read that locks its whole range as it begins, as
+    /// one ordered by another index does, holds the keys that arrived while it
+    /// waited for the first of them too: no row lands beside them until it ends.
+    /// </summary>
+    [TestMethod]
+    [DataRow("select k from t order by w")]
+    [DataRow("select k from t with (updlock) order by w desc")]
+    public async Task SerializableRead_HoldsAKeyThatArrivedAsItLockedItsRange(string read)
+    {
+        var sim = Rows();
+        using var holder = sim.CreateOpenConnection();
+        using var reader = sim.CreateOpenConnection();
+        _ = holder.CreateCommand("begin tran; update t set v = 0 where k = 1").ExecuteNonQuery();
+        var blocked = await sim.StartBlocked(reader, $"set transaction isolation level serializable; begin tran; {read}", TestContext.CancellationToken);
+        _ = sim.ExecuteNonQuery("insert t values (11, 11, 11)");
+        _ = holder.CreateCommand("commit").ExecuteNonQuery();
+        HasCount(5, await blocked);
+        _ = sim.AssertSqlError("set lock_timeout 0; insert t values (10, 10, 10)", 1222);
+        _ = reader.CreateCommand("rollback").ExecuteNonQuery();
+        AreEqual(1, sim.ExecuteNonQuery("set lock_timeout 0; insert t values (10, 10, 10)"));
+    }
+
+    /// <summary>
     /// A read in key order gets on while other sessions insert faster than the
     /// index can be put in order.
     /// </summary>

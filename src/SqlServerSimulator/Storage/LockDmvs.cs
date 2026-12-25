@@ -1292,18 +1292,47 @@ internal static class LockDmvs
         }
 
         Dictionary<(LockResource, SessionToken, LockMode), LockMode?>? folded = null;
+        // A key found alone by one statement and inside a range by another is
+        // locked twice here, and shows in the range's mode.
+        foreach (var (_, anchor) in group.Anchors)
+        {
+            var holds = locks.HoldersOf(anchor);
+            foreach (var plain in holds)
+            {
+                if (plain.Mode is LockMode.Shared or LockMode.Update or LockMode.Exclusive
+                    && Array.Exists(holds, range => ReferenceEquals(range.Owner, plain.Owner)
+                        && range.Mode is LockMode.RangeSharedShared or LockMode.RangeSharedUpdate or LockMode.RangeExclusiveExclusive))
+                {
+                    (folded ??= [])[(anchor, plain.Owner, plain.Mode)] = null;
+                }
+            }
+        }
         // A row the session deleted left the row-lock dictionary with its slot,
-        // but real's key lock stays, converted to RangeX-X where a range was.
+        // and one it moved is at another key, but real's lock on the key it had
+        // stays, converted to X, or RangeX-X where a range was.
         foreach (var (deleter, images) in table.SupersededKeyImages)
         {
             foreach (var (address, deleted) in images)
             {
-                if (!table.Heap.IsSlotTombstoned(address.PageIndex, address.SlotIndex) || !group.TryReadKey(deleted.Latest, out var key) || group.Find(key) is not { } anchor)
-                    continue;
-                foreach (var keyHold in locks.HoldersOf(anchor))
+                var stands = table.Heap.ReadLiveRow(address.PageIndex, address.SlotIndex) is { } live && group.TryReadKey(live, out var liveKey) ? liveKey : (SqlValueKey?)null;
+                foreach (var image in deleted)
                 {
-                    if (ReferenceEquals(keyHold.Owner, deleter) && keyHold.Mode is LockMode.RangeSharedShared or LockMode.RangeSharedUpdate)
-                        (folded ??= [])[(anchor, deleter, keyHold.Mode)] = LockMode.RangeExclusiveExclusive;
+                    if (!group.TryReadKey(image, out var key) || (stands is { } standing && standing.Equals(key)) || group.Find(key) is not { } anchor)
+                        continue;
+                    foreach (var keyHold in locks.HoldersOf(anchor))
+                    {
+                        if (!ReferenceEquals(keyHold.Owner, deleter))
+                            continue;
+                        if (keyHold.Mode is LockMode.RangeSharedShared or LockMode.RangeSharedUpdate)
+                        {
+                            (folded ??= [])[(anchor, deleter, keyHold.Mode)] = LockMode.RangeExclusiveExclusive;
+                        }
+                        else if (keyHold.Mode is LockMode.Shared or LockMode.Update
+                            && (folded is null || !folded.TryGetValue((anchor, deleter, keyHold.Mode), out var ranged) || ranged is not null))
+                        {
+                            (folded ??= [])[(anchor, deleter, keyHold.Mode)] = LockMode.Exclusive;
+                        }
+                    }
                 }
             }
         }
@@ -1318,18 +1347,25 @@ internal static class LockDmvs
                     continue;
                 foreach (var keyHold in locks.HoldersOf(anchor))
                 {
-                    if (!ReferenceEquals(keyHold.Owner, rowHold.Owner) || keyHold.Mode is not (LockMode.RangeSharedShared or LockMode.RangeSharedUpdate or LockMode.RangeExclusiveExclusive))
+                    if (!ReferenceEquals(keyHold.Owner, rowHold.Owner) || keyHold.Mode is not (LockMode.RangeSharedShared or LockMode.RangeSharedUpdate or LockMode.RangeExclusiveExclusive
+                        or LockMode.Shared or LockMode.Update or LockMode.Exclusive))
+                    {
                         continue;
+                    }
                     folded ??= [];
+                    if (folded.TryGetValue((anchor, keyHold.Owner, keyHold.Mode), out var kept) && kept is null)
+                        continue;
                     folded[(rowLock, rowHold.Owner, rowHold.Mode)] = null;
                     var combined = (keyHold.Mode, rowHold.Mode) switch
                     {
+                        (LockMode.Shared or LockMode.Update or LockMode.Exclusive, LockMode.Exclusive) => LockMode.Exclusive,
+                        (LockMode.Shared, LockMode.Update) => LockMode.Update,
                         (_, LockMode.Exclusive) => LockMode.RangeExclusiveExclusive,
                         (LockMode.RangeSharedShared, LockMode.Update) => LockMode.RangeSharedUpdate,
                         _ => keyHold.Mode,
                     };
                     var slot = (anchor, keyHold.Owner, keyHold.Mode);
-                    if (combined != keyHold.Mode && (!folded.TryGetValue(slot, out var already) || already != LockMode.RangeExclusiveExclusive))
+                    if (combined != keyHold.Mode && (!folded.TryGetValue(slot, out var already) || already is not (LockMode.RangeExclusiveExclusive or LockMode.Exclusive)))
                         folded[slot] = combined;
                     break;
                 }

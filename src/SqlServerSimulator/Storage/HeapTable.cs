@@ -1140,6 +1140,12 @@ internal sealed class HeapTable : SchemaObject
     public int ActiveKeyRangeLocks;
 
     /// <summary>
+    /// How many key locks have ever been granted on the table: while it stands,
+    /// a test of them is as good as when it was made (<see cref="KeyGapTest"/>).
+    /// </summary>
+    public long KeyLocksGranted;
+
+    /// <summary>
     /// Table-level data lock: the intent lock every row-level read and write
     /// takes, the S or X a statement's row and key locks escalate to (the
     /// threshold lives in <see cref="Parser.LockEscalationTally"/>), and what

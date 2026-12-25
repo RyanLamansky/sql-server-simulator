@@ -831,17 +831,30 @@ partial class Simulation
     /// breaks, and otherwise the key with the lowest <c>index_id</c> raises —
     /// the clustered one first, then the rest as <c>sys.indexes</c> numbers
     /// them, which is not declaration order (probed 2026-10-06 against SQL
+    /// Server 2025). Nonclustered <c>IGNORE_DUP_KEY</c> keys come first, so a row
+    /// they drop waits for no lock on another key (probed 2026-12-25 against SQL
     /// Server 2025).
     /// </summary>
     private static RowKeyVerdict EnforceRowKeys(HeapTable table, SqlValue[] rowValues, SqlValue[] storedValues, BatchContext batch)
     {
         var checks = new RowKeyChecks();
-        EnforceKeyConstraints(table, rowValues, storedValues, batch, ref checks);
-        EnforceUniqueIndexes(table, rowValues, storedValues, batch, ref checks);
+        if (table.KeyConstraints.Exists(DropsDuplicates) || table.Indexes.Exists(DropsDuplicates))
+        {
+            EnforceKeyConstraints(table, rowValues, storedValues, batch, ref checks, dropping: true);
+            EnforceUniqueIndexes(table, rowValues, storedValues, batch, ref checks, dropping: true);
+        }
+        EnforceKeyConstraints(table, rowValues, storedValues, batch, ref checks, dropping: false);
+        EnforceUniqueIndexes(table, rowValues, storedValues, batch, ref checks, dropping: false);
         return checks.Ignored ? ReportIgnoredDuplicate(batch)
             : checks.Hard is { } error ? throw error
             : RowKeyVerdict.Unique;
     }
+
+    // Whether an insert reads the key's index under U for a duplicate to drop
+    // (BatchContext.LockIgnoreDupKeyProbe).
+    private static bool DropsDuplicates(KeyConstraint key) => key is { IgnoreDupKey: true, IsClustered: false };
+
+    private static bool DropsDuplicates(Storage.Index index) => index is { IgnoreDupKey: true, IsClustered: false, IsUnique: true };
 
     /// <summary>
     /// The duplicates <see cref="EnforceRowKeys"/> has found so far for one
@@ -1059,9 +1072,10 @@ partial class Simulation
     /// storage-ordinal order (the output of <see cref="ProjectStoredValues"/>);
     /// the scan decodes existing rows one key column at a time so we don't pay
     /// the cost of materializing whole rows for tables that have just a small
-    /// composite key.
+    /// composite key. <paramref name="dropping"/> picks the keys whose duplicates
+    /// are dropped (<see cref="DropsDuplicates(KeyConstraint)"/>), or the others.
     /// </summary>
-    private static void EnforceKeyConstraints(HeapTable destinationTable, SqlValue[] rowValues, SqlValue[] storedRowValues, BatchContext batch, ref RowKeyChecks checks)
+    private static void EnforceKeyConstraints(HeapTable destinationTable, SqlValue[] rowValues, SqlValue[] storedRowValues, BatchContext batch, ref RowKeyChecks checks, bool dropping)
     {
         if (destinationTable.KeysMayExceedLimit)
             EnforceIndexKeyLength(destinationTable, rowValues);
@@ -1073,7 +1087,7 @@ partial class Simulation
         {
             // ALTER INDEX … DISABLE takes the backing index out of service, and
             // while it's out the constraint isn't enforced (probe-confirmed).
-            if (constraint.IsDisabled || checks.Settles(constraint.IndexId, constraint.IgnoreDupKey))
+            if (constraint.IsDisabled || DropsDuplicates(constraint) != dropping || checks.Settles(constraint.IndexId, constraint.IgnoreDupKey))
                 continue;
             // A UNIQUE constraint over a non-persisted computed column probes
             // the statement's key set — see the unique-index path for why.
@@ -1089,9 +1103,9 @@ partial class Simulation
                 (scanned ??= []).Add(constraint);
                 continue;
             }
-            if (constraint.IgnoreDupKey && !constraint.IsClustered)
+            if (dropping)
                 batch.LockIgnoreDupKeyProbe(destinationTable, constraint, probe);
-            if (KeyIsCarried(batch, destinationTable, constraint.StorageOrdinals, commons, probe))
+            if (KeyIsCarried(batch, destinationTable, constraint.StorageOrdinals, commons, probe, dropping ? LockMode.Update : LockMode.Exclusive))
             {
                 checks.Note(destinationTable, constraint, constraint.IgnoreDupKey ? null : KeyConstraintViolation(destinationTable, constraint, storedRowValues));
             }
@@ -1385,7 +1399,7 @@ partial class Simulation
     /// <see cref="EnforceKeyConstraints"/>'s seek-or-scan shape; called
     /// alongside it after a successful row build.
     /// </summary>
-    private static void EnforceUniqueIndexes(HeapTable destinationTable, SqlValue[] rowValues, SqlValue[] storedRowValues, BatchContext batch, ref RowKeyChecks checks)
+    private static void EnforceUniqueIndexes(HeapTable destinationTable, SqlValue[] rowValues, SqlValue[] storedRowValues, BatchContext batch, ref RowKeyChecks checks, bool dropping)
     {
         if (destinationTable.Indexes.Count == 0)
             return;
@@ -1406,7 +1420,7 @@ partial class Simulation
 
         foreach (var index in destinationTable.Indexes)
         {
-            if (!index.IsUnique || index.IsDisabled || checks.Settles(index.IndexId, index.IgnoreDupKey))
+            if (!index.IsUnique || index.IsDisabled || DropsDuplicates(index) != dropping || checks.Settles(index.IndexId, index.IgnoreDupKey))
                 continue;
             if (index.Filter is not null && Simulation.EvaluateIndexFilter(index.Filter, destinationTable, rowValues, batch) != true)
                 continue;
@@ -1426,9 +1440,9 @@ partial class Simulation
 
             if (TryPrepareKeySeek(destinationTable, index.KeyStorageOrdinals, storedRowValues, out var commons, out var probe))
             {
-                if (index.IgnoreDupKey && !index.IsClustered)
+                if (dropping)
                     batch.LockIgnoreDupKeyProbe(destinationTable, index, probe);
-                if (KeyIsCarried(batch, destinationTable, index.KeyStorageOrdinals, commons, probe, filter: index.Filter))
+                if (KeyIsCarried(batch, destinationTable, index.KeyStorageOrdinals, commons, probe, dropping ? LockMode.Update : LockMode.Exclusive, filter: index.Filter))
                     checks.Note(destinationTable, index, index.IgnoreDupKey ? null : UniqueIndexViolation(index, qualifiedTableName, storedRowValues));
                 continue;
             }

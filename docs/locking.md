@@ -274,7 +274,8 @@ Three places discharge it:
 - **`Selection.WalkKeyFence`**, for a read of intervals of an index it can walk in order — the clustered key, or an ascending unfiltered nonclustered index — which produces the rows itself, locking each key as it reaches it (see [A reader suspended mid-result](#a-reader-suspended-mid-result)).
   `ComputeKeyFence`, called from `MaybeApplyIndexSeek` once the WHERE conjuncts have been collected, walks the table's keys then its indexes (so the choice doesn't ride on dictionary order), scoring each by how deep an **equality prefix** the conjuncts pin on it plus whether a range bound lands on the key column right after that prefix; the longest prefix wins and a bound continuation breaks a tie.
   An `IN` list reads one interval per value — per tuple of the cartesian product across a multi-column prefix, up to `KeyFenceProbeCap` of them, past which the hull of each column's values is read instead.
-  An interval pinning every column of a **unique** key by equality is the exception real makes on a hit: a plain key S (a row S for the clustered key); a miss locks the next key like any range.
+  An interval pinning every column of a **unique** key by equality is the exception real makes on a hit: that key alone, in the range mode's own part (`KEY S`, `U` or `X`); a miss locks the next key like any range.
+  The key stays locked when its row goes while the lock is waited for, so nobody puts another there (probed 2026-12-25 against SQL Server 2025).
   Reading through a nonclustered index also takes the row S real's lookup takes on each row the index finds.
   The ordered-scan path walks too, for an order the clustered key leads — a range, a pinned prefix, an `IN` list on the order column, either direction — as does a row-locking scan with nothing to seek on.
 - **`Selection.SettleSerializablePhantomFence`**, for an interval of an index the walk can't read in key order — a descending or filtered one, a clustered key with a nullable column — which `BatchContext.AcquireKeyFence` locks up front, *before* any candidate address is read: it asks the seek cache (`HeapSeekCache.KeyLockAnchors`) for every key inside each interval and the first key past it — the infinity anchor when none follows — and locks them.
@@ -288,43 +289,53 @@ The fence itself is *not* short-circuited on the cell: a correlated inner re-pla
 A key the session already holds in the mode is not taken again (`LockManager.IsHeldBy`), so a re-planned inner doesn't pile up held-lock entries.
 
 Every conjunct considered is a top-level `AND` factor of the predicate, so every row the query can ever return satisfies it, so every row that could become a phantom carries a key inside one of the intervals — which is why the fence stays sound whichever access path the read then takes.
-A conjunct that can't be evaluated cleanly (NULL probe, cross-collation string, unpromotable pair) bounds the prefix there rather than narrowing the fence past what it can justify.
+A conjunct that can't be evaluated cleanly (cross-collation string, unpromotable pair) bounds the prefix there rather than narrowing the fence past what it can justify.
+So does a comparison that several keys satisfy with one value, an `int` key read as `real` or a `varchar` one under a `SQL_` collation as `nvarchar` (`SqlType.KeepsKeyOrder`): no single key stands for it.
+A NULL among the values matches no row whatever is inserted, so it locks nothing (probed 2026-12-25 against SQL Server 2025).
 
-After locking an anchor on the row group, the reader tests the anchored rows' own row locks in the mode's key part (`LockManager.KeyPartOf`) — real meets another session's X on the next key as a conflict on the key lock itself, and the simulator's writers hold their X on the row.
+Real meets another session's write of a key as a conflict on the key lock itself, where the simulator's writers hold their X on the row, so an anchor and the rows on it are locked as one (`BatchContext.TakeKeyAnchor`): the row's writer is waited out first, holding nothing of the key, since that writer may yet write the row again or delete it, and the key is let go again when a writer took the row meanwhile.
+On a nonclustered key only a transaction that brought the row there is waited for; one writing the row's other columns holds nothing there on real either.
+
+**A key in flight counts as standing.**
+The key that closes a gap can be one an open transaction has just inserted, or has deleted and may put back, and the key past it would then guard the wrong gap after a rollback; real waits there (probed 2026-12-25 against SQL Server 2025, `LCK_M_RS_S` on a missing key's next key, whichever way that key's transaction ends).
+Every listing of keys to lock, or of keys that arrived in a gap just locked, therefore waits out the keys taken away among them and is read again (`BatchContext.SettledFenceKeys`, `SettledKeysBetween`), and a range's end is locked again whenever the key closing it changed during the wait (`LockFenceEnd`).
+
+A `READ COMMITTED` read passes a row locked in X that nothing has been written to since the holder began ([What the writer probes](#what-the-writer-probes)); a `SERIALIZABLE` one never does, or it would read ahead of a writer that has the row and is about to write it.
 
 ### What a SERIALIZABLE writer takes
 
 An UPDATE / DELETE under SERIALIZABLE — single-table or joined — or with a `HOLDLOCK` / `SERIALIZABLE` hint on its single-table target, locks the keys its own WHERE reaches in **`RangeX-X`** — `Selection.SettleSerializableWriteFence`, called before the target's rows are read — the next key included, so an insert into that span waits even where no row matched, while one past it goes through.
-A hit on a unique key takes only the row X the write itself takes, and no range, as real's does.
+A hit on a unique key locks that key in U, and no range, until the write's own row X, as real's does for a row the rest of its `WHERE` may yet reject.
 With no interval to take, a clustered table gets **`RangeS-U`** on every key plus infinity — real's own shape for a scanning write — and a heap the **table X** real takes (all probed 2026-09-26 and 2026-09-28).
-A MERGE under SERIALIZABLE or `WITH (HOLDLOCK)` locks per source row the next key past the key its ON clause probes, in **`RangeS-U`** — real's mode for the upsert probe, and what makes two concurrent upserts of one missing key wait on each other rather than both insert — and a unique hit takes only its row X.
+A MERGE under SERIALIZABLE or `WITH (HOLDLOCK)` locks per source row the next key past the key its ON clause probes, in **`RangeS-U`** — real's mode for the upsert probe, and what makes two concurrent upserts of one missing key wait on each other rather than both insert — and a unique hit locks its key in U.
 One with `WHEN NOT MATCHED BY SOURCE`, or whose ON pins no interval, takes the whole-key-space fallback above.
 
 A key a transaction inserts into a gap it itself range-locks splits that gap, so the new key takes **`RangeX-X`** to keep the lower half fenced (`TestGapLock`), as real's HOLDLOCK MERGE's insert shows.
 
 ### What an `IGNORE_DUP_KEY` check takes
 
+These keys are checked ahead of the others, so a row they drop waits for no lock on another key (probed 2026-12-25 against SQL Server 2025).
 An INSERT's check of a nonclustered PRIMARY KEY, UNIQUE constraint or unique index with `IGNORE_DUP_KEY` reads the index the way a SERIALIZABLE `UPDLOCK` read does, whatever the session's isolation level, and keeps what it took to the transaction's end (`BatchContext.LockIgnoreDupKeyProbe`): U on the key when a row carries it — the duplicate it then ignores — and `RangeS-U` on the next key past it, or the infinity anchor, when none does.
 The insert then splits that range, so its own key takes `RangeX-X` through the same `TestGapLock` a SERIALIZABLE MERGE's insert goes through.
 A second insert of the key waits in U on it, and one of another key into the same gap waits in `RangeS-U` on the next key; an UPDATE moving a key into the index, and a clustered key with the option, take none of it (all probed 2026-10-01 against SQL Server 2025, in a multi-row insert and an `INSERT … SELECT` too).
 
 ### What the writer probes
 
-`BatchContext.TestKeyLocksForWrite` and `ProbeKeyLocksForUpdate` run on every writer **whatever its own isolation level** — fencing sessions that know nothing about the fence is the entire point.
+The tests run on every writer **whatever its own isolation level** — fencing sessions that know nothing about the fence is the entire point.
 They read `ActiveKeyRangeLocks` first and return immediately at zero, so a database with no SERIALIZABLE reader pays nothing; otherwise they walk only the groups somebody holds a lock in.
-What each write tests follows `RowLockPurpose`:
 
-- An **insert** tests the gap its key lands in: `RangeI-N`, acquired and immediately released, on the first key above it (`HeapSeekCache.NextKeyAbove`) — real's instant-duration insert-range mode, which never shows up in a lock snapshot taken after the write.
-- A **delete** tests the lock on each of its keys with an instant X.
+- An **insert** tests the gap its key lands in (`BatchContext.ProbeKeyLocksForInsert`): `RangeI-N`, acquired and immediately released, on the first key above it (`HeapSeekCache.NextKeyAbove`) — real's instant-duration insert-range mode, which never shows up in a lock snapshot taken after the write.
+  Then it tests the new key itself in X, which waits for a session that looked for this key and holds it though its row is gone; a duplicate is reported only after the same wait.
+- A **delete** tests the lock on each of its keys with an instant X, as it locks the row (`AcquireRowLockTxScoped`), and its nonclustered keys again as it writes (`ProbeKeyLocksForDelete`).
 - An **update** tests its clustered key the same way on the pre-image; the rewrite site (`ProbeKeyLocksForUpdate`) then tests a nonclustered index's old key only when the update changes a column that index carries, and the gap each moved key lands in — a row moving *into* a fenced gap is a phantom the old image can't reveal.
 
-Two hooks put the tests on every write path:
+The gap is tested before the row is written, since a wait on a range can last until the reader commits, and a row in the heap with no row X on it yet would be dirty-readable for that whole window.
+Real holds `RangeI-N` until the key is in the index; here the two are apart, so each looks for the other's half:
+- the write asks again under the heap's latch, waiting for nothing, whether the locks it tested are all there are (`KeyGapTest.StillOpen`) — on the keys it lands on, the gaps it lands in, and the nonclustered keys it leaves, whose locks guard the gaps below them — and tests from the start when one was granted since that covers them, or a write since landed in the same gap;
+- a session granted a key lock waits out a write in the middle of the heap (`Heap.AwaitWriteInProgress`) before it looks for what arrived in the range.
 
-- Inside `AcquireRowLockTxScoped` when the purpose is a write, against the row's **live slot bytes**.
-  Each site's ordering makes that the image that matters: an INSERT locks after the heap write, so it reads its new row; an UPDATE / DELETE locks before, so it reads the row it is about to supersede.
-- Explicitly against the **post-update image** at each `Heap.UpdateAt` site (`Simulation.Update`, MERGE's update branch, the two FK cascade rewrites).
-
-The main INSERT path tests once more, *before* the heap write rather than after: a wait on a range can last until the reader commits, and a row sitting in the heap with no row-X on it yet would be dirty-readable for that whole window.
+Whichever comes first, the other sees it.
+`tools/concurrency`'s stress mode asks every kind of SERIALIZABLE read twice beside writers and upserts; with any one of these halves missing it finds a changed answer or a duplicate key within seconds to minutes.
 
 A reader tests too, against the clustered key of each row it locks: an `UPDLOCK` read's U meets another reader's `RangeS-U`, and a READ COMMITTED read's S meets a `RangeX-X` — but only once the table has changed since the holder's transaction began (`Heap.LastModifiedEpoch` against `SimulatedDbTransaction.BeginEpoch`), since real's READ COMMITTED read takes its S only on a page changed since the oldest open transaction began.
 Probed 2026-09-28: the `RangeX-X` behind an `XLOCK` read, or behind a DELETE that removed nothing, lets the read through, and the same lock refuses it once any write lands on the page — even one rolled back.
@@ -391,9 +402,9 @@ And the blocking matrix, session A holding a SERIALIZABLE `k BETWEEN 15 AND 25` 
   A heap row a REPEATABLE READ session holds in S, a `DELETE` of it waiting for the row, and a SERIALIZABLE `SELECT … WITH (INDEX (ix))` fencing the row's nonclustered key before it reads the row: when the first session ends, real's writer holds the row and waits for the key, the reader waits for the row, and the reader is chosen as the deadlock victim (Msg 1205, probed 2026-10-11 against SQL Server 2025).
   Here the writer's row lock and its key test are two acquisitions (`BatchContext.AcquireRowLockTxScoped`): it finds the key fenced after the row is granted, gives the row back so the reader can read it and waits for the key, so the reader returns the row and the delete lands after the reader's commit.
   Dropping the give-back instead lets the write through the reader's fence, which is worse.
-- **A key can be written into a gap as a `SERIALIZABLE` reader fences it** — not modeled yet.
-  A write tests the range lock over the gap its new key lands in (`BatchContext.ProbeKeyLocksForInsert` / `ProbeKeyLocksForUpdate`) and then writes the row, two steps where real holds `RangeI-N` until the key is in the index: a reader that locks the range between them and looks for arrivals before the row is in the heap reads on without it.
-  Three sessions moving 60 rows' clustered keys against three `SERIALIZABLE` scans of them left one scan in a hundred a row short.
+- **A range read that waited for a key which a rollback then took away holds the gap up to the next key too**, where real holds only the vanished key's (probed 2026-12-25 against SQL Server 2025): an insert between the two waits here and goes in on real.
+- **A `SERIALIZABLE` write of one key waits for it in U**, where real asks for X at once when its `WHERE` is the key and nothing else, and keeps that X if the row is gone by then; both keep the key from every other writer.
+- **Real can lock a nonclustered key and then wait for its row**, so a writer of that row that goes on to delete it deadlocks with the reader (Msg 1205 for the reader, probed 2026-12-25 against SQL Server 2025); here the reader waits holding nothing and reads on.
 - **A `READ COMMITTED` scan holds nothing on the row it stands on while its own `WHERE` waits for another table's lock** — not modeled yet.
   Real's holds S on it, so another session's delete of the row waits for the scan (probed 2026-12-25 against SQL Server 2025); here that lock is held only while the scan waits on its client ([below](#a-reader-suspended-mid-result)).
 - **A `PAGLOCK` write after a REPEATABLE READ or SERIALIZABLE read of its rows** shows real's page X beside the read's own key locks (`KEY S` on each row read, `RangeS-S` over a serializable range), the write taking no key locks of its own; the simulator's write takes its keys' `RangeX-X` too, which the view then shows beside the page's X and under REPEATABLE READ folds the read's key locks away (probed 2026-10-11 against SQL Server 2025, `LockDmvs.Merged`).
@@ -601,13 +612,13 @@ A `SERIALIZABLE` scan of a clustered table locks each key as it reaches it and t
 The scan reads its key order when it begins, so a key inserted ahead of it since would be passed: once a row's key is locked, the keys that arrived in the gap below it are read first (`BatchContext.KeysArrivedBetween`), and the infinity anchor's lock at the end is followed by the keys that arrived past the last one (`FenceScanEnd`), which is what keeps the scan free of the phantoms the fence exists against (`StreamedResultTests.Serializable_ScanLocksKeysAsItReachesThem`).
 A scan whose order comes without its keys — a nullable or descending clustered key — locks the whole key space as it begins, as do the reads below.
 So does every other `SERIALIZABLE` scan that can't seek: one a predicate no key seeks on filters takes its fence as it scans, every key it passes — a row the predicate rejects included — and one taking `UPDLOCK` / `XLOCK` locks each key in its range mode before the row's own lock (`TouchRowForRead`), as real's do (probed 2026-10-08 against SQL Server 2025: twenty `RangeS-S` for the twenty rows a filtered reader had sent, sixty where its predicate kept one row in three, twenty `RangeS-U` / `RangeX-X` under `UPDLOCK` / `XLOCK`, and an insert ahead of each going in).
-`Selection.MaybeApplyIndexSeek` leaves such a read's fence to the scan (`scanFences`), taking the whole key space itself only for the union of an `OR`'s seeks; a row-locking scan with nothing to seek on walks the key space as below.
+`Selection.MaybeApplyIndexSeek` leaves such a read's fence to the scan (`scanFences`), taking the whole key space itself only for the union of an `OR`'s seeks and for a seek whose comparison more keys than its value satisfy; a row-locking scan with nothing to seek on walks the key space as below.
 
 A `SERIALIZABLE` seek locks each key as it reaches it too (`Selection.WalkKeyFence`): it produces its rows by walking the keys of its intervals — a range, an equality prefix of a composite key, each value of an `IN` list, a read in key order either way — rather than locking them all and then reading (probed 2026-10-09 against SQL Server 2025, every shape two rows into 2,007-byte rows: twenty keys held, a write behind the position waiting, an insert ahead going in and read when the seek got there).
 Which anchors outside the rows it locks follows the direction:
 - **ascending**, the key past each interval once it has read the interval — the infinity anchor when none is — even when the upper bound is a key it read;
 - **descending**, that same key before its first row, unless the interval's top is a key equal to an inclusive upper bound, so a descending scan begins with the infinity anchor; and at its end the last key below the interval, which has no infinity counterpart;
-- **a full key of a unique index**, the plain key lock on a hit and the next key's range on a miss, each as the seek reaches it, so twenty values of an `IN` list hold twenty locks.
+- **a full key of a unique index**, that key alone on a hit and the next key's range on a miss, each as the seek reaches it, so twenty values of an `IN` list hold twenty locks.
 A seek through a nonclustered index locks its entries in the range mode and takes each row's S as it looks it up; a key an earlier delete in flight took away is waited out before the walk reads its keys, as the seek's other paths do.
 
 ### Divergences
@@ -686,7 +697,7 @@ Two sources feed the wait (`Simulation.AwaitUncommittedKeyWriters`, called once 
 
 - **A live row carrying the key** under another session's row X, found through the seek cache's `MatchingRows` — the uncommitted insert, or a rewrite *to* the key.
 - **`HeapTable.SupersededKeyImages`**, the images of the rows each session deleted or rewrote while it still holds their row X (`BatchContext.NoteSupersededRow`, called at every UPDATE / DELETE / MERGE / FK-cascade rewrite site after the row X is taken).
-  A row a transaction writes more than once keeps the image it had before the first write, which a rollback restores, the one before the last, and between them each that stood under another key of some index, which real keeps locked as a ghost, or every one while the transaction has a savepoint, whose rollback may restore any (`SupersededRow`).
+  A row a transaction writes more than once keeps the image it had before the first write, which a rollback restores, the one before the last, and between them each that stood under another key of some index, which real keeps locked as a ghost, or that stood as the transaction set a savepoint, whose rollback restores it (`SupersededRow`).
   Keeping only the latest let a key moved from 1 to 50 to 60 be inserted again as 1, and the rollback left two rows with one primary key (probed 2026-12-24 against SQL Server 2025, where the insert waits; `UncommittedKeyMoveTests`).
   An entry retires with the final release of its row X — `LockResource.RowAddress` tells `LockManager.Release` which — so the registry holds only writes still in flight, and a session's own entries are never consulted by its own checks.
 

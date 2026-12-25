@@ -61,6 +61,7 @@ Sessions run random statements at once, in process, against rules that hold what
 - while other sessions move some rows' keys and commit, a read with an `ORDER BY` returns its rows in order and each row that stays put once; at `REPEATABLE READ` none comes twice, and at `SERIALIZABLE` they are all there;
 - every increment finds its row and stays, whatever a transaction that rolls back had taken away;
 - a key a transaction moved its row off can't be inserted until it ends;
+- a `SERIALIZABLE` transaction that reads twice, one key or a range, is answered alike, and an upsert under `HOLDLOCK` never meets a duplicate key;
 - nobody hangs, and the only error is a deadlock's.
 
 The seed fixes the statements each session runs, not how the sessions interleave, so a failure doesn't replay by its seed alone.

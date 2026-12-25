@@ -1,0 +1,188 @@
+-- One key of a unique index under SERIALIZABLE: whoever looks for it finds it
+-- and holds it, or finds it missing and holds the gap it would land in, so no
+-- second look finds anything else and no insert gets in between.
+@find: select = select id, v from t where id = 5
+@find: select updlock = select id, v from t with (updlock) where id = 5
+@find: select, row rejected = select id, v from t where id = 5 and v = 77
+@find: select updlock, row rejected = select id, v from t with (updlock) where id = 5 and v = 77
+@find: update = update t set v = 6 where id = 5
+@find: update, row rejected = update t set v = 6 where id = 5 and v = 77
+@find: delete = delete t where id = 5
+@find: delete, row rejected = delete t where id = 5 and v = 77
+@find: merge = merge t using (values (5)) s (id) on t.id = s.id when matched then update set v = 6 when not matched then insert (id, u, v) values (s.id, 50, 6);
+
+## {find}, the key there
+S: create table t (id int primary key, u int not null unique, v int not null); insert t values (1, 10, 1), (5, 50, 5), (9, 90, 9)
+B: set transaction isolation level serializable; begin tran; {find}
+C: insert t values (4, 40, 4)
+D: update t set v = 7 where id = 5
+B: rollback
+
+## {find}, the key missing
+S: create table t (id int primary key, u int not null unique, v int not null); insert t values (1, 10, 1), (9, 90, 9)
+B: set transaction isolation level serializable; begin tran; {find}
+C: insert t values (5, 50, 5)
+D: insert t values (0, 0, 0)
+B: rollback
+
+@gone: deleted = delete t where id = 5
+@gone: moved off its key = update t set id = 6, u = 60 where id = 5
+@gone: deleted and put back = delete t where id = 5; insert t values (5, 50, 55)
+
+@end: commit = commit
+@end: rollback = rollback
+
+-- The row it found goes while it waits for the row's lock.
+## {find}, the row {gone} as it waits for it / {end}
+S: create table t (id int primary key, u int not null unique, v int not null); insert t values (1, 10, 1), (5, 50, 5), (9, 90, 9)
+A: begin tran; update t set v = 9 where id = 5
+B: set transaction isolation level serializable; begin tran; {find}
+A: {gone}; {end}
+C: insert t values (5, 51, 5)
+B: rollback
+
+## {find}, the row inserted as it waits for it / {end}
+S: create table t (id int primary key, u int not null unique, v int not null); insert t values (1, 10, 1), (9, 90, 9)
+A: begin tran; insert t values (5, 50, 5)
+B: set transaction isolation level serializable; begin tran; {find}
+A: {end}
+C: insert t values (5, 51, 5)
+B: rollback
+
+@look: select = select id, v from t where id = 5
+@look: select updlock = select id, v from t with (updlock) where id = 5
+
+## the locks of a {look} of a key deleted as it waits
+S: create table t (id int primary key, v int not null); insert t values (1, 1), (5, 5), (9, 9)
+A: begin tran; update t set v = 9 where id = 5
+B: set transaction isolation level serializable; begin tran; {look}
+waits
+A: delete t where id = 5; commit
+locks
+
+## the locks of an update of a key deleted as it waits
+known: the key stays locked in U, where real asks for X at once (docs/locking.md, Divergences)
+S: create table t (id int primary key, v int not null); insert t values (1, 1), (5, 5), (9, 9)
+A: begin tran; update t set v = 9 where id = 5
+B: set transaction isolation level serializable; begin tran; update t set v = 6 where id = 5
+A: delete t where id = 5; commit
+locks
+
+-- The gap a missing key would land in is held by the key above it, which may be
+-- another transaction's to take back.
+@seek: the missing key = where id = 5
+@seek: the missing key, updlock = with (updlock) where id = 5
+@seek: a range below it = where id between 3 and 6
+@seek: down from the range below it = where id between 3 and 6 order by id desc
+
+@kind: a primary key = id int not null primary key, u int not null unique, v int not null
+@kind: a heap's unique index = id int not null, u int not null unique, v int not null, index ui unique (id)
+
+@above: deleted = delete t where id = 9
+@above: moved away = update t set id = 30, u = 300 where id = 9
+
+## {seek} on a primary key, the next key {above} / {end}
+S: create table t (id int primary key, u int not null unique, v int not null); insert t values (1, 10, 1), (9, 90, 9), (12, 120, 12)
+A: begin tran; {above}
+B: set transaction isolation level serializable; begin tran; select id, v from t {seek}
+waits
+A: {end}
+C: insert t values (5, 50, 5)
+D: insert t values (8, 80, 8)
+B: rollback
+
+@one: the missing key = where id = 5
+@one: the missing key, updlock = with (updlock) where id = 5
+
+## {one} on a heap's unique index, the next key {above} / {end}
+S: create table t (id int not null, u int not null unique, v int not null, index ui unique (id)); insert t values (1, 10, 1), (9, 90, 9), (12, 120, 12)
+A: begin tran; {above}
+B: set transaction isolation level serializable; begin tran; select id, v from t {one}
+waits
+A: {end}
+C: insert t values (5, 50, 5)
+D: insert t values (8, 80, 8)
+B: rollback
+
+@came: inserted = insert t values (7, 70, 7)
+@came: moved in = update t set id = 7, u = 70 where id = 9
+
+## {one} on {kind}, the next key {came} / commit
+S: create table t ({kind}); insert t values (1, 10, 1), (9, 90, 9), (12, 120, 12)
+A: begin tran; {came}
+B: set transaction isolation level serializable; begin tran; select id, v from t {one}
+waits
+A: commit
+C: insert t values (5, 50, 5)
+D: insert t values (8, 80, 8)
+B: rollback
+
+## {one} on {kind}, the next key {came} / rollback
+known: once the key it waited for is gone the read holds the gap up to the next one too, where real holds only the ghost's (docs/locking.md, Divergences)
+S: create table t ({kind}); insert t values (1, 10, 1), (9, 90, 9), (12, 120, 12)
+A: begin tran; {came}
+B: set transaction isolation level serializable; begin tran; select id, v from t {one}
+A: rollback
+C: insert t values (5, 50, 5)
+D: insert t values (8, 80, 8)
+B: rollback
+
+-- A key held in X that nobody has written yet. (At READ COMMITTED real's answer
+-- turns on the age of every other transaction on the server.)
+@level: repeatable read = repeatable read
+@level: serializable = serializable
+
+@through: one key = where id = 5
+@through: a range = where id between 3 and 6
+@through: a scan = where v > 0
+
+## a row held in xlock and not written, read at {level} through {through}
+S: create table t (id int primary key, v int not null); insert t values (1, 1), (5, 5), (9, 9)
+A: begin tran; select id from t with (xlock, rowlock) where id = 5
+B: set transaction isolation level {level}; select id, v from t {through}
+A: update t set v = 6 where id = 5; commit
+
+## the locks of a session that moves a row off a key it looked for
+S: create table t (id int primary key, v int not null); insert t values (1, 1), (5, 5), (9, 9)
+A: set transaction isolation level serializable; begin tran; update t set id = 7 where id = 5
+locks
+A: rollback; begin tran; select id from t where id between 4 and 6; update t set id = 2 where id = 5
+locks
+
+-- A hit locks its key alone, so nothing past it is waited for.
+@hit: select = select v from t where id = 5
+@hit: select updlock = select v from t with (updlock) where id = 5
+@hit: update = update t set v = 6 where id = 5
+@hit: delete = delete t where id = 5
+@hit: select in a list = select v from t where id in (1, 5)
+
+## {hit}, the keys past it {above} by another session
+S: create table t (id int primary key, u int not null unique, v int not null); insert t values (1, 10, 1), (5, 50, 5), (9, 90, 9), (12, 120, 12)
+A: begin tran; {above}
+B: set transaction isolation level serializable; begin tran; {hit}
+A: rollback
+
+@null: in a list = where id in (4, null)
+@null: in a list it leaves alone = where id in (@p, @p)
+@null: as a bound = where id between @p and 5
+@null: as the value = where id = @p
+
+## a value of NULL {null}
+S: create table t (id int primary key, v int not null); insert t values (1, 1), (5, 5), (9, 9), (12, 12)
+B: set transaction isolation level serializable; begin tran; declare @p int; select v from t {null}
+C: insert t values (4, 4)
+D: insert t values (10, 10)
+B: rollback
+
+@dup: a clustered key = id int not null, u int not null, primary key clustered (id) with (ignore_dup_key = on)
+@dup: a nonclustered key = id int not null, u int not null, primary key nonclustered (id) with (ignore_dup_key = on)
+@dup: a unique index = id int not null primary key, u int not null, index iu unique (u) with (ignore_dup_key = on)
+
+@reader: one key = where id = 5
+@reader: updlock = with (updlock) where id = 5
+
+## an ignored duplicate in {dup} another session reads through {reader}
+S: create table t ({dup}); insert t values (1, 1), (5, 5), (9, 9)
+B: set transaction isolation level serializable; begin tran; select u from t {reader}
+C: insert t values (5, 5)
+B: rollback

@@ -172,6 +172,14 @@ internal sealed class Heap(bool sessionPrivate = false)
         return (sequence & 1) == 0 || this.latch.IsHeldByCurrentThread ? sequence : this.AwaitLatchHolder();
     }
 
+    /// <summary>
+    /// Waits out a writer in the middle of a mutation, so that what it writes
+    /// shows in <see cref="MutationGeneration"/>: asked by a session that was
+    /// just granted a key lock, before it looks for what arrived in the range
+    /// (see <see cref="KeyGapTest"/>).
+    /// </summary>
+    public void AwaitWriteInProgress() => _ = this.BeginRead();
+
     private int AwaitLatchHolder()
     {
         var spin = new SpinWait();
@@ -642,12 +650,16 @@ internal sealed class Heap(bool sessionPrivate = false)
     /// <paramref name="storedValues"/> takes its last look under the same latch
     /// hold, before the row is written: refused, nothing is written and the
     /// address is <c>(-1, -1)</c>, for the caller to check the row again.
+    /// <paramref name="admits"/> is asked first, and must not wait either:
+    /// refused by it, the address is <see cref="Refused"/>.
     /// </para>
     /// </summary>
     public (int PageIndex, int SlotIndex) Insert<TState>(
-        ReadOnlySpan<byte> row, UndoLog? undoLog, TState state, Action<TState, (int PageIndex, int SlotIndex)> placed, UniqueKeyWriteGuard? guard = null, SqlValue[]? storedValues = null)
+        ReadOnlySpan<byte> row, UndoLog? undoLog, TState state, Func<TState, bool> admits, Action<TState, (int PageIndex, int SlotIndex)> placed, UniqueKeyWriteGuard? guard = null, SqlValue[]? storedValues = null)
     {
         using var latch = this.EnterLatch();
+        if (!admits(state))
+            return Refused;
         if (guard is not null && !guard.Admits(storedValues!))
             return (-1, -1);
         var address = this.InsertCore(row, undoLog, journalEvent: true);
@@ -655,6 +667,9 @@ internal sealed class Heap(bool sessionPrivate = false)
         guard?.NoteOwnWrite();
         return address;
     }
+
+    /// <summary>The address an <see cref="Insert{TState}"/> its <c>admits</c> refused returns.</summary>
+    public static readonly (int PageIndex, int SlotIndex) Refused = (-1, -2);
 
     // journalEvent is false for the forwarding-UPDATE path's internal target
     // insert — that target is a relocated payload, not a new visible row, so it
@@ -1179,6 +1194,20 @@ internal sealed class Heap(bool sessionPrivate = false)
     }
 
     /// <summary>
+    /// <see cref="DeleteAt"/> once <paramref name="admits"/> agrees, asked
+    /// under the latch as an <see cref="Insert{TState}"/>'s is; false, with
+    /// nothing deleted, when it refuses.
+    /// </summary>
+    public bool TryDeleteAt<TState>(int pageIndex, int slotIndex, UndoLog? undoLog, bool reclaimSuperseded, TState state, Func<TState, bool> admits)
+    {
+        using var latch = this.EnterLatch();
+        if (!admits(state))
+            return false;
+        this.DeleteAt(pageIndex, slotIndex, undoLog, reclaimSuperseded);
+        return true;
+    }
+
+    /// <summary>
     /// Marks the row at <paramref name="pageIndex"/> / <paramref name="slotIndex"/>
     /// as deleted. The slot is tombstoned at the page level; on commit its undo
     /// entry marks the slot reclaimable so <see cref="HeapPage.Compact"/> can
@@ -1313,19 +1342,35 @@ internal sealed class Heap(bool sessionPrivate = false)
     }
 
     /// <summary>
-    /// <see cref="UpdateAt"/> whose uniqueness check takes its last look under
-    /// the latch, as a guarded <see cref="Insert{TState}"/>'s does: false, with
-    /// nothing written, when <paramref name="guard"/> refuses
-    /// <paramref name="storedValues"/>.
+    /// <see cref="UpdateAt"/> whose key-range test and uniqueness check take
+    /// their last look under the latch, as an <see cref="Insert{TState}"/>'s
+    /// do: nothing is written when <paramref name="admits"/> refuses, or
+    /// <paramref name="guard"/> refuses <paramref name="storedValues"/>.
     /// </summary>
-    public bool TryUpdateAt(int pageIndex, int slotIndex, ReadOnlySpan<byte> newRow, UndoLog? undoLog, bool reclaimSuperseded, UniqueKeyWriteGuard guard, SqlValue[] storedValues)
+    public RowWrite TryUpdateAt<TState>(
+        int pageIndex, int slotIndex, ReadOnlySpan<byte> newRow, UndoLog? undoLog, bool reclaimSuperseded, TState state, Func<TState, bool> admits, UniqueKeyWriteGuard? guard, SqlValue[]? storedValues)
     {
         using var latch = this.EnterLatch();
-        if (!guard.Admits(storedValues))
-            return false;
+        if (!admits(state))
+            return RowWrite.Refused;
+        if (guard is not null && !guard.Admits(storedValues!))
+            return RowWrite.KeyWritten;
         this.UpdateAtCore(pageIndex, slotIndex, newRow, undoLog, reclaimSuperseded);
-        guard.NoteOwnWrite();
-        return true;
+        guard?.NoteOwnWrite();
+        return RowWrite.Done;
+    }
+
+    /// <summary>How a <see cref="TryUpdateAt"/> ended.</summary>
+    internal enum RowWrite
+    {
+        /// <summary>The row is rewritten.</summary>
+        Done,
+
+        /// <summary>Its <c>admits</c> refused it.</summary>
+        Refused,
+
+        /// <summary>Another session wrote one of its unique keys.</summary>
+        KeyWritten,
     }
 
     private void UpdateAtCore(int pageIndex, int slotIndex, ReadOnlySpan<byte> newRow, UndoLog? undoLog, bool reclaimSuperseded)

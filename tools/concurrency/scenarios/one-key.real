@@ -1,0 +1,2218 @@
+## select, the key there #5a697870
+B: set transaction isolation level serializable; begin tran; select id, v from t where id = 5
+  B: 1 rows [5|5]
+C: insert t values (4, 40, 4)
+  C: 1 affected
+D: update t set v = 7 where id = 5
+  D waits
+B: rollback
+  B: done
+  D: 1 affected
+
+## select updlock, the key there #1b4f5044
+B: set transaction isolation level serializable; begin tran; select id, v from t with (updlock) where id = 5
+  B: 1 rows [5|5]
+C: insert t values (4, 40, 4)
+  C: 1 affected
+D: update t set v = 7 where id = 5
+  D waits
+B: rollback
+  B: done
+  D: 1 affected
+
+## select, row rejected, the key there #f4e4c394
+B: set transaction isolation level serializable; begin tran; select id, v from t where id = 5 and v = 77
+  B: 0 rows []
+C: insert t values (4, 40, 4)
+  C: 1 affected
+D: update t set v = 7 where id = 5
+  D waits
+B: rollback
+  B: done
+  D: 1 affected
+
+## select updlock, row rejected, the key there #da08dc9c
+B: set transaction isolation level serializable; begin tran; select id, v from t with (updlock) where id = 5 and v = 77
+  B: 0 rows []
+C: insert t values (4, 40, 4)
+  C: 1 affected
+D: update t set v = 7 where id = 5
+  D waits
+B: rollback
+  B: done
+  D: 1 affected
+
+## update, the key there #0358d3e7
+B: set transaction isolation level serializable; begin tran; update t set v = 6 where id = 5
+  B: 1 affected
+C: insert t values (4, 40, 4)
+  C: 1 affected
+D: update t set v = 7 where id = 5
+  D waits
+B: rollback
+  B: done
+  D: 1 affected
+
+## update, row rejected, the key there #2981c79f
+B: set transaction isolation level serializable; begin tran; update t set v = 6 where id = 5 and v = 77
+  B: 0 affected
+C: insert t values (4, 40, 4)
+  C: 1 affected
+D: update t set v = 7 where id = 5
+  D waits
+B: rollback
+  B: done
+  D: 1 affected
+
+## delete, the key there #e03c9a66
+B: set transaction isolation level serializable; begin tran; delete t where id = 5
+  B: 1 affected
+C: insert t values (4, 40, 4)
+  C: 1 affected
+D: update t set v = 7 where id = 5
+  D waits
+B: rollback
+  B: done
+  D: 1 affected
+
+## delete, row rejected, the key there #e5acddb9
+B: set transaction isolation level serializable; begin tran; delete t where id = 5 and v = 77
+  B: 0 affected
+C: insert t values (4, 40, 4)
+  C: 1 affected
+D: update t set v = 7 where id = 5
+  D waits
+B: rollback
+  B: done
+  D: 1 affected
+
+## merge, the key there #3b2699bd
+B: set transaction isolation level serializable; begin tran; merge t using (values (5)) s (id) on t.id = s.id when matched then update set v = 6 when not matched then insert (id, u, v) values (s.id, 50, 6);
+  B: 1 affected
+C: insert t values (4, 40, 4)
+  C: 1 affected
+D: update t set v = 7 where id = 5
+  D waits
+B: rollback
+  B: done
+  D: 1 affected
+
+## select, the key missing #c7f99518
+B: set transaction isolation level serializable; begin tran; select id, v from t where id = 5
+  B: 0 rows []
+C: insert t values (5, 50, 5)
+  C waits
+D: insert t values (0, 0, 0)
+  D: 1 affected
+B: rollback
+  B: done
+  C: 1 affected
+
+## select updlock, the key missing #7e8b1bd2
+B: set transaction isolation level serializable; begin tran; select id, v from t with (updlock) where id = 5
+  B: 0 rows []
+C: insert t values (5, 50, 5)
+  C waits
+D: insert t values (0, 0, 0)
+  D: 1 affected
+B: rollback
+  B: done
+  C: 1 affected
+
+## select, row rejected, the key missing #834645fc
+B: set transaction isolation level serializable; begin tran; select id, v from t where id = 5 and v = 77
+  B: 0 rows []
+C: insert t values (5, 50, 5)
+  C waits
+D: insert t values (0, 0, 0)
+  D: 1 affected
+B: rollback
+  B: done
+  C: 1 affected
+
+## select updlock, row rejected, the key missing #487288ea
+B: set transaction isolation level serializable; begin tran; select id, v from t with (updlock) where id = 5 and v = 77
+  B: 0 rows []
+C: insert t values (5, 50, 5)
+  C waits
+D: insert t values (0, 0, 0)
+  D: 1 affected
+B: rollback
+  B: done
+  C: 1 affected
+
+## update, the key missing #a3171fb6
+B: set transaction isolation level serializable; begin tran; update t set v = 6 where id = 5
+  B: 0 affected
+C: insert t values (5, 50, 5)
+  C waits
+D: insert t values (0, 0, 0)
+  D: 1 affected
+B: rollback
+  B: done
+  C: 1 affected
+
+## update, row rejected, the key missing #b8ce70a8
+B: set transaction isolation level serializable; begin tran; update t set v = 6 where id = 5 and v = 77
+  B: 0 affected
+C: insert t values (5, 50, 5)
+  C waits
+D: insert t values (0, 0, 0)
+  D: 1 affected
+B: rollback
+  B: done
+  C: 1 affected
+
+## delete, the key missing #d398d0a8
+B: set transaction isolation level serializable; begin tran; delete t where id = 5
+  B: 0 affected
+C: insert t values (5, 50, 5)
+  C waits
+D: insert t values (0, 0, 0)
+  D: 1 affected
+B: rollback
+  B: done
+  C: 1 affected
+
+## delete, row rejected, the key missing #35cf5c14
+B: set transaction isolation level serializable; begin tran; delete t where id = 5 and v = 77
+  B: 0 affected
+C: insert t values (5, 50, 5)
+  C waits
+D: insert t values (0, 0, 0)
+  D: 1 affected
+B: rollback
+  B: done
+  C: 1 affected
+
+## merge, the key missing #fb902841
+B: set transaction isolation level serializable; begin tran; merge t using (values (5)) s (id) on t.id = s.id when matched then update set v = 6 when not matched then insert (id, u, v) values (s.id, 50, 6);
+  B: 1 affected
+C: insert t values (5, 50, 5)
+  C waits
+D: insert t values (0, 0, 0)
+  D: 1 affected
+B: rollback
+  B: done
+  C: 1 affected
+
+## select, the row deleted as it waits for it / commit #68baa332
+A: begin tran; update t set v = 9 where id = 5
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select id, v from t where id = 5
+  B waits
+A: delete t where id = 5; commit
+  A: 1 affected
+  B: 0 rows []
+C: insert t values (5, 51, 5)
+  C waits
+B: rollback
+  B: done
+  C: 1 affected
+
+## select, the row deleted as it waits for it / rollback #9f2a1d39
+A: begin tran; update t set v = 9 where id = 5
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select id, v from t where id = 5
+  B waits
+A: delete t where id = 5; rollback
+  A: 1 affected
+  B: 1 rows [5|5]
+C: insert t values (5, 51, 5)
+  C waits
+B: rollback
+  B: done
+  C: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (5). The statement has been terminated.
+
+## select, the row moved off its key as it waits for it / commit #90c032b5
+A: begin tran; update t set v = 9 where id = 5
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select id, v from t where id = 5
+  B waits
+A: update t set id = 6, u = 60 where id = 5; commit
+  A: 1 affected
+  B: 0 rows []
+C: insert t values (5, 51, 5)
+  C waits
+B: rollback
+  B: done
+  C: 1 affected
+
+## select, the row moved off its key as it waits for it / rollback #98b44ee6
+A: begin tran; update t set v = 9 where id = 5
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select id, v from t where id = 5
+  B waits
+A: update t set id = 6, u = 60 where id = 5; rollback
+  A: 1 affected
+  B: 1 rows [5|5]
+C: insert t values (5, 51, 5)
+  C waits
+B: rollback
+  B: done
+  C: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (5). The statement has been terminated.
+
+## select, the row deleted and put back as it waits for it / commit #816144de
+A: begin tran; update t set v = 9 where id = 5
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select id, v from t where id = 5
+  B waits
+A: delete t where id = 5; insert t values (5, 50, 55); commit
+  A: 2 affected
+  B: 1 rows [5|55]
+C: insert t values (5, 51, 5)
+  C waits
+B: rollback
+  B: done
+  C: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (5). The statement has been terminated.
+
+## select, the row deleted and put back as it waits for it / rollback #31d4a404
+A: begin tran; update t set v = 9 where id = 5
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select id, v from t where id = 5
+  B waits
+A: delete t where id = 5; insert t values (5, 50, 55); rollback
+  A: 2 affected
+  B: 1 rows [5|5]
+C: insert t values (5, 51, 5)
+  C waits
+B: rollback
+  B: done
+  C: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (5). The statement has been terminated.
+
+## select updlock, the row deleted as it waits for it / commit #573df63b
+A: begin tran; update t set v = 9 where id = 5
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select id, v from t with (updlock) where id = 5
+  B waits
+A: delete t where id = 5; commit
+  A: 1 affected
+  B: 0 rows []
+C: insert t values (5, 51, 5)
+  C waits
+B: rollback
+  B: done
+  C: 1 affected
+
+## select updlock, the row deleted as it waits for it / rollback #e7b98976
+A: begin tran; update t set v = 9 where id = 5
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select id, v from t with (updlock) where id = 5
+  B waits
+A: delete t where id = 5; rollback
+  A: 1 affected
+  B: 1 rows [5|5]
+C: insert t values (5, 51, 5)
+  C waits
+B: rollback
+  B: done
+  C: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (5). The statement has been terminated.
+
+## select updlock, the row moved off its key as it waits for it / commit #87ecdbe5
+A: begin tran; update t set v = 9 where id = 5
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select id, v from t with (updlock) where id = 5
+  B waits
+A: update t set id = 6, u = 60 where id = 5; commit
+  A: 1 affected
+  B: 0 rows []
+C: insert t values (5, 51, 5)
+  C waits
+B: rollback
+  B: done
+  C: 1 affected
+
+## select updlock, the row moved off its key as it waits for it / rollback #135668d6
+A: begin tran; update t set v = 9 where id = 5
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select id, v from t with (updlock) where id = 5
+  B waits
+A: update t set id = 6, u = 60 where id = 5; rollback
+  A: 1 affected
+  B: 1 rows [5|5]
+C: insert t values (5, 51, 5)
+  C waits
+B: rollback
+  B: done
+  C: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (5). The statement has been terminated.
+
+## select updlock, the row deleted and put back as it waits for it / commit #81d072a4
+A: begin tran; update t set v = 9 where id = 5
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select id, v from t with (updlock) where id = 5
+  B waits
+A: delete t where id = 5; insert t values (5, 50, 55); commit
+  A: 2 affected
+  B: 1 rows [5|55]
+C: insert t values (5, 51, 5)
+  C waits
+B: rollback
+  B: done
+  C: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (5). The statement has been terminated.
+
+## select updlock, the row deleted and put back as it waits for it / rollback #a04dd2d8
+A: begin tran; update t set v = 9 where id = 5
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select id, v from t with (updlock) where id = 5
+  B waits
+A: delete t where id = 5; insert t values (5, 50, 55); rollback
+  A: 2 affected
+  B: 1 rows [5|5]
+C: insert t values (5, 51, 5)
+  C waits
+B: rollback
+  B: done
+  C: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (5). The statement has been terminated.
+
+## select, row rejected, the row deleted as it waits for it / commit #38c2d201
+A: begin tran; update t set v = 9 where id = 5
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select id, v from t where id = 5 and v = 77
+  B waits
+A: delete t where id = 5; commit
+  A: 1 affected
+  B: 0 rows []
+C: insert t values (5, 51, 5)
+  C waits
+B: rollback
+  B: done
+  C: 1 affected
+
+## select, row rejected, the row deleted as it waits for it / rollback #8543cf2c
+A: begin tran; update t set v = 9 where id = 5
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select id, v from t where id = 5 and v = 77
+  B waits
+A: delete t where id = 5; rollback
+  A: 1 affected
+  B: 0 rows []
+C: insert t values (5, 51, 5)
+  C waits
+B: rollback
+  B: done
+  C: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (5). The statement has been terminated.
+
+## select, row rejected, the row moved off its key as it waits for it / commit #890612bc
+A: begin tran; update t set v = 9 where id = 5
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select id, v from t where id = 5 and v = 77
+  B waits
+A: update t set id = 6, u = 60 where id = 5; commit
+  A: 1 affected
+  B: 0 rows []
+C: insert t values (5, 51, 5)
+  C waits
+B: rollback
+  B: done
+  C: 1 affected
+
+## select, row rejected, the row moved off its key as it waits for it / rollback #02dde46a
+A: begin tran; update t set v = 9 where id = 5
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select id, v from t where id = 5 and v = 77
+  B waits
+A: update t set id = 6, u = 60 where id = 5; rollback
+  A: 1 affected
+  B: 0 rows []
+C: insert t values (5, 51, 5)
+  C waits
+B: rollback
+  B: done
+  C: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (5). The statement has been terminated.
+
+## select, row rejected, the row deleted and put back as it waits for it / commit #0252765f
+A: begin tran; update t set v = 9 where id = 5
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select id, v from t where id = 5 and v = 77
+  B waits
+A: delete t where id = 5; insert t values (5, 50, 55); commit
+  A: 2 affected
+  B: 0 rows []
+C: insert t values (5, 51, 5)
+  C waits
+B: rollback
+  B: done
+  C: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (5). The statement has been terminated.
+
+## select, row rejected, the row deleted and put back as it waits for it / rollback #256a417b
+A: begin tran; update t set v = 9 where id = 5
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select id, v from t where id = 5 and v = 77
+  B waits
+A: delete t where id = 5; insert t values (5, 50, 55); rollback
+  A: 2 affected
+  B: 0 rows []
+C: insert t values (5, 51, 5)
+  C waits
+B: rollback
+  B: done
+  C: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (5). The statement has been terminated.
+
+## select updlock, row rejected, the row deleted as it waits for it / commit #1af2911b
+A: begin tran; update t set v = 9 where id = 5
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select id, v from t with (updlock) where id = 5 and v = 77
+  B waits
+A: delete t where id = 5; commit
+  A: 1 affected
+  B: 0 rows []
+C: insert t values (5, 51, 5)
+  C waits
+B: rollback
+  B: done
+  C: 1 affected
+
+## select updlock, row rejected, the row deleted as it waits for it / rollback #86afb300
+A: begin tran; update t set v = 9 where id = 5
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select id, v from t with (updlock) where id = 5 and v = 77
+  B waits
+A: delete t where id = 5; rollback
+  A: 1 affected
+  B: 0 rows []
+C: insert t values (5, 51, 5)
+  C waits
+B: rollback
+  B: done
+  C: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (5). The statement has been terminated.
+
+## select updlock, row rejected, the row moved off its key as it waits for it / commit #8c82ef0a
+A: begin tran; update t set v = 9 where id = 5
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select id, v from t with (updlock) where id = 5 and v = 77
+  B waits
+A: update t set id = 6, u = 60 where id = 5; commit
+  A: 1 affected
+  B: 0 rows []
+C: insert t values (5, 51, 5)
+  C waits
+B: rollback
+  B: done
+  C: 1 affected
+
+## select updlock, row rejected, the row moved off its key as it waits for it / rollback #5bcd1e14
+A: begin tran; update t set v = 9 where id = 5
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select id, v from t with (updlock) where id = 5 and v = 77
+  B waits
+A: update t set id = 6, u = 60 where id = 5; rollback
+  A: 1 affected
+  B: 0 rows []
+C: insert t values (5, 51, 5)
+  C waits
+B: rollback
+  B: done
+  C: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (5). The statement has been terminated.
+
+## select updlock, row rejected, the row deleted and put back as it waits for it / commit #46b7e6f9
+A: begin tran; update t set v = 9 where id = 5
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select id, v from t with (updlock) where id = 5 and v = 77
+  B waits
+A: delete t where id = 5; insert t values (5, 50, 55); commit
+  A: 2 affected
+  B: 0 rows []
+C: insert t values (5, 51, 5)
+  C waits
+B: rollback
+  B: done
+  C: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (5). The statement has been terminated.
+
+## select updlock, row rejected, the row deleted and put back as it waits for it / rollback #515e3bc3
+A: begin tran; update t set v = 9 where id = 5
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select id, v from t with (updlock) where id = 5 and v = 77
+  B waits
+A: delete t where id = 5; insert t values (5, 50, 55); rollback
+  A: 2 affected
+  B: 0 rows []
+C: insert t values (5, 51, 5)
+  C waits
+B: rollback
+  B: done
+  C: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (5). The statement has been terminated.
+
+## update, the row deleted as it waits for it / commit #4c3aa62f
+A: begin tran; update t set v = 9 where id = 5
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; update t set v = 6 where id = 5
+  B waits
+A: delete t where id = 5; commit
+  A: 1 affected
+  B: 0 affected
+C: insert t values (5, 51, 5)
+  C waits
+B: rollback
+  B: done
+  C: 1 affected
+
+## update, the row deleted as it waits for it / rollback #5a941e7f
+A: begin tran; update t set v = 9 where id = 5
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; update t set v = 6 where id = 5
+  B waits
+A: delete t where id = 5; rollback
+  A: 1 affected
+  B: 1 affected
+C: insert t values (5, 51, 5)
+  C waits
+B: rollback
+  B: done
+  C: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (5). The statement has been terminated.
+
+## update, the row moved off its key as it waits for it / commit #00c1d6d5
+A: begin tran; update t set v = 9 where id = 5
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; update t set v = 6 where id = 5
+  B waits
+A: update t set id = 6, u = 60 where id = 5; commit
+  A: 1 affected
+  B: 0 affected
+C: insert t values (5, 51, 5)
+  C waits
+B: rollback
+  B: done
+  C: 1 affected
+
+## update, the row moved off its key as it waits for it / rollback #e04e435b
+A: begin tran; update t set v = 9 where id = 5
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; update t set v = 6 where id = 5
+  B waits
+A: update t set id = 6, u = 60 where id = 5; rollback
+  A: 1 affected
+  B: 1 affected
+C: insert t values (5, 51, 5)
+  C waits
+B: rollback
+  B: done
+  C: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (5). The statement has been terminated.
+
+## update, the row deleted and put back as it waits for it / commit #050a9ffc
+A: begin tran; update t set v = 9 where id = 5
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; update t set v = 6 where id = 5
+  B waits
+A: delete t where id = 5; insert t values (5, 50, 55); commit
+  A: 2 affected
+  B: 1 affected
+C: insert t values (5, 51, 5)
+  C waits
+B: rollback
+  B: done
+  C: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (5). The statement has been terminated.
+
+## update, the row deleted and put back as it waits for it / rollback #ade9daba
+A: begin tran; update t set v = 9 where id = 5
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; update t set v = 6 where id = 5
+  B waits
+A: delete t where id = 5; insert t values (5, 50, 55); rollback
+  A: 2 affected
+  B: 1 affected
+C: insert t values (5, 51, 5)
+  C waits
+B: rollback
+  B: done
+  C: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (5). The statement has been terminated.
+
+## update, row rejected, the row deleted as it waits for it / commit #78be965a
+A: begin tran; update t set v = 9 where id = 5
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; update t set v = 6 where id = 5 and v = 77
+  B waits
+A: delete t where id = 5; commit
+  A: 1 affected
+  B: 0 affected
+C: insert t values (5, 51, 5)
+  C waits
+B: rollback
+  B: done
+  C: 1 affected
+
+## update, row rejected, the row deleted as it waits for it / rollback #e3b69a8b
+A: begin tran; update t set v = 9 where id = 5
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; update t set v = 6 where id = 5 and v = 77
+  B waits
+A: delete t where id = 5; rollback
+  A: 1 affected
+  B: 0 affected
+C: insert t values (5, 51, 5)
+  C waits
+B: rollback
+  B: done
+  C: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (5). The statement has been terminated.
+
+## update, row rejected, the row moved off its key as it waits for it / commit #8e62d50d
+A: begin tran; update t set v = 9 where id = 5
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; update t set v = 6 where id = 5 and v = 77
+  B waits
+A: update t set id = 6, u = 60 where id = 5; commit
+  A: 1 affected
+  B: 0 affected
+C: insert t values (5, 51, 5)
+  C waits
+B: rollback
+  B: done
+  C: 1 affected
+
+## update, row rejected, the row moved off its key as it waits for it / rollback #7ce434c4
+A: begin tran; update t set v = 9 where id = 5
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; update t set v = 6 where id = 5 and v = 77
+  B waits
+A: update t set id = 6, u = 60 where id = 5; rollback
+  A: 1 affected
+  B: 0 affected
+C: insert t values (5, 51, 5)
+  C waits
+B: rollback
+  B: done
+  C: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (5). The statement has been terminated.
+
+## update, row rejected, the row deleted and put back as it waits for it / commit #7b20edfc
+A: begin tran; update t set v = 9 where id = 5
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; update t set v = 6 where id = 5 and v = 77
+  B waits
+A: delete t where id = 5; insert t values (5, 50, 55); commit
+  A: 2 affected
+  B: 0 affected
+C: insert t values (5, 51, 5)
+  C waits
+B: rollback
+  B: done
+  C: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (5). The statement has been terminated.
+
+## update, row rejected, the row deleted and put back as it waits for it / rollback #60f34a23
+A: begin tran; update t set v = 9 where id = 5
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; update t set v = 6 where id = 5 and v = 77
+  B waits
+A: delete t where id = 5; insert t values (5, 50, 55); rollback
+  A: 2 affected
+  B: 0 affected
+C: insert t values (5, 51, 5)
+  C waits
+B: rollback
+  B: done
+  C: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (5). The statement has been terminated.
+
+## delete, the row deleted as it waits for it / commit #ba827a0a
+A: begin tran; update t set v = 9 where id = 5
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; delete t where id = 5
+  B waits
+A: delete t where id = 5; commit
+  A: 1 affected
+  B: 0 affected
+C: insert t values (5, 51, 5)
+  C waits
+B: rollback
+  B: done
+  C: 1 affected
+
+## delete, the row deleted as it waits for it / rollback #ecb1061b
+A: begin tran; update t set v = 9 where id = 5
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; delete t where id = 5
+  B waits
+A: delete t where id = 5; rollback
+  A: 1 affected
+  B: 1 affected
+C: insert t values (5, 51, 5)
+  C waits
+B: rollback
+  B: done
+  C: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (5). The statement has been terminated.
+
+## delete, the row moved off its key as it waits for it / commit #47920d35
+A: begin tran; update t set v = 9 where id = 5
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; delete t where id = 5
+  B waits
+A: update t set id = 6, u = 60 where id = 5; commit
+  A: 1 affected
+  B: 0 affected
+C: insert t values (5, 51, 5)
+  C waits
+B: rollback
+  B: done
+  C: 1 affected
+
+## delete, the row moved off its key as it waits for it / rollback #35f39fc8
+A: begin tran; update t set v = 9 where id = 5
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; delete t where id = 5
+  B waits
+A: update t set id = 6, u = 60 where id = 5; rollback
+  A: 1 affected
+  B: 1 affected
+C: insert t values (5, 51, 5)
+  C waits
+B: rollback
+  B: done
+  C: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (5). The statement has been terminated.
+
+## delete, the row deleted and put back as it waits for it / commit #0b728770
+A: begin tran; update t set v = 9 where id = 5
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; delete t where id = 5
+  B waits
+A: delete t where id = 5; insert t values (5, 50, 55); commit
+  A: 2 affected
+  B: 1 affected
+C: insert t values (5, 51, 5)
+  C waits
+B: rollback
+  B: done
+  C: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (5). The statement has been terminated.
+
+## delete, the row deleted and put back as it waits for it / rollback #df7f614b
+A: begin tran; update t set v = 9 where id = 5
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; delete t where id = 5
+  B waits
+A: delete t where id = 5; insert t values (5, 50, 55); rollback
+  A: 2 affected
+  B: 1 affected
+C: insert t values (5, 51, 5)
+  C waits
+B: rollback
+  B: done
+  C: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (5). The statement has been terminated.
+
+## delete, row rejected, the row deleted as it waits for it / commit #f8435c40
+A: begin tran; update t set v = 9 where id = 5
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; delete t where id = 5 and v = 77
+  B waits
+A: delete t where id = 5; commit
+  A: 1 affected
+  B: 0 affected
+C: insert t values (5, 51, 5)
+  C waits
+B: rollback
+  B: done
+  C: 1 affected
+
+## delete, row rejected, the row deleted as it waits for it / rollback #0a595ba7
+A: begin tran; update t set v = 9 where id = 5
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; delete t where id = 5 and v = 77
+  B waits
+A: delete t where id = 5; rollback
+  A: 1 affected
+  B: 0 affected
+C: insert t values (5, 51, 5)
+  C waits
+B: rollback
+  B: done
+  C: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (5). The statement has been terminated.
+
+## delete, row rejected, the row moved off its key as it waits for it / commit #aab2ae48
+A: begin tran; update t set v = 9 where id = 5
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; delete t where id = 5 and v = 77
+  B waits
+A: update t set id = 6, u = 60 where id = 5; commit
+  A: 1 affected
+  B: 0 affected
+C: insert t values (5, 51, 5)
+  C waits
+B: rollback
+  B: done
+  C: 1 affected
+
+## delete, row rejected, the row moved off its key as it waits for it / rollback #de23b513
+A: begin tran; update t set v = 9 where id = 5
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; delete t where id = 5 and v = 77
+  B waits
+A: update t set id = 6, u = 60 where id = 5; rollback
+  A: 1 affected
+  B: 0 affected
+C: insert t values (5, 51, 5)
+  C waits
+B: rollback
+  B: done
+  C: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (5). The statement has been terminated.
+
+## delete, row rejected, the row deleted and put back as it waits for it / commit #4fd7853d
+A: begin tran; update t set v = 9 where id = 5
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; delete t where id = 5 and v = 77
+  B waits
+A: delete t where id = 5; insert t values (5, 50, 55); commit
+  A: 2 affected
+  B: 0 affected
+C: insert t values (5, 51, 5)
+  C waits
+B: rollback
+  B: done
+  C: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (5). The statement has been terminated.
+
+## delete, row rejected, the row deleted and put back as it waits for it / rollback #40b620f2
+A: begin tran; update t set v = 9 where id = 5
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; delete t where id = 5 and v = 77
+  B waits
+A: delete t where id = 5; insert t values (5, 50, 55); rollback
+  A: 2 affected
+  B: 0 affected
+C: insert t values (5, 51, 5)
+  C waits
+B: rollback
+  B: done
+  C: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (5). The statement has been terminated.
+
+## merge, the row deleted as it waits for it / commit #d810ccda
+A: begin tran; update t set v = 9 where id = 5
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; merge t using (values (5)) s (id) on t.id = s.id when matched then update set v = 6 when not matched then insert (id, u, v) values (s.id, 50, 6);
+  B waits
+A: delete t where id = 5; commit
+  A: 1 affected
+  B: 1 affected
+C: insert t values (5, 51, 5)
+  C waits
+B: rollback
+  B: done
+  C: 1 affected
+
+## merge, the row deleted as it waits for it / rollback #1fad01d0
+A: begin tran; update t set v = 9 where id = 5
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; merge t using (values (5)) s (id) on t.id = s.id when matched then update set v = 6 when not matched then insert (id, u, v) values (s.id, 50, 6);
+  B waits
+A: delete t where id = 5; rollback
+  A: 1 affected
+  B: 1 affected
+C: insert t values (5, 51, 5)
+  C waits
+B: rollback
+  B: done
+  C: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (5). The statement has been terminated.
+
+## merge, the row moved off its key as it waits for it / commit #d3ebdb21
+A: begin tran; update t set v = 9 where id = 5
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; merge t using (values (5)) s (id) on t.id = s.id when matched then update set v = 6 when not matched then insert (id, u, v) values (s.id, 50, 6);
+  B waits
+A: update t set id = 6, u = 60 where id = 5; commit
+  A: 1 affected
+  B: 1 affected
+C: insert t values (5, 51, 5)
+  C waits
+B: rollback
+  B: done
+  C: 1 affected
+
+## merge, the row moved off its key as it waits for it / rollback #a3a7591e
+A: begin tran; update t set v = 9 where id = 5
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; merge t using (values (5)) s (id) on t.id = s.id when matched then update set v = 6 when not matched then insert (id, u, v) values (s.id, 50, 6);
+  B waits
+A: update t set id = 6, u = 60 where id = 5; rollback
+  A: 1 affected
+  B: 1 affected
+C: insert t values (5, 51, 5)
+  C waits
+B: rollback
+  B: done
+  C: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (5). The statement has been terminated.
+
+## merge, the row deleted and put back as it waits for it / commit #7fde01d5
+A: begin tran; update t set v = 9 where id = 5
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; merge t using (values (5)) s (id) on t.id = s.id when matched then update set v = 6 when not matched then insert (id, u, v) values (s.id, 50, 6);
+  B waits
+A: delete t where id = 5; insert t values (5, 50, 55); commit
+  A: 2 affected
+  B: 1 affected
+C: insert t values (5, 51, 5)
+  C waits
+B: rollback
+  B: done
+  C: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (5). The statement has been terminated.
+
+## merge, the row deleted and put back as it waits for it / rollback #23d3c0be
+A: begin tran; update t set v = 9 where id = 5
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; merge t using (values (5)) s (id) on t.id = s.id when matched then update set v = 6 when not matched then insert (id, u, v) values (s.id, 50, 6);
+  B waits
+A: delete t where id = 5; insert t values (5, 50, 55); rollback
+  A: 2 affected
+  B: 1 affected
+C: insert t values (5, 51, 5)
+  C waits
+B: rollback
+  B: done
+  C: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (5). The statement has been terminated.
+
+## select, the row inserted as it waits for it / commit #41ac6b94
+A: begin tran; insert t values (5, 50, 5)
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select id, v from t where id = 5
+  B waits
+A: commit
+  A: done
+  B: 1 rows [5|5]
+C: insert t values (5, 51, 5)
+  C waits
+B: rollback
+  B: done
+  C: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (5). The statement has been terminated.
+
+## select, the row inserted as it waits for it / rollback #4937456a
+A: begin tran; insert t values (5, 50, 5)
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select id, v from t where id = 5
+  B waits
+A: rollback
+  A: done
+  B: 0 rows []
+C: insert t values (5, 51, 5)
+  C waits
+B: rollback
+  B: done
+  C: 1 affected
+
+## select updlock, the row inserted as it waits for it / commit #aec610b2
+A: begin tran; insert t values (5, 50, 5)
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select id, v from t with (updlock) where id = 5
+  B waits
+A: commit
+  A: done
+  B: 1 rows [5|5]
+C: insert t values (5, 51, 5)
+  C waits
+B: rollback
+  B: done
+  C: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (5). The statement has been terminated.
+
+## select updlock, the row inserted as it waits for it / rollback #578fc52f
+A: begin tran; insert t values (5, 50, 5)
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select id, v from t with (updlock) where id = 5
+  B waits
+A: rollback
+  A: done
+  B: 0 rows []
+C: insert t values (5, 51, 5)
+  C waits
+B: rollback
+  B: done
+  C: 1 affected
+
+## select, row rejected, the row inserted as it waits for it / commit #cb0a98dd
+A: begin tran; insert t values (5, 50, 5)
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select id, v from t where id = 5 and v = 77
+  B waits
+A: commit
+  A: done
+  B: 0 rows []
+C: insert t values (5, 51, 5)
+  C waits
+B: rollback
+  B: done
+  C: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (5). The statement has been terminated.
+
+## select, row rejected, the row inserted as it waits for it / rollback #2c3772c6
+A: begin tran; insert t values (5, 50, 5)
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select id, v from t where id = 5 and v = 77
+  B waits
+A: rollback
+  A: done
+  B: 0 rows []
+C: insert t values (5, 51, 5)
+  C waits
+B: rollback
+  B: done
+  C: 1 affected
+
+## select updlock, row rejected, the row inserted as it waits for it / commit #abbe5bc3
+A: begin tran; insert t values (5, 50, 5)
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select id, v from t with (updlock) where id = 5 and v = 77
+  B waits
+A: commit
+  A: done
+  B: 0 rows []
+C: insert t values (5, 51, 5)
+  C waits
+B: rollback
+  B: done
+  C: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (5). The statement has been terminated.
+
+## select updlock, row rejected, the row inserted as it waits for it / rollback #4f933134
+A: begin tran; insert t values (5, 50, 5)
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select id, v from t with (updlock) where id = 5 and v = 77
+  B waits
+A: rollback
+  A: done
+  B: 0 rows []
+C: insert t values (5, 51, 5)
+  C waits
+B: rollback
+  B: done
+  C: 1 affected
+
+## update, the row inserted as it waits for it / commit #f3a4402d
+A: begin tran; insert t values (5, 50, 5)
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; update t set v = 6 where id = 5
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+C: insert t values (5, 51, 5)
+  C waits
+B: rollback
+  B: done
+  C: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (5). The statement has been terminated.
+
+## update, the row inserted as it waits for it / rollback #51bcfbd1
+A: begin tran; insert t values (5, 50, 5)
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; update t set v = 6 where id = 5
+  B waits
+A: rollback
+  A: done
+  B: 0 affected
+C: insert t values (5, 51, 5)
+  C waits
+B: rollback
+  B: done
+  C: 1 affected
+
+## update, row rejected, the row inserted as it waits for it / commit #983fcd37
+A: begin tran; insert t values (5, 50, 5)
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; update t set v = 6 where id = 5 and v = 77
+  B waits
+A: commit
+  A: done
+  B: 0 affected
+C: insert t values (5, 51, 5)
+  C waits
+B: rollback
+  B: done
+  C: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (5). The statement has been terminated.
+
+## update, row rejected, the row inserted as it waits for it / rollback #4209b820
+A: begin tran; insert t values (5, 50, 5)
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; update t set v = 6 where id = 5 and v = 77
+  B waits
+A: rollback
+  A: done
+  B: 0 affected
+C: insert t values (5, 51, 5)
+  C waits
+B: rollback
+  B: done
+  C: 1 affected
+
+## delete, the row inserted as it waits for it / commit #8734a4c2
+A: begin tran; insert t values (5, 50, 5)
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; delete t where id = 5
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+C: insert t values (5, 51, 5)
+  C waits
+B: rollback
+  B: done
+  C: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (5). The statement has been terminated.
+
+## delete, the row inserted as it waits for it / rollback #df9138ed
+A: begin tran; insert t values (5, 50, 5)
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; delete t where id = 5
+  B waits
+A: rollback
+  A: done
+  B: 0 affected
+C: insert t values (5, 51, 5)
+  C waits
+B: rollback
+  B: done
+  C: 1 affected
+
+## delete, row rejected, the row inserted as it waits for it / commit #69012e22
+A: begin tran; insert t values (5, 50, 5)
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; delete t where id = 5 and v = 77
+  B waits
+A: commit
+  A: done
+  B: 0 affected
+C: insert t values (5, 51, 5)
+  C waits
+B: rollback
+  B: done
+  C: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (5). The statement has been terminated.
+
+## delete, row rejected, the row inserted as it waits for it / rollback #3545568c
+A: begin tran; insert t values (5, 50, 5)
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; delete t where id = 5 and v = 77
+  B waits
+A: rollback
+  A: done
+  B: 0 affected
+C: insert t values (5, 51, 5)
+  C waits
+B: rollback
+  B: done
+  C: 1 affected
+
+## merge, the row inserted as it waits for it / commit #ee105dbc
+A: begin tran; insert t values (5, 50, 5)
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; merge t using (values (5)) s (id) on t.id = s.id when matched then update set v = 6 when not matched then insert (id, u, v) values (s.id, 50, 6);
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+C: insert t values (5, 51, 5)
+  C waits
+B: rollback
+  B: done
+  C: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (5). The statement has been terminated.
+
+## merge, the row inserted as it waits for it / rollback #8b0f47f4
+A: begin tran; insert t values (5, 50, 5)
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; merge t using (values (5)) s (id) on t.id = s.id when matched then update set v = 6 when not matched then insert (id, u, v) values (s.id, 50, 6);
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+C: insert t values (5, 51, 5)
+  C waits
+B: rollback
+  B: done
+  C: 1 affected
+
+## the locks of a select of a key deleted as it waits #5d34c6ea
+A: begin tran; update t set v = 9 where id = 5
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select id, v from t where id = 5
+  B waits
+waits
+  B LCK_M_S behind A
+A: delete t where id = 5; commit
+  A: 1 affected
+  B: 0 rows []
+locks
+  B KEY S GRANT t.1 x1
+  B OBJECT IS GRANT t
+  B PAGE IS GRANT t.1 x1
+
+## the locks of a select updlock of a key deleted as it waits #23814357
+A: begin tran; update t set v = 9 where id = 5
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select id, v from t with (updlock) where id = 5
+  B waits
+waits
+  B LCK_M_U behind A
+A: delete t where id = 5; commit
+  A: 1 affected
+  B: 0 rows []
+locks
+  B KEY U GRANT t.1 x1
+  B OBJECT IX GRANT t
+  B PAGE IU GRANT t.1 x1
+
+## the locks of an update of a key deleted as it waits #19a44ede
+A: begin tran; update t set v = 9 where id = 5
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; update t set v = 6 where id = 5
+  B waits
+A: delete t where id = 5; commit
+  A: 1 affected
+  B: 0 affected
+locks
+  B KEY X GRANT t.1 x1
+  B OBJECT IX GRANT t
+  B PAGE IX GRANT t.1 x1
+
+## the missing key on a primary key, the next key deleted / commit #980b5eef
+A: begin tran; delete t where id = 9
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select id, v from t where id = 5
+  B waits
+waits
+  B LCK_M_RS_S behind A
+A: commit
+  A: done
+  B: 0 rows []
+C: insert t values (5, 50, 5)
+  C waits
+D: insert t values (8, 80, 8)
+  D waits
+B: rollback
+  B: done
+  C: 1 affected
+  D: 1 affected
+
+## the missing key on a primary key, the next key deleted / rollback #f5003a38
+A: begin tran; delete t where id = 9
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select id, v from t where id = 5
+  B waits
+waits
+  B LCK_M_RS_S behind A
+A: rollback
+  A: done
+  B: 0 rows []
+C: insert t values (5, 50, 5)
+  C waits
+D: insert t values (8, 80, 8)
+  D waits
+B: rollback
+  B: done
+  C: 1 affected
+  D: 1 affected
+
+## the missing key on a primary key, the next key moved away / commit #8083afde
+A: begin tran; update t set id = 30, u = 300 where id = 9
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select id, v from t where id = 5
+  B waits
+waits
+  B LCK_M_RS_S behind A
+A: commit
+  A: done
+  B: 0 rows []
+C: insert t values (5, 50, 5)
+  C waits
+D: insert t values (8, 80, 8)
+  D waits
+B: rollback
+  B: done
+  C: 1 affected
+  D: 1 affected
+
+## the missing key on a primary key, the next key moved away / rollback #4f33fcc1
+A: begin tran; update t set id = 30, u = 300 where id = 9
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select id, v from t where id = 5
+  B waits
+waits
+  B LCK_M_RS_S behind A
+A: rollback
+  A: done
+  B: 0 rows []
+C: insert t values (5, 50, 5)
+  C waits
+D: insert t values (8, 80, 8)
+  D waits
+B: rollback
+  B: done
+  C: 1 affected
+  D: 1 affected
+
+## the missing key, updlock on a primary key, the next key deleted / commit #eb933ccc
+A: begin tran; delete t where id = 9
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select id, v from t with (updlock) where id = 5
+  B waits
+waits
+  B LCK_M_RS_U behind A
+A: commit
+  A: done
+  B: 0 rows []
+C: insert t values (5, 50, 5)
+  C waits
+D: insert t values (8, 80, 8)
+  D waits
+B: rollback
+  B: done
+  C: 1 affected
+  D: 1 affected
+
+## the missing key, updlock on a primary key, the next key deleted / rollback #77713b29
+A: begin tran; delete t where id = 9
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select id, v from t with (updlock) where id = 5
+  B waits
+waits
+  B LCK_M_RS_U behind A
+A: rollback
+  A: done
+  B: 0 rows []
+C: insert t values (5, 50, 5)
+  C waits
+D: insert t values (8, 80, 8)
+  D waits
+B: rollback
+  B: done
+  C: 1 affected
+  D: 1 affected
+
+## the missing key, updlock on a primary key, the next key moved away / commit #7a0b26f8
+A: begin tran; update t set id = 30, u = 300 where id = 9
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select id, v from t with (updlock) where id = 5
+  B waits
+waits
+  B LCK_M_RS_U behind A
+A: commit
+  A: done
+  B: 0 rows []
+C: insert t values (5, 50, 5)
+  C waits
+D: insert t values (8, 80, 8)
+  D waits
+B: rollback
+  B: done
+  C: 1 affected
+  D: 1 affected
+
+## the missing key, updlock on a primary key, the next key moved away / rollback #62a13251
+A: begin tran; update t set id = 30, u = 300 where id = 9
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select id, v from t with (updlock) where id = 5
+  B waits
+waits
+  B LCK_M_RS_U behind A
+A: rollback
+  A: done
+  B: 0 rows []
+C: insert t values (5, 50, 5)
+  C waits
+D: insert t values (8, 80, 8)
+  D waits
+B: rollback
+  B: done
+  C: 1 affected
+  D: 1 affected
+
+## a range below it on a primary key, the next key deleted / commit #3e5db540
+A: begin tran; delete t where id = 9
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select id, v from t where id between 3 and 6
+  B waits
+waits
+  B LCK_M_RS_S behind A
+A: commit
+  A: done
+  B: 0 rows []
+C: insert t values (5, 50, 5)
+  C waits
+D: insert t values (8, 80, 8)
+  D waits
+B: rollback
+  B: done
+  C: 1 affected
+  D: 1 affected
+
+## a range below it on a primary key, the next key deleted / rollback #3a8326b3
+A: begin tran; delete t where id = 9
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select id, v from t where id between 3 and 6
+  B waits
+waits
+  B LCK_M_RS_S behind A
+A: rollback
+  A: done
+  B: 0 rows []
+C: insert t values (5, 50, 5)
+  C waits
+D: insert t values (8, 80, 8)
+  D waits
+B: rollback
+  B: done
+  C: 1 affected
+  D: 1 affected
+
+## a range below it on a primary key, the next key moved away / commit #e182f9a0
+A: begin tran; update t set id = 30, u = 300 where id = 9
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select id, v from t where id between 3 and 6
+  B waits
+waits
+  B LCK_M_RS_S behind A
+A: commit
+  A: done
+  B: 0 rows []
+C: insert t values (5, 50, 5)
+  C waits
+D: insert t values (8, 80, 8)
+  D waits
+B: rollback
+  B: done
+  C: 1 affected
+  D: 1 affected
+
+## a range below it on a primary key, the next key moved away / rollback #0d9967d4
+A: begin tran; update t set id = 30, u = 300 where id = 9
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select id, v from t where id between 3 and 6
+  B waits
+waits
+  B LCK_M_RS_S behind A
+A: rollback
+  A: done
+  B: 0 rows []
+C: insert t values (5, 50, 5)
+  C waits
+D: insert t values (8, 80, 8)
+  D waits
+B: rollback
+  B: done
+  C: 1 affected
+  D: 1 affected
+
+## down from the range below it on a primary key, the next key deleted / commit #00cbdaec
+A: begin tran; delete t where id = 9
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select id, v from t where id between 3 and 6 order by id desc
+  B waits
+waits
+  B LCK_M_RS_S behind A
+A: commit
+  A: done
+  B: 0 rows []
+C: insert t values (5, 50, 5)
+  C waits
+D: insert t values (8, 80, 8)
+  D waits
+B: rollback
+  B: done
+  C: 1 affected
+  D: 1 affected
+
+## down from the range below it on a primary key, the next key deleted / rollback #f990d151
+A: begin tran; delete t where id = 9
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select id, v from t where id between 3 and 6 order by id desc
+  B waits
+waits
+  B LCK_M_RS_S behind A
+A: rollback
+  A: done
+  B: 0 rows []
+C: insert t values (5, 50, 5)
+  C waits
+D: insert t values (8, 80, 8)
+  D waits
+B: rollback
+  B: done
+  C: 1 affected
+  D: 1 affected
+
+## down from the range below it on a primary key, the next key moved away / commit #e4f7d1b9
+A: begin tran; update t set id = 30, u = 300 where id = 9
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select id, v from t where id between 3 and 6 order by id desc
+  B waits
+waits
+  B LCK_M_RS_S behind A
+A: commit
+  A: done
+  B: 0 rows []
+C: insert t values (5, 50, 5)
+  C waits
+D: insert t values (8, 80, 8)
+  D waits
+B: rollback
+  B: done
+  C: 1 affected
+  D: 1 affected
+
+## down from the range below it on a primary key, the next key moved away / rollback #5253c1ff
+A: begin tran; update t set id = 30, u = 300 where id = 9
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select id, v from t where id between 3 and 6 order by id desc
+  B waits
+waits
+  B LCK_M_RS_S behind A
+A: rollback
+  A: done
+  B: 0 rows []
+C: insert t values (5, 50, 5)
+  C waits
+D: insert t values (8, 80, 8)
+  D waits
+B: rollback
+  B: done
+  C: 1 affected
+  D: 1 affected
+
+## the missing key on a heap's unique index, the next key deleted / commit #7d7c2455
+A: begin tran; delete t where id = 9
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select id, v from t where id = 5
+  B waits
+waits
+  B LCK_M_RS_S behind A
+A: commit
+  A: done
+  B: 0 rows []
+C: insert t values (5, 50, 5)
+  C waits
+D: insert t values (8, 80, 8)
+  D waits
+B: rollback
+  B: done
+  C: 1 affected
+  D: 1 affected
+
+## the missing key on a heap's unique index, the next key deleted / rollback #5aed8226
+A: begin tran; delete t where id = 9
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select id, v from t where id = 5
+  B waits
+waits
+  B LCK_M_RS_S behind A
+A: rollback
+  A: done
+  B: 0 rows []
+C: insert t values (5, 50, 5)
+  C waits
+D: insert t values (8, 80, 8)
+  D waits
+B: rollback
+  B: done
+  C: 1 affected
+  D: 1 affected
+
+## the missing key on a heap's unique index, the next key moved away / commit #aa81b315
+A: begin tran; update t set id = 30, u = 300 where id = 9
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select id, v from t where id = 5
+  B waits
+waits
+  B LCK_M_RS_S behind A
+A: commit
+  A: done
+  B: 0 rows []
+C: insert t values (5, 50, 5)
+  C waits
+D: insert t values (8, 80, 8)
+  D waits
+B: rollback
+  B: done
+  C: 1 affected
+  D: 1 affected
+
+## the missing key on a heap's unique index, the next key moved away / rollback #169a8a0e
+A: begin tran; update t set id = 30, u = 300 where id = 9
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select id, v from t where id = 5
+  B waits
+waits
+  B LCK_M_RS_S behind A
+A: rollback
+  A: done
+  B: 0 rows []
+C: insert t values (5, 50, 5)
+  C waits
+D: insert t values (8, 80, 8)
+  D waits
+B: rollback
+  B: done
+  C: 1 affected
+  D: 1 affected
+
+## the missing key, updlock on a heap's unique index, the next key deleted / commit #747925e7
+A: begin tran; delete t where id = 9
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select id, v from t with (updlock) where id = 5
+  B waits
+waits
+  B LCK_M_RS_U behind A
+A: commit
+  A: done
+  B: 0 rows []
+C: insert t values (5, 50, 5)
+  C waits
+D: insert t values (8, 80, 8)
+  D waits
+B: rollback
+  B: done
+  C: 1 affected
+  D: 1 affected
+
+## the missing key, updlock on a heap's unique index, the next key deleted / rollback #5cfbbad7
+A: begin tran; delete t where id = 9
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select id, v from t with (updlock) where id = 5
+  B waits
+waits
+  B LCK_M_RS_U behind A
+A: rollback
+  A: done
+  B: 0 rows []
+C: insert t values (5, 50, 5)
+  C waits
+D: insert t values (8, 80, 8)
+  D waits
+B: rollback
+  B: done
+  C: 1 affected
+  D: 1 affected
+
+## the missing key, updlock on a heap's unique index, the next key moved away / commit #87fb5e7a
+A: begin tran; update t set id = 30, u = 300 where id = 9
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select id, v from t with (updlock) where id = 5
+  B waits
+waits
+  B LCK_M_RS_U behind A
+A: commit
+  A: done
+  B: 0 rows []
+C: insert t values (5, 50, 5)
+  C waits
+D: insert t values (8, 80, 8)
+  D waits
+B: rollback
+  B: done
+  C: 1 affected
+  D: 1 affected
+
+## the missing key, updlock on a heap's unique index, the next key moved away / rollback #40936fb1
+A: begin tran; update t set id = 30, u = 300 where id = 9
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select id, v from t with (updlock) where id = 5
+  B waits
+waits
+  B LCK_M_RS_U behind A
+A: rollback
+  A: done
+  B: 0 rows []
+C: insert t values (5, 50, 5)
+  C waits
+D: insert t values (8, 80, 8)
+  D waits
+B: rollback
+  B: done
+  C: 1 affected
+  D: 1 affected
+
+## the missing key on a primary key, the next key inserted / commit #9993e675
+A: begin tran; insert t values (7, 70, 7)
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select id, v from t where id = 5
+  B waits
+waits
+  B LCK_M_RS_S behind A
+A: commit
+  A: done
+  B: 0 rows []
+C: insert t values (5, 50, 5)
+  C waits
+D: insert t values (8, 80, 8)
+  D: 1 affected
+B: rollback
+  B: done
+  C: 1 affected
+
+## the missing key on a primary key, the next key moved in / commit #71d0fcdb
+A: begin tran; update t set id = 7, u = 70 where id = 9
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select id, v from t where id = 5
+  B waits
+waits
+  B LCK_M_RS_S behind A
+A: commit
+  A: done
+  B: 0 rows []
+C: insert t values (5, 50, 5)
+  C waits
+D: insert t values (8, 80, 8)
+  D: 1 affected
+B: rollback
+  B: done
+  C: 1 affected
+
+## the missing key on a heap's unique index, the next key inserted / commit #5bd7de90
+A: begin tran; insert t values (7, 70, 7)
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select id, v from t where id = 5
+  B waits
+waits
+  B LCK_M_RS_S behind A
+A: commit
+  A: done
+  B: 0 rows []
+C: insert t values (5, 50, 5)
+  C waits
+D: insert t values (8, 80, 8)
+  D: 1 affected
+B: rollback
+  B: done
+  C: 1 affected
+
+## the missing key on a heap's unique index, the next key moved in / commit #e57cbfaf
+A: begin tran; update t set id = 7, u = 70 where id = 9
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select id, v from t where id = 5
+  B waits
+waits
+  B LCK_M_RS_S behind A
+A: commit
+  A: done
+  B: 0 rows []
+C: insert t values (5, 50, 5)
+  C waits
+D: insert t values (8, 80, 8)
+  D: 1 affected
+B: rollback
+  B: done
+  C: 1 affected
+
+## the missing key, updlock on a primary key, the next key inserted / commit #02021b01
+A: begin tran; insert t values (7, 70, 7)
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select id, v from t with (updlock) where id = 5
+  B waits
+waits
+  B LCK_M_RS_U behind A
+A: commit
+  A: done
+  B: 0 rows []
+C: insert t values (5, 50, 5)
+  C waits
+D: insert t values (8, 80, 8)
+  D: 1 affected
+B: rollback
+  B: done
+  C: 1 affected
+
+## the missing key, updlock on a primary key, the next key moved in / commit #cf300839
+A: begin tran; update t set id = 7, u = 70 where id = 9
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select id, v from t with (updlock) where id = 5
+  B waits
+waits
+  B LCK_M_RS_U behind A
+A: commit
+  A: done
+  B: 0 rows []
+C: insert t values (5, 50, 5)
+  C waits
+D: insert t values (8, 80, 8)
+  D: 1 affected
+B: rollback
+  B: done
+  C: 1 affected
+
+## the missing key, updlock on a heap's unique index, the next key inserted / commit #bfedb461
+A: begin tran; insert t values (7, 70, 7)
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select id, v from t with (updlock) where id = 5
+  B waits
+waits
+  B LCK_M_RS_U behind A
+A: commit
+  A: done
+  B: 0 rows []
+C: insert t values (5, 50, 5)
+  C waits
+D: insert t values (8, 80, 8)
+  D: 1 affected
+B: rollback
+  B: done
+  C: 1 affected
+
+## the missing key, updlock on a heap's unique index, the next key moved in / commit #98a9ec7f
+A: begin tran; update t set id = 7, u = 70 where id = 9
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select id, v from t with (updlock) where id = 5
+  B waits
+waits
+  B LCK_M_RS_U behind A
+A: commit
+  A: done
+  B: 0 rows []
+C: insert t values (5, 50, 5)
+  C waits
+D: insert t values (8, 80, 8)
+  D: 1 affected
+B: rollback
+  B: done
+  C: 1 affected
+
+## the missing key on a primary key, the next key inserted / rollback #8b76066f
+A: begin tran; insert t values (7, 70, 7)
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select id, v from t where id = 5
+  B waits
+A: rollback
+  A: done
+  B: 0 rows []
+C: insert t values (5, 50, 5)
+  C waits
+D: insert t values (8, 80, 8)
+  D: 1 affected
+B: rollback
+  B: done
+  C: 1 affected
+
+## the missing key on a primary key, the next key moved in / rollback #a9d9ca3b
+A: begin tran; update t set id = 7, u = 70 where id = 9
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select id, v from t where id = 5
+  B waits
+A: rollback
+  A: done
+  B: 0 rows []
+C: insert t values (5, 50, 5)
+  C waits
+D: insert t values (8, 80, 8)
+  D: 1 affected
+B: rollback
+  B: done
+  C: 1 affected
+
+## the missing key on a heap's unique index, the next key inserted / rollback #1ffb84e9
+A: begin tran; insert t values (7, 70, 7)
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select id, v from t where id = 5
+  B waits
+A: rollback
+  A: done
+  B: 0 rows []
+C: insert t values (5, 50, 5)
+  C waits
+D: insert t values (8, 80, 8)
+  D: 1 affected
+B: rollback
+  B: done
+  C: 1 affected
+
+## the missing key on a heap's unique index, the next key moved in / rollback #8c0c045a
+A: begin tran; update t set id = 7, u = 70 where id = 9
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select id, v from t where id = 5
+  B waits
+A: rollback
+  A: done
+  B: 0 rows []
+C: insert t values (5, 50, 5)
+  C waits
+D: insert t values (8, 80, 8)
+  D: 1 affected
+B: rollback
+  B: done
+  C: 1 affected
+
+## the missing key, updlock on a primary key, the next key inserted / rollback #7c786b4f
+A: begin tran; insert t values (7, 70, 7)
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select id, v from t with (updlock) where id = 5
+  B waits
+A: rollback
+  A: done
+  B: 0 rows []
+C: insert t values (5, 50, 5)
+  C waits
+D: insert t values (8, 80, 8)
+  D: 1 affected
+B: rollback
+  B: done
+  C: 1 affected
+
+## the missing key, updlock on a primary key, the next key moved in / rollback #303880b0
+A: begin tran; update t set id = 7, u = 70 where id = 9
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select id, v from t with (updlock) where id = 5
+  B waits
+A: rollback
+  A: done
+  B: 0 rows []
+C: insert t values (5, 50, 5)
+  C waits
+D: insert t values (8, 80, 8)
+  D: 1 affected
+B: rollback
+  B: done
+  C: 1 affected
+
+## the missing key, updlock on a heap's unique index, the next key inserted / rollback #3485cd4e
+A: begin tran; insert t values (7, 70, 7)
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select id, v from t with (updlock) where id = 5
+  B waits
+A: rollback
+  A: done
+  B: 0 rows []
+C: insert t values (5, 50, 5)
+  C waits
+D: insert t values (8, 80, 8)
+  D: 1 affected
+B: rollback
+  B: done
+  C: 1 affected
+
+## the missing key, updlock on a heap's unique index, the next key moved in / rollback #005a125a
+A: begin tran; update t set id = 7, u = 70 where id = 9
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select id, v from t with (updlock) where id = 5
+  B waits
+A: rollback
+  A: done
+  B: 0 rows []
+C: insert t values (5, 50, 5)
+  C waits
+D: insert t values (8, 80, 8)
+  D: 1 affected
+B: rollback
+  B: done
+  C: 1 affected
+
+## a row held in xlock and not written, read at repeatable read through one key #b9a2bcc0
+A: begin tran; select id from t with (xlock, rowlock) where id = 5
+  A: 1 rows [5]
+B: set transaction isolation level repeatable read; select id, v from t where id = 5
+  B waits
+A: update t set v = 6 where id = 5; commit
+  A: 1 affected
+  B: 1 rows [5|6]
+
+## a row held in xlock and not written, read at repeatable read through a range #0da4dba3
+A: begin tran; select id from t with (xlock, rowlock) where id = 5
+  A: 1 rows [5]
+B: set transaction isolation level repeatable read; select id, v from t where id between 3 and 6
+  B waits
+A: update t set v = 6 where id = 5; commit
+  A: 1 affected
+  B: 1 rows [5|6]
+
+## a row held in xlock and not written, read at repeatable read through a scan #1e4cdb61
+A: begin tran; select id from t with (xlock, rowlock) where id = 5
+  A: 1 rows [5]
+B: set transaction isolation level repeatable read; select id, v from t where v > 0
+  B waits
+A: update t set v = 6 where id = 5; commit
+  A: 1 affected
+  B: 3 rows [1|1 5|6 9|9]
+
+## a row held in xlock and not written, read at serializable through one key #0cbdd85c
+A: begin tran; select id from t with (xlock, rowlock) where id = 5
+  A: 1 rows [5]
+B: set transaction isolation level serializable; select id, v from t where id = 5
+  B waits
+A: update t set v = 6 where id = 5; commit
+  A: 1 affected
+  B: 1 rows [5|6]
+
+## a row held in xlock and not written, read at serializable through a range #fd902b35
+A: begin tran; select id from t with (xlock, rowlock) where id = 5
+  A: 1 rows [5]
+B: set transaction isolation level serializable; select id, v from t where id between 3 and 6
+  B waits
+A: update t set v = 6 where id = 5; commit
+  A: 1 affected
+  B: 1 rows [5|6]
+
+## a row held in xlock and not written, read at serializable through a scan #37f3fecd
+A: begin tran; select id from t with (xlock, rowlock) where id = 5
+  A: 1 rows [5]
+B: set transaction isolation level serializable; select id, v from t where v > 0
+  B waits
+A: update t set v = 6 where id = 5; commit
+  A: 1 affected
+  B: 3 rows [1|1 5|6 9|9]
+
+## the locks of a session that moves a row off a key it looked for #7679d243
+A: set transaction isolation level serializable; begin tran; update t set id = 7 where id = 5
+  A: 1 affected
+locks
+  A KEY X GRANT t.1 x2
+  A OBJECT IX GRANT t
+  A PAGE IX GRANT t.1 x1
+A: rollback; begin tran; select id from t where id between 4 and 6; update t set id = 2 where id = 5
+  A: 1 rows [5] 1 affected
+locks
+  A KEY RangeS-S GRANT t.1 x1
+  A KEY RangeX-X GRANT t.1 x2
+  A OBJECT IX GRANT t
+  A PAGE IX GRANT t.1 x1
+
+## select, the keys past it deleted by another session #ef0ba245
+A: begin tran; delete t where id = 9
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select v from t where id = 5
+  B: 1 rows [5]
+A: rollback
+  A: done
+
+## select, the keys past it moved away by another session #eabf0b5d
+A: begin tran; update t set id = 30, u = 300 where id = 9
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select v from t where id = 5
+  B: 1 rows [5]
+A: rollback
+  A: done
+
+## select updlock, the keys past it deleted by another session #71c16a6e
+A: begin tran; delete t where id = 9
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select v from t with (updlock) where id = 5
+  B: 1 rows [5]
+A: rollback
+  A: done
+
+## select updlock, the keys past it moved away by another session #e14f2fdb
+A: begin tran; update t set id = 30, u = 300 where id = 9
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select v from t with (updlock) where id = 5
+  B: 1 rows [5]
+A: rollback
+  A: done
+
+## update, the keys past it deleted by another session #75f49459
+A: begin tran; delete t where id = 9
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; update t set v = 6 where id = 5
+  B: 1 affected
+A: rollback
+  A: done
+
+## update, the keys past it moved away by another session #caf669ae
+A: begin tran; update t set id = 30, u = 300 where id = 9
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; update t set v = 6 where id = 5
+  B: 1 affected
+A: rollback
+  A: done
+
+## delete, the keys past it deleted by another session #579531d1
+A: begin tran; delete t where id = 9
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; delete t where id = 5
+  B: 1 affected
+A: rollback
+  A: done
+
+## delete, the keys past it moved away by another session #641701ea
+A: begin tran; update t set id = 30, u = 300 where id = 9
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; delete t where id = 5
+  B: 1 affected
+A: rollback
+  A: done
+
+## select in a list, the keys past it deleted by another session #33862959
+A: begin tran; delete t where id = 9
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select v from t where id in (1, 5)
+  B: 2 rows [1 5]
+A: rollback
+  A: done
+
+## select in a list, the keys past it moved away by another session #f217e529
+A: begin tran; update t set id = 30, u = 300 where id = 9
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; select v from t where id in (1, 5)
+  B: 2 rows [1 5]
+A: rollback
+  A: done
+
+## a value of NULL in a list #9fceb449
+B: set transaction isolation level serializable; begin tran; declare @p int; select v from t where id in (4, null)
+  B: 0 rows []
+C: insert t values (4, 4)
+  C waits
+D: insert t values (10, 10)
+  D: 1 affected
+B: rollback
+  B: done
+  C: 1 affected
+
+## a value of NULL in a list it leaves alone #b229699e
+B: set transaction isolation level serializable; begin tran; declare @p int; select v from t where id in (@p, @p)
+  B: 0 rows []
+C: insert t values (4, 4)
+  C: 1 affected
+D: insert t values (10, 10)
+  D: 1 affected
+B: rollback
+  B: done
+
+## a value of NULL as a bound #777885ea
+B: set transaction isolation level serializable; begin tran; declare @p int; select v from t where id between @p and 5
+  B: 0 rows []
+C: insert t values (4, 4)
+  C: 1 affected
+D: insert t values (10, 10)
+  D: 1 affected
+B: rollback
+  B: done
+
+## a value of NULL as the value #daa5e219
+B: set transaction isolation level serializable; begin tran; declare @p int; select v from t where id = @p
+  B: 0 rows []
+C: insert t values (4, 4)
+  C: 1 affected
+D: insert t values (10, 10)
+  D: 1 affected
+B: rollback
+  B: done
+
+## an ignored duplicate in a clustered key another session reads through one key #3529d5e6
+B: set transaction isolation level serializable; begin tran; select u from t where id = 5
+  B: 1 rows [5]
+C: insert t values (5, 5)
+  C waits
+B: rollback
+  B: done
+  C: 0 affected
+
+## an ignored duplicate in a clustered key another session reads through updlock #b0e23539
+B: set transaction isolation level serializable; begin tran; select u from t with (updlock) where id = 5
+  B: 1 rows [5]
+C: insert t values (5, 5)
+  C waits
+B: rollback
+  B: done
+  C: 0 affected
+
+## an ignored duplicate in a nonclustered key another session reads through one key #856264d8
+B: set transaction isolation level serializable; begin tran; select u from t where id = 5
+  B: 1 rows [5]
+C: insert t values (5, 5)
+  C: 0 affected
+B: rollback
+  B: done
+
+## an ignored duplicate in a nonclustered key another session reads through updlock #3aa3fb85
+B: set transaction isolation level serializable; begin tran; select u from t with (updlock) where id = 5
+  B: 1 rows [5]
+C: insert t values (5, 5)
+  C waits
+B: rollback
+  B: done
+  C: 0 affected
+
+## an ignored duplicate in a unique index another session reads through one key #a0a8e6e2
+B: set transaction isolation level serializable; begin tran; select u from t where id = 5
+  B: 1 rows [5]
+C: insert t values (5, 5)
+  C: 0 affected
+B: rollback
+  B: done
+
+## an ignored duplicate in a unique index another session reads through updlock #26bc181d
+B: set transaction isolation level serializable; begin tran; select u from t with (updlock) where id = 5
+  B: 1 rows [5]
+C: insert t values (5, 5)
+  C: 0 affected
+B: rollback
+  B: done
+

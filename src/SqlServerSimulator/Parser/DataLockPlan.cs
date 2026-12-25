@@ -223,18 +223,16 @@ internal sealed class PhantomFenceState
 /// <summary>
 /// Why a row lock is being taken, which decides what a held key lock on the
 /// row's keys means to it: a read tests only the clustered key's lock in its
-/// own mode; an insert tests the gap its keys land in (real's RangeI-N on the
-/// next key); a delete tests the lock on each of its keys; an update's
+/// own mode; a delete tests the lock on each of its keys; an update's
 /// pre-image tests the clustered key's lock alone, leaving a nonclustered
-/// index to the rewrite site, which knows whether the update touches it.
+/// index to the rewrite site, which knows whether the update touches it. A new
+/// row's X comes with the row, after its own test of the gaps its keys land in
+/// (<see cref="BatchContext.ProbeKeyLocksForInsert"/>).
 /// </summary>
 internal enum RowLockPurpose
 {
     /// <summary>A reader's S / U / X on a row it reads.</summary>
     Read,
-
-    /// <summary>A new row's key-range test, taken before it lands.</summary>
-    Insert,
 
     /// <summary>The X on a row about to be deleted.</summary>
     Delete,

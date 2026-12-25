@@ -872,6 +872,7 @@ internal sealed class LockManager
             {
                 _ = Interlocked.Increment(ref group.Holds);
                 _ = Interlocked.Increment(ref table.ActiveKeyRangeLocks);
+                _ = Interlocked.Increment(ref table.KeyLocksGranted);
             }
         }
         return true;
@@ -951,6 +952,13 @@ internal sealed class LockManager
             _ = Interlocked.Add(ref group.Holds, delta);
             _ = Interlocked.Add(ref table.ActiveKeyRangeLocks, delta);
         }
+    }
+
+    /// <summary>Whether <paramref name="owner"/> holds <paramref name="resource"/> in any mode.</summary>
+    public bool HoldsAny(LockResource resource, SessionToken owner)
+    {
+        lock (this.gate)
+            return resource.Holders.Exists(hold => ReferenceEquals(hold.Owner, owner));
     }
 
     /// <summary>How many acquisitions of <paramref name="mode"/> by <paramref name="owner"/> on <paramref name="resource"/> are outstanding.</summary>

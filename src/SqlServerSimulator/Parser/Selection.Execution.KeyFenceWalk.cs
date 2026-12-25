@@ -86,11 +86,16 @@ partial class Selection
             List<(SqlValueKey? Key, (int Page, int Slot)[] Rids)> keys;
             for (var reads = 1; ; reads++)
             {
+                // The one key a unique equality can find: its lock — or, on a
+                // miss, the next key's range — is had before its row is listed,
+                // and holds what is listed.
+                if (point)
+                    batch.AcquireKeyFence(table, group, commons, [interval], mode, KeyFenceKind.Read, lookupRows: false);
                 var putBack = Volatile.Read(ref table.KeysPutBack);
                 generation = Volatile.Read(ref heap.MutationGeneration);
                 keys = cache.KeyLockAnchors(heap, schema, heap, ordinals, commons,
                     interval.Lower, interval.LowerInclusive, interval.Upper, interval.UpperInclusive, int.MaxValue)!;
-                if (reads == MaxKeyRereads || (!AwaitDeletesInside(interval) && Volatile.Read(ref table.KeysPutBack) == putBack))
+                if (point || reads == MaxKeyRereads || (!AwaitDeletesInside(interval) && Volatile.Read(ref table.KeysPutBack) == putBack))
                     break;
             }
             // The rows another request of the statement's transaction wrote
@@ -102,17 +107,10 @@ partial class Selection
                 keys = BatchContext.WithOwnWrites(table, own, ordinals, commons, keys, interval.Lower, interval.LowerInclusive, interval.Upper, interval.UpperInclusive);
                 keys.Add(beyond);
             }
-            if (point)
-            {
-                // The one key a unique equality can find: its lock — or, on a
-                // miss, the next key's range — is had before its row is read.
-                batch.AcquireKeyFence(table, group, commons, [interval], mode, KeyFenceKind.Read, lookupRows: false);
-            }
             // The page the seek lands on, which the key past the interval's
             // lock doesn't name.
             if (!descending && interval.Lower is { } landing)
                 batch.NoteSeekLanding(table, group, landing, interval.LowerInclusive, mode);
-            var past = keys[^1].Key;
             keys.RemoveAt(keys.Count - 1);
             if (descending && !point)
             {
@@ -122,7 +120,10 @@ partial class Selection
                 if (!(interval.Upper is { } upper && interval.UpperInclusive && upper.ComponentCount == group.KeyLength
                     && keys.Count != 0 && keys[0].Key is { } top && HeapSeekCache.CompareKeys(top, upper) == 0))
                 {
-                    batch.LockFenceAnchor(table, group, past, mode);
+                    if (interval.Upper is { } bound)
+                        batch.LockFenceEnd(table, group, commons, bound, !interval.UpperInclusive, bound, interval.UpperInclusive, mode);
+                    else
+                        batch.LockFenceAnchor(table, group, null, mode);
                 }
             }
 
@@ -149,7 +150,10 @@ partial class Selection
                     // descending walk reads what arrived below its last key,
                     // then locks the key it stops at.
                     if (!descending)
-                        batch.LockFenceAnchor(table, group, PastAnchor(interval, last, atBound), mode);
+                    {
+                        var (reached, inclusive) = atBound ? (interval.Lower, interval.LowerInclusive) : (last, false);
+                        batch.LockFenceEnd(table, group, commons, reached, inclusive, interval.Upper, interval.UpperInclusive, mode);
+                    }
                     if (!PushArrivals(Arrivals(interval, last, atBound, below: null)))
                     {
                         if (descending && interval.Lower is { } lower
@@ -259,7 +263,7 @@ partial class Selection
             {
                 if (HeapSeekCache.TryComputeKey(image, ordinals, commons, schema, heap, out var key) && Inside(interval, key))
                 {
-                    _ = batch.AwaitRowWritersOf(table, resource);
+                    _ = batch.AwaitRowWritersOf(table, resource, mode);
                     waited = true;
                 }
             }
@@ -268,7 +272,8 @@ partial class Selection
 
         // The keys inside `interval` between where the walk stands and
         // `below` (the interval's far end when null), exclusive of both, in
-        // ascending order: those that arrived in a gap the walk has fenced.
+        // ascending order: those that arrived in a gap the walk has fenced,
+        // one an open transaction has taken away again since waited out.
         List<(SqlValueKey? Key, (int Page, int Slot)[] Rids)> Arrivals(KeyFenceInterval interval, SqlValueKey? last, bool atBound, SqlValueKey? below)
         {
             SqlValueKey? lower, upper;
@@ -283,17 +288,8 @@ partial class Selection
                 (lower, lowerInclusive) = atBound ? (interval.Lower, interval.LowerInclusive) : (last, false);
                 (upper, upperInclusive) = below is { } b ? (b, false) : (interval.Upper, interval.UpperInclusive);
             }
-            var found = cache.KeyLockAnchors(heap, schema, heap, ordinals, commons, lower, lowerInclusive, upper, upperInclusive, int.MaxValue)!;
-            found.RemoveAt(found.Count - 1);
+            var found = batch.SettledKeysBetween(table, group, commons, lower, lowerInclusive, upper, upperInclusive, mode);
             return batch.WithoutOwnWrites(table, found);
-        }
-
-        // The key past `interval`'s upper bound as the table stands now — the
-        // infinity anchor when null — where an ascending walk stops.
-        SqlValueKey? PastAnchor(KeyFenceInterval interval, SqlValueKey? last, bool atBound)
-        {
-            var (lower, lowerInclusive) = atBound ? (interval.Lower, interval.LowerInclusive) : (last, false);
-            return cache.KeyLockAnchors(heap, schema, heap, ordinals, commons, lower, lowerInclusive, interval.Upper, interval.UpperInclusive, int.MaxValue)![^1].Key;
         }
 
         // Pushes arrivals so the one the walk reaches first is on top.
