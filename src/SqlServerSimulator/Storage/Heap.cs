@@ -604,6 +604,13 @@ internal sealed class Heap(bool sessionPrivate = false)
     }
 
     /// <summary>
+    /// How many row writes a rollback has undone, each counted under the latch
+    /// hold that undid it: a reader whose look at a row shows one finds this
+    /// moved, as it finds <see cref="HeapTable.RowsSuperseded"/> moved by a write.
+    /// </summary>
+    internal long WritesUndone;
+
+    /// <summary>
     /// Drops the entire journal and advances <see cref="seekJournalDroppedThroughGen"/>
     /// to the current generation, so every existing cache rebuilds on its next
     /// seek. Called where heap state changes wholesale rather than row by row:

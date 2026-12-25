@@ -1322,14 +1322,13 @@ internal sealed partial class Selection
             return false;
         }
 
-        if (asScanned)
-            ClusteredScan.OrderAsScanned(table, found);
-        else if (!clustered)
-            ClusteredScan.OrderSeekCandidates(table, key, found);
+        var unplaced = asScanned ? ClusteredScan.OrderAsScanned(table, found)
+            : clustered ? 0
+            : ClusteredScan.OrderSeekCandidates(table, key, found);
         candidates = found;
-        order = new(asScanned ? [] : key, thenClustered: asScanned || !clustered);
+        order = new(asScanned ? [] : key, thenClustered: asScanned || !clustered, unplaced);
         if (!asScanned && !SqlType.KeepsKeyOrder(source.StoredSchema[ordinal].Type, common))
-            ClusteredScan.Sort(table, order, found);
+            order = new(key, thenClustered: !clustered, ClusteredScan.Sort(table, order, found));
         return true;
     }
 
@@ -3760,22 +3759,21 @@ internal sealed partial class Selection
 
         /// <summary>The listing of a scan of <paramref name="table"/>, every row of it in its clustered key's order.</summary>
         public static SeekListing OfScan(HeapTable table) =>
-            new(null, null, null, null, new([], thenClustered: true), table.Heap.JournaledGeneration());
+            new(null, null, null, null, new([], thenClustered: true, unplaced: 0), table.Heap.JournaledGeneration());
 
         /// <summary>The rows listed again, as they stand, in a list of the caller's own.</summary>
         public List<(int Page, int Slot)> Again(HeapTable table, BatchContext batch)
         {
             if (this.source is null || this.bounds is null)
                 return [.. ClusteredScan.Addresses(table)];
-            List<(int Page, int Slot)> rows;
             if (this.equalities is { } equalities)
             {
-                if (TryComputeEqualityCandidates(this.source, table, batch, this.outerResolver, equalities, this.bounds, out rows, out _, out _, out _, out _, out _))
-                    return rows;
+                if (TryComputeEqualityCandidates(this.source, table, batch, this.outerResolver, equalities, this.bounds, out var found, out _, out _, out _, out _, out var read))
+                    return read.Placed(found);
             }
-            else if (TryComputeRangeCandidates(this.source, table, batch, this.outerResolver, this.bounds, out rows, out _, judgeCover: true, judgeSpan: false))
+            else if (TryComputeRangeCandidates(this.source, table, batch, this.outerResolver, this.bounds, out var inRange, out var order, judgeCover: true, judgeSpan: false))
             {
-                return rows;
+                return order.Placed(inRange);
             }
             // No seek to list them by any more, which isn't to say no rows.
             return ClusteredScan.InPlace(table, this.Order.PlacesIn(table), this.Finds(table, batch));
@@ -3822,6 +3820,7 @@ internal sealed partial class Selection
         private bool? onePerPlace;
         private bool gathered;
         private long superseded;
+        private long undone;
         private long keptUntil;
         private int listings;
 
@@ -3852,8 +3851,10 @@ internal sealed partial class Selection
         /// </remarks>
         public void CatchUp(HashSet<(int, int)> seen, (byte[] Image, (int Page, int Slot) Address)? last)
         {
-            // A row is counted before it is rewritten or deleted.
+            // A row is counted before it is rewritten or deleted, and with its
+            // being put back.
             this.superseded = Volatile.Read(ref table.RowsSuperseded);
+            this.undone = Volatile.Read(ref table.Heap.WritesUndone);
             if (waits && !this.gathered)
             {
                 this.gathered = true;
@@ -4038,8 +4039,9 @@ internal sealed partial class Selection
             return false;
         }
 
-        // Whether a row may have been rewritten or deleted since the last catch-up.
-        private bool MayHaveMoved => Volatile.Read(ref table.RowsSuperseded) != this.superseded;
+        // Whether a row looked at just now may be another than at the last catch-up.
+        private bool MayHaveMoved =>
+            Volatile.Read(ref table.RowsSuperseded) != this.superseded || Volatile.Read(ref table.Heap.WritesUndone) != this.undone;
 
         // How far into the list, sorted as it is, the rows from the one at
         // `position` on come ahead of `next`: to the first that doesn't, or
@@ -4141,8 +4143,11 @@ internal sealed partial class Selection
                     foreach (var (address, found) in written.Found(heap))
                         this.SetApart(found, address, seen, last);
                 }
+                // One gone by now has no place to be judged by, and is met by the
+                // place it had, or not at all: gathered while its delete is open,
+                // and journaled once that is undone.
                 _ = rows.RemoveAll(address => seen.Contains(address)
-                    || (heap.ReadLiveRow(address.Page, address.Slot) is { } image && !this.IsAhead(image, address, last)));
+                    || heap.ReadLiveRow(address.Page, address.Slot) is not { } image || !this.IsAhead(image, address, last));
                 this.keptUntil = heap.KeepSeekJournalAWhile();
                 batch.ThrowIfCancelled();
                 return rows;
@@ -4313,7 +4318,6 @@ internal sealed partial class Selection
         // The chosen key in full: the seek lists its rows in that key's order.
         var chosenKey = bestKeyOrdinals ?? bestIndex!.KeyStorageOrdinals;
         var widenTo = Array.IndexOf(chosenKey, -1) < 0 ? chosenKey : null;
-        order = new(chosenKey, thenClustered: !bestClustered);
         var cache = HeapSeekCache.For(table.Heap);
         if (bestContinues)
         {
@@ -4344,9 +4348,9 @@ internal sealed partial class Selection
                             ComposeBound(tuple, hasUpper, upperValue), !hasUpper || bound.UpperInclusive, widenTo));
                     }
 
-                    OrderByLocator(candidates);
+                    order = OrderByLocator(candidates);
                     if (!SqlType.KeepsKeyOrder(source.StoredSchema[rangeOrdinal].Type, rangeCommon))
-                        ClusteredScan.Sort(table, order, candidates);
+                        order = new(chosenKey, thenClustered: !bestClustered, ClusteredScan.Sort(table, order, candidates));
                     width = bestLen;
                     rangeExtended = true;
                     keyed = extendedPrefix;
@@ -4378,7 +4382,7 @@ internal sealed partial class Selection
             }
         }
 
-        OrderByLocator(candidates);
+        order = OrderByLocator(candidates);
         width = bestLen;
         return true;
 
@@ -4416,18 +4420,15 @@ internal sealed partial class Selection
 
         // A clustered index's own seek reads its key order, which the cache
         // serves; any other reads its equal keys by the clustered key.
-        void OrderByLocator(List<(int Page, int Slot)> seeked)
+        ClusteredScan.SeekOrder OrderByLocator(List<(int Page, int Slot)> seeked)
         {
-            if (!bestClustered)
-                ClusteredScan.OrderSeekCandidates(table, chosenKey, seeked);
+            ClusteredScan.SeekOrder reads = new(chosenKey, thenClustered: !bestClustered, bestClustered ? 0 : ClusteredScan.OrderSeekCandidates(table, chosenKey, seeked));
             for (var i = 0; i < bestLen; i++)
             {
                 if (!SqlType.KeepsKeyOrder(source.StoredSchema[prefix[i]].Type, commons[i]))
-                {
-                    ClusteredScan.Sort(table, new(chosenKey, thenClustered: !bestClustered), seeked);
-                    return;
-                }
+                    return new(chosenKey, thenClustered: !bestClustered, ClusteredScan.Sort(table, reads, seeked));
             }
+            return reads;
         }
 
         // Resolves (and memoizes) the probe components for one column, but only
@@ -4967,6 +4968,7 @@ internal sealed partial class Selection
         var tuple = qualifying ? new byte[]?[1] : [];
         LockResource? rejected = null;
         var runtime = qualifying ? QualifierRuntime(qualifier!, tuple, batch) : default;
+        listed = listing.Order.Placed(listed);
         var seen = listed.Count > LookBackDedupCap ? new HashSet<(int, int)>(listed.Count) : null;
         var addresses = plan.WriteTargetAddresses ?? batch.CurrentStatement.RowAddresses;
         var heap = table.Heap;

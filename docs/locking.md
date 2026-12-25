@@ -745,6 +745,7 @@ Rows sharing a key stand by their addresses there, so one deleted and inserted a
 A seek or a clustered scan (`Selection.ReadSeek`) lists its rows once, in any order the read has, an `IN` list's or a descending key's too, and compares the heap's generation once a row.
 Once something has been written it merges the list, by place, with what the list lacks (`Selection.SeekRest`): the keys in flight as the rows were listed, and what the seek journal says came in or moved since.
 A row is passed over that stands at or behind the place reached, or whose key was read before its row went elsewhere, and one a writer moved is read in its new place.
+A row deleted between its being listed and the list's being sorted has no place in it, so it is left out and comes in as those do, by the place it had (`SeekOrder.Placed`): kept at the end, it was lost or read twice once its delete was rolled back.
 The journal keeps 512 writes, or one for every 64 rows of the table where that is more.
 While such a read lists its rows, waits for one or goes on from one to the next within a fifth of a second it keeps more, up to 16 MB of row images or a quarter of the table's bytes (`Heap.KeepSeekJournal`), rollbacks included, which otherwise drop it when they undo more than it keeps.
 Once more than that is written before the read asks again, as while its client has its rows, they are listed again from the place reached.

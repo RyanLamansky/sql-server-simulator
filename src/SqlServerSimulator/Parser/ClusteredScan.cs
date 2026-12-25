@@ -179,8 +179,18 @@ internal static class ClusteredScan
     }
 
     /// <summary>The order a seek reads in, as <see cref="SeekPlaces"/> takes it: a value, since every seek has one and few ask it anything.</summary>
-    internal readonly struct SeekOrder(int[] indexOrdinals, bool thenClustered)
+    /// <remarks>
+    /// The last <paramref name="unplaced"/> rows of the list were gone when it was
+    /// sorted, by a delete that may be undone since. A read that finds its rows by
+    /// place leaves them out (<see cref="Placed"/>): the delete, undone or not, has
+    /// moved the heap on since the listing, so it comes to them by the place they
+    /// had (<c>Selection.SeekRest</c>). One of a snapshot reads the version it sees.
+    /// </remarks>
+    internal readonly struct SeekOrder(int[] indexOrdinals, bool thenClustered, int unplaced)
     {
+        /// <summary><paramref name="listed"/>, the list sorted so, without the rows that had no place in it.</summary>
+        public List<(int Page, int Slot)> Placed(List<(int Page, int Slot)> listed) => unplaced == 0 ? listed : listed[..^unplaced];
+
         public SeekPlaces PlacesIn(HeapTable table) => new(table, indexOrdinals, thenClustered);
     }
 
@@ -203,11 +213,11 @@ internal static class ClusteredScan
     /// A key column with no stored value (a non-persisted computed one) ends
     /// the comparison there.
     /// </remarks>
-    public static void OrderSeekCandidates(HeapTable table, int[] indexOrdinals, List<(int Page, int Slot)> candidates)
-    {
-        if (candidates.Count >= 2 && ClusteredKey(table) is var (ordinals, descending) && !HeapFollowsKey(table, ordinals, descending, candidates.Count))
-            SortSeekCandidates(table, new(table, indexOrdinals, thenClustered: true), candidates);
-    }
+    /// <returns>How many rows, gone since the seek listed them, are left at the end.</returns>
+    public static int OrderSeekCandidates(HeapTable table, int[] indexOrdinals, List<(int Page, int Slot)> candidates) =>
+        candidates.Count >= 2 && ClusteredKey(table) is var (ordinals, descending) && !HeapFollowsKey(table, ordinals, descending, candidates.Count)
+            ? SortSeekCandidates(table, new(table, indexOrdinals, thenClustered: true), candidates)
+            : 0;
 
     /// <summary>
     /// Puts a seek's <paramref name="candidates"/> over <paramref name="table"/>
@@ -215,14 +225,15 @@ internal static class ClusteredScan
     /// by address on a heap — for a seek standing in for the scan real's plan
     /// takes instead.
     /// </summary>
-    public static void OrderAsScanned(HeapTable table, List<(int Page, int Slot)> candidates)
+    /// <returns>As <see cref="OrderSeekCandidates"/>'s.</returns>
+    public static int OrderAsScanned(HeapTable table, List<(int Page, int Slot)> candidates)
     {
         if (candidates.Count < 2)
-            return;
+            return 0;
         if (ClusteredKey(table) is var (ordinals, descending) && !HeapFollowsKey(table, ordinals, descending, candidates.Count))
-            SortSeekCandidates(table, new(table, [], thenClustered: true), candidates);
-        else
-            candidates.Sort();
+            return SortSeekCandidates(table, new(table, [], thenClustered: true), candidates);
+        candidates.Sort();
+        return 0;
     }
 
     /// <summary>
@@ -230,11 +241,9 @@ internal static class ClusteredScan
     /// <paramref name="order"/>, for a seek whose probes compare in a type that
     /// orders the column otherwise than the index does.
     /// </summary>
-    public static void Sort(HeapTable table, SeekOrder order, List<(int Page, int Slot)> candidates)
-    {
-        if (candidates.Count >= 2)
-            SortSeekCandidates(table, order.PlacesIn(table), candidates);
-    }
+    /// <returns>As <see cref="OrderSeekCandidates"/>'s.</returns>
+    public static int Sort(HeapTable table, SeekOrder order, List<(int Page, int Slot)> candidates) =>
+        candidates.Count >= 2 ? SortSeekCandidates(table, order.PlacesIn(table), candidates) : 0;
 
     /// <summary>The addresses of the rows of <paramref name="table"/> that <paramref name="finds"/> admits, sorted by their <paramref name="places"/>.</summary>
     public static List<(int Page, int Slot)> InPlace(HeapTable table, SeekPlaces places, Func<byte[], bool> finds)
@@ -245,7 +254,8 @@ internal static class ClusteredScan
             if (finds(bytes))
                 found.Add((page, slot));
         }
-        SortSeekCandidates(table, places, found);
+        var unplaced = SortSeekCandidates(table, places, found);
+        found.RemoveRange(found.Count - unplaced, unplaced);
         return found;
     }
 
@@ -281,7 +291,7 @@ internal static class ClusteredScan
     // The two seek orders' sort, apart so the comparison's closure is
     // allocated only by a seek whose candidates need it: it was allocated on
     // entry, once per seek of a heap already in key order.
-    private static void SortSeekCandidates(HeapTable table, SeekPlaces places, List<(int Page, int Slot)> candidates)
+    private static int SortSeekCandidates(HeapTable table, SeekPlaces places, List<(int Page, int Slot)> candidates)
     {
         var heap = table.Heap;
         var rows = new (SqlValue[]? Key, long Uniquifier, (int Page, int Slot) Address)[candidates.Count];
@@ -302,8 +312,14 @@ internal static class ClusteredScan
                 c = x.Uniquifier.CompareTo(y.Uniquifier);
             return c != 0 ? c : x.Address.CompareTo(y.Address);
         });
+        var unplaced = 0;
         for (var i = 0; i < rows.Length; i++)
+        {
             candidates[i] = rows[i].Address;
+            if (rows[i].Key is null)
+                unplaced++;
+        }
+        return unplaced;
     }
 
     /// <summary>

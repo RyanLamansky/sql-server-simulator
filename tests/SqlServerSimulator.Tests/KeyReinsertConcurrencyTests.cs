@@ -71,6 +71,47 @@ public sealed class KeyReinsertConcurrencyTests
     }
 
     /// <summary>
+    /// A delete undone between a read's finding its rows and putting them in
+    /// order leaves the row where it was: met once, there, and not again or not
+    /// at all.
+    /// </summary>
+    [TestMethod]
+    [DataRow("select k from t")]
+    [DataRow("select k from t with (repeatableread) where v > 0")]
+    public void ReadBesideDeletesRolledBackWithoutPause_MeetsEachOnce(string read)
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("create table t (k int not null primary key, v int not null, p char(100) not null default 'x', index ix (v)); insert t (k, v) select value, value from generate_series(1, 40)");
+        var reading = 1;
+        var writers = Enumerable.Range(0, 2).Select(seed => new Thread(() =>
+        {
+            using var connection = sim.CreateOpenConnection();
+            for (var k = seed; Volatile.Read(ref reading) == 1; k = (k + 7) % 40)
+                _ = connection.CreateCommand($"begin tran; delete t where k = {k + 1}; insert t (k, v) values ({k + 1}, {k + 1}); rollback").ExecuteNonQuery();
+        })).ToArray();
+        Array.ForEach(writers, static thread => thread.Start());
+        try
+        {
+            using var reader = sim.CreateOpenConnection();
+            using var command = reader.CreateCommand(read);
+            var whole = string.Join(' ', Enumerable.Range(1, 40));
+            for (var pass = 0; pass < 2000; pass++)
+            {
+                var keys = new List<int>();
+                using var rows = command.ExecuteReader();
+                while (rows.Read())
+                    keys.Add(rows.GetInt32(0));
+                AreEqual(whole, string.Join(' ', keys));
+            }
+        }
+        finally
+        {
+            Volatile.Write(ref reading, 0);
+            Array.ForEach(writers, static thread => thread.Join());
+        }
+    }
+
+    /// <summary>
     /// A read whose client is slow meets every row, though time after time a
     /// write of more rows than the seek journal keeps has it list them again,
     /// or none was kept before it, over a key that may repeat, and keys ahead of

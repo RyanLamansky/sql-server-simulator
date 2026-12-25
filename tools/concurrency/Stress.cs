@@ -21,8 +21,14 @@ internal static class Stress
     public static int Run(int seconds, int seed)
     {
         Console.WriteLine($"stress for {seconds} s, seed {seed}");
-        var run = new StressRun(seconds, seed);
-        RolledBackWritesNeverShow(run);
+        // A third of the time goes to this rule by itself, its cursors left out:
+        // beside everything else its sessions run too seldom at once to meet
+        // between a read's steps.
+        var alone = new StressRun(seconds / 3, seed);
+        RolledBackWritesNeverShow(alone, withCursors: false);
+        var failed = alone.Finish();
+        var run = new StressRun(seconds - (seconds / 3), seed);
+        RolledBackWritesNeverShow(run, withCursors: true);
         MovedRowsStaySorted(run);
         KeysPutBackAreMet(run);
         JobsAreHandedOutOnce(run);
@@ -30,12 +36,14 @@ internal static class Stress
         KeysStayUnique(run);
         SerializableReadsRepeat(run);
         var written = CascadesKeepUp(run);
-        return run.Finish(written, increments);
+        failed += run.Finish(written, increments);
+        Console.WriteLine(failed == 0 ? "every rule held" : $"{failed} failures");
+        return failed == 0 ? 0 : 1;
     }
 
     // Writers here only ever roll back, so every read at READ COMMITTED or
     // above returns the whole table, in order where it asks for one.
-    private static void RolledBackWritesNeverShow(StressRun run)
+    private static void RolledBackWritesNeverShow(StressRun run, bool withCursors)
     {
         string[] writes =
         [
@@ -95,6 +103,8 @@ internal static class Stress
                     values.SequenceEqual(read.EndsWith("desc", StringComparison.Ordinal) ? whole.Reverse() : whole),
                     () => $"[{level}] {read}: {values.Count} of {Rows} rows, {Unlike(values, [.. whole])}");
             });
+            if (!withCursors)
+                continue;
             // A cursor's fetches read as the reads do, one row after another.
             run.Start($"cursor over {table}", (connection, random) =>
             {
@@ -248,7 +258,7 @@ internal static class Stress
 
     // Every increment must find its row and stay, whatever a writer that rolls
     // back had taken away meanwhile. Returns the total that landed.
-    private static Func<long> IncrementsAllLand(StressRun run)
+    private static Func<string?> IncrementsAllLand(StressRun run)
     {
         string[] increments =
         [
@@ -279,7 +289,7 @@ internal static class Stress
         }
         run.Start("disturber", (connection, random) =>
             Execute(connection, $"begin tran; {Pick(disturbances, random).Replace("{k}", $"{random.Next(1, Rows + 1) * 10}")}; rollback"));
-        return () => landed;
+        return () => run.Ask("select sum(n) from counters") is var total && total == landed ? null : $"counters: {landed} increments landed and {total} are there";
     }
 
     // A key a transaction moves its row off, twice, is taken until it ends.
@@ -421,7 +431,7 @@ internal static class Stress
                 var orphans = run.Ask($"select count(*) from child{t} where p is not null and not exists (select 1 from parent{t} where k = p)");
                 var lost = run.Ask($"select count(*) from child{t} where n <> (select count(*) from counted{t} where counted{t}.id = child{t}.id)");
                 if (orphans + lost != 0)
-                    return $"[{actions[t]}]: {orphans} children without their parent, {lost} short of an update";
+                    return $"cascades: [{actions[t]}]: {orphans} children without their parent, {lost} short of an update";
             }
             return null;
         };
@@ -526,8 +536,9 @@ internal sealed class StressRun(int seconds, int seed)
         })));
     }
 
-    /// <summary>Runs the sessions to the end and reports; the exit code.</summary>
-    public int Finish(Func<string?> settled, Func<long> landed)
+    /// <summary>Runs the sessions to the end and reports; how many failures there were.</summary>
+    /// <param name="settled">What to look at once they have ended, each saying what is wrong.</param>
+    public int Finish(params ReadOnlySpan<Func<string?>> settled)
     {
         this.clock.Start();
         foreach (var (_, thread) in this.sessions)
@@ -540,20 +551,17 @@ internal sealed class StressRun(int seconds, int seed)
                 Environment.Exit(1);
             }
         }
-        using (var connection = this.Open())
+        foreach (var look in settled)
         {
-            var total = Stress.Query(connection, "select sum(n) from counters")[0];
-            this.Check(total == landed(), () => $"counters: {landed()} increments landed and {total} are there");
+            var wrong = look();
+            this.Check(wrong is null, () => wrong!);
         }
-        var unsettled = settled();
-        this.Check(unsettled is null, () => $"cascades: {unsettled}");
         foreach (var (name, ran) in this.statements.OrderBy(static entry => entry.Key))
             Console.WriteLine($"  {name,-24} {ran,9:N0}");
         Console.WriteLine($"  deadlock victims         {this.deadlocks,9:N0}");
         foreach (var failure in this.failures.Take(Shown))
             Console.WriteLine($"FAILED {failure}");
-        Console.WriteLine(this.failures.IsEmpty ? "every rule held" : $"{this.failures.Count} failures");
-        return this.failures.IsEmpty ? 0 : 1;
+        return this.failures.Count;
     }
 
     private SimulatedDbConnection Open()
