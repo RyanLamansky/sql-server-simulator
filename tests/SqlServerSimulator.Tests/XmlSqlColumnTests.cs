@@ -21,10 +21,20 @@ public sealed class XmlSqlColumnTests
     [DataRow("update t set c = x.value('sql:column(\"b\")', 'int'); select c from t", "42,43")]
     [DataRow("update z set c = x.value('sql:column(\"z.b\")', 'int') from t z; select c from t", "42,43")]
     [DataRow("merge t using (select 1 id) s on s.id = t.id when matched then update set c = t.x.value('sql:column(\"t.b\")', 'int'); select c from t", "42,8")]
+    [DataRow("update d set x.modify('replace value of (/a/text())[1] with sql:column(\"b\")') from (select x, b + 1 b from t) d; select x.value('/a[1]', 'int') from t", "43,44")]
     [DataRow("update v set x.modify('insert <z>{sql:column(\"b\")}</z> into (/a)[1]'); select x.value('(/a/z)[1]', 'int') from t", "43,44")]
     [DataRow("update t set x.modify('delete /a[sql:column(\"b\") = 42]'); select isnull(x.value('/a[1]', 'int'), 0) from t", "0,6")]
     public void SqlColumn_ReadsItsColumn(string statement, string expected)
         => AreEqual(expected, string.Join(',', Extensions.FirstColumn(Table().CreateOpenConnection(), statement)));
+
+    /// <summary>A joined write through a view or derived table finds the rows of a table holding <c>xml</c>, which nothing compares.</summary>
+    [TestMethod]
+    [DataRow("update d set c = 1 from (select x, b, c from t) d; select sum(c) from t", 2)]
+    [DataRow("update d set x = '<z/>' from (select x, b from t) d; select count(*) from t where x.exist('/z') = 1", 2)]
+    [DataRow("update v set c = 9 from v join t on t.id = v.id; select sum(c) from t", 18)]
+    [DataRow("delete d from (select x, b from t) d; select count(*) from t", 0)]
+    public void JoinedWrite_OverAnXmlColumn(string statement, int expected)
+        => AreEqual(expected, Table().ExecuteScalar(statement));
 
     private static Simulation Table()
     {

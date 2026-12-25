@@ -835,16 +835,13 @@ partial class Simulation
         return target;
     }
 
-    /// <summary>Whether a view row's direct columns read as <paramref name="baseValues"/> does.</summary>
+    /// <summary>Whether a view row's direct columns read as <paramref name="baseValues"/> does, an <c>xml</c> or <c>json</c> one's text included, which no comparison takes.</summary>
     private static bool DirectColumnsMatch(View view, SqlValue[] viewRow, SqlValue[] baseValues)
     {
         for (var i = 0; i < view.BaseColumnOrdinals.Length; i++)
         {
-            if (view.BaseColumnOrdinals[i] is var ordinal and >= 0
-                && (viewRow[i].IsNull != baseValues[ordinal].IsNull || (!viewRow[i].IsNull && !viewRow[i].Equals(baseValues[ordinal]))))
-            {
+            if (view.BaseColumnOrdinals[i] is var ordinal and >= 0 && !viewRow[i].IsIdenticalTo(baseValues[ordinal]))
                 return false;
-            }
         }
         return true;
     }
