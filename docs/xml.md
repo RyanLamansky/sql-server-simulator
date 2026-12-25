@@ -269,6 +269,7 @@ All probed 2026-09-28 against SQL Server 2025.
 
 ### `sql:variable()` and `sql:column()`
 
+A `sql:column` names a column of the method's own query, of one around it, or of a write's target, and counts as a reference to it everywhere one is asked about: what a view or derived table computes for its reader, the GROUP BY rules, the column grant (probed 2026-12-25 against SQL Server 2025).
 Both accessors read the SQL side's value in every method (`XmlMethodCall.BuildAccessorScope`): a variable of the batch, or a column of the query scope the method is in (a multi-part name binds against its qualifier, Msg 107 when that names no source, Msg 209 when unqualified and ambiguous, Msg 207 when missing).
 The value is typed by its SQL type — `int` is `xs:int`, the character types and `uniqueidentifier` `xs:string`, `decimal` / `money` `xs:decimal`, `float` `xs:double`, `real` `xs:float`, `bit` `xs:boolean`, the binaries `xs:base64Binary`, the date-time family `xs:dateTime` / `xs:date` / `xs:time` — which is what a comparison or arithmetic over it checks (`sql:variable("@v") = "5"` over an `int` is Msg 2234 quoting `xs:int ?`), and it renders in that type: a `decimal` 1.50 is `1.5`, a `float` `1.5E10`, a `bit` `true`, a `datetime` `2020-01-02T03:04:05.000` and a `datetime2(3)` / `time(2)` / `datetimeoffset` at its own fractional precision.
 A NULL is the empty sequence.

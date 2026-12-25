@@ -51,9 +51,10 @@ internal sealed partial class Selection
     /// Parses an <c>xmlexpr.nodes('xquery') [AS] alias(column)</c> FROM / APPLY
     /// source. On entry the cursor is on the first token of the xml target
     /// expression; on return it sits just past the closing <c>)</c> of the
-    /// column-alias list.
+    /// column-alias list. <paramref name="enclosing"/> resolves the columns
+    /// the target and its XQuery read; null for a variable's.
     /// </summary>
-    private static FromSource ParseXmlNodesSource(ParserContext context, FromSource[] leftSources)
+    private static FromSource ParseXmlNodesSource(ParserContext context, FromSource[] leftSources, Func<MultiPartName, SqlType>? enclosing = null)
     {
         // The xml target names a column of the APPLY's left side, so install
         // that scope for the target's parse — which is what lets the method
@@ -65,6 +66,7 @@ internal sealed partial class Selection
                 throw SimulatedSqlException.SyntaxErrorNear(context);
             nodesCall = parsed;
         }
+        NoteArgumentReads(nodesCall, enclosing);
 
         var (alias, columnName) = ConsumeNodesAlias(context, nodesCall);
         var plan = FromXmlNodes(nodesCall, columnName);

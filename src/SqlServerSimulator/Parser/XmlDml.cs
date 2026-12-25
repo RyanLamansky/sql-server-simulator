@@ -270,7 +270,23 @@ internal sealed class XmlDml
         this.Value = value;
         this.ValueAccessors = valueAccessors;
         this.method = method;
+        this.ColumnsRead = [
+            .. ColumnsOf(target.Accessors),
+            .. ColumnsOf(contentAccessors),
+            .. ColumnsOf(valueAccessors),
+            .. content.Where(static item => item.Term.IsColumn).Select(static item => new Expressions.Reference(ColumnNameOf(item.Term.Name))),
+        ];
     }
+
+    /// <summary>
+    /// The columns the statement reads through <c>sql:column</c>, wherever in
+    /// it, as references (see <c>XmlMethodCall.accessedColumns</c>).
+    /// </summary>
+    public readonly Expressions.Reference[] ColumnsRead;
+
+    /// <summary>The columns among <paramref name="accessors"/>, as references.</summary>
+    internal static Expressions.Reference[] ColumnsOf(XmlSqlAccessorRef[] accessors) =>
+        [.. accessors.Where(static accessor => accessor.IsColumn).Select(static accessor => new Expressions.Reference(ColumnNameOf(accessor.Name)))];
 
     /// <summary>Builds a parsed <c>delete</c>.</summary>
     public static XmlDml CreateDelete(XmlDmlPath target, string method) =>

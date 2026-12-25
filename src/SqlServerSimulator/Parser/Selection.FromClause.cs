@@ -496,6 +496,30 @@ internal sealed partial class Selection
     }
 
     /// <summary>
+    /// Notes the columns <paramref name="argument"/>, one of a FROM source's
+    /// arguments, reads of the queries around the source, whose column-level
+    /// SELECT check asks about them (<see cref="FromSource.NestedReads"/>): the
+    /// value reaches the source as the query runs, and nothing else binds the
+    /// name while it compiles. A name <paramref name="enclosing"/> doesn't
+    /// answer is refused where it is read.
+    /// </summary>
+    private static void NoteArgumentReads(Expression? argument, Func<MultiPartName, SqlType>? enclosing)
+    {
+        if (enclosing is null)
+            return;
+        argument?.VisitColumnReferences(name =>
+        {
+            try
+            {
+                _ = enclosing(name);
+            }
+            catch (SimulatedSqlException)
+            {
+            }
+        });
+    }
+
+    /// <summary>
     /// Parses a JOIN's <c>ON</c> predicate with the sources parsed so far
     /// installed as the enclosing scope, so a subquery inside the predicate
     /// types its own projection against them — the same chaining
@@ -841,7 +865,7 @@ internal sealed partial class Selection
                 if (followedByParen)
                 {
                     context.RestoreCheckpoint(afterNameCheckpoint);
-                    return ParseXmlNodesSource(context, leftSources);
+                    return ParseXmlNodesSource(context, leftSources, chainedResolverForName);
                 }
             }
 
@@ -1209,7 +1233,7 @@ internal sealed partial class Selection
                     if (followedByParen)
                     {
                         context.RestoreCheckpoint(beforeObjectName);
-                        return ParseXmlNodesSource(context, []);
+                        return ParseXmlNodesSource(context, [], scope.OuterTypeResolver);
                     }
                 }
 
@@ -1711,6 +1735,8 @@ internal sealed partial class Selection
                     {
                         context.MoveNextRequired();
                         var tvfArgs = InArgumentScope(context, scope, () => Expressions.UserFunctionCall.ParseFunctionArguments(function, context, objectName));
+                        foreach (var argument in tvfArgs)
+                            NoteArgumentReads(argument, scope.OuterTypeResolver);
                         // ParseFunctionArguments leaves the cursor on the closing `)`.
                         var tvfAlias = ConsumeOptionalAlias(context);
                         if (tvfAlias is null)

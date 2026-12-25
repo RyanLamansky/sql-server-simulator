@@ -84,9 +84,18 @@ internal sealed class XmlMethodCall : Expression
     /// </summary>
     private readonly XmlSqlAccessorRef[] accessors;
 
+    /// <summary>
+    /// The columns the <c>sql:column</c> accessors read, as the references
+    /// they are to whatever walks an expression for its columns: the
+    /// column-level SELECT check, what a view's or derived table's body
+    /// computes for its reader, the GROUP BY rules.
+    /// </summary>
+    private readonly Reference[] accessedColumns;
+
     private XmlMethodCall(Expression target, string methodName, XmlMethod method, string? xqueryText, XmlQueryExpr? xquery, SqlType valueType, int? valueMaxLength, XmlSchemaCollection? targetSchemaCollection, string receiverName, XmlSqlAccessorRef[] accessors)
     {
         this.accessors = accessors;
+        this.accessedColumns = XmlDml.ColumnsOf(accessors);
         this.Target = target;
         this.ReceiverName = receiverName;
         this.methodName = methodName;
@@ -242,22 +251,34 @@ internal sealed class XmlMethodCall : Expression
         else
         {
             var column = XmlDml.ColumnNameOf(name);
-            if (context.ScopeSources is not { } sources)
-                throw SimulatedSqlException.InvalidColumnName(column);
+            var sources = context.ScopeSources ?? [];
             var (sourceIndex, columnIndex) = Selection.FindSourceColumn(sources, column);
-            if (sourceIndex < 0)
-            {
-                throw column.ImmediateQualifier is { } qualifier
+            // A column of an enclosing query, or of a write's target, whose
+            // SET list sees no sources of its own.
+            type = sourceIndex >= 0 ? sources[sourceIndex].Columns[columnIndex].Type
+                : EnclosingColumnType(column, context)
+                ?? throw (column.ImmediateQualifier is { } qualifier
                     && !Array.Exists(sources, source => source.Qualifier is { } written && BuiltInToken.Equals(written, qualifier))
                     ? SimulatedSqlException.ColumnPrefixDoesNotMatch(qualifier)
-                    : SimulatedSqlException.InvalidColumnName(column);
-            }
-            type = sources[sourceIndex].Columns[columnIndex].Type;
+                    : SimulatedSqlException.InvalidColumnName(column));
         }
 
         if (type is XmlSqlType)
             throw SimulatedSqlException.XQuerySqlAccessorXmlNotAllowed(display);
         return XmlAtomicTypes.SqlTypeName(type) ?? throw SimulatedSqlException.XQuerySqlAccessorTypeNotSupported(display, type.SqlServerName);
+    }
+
+    /// <summary>The type of <paramref name="column"/> in the scopes around the query being parsed; null where none holds it, which has errors of its own for a <c>sql:column</c>.</summary>
+    private static SqlType? EnclosingColumnType(MultiPartName column, ParserContext context)
+    {
+        try
+        {
+            return context.OuterTypeResolver?.Invoke(column);
+        }
+        catch (SimulatedSqlException missing) when (missing.Number is 207 or 4104)
+        {
+            return null;
+        }
     }
 
     /// <summary>
@@ -428,9 +449,13 @@ internal sealed class XmlMethodCall : Expression
     /// returns its requested target type; <c>exist</c> returns <c>bit</c>;
     /// <c>nodes</c> / <c>query</c> surface as <c>xml</c>.
     /// </summary>
-    public override SqlType GetSqlType(BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType) =>
-        MemberReceiverType(this.Target, this.methodName, batch, resolveColumnType) is { } receiverType && this.ReceiverRefusal(receiverType, batch) is { } refusal ? throw refusal
-        : this.method switch
+    public override SqlType GetSqlType(BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType)
+    {
+        if (MemberReceiverType(this.Target, this.methodName, batch, resolveColumnType) is { } receiverType && this.ReceiverRefusal(receiverType, batch) is { } refusal)
+            throw refusal;
+        foreach (var column in this.accessedColumns)
+            _ = column.GetSqlType(batch, resolveColumnType);
+        return this.method switch
         {
             XmlMethod.Value => this.valueType,
             XmlMethod.Exist => SqlType.Bit,
@@ -439,10 +464,11 @@ internal sealed class XmlMethodCall : Expression
             XmlMethod.Nodes => throw SimulatedSqlException.NotAValidFunctionPropertyOrField(this.methodName),
             _ => SqlType.Xml,
         };
+    }
 
     internal override string DebugDisplay() => $"({this.Target.DebugDisplay()}).{this.methodName}(…)";
 
-    internal override void Describe(NodeShape shape) => shape.Local(this.method).LocalExact(this.xqueryText).Local(this.valueType).Local(this.valueMaxLength).Child(this.Target);
+    internal override void Describe(NodeShape shape) => shape.Local(this.method).LocalExact(this.xqueryText).Local(this.valueType).Local(this.valueMaxLength).Child(this.Target).Children(this.accessedColumns);
 
     /// <summary>
     /// The text of an argument real requires to be a string literal, through

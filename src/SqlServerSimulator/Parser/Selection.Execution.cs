@@ -2014,7 +2014,7 @@ internal sealed partial class Selection
             {
                 // A term naming an output column sorts by it, whatever column
                 // of a source shares the name.
-                if (orderItem.MayNameAlias && orderItem.Expr is Reference { ReferencedName: { Count: 1 } term } && Array.Exists(outputColumnNames, output => BuiltInToken.Equals(output, term.Leaf)))
+                if (orderItem is { MayNameAlias: true, Expr: { } written } && UnwrapParentheses(written) is Reference { ReferencedName: { Count: 1 } term } && Array.Exists(outputColumnNames, output => BuiltInToken.Equals(output, term.Leaf)))
                     continue;
                 orderItem.Expr?.VisitColumnReferences(recordRead);
             }

@@ -153,16 +153,13 @@ internal sealed class XmlModify : Expression
         var type = this.instance.GetSqlType(batch, resolveColumnType);
         if (type is not XmlSqlType)
             throw SimulatedSqlException.CannotCallMethodsOn(type.SqlServerName);
-        foreach (var accessor in this.Dml.ValueAccessors)
-        {
-            if (accessor.IsColumn)
-                _ = resolveColumnType(XmlDml.ColumnNameOf(accessor.Name));
-        }
+        foreach (var column in this.Dml.ColumnsRead)
+            _ = column.GetSqlType(batch, resolveColumnType);
 
         return type;
     }
 
     internal override string DebugDisplay() => $"{this.instanceName}.modify(…)";
 
-    internal override void Describe(NodeShape shape) => shape.LocalExact(this.pendingXQuery).Child(this.instance);
+    internal override void Describe(NodeShape shape) => shape.LocalExact(this.pendingXQuery).Child(this.instance).Children(this.dml?.ColumnsRead ?? []);
 }

@@ -288,6 +288,7 @@ All probe-confirmed against SQL Server 2025.
 **Coverage note.**
 Column collection uses the structural expression visitors, which reach a column inside a function's arguments but don't enter a nested query.
 A nested query's **correlated reference** is noted where the enclosing scope answers the name instead: on the source it reads (`FromSource.NestedReads`) or, for a single-target `UPDATE` / `DELETE`, among the statement's target reads (`ParserContext.TargetReads`), so a scope that hands its nested queries a resolver of its own does the same.
+An argument of a FROM source — a table-valued function's, a `.nodes()` receiver's — is evaluated by the source as the query runs, so its columns are noted the same way as it parses (`Selection.NoteArgumentReads`), and a column an XML method names in `sql:column` is a child of the method's expression, which every walk for column references meets.
 A joined `UPDATE` / `DELETE` asks `SELECT` on each source it reads as a whole, stricter than real's column-grain check.
 Direct references, arithmetic / comparison, `CAST`, aggregates, and `SELECT *` are covered.
 

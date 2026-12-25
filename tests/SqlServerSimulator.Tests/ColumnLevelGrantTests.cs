@@ -401,15 +401,69 @@ public sealed class ColumnLevelGrantTests
     public void CorrelatedReference_ToGrantedColumn_Reads(string statement, int expected)
         => AreEqual(expected, Correlated().ExecuteScalar($"execute as user = 'u'; {statement}"));
 
-    // u may read id, not b, of t and of the view over it, and write either.
+    /// <summary>
+    /// So does a column named in an argument of a FROM source — a function's,
+    /// a <c>.nodes()</c> receiver — and one an XML method reads through
+    /// <c>sql:column</c>, where the value reaches the caller by another route.
+    /// </summary>
+    [TestMethod]
+    [DataRow("select id, z.v from t cross apply f(t.b) z")]
+    [DataRow("select id, z.v from t outer apply m(b + 1) z")]
+    [DataRow("select id, z.v from t cross apply f(case when b = 42 then 1 end) z")]
+    [DataRow("select id, (select v from f(t.b)) from t")]
+    [DataRow("select id, (select v from m(t.b)) from t")]
+    [DataRow("select id, z.v from t cross apply (select v from f(t.b)) z")]
+    [DataRow("select id from t where exists (select 1 from f(t.b))")]
+    [DataRow("select id from t where exists (select 1 from o cross apply f(t.b) z)")]
+    [DataRow("select id from t order by (select v from f(b))")]
+    [DataRow("with n as (select id, b from t) select id, z.v from n cross apply f(n.b) z")]
+    [DataRow("select id, (select v from f(v.b)) from v")]
+    [DataRow("insert o select v from t cross apply f(t.b) z")]
+    [DataRow("insert o select (select v from f(t.b)) from t")]
+    [DataRow("delete t where (select v from f(t.b)) = 42")]
+    [DataRow("declare @i int; select @i = z.v from t cross apply f(b) z")]
+    [DataRow("declare c cursor for select z.v from t cross apply f(b) z; open c; fetch c")]
+    [DataRow("select id, x.value('sql:column(\"b\")', 'int') from t")]
+    [DataRow("select id, x.value('sql:column(\"t.b\")', 'int') from t")]
+    [DataRow("select id, x.query('<r>{sql:column(\"b\")}</r>') from t")]
+    [DataRow("select id from t where x.exist('/a[sql:column(\"b\") = 42]') = 1")]
+    [DataRow("select id, (select x.value('sql:column(\"b\")', 'int')) from t")]
+    [DataRow("select id from t cross apply t.x.nodes('/a[sql:column(\"t.b\") = 42]') z(n)")]
+    [DataRow("select id, (select count(*) from t.x.nodes('/a[sql:column(\"t.b\") = 42]') z(n)) from t")]
+    [DataRow("update t set id = x.value('sql:column(\"b\")', 'int')")]
+    public void ArgumentReadingUngrantedColumn_Raises230(string statement)
+        => Contains("column 'b'", Correlated().AssertSqlError($"execute as user = 'u'; {statement}", 230).Message);
+
+    /// <summary>A <c>.nodes()</c> source reads its column whatever is taken from its rows.</summary>
+    [TestMethod]
+    [DataRow("select id, n.value('.', 'int') from t cross apply t.y.nodes('/a') z(n)")]
+    [DataRow("select id from t cross apply t.y.nodes('/a') z(n)")]
+    [DataRow("select id, (select count(*) from t.y.nodes('/a') z(n)) from t")]
+    public void NodesOverUngrantedColumn_Raises230(string statement)
+        => Contains("column 'y'", Correlated().AssertSqlError($"execute as user = 'u'; {statement}", 230).Message);
+
+    [TestMethod]
+    [DataRow("select max(z.v) from t cross apply f(t.id) z", 2)]
+    [DataRow("select max(v) from (select (select v from f(t.id)) v from t) d", 2)]
+    [DataRow("select max(x.value('sql:column(\"id\")', 'int')) from t", 2)]
+    [DataRow("select count(*) from t cross apply t.x.nodes('/a[sql:column(\"t.id\") = 1]') z(n)", 1)]
+    [DataRow("select max(z.v) from o cross apply f(o.x) z", 1)]
+    [DataRow("select top 1 id as b from t order by (b) desc", 2)]
+    public void ArgumentReadingGrantedColumn_Reads(string statement, int expected)
+        => AreEqual(expected, Correlated().ExecuteScalar($"execute as user = 'u'; {statement}"));
+
+    // u may read id and x, not b or y, of t and id, not b, of the view over it, and write either.
     private static Simulation Correlated()
     {
         var sim = new Simulation();
         sim.ExecuteBatches(
-            "create table t (id int, b int); insert t values (1, 42), (2, 7); create table o (x int); insert o values (1)",
+            "create table t (id int, b int, x xml, y xml); insert t values (1, 42, '<a>5</a>', '<a>6</a>'), (2, 7, '<a>7</a>', '<a>8</a>'); create table o (x int); insert o values (1)",
+            "create function f(@x int) returns table as return (select @x as v)",
+            "create function m(@x int) returns @r table (v int) as begin insert @r values (@x) return end",
             "create view v as select id, b from t",
             "create user u without login; grant select (id), update (id) on t to u; grant delete on t to u",
-            "grant select (id), update (id) on v to u; grant delete on v to u; grant select on o to u");
+            "grant select (id), update (id) on v to u; grant delete on v to u; grant select, insert, update on o to u",
+            "grant select (x) on t to u; grant select on f to u; grant select on m to u");
         return sim;
     }
 
