@@ -245,18 +245,21 @@ public sealed class InProcessMarsTests
     /// than what real gets ahead of its client, every other command is
     /// Msg 3980; smaller rows hold nothing.
     /// </summary>
+    // One refusal a case, each taking the seconds real's does.
     [TestMethod]
-    public void DmlOutputRowsBeingRead_RefuseOtherCommandsWithMsg3980()
+    [DataRow(false)]
+    [DataRow(true)]
+    public void DmlOutputRowsBeingRead_RefuseOtherCommandsWithMsg3980(bool begins)
     {
         using var connection = Seeded();
         using (var command = connection.CreateCommand("update big set v = v + 1 output inserted.id, inserted.pad"))
         using (var reader = command.ExecuteReader())
         {
             IsTrue(reader.Read());
-            var busy = Refused(() => Scalar(connection, "select 1"));
+            var busy = begins ? Refused(() => connection.BeginTransaction()) : Refused(() => Scalar(connection, "select 1"));
             AreEqual(3980, busy.Number);
-            AreEqual(1, busy.LineNumber);
-            AreEqual(3980, Refused(() => connection.BeginTransaction()).Number);
+            if (!begins)
+                AreEqual(1, busy.LineNumber);
             IsNull(Drain(reader));
         }
         AreEqual(1, Scalar(connection, "select 1"));

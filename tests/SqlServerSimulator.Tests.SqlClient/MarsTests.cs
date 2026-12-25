@@ -609,8 +609,12 @@ public sealed class MarsTests
     /// an earlier <c>SELECT</c> of the same batch holds nothing yet (probed
     /// 2026-10-06 against SQL Server 2025).
     /// </summary>
+    // One refusal a case, each taking the seconds real's does.
     [TestMethod]
-    public async Task DmlOutputRowsStillGoingOut_RefuseOtherRequestsWithMsg3980()
+    [DataRow("batch")]
+    [DataRow("procedure")]
+    [DataRow("transaction")]
+    public async Task DmlOutputRowsStillGoingOut_RefuseOtherRequestsWithMsg3980(string request)
     {
         var simulation = WideRows();
         Wire.ExecInProc(simulation, "create procedure p as select 1");
@@ -623,11 +627,12 @@ public sealed class MarsTests
         await using (var reader = await output.ExecuteReaderAsync(TestContext.CancellationToken))
         {
             IsTrue(await reader.ReadAsync(TestContext.CancellationToken));
-            var busy = await ThrowsExactlyAsync<SqlException>(async () => await probe.ExecuteScalarAsync(TestContext.CancellationToken));
+            var busy = request == "transaction"
+                ? Throws<SqlException>(connection.BeginTransaction)
+                : await ThrowsExactlyAsync<SqlException>(async () => await (request == "batch" ? probe : call).ExecuteScalarAsync(TestContext.CancellationToken));
             AreEqual(3980, busy.Number);
-            AreEqual(1, busy.LineNumber);
-            AreEqual(3980, (await ThrowsExactlyAsync<SqlException>(async () => await call.ExecuteScalarAsync(TestContext.CancellationToken))).Number);
-            AreEqual(3980, Throws<SqlException>(connection.BeginTransaction).Number);
+            if (request == "batch")
+                AreEqual(1, busy.LineNumber);
             IsNull(await this.DrainAsync(reader));
         }
         AreEqual(1, await probe.ExecuteScalarAsync(TestContext.CancellationToken));

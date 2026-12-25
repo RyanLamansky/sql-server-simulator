@@ -15,10 +15,7 @@ namespace SqlServerSimulator;
 /// rolled back under <c>ON</c>; and 2026-09-30 for the single-source loops,
 /// the Msg 3621 an interrupted write sends, and what the next command sees.
 /// </summary>
-// Sequential, like the WAITFOR timeout tests: each one occupies a thread for
-// its whole timeout, and several at once starve the pool.
 [TestClass]
-[DoNotParallelize]
 public sealed class StatementCancellationTests
 {
     /// <summary>

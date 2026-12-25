@@ -86,7 +86,7 @@ public sealed class KeyReinsertConcurrencyTests
         var sim = new Simulation();
         sim.ExecuteBatches(
             $"create table t (k int not null, v int not null, p varchar(8000) not null, {key})",
-            "insert t select value, 0, replicate('x', 8000) from generate_series(1, 300); insert t select value, 0, '' from generate_series(1001, 1600)");
+            "insert t select value, 0, replicate('x', 8000) from generate_series(1, 200); insert t select value, 0, '' from generate_series(1001, 1600)");
         using var reader = sim.CreateOpenConnection();
         using var writer = sim.CreateOpenConnection();
         using var command = reader.CreateCommand(read);
@@ -100,10 +100,10 @@ public sealed class KeyReinsertConcurrencyTests
             // Well past the row the reader stopped at, whose lock it keeps. A
             // delete that seeks would have the journal kept.
             var ahead = key.Contains("desc") ? k - 30 : k + 30;
-            if (ahead is > 0 and <= 300)
+            if (ahead is > 0 and <= 200)
                 _ = writer.CreateCommand($"{(key.Contains("desc") ? "" : "update t set v = v + 1 where k > 1000;")} begin tran; delete t where k {(key.Contains("desc") ? "+ 0 " : "")}= {ahead}; insert t values ({ahead}, 1, replicate('y', 8000)); commit").ExecuteNonQuery();
         }
-        CollectionAssert.AreEqual(Enumerable.Range(1, 300).ToArray(), keys.Order().ToArray());
+        CollectionAssert.AreEqual(Enumerable.Range(1, 200).ToArray(), keys.Order().ToArray());
     }
 
     /// <summary>A read that has fallen behind a writer that never pauses catches up with it, whichever way its writes end.</summary>

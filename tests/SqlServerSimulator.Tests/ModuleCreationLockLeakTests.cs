@@ -161,11 +161,6 @@ public sealed class ModuleCreationLockLeakTests
 /// behind an open INSERT does not block at all.
 /// </remarks>
 [TestClass]
-// Each case parks a connection on a held lock for its whole timeout, so the
-// class blocks threads for a measurable time — the suite's rule is that such
-// a test doesn't run alongside the lock-manager tests that assert on a
-// deadline (see LockingTests' class comment).
-[DoNotParallelize]
 public sealed class LockWaitCommandTimeoutTests
 {
     public TestContext TestContext { get; set; } = null!;

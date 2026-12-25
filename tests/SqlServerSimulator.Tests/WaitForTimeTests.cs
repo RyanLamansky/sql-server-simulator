@@ -101,10 +101,7 @@ public sealed class WaitForTimeTests
         AreEqual(42, probe.ExecuteScalar());
     }
 
-    // Sequential, like WaitForDelayTests' timeout tests: the wait holds its
-    // thread for the whole second CommandTimeout can't go below.
     [TestMethod]
-    [DoNotParallelize]
     public void Time_AlreadyPassed_CommandTimeout_RaisesMinus2()
     {
         using var connection = new Simulation().CreateDbConnection();

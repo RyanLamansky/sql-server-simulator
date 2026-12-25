@@ -12,13 +12,10 @@ namespace SqlServerSimulator;
 [TestClass]
 // Every test here hands work to a threadpool thread and then asserts, on a
 // deadline, that it is seen waiting, so the class needs a thread to be available
-// promptly. That holds only while no other test monopolizes the pool — the
-// suite's rule is that a test which blocks a thread for a meaningful time
-// carries [DoNotParallelize] (see WaitForDelayTests' CommandTimeout cases).
-// When that rule is broken the failures land *here*, as a varying subset of
-// these tests, reading like a lock-manager concurrency bug rather than the
-// scheduling artifact it is — so start by looking for a new thread-blocking
-// test elsewhere before suspecting the lock manager.
+// promptly, which AssemblyHooks' floor under the pool sees to. Failures of a
+// varying subset of these tests read like a lock-manager concurrency bug and
+// may be that floor having been outgrown, so look at what blocks threads
+// elsewhere before suspecting the lock manager.
 public sealed class LockingTests
 {
     /// <summary>
@@ -1061,7 +1058,8 @@ public sealed class LockingTests
             "create procedure p as select count(*) from q");
         using var holder = sim.CreateOpenConnection();
         using var waiter = sim.CreateOpenConnection();
-        // The wait statistics count a wait each time one is taken up.
+        // The wait statistics count a wait each time one is taken up, which a
+        // timeout of a millisecond or two can run out before on a busy machine.
         const string Waits = "select sum(waiting_tasks_count) from sys.dm_os_wait_stats where wait_type like 'LCK%'";
         foreach (var held in (string[])["select count(*) from q with (tablockx)", "alter table q add z int"])
         {
@@ -1070,7 +1068,7 @@ public sealed class LockingTests
             for (var run = 0; run < 2; run++)
             {
                 var before = (long)holder.CreateCommand(Waits).ExecuteScalar()!;
-                AreEqual(1222, ThrowsExactly<SimulatedSqlException>(() => waiter.CreateCommand($"set lock_timeout 1; {statement}").ExecuteScalar()).Number);
+                AreEqual(1222, ThrowsExactly<SimulatedSqlException>(() => waiter.CreateCommand($"set lock_timeout 20; {statement}").ExecuteScalar()).Number);
                 AreEqual(before + 1, holder.CreateCommand(Waits).ExecuteScalar(), held);
             }
             _ = holder.CreateCommand("rollback").ExecuteNonQuery();

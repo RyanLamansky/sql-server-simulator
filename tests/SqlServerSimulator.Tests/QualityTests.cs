@@ -462,6 +462,9 @@ public partial class QualityTests
             + Environment.NewLine + string.Join(Environment.NewLine, uncited));
     }
 
+    private static readonly System.Buffers.SearchValues<char> RawControlCharacters =
+        System.Buffers.SearchValues.Create([.. Enumerable.Range(0, 0xA0).Select(static c => (char)c).Where(static c => char.IsControl(c) && c is not ('\t' or '\n' or '\r'))]);
+
     /// <summary>
     /// Source text carries no raw control character other than tab and the
     /// line breaks: a separator or sentinel is written as an escape
@@ -474,15 +477,15 @@ public partial class QualityTests
     public void SourcesCarryNoRawControlCharacters()
     {
         var repoRoot = FindRepoRoot();
-        List<string> offenders = [];
-        foreach (var directory in new[] { "src", "tests", "tools" })
+        var paths = new[] { "src", "tests", "tools" }.SelectMany(directory => RepositoryFiles(Path.Combine(repoRoot, directory), "*.cs"));
+        var offenders = new System.Collections.Concurrent.ConcurrentBag<string>();
+        // Many at once: over a slow mount a file's time is all waiting, and one
+        // after another they took ten seconds.
+        _ = Parallel.ForEach(paths, new ParallelOptions { MaxDegreeOfParallelism = 16 }, path =>
         {
-            foreach (var path in RepositoryFiles(Path.Combine(repoRoot, directory), "*.cs"))
-            {
-                if (File.ReadAllText(path).Any(c => char.IsControl(c) && c is not ('\t' or '\n' or '\r')))
-                    offenders.Add(Path.GetRelativePath(repoRoot, path));
-            }
-        }
+            if (File.ReadAllText(path).AsSpan().ContainsAny(RawControlCharacters))
+                offenders.Add(Path.GetRelativePath(repoRoot, path));
+        });
 
         Assert.IsEmpty(offenders, "Raw control characters in: " + string.Join(", ", offenders));
     }

@@ -307,13 +307,7 @@ public sealed class WaitForDelayTests
     /// distinct from the Msg 0 a caller-driven cancel produces. Probed against
     /// SqlClient 7.0.2 / SQL Server 2025.
     /// </summary>
-    // Sequential phase: a timeout can't be expressed in under a second
-    // (CommandTimeout is whole seconds), and WAITFOR blocks the calling
-    // thread for that whole second. Several of those running concurrently
-    // starve the threadpool, which surfaces as failures in whichever test
-    // was waiting on a thread — LockingTests carries the reciprocal note.
     [TestMethod]
-    [DoNotParallelize]
     [DataRow("waitfor delay '00:00:10'")]
     [DataRow("waitfor delay '00:00:10'; select 42")]
     public void CommandTimeout_Expiry_RaisesMinus2(string sql)
@@ -369,7 +363,6 @@ public sealed class WaitForDelayTests
     /// (probe-confirmed: a wait longer than any finite default completes).
     /// </summary>
     [TestMethod]
-    [DoNotParallelize]
     public void CommandTimeout_Zero_IsInfinite()
     {
         var sim = new Simulation();
@@ -404,7 +397,6 @@ public sealed class WaitForDelayTests
     /// shape as a cancel under the default <c>SET XACT_ABORT OFF</c>).
     /// </summary>
     [TestMethod]
-    [DoNotParallelize]
     public void CommandTimeout_LeavesConnectionUsableAndTransactionOpen()
     {
         var sim = new Simulation();
