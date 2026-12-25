@@ -1,0 +1,152 @@
+## another index beside an open index build, which then builds another #2ce50cf1
+A: begin tran; create index ix1 on t (v)
+  A: done
+B: create index ix2 on t (v)
+  B waits
+A: create index ix3 on t (id)
+  A: done
+A: commit
+  A: done
+  B: done
+B?
+
+## another index beside an open index build, which then ends #db3b64df
+A: begin tran; create index ix1 on t (v)
+  A: done
+B: create index ix2 on t (v)
+  B waits
+A: select 1
+  A: 1 rows [1]
+A: commit
+  A: done
+  B: done
+B?
+
+## a clustered index beside an open index build, which then builds another #26c90884
+A: begin tran; create index ix1 on t (v)
+  A: done
+B: create clustered index cx on t (w)
+  B waits
+A: create index ix3 on t (id)
+  A: done
+A: commit
+  A: done
+  B: done
+B?
+
+## a clustered index beside an open index build, which then ends #141426a0
+A: begin tran; create index ix1 on t (v)
+  A: done
+B: create clustered index cx on t (w)
+  B waits
+A: select 1
+  A: 1 rows [1]
+A: commit
+  A: done
+  B: done
+B?
+
+## a rebuild of one there beside an open index build, which then builds another #f2031886
+A: begin tran; create index ix1 on t (v)
+  A: done
+B: alter index iv on t rebuild
+  B waits
+A: create index ix3 on t (id)
+  A: done
+A: commit
+  A: done
+  B: done
+B?
+
+## a rebuild of one there beside an open index build, which then ends #abfae7fd
+A: begin tran; create index ix1 on t (v)
+  A: done
+B: alter index iv on t rebuild
+  B waits
+A: select 1
+  A: 1 rows [1]
+A: commit
+  A: done
+  B: done
+B?
+
+## a dropped index beside an open index build, which then builds another #6687b6dc
+A: begin tran; create index ix1 on t (v)
+  A: done
+B: drop index iv on t
+  B waits
+A: create index ix3 on t (id)
+  A: done
+A: commit
+  A: done
+  B: done
+B?
+
+## a dropped index beside an open index build, which then ends #7366c4ed
+A: begin tran; create index ix1 on t (v)
+  A: done
+B: drop index iv on t
+  B waits
+A: select 1
+  A: 1 rows [1]
+A: commit
+  A: done
+  B: done
+B?
+
+## an insert beside an open index build, which then builds another #9e303d31
+A: begin tran; create index ix1 on t (v)
+  A: done
+B: insert t values (9, 9, 9)
+  B waits
+A: create index ix3 on t (id)
+  A: done
+A: commit
+  A: done
+  B: 1 affected
+B?
+
+## an insert beside an open index build, which then ends #5865a0a2
+A: begin tran; create index ix1 on t (v)
+  A: done
+B: insert t values (9, 9, 9)
+  B waits
+A: select 1
+  A: 1 rows [1]
+A: commit
+  A: done
+  B: 1 affected
+B?
+
+## another index beside an open index build, which then inserts #220fca7c
+A: begin tran; create index ix1 on t (v)
+  A: done
+B: create index ix2 on t (v)
+  B waits
+A: insert t values (5, 5, 5)
+  A: 1 affected
+  B: Msg 1205 state 55: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+A: commit
+  A: done
+B?
+
+## a read beside an open index build #7382713e
+A: begin tran; create index ix1 on t (v)
+  A: done
+B: select count(*) from t
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1]
+B?
+
+## statistics beside an open index build #04212717
+A: begin tran; create index ix1 on t (v)
+  A: done
+B: create statistics st on t (v)
+  B waits
+A: commit
+  A: done
+  B: done
+B?
+

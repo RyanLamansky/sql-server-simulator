@@ -2072,16 +2072,8 @@ partial class Simulation
             {
                 throw SimulatedSqlException.AlterTablePermissionDenied(tableName.Leaf);
             }
-            // The change holds the table's name beside the table, which is what
-            // a catalog scan waits on (probed 2026-12-24 against SQL Server
-            // 2025: another session's read of sys.objects sits out an open ADD).
-            if (!alterTarget.IsTableVariable && !alterTarget.Name.StartsWith('#')
-                && Storage.GraphColumns.SchemaOf(context.Batch.DatabaseFor(alterTarget), alterTarget) is { } alterSchema)
-            {
-                context.Batch.LockDefinitionName(alterSchema, alterTarget.Name, abortsTransaction: false);
-                context.Batch.NoteDefinedObject(alterSchema, alterTarget.Name, alterTarget.ObjectId, prior: true);
-            }
             context.Batch.AcquireTableRedefinitionLock(alterTarget);
+            HoldChangedTableName(context.Batch, alterTarget);
             RecordTableDdlUndo(context, alterTarget);
         }
         else if (!context.Batch.IsSkipping && (context.Batch.TryResolveView(tableName, out _) || context.Batch.TryResolveQueue(tableName, out _)))

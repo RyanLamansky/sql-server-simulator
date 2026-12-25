@@ -1,0 +1,36 @@
+-- What another session's statement does beside an index build left open in a
+-- transaction.
+@second: another index = create index ix2 on t (v)
+@second: a clustered index = create clustered index cx on t (w)
+@second: a rebuild of one there = alter index iv on t rebuild
+@second: a dropped index = drop index iv on t
+@second: an insert = insert t values (9, 9, 9)
+@then: builds another = create index ix3 on t (id)
+@then: ends = select 1
+
+## {second} beside an open index build, which then {then}
+S: create table t (id int not null, v int not null, w int null); insert t values (1, 0, 0); create index iv on t (w)
+A: begin tran; create index ix1 on t (v)
+B: {second}
+A: {then}
+A: commit
+B?
+
+## another index beside an open index build, which then inserts
+known: real rolls back the second build, with less logged, where the session that closes the cycle is the victim here (docs/locking.md, Cycle detection)
+S: create table t (id int not null, v int not null, w int null); insert t values (1, 0, 0); create index iv on t (w)
+A: begin tran; create index ix1 on t (v)
+B: create index ix2 on t (v)
+A: insert t values (5, 5, 5)
+A: commit
+B?
+
+@reads: a read = select count(*) from t
+@reads: statistics = create statistics st on t (v)
+## {reads} beside an open index build
+known: real compiles against the uncommitted index and waits for it, where the index is unseen here until it commits (docs/locking.md, Table-level and schema-lock behaviors)
+S: create table t (id int not null, v int not null, w int null); insert t values (1, 0, 0)
+A: begin tran; create index ix1 on t (v)
+B: {reads}
+A: commit
+B?

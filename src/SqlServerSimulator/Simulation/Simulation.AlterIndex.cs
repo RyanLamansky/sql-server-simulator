@@ -213,6 +213,13 @@ partial class Simulation
         // state 9 a missing table earns (probe-confirmed).
         if (!PermissionEnforcement.HasObjectAlter(context.Batch, context.Batch.DatabaseFor(table), table.ObjectId, table.SchemaId))
             throw SimulatedSqlException.CannotFindObjectForAlterIndex(tableName.ToString());
+        // Every form but REORGANIZE changes the table's definition, waiting
+        // out its readers too (probed 2026-12-25 against SQL Server 2025).
+        if (form != AlterIndexForm.Reorganize)
+        {
+            context.Batch.AcquireTableRedefinitionLock(table);
+            HoldChangedTableName(context.Batch, table);
+        }
 
         // A named index has to resolve against the table's own indexes or its
         // key constraints — a constraint name is a legal ALTER INDEX target,

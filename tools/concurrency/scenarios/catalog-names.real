@@ -1,0 +1,2719 @@
+## an added column waiting on a write, every name read by its holder and another #50d9ef02
+A: begin tran; update t set v = 1
+  A: 1 affected
+B: alter table t add c int
+  B waits
+A: select count(*) from sys.objects where type = 'U'
+  A: 1 rows [2]
+C: select count(*) from sys.objects where type = 'U'
+  C: 1 rows [2]
+A: rollback
+  A: done
+  B: done
+B?
+C?
+
+## an added column waiting on a write, the name read by its holder and another #c19ba273
+A: begin tran; update t set v = 1
+  A: 1 affected
+B: alter table t add c int
+  B waits
+A: select name from sys.tables where name = 't'
+  A: 1 rows [t]
+C: select name from sys.tables where name = 't'
+  C: 1 rows [t]
+A: rollback
+  A: done
+  B: done
+B?
+C?
+
+## an added column waiting on a write, another name read by its holder and another #db3d4971
+A: begin tran; update t set v = 1
+  A: 1 affected
+B: alter table t add c int
+  B waits
+A: select name from sys.tables where name = 'u'
+  A: 1 rows [u]
+C: select name from sys.tables where name = 'u'
+  C: 1 rows [u]
+A: rollback
+  A: done
+  B: done
+B?
+C?
+
+## an added column waiting on a read kept, every name read by its holder and another #089574fc
+A: begin tran; select count(*) from t with (holdlock)
+  A: 1 rows [1]
+B: alter table t add c int
+  B waits
+A: select count(*) from sys.objects where type = 'U'
+  A: 1 rows [2]
+C: select count(*) from sys.objects where type = 'U'
+  C: 1 rows [2]
+A: rollback
+  A: done
+  B: done
+B?
+C?
+
+## an added column waiting on a read kept, the name read by its holder and another #865c95a7
+A: begin tran; select count(*) from t with (holdlock)
+  A: 1 rows [1]
+B: alter table t add c int
+  B waits
+A: select name from sys.tables where name = 't'
+  A: 1 rows [t]
+C: select name from sys.tables where name = 't'
+  C: 1 rows [t]
+A: rollback
+  A: done
+  B: done
+B?
+C?
+
+## an added column waiting on a read kept, another name read by its holder and another #b71a3ca1
+A: begin tran; select count(*) from t with (holdlock)
+  A: 1 rows [1]
+B: alter table t add c int
+  B waits
+A: select name from sys.tables where name = 'u'
+  A: 1 rows [u]
+C: select name from sys.tables where name = 'u'
+  C: 1 rows [u]
+A: rollback
+  A: done
+  B: done
+B?
+C?
+
+## a dropped column waiting on a write, every name read by its holder and another #806d192e
+A: begin tran; update t set v = 1
+  A: 1 affected
+B: alter table t drop column w
+  B waits
+A: select count(*) from sys.objects where type = 'U'
+  A: 1 rows [2]
+C: select count(*) from sys.objects where type = 'U'
+  C: 1 rows [2]
+A: rollback
+  A: done
+  B: Msg 5074 state 1: The index 'iv' is dependent on column 'w'. ALTER TABLE DROP COLUMN w failed because one or more objects access this column.
+B?
+C?
+
+## a dropped column waiting on a write, the name read by its holder and another #339e4b9d
+A: begin tran; update t set v = 1
+  A: 1 affected
+B: alter table t drop column w
+  B waits
+A: select name from sys.tables where name = 't'
+  A: 1 rows [t]
+C: select name from sys.tables where name = 't'
+  C: 1 rows [t]
+A: rollback
+  A: done
+  B: Msg 5074 state 1: The index 'iv' is dependent on column 'w'. ALTER TABLE DROP COLUMN w failed because one or more objects access this column.
+B?
+C?
+
+## a dropped column waiting on a write, another name read by its holder and another #50e93a06
+A: begin tran; update t set v = 1
+  A: 1 affected
+B: alter table t drop column w
+  B waits
+A: select name from sys.tables where name = 'u'
+  A: 1 rows [u]
+C: select name from sys.tables where name = 'u'
+  C: 1 rows [u]
+A: rollback
+  A: done
+  B: Msg 5074 state 1: The index 'iv' is dependent on column 'w'. ALTER TABLE DROP COLUMN w failed because one or more objects access this column.
+B?
+C?
+
+## a dropped column waiting on a read kept, every name read by its holder and another #0715d92a
+A: begin tran; select count(*) from t with (holdlock)
+  A: 1 rows [1]
+B: alter table t drop column w
+  B waits
+A: select count(*) from sys.objects where type = 'U'
+  A: 1 rows [2]
+C: select count(*) from sys.objects where type = 'U'
+  C: 1 rows [2]
+A: rollback
+  A: done
+  B: Msg 5074 state 1: The index 'iv' is dependent on column 'w'. ALTER TABLE DROP COLUMN w failed because one or more objects access this column.
+B?
+C?
+
+## a dropped column waiting on a read kept, the name read by its holder and another #67cc0d78
+A: begin tran; select count(*) from t with (holdlock)
+  A: 1 rows [1]
+B: alter table t drop column w
+  B waits
+A: select name from sys.tables where name = 't'
+  A: 1 rows [t]
+C: select name from sys.tables where name = 't'
+  C: 1 rows [t]
+A: rollback
+  A: done
+  B: Msg 5074 state 1: The index 'iv' is dependent on column 'w'. ALTER TABLE DROP COLUMN w failed because one or more objects access this column.
+B?
+C?
+
+## a dropped column waiting on a read kept, another name read by its holder and another #12a92dee
+A: begin tran; select count(*) from t with (holdlock)
+  A: 1 rows [1]
+B: alter table t drop column w
+  B waits
+A: select name from sys.tables where name = 'u'
+  A: 1 rows [u]
+C: select name from sys.tables where name = 'u'
+  C: 1 rows [u]
+A: rollback
+  A: done
+  B: Msg 5074 state 1: The index 'iv' is dependent on column 'w'. ALTER TABLE DROP COLUMN w failed because one or more objects access this column.
+B?
+C?
+
+## a retyped column waiting on a write, every name read by its holder and another #4418b6a5
+A: begin tran; update t set v = 1
+  A: 1 affected
+B: alter table t alter column w bigint
+  B waits
+A: select count(*) from sys.objects where type = 'U'
+  A: 1 rows [2]
+C: select count(*) from sys.objects where type = 'U'
+  C: 1 rows [2]
+A: rollback
+  A: done
+  B: Msg 5074 state 1: The index 'iv' is dependent on column 'w'. ALTER TABLE ALTER COLUMN w failed because one or more objects access this column.
+B?
+C?
+
+## a retyped column waiting on a write, the name read by its holder and another #e0fa4ffe
+A: begin tran; update t set v = 1
+  A: 1 affected
+B: alter table t alter column w bigint
+  B waits
+A: select name from sys.tables where name = 't'
+  A: 1 rows [t]
+C: select name from sys.tables where name = 't'
+  C: 1 rows [t]
+A: rollback
+  A: done
+  B: Msg 5074 state 1: The index 'iv' is dependent on column 'w'. ALTER TABLE ALTER COLUMN w failed because one or more objects access this column.
+B?
+C?
+
+## a retyped column waiting on a write, another name read by its holder and another #29f7ca26
+A: begin tran; update t set v = 1
+  A: 1 affected
+B: alter table t alter column w bigint
+  B waits
+A: select name from sys.tables where name = 'u'
+  A: 1 rows [u]
+C: select name from sys.tables where name = 'u'
+  C: 1 rows [u]
+A: rollback
+  A: done
+  B: Msg 5074 state 1: The index 'iv' is dependent on column 'w'. ALTER TABLE ALTER COLUMN w failed because one or more objects access this column.
+B?
+C?
+
+## a retyped column waiting on a read kept, every name read by its holder and another #dbd1f54d
+A: begin tran; select count(*) from t with (holdlock)
+  A: 1 rows [1]
+B: alter table t alter column w bigint
+  B waits
+A: select count(*) from sys.objects where type = 'U'
+  A: 1 rows [2]
+C: select count(*) from sys.objects where type = 'U'
+  C: 1 rows [2]
+A: rollback
+  A: done
+  B: Msg 5074 state 1: The index 'iv' is dependent on column 'w'. ALTER TABLE ALTER COLUMN w failed because one or more objects access this column.
+B?
+C?
+
+## a retyped column waiting on a read kept, the name read by its holder and another #cca3fe2c
+A: begin tran; select count(*) from t with (holdlock)
+  A: 1 rows [1]
+B: alter table t alter column w bigint
+  B waits
+A: select name from sys.tables where name = 't'
+  A: 1 rows [t]
+C: select name from sys.tables where name = 't'
+  C: 1 rows [t]
+A: rollback
+  A: done
+  B: Msg 5074 state 1: The index 'iv' is dependent on column 'w'. ALTER TABLE ALTER COLUMN w failed because one or more objects access this column.
+B?
+C?
+
+## a retyped column waiting on a read kept, another name read by its holder and another #ae17ad0e
+A: begin tran; select count(*) from t with (holdlock)
+  A: 1 rows [1]
+B: alter table t alter column w bigint
+  B waits
+A: select name from sys.tables where name = 'u'
+  A: 1 rows [u]
+C: select name from sys.tables where name = 'u'
+  C: 1 rows [u]
+A: rollback
+  A: done
+  B: Msg 5074 state 1: The index 'iv' is dependent on column 'w'. ALTER TABLE ALTER COLUMN w failed because one or more objects access this column.
+B?
+C?
+
+## an added constraint waiting on a write, every name read by its holder and another #9e496047
+A: begin tran; update t set v = 1
+  A: 1 affected
+B: alter table t add constraint ck check (v > -1)
+  B waits
+A: select count(*) from sys.objects where type = 'U'
+  A: 1 rows [2]
+C: select count(*) from sys.objects where type = 'U'
+  C: 1 rows [2]
+A: rollback
+  A: done
+  B: done
+B?
+C?
+
+## an added constraint waiting on a write, the name read by its holder and another #57e74b1d
+A: begin tran; update t set v = 1
+  A: 1 affected
+B: alter table t add constraint ck check (v > -1)
+  B waits
+A: select name from sys.tables where name = 't'
+  A: 1 rows [t]
+C: select name from sys.tables where name = 't'
+  C: 1 rows [t]
+A: rollback
+  A: done
+  B: done
+B?
+C?
+
+## an added constraint waiting on a write, another name read by its holder and another #94a17bb4
+A: begin tran; update t set v = 1
+  A: 1 affected
+B: alter table t add constraint ck check (v > -1)
+  B waits
+A: select name from sys.tables where name = 'u'
+  A: 1 rows [u]
+C: select name from sys.tables where name = 'u'
+  C: 1 rows [u]
+A: rollback
+  A: done
+  B: done
+B?
+C?
+
+## an added constraint waiting on a read kept, every name read by its holder and another #bdf5443e
+A: begin tran; select count(*) from t with (holdlock)
+  A: 1 rows [1]
+B: alter table t add constraint ck check (v > -1)
+  B waits
+A: select count(*) from sys.objects where type = 'U'
+  A: 1 rows [2]
+C: select count(*) from sys.objects where type = 'U'
+  C: 1 rows [2]
+A: rollback
+  A: done
+  B: done
+B?
+C?
+
+## an added constraint waiting on a read kept, the name read by its holder and another #c40e8439
+A: begin tran; select count(*) from t with (holdlock)
+  A: 1 rows [1]
+B: alter table t add constraint ck check (v > -1)
+  B waits
+A: select name from sys.tables where name = 't'
+  A: 1 rows [t]
+C: select name from sys.tables where name = 't'
+  C: 1 rows [t]
+A: rollback
+  A: done
+  B: done
+B?
+C?
+
+## an added constraint waiting on a read kept, another name read by its holder and another #3abe1077
+A: begin tran; select count(*) from t with (holdlock)
+  A: 1 rows [1]
+B: alter table t add constraint ck check (v > -1)
+  B waits
+A: select name from sys.tables where name = 'u'
+  A: 1 rows [u]
+C: select name from sys.tables where name = 'u'
+  C: 1 rows [u]
+A: rollback
+  A: done
+  B: done
+B?
+C?
+
+## a drop waiting on a write, every name read by its holder and another #54a5d798
+A: begin tran; update t set v = 1
+  A: 1 affected
+B: drop table t
+  B waits
+A: select count(*) from sys.objects where type = 'U'
+  A: 1 rows [2]
+C: select count(*) from sys.objects where type = 'U'
+  C: 1 rows [2]
+A: rollback
+  A: done
+  B: done
+B?
+C?
+
+## a drop waiting on a write, the name read by its holder and another #9fd2c0f8
+A: begin tran; update t set v = 1
+  A: 1 affected
+B: drop table t
+  B waits
+A: select name from sys.tables where name = 't'
+  A: 1 rows [t]
+C: select name from sys.tables where name = 't'
+  C: 1 rows [t]
+A: rollback
+  A: done
+  B: done
+B?
+C?
+
+## a drop waiting on a write, another name read by its holder and another #771c4b90
+A: begin tran; update t set v = 1
+  A: 1 affected
+B: drop table t
+  B waits
+A: select name from sys.tables where name = 'u'
+  A: 1 rows [u]
+C: select name from sys.tables where name = 'u'
+  C: 1 rows [u]
+A: rollback
+  A: done
+  B: done
+B?
+C?
+
+## a drop waiting on a read kept, every name read by its holder and another #1fd41315
+A: begin tran; select count(*) from t with (holdlock)
+  A: 1 rows [1]
+B: drop table t
+  B waits
+A: select count(*) from sys.objects where type = 'U'
+  A: 1 rows [2]
+C: select count(*) from sys.objects where type = 'U'
+  C: 1 rows [2]
+A: rollback
+  A: done
+  B: done
+B?
+C?
+
+## a drop waiting on a read kept, the name read by its holder and another #742ab530
+A: begin tran; select count(*) from t with (holdlock)
+  A: 1 rows [1]
+B: drop table t
+  B waits
+A: select name from sys.tables where name = 't'
+  A: 1 rows [t]
+C: select name from sys.tables where name = 't'
+  C: 1 rows [t]
+A: rollback
+  A: done
+  B: done
+B?
+C?
+
+## a drop waiting on a read kept, another name read by its holder and another #1cdda643
+A: begin tran; select count(*) from t with (holdlock)
+  A: 1 rows [1]
+B: drop table t
+  B waits
+A: select name from sys.tables where name = 'u'
+  A: 1 rows [u]
+C: select name from sys.tables where name = 'u'
+  C: 1 rows [u]
+A: rollback
+  A: done
+  B: done
+B?
+C?
+
+## a truncate waiting on a write, every name read by its holder and another #121e81d8
+A: begin tran; update t set v = 1
+  A: 1 affected
+B: truncate table t
+  B waits
+A: select count(*) from sys.objects where type = 'U'
+  A: 1 rows [2]
+C: select count(*) from sys.objects where type = 'U'
+  C: 1 rows [2]
+A: rollback
+  A: done
+  B: done
+B?
+C?
+
+## a truncate waiting on a write, the name read by its holder and another #9bfa6047
+A: begin tran; update t set v = 1
+  A: 1 affected
+B: truncate table t
+  B waits
+A: select name from sys.tables where name = 't'
+  A: 1 rows [t]
+C: select name from sys.tables where name = 't'
+  C: 1 rows [t]
+A: rollback
+  A: done
+  B: done
+B?
+C?
+
+## a truncate waiting on a write, another name read by its holder and another #e225cf64
+A: begin tran; update t set v = 1
+  A: 1 affected
+B: truncate table t
+  B waits
+A: select name from sys.tables where name = 'u'
+  A: 1 rows [u]
+C: select name from sys.tables where name = 'u'
+  C: 1 rows [u]
+A: rollback
+  A: done
+  B: done
+B?
+C?
+
+## a truncate waiting on a read kept, every name read by its holder and another #9d362bb9
+A: begin tran; select count(*) from t with (holdlock)
+  A: 1 rows [1]
+B: truncate table t
+  B waits
+A: select count(*) from sys.objects where type = 'U'
+  A: 1 rows [2]
+C: select count(*) from sys.objects where type = 'U'
+  C: 1 rows [2]
+A: rollback
+  A: done
+  B: done
+B?
+C?
+
+## a truncate waiting on a read kept, the name read by its holder and another #102252dd
+A: begin tran; select count(*) from t with (holdlock)
+  A: 1 rows [1]
+B: truncate table t
+  B waits
+A: select name from sys.tables where name = 't'
+  A: 1 rows [t]
+C: select name from sys.tables where name = 't'
+  C: 1 rows [t]
+A: rollback
+  A: done
+  B: done
+B?
+C?
+
+## a truncate waiting on a read kept, another name read by its holder and another #9d37b1ed
+A: begin tran; select count(*) from t with (holdlock)
+  A: 1 rows [1]
+B: truncate table t
+  B waits
+A: select name from sys.tables where name = 'u'
+  A: 1 rows [u]
+C: select name from sys.tables where name = 'u'
+  C: 1 rows [u]
+A: rollback
+  A: done
+  B: done
+B?
+C?
+
+## a rename waiting on a write, every name read by its holder and another #279f3943
+A: begin tran; update t set v = 1
+  A: 1 affected
+B: exec sp_rename 't', 't2'
+  B waits
+A: select count(*) from sys.objects where type = 'U'
+  A: 1 rows [2]
+C: select count(*) from sys.objects where type = 'U'
+  C: 1 rows [2]
+A: rollback
+  A: done
+  B: done
+B?
+C?
+
+## a rename waiting on a write, the name read by its holder and another #4dcd7110
+A: begin tran; update t set v = 1
+  A: 1 affected
+B: exec sp_rename 't', 't2'
+  B waits
+A: select name from sys.tables where name = 't'
+  A: 1 rows [t]
+C: select name from sys.tables where name = 't'
+  C: 1 rows [t]
+A: rollback
+  A: done
+  B: done
+B?
+C?
+
+## a rename waiting on a write, another name read by its holder and another #8fcf6886
+A: begin tran; update t set v = 1
+  A: 1 affected
+B: exec sp_rename 't', 't2'
+  B waits
+A: select name from sys.tables where name = 'u'
+  A: 1 rows [u]
+C: select name from sys.tables where name = 'u'
+  C: 1 rows [u]
+A: rollback
+  A: done
+  B: done
+B?
+C?
+
+## a rename waiting on a read kept, every name read by its holder and another #b166b14a
+A: begin tran; select count(*) from t with (holdlock)
+  A: 1 rows [1]
+B: exec sp_rename 't', 't2'
+  B waits
+A: select count(*) from sys.objects where type = 'U'
+  A: 1 rows [2]
+C: select count(*) from sys.objects where type = 'U'
+  C: 1 rows [2]
+A: rollback
+  A: done
+  B: done
+B?
+C?
+
+## a rename waiting on a read kept, the name read by its holder and another #a8585397
+A: begin tran; select count(*) from t with (holdlock)
+  A: 1 rows [1]
+B: exec sp_rename 't', 't2'
+  B waits
+A: select name from sys.tables where name = 't'
+  A: 1 rows [t]
+C: select name from sys.tables where name = 't'
+  C: 1 rows [t]
+A: rollback
+  A: done
+  B: done
+B?
+C?
+
+## a rename waiting on a read kept, another name read by its holder and another #9982ba4f
+A: begin tran; select count(*) from t with (holdlock)
+  A: 1 rows [1]
+B: exec sp_rename 't', 't2'
+  B waits
+A: select name from sys.tables where name = 'u'
+  A: 1 rows [u]
+C: select name from sys.tables where name = 'u'
+  C: 1 rows [u]
+A: rollback
+  A: done
+  B: done
+B?
+C?
+
+## a create index waiting on a write, every name read by its holder and another #ce06be1d
+A: begin tran; update t set v = 1
+  A: 1 affected
+B: create index ix on t (v)
+  B waits
+A: select count(*) from sys.objects where type = 'U'
+  A: 1 rows [2]
+C: select count(*) from sys.objects where type = 'U'
+  C: 1 rows [2]
+A: rollback
+  A: done
+  B: done
+B?
+C?
+
+## a create index waiting on a write, the name read by its holder and another #476a3190
+A: begin tran; update t set v = 1
+  A: 1 affected
+B: create index ix on t (v)
+  B waits
+A: select name from sys.tables where name = 't'
+  A: 1 rows [t]
+C: select name from sys.tables where name = 't'
+  C: 1 rows [t]
+A: rollback
+  A: done
+  B: done
+B?
+C?
+
+## a create index waiting on a write, another name read by its holder and another #9cfb2888
+A: begin tran; update t set v = 1
+  A: 1 affected
+B: create index ix on t (v)
+  B waits
+A: select name from sys.tables where name = 'u'
+  A: 1 rows [u]
+C: select name from sys.tables where name = 'u'
+  C: 1 rows [u]
+A: rollback
+  A: done
+  B: done
+B?
+C?
+
+## a create index waiting on a read kept, every name read by its holder and another #45bcf7fa
+A: begin tran; select count(*) from t with (holdlock)
+  A: 1 rows [1]
+B: create index ix on t (v)
+  B: done
+A: select count(*) from sys.objects where type = 'U'
+  A: 1 rows [2]
+C: select count(*) from sys.objects where type = 'U'
+  C: 1 rows [2]
+A: rollback
+  A: done
+B?
+C?
+
+## a create index waiting on a read kept, the name read by its holder and another #448bcf6b
+A: begin tran; select count(*) from t with (holdlock)
+  A: 1 rows [1]
+B: create index ix on t (v)
+  B: done
+A: select name from sys.tables where name = 't'
+  A: 1 rows [t]
+C: select name from sys.tables where name = 't'
+  C: 1 rows [t]
+A: rollback
+  A: done
+B?
+C?
+
+## a create index waiting on a read kept, another name read by its holder and another #eb3e104a
+A: begin tran; select count(*) from t with (holdlock)
+  A: 1 rows [1]
+B: create index ix on t (v)
+  B: done
+A: select name from sys.tables where name = 'u'
+  A: 1 rows [u]
+C: select name from sys.tables where name = 'u'
+  C: 1 rows [u]
+A: rollback
+  A: done
+B?
+C?
+
+## a dropped view beside it waiting on a write, every name read by its holder and another #e478eb80
+A: begin tran; update t set v = 1
+  A: 1 affected
+B: drop view vw
+  B: done
+A: select count(*) from sys.objects where type = 'U'
+  A: 1 rows [2]
+C: select count(*) from sys.objects where type = 'U'
+  C: 1 rows [2]
+A: rollback
+  A: done
+B?
+C?
+
+## a dropped view beside it waiting on a write, the name read by its holder and another #9c8a3b7a
+A: begin tran; update t set v = 1
+  A: 1 affected
+B: drop view vw
+  B: done
+A: select name from sys.tables where name = 't'
+  A: 1 rows [t]
+C: select name from sys.tables where name = 't'
+  C: 1 rows [t]
+A: rollback
+  A: done
+B?
+C?
+
+## a dropped view beside it waiting on a write, another name read by its holder and another #fa2a9394
+A: begin tran; update t set v = 1
+  A: 1 affected
+B: drop view vw
+  B: done
+A: select name from sys.tables where name = 'u'
+  A: 1 rows [u]
+C: select name from sys.tables where name = 'u'
+  C: 1 rows [u]
+A: rollback
+  A: done
+B?
+C?
+
+## a dropped view beside it waiting on a read kept, every name read by its holder and another #6e4bbc01
+A: begin tran; select count(*) from t with (holdlock)
+  A: 1 rows [1]
+B: drop view vw
+  B: done
+A: select count(*) from sys.objects where type = 'U'
+  A: 1 rows [2]
+C: select count(*) from sys.objects where type = 'U'
+  C: 1 rows [2]
+A: rollback
+  A: done
+B?
+C?
+
+## a dropped view beside it waiting on a read kept, the name read by its holder and another #289d3193
+A: begin tran; select count(*) from t with (holdlock)
+  A: 1 rows [1]
+B: drop view vw
+  B: done
+A: select name from sys.tables where name = 't'
+  A: 1 rows [t]
+C: select name from sys.tables where name = 't'
+  C: 1 rows [t]
+A: rollback
+  A: done
+B?
+C?
+
+## a dropped view beside it waiting on a read kept, another name read by its holder and another #1e71dd24
+A: begin tran; select count(*) from t with (holdlock)
+  A: 1 rows [1]
+B: drop view vw
+  B: done
+A: select name from sys.tables where name = 'u'
+  A: 1 rows [u]
+C: select name from sys.tables where name = 'u'
+  C: 1 rows [u]
+A: rollback
+  A: done
+B?
+C?
+
+## an altered view beside it waiting on a write, every name read by its holder and another #d4d1af6c
+A: begin tran; update t set v = 1
+  A: 1 affected
+B: exec('alter view vw as select id from t')
+  B: done
+A: select count(*) from sys.objects where type = 'U'
+  A: 1 rows [2]
+C: select count(*) from sys.objects where type = 'U'
+  C: 1 rows [2]
+A: rollback
+  A: done
+B?
+C?
+
+## an altered view beside it waiting on a write, the name read by its holder and another #dab1e8d5
+A: begin tran; update t set v = 1
+  A: 1 affected
+B: exec('alter view vw as select id from t')
+  B: done
+A: select name from sys.tables where name = 't'
+  A: 1 rows [t]
+C: select name from sys.tables where name = 't'
+  C: 1 rows [t]
+A: rollback
+  A: done
+B?
+C?
+
+## an altered view beside it waiting on a write, another name read by its holder and another #1faf1ec4
+A: begin tran; update t set v = 1
+  A: 1 affected
+B: exec('alter view vw as select id from t')
+  B: done
+A: select name from sys.tables where name = 'u'
+  A: 1 rows [u]
+C: select name from sys.tables where name = 'u'
+  C: 1 rows [u]
+A: rollback
+  A: done
+B?
+C?
+
+## an altered view beside it waiting on a read kept, every name read by its holder and another #ea9fce61
+A: begin tran; select count(*) from t with (holdlock)
+  A: 1 rows [1]
+B: exec('alter view vw as select id from t')
+  B: done
+A: select count(*) from sys.objects where type = 'U'
+  A: 1 rows [2]
+C: select count(*) from sys.objects where type = 'U'
+  C: 1 rows [2]
+A: rollback
+  A: done
+B?
+C?
+
+## an altered view beside it waiting on a read kept, the name read by its holder and another #961eb8ba
+A: begin tran; select count(*) from t with (holdlock)
+  A: 1 rows [1]
+B: exec('alter view vw as select id from t')
+  B: done
+A: select name from sys.tables where name = 't'
+  A: 1 rows [t]
+C: select name from sys.tables where name = 't'
+  C: 1 rows [t]
+A: rollback
+  A: done
+B?
+C?
+
+## an altered view beside it waiting on a read kept, another name read by its holder and another #760214e6
+A: begin tran; select count(*) from t with (holdlock)
+  A: 1 rows [1]
+B: exec('alter view vw as select id from t')
+  B: done
+A: select name from sys.tables where name = 'u'
+  A: 1 rows [u]
+C: select name from sys.tables where name = 'u'
+  C: 1 rows [u]
+A: rollback
+  A: done
+B?
+C?
+
+## a trigger waiting on a write, every name read by its holder and another #21d661a8
+A: begin tran; update t set v = 1
+  A: 1 affected
+B: exec('create trigger tr on t after insert as return')
+  B waits
+A: select count(*) from sys.objects where type = 'U'
+  A: 1 rows [2]
+C: select count(*) from sys.objects where type = 'U'
+  C: 1 rows [2]
+A: rollback
+  A: done
+  B: done
+B?
+C?
+
+## a trigger waiting on a write, the name read by its holder and another #c92c10ba
+A: begin tran; update t set v = 1
+  A: 1 affected
+B: exec('create trigger tr on t after insert as return')
+  B waits
+A: select name from sys.tables where name = 't'
+  A: 1 rows [t]
+C: select name from sys.tables where name = 't'
+  C: 1 rows [t]
+A: rollback
+  A: done
+  B: done
+B?
+C?
+
+## a trigger waiting on a write, another name read by its holder and another #f6ca9d8e
+A: begin tran; update t set v = 1
+  A: 1 affected
+B: exec('create trigger tr on t after insert as return')
+  B waits
+A: select name from sys.tables where name = 'u'
+  A: 1 rows [u]
+C: select name from sys.tables where name = 'u'
+  C: 1 rows [u]
+A: rollback
+  A: done
+  B: done
+B?
+C?
+
+## a trigger waiting on a read kept, every name read by its holder and another #3ec606d2
+A: begin tran; select count(*) from t with (holdlock)
+  A: 1 rows [1]
+B: exec('create trigger tr on t after insert as return')
+  B waits
+A: select count(*) from sys.objects where type = 'U'
+  A: 1 rows [2]
+C: select count(*) from sys.objects where type = 'U'
+  C: 1 rows [2]
+A: rollback
+  A: done
+  B: done
+B?
+C?
+
+## a trigger waiting on a read kept, the name read by its holder and another #f330346d
+A: begin tran; select count(*) from t with (holdlock)
+  A: 1 rows [1]
+B: exec('create trigger tr on t after insert as return')
+  B waits
+A: select name from sys.tables where name = 't'
+  A: 1 rows [t]
+C: select name from sys.tables where name = 't'
+  C: 1 rows [t]
+A: rollback
+  A: done
+  B: done
+B?
+C?
+
+## a trigger waiting on a read kept, another name read by its holder and another #823504c8
+A: begin tran; select count(*) from t with (holdlock)
+  A: 1 rows [1]
+B: exec('create trigger tr on t after insert as return')
+  B waits
+A: select name from sys.tables where name = 'u'
+  A: 1 rows [u]
+C: select name from sys.tables where name = 'u'
+  C: 1 rows [u]
+A: rollback
+  A: done
+  B: done
+B?
+C?
+
+## a permission waiting on a write, every name read by its holder and another #a13fea41
+A: begin tran; update t set v = 1
+  A: 1 affected
+B: grant select on t to public
+  B: done
+A: select count(*) from sys.objects where type = 'U'
+  A: 1 rows [2]
+C: select count(*) from sys.objects where type = 'U'
+  C: 1 rows [2]
+A: rollback
+  A: done
+B?
+C?
+
+## a permission waiting on a write, the name read by its holder and another #cd30ee37
+A: begin tran; update t set v = 1
+  A: 1 affected
+B: grant select on t to public
+  B: done
+A: select name from sys.tables where name = 't'
+  A: 1 rows [t]
+C: select name from sys.tables where name = 't'
+  C: 1 rows [t]
+A: rollback
+  A: done
+B?
+C?
+
+## a permission waiting on a write, another name read by its holder and another #e7f67747
+A: begin tran; update t set v = 1
+  A: 1 affected
+B: grant select on t to public
+  B: done
+A: select name from sys.tables where name = 'u'
+  A: 1 rows [u]
+C: select name from sys.tables where name = 'u'
+  C: 1 rows [u]
+A: rollback
+  A: done
+B?
+C?
+
+## a permission waiting on a read kept, every name read by its holder and another #0bc9dca5
+A: begin tran; select count(*) from t with (holdlock)
+  A: 1 rows [1]
+B: grant select on t to public
+  B: done
+A: select count(*) from sys.objects where type = 'U'
+  A: 1 rows [2]
+C: select count(*) from sys.objects where type = 'U'
+  C: 1 rows [2]
+A: rollback
+  A: done
+B?
+C?
+
+## a permission waiting on a read kept, the name read by its holder and another #0599b29a
+A: begin tran; select count(*) from t with (holdlock)
+  A: 1 rows [1]
+B: grant select on t to public
+  B: done
+A: select name from sys.tables where name = 't'
+  A: 1 rows [t]
+C: select name from sys.tables where name = 't'
+  C: 1 rows [t]
+A: rollback
+  A: done
+B?
+C?
+
+## a permission waiting on a read kept, another name read by its holder and another #984e9ef2
+A: begin tran; select count(*) from t with (holdlock)
+  A: 1 rows [1]
+B: grant select on t to public
+  B: done
+A: select name from sys.tables where name = 'u'
+  A: 1 rows [u]
+C: select name from sys.tables where name = 'u'
+  C: 1 rows [u]
+A: rollback
+  A: done
+B?
+C?
+
+## a drop index waiting on a write, every name read by its holder and another #3c6bc7bc
+A: begin tran; update t set v = 1
+  A: 1 affected
+B: drop index iv on t
+  B waits
+A: select count(*) from sys.objects where type = 'U'
+  A: 1 rows [2]
+C: select count(*) from sys.objects where type = 'U'
+  C: 1 rows [2]
+A: rollback
+  A: done
+  B: done
+B?
+C?
+
+## a drop index waiting on a write, the name read by its holder and another #3e41eefe
+A: begin tran; update t set v = 1
+  A: 1 affected
+B: drop index iv on t
+  B waits
+A: select name from sys.tables where name = 't'
+  A: 1 rows [t]
+C: select name from sys.tables where name = 't'
+  C: 1 rows [t]
+A: rollback
+  A: done
+  B: done
+B?
+C?
+
+## a drop index waiting on a write, another name read by its holder and another #e6563bf6
+A: begin tran; update t set v = 1
+  A: 1 affected
+B: drop index iv on t
+  B waits
+A: select name from sys.tables where name = 'u'
+  A: 1 rows [u]
+C: select name from sys.tables where name = 'u'
+  C: 1 rows [u]
+A: rollback
+  A: done
+  B: done
+B?
+C?
+
+## a drop index waiting on a read kept, every name read by its holder and another #777c6059
+A: begin tran; select count(*) from t with (holdlock)
+  A: 1 rows [1]
+B: drop index iv on t
+  B waits
+A: select count(*) from sys.objects where type = 'U'
+  A: 1 rows [2]
+C: select count(*) from sys.objects where type = 'U'
+  C: 1 rows [2]
+A: rollback
+  A: done
+  B: done
+B?
+C?
+
+## a drop index waiting on a read kept, the name read by its holder and another #c09cb4d3
+A: begin tran; select count(*) from t with (holdlock)
+  A: 1 rows [1]
+B: drop index iv on t
+  B waits
+A: select name from sys.tables where name = 't'
+  A: 1 rows [t]
+C: select name from sys.tables where name = 't'
+  C: 1 rows [t]
+A: rollback
+  A: done
+  B: done
+B?
+C?
+
+## a drop index waiting on a read kept, another name read by its holder and another #d43b9f37
+A: begin tran; select count(*) from t with (holdlock)
+  A: 1 rows [1]
+B: drop index iv on t
+  B waits
+A: select name from sys.tables where name = 'u'
+  A: 1 rows [u]
+C: select name from sys.tables where name = 'u'
+  C: 1 rows [u]
+A: rollback
+  A: done
+  B: done
+B?
+C?
+
+## a rebuild waiting on a write, every name read by its holder and another #156744cc
+A: begin tran; update t set v = 1
+  A: 1 affected
+B: alter index iv on t rebuild
+  B waits
+A: select count(*) from sys.objects where type = 'U'
+  A: 1 rows [2]
+C: select count(*) from sys.objects where type = 'U'
+  C: 1 rows [2]
+A: rollback
+  A: done
+  B: done
+B?
+C?
+
+## a rebuild waiting on a write, the name read by its holder and another #a96d7f45
+A: begin tran; update t set v = 1
+  A: 1 affected
+B: alter index iv on t rebuild
+  B waits
+A: select name from sys.tables where name = 't'
+  A: 1 rows [t]
+C: select name from sys.tables where name = 't'
+  C: 1 rows [t]
+A: rollback
+  A: done
+  B: done
+B?
+C?
+
+## a rebuild waiting on a write, another name read by its holder and another #9491d7cc
+A: begin tran; update t set v = 1
+  A: 1 affected
+B: alter index iv on t rebuild
+  B waits
+A: select name from sys.tables where name = 'u'
+  A: 1 rows [u]
+C: select name from sys.tables where name = 'u'
+  C: 1 rows [u]
+A: rollback
+  A: done
+  B: done
+B?
+C?
+
+## a rebuild waiting on a read kept, every name read by its holder and another #91c16d5e
+A: begin tran; select count(*) from t with (holdlock)
+  A: 1 rows [1]
+B: alter index iv on t rebuild
+  B waits
+A: select count(*) from sys.objects where type = 'U'
+  A: 1 rows [2]
+C: select count(*) from sys.objects where type = 'U'
+  C: 1 rows [2]
+A: rollback
+  A: done
+  B: done
+B?
+C?
+
+## a rebuild waiting on a read kept, the name read by its holder and another #b7adb33c
+A: begin tran; select count(*) from t with (holdlock)
+  A: 1 rows [1]
+B: alter index iv on t rebuild
+  B waits
+A: select name from sys.tables where name = 't'
+  A: 1 rows [t]
+C: select name from sys.tables where name = 't'
+  C: 1 rows [t]
+A: rollback
+  A: done
+  B: done
+B?
+C?
+
+## a rebuild waiting on a read kept, another name read by its holder and another #0ec08fe2
+A: begin tran; select count(*) from t with (holdlock)
+  A: 1 rows [1]
+B: alter index iv on t rebuild
+  B waits
+A: select name from sys.tables where name = 'u'
+  A: 1 rows [u]
+C: select name from sys.tables where name = 'u'
+  C: 1 rows [u]
+A: rollback
+  A: done
+  B: done
+B?
+C?
+
+## a disabled index waiting on a write, every name read by its holder and another #026e83e2
+A: begin tran; update t set v = 1
+  A: 1 affected
+B: alter index iv on t disable
+  B waits
+A: select count(*) from sys.objects where type = 'U'
+  A: 1 rows [2]
+C: select count(*) from sys.objects where type = 'U'
+  C: 1 rows [2]
+A: rollback
+  A: done
+  B: done
+B?
+C?
+
+## a disabled index waiting on a write, the name read by its holder and another #0d984908
+A: begin tran; update t set v = 1
+  A: 1 affected
+B: alter index iv on t disable
+  B waits
+A: select name from sys.tables where name = 't'
+  A: 1 rows [t]
+C: select name from sys.tables where name = 't'
+  C: 1 rows [t]
+A: rollback
+  A: done
+  B: done
+B?
+C?
+
+## a disabled index waiting on a write, another name read by its holder and another #417dea86
+A: begin tran; update t set v = 1
+  A: 1 affected
+B: alter index iv on t disable
+  B waits
+A: select name from sys.tables where name = 'u'
+  A: 1 rows [u]
+C: select name from sys.tables where name = 'u'
+  C: 1 rows [u]
+A: rollback
+  A: done
+  B: done
+B?
+C?
+
+## a disabled index waiting on a read kept, every name read by its holder and another #8d9f7ef9
+A: begin tran; select count(*) from t with (holdlock)
+  A: 1 rows [1]
+B: alter index iv on t disable
+  B waits
+A: select count(*) from sys.objects where type = 'U'
+  A: 1 rows [2]
+C: select count(*) from sys.objects where type = 'U'
+  C: 1 rows [2]
+A: rollback
+  A: done
+  B: done
+B?
+C?
+
+## a disabled index waiting on a read kept, the name read by its holder and another #ee75a5b5
+A: begin tran; select count(*) from t with (holdlock)
+  A: 1 rows [1]
+B: alter index iv on t disable
+  B waits
+A: select name from sys.tables where name = 't'
+  A: 1 rows [t]
+C: select name from sys.tables where name = 't'
+  C: 1 rows [t]
+A: rollback
+  A: done
+  B: done
+B?
+C?
+
+## a disabled index waiting on a read kept, another name read by its holder and another #653b414a
+A: begin tran; select count(*) from t with (holdlock)
+  A: 1 rows [1]
+B: alter index iv on t disable
+  B waits
+A: select name from sys.tables where name = 'u'
+  A: 1 rows [u]
+C: select name from sys.tables where name = 'u'
+  C: 1 rows [u]
+A: rollback
+  A: done
+  B: done
+B?
+C?
+
+## an index option waiting on a write, every name read by its holder and another #0cb7f6f4
+A: begin tran; update t set v = 1
+  A: 1 affected
+B: alter index iv on t set (allow_page_locks = off)
+  B waits
+A: select count(*) from sys.objects where type = 'U'
+  A: 1 rows [2]
+C: select count(*) from sys.objects where type = 'U'
+  C: 1 rows [2]
+A: rollback
+  A: done
+  B: done
+B?
+C?
+
+## an index option waiting on a write, the name read by its holder and another #31a5f48c
+A: begin tran; update t set v = 1
+  A: 1 affected
+B: alter index iv on t set (allow_page_locks = off)
+  B waits
+A: select name from sys.tables where name = 't'
+  A: 1 rows [t]
+C: select name from sys.tables where name = 't'
+  C: 1 rows [t]
+A: rollback
+  A: done
+  B: done
+B?
+C?
+
+## an index option waiting on a write, another name read by its holder and another #b89b3b5e
+A: begin tran; update t set v = 1
+  A: 1 affected
+B: alter index iv on t set (allow_page_locks = off)
+  B waits
+A: select name from sys.tables where name = 'u'
+  A: 1 rows [u]
+C: select name from sys.tables where name = 'u'
+  C: 1 rows [u]
+A: rollback
+  A: done
+  B: done
+B?
+C?
+
+## an index option waiting on a read kept, every name read by its holder and another #04035833
+A: begin tran; select count(*) from t with (holdlock)
+  A: 1 rows [1]
+B: alter index iv on t set (allow_page_locks = off)
+  B waits
+A: select count(*) from sys.objects where type = 'U'
+  A: 1 rows [2]
+C: select count(*) from sys.objects where type = 'U'
+  C: 1 rows [2]
+A: rollback
+  A: done
+  B: done
+B?
+C?
+
+## an index option waiting on a read kept, the name read by its holder and another #cb980ac8
+A: begin tran; select count(*) from t with (holdlock)
+  A: 1 rows [1]
+B: alter index iv on t set (allow_page_locks = off)
+  B waits
+A: select name from sys.tables where name = 't'
+  A: 1 rows [t]
+C: select name from sys.tables where name = 't'
+  C: 1 rows [t]
+A: rollback
+  A: done
+  B: done
+B?
+C?
+
+## an index option waiting on a read kept, another name read by its holder and another #1da77649
+A: begin tran; select count(*) from t with (holdlock)
+  A: 1 rows [1]
+B: alter index iv on t set (allow_page_locks = off)
+  B waits
+A: select name from sys.tables where name = 'u'
+  A: 1 rows [u]
+C: select name from sys.tables where name = 'u'
+  C: 1 rows [u]
+A: rollback
+  A: done
+  B: done
+B?
+C?
+
+## a dropped trigger waiting on a write, every name read by its holder and another #7d33116d
+A: begin tran; update t set v = 1
+  A: 1 affected
+B: drop trigger tt
+  B waits
+A: select count(*) from sys.objects where type = 'U'
+  A: 1 rows [2]
+C: select count(*) from sys.objects where type = 'U'
+  C: 1 rows [2]
+A: rollback
+  A: done
+  B: done
+B?
+C?
+
+## a dropped trigger waiting on a write, the name read by its holder and another #4dec08e9
+A: begin tran; update t set v = 1
+  A: 1 affected
+B: drop trigger tt
+  B waits
+A: select name from sys.tables where name = 't'
+  A: 1 rows [t]
+C: select name from sys.tables where name = 't'
+  C: 1 rows [t]
+A: rollback
+  A: done
+  B: done
+B?
+C?
+
+## a dropped trigger waiting on a write, another name read by its holder and another #16515dae
+A: begin tran; update t set v = 1
+  A: 1 affected
+B: drop trigger tt
+  B waits
+A: select name from sys.tables where name = 'u'
+  A: 1 rows [u]
+C: select name from sys.tables where name = 'u'
+  C: 1 rows [u]
+A: rollback
+  A: done
+  B: done
+B?
+C?
+
+## a dropped trigger waiting on a read kept, every name read by its holder and another #f7c9e11b
+A: begin tran; select count(*) from t with (holdlock)
+  A: 1 rows [1]
+B: drop trigger tt
+  B waits
+A: select count(*) from sys.objects where type = 'U'
+  A: 1 rows [2]
+C: select count(*) from sys.objects where type = 'U'
+  C: 1 rows [2]
+A: rollback
+  A: done
+  B: done
+B?
+C?
+
+## a dropped trigger waiting on a read kept, the name read by its holder and another #48db7433
+A: begin tran; select count(*) from t with (holdlock)
+  A: 1 rows [1]
+B: drop trigger tt
+  B waits
+A: select name from sys.tables where name = 't'
+  A: 1 rows [t]
+C: select name from sys.tables where name = 't'
+  C: 1 rows [t]
+A: rollback
+  A: done
+  B: done
+B?
+C?
+
+## a dropped trigger waiting on a read kept, another name read by its holder and another #c5c2fd92
+A: begin tran; select count(*) from t with (holdlock)
+  A: 1 rows [1]
+B: drop trigger tt
+  B waits
+A: select name from sys.tables where name = 'u'
+  A: 1 rows [u]
+C: select name from sys.tables where name = 'u'
+  C: 1 rows [u]
+A: rollback
+  A: done
+  B: done
+B?
+C?
+
+## a disabled trigger waiting on a write, every name read by its holder and another #10002869
+A: begin tran; update t set v = 1
+  A: 1 affected
+B: disable trigger tt on t
+  B waits
+A: select count(*) from sys.objects where type = 'U'
+  A: 1 rows [2]
+C: select count(*) from sys.objects where type = 'U'
+  C: 1 rows [2]
+A: rollback
+  A: done
+  B: done
+B?
+C?
+
+## a disabled trigger waiting on a write, the name read by its holder and another #6ad70b50
+A: begin tran; update t set v = 1
+  A: 1 affected
+B: disable trigger tt on t
+  B waits
+A: select name from sys.tables where name = 't'
+  A: 1 rows [t]
+C: select name from sys.tables where name = 't'
+  C: 1 rows [t]
+A: rollback
+  A: done
+  B: done
+B?
+C?
+
+## a disabled trigger waiting on a write, another name read by its holder and another #89c7a977
+A: begin tran; update t set v = 1
+  A: 1 affected
+B: disable trigger tt on t
+  B waits
+A: select name from sys.tables where name = 'u'
+  A: 1 rows [u]
+C: select name from sys.tables where name = 'u'
+  C: 1 rows [u]
+A: rollback
+  A: done
+  B: done
+B?
+C?
+
+## a disabled trigger waiting on a read kept, every name read by its holder and another #8e4d9cec
+A: begin tran; select count(*) from t with (holdlock)
+  A: 1 rows [1]
+B: disable trigger tt on t
+  B waits
+A: select count(*) from sys.objects where type = 'U'
+  A: 1 rows [2]
+C: select count(*) from sys.objects where type = 'U'
+  C: 1 rows [2]
+A: rollback
+  A: done
+  B: done
+B?
+C?
+
+## a disabled trigger waiting on a read kept, the name read by its holder and another #03d76c40
+A: begin tran; select count(*) from t with (holdlock)
+  A: 1 rows [1]
+B: disable trigger tt on t
+  B waits
+A: select name from sys.tables where name = 't'
+  A: 1 rows [t]
+C: select name from sys.tables where name = 't'
+  C: 1 rows [t]
+A: rollback
+  A: done
+  B: done
+B?
+C?
+
+## a disabled trigger waiting on a read kept, another name read by its holder and another #a2b14932
+A: begin tran; select count(*) from t with (holdlock)
+  A: 1 rows [1]
+B: disable trigger tt on t
+  B waits
+A: select name from sys.tables where name = 'u'
+  A: 1 rows [u]
+C: select name from sys.tables where name = 'u'
+  C: 1 rows [u]
+A: rollback
+  A: done
+  B: done
+B?
+C?
+
+## statistics waiting on a write, every name read by its holder and another #60baa45e
+A: begin tran; update t set v = 1
+  A: 1 affected
+B: create statistics st on t (v)
+  B: done
+A: select count(*) from sys.objects where type = 'U'
+  A: 1 rows [2]
+C: select count(*) from sys.objects where type = 'U'
+  C: 1 rows [2]
+A: rollback
+  A: done
+B?
+C?
+
+## statistics waiting on a write, the name read by its holder and another #ab0e28ef
+A: begin tran; update t set v = 1
+  A: 1 affected
+B: create statistics st on t (v)
+  B: done
+A: select name from sys.tables where name = 't'
+  A: 1 rows [t]
+C: select name from sys.tables where name = 't'
+  C: 1 rows [t]
+A: rollback
+  A: done
+B?
+C?
+
+## statistics waiting on a write, another name read by its holder and another #332e35dd
+A: begin tran; update t set v = 1
+  A: 1 affected
+B: create statistics st on t (v)
+  B: done
+A: select name from sys.tables where name = 'u'
+  A: 1 rows [u]
+C: select name from sys.tables where name = 'u'
+  C: 1 rows [u]
+A: rollback
+  A: done
+B?
+C?
+
+## statistics waiting on a read kept, every name read by its holder and another #d3c47175
+A: begin tran; select count(*) from t with (holdlock)
+  A: 1 rows [1]
+B: create statistics st on t (v)
+  B: done
+A: select count(*) from sys.objects where type = 'U'
+  A: 1 rows [2]
+C: select count(*) from sys.objects where type = 'U'
+  C: 1 rows [2]
+A: rollback
+  A: done
+B?
+C?
+
+## statistics waiting on a read kept, the name read by its holder and another #303e7607
+A: begin tran; select count(*) from t with (holdlock)
+  A: 1 rows [1]
+B: create statistics st on t (v)
+  B: done
+A: select name from sys.tables where name = 't'
+  A: 1 rows [t]
+C: select name from sys.tables where name = 't'
+  C: 1 rows [t]
+A: rollback
+  A: done
+B?
+C?
+
+## statistics waiting on a read kept, another name read by its holder and another #617d43a8
+A: begin tran; select count(*) from t with (holdlock)
+  A: 1 rows [1]
+B: create statistics st on t (v)
+  B: done
+A: select name from sys.tables where name = 'u'
+  A: 1 rows [u]
+C: select name from sys.tables where name = 'u'
+  C: 1 rows [u]
+A: rollback
+  A: done
+B?
+C?
+
+## a clustered index beside it waiting on a write, every name read by its holder and another #ea471d2f
+A: begin tran; update t set v = 1
+  A: 1 affected
+B: create clustered index cx on u (id)
+  B: done
+A: select count(*) from sys.objects where type = 'U'
+  A: 1 rows [2]
+C: select count(*) from sys.objects where type = 'U'
+  C: 1 rows [2]
+A: rollback
+  A: done
+B?
+C?
+
+## a clustered index beside it waiting on a write, the name read by its holder and another #6b3d6590
+A: begin tran; update t set v = 1
+  A: 1 affected
+B: create clustered index cx on u (id)
+  B: done
+A: select name from sys.tables where name = 't'
+  A: 1 rows [t]
+C: select name from sys.tables where name = 't'
+  C: 1 rows [t]
+A: rollback
+  A: done
+B?
+C?
+
+## a clustered index beside it waiting on a write, another name read by its holder and another #4d6a20ec
+A: begin tran; update t set v = 1
+  A: 1 affected
+B: create clustered index cx on u (id)
+  B: done
+A: select name from sys.tables where name = 'u'
+  A: 1 rows [u]
+C: select name from sys.tables where name = 'u'
+  C: 1 rows [u]
+A: rollback
+  A: done
+B?
+C?
+
+## a clustered index beside it waiting on a read kept, every name read by its holder and another #ddad4315
+A: begin tran; select count(*) from t with (holdlock)
+  A: 1 rows [1]
+B: create clustered index cx on u (id)
+  B: done
+A: select count(*) from sys.objects where type = 'U'
+  A: 1 rows [2]
+C: select count(*) from sys.objects where type = 'U'
+  C: 1 rows [2]
+A: rollback
+  A: done
+B?
+C?
+
+## a clustered index beside it waiting on a read kept, the name read by its holder and another #5258852a
+A: begin tran; select count(*) from t with (holdlock)
+  A: 1 rows [1]
+B: create clustered index cx on u (id)
+  B: done
+A: select name from sys.tables where name = 't'
+  A: 1 rows [t]
+C: select name from sys.tables where name = 't'
+  C: 1 rows [t]
+A: rollback
+  A: done
+B?
+C?
+
+## a clustered index beside it waiting on a read kept, another name read by its holder and another #361bcba0
+A: begin tran; select count(*) from t with (holdlock)
+  A: 1 rows [1]
+B: create clustered index cx on u (id)
+  B: done
+A: select name from sys.tables where name = 'u'
+  A: 1 rows [u]
+C: select name from sys.tables where name = 'u'
+  C: 1 rows [u]
+A: rollback
+  A: done
+B?
+C?
+
+## an added column open in a transaction, every name #ce6de20a
+B: begin tran; alter table t add c int
+  B: done
+C: select count(*) from sys.objects where type = 'U'
+  C waits
+B: rollback
+  B: done
+  C: 1 rows [2]
+C?
+
+## an added column open in a transaction, the name #e4788bc6
+B: begin tran; alter table t add c int
+  B: done
+C: select name from sys.tables where name = 't'
+  C waits
+B: rollback
+  B: done
+  C: 1 rows [t]
+C?
+
+## an added column open in a transaction, object_id #51e9ae1c
+B: begin tran; alter table t add c int
+  B: done
+C: select case when object_id('t') is null then 'none' else 'there' end
+  C waits
+B: rollback
+  B: done
+  C: 1 rows [there]
+C?
+
+## an added column open in a transaction, its columns #4c2c05e7
+B: begin tran; alter table t add c int
+  B: done
+C: select count(*) from sys.columns where object_id = object_id('t')
+  C waits
+B: rollback
+  B: done
+  C: 1 rows [3]
+C?
+
+## an added column open in a transaction, another name #e78a09c4
+B: begin tran; alter table t add c int
+  B: done
+C: select name from sys.tables where name = 'u'
+  C: 1 rows [u]
+B: rollback
+  B: done
+C?
+
+## a dropped column open in a transaction, every name #7c1adab7
+B: begin tran; alter table t drop column w
+  B: Msg 5074 state 1: The index 'iv' is dependent on column 'w'. ALTER TABLE DROP COLUMN w failed because one or more objects access this column.
+C: select count(*) from sys.objects where type = 'U'
+  C: 1 rows [2]
+B: rollback
+  B: Msg 3903 state 1: The ROLLBACK TRANSACTION request has no corresponding BEGIN TRANSACTION.
+C?
+
+## a dropped column open in a transaction, the name #c29b8082
+B: begin tran; alter table t drop column w
+  B: Msg 5074 state 1: The index 'iv' is dependent on column 'w'. ALTER TABLE DROP COLUMN w failed because one or more objects access this column.
+C: select name from sys.tables where name = 't'
+  C: 1 rows [t]
+B: rollback
+  B: Msg 3903 state 1: The ROLLBACK TRANSACTION request has no corresponding BEGIN TRANSACTION.
+C?
+
+## a dropped column open in a transaction, object_id #06d0e1a1
+B: begin tran; alter table t drop column w
+  B: Msg 5074 state 1: The index 'iv' is dependent on column 'w'. ALTER TABLE DROP COLUMN w failed because one or more objects access this column.
+C: select case when object_id('t') is null then 'none' else 'there' end
+  C: 1 rows [there]
+B: rollback
+  B: Msg 3903 state 1: The ROLLBACK TRANSACTION request has no corresponding BEGIN TRANSACTION.
+C?
+
+## a dropped column open in a transaction, its columns #f7f742cb
+B: begin tran; alter table t drop column w
+  B: Msg 5074 state 1: The index 'iv' is dependent on column 'w'. ALTER TABLE DROP COLUMN w failed because one or more objects access this column.
+C: select count(*) from sys.columns where object_id = object_id('t')
+  C: 1 rows [3]
+B: rollback
+  B: Msg 3903 state 1: The ROLLBACK TRANSACTION request has no corresponding BEGIN TRANSACTION.
+C?
+
+## a dropped column open in a transaction, another name #2e788323
+B: begin tran; alter table t drop column w
+  B: Msg 5074 state 1: The index 'iv' is dependent on column 'w'. ALTER TABLE DROP COLUMN w failed because one or more objects access this column.
+C: select name from sys.tables where name = 'u'
+  C: 1 rows [u]
+B: rollback
+  B: Msg 3903 state 1: The ROLLBACK TRANSACTION request has no corresponding BEGIN TRANSACTION.
+C?
+
+## a retyped column open in a transaction, every name #3ccfb532
+B: begin tran; alter table t alter column w bigint
+  B: Msg 5074 state 1: The index 'iv' is dependent on column 'w'. ALTER TABLE ALTER COLUMN w failed because one or more objects access this column.
+C: select count(*) from sys.objects where type = 'U'
+  C: 1 rows [2]
+B: rollback
+  B: Msg 3903 state 1: The ROLLBACK TRANSACTION request has no corresponding BEGIN TRANSACTION.
+C?
+
+## a retyped column open in a transaction, the name #703f6569
+B: begin tran; alter table t alter column w bigint
+  B: Msg 5074 state 1: The index 'iv' is dependent on column 'w'. ALTER TABLE ALTER COLUMN w failed because one or more objects access this column.
+C: select name from sys.tables where name = 't'
+  C: 1 rows [t]
+B: rollback
+  B: Msg 3903 state 1: The ROLLBACK TRANSACTION request has no corresponding BEGIN TRANSACTION.
+C?
+
+## a retyped column open in a transaction, object_id #8c7d12ef
+B: begin tran; alter table t alter column w bigint
+  B: Msg 5074 state 1: The index 'iv' is dependent on column 'w'. ALTER TABLE ALTER COLUMN w failed because one or more objects access this column.
+C: select case when object_id('t') is null then 'none' else 'there' end
+  C: 1 rows [there]
+B: rollback
+  B: Msg 3903 state 1: The ROLLBACK TRANSACTION request has no corresponding BEGIN TRANSACTION.
+C?
+
+## a retyped column open in a transaction, its columns #b2fb1b9a
+B: begin tran; alter table t alter column w bigint
+  B: Msg 5074 state 1: The index 'iv' is dependent on column 'w'. ALTER TABLE ALTER COLUMN w failed because one or more objects access this column.
+C: select count(*) from sys.columns where object_id = object_id('t')
+  C: 1 rows [3]
+B: rollback
+  B: Msg 3903 state 1: The ROLLBACK TRANSACTION request has no corresponding BEGIN TRANSACTION.
+C?
+
+## a retyped column open in a transaction, another name #5416a1e2
+B: begin tran; alter table t alter column w bigint
+  B: Msg 5074 state 1: The index 'iv' is dependent on column 'w'. ALTER TABLE ALTER COLUMN w failed because one or more objects access this column.
+C: select name from sys.tables where name = 'u'
+  C: 1 rows [u]
+B: rollback
+  B: Msg 3903 state 1: The ROLLBACK TRANSACTION request has no corresponding BEGIN TRANSACTION.
+C?
+
+## an added constraint open in a transaction, every name #80c85f79
+B: begin tran; alter table t add constraint ck check (v > -1)
+  B: done
+C: select count(*) from sys.objects where type = 'U'
+  C waits
+B: rollback
+  B: done
+  C: 1 rows [2]
+C?
+
+## an added constraint open in a transaction, the name #a62797d6
+B: begin tran; alter table t add constraint ck check (v > -1)
+  B: done
+C: select name from sys.tables where name = 't'
+  C waits
+B: rollback
+  B: done
+  C: 1 rows [t]
+C?
+
+## an added constraint open in a transaction, object_id #faa128cb
+B: begin tran; alter table t add constraint ck check (v > -1)
+  B: done
+C: select case when object_id('t') is null then 'none' else 'there' end
+  C waits
+B: rollback
+  B: done
+  C: 1 rows [there]
+C?
+
+## an added constraint open in a transaction, its columns #b839a536
+B: begin tran; alter table t add constraint ck check (v > -1)
+  B: done
+C: select count(*) from sys.columns where object_id = object_id('t')
+  C waits
+B: rollback
+  B: done
+  C: 1 rows [3]
+C?
+
+## an added constraint open in a transaction, another name #d28c99b4
+B: begin tran; alter table t add constraint ck check (v > -1)
+  B: done
+C: select name from sys.tables where name = 'u'
+  C: 1 rows [u]
+B: rollback
+  B: done
+C?
+
+## a drop open in a transaction, every name #9bedf79f
+B: begin tran; drop table t
+  B: done
+C: select count(*) from sys.objects where type = 'U'
+  C waits
+B: rollback
+  B: done
+  C: 1 rows [2]
+C?
+
+## a drop open in a transaction, the name #483958d8
+B: begin tran; drop table t
+  B: done
+C: select name from sys.tables where name = 't'
+  C waits
+B: rollback
+  B: done
+  C: 1 rows [t]
+C?
+
+## a drop open in a transaction, object_id #196851f9
+B: begin tran; drop table t
+  B: done
+C: select case when object_id('t') is null then 'none' else 'there' end
+  C waits
+B: rollback
+  B: done
+  C: 1 rows [there]
+C?
+
+## a drop open in a transaction, its columns #d92cf3c7
+B: begin tran; drop table t
+  B: done
+C: select count(*) from sys.columns where object_id = object_id('t')
+  C waits
+B: rollback
+  B: done
+  C: 1 rows [3]
+C?
+
+## a drop open in a transaction, another name #c6f75207
+B: begin tran; drop table t
+  B: done
+C: select name from sys.tables where name = 'u'
+  C: 1 rows [u]
+B: rollback
+  B: done
+C?
+
+## a truncate open in a transaction, every name #4349c3d9
+B: begin tran; truncate table t
+  B: done
+C: select count(*) from sys.objects where type = 'U'
+  C: 1 rows [2]
+B: rollback
+  B: done
+C?
+
+## a truncate open in a transaction, the name #7566b54b
+B: begin tran; truncate table t
+  B: done
+C: select name from sys.tables where name = 't'
+  C: 1 rows [t]
+B: rollback
+  B: done
+C?
+
+## a truncate open in a transaction, object_id #63b4818d
+B: begin tran; truncate table t
+  B: done
+C: select case when object_id('t') is null then 'none' else 'there' end
+  C waits
+B: rollback
+  B: done
+  C: 1 rows [there]
+C?
+
+## a truncate open in a transaction, its columns #65802411
+B: begin tran; truncate table t
+  B: done
+C: select count(*) from sys.columns where object_id = object_id('t')
+  C waits
+B: rollback
+  B: done
+  C: 1 rows [3]
+C?
+
+## a truncate open in a transaction, another name #7f1f32df
+B: begin tran; truncate table t
+  B: done
+C: select name from sys.tables where name = 'u'
+  C: 1 rows [u]
+B: rollback
+  B: done
+C?
+
+## a rename open in a transaction, every name #d0305eff
+B: begin tran; exec sp_rename 't', 't2'
+  B: done
+C: select count(*) from sys.objects where type = 'U'
+  C waits
+B: rollback
+  B: done
+  C: 1 rows [2]
+C?
+
+## a rename open in a transaction, the name #bae3d567
+B: begin tran; exec sp_rename 't', 't2'
+  B: done
+C: select name from sys.tables where name = 't'
+  C waits
+B: rollback
+  B: done
+  C: 1 rows [t]
+C?
+
+## a rename open in a transaction, object_id #9f0caa60
+B: begin tran; exec sp_rename 't', 't2'
+  B: done
+C: select case when object_id('t') is null then 'none' else 'there' end
+  C waits
+B: rollback
+  B: done
+  C: 1 rows [there]
+C?
+
+## a rename open in a transaction, its columns #c867115f
+B: begin tran; exec sp_rename 't', 't2'
+  B: done
+C: select count(*) from sys.columns where object_id = object_id('t')
+  C waits
+B: rollback
+  B: done
+  C: 1 rows [3]
+C?
+
+## a rename open in a transaction, another name #fb243654
+B: begin tran; exec sp_rename 't', 't2'
+  B: done
+C: select name from sys.tables where name = 'u'
+  C: 1 rows [u]
+B: rollback
+  B: done
+C?
+
+## a create index open in a transaction, every name #f6f6c4f0
+B: begin tran; create index ix on t (v)
+  B: done
+C: select count(*) from sys.objects where type = 'U'
+  C waits
+B: rollback
+  B: done
+  C: 1 rows [2]
+C?
+
+## a create index open in a transaction, the name #788f4033
+B: begin tran; create index ix on t (v)
+  B: done
+C: select name from sys.tables where name = 't'
+  C waits
+B: rollback
+  B: done
+  C: 1 rows [t]
+C?
+
+## a create index open in a transaction, object_id #b932811d
+B: begin tran; create index ix on t (v)
+  B: done
+C: select case when object_id('t') is null then 'none' else 'there' end
+  C: 1 rows [there]
+B: rollback
+  B: done
+C?
+
+## a create index open in a transaction, its columns #ffd3ea23
+B: begin tran; create index ix on t (v)
+  B: done
+C: select count(*) from sys.columns where object_id = object_id('t')
+  C: 1 rows [3]
+B: rollback
+  B: done
+C?
+
+## a create index open in a transaction, another name #111838f6
+B: begin tran; create index ix on t (v)
+  B: done
+C: select name from sys.tables where name = 'u'
+  C: 1 rows [u]
+B: rollback
+  B: done
+C?
+
+## a dropped view beside it open in a transaction, every name #7b9fd83b
+B: begin tran; drop view vw
+  B: done
+C: select count(*) from sys.objects where type = 'U'
+  C waits
+B: rollback
+  B: done
+  C: 1 rows [2]
+C?
+
+## a dropped view beside it open in a transaction, the name #d5c57f7b
+B: begin tran; drop view vw
+  B: done
+C: select name from sys.tables where name = 't'
+  C: 1 rows [t]
+B: rollback
+  B: done
+C?
+
+## a dropped view beside it open in a transaction, object_id #6312b55a
+B: begin tran; drop view vw
+  B: done
+C: select case when object_id('t') is null then 'none' else 'there' end
+  C: 1 rows [there]
+B: rollback
+  B: done
+C?
+
+## a dropped view beside it open in a transaction, its columns #7a2cd414
+B: begin tran; drop view vw
+  B: done
+C: select count(*) from sys.columns where object_id = object_id('t')
+  C: 1 rows [3]
+B: rollback
+  B: done
+C?
+
+## a dropped view beside it open in a transaction, another name #8892f0a6
+B: begin tran; drop view vw
+  B: done
+C: select name from sys.tables where name = 'u'
+  C: 1 rows [u]
+B: rollback
+  B: done
+C?
+
+## an altered view beside it open in a transaction, every name #e00eadc7
+B: begin tran; exec('alter view vw as select id from t')
+  B: done
+C: select count(*) from sys.objects where type = 'U'
+  C waits
+B: rollback
+  B: done
+  C: 1 rows [2]
+C?
+
+## an altered view beside it open in a transaction, the name #3bba0c74
+B: begin tran; exec('alter view vw as select id from t')
+  B: done
+C: select name from sys.tables where name = 't'
+  C: 1 rows [t]
+B: rollback
+  B: done
+C?
+
+## an altered view beside it open in a transaction, object_id #f0560ca1
+B: begin tran; exec('alter view vw as select id from t')
+  B: done
+C: select case when object_id('t') is null then 'none' else 'there' end
+  C: 1 rows [there]
+B: rollback
+  B: done
+C?
+
+## an altered view beside it open in a transaction, its columns #2d7a2c6c
+B: begin tran; exec('alter view vw as select id from t')
+  B: done
+C: select count(*) from sys.columns where object_id = object_id('t')
+  C: 1 rows [3]
+B: rollback
+  B: done
+C?
+
+## an altered view beside it open in a transaction, another name #388c5e9d
+B: begin tran; exec('alter view vw as select id from t')
+  B: done
+C: select name from sys.tables where name = 'u'
+  C: 1 rows [u]
+B: rollback
+  B: done
+C?
+
+## a trigger open in a transaction, every name #253577df
+B: begin tran; exec('create trigger tr on t after insert as return')
+  B: done
+C: select count(*) from sys.objects where type = 'U'
+  C waits
+B: rollback
+  B: done
+  C: 1 rows [2]
+C?
+
+## a trigger open in a transaction, the name #4582a949
+B: begin tran; exec('create trigger tr on t after insert as return')
+  B: done
+C: select name from sys.tables where name = 't'
+  C waits
+B: rollback
+  B: done
+  C: 1 rows [t]
+C?
+
+## a trigger open in a transaction, object_id #c8436f78
+B: begin tran; exec('create trigger tr on t after insert as return')
+  B: done
+C: select case when object_id('t') is null then 'none' else 'there' end
+  C waits
+B: rollback
+  B: done
+  C: 1 rows [there]
+C?
+
+## a trigger open in a transaction, its columns #7cdd7101
+B: begin tran; exec('create trigger tr on t after insert as return')
+  B: done
+C: select count(*) from sys.columns where object_id = object_id('t')
+  C waits
+B: rollback
+  B: done
+  C: 1 rows [3]
+C?
+
+## a trigger open in a transaction, another name #af2b51ac
+B: begin tran; exec('create trigger tr on t after insert as return')
+  B: done
+C: select name from sys.tables where name = 'u'
+  C: 1 rows [u]
+B: rollback
+  B: done
+C?
+
+## a permission open in a transaction, every name #2fb8545e
+B: begin tran; grant select on t to public
+  B: done
+C: select count(*) from sys.objects where type = 'U'
+  C: 1 rows [2]
+B: rollback
+  B: done
+C?
+
+## a permission open in a transaction, the name #a0604d2b
+B: begin tran; grant select on t to public
+  B: done
+C: select name from sys.tables where name = 't'
+  C: 1 rows [t]
+B: rollback
+  B: done
+C?
+
+## a permission open in a transaction, object_id #f104738d
+B: begin tran; grant select on t to public
+  B: done
+C: select case when object_id('t') is null then 'none' else 'there' end
+  C: 1 rows [there]
+B: rollback
+  B: done
+C?
+
+## a permission open in a transaction, its columns #d5bdf2c7
+B: begin tran; grant select on t to public
+  B: done
+C: select count(*) from sys.columns where object_id = object_id('t')
+  C: 1 rows [3]
+B: rollback
+  B: done
+C?
+
+## a permission open in a transaction, another name #c4b0ea78
+B: begin tran; grant select on t to public
+  B: done
+C: select name from sys.tables where name = 'u'
+  C: 1 rows [u]
+B: rollback
+  B: done
+C?
+
+## a drop index open in a transaction, every name #295c4cda
+B: begin tran; drop index iv on t
+  B: done
+C: select count(*) from sys.objects where type = 'U'
+  C waits
+B: rollback
+  B: done
+  C: 1 rows [2]
+C?
+
+## a drop index open in a transaction, the name #d43145d4
+B: begin tran; drop index iv on t
+  B: done
+C: select name from sys.tables where name = 't'
+  C waits
+B: rollback
+  B: done
+  C: 1 rows [t]
+C?
+
+## a drop index open in a transaction, object_id #ffb6f33b
+B: begin tran; drop index iv on t
+  B: done
+C: select case when object_id('t') is null then 'none' else 'there' end
+  C waits
+B: rollback
+  B: done
+  C: 1 rows [there]
+C?
+
+## a drop index open in a transaction, its columns #f8a90c33
+B: begin tran; drop index iv on t
+  B: done
+C: select count(*) from sys.columns where object_id = object_id('t')
+  C waits
+B: rollback
+  B: done
+  C: 1 rows [3]
+C?
+
+## a drop index open in a transaction, another name #ac9a6634
+B: begin tran; drop index iv on t
+  B: done
+C: select name from sys.tables where name = 'u'
+  C: 1 rows [u]
+B: rollback
+  B: done
+C?
+
+## a rebuild open in a transaction, every name #d9ef9ff0
+B: begin tran; alter index iv on t rebuild
+  B: done
+C: select count(*) from sys.objects where type = 'U'
+  C waits
+B: rollback
+  B: done
+  C: 1 rows [2]
+C?
+
+## a rebuild open in a transaction, the name #0f1a7ee3
+B: begin tran; alter index iv on t rebuild
+  B: done
+C: select name from sys.tables where name = 't'
+  C waits
+B: rollback
+  B: done
+  C: 1 rows [t]
+C?
+
+## a rebuild open in a transaction, object_id #8ee330fa
+B: begin tran; alter index iv on t rebuild
+  B: done
+C: select case when object_id('t') is null then 'none' else 'there' end
+  C waits
+B: rollback
+  B: done
+  C: 1 rows [there]
+C?
+
+## a rebuild open in a transaction, its columns #a846bc7a
+B: begin tran; alter index iv on t rebuild
+  B: done
+C: select count(*) from sys.columns where object_id = object_id('t')
+  C waits
+B: rollback
+  B: done
+  C: 1 rows [3]
+C?
+
+## a rebuild open in a transaction, another name #8368f813
+B: begin tran; alter index iv on t rebuild
+  B: done
+C: select name from sys.tables where name = 'u'
+  C: 1 rows [u]
+B: rollback
+  B: done
+C?
+
+## a disabled index open in a transaction, every name #245ceae8
+B: begin tran; alter index iv on t disable
+  B: done
+C: select count(*) from sys.objects where type = 'U'
+  C waits
+B: rollback
+  B: done
+  C: 1 rows [2]
+C?
+
+## a disabled index open in a transaction, the name #b146426c
+B: begin tran; alter index iv on t disable
+  B: done
+C: select name from sys.tables where name = 't'
+  C waits
+B: rollback
+  B: done
+  C: 1 rows [t]
+C?
+
+## a disabled index open in a transaction, object_id #ec03e699
+B: begin tran; alter index iv on t disable
+  B: done
+C: select case when object_id('t') is null then 'none' else 'there' end
+  C waits
+B: rollback
+  B: done
+  C: 1 rows [there]
+C?
+
+## a disabled index open in a transaction, its columns #266f8389
+B: begin tran; alter index iv on t disable
+  B: done
+C: select count(*) from sys.columns where object_id = object_id('t')
+  C waits
+B: rollback
+  B: done
+  C: 1 rows [3]
+C?
+
+## a disabled index open in a transaction, another name #6e47727e
+B: begin tran; alter index iv on t disable
+  B: done
+C: select name from sys.tables where name = 'u'
+  C: 1 rows [u]
+B: rollback
+  B: done
+C?
+
+## an index option open in a transaction, every name #a7d75b0f
+B: begin tran; alter index iv on t set (allow_page_locks = off)
+  B: done
+C: select count(*) from sys.objects where type = 'U'
+  C waits
+B: rollback
+  B: done
+  C: 1 rows [2]
+C?
+
+## an index option open in a transaction, the name #a40b826c
+B: begin tran; alter index iv on t set (allow_page_locks = off)
+  B: done
+C: select name from sys.tables where name = 't'
+  C waits
+B: rollback
+  B: done
+  C: 1 rows [t]
+C?
+
+## an index option open in a transaction, object_id #99ed6e20
+B: begin tran; alter index iv on t set (allow_page_locks = off)
+  B: done
+C: select case when object_id('t') is null then 'none' else 'there' end
+  C waits
+B: rollback
+  B: done
+  C: 1 rows [there]
+C?
+
+## an index option open in a transaction, its columns #f8b0ca0a
+B: begin tran; alter index iv on t set (allow_page_locks = off)
+  B: done
+C: select count(*) from sys.columns where object_id = object_id('t')
+  C waits
+B: rollback
+  B: done
+  C: 1 rows [3]
+C?
+
+## an index option open in a transaction, another name #15bbffa8
+B: begin tran; alter index iv on t set (allow_page_locks = off)
+  B: done
+C: select name from sys.tables where name = 'u'
+  C: 1 rows [u]
+B: rollback
+  B: done
+C?
+
+## a dropped trigger open in a transaction, every name #0a17d1b3
+B: begin tran; drop trigger tt
+  B: done
+C: select count(*) from sys.objects where type = 'U'
+  C waits
+B: rollback
+  B: done
+  C: 1 rows [2]
+C?
+
+## a dropped trigger open in a transaction, the name #6233ce2d
+B: begin tran; drop trigger tt
+  B: done
+C: select name from sys.tables where name = 't'
+  C waits
+B: rollback
+  B: done
+  C: 1 rows [t]
+C?
+
+## a dropped trigger open in a transaction, object_id #a5307e01
+B: begin tran; drop trigger tt
+  B: done
+C: select case when object_id('t') is null then 'none' else 'there' end
+  C waits
+B: rollback
+  B: done
+  C: 1 rows [there]
+C?
+
+## a dropped trigger open in a transaction, its columns #f44e2011
+B: begin tran; drop trigger tt
+  B: done
+C: select count(*) from sys.columns where object_id = object_id('t')
+  C waits
+B: rollback
+  B: done
+  C: 1 rows [3]
+C?
+
+## a dropped trigger open in a transaction, another name #50d89b8f
+B: begin tran; drop trigger tt
+  B: done
+C: select name from sys.tables where name = 'u'
+  C: 1 rows [u]
+B: rollback
+  B: done
+C?
+
+## a disabled trigger open in a transaction, every name #1b76fe2f
+B: begin tran; disable trigger tt on t
+  B: done
+C: select count(*) from sys.objects where type = 'U'
+  C waits
+B: rollback
+  B: done
+  C: 1 rows [2]
+C?
+
+## a disabled trigger open in a transaction, the name #5f60a53e
+B: begin tran; disable trigger tt on t
+  B: done
+C: select name from sys.tables where name = 't'
+  C waits
+B: rollback
+  B: done
+  C: 1 rows [t]
+C?
+
+## a disabled trigger open in a transaction, object_id #b6578daf
+B: begin tran; disable trigger tt on t
+  B: done
+C: select case when object_id('t') is null then 'none' else 'there' end
+  C waits
+B: rollback
+  B: done
+  C: 1 rows [there]
+C?
+
+## a disabled trigger open in a transaction, its columns #d73d2d2c
+B: begin tran; disable trigger tt on t
+  B: done
+C: select count(*) from sys.columns where object_id = object_id('t')
+  C waits
+B: rollback
+  B: done
+  C: 1 rows [3]
+C?
+
+## a disabled trigger open in a transaction, another name #4c357dda
+B: begin tran; disable trigger tt on t
+  B: done
+C: select name from sys.tables where name = 'u'
+  C: 1 rows [u]
+B: rollback
+  B: done
+C?
+
+## statistics open in a transaction, every name #76cdff37
+B: begin tran; create statistics st on t (v)
+  B: done
+C: select count(*) from sys.objects where type = 'U'
+  C: 1 rows [2]
+B: rollback
+  B: done
+C?
+
+## statistics open in a transaction, the name #c9a5e08c
+B: begin tran; create statistics st on t (v)
+  B: done
+C: select name from sys.tables where name = 't'
+  C: 1 rows [t]
+B: rollback
+  B: done
+C?
+
+## statistics open in a transaction, object_id #e9a40311
+B: begin tran; create statistics st on t (v)
+  B: done
+C: select case when object_id('t') is null then 'none' else 'there' end
+  C: 1 rows [there]
+B: rollback
+  B: done
+C?
+
+## statistics open in a transaction, its columns #61f4fb5d
+B: begin tran; create statistics st on t (v)
+  B: done
+C: select count(*) from sys.columns where object_id = object_id('t')
+  C: 1 rows [3]
+B: rollback
+  B: done
+C?
+
+## statistics open in a transaction, another name #6c35e09a
+B: begin tran; create statistics st on t (v)
+  B: done
+C: select name from sys.tables where name = 'u'
+  C: 1 rows [u]
+B: rollback
+  B: done
+C?
+
+## a clustered index beside it open in a transaction, every name #5dbb61df
+B: begin tran; create clustered index cx on u (id)
+  B: done
+C: select count(*) from sys.objects where type = 'U'
+  C waits
+B: rollback
+  B: done
+  C: 1 rows [2]
+C?
+
+## a clustered index beside it open in a transaction, the name #761fffe8
+B: begin tran; create clustered index cx on u (id)
+  B: done
+C: select name from sys.tables where name = 't'
+  C: 1 rows [t]
+B: rollback
+  B: done
+C?
+
+## a clustered index beside it open in a transaction, object_id #c0528fd7
+B: begin tran; create clustered index cx on u (id)
+  B: done
+C: select case when object_id('t') is null then 'none' else 'there' end
+  C: 1 rows [there]
+B: rollback
+  B: done
+C?
+
+## a clustered index beside it open in a transaction, its columns #a51c3ac4
+B: begin tran; create clustered index cx on u (id)
+  B: done
+C: select count(*) from sys.columns where object_id = object_id('t')
+  C: 1 rows [3]
+B: rollback
+  B: done
+C?
+
+## a clustered index beside it open in a transaction, another name #6ff745e9
+B: begin tran; create clustered index cx on u (id)
+  B: done
+C: select name from sys.tables where name = 'u'
+  C waits
+B: rollback
+  B: done
+  C: 1 rows [u]
+C?
+

@@ -229,6 +229,59 @@ public sealed class DefinitionLockTests
         AreEqual(1, (await scan).Single());
     }
 
+    /// <summary>A rename that waited for its table finds the new name taken meanwhile, and leaves what took it alone.</summary>
+    [TestMethod]
+    [DataRow("create table t2 (z int); insert t2 values (99)", "select z from t2")]
+    [DataRow("create view t2 as select 99 z", "select z from t2")]
+    [DataRow("create sequence t2 as int start with 99", "select cast(next value for t2 as int)")]
+    public async Task RenameThatWaited_FindsItsNameTaken(string taker, string reads)
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("create table t (a int); insert t values (1)");
+        using var holder = sim.CreateOpenConnection();
+        using var changer = sim.CreateOpenConnection();
+        _ = holder.CreateCommand("begin tran; update t set a = 2").ExecuteNonQuery();
+        var renamed = await sim.StartBlocked(changer, "exec sp_rename 't', 't2'", TestContext.CancellationToken);
+        _ = sim.ExecuteNonQuery(taker);
+        _ = holder.CreateCommand("commit").ExecuteNonQuery();
+        AreEqual(15335, (await ThrowsAsync<SimulatedSqlException>(async () => await renamed)).Number);
+        AreEqual(99, sim.ExecuteScalar(reads));
+        AreEqual(2, sim.ExecuteScalar("select a from t"));
+    }
+
+    /// <summary>
+    /// A change still waiting for its table holds no name yet, so the session
+    /// it waits for reads the catalog and goes on, where each once waited for
+    /// the other and that session lost its transaction (probed 2026-12-25
+    /// against SQL Server 2025; <c>catalog-names.txt</c> has the rest).
+    /// </summary>
+    [TestMethod]
+    [DataRow("alter table t add b int")]
+    [DataRow("drop table t")]
+    [DataRow("exec sp_rename 't', 't2'")]
+    [DataRow("exec('create trigger tr on t after insert as return')")]
+    [DataRow("drop trigger td")]
+    [DataRow("disable trigger td on t")]
+    [DataRow("create clustered index ix on t (a)")]
+    [DataRow("alter index iv on t rebuild")]
+    public async Task CatalogScan_PassesAChangeWaitingForItsTable(string change)
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches("create table t (a int, v int); insert t values (1, 1); create index iv on t (v); create table other (a int)", "create trigger td on t after delete as return");
+        using var holder = sim.CreateOpenConnection();
+        using var changer = sim.CreateOpenConnection();
+        using var reader = sim.CreateOpenConnection();
+        _ = holder.CreateCommand("begin tran; update t set v = 2").ExecuteNonQuery();
+        var changed = await sim.StartBlocked(changer, change, TestContext.CancellationToken);
+
+        foreach (var session in new[] { holder, reader })
+            AreEqual(2, session.CreateCommand("set lock_timeout 0; select count(*) from sys.objects where type = 'U'").ExecuteScalar());
+        AreEqual(1, holder.CreateCommand("select @@trancount").ExecuteScalar());
+
+        _ = holder.CreateCommand("commit").ExecuteNonQuery();
+        _ = await changed;
+    }
+
     /// <summary>
     /// An open <c>ALTER TABLE</c> holds the table's catalog row, so a scan of
     /// <c>sys.objects</c> waits for it where a seek of another name reads on

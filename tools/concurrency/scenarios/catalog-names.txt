@@ -1,0 +1,52 @@
+-- A schema change still waiting for its table keeps nobody from the catalog,
+-- the session it waits for above all; one under way holds the table's name.
+-- (What a third session's OBJECT_ID meets while the change waits varies from
+-- run to run on real, so none is captured.)
+@change: an added column = alter table t add c int
+@change: a dropped column = alter table t drop column w
+@change: a retyped column = alter table t alter column w bigint
+@change: an added constraint = alter table t add constraint ck check (v > -1)
+@change: a drop = drop table t
+@change: a truncate = truncate table t
+@change: a rename = exec sp_rename 't', 't2'
+@change: a create index = create index ix on t (v)
+@change: a dropped view beside it = drop view vw
+@change: an altered view beside it = exec('alter view vw as select id from t')
+@change: a trigger = exec('create trigger tr on t after insert as return')
+@change: a permission = grant select on t to public
+@change: a drop index = drop index iv on t
+@change: a rebuild = alter index iv on t rebuild
+@change: a disabled index = alter index iv on t disable
+@change: an index option = alter index iv on t set (allow_page_locks = off)
+@change: a dropped trigger = drop trigger tt
+@change: a disabled trigger = disable trigger tt on t
+@change: statistics = create statistics st on t (v)
+@change: a clustered index beside it = create clustered index cx on u (id)
+@held: a write = update t set v = 1
+@held: a read kept = select count(*) from t with (holdlock)
+@scan: every name = select count(*) from sys.objects where type = 'U'
+@scan: the name = select name from sys.tables where name = 't'
+@scan: another name = select name from sys.tables where name = 'u'
+
+## {change} waiting on {held}, {scan} read by its holder and another
+S: create table t (id int not null primary key, v int not null, w int null); insert t values (1, 0, 0); create table u (id int); exec('create view vw as select id, v from t'); create index iv on t (w); exec('create trigger tt on t after delete as return')
+A: begin tran; {held}
+B: {change}
+A: {scan}
+C: {scan}
+A: rollback
+B?
+C?
+
+@read: every name = select count(*) from sys.objects where type = 'U'
+@read: the name = select name from sys.tables where name = 't'
+@read: object_id = select case when object_id('t') is null then 'none' else 'there' end
+@read: its columns = select count(*) from sys.columns where object_id = object_id('t')
+@read: another name = select name from sys.tables where name = 'u'
+
+## {change} open in a transaction, {read}
+S: create table t (id int not null primary key, v int not null, w int null); insert t values (1, 0, 0); create table u (id int); exec('create view vw as select id, v from t'); create index iv on t (w); exec('create trigger tt on t after delete as return')
+B: begin tran; {change}
+C: {read}
+B: rollback
+C?

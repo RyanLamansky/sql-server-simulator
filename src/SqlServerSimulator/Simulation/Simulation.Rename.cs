@@ -281,17 +281,23 @@ partial class Simulation
                 // transaction's end (probed 2026-10-10 against SQL Server 2025:
                 // a reference to the old name waits on the name, one to the
                 // new name on the object).
+                // A table's lock comes ahead of its names (see
+                // HoldChangedTableName).
+                if (renamed is HeapTable table)
+                    batch.AcquireTableRedefinitionLock(table);
                 batch.LockDefinitionName(schema, renamed.Name, abortsTransaction: false);
                 batch.LockDefinitionName(schema, newName, DefinitionNameUse.Creates, abortsTransaction: false);
-                if (renamed is HeapTable table)
-                {
-                    batch.AcquireTableRedefinitionLock(table);
-                    batch.NoteDefinedObject(schema, table.Name, table.ObjectId, prior: true);
-                }
+                if (renamed is HeapTable)
+                    batch.NoteDefinedObject(schema, renamed.Name, renamed.ObjectId, prior: true);
                 else
-                {
                     batch.LockDefinition(schema, renamed, abortsTransaction: false);
-                }
+                // Another session's change it waited for may have taken the
+                // object from under the name.
+                if (!objects.TryGetValue(name.Leaf, out var standing) || !ReferenceEquals(standing, renamed))
+                    throw NotFound();
+                // Or put another under the new one.
+                if (schema.TryFindInSharedNamespace(newName, out var taken) && !ReferenceEquals(taken, renamed))
+                    throw SimulatedSqlException.RenameDuplicateName(newName, objType ?? "object");
                 var (oldName, oldModifyDate) = (renamed.Name, renamed.ModifyDate);
                 _ = objects.TryRemove(renamed.Name, out _);
                 renamed.Name = newName;

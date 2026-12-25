@@ -357,11 +357,17 @@ partial class Simulation
         // transaction's end, so a write to the parent waits it out (probed
         // 2026-10-10 against SQL Server 2025: an INSERT behind an open ALTER
         // TRIGGER waits LCK_M_SCH_S on the table).
-        context.Batch.LockDefinitionName(triggerSchema, triggerName.Leaf);
+        // The parent first, as a table is locked ahead of its name.
         if (parent is HeapTable redefinedParent)
+        {
             context.Batch.AcquireTableRedefinitionLock(redefinedParent);
+            HoldChangedTableName(context.Batch, redefinedParent);
+        }
         else
+        {
             context.Batch.AcquireTransactionLock(parent.SchemaLock, LockMode.SchemaModification);
+        }
+        context.Batch.LockDefinitionName(triggerSchema, triggerName.Leaf);
         var existed = triggerSchema.Triggers.TryGetValue(triggerName.Leaf, out var existing);
         // A CLR trigger reports the clash at state 5, a T-SQL one at state 2
         // (probed 2026-09-28 against SQL Server 2025).
@@ -544,6 +550,11 @@ partial class Simulation
             : context.Batch.TryResolveTable(parentName, out var parentTable)
                 ? parentTable
                 : throw SimulatedSqlException.CannotFindTriggerParent(parentName.ToString());
+        if (parent is HeapTable toggled)
+        {
+            context.Batch.AcquireTableRedefinitionLock(toggled);
+            HoldChangedTableName(context.Batch, toggled);
+        }
 
         if (allTriggers)
         {

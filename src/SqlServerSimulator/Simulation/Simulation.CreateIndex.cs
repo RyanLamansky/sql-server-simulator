@@ -24,6 +24,7 @@ partial class Simulation
         if (clustered)
         {
             batch.AcquireTableRedefinitionLock(table);
+            HoldChangedTableName(batch, table);
             return;
         }
         // A nonclustered build changes the table's definition too, which a
@@ -31,6 +32,27 @@ partial class Simulation
         batch.Connection.RefuseDefinitionBesideSuspendedRead(table.SchemaLock);
         if (IsLockableTable(table) || BatchContext.IsLocalTempName(table.Name))
             batch.AcquireTransactionLock(table.TableDataLock, LockMode.Shared);
+        HoldChangedTableName(batch, table, columnsUnchanged: true);
+    }
+
+    /// <summary>
+    /// Holds the name of a table a statement is changing to the transaction's
+    /// end, which is what another session's scan of <c>sys.objects</c> waits on
+    /// (probed 2026-12-24 and 2026-12-25 against SQL Server 2025). Taken once
+    /// the table is locked, never ahead of it: a change still waiting for its
+    /// table keeps nobody from the catalog, and holding the name through that
+    /// wait deadlocked the session it waited for as it read
+    /// <c>sys.objects</c>. With <paramref name="columnsUnchanged"/> a read
+    /// seeking the table's columns by its id goes ahead, as beside an open
+    /// nonclustered build.
+    /// </summary>
+    private static void HoldChangedTableName(BatchContext batch, HeapTable table, bool columnsUnchanged = false)
+    {
+        if (table.IsTableVariable || table.Name.StartsWith('#') || Storage.GraphColumns.SchemaOf(batch.DatabaseFor(table), table) is not { } schema)
+            return;
+        batch.LockDefinitionName(schema, table.Name, abortsTransaction: false);
+        if (!columnsUnchanged)
+            batch.NoteDefinedObject(schema, table.Name, table.ObjectId, prior: true);
     }
 
     /// <summary>

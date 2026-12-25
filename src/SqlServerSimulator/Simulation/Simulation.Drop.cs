@@ -468,6 +468,12 @@ partial class Simulation
         var schema = context.Batch.TryResolveSchemaToChange(name, types: false, out var resolved) ? resolved : null;
         if (schema is not null)
         {
+            // Its table ahead of its name (see HoldChangedTableName).
+            if (schema.Triggers.TryGetValue(name.Leaf, out var standing) && standing.Parent is HeapTable changed && !schema.Database.IsReadOnly
+                && PermissionEnforcement.HasObjectAlter(context.Batch, schema.Database, changed.ObjectId, changed.SchemaId))
+            {
+                context.Batch.AcquireTableRedefinitionLock(changed);
+            }
             context.Batch.LockDefinitionName(schema, name.Leaf);
             RejectDropOfOtherKind(schema, name, "TRIGGER");
         }
@@ -494,9 +500,14 @@ partial class Simulation
         context.Batch.LockDefinition(schema, existing);
         RejectChangeOfPlanGuideModule(schema.Database, existing, name.ToString(), alter: false);
         if (existing.Parent is HeapTable parent)
+        {
             context.Batch.AcquireTableRedefinitionLock(parent);
+            HoldChangedTableName(context.Batch, parent);
+        }
         else
+        {
             context.Batch.AcquireTransactionLock(existing.Parent.SchemaLock, LockMode.SchemaModification);
+        }
         if (!schema.Triggers.TryRemove(name.Leaf, out var removed) && !ifExists)
             throw SimulatedSqlException.CannotDropTriggerDoesNotExist(name.ToString());
         if (removed is not null)
@@ -952,8 +963,15 @@ partial class Simulation
             : isGlobalTempTable
                 ? context.Batch.Connection.Simulation.GlobalTempTables
                 : context.Batch.TryResolveSchemaToChange(name, types: false, out schema) ? schema.HeapTables : null;
+        // The table ahead of its name (see HoldChangedTableName), whose lock
+        // then finds what an uncommitted change to the name left.
+        HeapTable? locked = null;
         if (schema is not null)
+        {
+            if (schema.HeapTables.TryGetValue(name.Leaf, out var standing) && !schema.Database.IsReadOnly && PermissionEnforcement.HasDropAuthority(context.Batch, schema, standing.ObjectId))
+                context.Batch.AcquireTableRedefinitionLock(locked = standing);
             context.Batch.LockDefinitionName(schema, name.Leaf);
+        }
         if (destination is null || !destination.TryGetValue(name.Leaf, out var removedTable))
         {
             // A name belonging to another object kind — a synonym above all,
@@ -988,7 +1006,8 @@ partial class Simulation
         // session's reach, to the statement's.
         if (schema is not null)
         {
-            context.Batch.AcquireTableRedefinitionLock(removedTable);
+            if (!ReferenceEquals(removedTable, locked))
+                context.Batch.AcquireTableRedefinitionLock(removedTable);
             context.Batch.NoteDefinedObject(schema, name.Leaf, removedTable.ObjectId, prior: true);
         }
         else
@@ -1385,7 +1404,10 @@ partial class Simulation
                 // 2026-10-07 against SQL Server 2025: LCK_M_SCH_M behind an
                 // open insert, held to the transaction's end).
                 if (!context.Batch.IsSkipping)
+                {
                     context.Batch.AcquireTableRedefinitionLock(table);
+                    HoldChangedTableName(context.Batch, table);
+                }
                 // MOVE TO puts the rows left behind on its filegroup or, with
                 // a column, its partition scheme (probed 2026-10-07 against
                 // SQL Server 2025).
