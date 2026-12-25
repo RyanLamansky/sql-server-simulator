@@ -241,7 +241,7 @@ internal sealed partial class Selection
                 outputType = SqlType.Promote(outputType, stepType);
         }
 
-        return FromGenerateSeries(startExpr, stopExpr, stepExpr, outputType);
+        return MaskedByArguments(context, FromGenerateSeries(startExpr, stopExpr, stepExpr, outputType), startExpr, stopExpr, stepExpr);
     }
 
     private static SimulatedSqlException VoidClash(Expression argument, SqlType type) =>

@@ -61,10 +61,10 @@ partial class Selection
         var (input, pattern, flags, inputType) = ParseRegexpRowsetArguments(context, outerTypeResolver, "REGEXP_MATCHES");
         SqlType[] schema = [SqlType.BigInt, SqlType.Int32, SqlType.Int32, inputType, SqlType.VarcharMax];
         string[] columnNames = ["match_id", "start_position", "end_position", "match_value", "substring_matches"];
-        return new Selection(schema, columnNames,
+        return MaskedByArguments(context, new Selection(schema, columnNames,
             hasOrderBy: false,
             hasTopOrOffsetOrFetch: false,
-            (batch, outerResolver) => EnumerateRegexpMatchRows(input, pattern, flags, schema, inputType, batch, outerResolver));
+            (batch, outerResolver) => EnumerateRegexpMatchRows(input, pattern, flags, schema, inputType, batch, outerResolver)), input, pattern, flags);
     }
 
     /// <summary>
@@ -77,10 +77,10 @@ partial class Selection
         var (input, pattern, flags, inputType) = ParseRegexpRowsetArguments(context, outerTypeResolver, "REGEXP_SPLIT_TO_TABLE");
         SqlType[] schema = [inputType, SqlType.BigInt];
         string[] columnNames = ["value", "ordinal"];
-        return new Selection(schema, columnNames,
+        return MaskedByArguments(context, new Selection(schema, columnNames,
             hasOrderBy: false,
             hasTopOrOffsetOrFetch: false,
-            (batch, outerResolver) => EnumerateRegexpSplitRows(input, pattern, flags, schema, inputType, batch, outerResolver));
+            (batch, outerResolver) => EnumerateRegexpSplitRows(input, pattern, flags, schema, inputType, batch, outerResolver)), input, pattern, flags);
     }
 
     /// <summary>

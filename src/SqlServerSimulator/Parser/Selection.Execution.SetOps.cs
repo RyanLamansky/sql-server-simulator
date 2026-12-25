@@ -614,7 +614,7 @@ internal sealed partial class Selection
     /// shows the plain rows as masked addresses (probed 2026-09-27 against SQL
     /// Server 2025).
     /// </summary>
-    private static DataMask?[]? CombinedMasks(DataMask?[]? left, DataMask?[]? right, int length)
+    internal static DataMask?[]? CombinedMasks(DataMask?[]? left, DataMask?[]? right, int length)
     {
         if (left is null && right is null)
             return null;

@@ -81,6 +81,7 @@ internal sealed partial class Selection
                 XmlNodeStaticType = nodesCall.XQuery.IsAttributeOnly ? nodesCall.XQuery.NodeTypeBase() : null,
                 XmlNodesRow = true,
                 XmlNodesSchemaType = nodesCall.XQuery.SchemaPathType(),
+                DerivedMask = ArgumentMask(context, nodesCall),
             },
         ];
         return new FromSource(

@@ -31,6 +31,10 @@ internal sealed class DataMask(MaskingFunction function, MaskSource[] sources)
 
     public readonly MaskSource[] Sources = sources;
 
+    /// <summary>Whether <paramref name="other"/> applies the same function and reads no column this mask doesn't.</summary>
+    public bool Covers(DataMask other) =>
+        SameFunction(this.Function, other.Function) && Array.TrueForAll(other.Sources, source => Array.IndexOf(this.Sources, source) >= 0);
+
     /// <summary>
     /// The mask of a masked table column read directly; null for a temp
     /// table's, which its creating session reads unmasked (probed 2026-09-27).

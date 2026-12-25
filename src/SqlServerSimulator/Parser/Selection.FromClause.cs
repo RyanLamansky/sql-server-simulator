@@ -496,6 +496,32 @@ internal sealed partial class Selection
     }
 
     /// <summary>
+    /// <paramref name="plan"/>, a built-in rowset function's, with every
+    /// column masked by <c>default()</c> where one of
+    /// <paramref name="arguments"/> reads a masked column, as a user
+    /// function's are (unprobed, the stricter reading).
+    /// </summary>
+    private static Selection MaskedByArguments(ParserContext context, Selection plan, params ReadOnlySpan<Expression?> arguments)
+    {
+        if (ArgumentMask(context, arguments) is { } mask)
+            Array.Fill(plan.ColumnMasks = new DataMask?[plan.Schema.Length], mask);
+        return plan;
+    }
+
+    private static DataMask? ArgumentMask(ParserContext context, params ReadOnlySpan<Expression?> arguments)
+    {
+        if (!context.Batch.Connection.Simulation.DeclaresDataMasks)
+            return null;
+        DataMask? mask = null;
+        foreach (var argument in arguments)
+        {
+            if (argument is not null && DataMask.Of(argument, context.OuterMaskResolver ?? (static _ => null), typeOf: null) is { } read)
+                mask = DataMask.Merge(mask, new DataMask(MaskingFunction.Default, read.Sources));
+        }
+        return mask;
+    }
+
+    /// <summary>
     /// Notes the columns <paramref name="argument"/>, one of a FROM source's
     /// arguments, reads of the queries around the source, whose column-level
     /// SELECT check asks about them (<see cref="FromSource.NestedReads"/>): the
@@ -652,6 +678,44 @@ internal sealed partial class Selection
     }
 
     /// <summary>
+    /// <see cref="ParseSourceCollectingColumnReads"/> keeping what the source
+    /// reads on it (<see cref="FromSource.OwnReads"/>) where no query
+    /// expression is gathering its reads: a joined write's <c>FROM</c>.
+    /// </summary>
+    private static FromSource ParseSourceNotingReads(ParserContext context, QueryScope scope, List<FromSource> sourcesSoFar, List<Reference> siblingCandidates)
+    {
+        if (context.SecurableSink is not null)
+            return ParseSourceCollectingColumnReads(context, scope, sourcesSoFar, siblingCandidates);
+        using var securables = ParserScope.Enter(ref context.SecurableSink, []);
+        using var columns = ParserScope.Enter(ref context.ReadColumnSink, []);
+        return KeepingReads(context, ParseSourceCollectingColumnReads(context, scope, sourcesSoFar, siblingCandidates));
+    }
+
+    /// <summary><see cref="ParseSourceNotingReads"/> for an <c>APPLY</c>'s right side.</summary>
+    private static FromSource ParseLateralSourceNotingReads(ParserContext context, QueryScope scope, FromSource[] leftSources)
+    {
+        if (context.SecurableSink is not null)
+            return ParseLateralFromSource(context, scope, leftSources);
+        using var securables = ParserScope.Enter(ref context.SecurableSink, []);
+        using var columns = ParserScope.Enter(ref context.ReadColumnSink, []);
+        return KeepingReads(context, ParseLateralFromSource(context, scope, leftSources));
+    }
+
+    private static FromSource KeepingReads(ParserContext context, FromSource source)
+    {
+        // A refusal a query expression holds until its statement has parsed
+        // has none to hold it here.
+        if (context.PendingBindError is { } owed)
+        {
+            context.PendingBindError = null;
+            throw owed;
+        }
+        if (context.SecurableSink is { Count: > 0 } securables)
+            source.OwnReads = (securables, context.ReadColumnSink!);
+        return source;
+    }
+
+    /// <summary>
     /// Parses one <b>non-APPLY</b> FROM source with its own column references
     /// collected into <paramref name="siblingCandidates"/>. Only a source
     /// carrying <em>arguments</em> — a table-valued function, <c>STRING_SPLIT</c>
@@ -689,44 +753,6 @@ internal sealed partial class Selection
 
     /// <summary>Msg 207's number, so the generator-argument catch above reads as what it matches.</summary>
     private const int InvalidColumnNameNumber = 207;
-
-    /// <summary>
-    /// <see cref="ParseSourceCollectingColumnReads"/> keeping what the source
-    /// reads on it (<see cref="FromSource.OwnReads"/>) where no query
-    /// expression is gathering its reads: a joined write's <c>FROM</c>.
-    /// </summary>
-    private static FromSource ParseSourceNotingReads(ParserContext context, QueryScope scope, List<FromSource> sourcesSoFar, List<Reference> siblingCandidates)
-    {
-        if (context.SecurableSink is not null)
-            return ParseSourceCollectingColumnReads(context, scope, sourcesSoFar, siblingCandidates);
-        using var securables = ParserScope.Enter(ref context.SecurableSink, []);
-        using var columns = ParserScope.Enter(ref context.ReadColumnSink, []);
-        return KeepingReads(context, ParseSourceCollectingColumnReads(context, scope, sourcesSoFar, siblingCandidates));
-    }
-
-    /// <summary><see cref="ParseSourceNotingReads"/> for an <c>APPLY</c>'s right side.</summary>
-    private static FromSource ParseLateralSourceNotingReads(ParserContext context, QueryScope scope, FromSource[] leftSources)
-    {
-        if (context.SecurableSink is not null)
-            return ParseLateralFromSource(context, scope, leftSources);
-        using var securables = ParserScope.Enter(ref context.SecurableSink, []);
-        using var columns = ParserScope.Enter(ref context.ReadColumnSink, []);
-        return KeepingReads(context, ParseLateralFromSource(context, scope, leftSources));
-    }
-
-    private static FromSource KeepingReads(ParserContext context, FromSource source)
-    {
-        // A refusal a query expression holds until its statement has parsed
-        // has none to hold it here.
-        if (context.PendingBindError is { } owed)
-        {
-            context.PendingBindError = null;
-            throw owed;
-        }
-        if (context.SecurableSink is { Count: > 0 } securables)
-            source.OwnReads = (securables, context.ReadColumnSink!);
-        return source;
-    }
 
     /// <summary>
     /// SQL Server binds a non-<c>APPLY</c> FROM source's arguments in a scope
@@ -863,6 +889,12 @@ internal sealed partial class Selection
 
         if (next is Name nextName)
         {
+            // An argument reading the left side's masked column masks the
+            // function's columns.
+            var argumentOuterMask = context.OuterMaskResolver;
+            using var argumentMask = ParserScope.Save(ref context.OuterMaskResolver);
+            if (context.Batch.Connection.Simulation.DeclaresDataMasks)
+                context.OuterMaskResolver = name => ScopedColumnMask(leftSources, name, argumentOuterMask);
             // The right-side source's column references can correlate to the
             // left sources of the APPLY — wire the chained resolver up front
             // so OPENJSON / STRING_SPLIT / user TVF parse-time GetSqlType
@@ -917,11 +949,6 @@ internal sealed partial class Selection
             context.RestoreCheckpoint(checkpoint);
             if (resolvedIsTvf)
             {
-                // An argument reading the left side's masked column masks the function's columns.
-                var tvfOuterMask = context.OuterMaskResolver;
-                using var outerMask = ParserScope.Save(ref context.OuterMaskResolver);
-                if (context.Batch.Connection.Simulation.DeclaresDataMasks)
-                    context.OuterMaskResolver = name => ScopedColumnMask(leftSources, name, tvfOuterMask);
                 return AcrossApplyBoundary(context, leftSources, () => ParseSingleFromSource(context, scope.WithOuter(chainedResolverForName)));
             }
             // A function-call shape that didn't resolve to a known TVF is a
@@ -1469,7 +1496,7 @@ internal sealed partial class Selection
                         cteBinding.SelfReferenceCountInCurrentBranch++;
                         var recursiveColumns = new HeapColumn[recursiveSchema.Length];
                         for (var ci = 0; ci < recursiveColumns.Length; ci++)
-                            recursiveColumns[ci] = new HeapColumn(string.Empty, recursiveSchema[ci], maxLength: null, nullable: true);
+                            recursiveColumns[ci] = new HeapColumn(string.Empty, recursiveSchema[ci], maxLength: null, nullable: true) { DerivedMask = cteBinding.Masks?[ci] };
                         var recursiveAlias = ConsumeOptionalAlias(context);
                         return new FromSource(
                             qualifier: recursiveAlias ?? cteBinding.Name,
@@ -2458,7 +2485,7 @@ internal sealed partial class Selection
             var type = plan.Schema[ci];
             if (databaseCollated is not null && databaseCollated[ci] && type.Collation is not null)
                 type = type.WithCollation(databaseCollation, type.Coercibility);
-            columns[ci] = new HeapColumn(plan.ColumnNames[ci], type, maxLength: null, nullable: plan.ColumnNullability?[ci] ?? true, spelledNumeric: plan.ColumnReportsNumeric?[ci] ?? false);
+            columns[ci] = new HeapColumn(plan.ColumnNames[ci], type, maxLength: null, nullable: plan.ColumnNullability?[ci] ?? true, spelledNumeric: plan.ColumnReportsNumeric?[ci] ?? false) { DerivedMask = plan.ColumnMasks?[ci] };
         }
         var qualifier = ConsumeOptionalAliasAtCurrent(context);
         RejectRowsetColumnAliasList(context, writtenName, qualified);
@@ -2541,6 +2568,23 @@ internal sealed partial class Selection
         var source = DerivedTableSource(context, rows, derivedFlattens: false);
         source.ReadsNestedWrite = true;
         return source;
+    }
+
+    /// <summary>
+    /// The mask of column <paramref name="column"/> of a <c>VALUES</c>
+    /// constructor: a cell reading an enclosing query's masked column, or
+    /// holding a subquery that reads one of its own, masks the column as a set
+    /// operation's branches do (probed 2026-09-29 against SQL Server 2025:
+    /// <c>(VALUES (t.s), ('z')) x(v)</c>).
+    /// </summary>
+    internal static DataMask? ValuesColumnMask(ParserContext context, List<Expression[]> tuples, int column, Func<MultiPartName, SqlType> typeResolver)
+    {
+        if (!context.Batch.Connection.Simulation.DeclaresDataMasks)
+            return null;
+        DataMask? mask = null;
+        foreach (var tuple in tuples)
+            mask = DataMask.Merge(mask, DataMask.Of(tuple[column], context.OuterMaskResolver ?? (static _ => null), cell => cell.GetSqlType(context.Batch, typeResolver)));
+        return mask;
     }
 
     /// <summary>
@@ -2674,19 +2718,10 @@ internal sealed partial class Selection
                     }
                 }
             }
-            // A cell reading an enclosing query's masked column masks the
-            // column as a set operation's branches do (probed 2026-09-29
-            // against SQL Server 2025: `(VALUES (t.s), ('z')) x(v)`).
-            DataMask? cellMask = null;
-            if (context.OuterMaskResolver is { } outerMask && context.Batch.Connection.Simulation.DeclaresDataMasks)
-            {
-                foreach (var tuple in tuples)
-                    cellMask = DataMask.Merge(cellMask, DataMask.Of(tuple[c], outerMask, cell => cell.GetSqlType(context.Batch, TypeResolver)));
-            }
             columns[c] = new HeapColumn(columnNames[c], schema[c], maxLength: null, nullable: nullable, spelledNumeric: spelledNumeric)
             {
                 IsUntypedNull = untypedNull[c],
-                DerivedMask = cellMask,
+                DerivedMask = ValuesColumnMask(context, tuples, c, TypeResolver),
             };
         }
 

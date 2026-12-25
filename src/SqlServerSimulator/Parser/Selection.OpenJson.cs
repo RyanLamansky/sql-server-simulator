@@ -459,7 +459,7 @@ internal sealed partial class Selection
             context.MoveNextOptional();
         }
 
-        return Selection.FromOpenJson(jsonInput, docPath, withColumns, documentCollation);
+        return MaskedByArguments(context, FromOpenJson(jsonInput, docPath, withColumns, documentCollation), jsonInput, docPath);
     }
 
     /// <summary>

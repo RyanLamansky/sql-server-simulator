@@ -795,7 +795,7 @@ partial class Simulation
                 SkipParenthesized();
                 _ = context.MoveNext();
             }
-            return context.Token is ReservedKeyword { Keyword: Keyword.Join or Keyword.Inner or Keyword.Left or Keyword.Right or Keyword.Full or Keyword.Cross or Keyword.Outer };
+            return context.Token is ReservedKeyword { Keyword: Keyword.Join or Keyword.Inner or Keyword.Left or Keyword.Right or Keyword.Full or Keyword.Cross or Keyword.Outer or Keyword.Pivot or Keyword.Unpivot };
         }
         finally
         {
@@ -897,7 +897,7 @@ partial class Simulation
             read = computes;
             return deferred;
         }
-        return (Materialize, alias, [.. columnNames], types, Masks: null, Replayable: false, Nullability: null, sources, joins, TakeDemand);
+        return (Materialize, alias, [.. columnNames], types, Selection.SourceMasks(context, sources), Replayable: false, Nullability: null, sources, joins, TakeDemand);
     }
 
     /// <summary>
@@ -949,6 +949,9 @@ partial class Simulation
                 for (var i = 0; i < tuple.Length && i < nullability.Length; i++)
                     nullability[i] |= tuple[i].ResultIsNullable(valuesNullability);
             }
+            masks = new DataMask?[sourceSchema.Length];
+            for (var i = 0; i < masks.Length; i++)
+                masks[i] = Selection.ValuesColumnMask(context, tuples, i, name => throw SimulatedSqlException.UnboundColumnReference(name));
             selectionColumnNames = new string[tuples[0].Length];
             materialize = (batch, rows) =>
             {

@@ -92,6 +92,9 @@ internal sealed class CteBinding(string name, string[] columnNames, Database dat
     /// </summary>
     public SqlType[]? Schema;
 
+    /// <summary>The masks of the body's columns over the branches parsed so far, which a self-reference reads them through.</summary>
+    public DataMask?[]? Masks;
+
     /// <summary>
     /// True while a recursive CTE is parsing its recursive branches —
     /// signals <c>ParseSingleFromSource</c> to resolve self-references via

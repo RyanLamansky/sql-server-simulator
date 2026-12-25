@@ -30,7 +30,44 @@ internal sealed partial class Selection
         return new Selection(schema, columnNames,
             hasOrderBy: false,
             hasTopOrOffsetOrFetch: false,
-            (batch, outerResolver) => RunRecursiveCte(anchorBranches, recursiveBranches, binding, batch, outerResolver));
+            (batch, outerResolver) => RunRecursiveCte(anchorBranches, recursiveBranches, binding, batch, outerResolver))
+        {
+            ColumnMasks = RecursiveMasks(binding.Masks, recursiveBranches, schema.Length),
+        };
+    }
+
+    /// <summary>
+    /// The masks of a recursive CTE's columns: its branches' combined, as a
+    /// set operation's are. A mask only a recursive branch brings reaches that
+    /// branch again through the self-reference, whose columns were bound before
+    /// it was known and may feed any other: one on a column the anchor leaves
+    /// clear masks them all, and one that adds to a column's own mask masks
+    /// every masked one alike, an unmasked one having read none of them.
+    /// </summary>
+    private static DataMask?[]? RecursiveMasks(DataMask?[]? anchors, Selection[] recursiveBranches, int width)
+    {
+        var masks = anchors;
+        foreach (var branch in recursiveBranches)
+            masks = CombinedMasks(masks, branch.ColumnMasks, width);
+        if (masks is null)
+            return null;
+        DataMask? every = null;
+        var (spreads, reachesClear, masked) = (false, false, 0);
+        for (var i = 0; i < width; i++)
+        {
+            if (masks[i] is not { } mask)
+                continue;
+            masked++;
+            every = DataMask.Merge(every, mask);
+            reachesClear |= anchors?[i] is null;
+            spreads |= anchors?[i] is not { } anchor || !anchor.Covers(mask);
+        }
+        // One masked column alone that no clear one feeds has only itself to
+        // pass its mask on to.
+        if (!spreads || (masked == 1 && !reachesClear))
+            return masks;
+        var spread = new DataMask(MaskingFunction.Default, every!.Sources);
+        return Array.ConvertAll(masks, mask => mask is null && !reachesClear ? null : spread);
     }
 
     private static IEnumerable<byte[]> RunRecursiveCte(

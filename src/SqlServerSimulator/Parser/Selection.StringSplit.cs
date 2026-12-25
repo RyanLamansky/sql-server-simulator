@@ -207,6 +207,6 @@ internal sealed partial class Selection
             VarcharSqlType or NVarcharSqlType or SystemNameSqlType => inputType,
             _ => throw SimulatedSqlException.InvalidArgumentDataType(SqlType.OperandName(inputType, input), 1, "string_split"),
         };
-        return FromStringSplit(input, separator, emitOrdinal, valueColumnType);
+        return MaskedByArguments(context, FromStringSplit(input, separator, emitOrdinal, valueColumnType), input, separator);
     }
 }

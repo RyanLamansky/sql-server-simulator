@@ -3137,7 +3137,11 @@ internal sealed partial class Selection
         var (s, c) = FindSourceColumn(sources, name);
         if (s < 0)
             return null;
-        var source = sources[s];
+        return ColumnMaskOf(sources[s], c);
+    }
+
+    private static DataMask? ColumnMaskOf(FromSource source, int c)
+    {
         var column = source.Columns[c];
         if (column.DerivedMask is { } derived)
             return derived;
@@ -3146,6 +3150,12 @@ internal sealed partial class Selection
         var index = ReferenceEquals(source.Columns, table.Columns) ? c : Array.IndexOf(table.Columns, column);
         return index < 0 ? null : DataMask.ForTableColumn(table, index);
     }
+
+    /// <summary>The masks of every column of <paramref name="sources"/> in turn; null where the server declares none.</summary>
+    internal static DataMask?[]? SourceMasks(ParserContext context, FromSource[] sources) =>
+        context.Batch.Connection.Simulation.DeclaresDataMasks
+            ? [.. sources.SelectMany(static source => source.Columns.Take(source.ColumnNames.Length).Select((_, column) => ColumnMaskOf(source, column)))]
+            : null;
 
     // The projection's column masks. A static method of its own so the lambdas
     // capture only these parameters: written inline in BuildSqlProjection, the

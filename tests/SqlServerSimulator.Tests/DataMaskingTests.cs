@@ -110,6 +110,49 @@ public sealed class DataMaskingTests
     [DataRow("select top 1 id from t order by s desc", 1)]
     public void Arms_PredicatesAndOrdering(string query, object expected) => AreEqual(expected, AsUser(Seeded(), query));
 
+    /// <summary>
+    /// A masked value stays masked through every source that hands it on: a
+    /// recursive CTE's iterations, a <c>VALUES</c> cell's subquery, what a
+    /// rowset function makes of its argument, a <c>MERGE</c>'s source.
+    /// </summary>
+    [TestMethod]
+    [DataRow("with r as (select id, s from m union all select id + 1, s from r where id < 3) select top 1 s from r order by id desc")]
+    [DataRow("with r as (select id, plain a, plain b from m union all select r.id + 1, m.s, r.a from r join m on r.id < 3) select top 1 b from r order by id desc")]
+    [DataRow("with r as (select id, s, p a, p b from m union all select id + 1, s, s, a from r where id < 3) select top 1 b from r order by id desc")]
+    [DataRow("merge t2 using (values ((select s from m)), ('z')) v (s) on 1 = 0 when not matched then insert values (v.s); select max(s) from t2")]
+    [DataRow("select top 1 s from recursed order by id desc")]
+    [DataRow("select top 1 s from over_recursed order by id desc")]
+    [DataRow("select a from (values ((select s from m))) v (a)")]
+    [DataRow("select max(a) from (values ('a'), ((select s from m))) v (a)")]
+    [DataRow("select top 1 value from m cross apply string_split(s, 'e')")]
+    [DataRow("select top 1 value from string_split((select s from m), 'e')")]
+    [DataRow("select value from m cross apply openjson(j)")]
+    [DataRow("select k from m cross apply openjson(j) with (k varchar(20)) o")]
+    [DataRow("select value from openjson((select j from m))")]
+    [DataRow("select n.value('.', 'varchar(20)') from m cross apply x.nodes('/a') z(n)")]
+    [DataRow("merge t2 using masks() f on 1 = 0 when not matched then insert values (f.s); select s from t2")]
+    [DataRow("merge t2 using m cross join (select 1 k) k on 1 = 0 when not matched then insert values (m.s); select s from t2")]
+    [DataRow("merge t2 using m on 1 = 0 when not matched then insert values (m.s); select s from t2")]
+    [DataRow("declare @t table (s varchar(20)); insert @t select s from recursed; select top 1 s from @t")]
+    public void Source_HandsOnTheMask(string query)
+    {
+        AreEqual("xxxx", Handing().ExecuteScalar($"execute as user = 'u'; {query}"));
+        AreNotEqual("xxxx", Handing().ExecuteScalar(query));
+    }
+
+    private static Simulation Handing()
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches(
+            "create table m (id int, plain varchar(20), s varchar(20) masked with (function = 'default()'), p varchar(20) masked with (function = 'partial(3, \"-\", 3)'), j nvarchar(100) masked with (function = 'default()'), x xml masked with (function = 'default()')); insert m values (1, 'plain', 'secret', 'partially', '{\"k\":\"secret\"}', '<a>secret</a>')",
+            "create table t2 (s varchar(20))",
+            "create view recursed as with r as (select id, s from m union all select id + 1, s from r where id < 3) select id, s from r",
+            "create view over_recursed as select * from recursed",
+            "create function masks() returns table as return (select s from m)",
+            "create user u without login; grant select, insert on schema::dbo to u");
+        return sim;
+    }
+
     [TestMethod]
     public void SetOperation_CarriesTheMaskToEveryRow()
     {

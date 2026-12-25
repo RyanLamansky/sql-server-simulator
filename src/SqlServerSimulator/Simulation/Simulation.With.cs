@@ -416,6 +416,7 @@ partial class Simulation
         };
 
         binding.Schema = firstBranch.Schema;
+        binding.Masks = firstBranch.ColumnMasks;
         binding.ColumnNames = renameList is null
             ? firstBranch.ColumnNames
             : ResizeCteColumnNames(renameList, firstBranch.ColumnNames);
@@ -451,7 +452,9 @@ partial class Simulation
 
                 binding.SelfReferenceCountInCurrentBranch = 0;
                 context.RecursiveBranchConstructs = default;
-                var branch = Selection.ParseIntersectChain(context, scope, isFirstBranch: false);
+                Selection branch;
+                using (ParserScope.Enter(ref context.LaterSetOperationBranch, true))
+                    branch = Selection.ParseIntersectChain(context, scope, isFirstBranch: false);
                 previous = branch;
                 var selfRefCount = binding.SelfReferenceCountInCurrentBranch;
                 if (selfRefCount > 1)
@@ -460,6 +463,8 @@ partial class Simulation
                     RejectRecursiveMemberConstructs(context.RecursiveBranchConstructs, binding.Name);
 
                 branches.Add((branch, selfRefCount > 0, kind));
+                if (selfRefCount == 0)
+                    binding.Masks = Selection.CombinedMasks(binding.Masks, branch.ColumnMasks, binding.Schema.Length);
             }
             // An ORDER BY after the last branch orders the whole body, which
             // a CTE refuses without a TOP or OFFSET as for a single query.
