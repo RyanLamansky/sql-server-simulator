@@ -3173,25 +3173,52 @@ internal sealed partial class BatchContext
     /// <paramref name="bytes"/> as read after the probe, with the heap's
     /// <see cref="Heap.WriteSequence"/> at <paramref name="sequence"/> before it. The probe holds nothing once it
     /// returns, so a write that took the row between the probe and the read
-    /// — and possibly rolled back since — may be what was read: when the heap
-    /// moved meanwhile, the row is probed and read again until two reads
-    /// agree. A locking read holds its row lock across the read and is
-    /// returned as read; null when the row is gone, or a READPAST read skips
-    /// it.
+    /// may be what was read: when the heap moved meanwhile, the row is probed
+    /// and read again until nothing wrote between the two, or nobody was given
+    /// the row to write, and beside writers that never leave it that long, read
+    /// under its S. Two reads that agree
+    /// say nothing: two transactions may write the row alike one after the
+    /// other, neither committed. A locking read holds its row lock across the
+    /// read and is returned as read; null when the row is gone, or a READPAST
+    /// read skips it.
     /// </summary>
     internal byte[]? SettleReadCommitted(HeapTable table, int pageIndex, int slotIndex, in DataLockPlan plan, byte[] bytes, int sequence)
     {
-        if (plan.RowMode is not null || plan.NoLockReader || table.Heap.WriteSequence == sequence)
+        var heap = table.Heap;
+        if (plan.RowMode is not null || plan.NoLockReader || heap.WriteSequence == sequence)
             return bytes;
         for (var attempt = 1; attempt < Simulation.MaxTargetWalks; attempt++)
         {
-            if (!this.TouchRowForRead(table, pageIndex, slotIndex, plan) || table.Heap.ReadLiveRow(pageIndex, slotIndex) is not { } again)
+            var probed = heap.WriteSequence;
+            var rowLock = table.RowLocks.TryGetValue((pageIndex, slotIndex), out var known) ? known : null;
+            var grants = rowLock is null ? 0 : Volatile.Read(ref rowLock.WriterGrants);
+            if (!this.TouchRowForRead(table, pageIndex, slotIndex, plan) || heap.ReadLiveRow(pageIndex, slotIndex) is not { } again)
                 return null;
-            if (again.AsSpan().SequenceEqual(bytes))
+            // A row's lock is there before its first write and goes only once
+            // the row is deleted for good.
+            if (heap.WriteSequence == probed
+                || (rowLock is null
+                    ? !table.RowLocks.ContainsKey((pageIndex, slotIndex)) && !heap.IsSlotTombstoned(pageIndex, slotIndex)
+                    : Volatile.Read(ref rowLock.WriterHolds) == 0 && Volatile.Read(ref rowLock.WriterGrants) == grants))
+            {
                 return again;
-            bytes = again;
+            }
         }
-        return bytes;
+        var resource = table.GetOrCreateRowLock(pageIndex, slotIndex);
+        var manager = this.Connection.Simulation.LockManager;
+        var owner = this.Connection.LockOwner;
+        if (!plan.SkipBlockedRows)
+            this.AcquireOnTable(table, resource, LockMode.Shared, owner);
+        else if (manager.TryAcquire(resource, LockMode.Shared, owner, timeoutMillis: 0) != LockAcquireOutcome.Granted)
+            return null;
+        try
+        {
+            return heap.ReadLiveRow(pageIndex, slotIndex);
+        }
+        finally
+        {
+            manager.Release(resource, LockMode.Shared, owner);
+        }
     }
 
     /// <summary>

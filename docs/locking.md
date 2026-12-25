@@ -440,7 +440,8 @@ The zero read is sound because a writer's row X is granted before its write is v
 **A reader that waited reads the row again.**
 A scan reads the row's bytes, then probes its lock; when the probe waited out a writer, the image it read may be the writer's, which a rollback then took back.
 The heap scan notes the heap's write sequence (`Heap.WriteSequence`) before each row and re-reads the slot after the probe when it moved — skipping the row if the write deleted it — so a scan waiting out a rolled-back UPDATE returns the restored row rather than the never-committed one; the clustered-order and seek paths read the row after the probe already.
-The probe holds nothing once it returns, so a write can take the row between the probe and the read, and roll back after it: when the heap moved over that span the row is probed and read again until two reads agree (`BatchContext.SettleReadCommitted`), where the stress harness once saw a READ COMMITTED scan return a balance its writer then rolled back.
+The probe holds nothing once it returns, so a write can take the row between the probe and the read, and roll back after it: when the heap moved over that span the row is probed and read again until nothing wrote between the two, or nobody was granted the row's X (`BatchContext.SettleReadCommitted`).
+Two reads that agree prove nothing: two transactions writing the same value one after the other, neither committed, once had the stress run return a key its writers then rolled back, 267 times in 59,000 reads with a pause between the probe and the read.
 Snapshot / RCSI reads never reach this path (they resolve through the version store), so the fast path is a pure READ COMMITTED non-snapshot win.
 The `ActiveDataWriters` invariant (0 at rest, follows the X through commit / rollback / escalation) is guarded by `LockResourceTests.ActiveDataWriters_*`.
 

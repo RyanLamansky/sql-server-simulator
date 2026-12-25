@@ -167,6 +167,15 @@ internal sealed class LockResource
     public SessionToken? InsertedBy;
 
     /// <summary>
+    /// How many sessions hold this in X, and how many ever were granted it,
+    /// changed under <see cref="LockManager"/>'s gate and read without it: a
+    /// read of the row that finds nobody holding it and nobody granted it
+    /// since it began read no write in flight
+    /// (<c>BatchContext.SettleReadCommitted</c>).
+    /// </summary>
+    public int WriterHolds, WriterGrants;
+
+    /// <summary>
     /// The key or index this resource is a key lock of, for a
     /// <see cref="KeyLockGroup"/> anchor; <c>null</c> otherwise. Lets
     /// <see cref="LockManager"/> keep <see cref="KeyLockGroup.Holds"/> and
@@ -782,6 +791,7 @@ internal sealed class LockManager
                             if (mode is LockMode.Exclusive or LockMode.RangeExclusiveExclusive)
                             {
                                 _ = Interlocked.Decrement(ref table.ActiveDataWriters);
+                                Volatile.Write(ref resource.WriterHolds, resource.WriterHolds - 1);
                                 if (ReferenceEquals(resource.InsertedBy, owner))
                                     resource.InsertedBy = null;
                                 if (resource.RowAddress is { } address)
@@ -865,9 +875,15 @@ internal sealed class LockManager
         if (resource.OwningTable is { } table)
         {
             if (mode is LockMode.Exclusive or LockMode.RangeExclusiveExclusive)
+            {
                 _ = Interlocked.Increment(ref table.ActiveDataWriters);
+                resource.WriterGrants++;
+                Volatile.Write(ref resource.WriterHolds, resource.WriterHolds + 1);
+            }
             else if (mode == LockMode.Update)
+            {
                 _ = Interlocked.Increment(ref table.ActiveUpdateLocks);
+            }
             if (resource.KeyGroup is { } group)
             {
                 _ = Interlocked.Increment(ref group.Holds);
@@ -944,9 +960,14 @@ internal sealed class LockManager
         if (resource.OwningTable is not { } table)
             return;
         if (mode is LockMode.Exclusive or LockMode.RangeExclusiveExclusive)
+        {
             _ = Interlocked.Add(ref table.ActiveDataWriters, delta);
+            Volatile.Write(ref resource.WriterHolds, resource.WriterHolds + delta);
+        }
         else if (mode == LockMode.Update)
+        {
             _ = Interlocked.Add(ref table.ActiveUpdateLocks, delta);
+        }
         if (resource.KeyGroup is { } group)
         {
             _ = Interlocked.Add(ref group.Holds, delta);
