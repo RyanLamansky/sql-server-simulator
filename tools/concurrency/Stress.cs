@@ -269,13 +269,19 @@ internal static class Stress
     // back had taken away meanwhile. Returns the total that landed.
     private static Func<string?> IncrementsAllLand(StressRun run)
     {
-        string[] increments =
+        (string Sql, int Writes)[] increments =
         [
-            "update counters set n = n + 1",
-            "update counters set n = n + 1 where k = {k}",
-            "update counters set n = n + 1 where g = {k}",
-            "update counters set n = n + 1 from counters join (values ({k})) s (k) on s.k = counters.k",
-            "merge counters using (values ({k})) s (g) on counters.g = s.g when matched then update set n = n + 1;",
+            ("update counters set n = n + 1", Rows),
+            ("update counters set n = n + 1 where k = {k}", 1),
+            ("update counters set n = n + 1 where g = {k}", 1),
+            ("update counters set n = n + 1 where k in ({k}, 5, 7)", 1),
+            ("update counters set n = n + 1 where k = {k} or g = {k}", 1),
+            ("update top (3) counters set n = n + 1", 3),
+            ("update counters set n = n + 1 from counters join (values ({k})) s (k) on s.k = counters.k", 1),
+            ("merge counters using (values ({k})) s (g) on counters.g = s.g when matched then update set n = n + 1;", 1),
+            ("with c as (select top (3) * from counters order by k) update c set n = n + 1", 3),
+            ("with c as (select top (3) * from counters order by g desc) update c set n = n + 1", 3),
+            ("with c as (select *, row_number() over (order by g) o from counters) update c set n = n + 1 where o <= 3", 3),
         ];
         string[] disturbances =
         [
@@ -290,10 +296,10 @@ internal static class Stress
         {
             run.Start("incrementer", (connection, random) =>
             {
-                var increment = Pick(increments, random);
+                var (increment, writes) = Pick(increments, random);
                 var wrote = Query(connection, $"{increment.Replace("{k}", $"{random.Next(1, Rows + 1) * 10}")}{(increment.EndsWith(';') ? "" : ";")} select @@rowcount")[0];
                 _ = Interlocked.Add(ref landed, wrote);
-                run.Check(wrote == (increment.Contains("{k}", StringComparison.Ordinal) ? 1 : Rows), () => $"{increment}: wrote {wrote} rows");
+                run.Check(wrote == writes, () => $"{increment}: wrote {wrote} rows");
             });
         }
         run.Start("disturber", (connection, random) =>
