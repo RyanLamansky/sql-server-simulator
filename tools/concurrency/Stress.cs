@@ -160,34 +160,49 @@ internal static class Stress
     }
 
     // Keys here are only ever deleted by a transaction that puts them back, so
-    // each is there whenever a cursor comes to it, wherever its row is by then,
+    // each is there whenever a read comes to it, wherever its row is by then,
     // its place in either index the same: none misses one or meets it twice.
     private static void KeysPutBackAreMet(StressRun run)
     {
         string[] reads =
         [
-            "select k from restored",
-            "select k from restored where v >= 0",
-            "select k from restored order by k",
-            "select k from restored order by v",
-            "select r.k from restored r join restored s on s.k = r.k",
-            "select r.k from restored r cross apply (select k from restored where k = r.k) s",
+            "select k from {t}",
+            "select k from {t} where v >= 0",
+            "select k from {t} order by k",
+            "select k from {t} order by v",
+            "select r.k from {t} r join {t} s on s.k = r.k",
+            "select r.k from {t} r cross apply (select k from {t} where k = r.k) s",
+            "select k from {t} where k between 1 and 100",
+            "select k from {t} where v in (select value from generate_series(1, 40))",
+            "select k from {t} where k > 0 order by v desc",
         ];
-        string[] cursors = ["", "dynamic", "fast_forward", "keyset", "scroll_locks", "keyset scroll_locks"];
+        string[] cursors = ["", "dynamic", "fast_forward", "keyset", "static", "scroll_locks", "keyset scroll_locks"];
+        string[] tables = ["restored", "restoreddown"];
         run.Setup($"create table restored (k int not null primary key, v int not null, index ix (v)); insert restored select value, value from generate_series(1, {Rows})");
+        run.Setup($"create table restoreddown (k int not null, v int not null, primary key (k desc), index ix (v desc)); insert restoreddown select value, value from generate_series(1, {Rows})");
         for (var i = 0; i < 3; i++)
         {
             run.Start("restorer", (connection, random) =>
             {
                 var k = random.Next(1, Rows + 1);
-                Execute(connection, $"set xact_abort on; begin tran; delete restored where k = {k}; insert restored values ({k}, {k}); commit");
+                var table = Pick(tables, random);
+                Execute(connection, $"set xact_abort on; begin tran; delete {table} where k = {k}; insert {table} values ({k}, {k}); commit");
             });
         }
+        run.Start("reader of restored", (connection, random) =>
+        {
+            var read = Pick(reads, random).Replace("{t}", Pick(tables, random));
+            var level = Pick(IsolationLevels, random);
+            var values = Query(connection, $"set transaction isolation level {level}; {read}");
+            values.Sort();
+            var whole = Enumerable.Range(1, Rows);
+            run.Check(values.SequenceEqual(whole), () => $"[{level}] {read}: {values.Count} of {Rows} keys, {Unlike(values, [.. whole])}");
+        });
         for (var i = 0; i < 2; i++)
         {
             run.Start("cursor over restored", (connection, random) =>
             {
-                var read = $"{Pick(cursors, random)} for {Pick(reads, random)}";
+                var read = $"{Pick(cursors, random)} for {Pick(reads, random).Replace("{t}", Pick(tables, random))}";
                 var values = Query(connection, $"declare @k int; declare @read table (n int identity, k int); declare c cursor local {read}; open c; fetch c into @k; while @@fetch_status <> -1 begin if @@fetch_status = 0 insert @read (k) values (@k); fetch c into @k end; close c; deallocate c; select k from @read order by n");
                 values.Sort();
                 var whole = Enumerable.Range(1, Rows);

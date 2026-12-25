@@ -721,12 +721,15 @@ Foreign keys take the same wait on both sides: the child-side parent-existence c
 Real's parent-side check scans an unindexed child table and so waits on *any* locked child row; the simulator waits only on children carrying the key.
 
 The same registry covers **locking reads over an uncommitted DELETE**: the heap walk never reaches a tombstoned slot, where real's scan meets the deleted row's X-locked key and waits on it, so a READ COMMITTED / REPEATABLE READ / SERIALIZABLE / `UPDLOCK` read used to report the delete before it committed.
-A scan (`BatchContext.AwaitUncommittedDeletes`) waits on every other session's tombstoned entry for its table up front — earlier within the statement than real's wait at the row's turn, with the same outcome — and an equality or range seek on those whose pre-image its probes or bounds reach, so a seek elsewhere in the key space proceeds as on real.
+A read by a clustered table's key or by an index waits on such a key where it stands, when it comes to it ([below](#a-read-over-an-index-others-are-writing)).
+A scan of a heap, and a `SERIALIZABLE` one, wait on every other session's tombstoned entry for the table up front (`BatchContext.AwaitUncommittedDeletes`), earlier within the statement than real's wait at the row's turn, with the same outcome.
 A delete begun after that wait is met where the walk passes its slot (`Heap.EnumerateRowsAndDeletes`).
 NOLOCK / READ UNCOMMITTED, READPAST and the snapshot readers don't wait.
 
-**A read in key order** — an `ORDER BY` an index satisfies, ascending or descending, with or without a `TOP` or `OFFSET` — meets such a key where it stands in the order, as real's does in the index: the keys other sessions' open transactions deleted or moved rows off are gathered beside the order, and the scan waits on each as it reaches it (`KeyOrderScan.AwaitKeysInFlight`).
-So a `TOP (1)` returns ahead of a delete further along, and the rows come out sorted whichever way the write ends (probed 2026-12-24 against SQL Server 2025 over deletes, key moves and a delete and reinsert, each committed and rolled back, at every isolation level).
+### A read over an index others are writing
+
+A read by an index — an `ORDER BY` one satisfies, ascending or descending, with or without a `TOP` or `OFFSET`, a seek or a scan of the clustered key — meets a key others have in flight where it stands in the order, as real's does.
+So a `TOP (1)` returns ahead of a delete further along, and the rows of an `ORDER BY` come out sorted whichever way the write ends (probed 2026-12-24 and, for seeks, 2026-12-25 against SQL Server 2025 over deletes, key moves and a delete and reinsert, each committed and rolled back, the first at every isolation level).
 Real reads the index as it goes, and all it keeps is its place, so what other sessions change meanwhile has one rule: the next row is the one that stands next past that place (probed 2026-12-24 and 2026-12-25 against SQL Server 2025, reads held up once or twice, by a lock their `WHERE` waits on or by the next row's own; `tools/concurrency` replays them).
 - A row moved or inserted ahead is returned where it stands then, also when that is just ahead of the row whose lock the scan was waiting for.
 - One moved ahead that was returned before is returned a second time at `READ COMMITTED`, which holds no lock on a row it has passed.
@@ -734,11 +737,23 @@ Real reads the index as it goes, and all it keeps is its place, so what other se
 - Rows sharing a key follow their row locator: the clustered key, or on a heap the address.
 - An `OFFSET` counts the rows it skips where they stand as the scan passes them.
 
-`Selection.KeyOrderScan` works the same way: it reads ahead in short runs (`HeapSeekCache.RowsPast`), and a run is read again from the scan's place once the heap is written.
+An `ORDER BY`'s read (`Selection.KeyOrderScan`) works the same way: it reads ahead in short runs (`HeapSeekCache.RowsPast`), and a run is read again from the scan's place once the heap is written.
 Keeping the whole order from the scan's start, and correcting it by the writes the seek journal told of, was the road before it; three reviews each found another combination of moves that lost, doubled or misplaced a row.
 A run costs a descent of the sorted keys, so a scan beside steady writers reads one per row and still ends: 100,000 rows beside two sessions inserting without pause took 0.3 s, after 3.3 s to build the order (measured 2026-12-25, Release).
+Rows sharing a key stand by their addresses there, so one deleted and inserted again under the same key comes up a second time, and the scan passes over it by the unique key that names it (`KeyOrderScan.WasRead`), if it was the first row read or one of the 4,096 before the write.
 
-A clustered scan with no order to keep reads such a row wherever it meets it, at its old key if that comes first.
+A seek or a clustered scan (`Selection.ReadSeek`) lists its rows once, in any order the read has, an `IN` list's or a descending key's too, and compares the heap's generation once a row.
+Once something has been written it merges the list, by place, with what the list lacks (`Selection.SeekRest`): the keys in flight as the rows were listed, and what the seek journal says came in or moved since.
+A row is passed over that stands at or behind the place reached, or whose key was read before its row went elsewhere, and one a writer moved is read in its new place.
+The journal keeps 512 writes, or one for every 64 rows of the table where that is more.
+While such a read lists its rows, waits for one or goes on from one to the next within a fifth of a second it keeps more, up to 16 MB of row images or a quarter of the table's bytes (`Heap.KeepSeekJournal`), rollbacks included, which otherwise drop it when they undo more than it keeps.
+Once more than that is written before the read asks again, as while its client has its rows, they are listed again from the place reached.
+Had each listing to be made again for what was written during it, a read beside a steady writer never caught up; kept by count alone, a million writes of 4 KB rows held gigabytes.
+An `OR` read by a union of seeks lists its rows its own way, waiting first for the keys in flight an equality beside it seeks.
+A clustered scan whose heap is in key order walks the heap until a row is deleted or one comes in out of order (`BatchContext.StillWalksInKeyOrder`), the first asked before every row and the second every 64.
+A scan of 200,000 rows beside two sessions inserting 125,000 a second took 0.34 s, reading what came in ahead of it as real's does, and 0.18 s when it read the rows it found as it began; beside updates, or deletes and reinserts, it is no slower (measured 2026-12-25, Release).
+Waiting instead for a moment with nothing in flight, then listing, and listing again whenever a listed row had gone, returned rows twice in half the reads beside three sessions deleting and reinserting keys, and over a descending key, whose order came with no keys to follow, missed a row in nine of ten (12 rows, measured 2026-12-25).
+
 Two `SERIALIZABLE` shapes differ: one waits out every delete in flight before it starts, so its `TOP` waits on a key it wouldn't reach, and one descending from the end gets past key moves that deadlock or block real's.
 
 ### Writers racing to one new key
@@ -786,12 +801,12 @@ Here the reinserted row lands at a new address, and every path that meets the ke
 The pieces, each closing a race the randomized stress harness found as a lost update, a missed row or a row read unlocked:
 
 - **Following the key.**
-  A read or a target walk whose row was deleted under it looks the row's key up again (`BatchContext.RowsOfDeletedKey`, keyed by `RowIdentityKey` — the clustered key, else the first unique key), waiting out whichever session holds the key deleted by then.
+  A read of a heap, a `SERIALIZABLE` read or a target walk whose row was deleted under it looks the row's key up again (`BatchContext.RowsOfDeletedKey`, keyed by `RowIdentityKey` — the clustered key, else the first unique key), waiting out whichever session holds the key deleted by then.
   The rows it finds carry the key on, so a row deleted again before it is read is followed in turn.
   The key is the committed one where the read knows it, since the image it had may have been the other session's own to take back; and when no row carries it, the row's own address is looked at once more, its delete having perhaps rolled back.
   It concludes the key is gone only when a read of the rows and a read of the deletes in flight saw it gone with nothing put back in between (`BatchContext.RowsCarryingKey`, `HeapTable.KeysPutBack`): the two reads are taken at different moments, and a delete settling between them read as a key that never came back.
 - **Keys a scan's order lacks.**
-  A key-order scan places each row a write in flight deleted or moved at every key it took the row off (`BatchContext.LockingScanOrder` / `PlaceInFlightDeletes`), the ghosts real keeps, and reads the order and those writes again when a key was put back meanwhile; one its transaction rolled back is placed too when the order was read before the row came back.
+  A `SERIALIZABLE` scan in key order places each row a write in flight deleted or moved at every key it took the row off (`BatchContext.LockingScanOrder` / `PlaceInFlightDeletes`), the ghosts real keeps, and reads the order and those writes again when a key was put back meanwhile; one its transaction rolled back is placed too when the order was read before the row came back.
   A row the scan then finds under another key than the one it was listed at is read at its own.
 - **Counting before retiring.**
   A rollback that restores a row or its key counts in `KeysPutBack` before the registry entry retires, and a writer notes the count before its seek chooses rows: in the other order a key settled in the gap was in neither read.

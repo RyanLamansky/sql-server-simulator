@@ -61,13 +61,33 @@ internal static class ClusteredScan
         for (var i = 0; i < ordinals.Length; i++)
         {
             if (schema[ordinals[i]].Nullable || descending[i])
-                return SortedKeyOrder(table, ordinals, descending);
+                return SortedKeyOrder(table, ordinals, descending, keyed);
             commons[i] = schema[ordinals[i]].Type;
         }
         return HeapSeekCache.For(table.Heap).KeyOrderUnlessHeapOrdered(table.Heap, schema, table.Heap, ordinals, commons, out keys, keyed);
     }
 
-    private static List<(int Page, int Slot)>? SortedKeyOrder(HeapTable table, int[] ordinals, bool[] descending)
+    /// <summary>
+    /// The addresses of <paramref name="table"/>'s rows in the order a scan
+    /// reads them, in a list that may be shared and isn't to be changed.
+    /// </summary>
+    /// <remarks>
+    /// A heap found in that order is walked for them, and may no longer be in it
+    /// by then, so once anything has written it the order is had with the rows.
+    /// </remarks>
+    public static List<(int Page, int Slot)> Addresses(HeapTable table)
+    {
+        var heap = table.Heap;
+        var generation = Volatile.Read(ref heap.MutationGeneration);
+        if (Order(table, out _) is { } ordered)
+            return ordered;
+        var addresses = new List<(int Page, int Slot)>(heap.RowCount);
+        foreach (var (page, slot, _) in heap.EnumerateRowsWithAddress())
+            addresses.Add((page, slot));
+        return Volatile.Read(ref heap.MutationGeneration) == generation ? addresses : Order(table, out _, keyed: true) ?? addresses;
+    }
+
+    private static List<(int Page, int Slot)>? SortedKeyOrder(HeapTable table, int[] ordinals, bool[] descending, bool always)
     {
         var heap = table.Heap;
         var cached = sortedOrders.GetOrCreateValue(heap);
@@ -78,7 +98,7 @@ internal static class ClusteredScan
             // The key is checked too: creating or dropping an index changes it
             // without touching a row.
             var generation = heap.MutationGeneration;
-            if (cached.Generation == generation && cached.Ordinals.AsSpan().SequenceEqual(ordinals) && cached.Descending.AsSpan().SequenceEqual(descending))
+            if (cached.Generation == generation && cached.Ordinals.AsSpan().SequenceEqual(ordinals) && cached.Descending.AsSpan().SequenceEqual(descending) && !(always && cached.Order is null))
                 return cached.Order;
 
             var schema = table.StoredColumns;
@@ -93,10 +113,11 @@ internal static class ClusteredScan
 
             // OrderBy is stable, so rows with equal keys keep their heap order.
             var sorted = rows.OrderBy(static row => row.Key, new KeyComparer(descending)).ToList();
-            var inHeapOrder = true;
+            // Overtaken by writers, the walk may have met too few rows to say.
+            var inHeapOrder = heap.MutationGeneration == generation;
             for (var i = 0; i < sorted.Count && inHeapOrder; i++)
                 inHeapOrder = sorted[i].Page == rows[i].Page && sorted[i].Slot == rows[i].Slot;
-            cached.Order = inHeapOrder ? null : sorted.ConvertAll(static row => (row.Page, row.Slot));
+            cached.Order = inHeapOrder && !always ? null : sorted.ConvertAll(static row => (row.Page, row.Slot));
             cached.Generation = generation;
             cached.Ordinals = ordinals;
             cached.Descending = descending;
@@ -127,6 +148,43 @@ internal static class ClusteredScan
     }
 
     /// <summary>
+    /// The place a seek of <paramref name="table"/> meets a row at: by the
+    /// stored columns of <paramref name="indexOrdinals"/>, up to the first with
+    /// no stored value, then, <paramref name="thenClustered"/>, by the
+    /// clustered key.
+    /// </summary>
+    internal sealed class SeekPlaces(HeapTable table, int[] indexOrdinals, bool thenClustered)
+    {
+        private (int[] Ordinals, KeyComparer Comparer)? order;
+
+        private (int[] Ordinals, KeyComparer Comparer) Order => this.order ??= this.Resolve();
+
+        private (int[] Ordinals, KeyComparer Comparer) Resolve()
+        {
+            var leading = 0;
+            while (leading < indexOrdinals.Length && indexOrdinals[leading] >= 0)
+                leading++;
+            var (clustered, descending) = thenClustered && ClusteredKey(table) is { } key ? key : ([], []);
+            return ([.. indexOrdinals.AsSpan(0, leading), .. clustered], new([.. new bool[leading], .. descending]));
+        }
+
+        /// <summary>The columns of <paramref name="image"/> that place it.</summary>
+        public SqlValue[] Of(byte[] image) =>
+            Array.ConvertAll(this.Order.Ordinals, ordinal => RowDecoder.DecodeColumn(table.StoredColumns, image, ordinal, table.Heap));
+
+        public int Compare(SqlValue[] x, SqlValue[] y) => this.Order.Comparer.Compare(x, y);
+
+        /// <summary>The stored columns that place a row.</summary>
+        public int[] Ordinals => this.Order.Ordinals;
+    }
+
+    /// <summary>The order a seek reads in, as <see cref="SeekPlaces"/> takes it: a value, since every seek has one and few ask it anything.</summary>
+    internal readonly struct SeekOrder(int[] indexOrdinals, bool thenClustered)
+    {
+        public SeekPlaces PlacesIn(HeapTable table) => new(table, indexOrdinals, thenClustered);
+    }
+
+    /// <summary>
     /// Puts a seek's <paramref name="candidates"/> over <paramref name="table"/>
     /// in the order real's nonclustered index reads them: by the index's key
     /// <paramref name="indexOrdinals"/>, then by its row locator, which on a
@@ -148,7 +206,7 @@ internal static class ClusteredScan
     public static void OrderSeekCandidates(HeapTable table, int[] indexOrdinals, List<(int Page, int Slot)> candidates)
     {
         if (candidates.Count >= 2 && ClusteredKey(table) is var (ordinals, descending) && !HeapFollowsKey(table, ordinals, descending, candidates.Count))
-            SortSeekCandidates(table, indexOrdinals, candidates, ordinals, descending);
+            SortSeekCandidates(table, new(table, indexOrdinals, thenClustered: true), candidates);
     }
 
     /// <summary>
@@ -162,9 +220,33 @@ internal static class ClusteredScan
         if (candidates.Count < 2)
             return;
         if (ClusteredKey(table) is var (ordinals, descending) && !HeapFollowsKey(table, ordinals, descending, candidates.Count))
-            SortSeekCandidates(table, [], candidates, ordinals, descending);
+            SortSeekCandidates(table, new(table, [], thenClustered: true), candidates);
         else
             candidates.Sort();
+    }
+
+    /// <summary>
+    /// Sorts a seek's <paramref name="candidates"/> by their places in
+    /// <paramref name="order"/>, for a seek whose probes compare in a type that
+    /// orders the column otherwise than the index does.
+    /// </summary>
+    public static void Sort(HeapTable table, SeekOrder order, List<(int Page, int Slot)> candidates)
+    {
+        if (candidates.Count >= 2)
+            SortSeekCandidates(table, order.PlacesIn(table), candidates);
+    }
+
+    /// <summary>The addresses of the rows of <paramref name="table"/> that <paramref name="finds"/> admits, sorted by their <paramref name="places"/>.</summary>
+    public static List<(int Page, int Slot)> InPlace(HeapTable table, SeekPlaces places, Func<byte[], bool> finds)
+    {
+        var found = new List<(int Page, int Slot)>();
+        foreach (var (page, slot, bytes) in table.Heap.EnumerateRowsWithAddress())
+        {
+            if (finds(bytes))
+                found.Add((page, slot));
+        }
+        SortSeekCandidates(table, places, found);
+        return found;
     }
 
     // Below one row in this many, a seek's candidates are sorted by their own
@@ -199,28 +281,14 @@ internal static class ClusteredScan
     // The two seek orders' sort, apart so the comparison's closure is
     // allocated only by a seek whose candidates need it: it was allocated on
     // entry, once per seek of a heap already in key order.
-    private static void SortSeekCandidates(HeapTable table, int[] indexOrdinals, List<(int Page, int Slot)> candidates, int[] ordinals, bool[] descending)
+    private static void SortSeekCandidates(HeapTable table, SeekPlaces places, List<(int Page, int Slot)> candidates)
     {
-        var schema = table.StoredColumns;
         var heap = table.Heap;
-        var leading = 0;
-        while (leading < indexOrdinals.Length && indexOrdinals[leading] >= 0)
-            leading++;
-        var directions = new bool[leading + ordinals.Length];
-        descending.CopyTo(directions, leading);
-        var comparer = new KeyComparer(directions);
         var rows = new (SqlValue[]? Key, long Uniquifier, (int Page, int Slot) Address)[candidates.Count];
         for (var i = 0; i < rows.Length; i++)
         {
             var address = candidates[i];
-            SqlValue[]? key = null;
-            if (heap.ReadLiveRow(address.Page, address.Slot) is { } bytes)
-            {
-                key = new SqlValue[directions.Length];
-                for (var c = 0; c < key.Length; c++)
-                    key[c] = RowDecoder.DecodeColumn(schema, bytes, c < leading ? indexOrdinals[c] : ordinals[c - leading], heap);
-            }
-            rows[i] = (key, heap.UniquifierOf(address), address);
+            rows[i] = (heap.ReadLiveRow(address.Page, address.Slot) is { } bytes ? places.Of(bytes) : null, heap.UniquifierOf(address), address);
         }
 
         // A row deleted since the seek listed it sorts last; the materializer
@@ -229,7 +297,7 @@ internal static class ClusteredScan
         {
             if (x.Key is null || y.Key is null)
                 return (x.Key is null) == (y.Key is null) ? x.Address.CompareTo(y.Address) : x.Key is null ? 1 : -1;
-            var c = comparer.Compare(x.Key, y.Key);
+            var c = places.Compare(x.Key, y.Key);
             if (c == 0)
                 c = x.Uniquifier.CompareTo(y.Uniquifier);
             return c != 0 ? c : x.Address.CompareTo(y.Address);

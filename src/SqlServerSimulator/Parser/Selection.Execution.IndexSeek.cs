@@ -181,20 +181,13 @@ internal sealed partial class Selection
         KeyFence? keyFence = null;
         var scanFences = plan.SerializableRangeMode is not null
             && ((equalities.Count == 0 && bounds.Count == 0) || (keyFence = ComputeKeyFence(source, table, batch, outerResolver, equalities, bounds)) is null);
-        // A locking read meets a key another session's uncommitted delete took
-        // away under that session's lock, and waits there before it locks
-        // anything past it (probed 2026-10-03 against SQL Server 2025: a
-        // SERIALIZABLE UPDLOCK seek of a key deleted and then reinserted in
-        // one transaction waits on the key and reads the reinserted row).
-        // A fenced read waits for it as it locks its keys (AcquireKeyFence).
-        if (keyFence is null && !plan.NoLockReader && !plan.SkipBlockedRows && !table.SupersededKeyImages.IsEmptyLockFree()
-            && batch.ResolveSnapshotXidForRead(table, plan) is null)
-        {
-            if (equalities.Count != 0)
-                _ = AwaitUncommittedDeletesMatching(table, batch, outerResolver, equalities);
-            else if (bounds.Count != 0)
-                _ = AwaitUncommittedDeletesInRange(table, batch, outerResolver, bounds);
-        }
+        // A SERIALIZABLE read locking the whole key space for want of an
+        // interval waits first for the keys others have deleted, whose
+        // reinsert it would hold up otherwise; a fenced read waits for them as
+        // it locks its keys (AcquireKeyFence), and any other as it reaches them
+        // (ReadSeek).
+        if (keyFence is null && plan.SerializableRangeMode is not null)
+            _ = AwaitDeletes();
         if (keyFence is not null)
         {
             // An interval of the clustered key is read by walking its keys,
@@ -303,9 +296,10 @@ internal sealed partial class Selection
         {
             // Fenced before its candidates are read again, so an insert landing
             // between can't be missed.
-            if (scanFences)
+            if (AwaitDeletes() || scanFences)
             {
-                batch.EnsureSerializableTableLock(table, plan);
+                if (scanFences)
+                    batch.EnsureSerializableTableLock(table, plan);
                 if (!TryComputeUnionCandidates(source, table, batch, outerResolver, conjuncts, allowCorrelatedColumnValue: true, planSources, out unionCandidates, out unionDisjuncts))
                     return default;
             }
@@ -373,6 +367,14 @@ internal sealed partial class Selection
         }
         IndexSeekDiagnostics.Sink?.Add($"Scan({table.Name})");
         return default;
+
+        // Waits out the deletes others have in flight of the keys sought, one
+        // after which a SERIALIZABLE UPDLOCK seek reads the row put back
+        // (probed 2026-10-03 against SQL Server 2025); true when there was one.
+        bool AwaitDeletes() =>
+            !plan.NoLockReader && !plan.SkipBlockedRows && !table.SupersededKeyImages.IsEmptyLockFree() && batch.ResolveSnapshotXidForRead(table, plan) is null
+            && (equalities.Count != 0 ? AwaitUncommittedDeletesMatching(table, batch, outerResolver, equalities)
+                : bounds.Count != 0 && AwaitUncommittedDeletesInRange(table, batch, outerResolver, bounds));
     }
 
     /// <summary>
@@ -590,6 +592,13 @@ internal sealed partial class Selection
     // order, through the qualifying lock pipeline.
     private static IEnumerable<byte[]> QualifiedLockScan(HeapTable table, BatchContext batch, DataLockPlan plan, RowLockQualifier qualifier)
     {
+        if (!plan.SkipBlockedRows && ClusteredScan.KeyOrdinals(table) is not null)
+        {
+            var listing = SeekListing.OfScan(table);
+            foreach (var row in ReadSeek(table, batch, plan, ClusteredScan.Addresses(table), qualifier, seeks: 1, listing))
+                yield return row;
+            yield break;
+        }
         var firstPage = BatchContext.FirstPageToRead(table);
         if (!plan.SkipBlockedRows)
             batch.AwaitUncommittedDeletes(table);
@@ -1062,25 +1071,18 @@ internal sealed partial class Selection
         out IEnumerable<byte[]> seekRows,
         out int candidateCount)
     {
-        var keysPutBack = Volatile.Read(ref table.KeysPutBack);
-        if (!TryComputeRangeCandidates(source, table, batch, outerResolver, bounds, out var candidates, judgeCover: true))
+        var listedAt = Volatile.Read(ref table.Heap.MutationGeneration);
+        if (!TryComputeRangeCandidates(source, table, batch, outerResolver, bounds, out var candidates, out var order, judgeCover: true))
         {
             seekRows = [];
             candidateCount = -1;
             return false;
         }
 
-        for (var reads = 1; reads < MaxKeyRereads && snapshotXid is null && !plan.NoLockReader && !plan.SkipBlockedRows; reads++)
-        {
-            if (!AwaitUncommittedDeletesInRange(table, batch, outerResolver, bounds) && Volatile.Read(ref table.KeysPutBack) == keysPutBack)
-                break;
-            keysPutBack = Volatile.Read(ref table.KeysPutBack);
-            _ = TryComputeRangeCandidates(source, table, batch, outerResolver, bounds, out candidates, judgeCover: true);
-        }
         candidateCount = candidates.Count;
         seekRows = snapshotXid is { } sx
             ? MaterializeSnapshotCandidates(table, batch, sx, candidates)
-            : MaterializeWithLockChecks(table, batch, plan, candidates, qualifier, requery: new CandidateRequery(source, outerResolver, equalities: null, bounds));
+            : ReadSeek(table, batch, plan, candidates, qualifier, seeks: 1, new SeekListing(source, outerResolver, equalities: null, bounds, order, listedAt));
         if (snapshotXid is null && (plan is { RowTxScoped: true, RowMode: not null } or { Pages.Held: true })
             && RangeSeekBounds(source, table, batch, outerResolver, bounds) is var (group, lower, lowerInclusive, upper, upperInclusive))
         {
@@ -1146,7 +1148,20 @@ internal sealed partial class Selection
         if (OtherSessionsDeletedRows(table, batch) is not { } deleted)
             return false;
         var matched = false;
+        var finds = RangeMatcher(table, batch, outerResolver, bounds);
+        foreach (var (image, resource) in deleted)
+        {
+            if (finds(image))
+            {
+                _ = batch.AwaitRowWritersOf(table, resource);
+                matched = true;
+            }
+        }
+        return matched;
+    }
 
+    private static Func<byte[], bool> RangeMatcher(HeapTable table, BatchContext batch, Func<MultiPartName, SqlValue>? outerResolver, Dictionary<int, RangeBoundExprs> bounds)
+    {
         var evaluated = new List<(int Ordinal, bool HasLower, SqlValue Lower, bool LowerInclusive, bool HasUpper, SqlValue Upper, bool UpperInclusive)>();
         foreach (var (ordinal, bound) in bounds)
         {
@@ -1156,28 +1171,13 @@ internal sealed partial class Selection
                 evaluated.Add((ordinal, hasLower, lower, bound.LowerInclusive, hasUpper, upper, bound.UpperInclusive));
             }
         }
-
-        foreach (var (image, resource) in deleted)
+        return image => evaluated.TrueForAll(bound =>
         {
-            var inside = true;
-            foreach (var (ordinal, hasLower, lower, lowerInclusive, hasUpper, upper, upperInclusive) in evaluated)
-            {
-                var stored = RowDecoder.DecodeColumn(table.StoredColumns, image, ordinal, table.Heap);
-                if (stored.IsNull
-                    || (hasLower && ProbeCompare(stored, lower) is var low && (low < 0 || (low == 0 && !lowerInclusive)))
-                    || (hasUpper && ProbeCompare(stored, upper) is var high && (high > 0 || (high == 0 && !upperInclusive))))
-                {
-                    inside = false;
-                    break;
-                }
-            }
-            if (inside)
-            {
-                _ = batch.AwaitRowWritersOf(table, resource);
-                matched = true;
-            }
-        }
-        return matched;
+            var stored = RowDecoder.DecodeColumn(table.StoredColumns, image, bound.Ordinal, table.Heap);
+            return !stored.IsNull
+                && !(bound.HasLower && ProbeCompare(stored, bound.Lower) is var low && (low < 0 || (low == 0 && !bound.LowerInclusive)))
+                && !(bound.HasUpper && ProbeCompare(stored, bound.Upper) is var high && (high > 0 || (high == 0 && !bound.UpperInclusive)));
+        });
     }
 
     // Another session's uncommitted deletes and rewrites on the table, as
@@ -1272,7 +1272,8 @@ internal sealed partial class Selection
     // nothing), or false when no range bound lands on a leading key column or
     // the interval spans too much of the table to be worth seeking. With
     // judgeCover, a query's seek reads the order of an index covering what it
-    // reads, or the scan's when none does (CoveringRangeKey).
+    // reads, or the scan's when none does (CoveringRangeKey); without judgeSpan,
+    // for a read already begun, no interval is too wide.
     private static bool TryComputeRangeCandidates(
         FromSource source,
         HeapTable table,
@@ -1280,9 +1281,12 @@ internal sealed partial class Selection
         Func<MultiPartName, SqlValue>? outerResolver,
         Dictionary<int, RangeBoundExprs> bounds,
         out List<(int Page, int Slot)> candidates,
-        bool judgeCover = false)
+        out ClusteredScan.SeekOrder order,
+        bool judgeCover = false,
+        bool judgeSpan = true)
     {
         candidates = [];
+        order = default;
 
         if (bounds.Count == 0 || FindRangeLeadingKey(table, bounds, out var clustered) is not { } key)
             return false;
@@ -1309,7 +1313,7 @@ internal sealed partial class Selection
         var found = cache.RangeScan(
             table.Heap, source.StoredSchema, source.LobStore, ordinal, common,
             hasLower, lowerValue, bound.LowerInclusive, hasUpper, upperValue, bound.UpperInclusive,
-            rowCount >= RangeSpanGateMinRows ? rowCount / RangeSpanGateDivisor : int.MaxValue,
+            judgeSpan && rowCount >= RangeSpanGateMinRows ? rowCount / RangeSpanGateDivisor : int.MaxValue,
             asScanned || Array.IndexOf(key, -1) >= 0 ? null : key);
 
         if (found is null)
@@ -1323,6 +1327,9 @@ internal sealed partial class Selection
         else if (!clustered)
             ClusteredScan.OrderSeekCandidates(table, key, found);
         candidates = found;
+        order = new(asScanned ? [] : key, thenClustered: asScanned || !clustered);
+        if (!asScanned && !SqlType.KeepsKeyOrder(source.StoredSchema[ordinal].Type, common))
+            ClusteredScan.Sort(table, order, found);
         return true;
     }
 
@@ -3714,91 +3721,445 @@ internal sealed partial class Selection
         out int candidateCount,
         out int[]? keyed)
     {
-        var keysPutBack = Volatile.Read(ref table.KeysPutBack);
-        if (!TryComputeEqualityCandidates(source, table, batch, outerResolver, equalities, bounds, out var candidates, out width, out rangeExtended, out var seeks, out keyed, spanGate))
+        var listedAt = Volatile.Read(ref table.Heap.MutationGeneration);
+        if (!TryComputeEqualityCandidates(source, table, batch, outerResolver, equalities, bounds, out var candidates, out width, out rangeExtended, out var seeks, out keyed, out var order, spanGate))
         {
             seekRows = [];
             candidateCount = -1;
             return false;
         }
 
-        // A delete the wait outlasted may have put its key back elsewhere,
-        // which the candidates read before it don't name — and the key read
-        // again may be another session's to delete by then.
-        for (var reads = 1; reads < MaxKeyRereads && snapshotXid is null && !plan.NoLockReader && !plan.SkipBlockedRows; reads++)
-        {
-            if (!AwaitUncommittedDeletesMatching(table, batch, outerResolver, equalities) && Volatile.Read(ref table.KeysPutBack) == keysPutBack)
-                break;
-            keysPutBack = Volatile.Read(ref table.KeysPutBack);
-            _ = TryComputeEqualityCandidates(source, table, batch, outerResolver, equalities, bounds, out candidates, out width, out rangeExtended, out seeks, out keyed);
-        }
         candidateCount = candidates.Count;
         seekRows = snapshotXid is { } sx
             ? MaterializeSnapshotCandidates(table, batch, sx, candidates, seeks)
-            : MaterializeWithLockChecks(table, batch, plan, candidates, qualifier, seeks, requery: new CandidateRequery(source, outerResolver, equalities, bounds));
+            : ReadSeek(table, batch, plan, candidates, qualifier, seeks, new SeekListing(source, outerResolver, equalities, bounds, order, listedAt));
         return true;
     }
 
     /// <summary>
-    /// What a locking seek reads its candidates again by once one it listed
-    /// is lost (see <see cref="SettledCandidates"/>): the equalities and
-    /// bounds it probed, or the bounds alone for a range seek. A value rather
-    /// than the closures it stands for, which every seek allocated to cover a
-    /// read almost none of them makes.
+    /// How a locking seek listed its rows, for it to go by once something
+    /// writes them (<see cref="SeekRest"/>): the equalities and bounds it
+    /// probed, the bounds alone for a range seek, or none for a scan. A value rather than the
+    /// closures it stands for, which every seek allocated to cover a read
+    /// almost none of them makes.
     /// </summary>
-    private readonly struct CandidateRequery(FromSource source, Func<MultiPartName, SqlValue>? outerResolver, Dictionary<int, Expression[]>? equalities, Dictionary<int, RangeBoundExprs> bounds)
+    private readonly struct SeekListing(
+        FromSource? source, Func<MultiPartName, SqlValue>? outerResolver, Dictionary<int, Expression[]>? equalities, Dictionary<int, RangeBoundExprs>? bounds,
+        ClusteredScan.SeekOrder order, long listedAt)
     {
-        public readonly FromSource Source = source;
-        public readonly Func<MultiPartName, SqlValue>? OuterResolver = outerResolver;
-        public readonly Dictionary<int, Expression[]>? Equalities = equalities;
-        public readonly Dictionary<int, RangeBoundExprs> Bounds = bounds;
+        private readonly FromSource? source = source;
+        private readonly Func<MultiPartName, SqlValue>? outerResolver = outerResolver;
+        private readonly Dictionary<int, Expression[]>? equalities = equalities;
+        private readonly Dictionary<int, RangeBoundExprs>? bounds = bounds;
 
-        public List<(int Page, int Slot)> Read(HeapTable table, BatchContext batch)
+        /// <summary>The order the rows are listed in.</summary>
+        public readonly ClusteredScan.SeekOrder Order = order;
+
+        /// <summary>The heap's <see cref="Heap.MutationGeneration"/> ahead of the listing.</summary>
+        public readonly long ListedAt = listedAt;
+
+        /// <summary>The listing of a scan of <paramref name="table"/>, every row of it in its clustered key's order.</summary>
+        public static SeekListing OfScan(HeapTable table) =>
+            new(null, null, null, null, new([], thenClustered: true), table.Heap.JournaledGeneration());
+
+        /// <summary>The rows listed again, as they stand, in a list of the caller's own.</summary>
+        public List<(int Page, int Slot)> Again(HeapTable table, BatchContext batch)
         {
-            var (source, outer, bounds) = (this.Source, this.OuterResolver, this.Bounds);
-            return this.Equalities is { } equalities
-                ? SettledCandidates(
-                    table,
-                    () => AwaitUncommittedDeletesMatching(table, batch, outer, equalities),
-                    () => TryComputeEqualityCandidates(source, table, batch, outer, equalities, bounds, out var current, out _, out _, out _, out _) ? current : [])
-                : SettledCandidates(
-                    table,
-                    () => AwaitUncommittedDeletesInRange(table, batch, outer, bounds),
-                    () => TryComputeRangeCandidates(source, table, batch, outer, bounds, out var current, judgeCover: true) ? current : []);
+            if (this.source is null || this.bounds is null)
+                return [.. ClusteredScan.Addresses(table)];
+            List<(int Page, int Slot)> rows;
+            if (this.equalities is { } equalities)
+            {
+                if (TryComputeEqualityCandidates(this.source, table, batch, this.outerResolver, equalities, this.bounds, out rows, out _, out _, out _, out _, out _))
+                    return rows;
+            }
+            else if (TryComputeRangeCandidates(this.source, table, batch, this.outerResolver, this.bounds, out rows, out _, judgeCover: true, judgeSpan: false))
+            {
+                return rows;
+            }
+            // No seek to list them by any more, which isn't to say no rows.
+            return ClusteredScan.InPlace(table, this.Order.PlacesIn(table), this.Finds(table, batch));
         }
+
+        /// <summary>What a row's image has to hold for the seek to list it.</summary>
+        public Func<byte[], bool> Finds(HeapTable table, BatchContext batch) =>
+            this.bounds is null ? static _ => true
+            : this.equalities is { } equalities ? EqualityMatcher(table, batch, this.outerResolver, equalities)
+            : RangeMatcher(table, batch, this.outerResolver, this.bounds);
+    }
+
+    /// <summary>An <see cref="BatchContext.OwnWriteView"/> to hold in a field that is read alone.</summary>
+    private sealed class OwnWriteReader(HeapTable table, BatchContext batch)
+    {
+        private BatchContext.OwnWriteView view = new(batch, table);
+
+        /// <summary>Whether another request of the statement's transaction has written the row since the statement began, and how that found it: null where it wasn't there.</summary>
+        public bool TryRead((int Page, int Slot) address, out byte[]? found) => this.view.TryRead(batch, table, address, out found);
     }
 
     /// <summary>
-    /// A locking seek's candidates read again, once the in-flight deletes of
-    /// the keys it probes have been waited out (<paramref name="awaitDeletes"/>,
-    /// true when there was one) — and again while a wait, or a key put back
-    /// (<see cref="HeapTable.KeysPutBack"/>), says the read may have been
-    /// taken between a delete and its key's return.
+    /// What a locking seek goes by, beside the rows it listed, once others
+    /// write the table: real's reads the index as it goes, so it meets a key
+    /// deleted under a transaction still open where it stood, and waits there,
+    /// and a row inserted ahead of it, while nothing at or behind its position
+    /// is read again. Kept apart from the listing, and merged with it by place:
+    /// the keys such transactions had taken away as the rows were listed, and
+    /// the rows inserted since, off the heap's seek journal, a key put back
+    /// among them wherever its row went.
     /// </summary>
-    private static List<(int Page, int Slot)> SettledCandidates(HeapTable table, Func<bool> awaitDeletes, Func<List<(int Page, int Slot)>> read)
+    private sealed class SeekRest(HeapTable table, BatchContext batch, SeekListing listing, bool waits)
     {
-        var current = new List<(int Page, int Slot)>();
-        for (var reads = 0; reads < MaxKeyRereads; reads++)
-        {
-            var putBack = Volatile.Read(ref table.KeysPutBack);
-            current = read();
-            if (!awaitDeletes() && Volatile.Read(ref table.KeysPutBack) == putBack)
-                break;
-        }
-        return current;
-    }
+        private readonly ClusteredScan.SeekPlaces places = listing.Order.PlacesIn(table);
+        private readonly Func<byte[], bool> finds = listing.Finds(table, batch);
+        private readonly (int[] Ordinals, SqlType[] Commons)? identity = BatchContext.RowIdentityKey(table) is { } key && HoldsUniqueKey(table, [.. key.Ordinals]) ? key : null;
+        private SortedSet<(SqlValue[] Place, (int Page, int Slot) Address)>? apart;
+        private readonly HashSet<(int Page, int Slot)> moved = [];
 
-    // How many times a locking seek reads its candidates again after waiting
-    // out another session's in-flight delete of a key it probes: the key can
-    // come back elsewhere, and be deleted again, while it waits.
-    private const int MaxKeyRereads = 64;
+        // The keys of rows read whose place no longer says so: one read where
+        // it wasn't listed, and one deleted since.
+        private readonly HashSet<SqlValueKey> read = [];
+        private readonly OwnWriteReader own = new(table, batch);
+        private bool? onePerPlace;
+        private bool gathered;
+        private long superseded;
+        private long keptUntil;
+        private int listings;
+
+        /// <summary>Lets go of the journal it had the heap keep.</summary>
+        public void End()
+        {
+            if (this.keptUntil != 0)
+                table.Heap.EndSeekJournalWindow(this.keptUntil);
+        }
+
+        /// <summary>Notes a row read, the listings since the last having led to it.</summary>
+        public void NoteProgress() => this.listings = 0;
+
+        /// <summary>The heap's generation it has taken the writes in through.</summary>
+        public long Known = listing.ListedAt;
+
+        /// <summary>Whether the rows are to be listed again: the journal no longer holds every write since they were.</summary>
+        public bool ListsAgain;
+
+        /// <summary>
+        /// Takes in what was written since it last did, for a seek that has
+        /// read <paramref name="seen"/>, <paramref name="last"/> the last of
+        /// them in its place.
+        /// </summary>
+        /// <remarks>
+        /// The keys in flight are gathered ahead of the journal: a transaction
+        /// that ends between the two has journaled all it wrote by then.
+        /// </remarks>
+        public void CatchUp(HashSet<(int, int)> seen, (byte[] Image, (int Page, int Slot) Address)? last)
+        {
+            // A row is counted before it is rewritten or deleted.
+            this.superseded = Volatile.Read(ref table.RowsSuperseded);
+            if (waits && !this.gathered)
+            {
+                this.gathered = true;
+                foreach (var (owner, images) in table.SupersededKeyImages)
+                {
+                    if (ReferenceEquals(owner, batch.Connection.LockOwner))
+                        continue;
+                    foreach (var (address, superseded) in images)
+                    {
+                        foreach (var image in superseded)
+                            this.SetApart(image, address, seen, last);
+                    }
+                }
+            }
+            if (this.ListsAgain || Volatile.Read(ref table.Heap.MutationGeneration) == this.Known)
+                return;
+            this.keptUntil = table.Heap.KeepSeekJournalAWhile();
+            if (table.Heap.SnapshotSeekJournalSince(this.Known, out var current) is not { } writes)
+            {
+                // Listed again time after time without a row read, it reads the
+                // next as last listed, and then asks again.
+                this.ListsAgain = ++this.listings <= Simulation.MaxTargetWalks;
+                return;
+            }
+            this.Known = current;
+            foreach (var write in writes)
+            {
+                var address = (write.Page, write.Slot);
+                // Another request's of the seek's own transaction: the row reads
+                // as the statement found it, where it was listed, if at all.
+                if (this.own.TryRead(address, out _))
+                    continue;
+                switch (write.Kind)
+                {
+                    case Heap.SeekJournalKind.Insert:
+                        this.SetApart(write.NewImage!, address, seen, last);
+                        break;
+                    case Heap.SeekJournalKind.Delete when seen.Contains(address):
+                        this.NoteRead(write.OldImage!);
+                        break;
+                    case Heap.SeekJournalKind.Update when this.places.Compare(this.places.Of(write.OldImage!), this.places.Of(write.NewImage!)) != 0:
+                        _ = this.moved.Add(address);
+                        this.SetApart(write.NewImage!, address, seen, last);
+                        break;
+                }
+            }
+        }
+
+        private void SetApart(byte[] image, (int Page, int Slot) address, HashSet<(int, int)> seen, (byte[] Image, (int Page, int Slot) Address)? last)
+        {
+            if (!seen.Contains(address) && this.finds(image) && this.IsAhead(image, address, last))
+            {
+                var added = (Place: this.places.Of(image), Address: address);
+                this.apart ??= new(Comparer<(SqlValue[] Place, (int Page, int Slot) Address)>.Create(this.Compare));
+                if (this.apart.Add(added) && (this.next is not var (place, at) || this.Compare(added, (place, at)) < 0))
+                    this.next = null;
+            }
+        }
+
+        // The first of the rows set apart, while known, and how far into the
+        // list the rows all come ahead of that one.
+        private (SqlValue[] Place, (int Page, int Slot) Address)? next;
+        private (List<(int Page, int Slot)>? List, int Through) ahead;
+
+        private int Compare((SqlValue[] Place, (int Page, int Slot) Address) x, (SqlValue[] Place, (int Page, int Slot) Address) y) =>
+            this.places.Compare(x.Place, y.Place) is var compared && compared != 0 ? compared : x.Address.CompareTo(y.Address);
+
+        // Whether the seek has yet to come to a row standing so.
+        private bool IsAhead(byte[] image, (int Page, int Slot) address, (byte[] Image, (int Page, int Slot) Address)? last)
+        {
+            return !this.WasRead(image) && this.IsAhead(this.places.Of(image), address, last);
+        }
+
+        private bool IsAhead(SqlValue[] place, (int Page, int Slot) address, (byte[] Image, (int Page, int Slot) Address)? last)
+        {
+            if (last is not var (image, at))
+                return true;
+            if (!ReferenceEquals(this.reached.Image, image))
+                this.reached = (image, this.places.Of(image));
+            var compared = this.places.Compare(place, this.reached.Place);
+            return compared > 0 || (compared == 0 && !this.OnePerPlace && address.CompareTo(at) > 0);
+        }
+
+        // The last row read, and its place.
+        private (byte[]? Image, SqlValue[] Place) reached = (null, []);
+
+        /// <summary>Whether <paramref name="image"/> carries the key of a row <see cref="NoteRead">read</see>.</summary>
+        public bool WasRead(byte[] image) => this.read.Count != 0 && this.TryReadIdentity(image, out var key) && this.read.Contains(key);
+
+        // Whether no two rows have one place, whatever their addresses.
+        private bool OnePerPlace => this.onePerPlace ??= HoldsUniqueKey(table, [.. this.places.Ordinals]);
+
+        private bool TryReadIdentity(byte[] image, out SqlValueKey key)
+        {
+            key = default;
+            return this.identity is var (ordinals, commons) && HeapSeekCache.TryComputeKey(image, ordinals, commons, table.StoredColumns, table.Heap, out key);
+        }
+
+        /// <summary>Notes the key of <paramref name="image"/>, read, as one not to be met again.</summary>
+        public void NoteRead(byte[] image)
+        {
+            if (this.TryReadIdentity(image, out var key))
+                _ = this.read.Add(key);
+        }
+
+        /// <summary>
+        /// Whether the row read of <paramref name="address"/> as
+        /// <paramref name="image"/> stands where the seek came to it: where it
+        /// was listed, or, <paramref name="takenApart"/>, set apart. One moved
+        /// since is met in its new place, set apart there unless that is behind.
+        /// </summary>
+        public bool StandsWhereMet((int Page, int Slot) address, byte[] image, bool takenApart, HashSet<(int, int)> seen, (byte[] Image, (int Page, int Slot) Address)? last)
+        {
+            if (takenApart ? this.places.Compare(this.places.Of(image), this.taken) == 0 : !this.moved.Contains(address))
+                return true;
+            _ = seen.Remove(address);
+            this.SetApart(image, address, seen, last);
+            return false;
+        }
+
+        // How often two rows are compared again for a write meanwhile.
+        private const int MostLooks = 1000;
+
+        // The place of the row taken last.
+        private SqlValue[] taken = [];
+
+        /// <summary>
+        /// Whether the listed row goes first only for being gone when it was
+        /// looked at: its delete undone since, it is to wait for its turn.
+        /// </summary>
+        public bool WasGone;
+
+        /// <summary>
+        /// Takes the next of the rows set apart that comes ahead of the one
+        /// listed at <paramref name="position"/>, if any does. A listed one gone
+        /// or moved from its place goes first, whatever its place was, and so
+        /// does one while others write too fast to tell.
+        /// </summary>
+        public bool TryTake(
+            List<(int Page, int Slot)> listed, int position, HashSet<(int, int)> seen, (byte[] Image, (int Page, int Slot) Address)? last, out (int Page, int Slot) address)
+        {
+            address = default;
+            this.WasGone = false;
+            if (this.next is not null && ReferenceEquals(this.ahead.List, listed) && position < this.ahead.Through)
+                return false;
+            var tries = 0;
+            while (this.apart is { Count: > 0 } rows)
+            {
+                if (this.next is null)
+                    (this.next, this.ahead) = (rows.Min, default);
+                var next = this.next.Value;
+                if (position < listed.Count && !seen.Contains(next.Address))
+                {
+                    var at = listed[position];
+                    if (!this.own.TryRead(at, out var image))
+                        image = table.Heap.ReadLiveRow(at.Page, at.Slot);
+                    // The image may be of a write since, place and all, which
+                    // may yet be undone.
+                    if (this.MayHaveMoved && ++tries < MostLooks)
+                    {
+                        this.CatchUp(seen, last);
+                        if (this.ListsAgain)
+                            break;
+                        continue;
+                    }
+                    this.WasGone = image is null;
+                    if (tries == MostLooks || image is null || this.moved.Contains(at))
+                        break;
+                    if (this.Compare((this.places.Of(image), at), next) <= 0)
+                    {
+                        this.ahead = (listed, this.Through(listed, position, next));
+                        break;
+                    }
+                }
+                _ = rows.Remove(next);
+                this.next = null;
+                if (seen.Contains(next.Address) || !this.IsAhead(next.Place, next.Address, last))
+                    continue;
+                (this.taken, address) = next;
+                return true;
+            }
+            return false;
+        }
+
+        // Whether a row may have been rewritten or deleted since the last catch-up.
+        private bool MayHaveMoved => Volatile.Read(ref table.RowsSuperseded) != this.superseded;
+
+        // How far into the list, sorted as it is, the rows from the one at
+        // `position` on come ahead of `next`: to the first that doesn't, or
+        // can't be said to for being gone or moved, looked for in steps
+        // twice as long each time and then between the last two.
+        private int Through(List<(int Page, int Slot)> listed, int position, (SqlValue[] Place, (int Page, int Slot) Address) next)
+        {
+            var (low, step) = (position, 1);
+            while (low + step < listed.Count && ComesAhead(listed[low + step]))
+            {
+                low += step;
+                step *= 2;
+            }
+            var high = Math.Min(low + step, listed.Count);
+            while (high - low > 1)
+            {
+                var middle = low + ((high - low) / 2);
+                if (ComesAhead(listed[middle]))
+                    low = middle;
+                else
+                    high = middle;
+            }
+            // Unless a write since may have moved one looked at.
+            return this.MayHaveMoved ? position : low + 1;
+
+            bool ComesAhead((int Page, int Slot) at) =>
+                !this.moved.Contains(at) && (this.own.TryRead(at, out var image) ? image : table.Heap.ReadLiveRow(at.Page, at.Slot)) is { } row
+                && this.Compare((this.places.Of(row), at), next) <= 0;
+        }
+
+        /// <summary>
+        /// <see cref="BatchContext.TouchRowForRead"/> of the row at
+        /// <paramref name="address"/>, met and not yet read, whose writer may
+        /// write more rows before it ends than the journal keeps by itself.
+        /// </summary>
+        public bool Touch((int Page, int Slot) address, in DataLockPlan plan, HashSet<(int, int)> seen, (byte[] Image, (int Page, int Slot) Address)? last)
+        {
+            table.Heap.KeepSeekJournal();
+            try
+            {
+                var waits = batch.Connection.LockOwner.LockWaits;
+                if (!batch.TouchRowForRead(table, address.Page, address.Slot, plan))
+                    return false;
+                if (batch.Connection.LockOwner.LockWaits != waits)
+                {
+                    _ = seen.Remove(address);
+                    this.CatchUp(seen, last);
+                    _ = seen.Add(address);
+                }
+                return true;
+            }
+            finally
+            {
+                table.Heap.LetGoOfSeekJournal();
+            }
+        }
+
+        /// <summary>Waits for whoever deleted the row at <paramref name="address"/>, as <see cref="Touch"/> does; false when it is gone for good.</summary>
+        public bool AwaitDelete((int Page, int Slot) address, in DataLockPlan plan, HashSet<(int, int)> seen, (byte[] Image, (int Page, int Slot) Address)? last)
+        {
+            table.Heap.KeepSeekJournal();
+            try
+            {
+                if (!batch.AwaitRowRewriter(table, address, plan.RowMode ?? LockMode.Shared) && !batch.MayComeBack(table, address))
+                    return false;
+                this.CatchUp(seen, last);
+                return true;
+            }
+            finally
+            {
+                table.Heap.LetGoOfSeekJournal();
+            }
+        }
+
+        /// <summary>
+        /// The rows as they stand, listed again: those the seek has yet to come
+        /// to, a row not among them for being moved behind it since it was
+        /// listed. The journal is kept meanwhile, for the writes that land to be
+        /// taken in after, or beside a steady writer the next listing would be
+        /// due at once.
+        /// </summary>
+        public List<(int Page, int Slot)> ListAgain(HashSet<(int, int)> seen, (byte[] Image, (int Page, int Slot) Address)? last)
+        {
+            var heap = table.Heap;
+            this.ListsAgain = this.gathered = false;
+            this.apart = null;
+            this.next = null;
+            this.moved.Clear();
+            heap.KeepSeekJournal();
+            try
+            {
+                this.Known = heap.JournaledGeneration();
+                var rows = listing.Again(table, batch);
+                // What another request of the seek's own transaction has written
+                // stands where the statement found it, if it did.
+                if (batch.OwnWritesOf(table) is { } written)
+                {
+                    _ = rows.RemoveAll(address => this.own.TryRead(address, out _));
+                    foreach (var (address, found) in written.Found(heap))
+                        this.SetApart(found, address, seen, last);
+                }
+                _ = rows.RemoveAll(address => seen.Contains(address)
+                    || (heap.ReadLiveRow(address.Page, address.Slot) is { } image && !this.IsAhead(image, address, last)));
+                this.keptUntil = heap.KeepSeekJournalAWhile();
+                batch.ThrowIfCancelled();
+                return rows;
+            }
+            finally
+            {
+                heap.LetGoOfSeekJournal();
+            }
+        }
+    }
 
     // The seek's counterpart of BatchContext.AwaitUncommittedDeletes: waits out
     // another session's uncommitted delete of a row the seek's equalities would
     // have found, which the cache no longer lists — real's seek lands on that
     // key's lock and waits (probed 2026-09-26 against SQL Server 2025). A row
     // matches when every equality column's value in its pre-delete image equals
-    // one of that column's probes.
+    // one of that column's probes (EqualityMatcher).
     private static bool AwaitUncommittedDeletesMatching(
         HeapTable table, BatchContext batch, Func<MultiPartName, SqlValue>? outerResolver, Dictionary<int, Expression[]> equalities) =>
         OtherSessionsDeletedRows(table, batch) is { } deleted && AwaitDeletesMatching(table, batch, outerResolver, equalities, deleted);
@@ -3810,31 +4171,29 @@ internal sealed partial class Selection
         List<(byte[] Image, LockResource Lock)> deleted)
     {
         var matched = false;
-
-        var runtime = new RuntimeContext(name => outerResolver is not null ? outerResolver(name) : throw SimulatedSqlException.InvalidColumnName(name), batch);
-        var probes = new List<(int Ordinal, SqlValue[] Values)>(equalities.Count);
-        foreach (var (ordinal, expressions) in equalities)
-            probes.Add((ordinal, Array.ConvertAll(expressions, expression => expression.Run(runtime))));
-
+        var finds = EqualityMatcher(table, batch, outerResolver, equalities);
         foreach (var (image, resource) in deleted)
         {
-            var matches = true;
-            foreach (var (ordinal, values) in probes)
-            {
-                var stored = RowDecoder.DecodeColumn(table.StoredColumns, image, ordinal, table.Heap);
-                if (!Array.Exists(values, value => ProbeEquals(value, stored)))
-                {
-                    matches = false;
-                    break;
-                }
-            }
-            if (matches)
+            if (finds(image))
             {
                 _ = batch.AwaitRowWritersOf(table, resource);
                 matched = true;
             }
         }
         return matched;
+    }
+
+    private static Func<byte[], bool> EqualityMatcher(HeapTable table, BatchContext batch, Func<MultiPartName, SqlValue>? outerResolver, Dictionary<int, Expression[]> equalities)
+    {
+        var runtime = new RuntimeContext(name => outerResolver is not null ? outerResolver(name) : throw SimulatedSqlException.InvalidColumnName(name), batch);
+        var probes = new List<(int Ordinal, SqlValue[] Values)>(equalities.Count);
+        foreach (var (ordinal, expressions) in equalities)
+            probes.Add((ordinal, Array.ConvertAll(expressions, expression => expression.Run(runtime))));
+        return image => probes.TrueForAll(probe =>
+        {
+            var stored = RowDecoder.DecodeColumn(table.StoredColumns, image, probe.Ordinal, table.Heap);
+            return Array.Exists(probe.Values, value => ProbeEquals(value, stored));
+        });
     }
 
     private static bool ProbeEquals(SqlValue probe, SqlValue stored) =>
@@ -3870,6 +4229,7 @@ internal sealed partial class Selection
         out bool rangeExtended,
         out int seeks,
         out int[]? keyed,
+        out ClusteredScan.SeekOrder order,
         List<BooleanExpression>? spanGate = null)
     {
         // With spanGate holding the conjuncts of a read that may give way to
@@ -3880,6 +4240,7 @@ internal sealed partial class Selection
         rangeExtended = false;
         seeks = 0;
         keyed = null;
+        order = default;
 
         // A column's probes once evaluated, by storage ordinal: a handful at
         // most, which a list scans faster than a dictionary is built.
@@ -3952,6 +4313,7 @@ internal sealed partial class Selection
         // The chosen key in full: the seek lists its rows in that key's order.
         var chosenKey = bestKeyOrdinals ?? bestIndex!.KeyStorageOrdinals;
         var widenTo = Array.IndexOf(chosenKey, -1) < 0 ? chosenKey : null;
+        order = new(chosenKey, thenClustered: !bestClustered);
         var cache = HeapSeekCache.For(table.Heap);
         if (bestContinues)
         {
@@ -3983,6 +4345,8 @@ internal sealed partial class Selection
                     }
 
                     OrderByLocator(candidates);
+                    if (!SqlType.KeepsKeyOrder(source.StoredSchema[rangeOrdinal].Type, rangeCommon))
+                        ClusteredScan.Sort(table, order, candidates);
                     width = bestLen;
                     rangeExtended = true;
                     keyed = extendedPrefix;
@@ -4056,6 +4420,14 @@ internal sealed partial class Selection
         {
             if (!bestClustered)
                 ClusteredScan.OrderSeekCandidates(table, chosenKey, seeked);
+            for (var i = 0; i < bestLen; i++)
+            {
+                if (!SqlType.KeepsKeyOrder(source.StoredSchema[prefix[i]].Type, commons[i]))
+                {
+                    ClusteredScan.Sort(table, new(chosenKey, thenClustered: !bestClustered), seeked);
+                    return;
+                }
+            }
         }
 
         // Resolves (and memoizes) the probe components for one column, but only
@@ -4297,7 +4669,7 @@ internal sealed partial class Selection
         var seen = new HashSet<(int, int)>();
         foreach (var (equalities, bounds) in planned)
         {
-            if (!TryComputeEqualityCandidates(source, table, batch, outerResolver, equalities, bounds, out var part, out _, out _, out _, out _))
+            if (!TryComputeEqualityCandidates(source, table, batch, outerResolver, equalities, bounds, out var part, out _, out _, out _, out _, out _))
                 return false;
             foreach (var address in part)
             {
@@ -4450,13 +4822,12 @@ internal sealed partial class Selection
     /// waited out, is the key's to read, as real's read meets the deleted key
     /// and waits on it (<see cref="BatchContext.RowsOfDeletedKey"/>):
     /// <paramref name="keys"/>, when given, names each candidate's key at the
-    /// same index. One no key names sends the read to
-    /// <paramref name="requery"/>, when given, for the candidates as they
-    /// stand, the rows it hasn't read yet read in turn.
+    /// same index. A seek of one interval or one set of keys has a reader of its own
+    /// (<see cref="ReadSeek"/>).
     /// </remarks>
     private static IEnumerable<byte[]> MaterializeWithLockChecks(
         HeapTable table, BatchContext batch, DataLockPlan plan, List<(int Page, int Slot)> candidates, RowLockQualifier? qualifier = null, int seeks = 1,
-        List<SqlValueKey>? keys = null, CandidateRequery? requery = null, SuspendedScanRest? rest = null)
+        List<SqlValueKey>? keys = null, SuspendedScanRest? rest = null)
     {
         var io = batch.Connection.StatementIo?.Touch(table);
         _ = io?.ScanCount += seeks;
@@ -4488,33 +4859,163 @@ internal sealed partial class Selection
         // An ordered scan reads on from where it stopped after its statement
         // waited on its client while the table changed (see SuspendedScanRest).
         rest?.Begin(batch);
-        for (var round = 1; ; round++)
+        for (var position = 0; position < work.Count; position++)
         {
-            var lost = false;
-            for (var position = 0; position < work.Count; position++)
+            if (rest is not null && rest.Moved())
             {
-                if (rest is not null && rest.Moved())
+                seen ??= ReadAhead(work, position);
+                work = rest.InKeyOrder(batch);
+                position = -1;
+                continue;
+            }
+            var (page, slot) = work[position];
+            if (seen is not null ? !seen.Add((page, slot)) : ListedAhead(work, position))
+                continue;
+            // A row another request of the statement's transaction wrote
+            // since the statement began reads as the statement found it.
+            var noted = ownWrites.TryRead(batch, table, (page, slot), out var found);
+            // The image before the row's lock is taken names its key should
+            // the wait end with the row deleted; the sequence says whether
+            // the image read after the lock still is it.
+            var sequence = heap.WriteSequence;
+            var prior = noted ? found : heap.ReadLiveRow(page, slot);
+            byte[]? bytes = null;
+            if (prior is not null)
+            {
+                if (!batch.TouchRowForRead(table, page, slot, plan))
+                    continue;
+                bytes = noted || heap.WriteSequence == sequence ? prior
+                    : heap.ReadLiveRow(page, slot) is { } read ? batch.SettleReadCommitted(table, page, slot, plan, read, sequence)
+                    : null;
+            }
+            if (bytes is null)
+            {
+                if (noted)
+                    continue;
+                SqlValueKey? key = keys is not null && position < keys.Count && work[position] == candidates[position] ? keys[position]
+                    : followedKeys is not null && followedKeys.TryGetValue((page, slot), out var followedKey) ? followedKey
+                    : null;
+                if (batch.RowsOfDeletedKey(table, page, slot, plan, key, prior, out var movedKey) is { } moved)
                 {
-                    seen ??= ReadAhead(work, position);
-                    work = rest.InKeyOrder(batch);
-                    position = -1;
+                    if (ReferenceEquals(work, candidates))
+                        work = [.. candidates];
+                    work.AddRange(moved);
+                    if (movedKey is { } named)
+                    {
+                        followedKeys ??= [];
+                        foreach (var address in moved)
+                            followedKeys[address] = named;
+                    }
+                    // A delete the wait saw roll back put the row back at
+                    // this very address.
+                    seen ??= ReadAhead(work, position + 1);
+                    _ = seen.Remove((page, slot));
+                }
+                continue;
+            }
+            addresses?.Record(bytes, page, slot);
+            io?.Enter(page, ref lastPage);
+            _ = rest?.LastRead = bytes;
+            if (qualifying)
+            {
+                tuple[0] = bytes;
+                if (!Qualifies(qualifier!.Conjuncts, runtime))
+                {
+                    batch.ReleaseRejectedRow(table, page, slot, plan.RowMode!.Value, ref rejected);
                     continue;
                 }
-                var (page, slot) = work[position];
-                if (seen is not null ? !seen.Add((page, slot)) : ListedAhead(work, position))
+            }
+            yield return bytes;
+        }
+        if (qualifying)
+            tuple[0] = null;
+    }
+
+    /// <summary>
+    /// The rows of a locking scan of <paramref name="table"/> in its clustered
+    /// key's order, read as a seek of them all: from
+    /// <paramref name="last"/> on, when a walk of the heap in that order gives
+    /// way to it there.
+    /// </summary>
+    /// <remarks>Its caller counts the scan.</remarks>
+    internal static IEnumerable<byte[]> ReadScan(HeapTable table, BatchContext batch, DataLockPlan plan, (byte[] Image, (int Page, int Slot) Address)? last = null)
+    {
+        var listing = SeekListing.OfScan(table);
+        return ReadSeek(table, batch, plan, last is null ? ClusteredScan.Addresses(table) : [], qualifier: null, seeks: 0, listing, last);
+    }
+
+    /// <summary>
+    /// The rows a locking seek <paramref name="listed"/>, in that order, each
+    /// with the checks <see cref="MaterializeWithLockChecks"/> makes, merged,
+    /// once others write the table, with what has changed since
+    /// (<see cref="SeekRest"/>). While nobody does, it reads the list and
+    /// compares the heap's generation once a row. With
+    /// <paramref name="last"/>, the rows are those past it, for the read to list
+    /// itself.
+    /// </summary>
+    private static IEnumerable<byte[]> ReadSeek(
+        HeapTable table, BatchContext batch, DataLockPlan plan, List<(int Page, int Slot)> listed, RowLockQualifier? qualifier, int seeks, SeekListing listing,
+        (byte[] Image, (int Page, int Slot) Address)? last = null)
+    {
+        // NOLOCK reads whatever stands, and READPAST passes what is locked,
+        // neither waiting for a key in flight.
+        var waits = !plan.NoLockReader && !plan.SkipBlockedRows;
+        var io = batch.Connection.StatementIo?.Touch(table);
+        _ = io?.ScanCount += seeks;
+        var lastPage = -1;
+        var qualifying = qualifier is not null && plan.RowMode is not null;
+        var tuple = qualifying ? new byte[]?[1] : [];
+        LockResource? rejected = null;
+        var runtime = qualifying ? QualifierRuntime(qualifier!, tuple, batch) : default;
+        var seen = listed.Count > LookBackDedupCap ? new HashSet<(int, int)>(listed.Count) : null;
+        var addresses = plan.WriteTargetAddresses ?? batch.CurrentStatement.RowAddresses;
+        var heap = table.Heap;
+        var ownWrites = new BatchContext.OwnWriteView(batch, table);
+        // What it goes by once others write the table; `last` is the last row
+        // read in its place, which the read has come to.
+        var rest = last is null ? null : new SeekRest(table, batch, listing, waits) { ListsAgain = true };
+        try
+        {
+            for (var position = 0; ;)
+            {
+                // In that order: a writer ending between the two has moved the heap on.
+                if (rest is null && ((position == 0 && BatchContext.HasWriters(table)) || Volatile.Read(ref heap.MutationGeneration) != listing.ListedAt))
+                    rest = new(table, batch, listing, waits);
+                var apart = false;
+                var address = (Page: 0, Slot: 0);
+                if (rest is not null)
+                {
+                    seen ??= ReadAhead(listed, position);
+                    rest.CatchUp(seen, last);
+                    if (rest.ListsAgain)
+                    {
+                        (listed, position) = (rest.ListAgain(seen, last), 0);
+                        continue;
+                    }
+                    apart = rest.TryTake(listed, position, seen, last, out address);
+                    if (rest.ListsAgain)
+                        continue;
+                }
+                if (!apart)
+                {
+                    if (position == listed.Count)
+                        break;
+                    address = listed[position++];
+                }
+                if (seen is not null ? !seen.Add(address) : ListedAhead(listed, position - 1))
                     continue;
+                var (page, slot) = address;
                 // A row another request of the statement's transaction wrote
                 // since the statement began reads as the statement found it.
-                var noted = ownWrites.TryRead(batch, table, (page, slot), out var found);
-                // The image before the row's lock is taken names its key should
-                // the wait end with the row deleted; the sequence says whether
-                // the image read after the lock still is it.
+                var noted = ownWrites.TryRead(batch, table, address, out var found);
+                // The sequence says whether the image read before the row's lock
+                // was had is still it.
                 var sequence = heap.WriteSequence;
                 var prior = noted ? found : heap.ReadLiveRow(page, slot);
                 byte[]? bytes = null;
                 if (prior is not null)
                 {
-                    if (!batch.TouchRowForRead(table, page, slot, plan))
+                    if (!(rest?.Touch(address, plan, seen!, last) ?? batch.TouchRowForRead(table, page, slot, plan)))
                         continue;
                     bytes = noted || heap.WriteSequence == sequence ? prior
                         : heap.ReadLiveRow(page, slot) is { } read ? batch.SettleReadCommitted(table, page, slot, plan, read, sequence)
@@ -4522,36 +5023,54 @@ internal sealed partial class Selection
                 }
                 if (bytes is null)
                 {
+                    // Its delete waited for, or already taken back, it may be there
+                    // after all; its key inserted elsewhere, that row is set apart.
                     if (noted)
                         continue;
-                    SqlValueKey? key = keys is not null && position < keys.Count && work[position] == candidates[position] ? keys[position]
-                        : followedKeys is not null && followedKeys.TryGetValue((page, slot), out var followedKey) ? followedKey
-                        : null;
-                    if (batch.RowsOfDeletedKey(table, page, slot, plan, key, prior, out var movedKey) is { } moved)
+                    seen ??= ReadAhead(listed, position);
+                    _ = seen.Remove(address);
+                    if (waits && (rest?.AwaitDelete(address, plan, seen, last) ?? (batch.AwaitRowRewriter(table, address, plan.RowMode ?? LockMode.Shared) || batch.MayComeBack(table, address))))
                     {
-                        if (ReferenceEquals(work, candidates))
-                            work = [.. candidates];
-                        work.AddRange(moved);
-                        if (movedKey is { } named)
-                        {
-                            followedKeys ??= [];
-                            foreach (var address in moved)
-                                followedKeys[address] = named;
-                        }
-                        // A delete the wait saw roll back put the row back at
-                        // this very address.
-                        seen ??= ReadAhead(work, position + 1);
-                        _ = seen.Remove((page, slot));
-                    }
-                    else
-                    {
-                        lost = !plan.SkipBlockedRows;
+                        batch.ThrowIfCancelled();
+                        if (apart)
+                            (listed, position) = ([address, .. listed[position..]], 0);
+                        else
+                            position--;
                     }
                     continue;
                 }
+                if (!apart && rest is { WasGone: true })
+                {
+                    _ = seen!.Remove(address);
+                    position--;
+                    if (plan.RowMode is { } held)
+                        batch.ReleaseRejectedRow(table, page, slot, held, ref rejected);
+                    continue;
+                }
+                // What was written since is judged before the row counts as read.
+                var overtaken = Volatile.Read(ref heap.MutationGeneration) != (rest?.Known ?? listing.ListedAt);
+                if (overtaken)
+                {
+                    seen ??= ReadAhead(listed, position);
+                    _ = seen.Remove(address);
+                    (rest ??= new(table, batch, listing, waits)).CatchUp(seen, last);
+                    _ = seen.Add(address);
+                }
+                if (rest is not null && !noted)
+                {
+                    if (!rest.StandsWhereMet(address, bytes, apart, seen!, last) || (apart && rest.WasRead(bytes)))
+                    {
+                        if (plan.RowMode is { } taken)
+                            batch.ReleaseRejectedRow(table, page, slot, taken, ref rejected);
+                        continue;
+                    }
+                    if (overtaken)
+                        rest.NoteRead(bytes);
+                }
+                last = (bytes, address);
+                rest?.NoteProgress();
                 addresses?.Record(bytes, page, slot);
                 io?.Enter(page, ref lastPage);
-                _ = rest?.LastRead = bytes;
                 if (qualifying)
                 {
                     tuple[0] = bytes;
@@ -4563,10 +5082,10 @@ internal sealed partial class Selection
                 }
                 yield return bytes;
             }
-            if (!lost || requery is not { } again || round == Simulation.MaxTargetWalks)
-                break;
-            seen ??= ReadAhead(work, work.Count);
-            work = again.Read(table, batch);
+        }
+        finally
+        {
+            rest?.End();
         }
         if (qualifying)
             tuple[0] = null;
@@ -4765,7 +5284,7 @@ internal sealed partial class Selection
         var bounds = CollectRangeBounds(source, conjuncts, allowCorrelatedColumnValue: false);
 
         if (equalities.Count != 0
-            && TryComputeEqualityCandidates(source, table, batch, outerResolver: null, equalities, bounds, out var eqCandidates, out _, out _, out var eqSeeks, out var eqKeyed))
+            && TryComputeEqualityCandidates(source, table, batch, outerResolver: null, equalities, bounds, out var eqCandidates, out _, out _, out var eqSeeks, out var eqKeyed, out _))
         {
             IndexUsageAccounting.NoteRead(batch, table, eqKeyed, seek: true, equality: true);
             return MaterializeMutationCandidates(table, eqCandidates, batch, eqSeeks);
@@ -4779,7 +5298,7 @@ internal sealed partial class Selection
             return MaterializeMutationCandidates(table, unionCandidates, batch, 1);
         }
 
-        if (TryComputeRangeCandidates(source, table, batch, outerResolver: null, bounds, out var rangeCandidates))
+        if (TryComputeRangeCandidates(source, table, batch, outerResolver: null, bounds, out var rangeCandidates, out _))
         {
             IndexUsageAccounting.NoteRead(batch, table, FindRangeLeadingKey(table, bounds, out _) is { } rangeKey ? [rangeKey[0]] : null, seek: true);
             return MaterializeMutationCandidates(table, rangeCandidates, batch, 1);
@@ -5034,7 +5553,7 @@ internal sealed partial class Selection
         return HasSeekableLeadingPrefix(table, equalities) ? Seek : null;
 
         IEnumerable<(int Page, int Slot, byte[] Bytes)> Seek(Func<MultiPartName, SqlValue> outerResolver) =>
-            TryComputeEqualityCandidates(source, table, batch, outerResolver, equalities, bounds, out var candidates, out _, out _, out var seeks, out _)
+            TryComputeEqualityCandidates(source, table, batch, outerResolver, equalities, bounds, out var candidates, out _, out _, out var seeks, out _, out _)
                 ? MaterializeMutationCandidates(table, candidates, batch, seeks)
                 : [];
     }

@@ -2802,8 +2802,11 @@ internal sealed partial class BatchContext
         // key's range through the wait, which that session's reinsert of the
         // key then waited on — a deadlock real never meets.
         var snapshotXid = batch.ResolveSnapshotXidForRead(table, plan);
+        // A clustered table read in its key's order meets such keys as it
+        // reaches them, unless it locks each key as it goes.
+        var inPlace = snapshotXid is null && !plan.NoLockReader && !plan.SkipBlockedRows && plan.SerializableRangeMode is null && ClusteredScan.KeyOrdinals(table) is not null;
         var firstPage = FirstPageToRead(table);
-        if (snapshotXid is null && !plan.NoLockReader && !plan.SkipBlockedRows)
+        if (snapshotXid is null && !plan.NoLockReader && !plan.SkipBlockedRows && !inPlace)
             batch.AwaitUncommittedDeletes(table);
         batch.EnsureSerializableTableLock(table, plan, asScanned: true);
         var io = batch.Connection.StatementIo?.Touch(table);
@@ -2817,13 +2820,25 @@ internal sealed partial class BatchContext
         // whose own order is the key's.
         // A SERIALIZABLE scan locking its keys as it goes reads them in hand
         // too, to find the ones inserted ahead of it.
+        // Read ahead of the count of writers: a delete is then one still open,
+        // or one the heap has changed by since, or over with its key put back.
+        var superseded = Volatile.Read(ref table.RowsSuperseded);
+        var orderGeneration = inPlace ? table.Heap.JournaledGeneration() : Volatile.Read(ref table.Heap.MutationGeneration);
         var followKeys = !plan.NoLockReader && !plan.SkipBlockedRows
             && (Volatile.Read(ref table.ActiveDataWriters) != 0 || Volatile.Read(ref table.ActiveUpdateLocks) != 0 || !table.SupersededKeyImages.IsEmptyLockFree()
                 || plan.Fence is { LocksAsScanned: true });
-        var orderGeneration = Volatile.Read(ref table.Heap.MutationGeneration);
+        // A heap in its key's order is walked until a row is deleted or leaves
+        // its place (StillWalksInKeyOrder); a key taken away before the walk
+        // began is one it wouldn't meet.
+        if (inPlace && (!table.SupersededKeyImages.IsEmptyLockFree() || ClusteredScan.Order(table, out _) is not null))
+        {
+            foreach (var row in Selection.ReadScan(table, batch, plan))
+                yield return row;
+            yield break;
+        }
         // A clustered table scans in its key's order (see ClusteredScan); a
         // snapshot read sweeps the heap and its version chains as before.
-        if (snapshotXid is null && batch.LockingScanOrder(table, out var orderKeys, out var placed, followKeys) is { } clusteredOrder)
+        if (snapshotXid is null && !inPlace && batch.LockingScanOrder(table, out var orderKeys, out var placed, followKeys) is { } clusteredOrder)
         {
             foreach (var row in ScanInKeyOrder(table, batch, plan, clusteredOrder, orderKeys ?? [], orderGeneration, io, addresses, placed))
                 yield return row;
@@ -2851,6 +2866,11 @@ internal sealed partial class BatchContext
             var statement = batch.CurrentStatement;
             var suspensions = statement.Suspensions;
             byte[]? lastRead = null;
+            // Where the heap ended as the walk began: a row past there came in
+            // since, as any may have that took the room of rows deleted before.
+            var end = (Page: heap.Pages.Count - 1, Slot: heap.Pages.Count == 0 ? 0 : heap.Pages[^1].SlotCount);
+            var refills = heap.HasReclaimablePages;
+            var walked = 0;
             // The rows another request of the statement's transaction deleted
             // since it began, read where the walk passes their addresses, and
             // the address the walk read last.
@@ -2860,7 +2880,7 @@ internal sealed partial class BatchContext
             var ownWrites = new OwnWriteView(batch, table);
             while (true)
             {
-                if (statement.Suspensions != suspensions)
+                if (!inPlace && statement.Suspensions != suspensions)
                 {
                     suspensions = statement.Suspensions;
                     if (Volatile.Read(ref heap.MutationGeneration) is var now && now != orderGeneration
@@ -2893,9 +2913,18 @@ internal sealed partial class BatchContext
                         yield return image;
                     }
                 }
+                // Past the last row, or over one gone; a row there is asked for
+                // once it is read.
+                if (inPlace && bytes is null && (!StillWalksInKeyOrder(table, ref orderGeneration, ref superseded) || (more && batch.MayComeBack(table, (pageIndex, slotIndex)))))
+                {
+                    foreach (var row in Selection.ReadScan(table, batch, plan, lastRead is null ? null : (lastRead, lastAddress)))
+                        yield return row;
+                    yield break;
+                }
                 if (!more)
                     break;
-                lastAddress = (pageIndex, slotIndex);
+                if (!inPlace)
+                    lastAddress = (pageIndex, slotIndex);
                 if (followed is not null && followed.Contains((pageIndex, slotIndex)))
                     continue;
                 // Deleted since the scan waited the deletes in flight out, or
@@ -2926,6 +2955,12 @@ internal sealed partial class BatchContext
                     if (bytes is null || heap.ReadLiveRow(pageIndex, slotIndex) is not { } read
                         || batch.SettleReadCommitted(table, pageIndex, slotIndex, plan, read, sequence) is not { } current)
                     {
+                        if (inPlace)
+                        {
+                            foreach (var row in Selection.ReadScan(table, batch, plan, lastRead is null ? null : (lastRead, lastAddress)))
+                                yield return row;
+                            yield break;
+                        }
                         if (batch.RowsOfDeletedKey(table, pageIndex, slotIndex, plan, null, bytes, out var movedKey) is { } moved)
                         {
                             // A row read in the key's place can be deleted in
@@ -2960,11 +2995,68 @@ internal sealed partial class BatchContext
                     }
                     bytes = current;
                 }
+                if (inPlace)
+                {
+                    // Every row returned is one in order, so the last says how
+                    // far the walk has come: a row that may have come in since
+                    // is asked for, and the others now and then and after a
+                    // wait on the client, for the rows to come in their places.
+                    var cameIn = Volatile.Read(ref heap.MutationGeneration) != orderGeneration && (refills || (pageIndex, slotIndex).CompareTo(end) >= 0);
+                    if ((cameIn || ++walked % 64 == 0 || statement.Suspensions != suspensions || Volatile.Read(ref table.RowsSuperseded) != superseded)
+                        && !StillWalksInKeyOrder(table, ref orderGeneration, ref superseded))
+                    {
+                        foreach (var row in Selection.ReadScan(table, batch, plan, lastRead is null ? null : (lastRead, lastAddress)))
+                            yield return row;
+                        yield break;
+                    }
+                    suspensions = statement.Suspensions;
+                    lastAddress = (pageIndex, slotIndex);
+                }
                 addresses?.Record(bytes, pageIndex, slotIndex);
                 lastRead = bytes;
                 yield return bytes;
             }
         }
+    }
+
+    /// <summary>
+    /// Whether a walk of <paramref name="table"/>'s heap, in its clustered key's
+    /// order as of <paramref name="generation"/>, meets every row still after
+    /// what has been written since, which the generation then takes in: not once
+    /// a row is gone, whose key may be inserted again past the walk or behind
+    /// it, or stands under another key; nor in their places once one came in
+    /// out of order. <paramref name="superseded"/> is
+    /// <see cref="HeapTable.RowsSuperseded"/> as of all the rewrites and deletes
+    /// looked at.
+    /// </summary>
+    private static bool StillWalksInKeyOrder(HeapTable table, ref long generation, ref long superseded)
+    {
+        var now = Volatile.Read(ref table.Heap.MutationGeneration);
+        if (now == generation)
+            return true;
+        // A row is counted before it is rewritten or deleted.
+        var counted = Volatile.Read(ref table.RowsSuperseded);
+        if (counted == superseded)
+        {
+            generation = now;
+            return ClusteredScan.Order(table, out _) is null;
+        }
+        var settled = table.SupersededKeyImages.IsEmptyLockFree();
+        if (table.Heap.SnapshotSeekJournalSince(generation, out var current) is not { } writes)
+            return false;
+        ClusteredScan.SeekPlaces? places = null;
+        foreach (var write in writes)
+        {
+            if (write.Kind == Heap.SeekJournalKind.Delete
+                || (write.Kind == Heap.SeekJournalKind.Update && (places ??= new(table, [], thenClustered: true)).Compare(places.Of(write.OldImage!), places.Of(write.NewImage!)) != 0))
+            {
+                return false;
+            }
+        }
+        generation = current;
+        if (settled)
+            superseded = counted;
+        return ClusteredScan.Order(table, out _) is null;
     }
 
     /// <summary>

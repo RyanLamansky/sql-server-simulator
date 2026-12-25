@@ -71,6 +71,72 @@ internal sealed partial class Selection
         private long gatheredThrough = -1;
         private long putBack;
 
+        // The rows read of an index that lets two share a key, the first apart,
+        // the latest MostRecent of the rest and where the next goes, and, once
+        // one had to be looked for, the keys that tell all of them apart.
+        private byte[]? firstRead;
+        private List<byte[]>? recentlyRead;
+        private int replaces;
+        private HashSet<SqlValueKey>? keysRead;
+        private long began;
+
+        private const int MostRecent = 4096;
+
+        /// <summary>
+        /// Notes <paramref name="image"/> as read. Rows sharing a key stand here
+        /// in the order of their addresses, where real's index goes on by what
+        /// locates them, so one deleted and inserted again under the same key
+        /// comes up ahead of the scan, which has read it
+        /// (<see cref="WasRead"/>).
+        /// </summary>
+        public void NoteRead(byte[] image)
+        {
+            if (this.unique == true)
+                return;
+            if (this.keysRead is { } keys)
+                this.AddKey(keys, image);
+            else if (this.firstRead is null)
+                (this.firstRead, this.began) = (image, this.run!.Generation);
+            else if ((this.recentlyRead ??= []).Count < MostRecent)
+                this.recentlyRead.Add(image);
+            else
+                this.recentlyRead[this.replaces++ % MostRecent] = image;
+        }
+
+        /// <summary>Whether the row <paramref name="image"/> of <paramref name="row"/> is one the scan has read, at another address, under the key it stands at.</summary>
+        public bool WasRead(KeyPosition row, byte[] image) =>
+            this.firstRead is not null && this.unique != true && this.began != Volatile.Read(ref this.heap.MutationGeneration)
+            && this.passed is { } last && HeapSeekCache.CompareKeys(row.Key, last.Key) == 0 && this.IsAmongRead(image);
+
+        private bool IsAmongRead(byte[] image)
+        {
+            if (this.keysRead is not { } keys)
+            {
+                this.keysRead = keys = [];
+                this.AddKey(keys, this.firstRead!);
+                this.recentlyRead?.ForEach(read => this.AddKey(keys, read));
+                this.recentlyRead = null;
+            }
+            return this.TryReadIdentity(image, out var key) && keys.Contains(key);
+        }
+
+        private void AddKey(HashSet<SqlValueKey> keys, byte[] image)
+        {
+            if (this.TryReadIdentity(image, out var key))
+                _ = keys.Add(key);
+        }
+
+        private bool TryReadIdentity(byte[] image, out SqlValueKey key)
+        {
+            key = default;
+            this.identity ??= BatchContext.RowIdentityKey(table) is { } named && HoldsUniqueKey(table, [.. named.Ordinals]) ? named : ([], []);
+            var (identifying, types) = this.identity.Value;
+            return identifying.Length != 0 && HeapSeekCache.TryComputeKey(image, identifying, types, schema, this.heap, out key);
+        }
+
+        // What names each row whatever its address, or nothing.
+        private (int[] Ordinals, SqlType[] Commons)? identity;
+
         /// <summary>
         /// Whether nothing has written the heap since the row
         /// <see cref="TryNext"/> answered was listed, so it stands where it was
@@ -83,6 +149,7 @@ internal sealed partial class Selection
         {
             (this.run, this.next, this.limit, this.passed) = (null, 0, FirstRun, null);
             (this.inFlight, this.nextInFlight, this.gatheredThrough) = (null, 0, -1);
+            (this.firstRead, this.recentlyRead, this.keysRead) = (null, null, null);
         }
 
         /// <summary>The next row past the last <see cref="Pass">passed</see>; false when none is.</summary>
@@ -319,6 +386,11 @@ internal sealed partial class Selection
                 if (bytes is null || (waits && session.LockWaits != lockWaits) || !scan.Carries(row, bytes))
                     continue;
             }
+            if (!noted && skip == 0 && scan.WasRead(row, bytes!))
+            {
+                scan.Pass(row);
+                continue;
+            }
             io?.Enter(page, ref lastPage);
             scan.Pass(row);
             if (skip > 0)
@@ -337,6 +409,7 @@ internal sealed partial class Selection
                     continue;
                 }
             }
+            scan.NoteRead(bytes!);
             yield return bytes!;
         }
         if (qualifying)

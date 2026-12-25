@@ -184,8 +184,11 @@ internal sealed class Heap(bool sessionPrivate = false)
     {
         var spin = new SpinWait();
         int sequence;
+        // Never by sleeping, as spinning does by itself after a while: a mutation
+        // takes under a microsecond, and a rollback making thousands of them in
+        // a row would be met in one again after each millisecond slept.
         while (((sequence = Volatile.Read(ref this.latchSequence)) & 1) != 0)
-            spin.SpinOnce();
+            spin.SpinOnce(sleep1Threshold: -1);
         return sequence;
     }
 
@@ -439,9 +442,73 @@ internal sealed class Heap(bool sessionPrivate = false)
     /// cheaper way for any delta well short of the table — a multi-row write
     /// rolled back journals twice its row count. The bound keeps what the
     /// journal's row images hold small beside the table, since every event
-    /// it keeps holds its images alive.
+    /// it keeps holds its images alive; a read in progress has it keep more for
+    /// the while (<see cref="KeepSeekJournal"/>), up to a quarter of the table.
     /// </summary>
     internal int SeekJournalCapacity => Math.Max(512, this.RowCount >> 6);
+
+    // How many reads have asked for more of the journal (KeepSeekJournal), the
+    // time until which one asked in passing (KeepSeekJournalAWhile), and the
+    // bytes its events hold.
+    private int seekJournalKeepers;
+    private long seekJournalKeptUntil;
+    private long seekJournalBytes;
+    private const int KeptAWhile = 200;
+
+    // What an event takes beside its row images.
+    private const int SeekJournalEventBytes = 100;
+
+    private static long BytesOf(in SeekJournalEvent write) => SeekJournalEventBytes + (write.OldImage?.Length ?? 0) + (write.NewImage?.Length ?? 0);
+
+    // Whether a read has asked for more of the journal.
+    private bool KeepsSeekJournal =>
+        Volatile.Read(ref this.seekJournalKeepers) != 0 || Environment.TickCount64 < Volatile.Read(ref this.seekJournalKeptUntil);
+
+    // How many bytes of events the journal keeps for reads that asked: a quarter
+    // of the table's, and never less than 16 MB, more than a hundred thousand
+    // writes of short rows.
+    private long SeekJournalBytesKept => Math.Max(16L << 20, this.Pages.Count * (long)HeapPage.PageSize / 4);
+
+    /// <summary>Whether the journal, as it is being kept, has room for <paramref name="writes"/> writes of rows as long as the table's are.</summary>
+    internal bool HasSeekJournalRoom(int writes) =>
+        writes <= this.SeekJournalCapacity
+        || (this.KeepsSeekJournal && writes * (SeekJournalEventBytes + (2L * HeapPage.PageSize * this.Pages.Count / Math.Max(this.RowCount, 1))) <= this.SeekJournalBytesKept);
+
+    /// <summary>
+    /// Has the seek journal keep more than <see cref="SeekJournalCapacity"/>
+    /// till <see cref="LetGoOfSeekJournal"/>: for a read about to list its rows or to
+    /// wait for one, either of which can take the time of more writes than that,
+    /// so that it replays them after instead of listing its rows again, during
+    /// which as many land once more.
+    /// </summary>
+    internal void KeepSeekJournal() => Interlocked.Increment(ref this.seekJournalKeepers);
+
+    /// <summary>Ends a <see cref="KeepSeekJournal"/>; the next write trims what no other read keeps.</summary>
+    internal void LetGoOfSeekJournal() => Interlocked.Decrement(ref this.seekJournalKeepers);
+
+    /// <summary>
+    /// <see cref="KeepSeekJournal"/> for a fifth of a second, for a read to ask
+    /// again as it goes on: between two rows it may be waiting on its client,
+    /// for good for all it knows, so nothing is left for it to end. Returns the
+    /// time asked for, for <see cref="EndSeekJournalWindow"/>.
+    /// </summary>
+    internal long KeepSeekJournalAWhile()
+    {
+        var now = Environment.TickCount64;
+        var until = Volatile.Read(ref this.seekJournalKeptUntil);
+        if (until - now < KeptAWhile / 2)
+            Volatile.Write(ref this.seekJournalKeptUntil, until = now + KeptAWhile);
+        return until;
+    }
+
+    /// <summary>Lets go of what a read that has ended asked for until <paramref name="until"/>, unless another has asked since.</summary>
+    internal void EndSeekJournalWindow(long until)
+    {
+        if (Interlocked.CompareExchange(ref this.seekJournalKeptUntil, 0, until) != until)
+            return;
+        using (this.HoldWriters())
+            this.TrimSeekJournal();
+    }
 
     /// <summary>
     /// Turns on the seek journal (idempotent) and returns the current
@@ -461,6 +528,9 @@ internal sealed class Heap(bool sessionPrivate = false)
             return this.MutationGeneration;
         }
     }
+
+    /// <summary>The generation as it stands, every write past it journaled from here on, for a read that asks what has been written since.</summary>
+    internal long JournaledGeneration() => this.SeekJournalActive ? Volatile.Read(ref this.MutationGeneration) : this.ActivateSeekJournal();
 
     /// <summary>
     /// Whether <see cref="SnapshotSeekJournalSince"/> would answer for
@@ -551,6 +621,7 @@ internal sealed class Heap(bool sessionPrivate = false)
         this.seekJournalDroppedThroughGen = this.MutationGeneration;
         this.seekJournal?.Clear();
         this.seekJournalHead = 0;
+        this.seekJournalBytes = 0;
     }
 
     /// <summary>
@@ -610,16 +681,32 @@ internal sealed class Heap(bool sessionPrivate = false)
         if (this.seekJournal is not { } journal)
             return;
         journal.Add(new SeekJournalEvent(this.MutationGeneration, kind, page, slot, oldImage, newImage));
+        this.seekJournalBytes += BytesOf(journal[^1]);
+        this.TrimSeekJournal();
+    }
+
+    // Drops the oldest events past what the journal keeps, under the latch.
+    private void TrimSeekJournal()
+    {
+        if (this.seekJournal is not { } journal)
+            return;
         var capacity = this.SeekJournalCapacity;
-        while (journal.Count - this.seekJournalHead > capacity)
+        if (journal.Count - this.seekJournalHead > capacity)
         {
-            this.seekJournalDroppedThroughGen = Math.Max(this.seekJournalDroppedThroughGen, journal[this.seekJournalHead].Generation);
-            journal[this.seekJournalHead++] = default;
+            var most = this.KeepsSeekJournal ? this.SeekJournalBytesKept : 0;
+            while (journal.Count - this.seekJournalHead > capacity && this.seekJournalBytes > most)
+            {
+                this.seekJournalDroppedThroughGen = Math.Max(this.seekJournalDroppedThroughGen, journal[this.seekJournalHead].Generation);
+                this.seekJournalBytes -= BytesOf(journal[this.seekJournalHead]);
+                journal[this.seekJournalHead++] = default;
+            }
         }
-        if (this.seekJournalHead >= capacity)
+        if (this.seekJournalHead >= capacity && this.seekJournalHead >= journal.Count / 2)
         {
             journal.RemoveRange(0, this.seekJournalHead);
             this.seekJournalHead = 0;
+            if (journal.Capacity > capacity * 8)
+                journal.Capacity = Math.Max(journal.Count, capacity * 2);
         }
     }
 
@@ -745,6 +832,9 @@ internal sealed class Heap(bool sessionPrivate = false)
     /// defers reuse to the next insert.
     /// </summary>
     private readonly ConcurrentDictionary<int, byte> reclaimablePages = sessionPrivate ? new(concurrencyLevel: 1, capacity: 0) : new();
+
+    /// <summary>Whether an insert may land anywhere but at the heap's end.</summary>
+    internal bool HasReclaimablePages => !this.reclaimablePages.IsEmptyLockFree();
 
     /// <summary>
     /// Records that page <paramref name="pageIndex"/> holds reclaimable space.

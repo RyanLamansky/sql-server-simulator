@@ -23,6 +23,239 @@ public sealed class KeyReinsertConcurrencyTests
         return sim;
     }
 
+    /// <summary>However fast keys are deleted and put back, a read meets each once, at every level and in whatever order its index runs.</summary>
+    [TestMethod]
+    [DataRow("k", "select k from t")]
+    [DataRow("k", "select k from t where k > 0")]
+    [DataRow("k", "select k, p from t where v between 1 and 100")]
+    [DataRow("k", "select k from t where v in (9, 7, 5, 3, 1, 2, 4, 6, 8, 10, 11, 12)")]
+    [DataRow("k", "select k from t where v > 0 order by v")]
+    [DataRow("k", "select a.k from t a join t b on b.k = a.k")]
+    [DataRow("k desc", "select k from t")]
+    [DataRow("k desc", "select k from t where k > 0")]
+    [DataRow("k desc", "select k from t with (repeatableread)")]
+    [DataRow("k desc", "select k from t with (updlock) where v > 0")]
+    public void ReadBesideKeysPutBackWithoutPause_MeetsEachOnce(string key, string read)
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery($"create table t (k int not null, v int not null, p int not null default 0, primary key ({key}), index iv (v)); insert t (k, v) select value, value from generate_series(1, 12)");
+        var reading = 1;
+        var restorers = Enumerable.Range(0, 3).Select(seed => new Thread(() =>
+        {
+            using var connection = sim.CreateOpenConnection();
+            while (Volatile.Read(ref reading) == 1)
+            {
+                for (var k = seed + 1; k <= 12; k += 3)
+                    _ = connection.CreateCommand($"begin tran; delete t where k = {k}; insert t (k, v) values ({k}, {k}); commit").ExecuteNonQuery();
+            }
+        })).ToArray();
+        Array.ForEach(restorers, static thread => thread.Start());
+        try
+        {
+            using var reader = sim.CreateOpenConnection();
+            using var command = reader.CreateCommand(read);
+            for (var pass = 0; pass < 100; pass++)
+            {
+                var keys = new List<int>();
+                using var rows = command.ExecuteReader();
+                while (rows.Read())
+                    keys.Add(rows.GetInt32(0));
+                AreEqual("1 2 3 4 5 6 7 8 9 10 11 12", string.Join(' ', keys.Order()));
+            }
+        }
+        finally
+        {
+            Volatile.Write(ref reading, 0);
+            Array.ForEach(restorers, static thread => thread.Join());
+        }
+    }
+
+    /// <summary>
+    /// A read whose client is slow meets every row, though time after time a
+    /// write of more rows than the seek journal keeps has it list them again,
+    /// or none was kept before it, over a key that may repeat, and keys ahead of
+    /// it are deleted and put back.
+    /// </summary>
+    [TestMethod]
+    [DataRow("primary key (k)", "select k, p from t")]
+    [DataRow("primary key (k)", "select k, p from t where k < 1000")]
+    [DataRow("primary key (k)", "select k, p from t with (nolock) where k < 1000")]
+    [DataRow("index ci clustered (k desc)", "select k, p from t")]
+    public void ReadBesideMoreWritesThanTheJournalKeeps_MeetsEveryRow(string key, string read)
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches(
+            $"create table t (k int not null, v int not null, p varchar(8000) not null, {key})",
+            "insert t select value, 0, replicate('x', 8000) from generate_series(1, 300); insert t select value, 0, '' from generate_series(1001, 1600)");
+        using var reader = sim.CreateOpenConnection();
+        using var writer = sim.CreateOpenConnection();
+        using var command = reader.CreateCommand(read);
+        using var rows = command.ExecuteReader();
+        var keys = new List<int>();
+        while (rows.Read())
+        {
+            if (rows.GetInt32(0) is not (var k and < 1000))
+                continue;
+            keys.Add(k);
+            // Well past the row the reader stopped at, whose lock it keeps. A
+            // delete that seeks would have the journal kept.
+            var ahead = key.Contains("desc") ? k - 30 : k + 30;
+            if (ahead is > 0 and <= 300)
+                _ = writer.CreateCommand($"{(key.Contains("desc") ? "" : "update t set v = v + 1 where k > 1000;")} begin tran; delete t where k {(key.Contains("desc") ? "+ 0 " : "")}= {ahead}; insert t values ({ahead}, 1, replicate('y', 8000)); commit").ExecuteNonQuery();
+        }
+        CollectionAssert.AreEqual(Enumerable.Range(1, 300).ToArray(), keys.Order().ToArray());
+    }
+
+    /// <summary>A read that has fallen behind a writer that never pauses catches up with it, whichever way its writes end.</summary>
+    [TestMethod]
+    [DataRow("select count(*) from t", "commit")]
+    [DataRow("select count(*) from t", "rollback")]
+    [DataRow("select count(*) from t where k between 1 and 1000000", "commit")]
+    [DataRow("select count(*) from t where k between 1 and 1000000", "rollback")]
+    public async Task ReadBehindASteadyWriter_CatchesUp(string read, string end)
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("create table t (k int not null primary key, v int not null); insert t select value, 0 from generate_series(1, 60000)");
+        using var holder = sim.CreateOpenConnection();
+        using var reader = sim.CreateOpenConnection();
+        _ = holder.CreateCommand("begin tran; update t set v = v where k = 100").ExecuteNonQuery();
+        var blocked = await sim.StartBlocked(reader, read, TestContext.CancellationToken);
+        var writing = 1;
+        var writer = new Thread(() =>
+        {
+            using var connection = sim.CreateOpenConnection();
+            for (var from = 1000; Volatile.Read(ref writing) == 1; from = from == 50000 ? 1000 : from + 1000)
+                _ = connection.CreateCommand($"begin tran; update t set v = v + 1 where k between {from} and {from + 1999}; {end}").ExecuteNonQuery();
+        });
+        writer.Start();
+        try
+        {
+            await Task.Delay(50, TestContext.CancellationToken);
+            _ = holder.CreateCommand("rollback").ExecuteNonQuery();
+            AreEqual(60000, (await blocked.WaitAsync(TimeSpan.FromSeconds(20), TestContext.CancellationToken))[0]);
+        }
+        finally
+        {
+            Volatile.Write(ref writing, 0);
+            writer.Join();
+        }
+    }
+
+    /// <summary>A row moved behind the place a paused read has reached isn't read there, though enough is written since to have the rows listed again.</summary>
+    [TestMethod]
+    public async Task RowMovedBehindAPausedRead_IsPassedOver()
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("create table t (k int not null primary key, p char(8000) not null); insert t select value * 10, 'x' from generate_series(1, 100)");
+        using var reader = sim.CreateOpenConnection();
+        using var command = reader.CreateCommand("select k, p from t where k between 1 and 5000");
+        using var rows = command.ExecuteReader();
+        var keys = new List<int>();
+        while (rows.Read())
+        {
+            keys.Add(rows.GetInt32(0));
+            if (keys.Count != 10)
+                continue;
+            // Past the time the read has the journal kept for it.
+            await Task.Delay(300, TestContext.CancellationToken);
+            _ = sim.ExecuteNonQuery("update t set k = 5 where k = 800; insert t select value * 10 + 20001, 'x' from generate_series(1, 600)");
+        }
+        CollectionAssert.AreEqual(Enumerable.Range(1, 100).Select(static n => n * 10).Where(static k => k != 800).ToArray(), keys);
+    }
+
+    /// <summary>A row moved behind the place a waiting read has reached isn't read there.</summary>
+    [TestMethod]
+    [DataRow(10)]
+    [DataRow(700)]
+    public async Task RowMovedBehindARead_IsPassedOver(int inserted)
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("create table t (k int not null primary key, v int not null); insert t select value * 10, 0 from generate_series(1, 1000)");
+        using var holder = sim.CreateOpenConnection();
+        using var reader = sim.CreateOpenConnection();
+        _ = holder.CreateCommand("begin tran; update t set v = v where k = 100").ExecuteNonQuery();
+        var blocked = await sim.StartBlocked(reader, "select k from t where k between 1 and 9000", TestContext.CancellationToken);
+        _ = holder.CreateCommand($"update t set k = 5 where k = 5000; insert t select value * 10 + 20001, 0 from generate_series(1, {inserted}); commit").ExecuteNonQuery();
+        CollectionAssert.AreEqual(Enumerable.Range(1, 900).Select(static n => n * 10).Where(static k => k != 5000).ToArray(), (await blocked).Cast<int>().ToArray());
+    }
+
+    /// <summary>What another request of its own transaction deletes, a scan reads as its statement found it, whatever shares the key.</summary>
+    [TestMethod]
+    [DataRow("k")]
+    [DataRow("k desc")]
+    public void ScanBesideItsOwnTransactionsDelete_ReadsTheRowsItFound(string key)
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches($"create table t (id int not null, k int not null, p char(8000) not null, index cx clustered ({key}))", "insert t select value, value / 20, 'x' from generate_series(1, 150)");
+        using var connection = sim.CreateOpenConnection();
+        using var transaction = connection.BeginTransaction();
+        using var read = connection.CreateCommand("select id, p from t");
+        read.Transaction = transaction;
+        var ids = new List<int>();
+        using (var rows = read.ExecuteReader())
+        {
+            while (rows.Read())
+            {
+                ids.Add(rows.GetInt32(0));
+                if (ids.Count != 40)
+                    continue;
+                using var delete = connection.CreateCommand("delete t where id % 7 = 0");
+                delete.Transaction = transaction;
+                _ = delete.ExecuteNonQuery();
+            }
+        }
+        CollectionAssert.AreEqual(Enumerable.Range(1, 150).ToArray(), ids.Order().ToArray());
+    }
+
+    /// <summary>A range listed again is read to its end though it holds too much of the table by then for a seek to begin with.</summary>
+    [TestMethod]
+    [DataRow("k")]
+    [DataRow("v")]
+    public async Task RangeGrownWhileItsReadWaits_IsReadToItsEnd(string column)
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("create table t (k int not null primary key, v int not null, index iv (v)); insert t select value * 10, value * 10 from generate_series(1, 4000)");
+        using var holder = sim.CreateOpenConnection();
+        using var reader = sim.CreateOpenConnection();
+        _ = holder.CreateCommand("begin tran; update t set v = v where k = 100").ExecuteNonQuery();
+        var blocked = await sim.StartBlocked(reader, $"select k from t where {column} between 1 and 9000", TestContext.CancellationToken);
+        _ = holder.CreateCommand("insert t select value * 10 + 5, value * 10 + 5 from generate_series(1, 890); commit").ExecuteNonQuery();
+        var read = (await blocked).Cast<int>().ToList();
+        CollectionAssert.IsSubsetOf(Enumerable.Range(1, 900).Select(static n => n * 10).ToArray(), read);
+        CollectionAssert.AllItemsAreUnique(read);
+    }
+
+    /// <summary>A read waits for a key in flight as it comes to it, and not for one its <c>TOP</c> stops short of (probed 2026-12-25 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("select top (1) bal from acc where id between 1 and 3")]
+    [DataRow("select top (1) bal from acc where id in (3, 2, 1)")]
+    [DataRow("select top (1) bal from acc")]
+    [DataRow("select top (1) bal from acc with (repeatableread)")]
+    public void ReadStoppingShortOfTheKey_DoesntWait(string read)
+    {
+        var sim = Accounts();
+        using var holder = sim.CreateOpenConnection();
+        using var reader = sim.CreateOpenConnection();
+        _ = holder.CreateCommand("begin tran; delete acc where id = 2; insert acc values (2, 25)").ExecuteNonQuery();
+        AreEqual(10, reader.CreateCommand($"set lock_timeout 0; {read}").ExecuteScalar());
+    }
+
+    /// <summary>A row a writer moved ahead is read in its new place (probed 2026-12-25 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("commit", "1 3 2 4")]
+    [DataRow("rollback", "1 2 3 4")]
+    public async Task SeekWaitingOnAMovedRow_ReadsItWhereItGoes(string settle, string expected)
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("create table t (k int not null primary key, v int not null, index iv (v)); insert t values (1, 10), (2, 20), (3, 30), (4, 40)");
+        using var holder = sim.CreateOpenConnection();
+        using var reader = sim.CreateOpenConnection();
+        _ = holder.CreateCommand("begin tran; update t set v = 35 where k = 2").ExecuteNonQuery();
+        var blocked = await sim.StartBlocked(reader, "select k from t where v between 10 and 40", TestContext.CancellationToken);
+        _ = holder.CreateCommand(settle).ExecuteNonQuery();
+        AreEqual(expected, string.Join(' ', await blocked));
+    }
+
     [TestMethod]
     [DataRow("update t set bal = t.bal + d.delta from acc t join (values (2, 100)) d (id, delta) on t.id = d.id; select @@rowcount")]
     [DataRow("update t set bal = t.bal + d.delta from (values (2, 100)) d (id, delta) join acc t on t.id = d.id; select @@rowcount")]

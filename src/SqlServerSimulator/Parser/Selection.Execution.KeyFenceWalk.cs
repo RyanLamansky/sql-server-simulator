@@ -4,6 +4,11 @@ namespace SqlServerSimulator.Parser;
 
 partial class Selection
 {
+    // How many times the walk reads an interval's rows again after waiting out
+    // another session's in-flight delete of a key there: the key can come back
+    // elsewhere, and be deleted again, while it waits.
+    private const int MaxKeyRereads = 64;
+
     /// <summary>
     /// A SERIALIZABLE read of intervals of the clustered key — a range or point
     /// seek, an <c>IN</c> list, a read in key order either way — producing its

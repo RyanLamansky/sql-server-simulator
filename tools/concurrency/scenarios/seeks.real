@@ -1,0 +1,1454 @@
+## a range of the clustered key, all, beside a delete of the third, which ends in commit #25657995
+A: begin tran; delete t where k = 4
+  A: 1 affected
+B: select  k, v from t where k between 2 and 7
+  B waits
+A: commit
+  A: done
+  B: 5 rows [2|20 3|30 5|50 6|60 7|70]
+B?
+B: select  k, v from t where k between 2 and 7
+  B: 5 rows [2|20 3|30 5|50 6|60 7|70]
+
+## a range of the clustered key, all, beside a delete of the third, which ends in rollback #fe0c6f36
+A: begin tran; delete t where k = 4
+  A: 1 affected
+B: select  k, v from t where k between 2 and 7
+  B waits
+A: rollback
+  A: done
+  B: 6 rows [2|20 3|30 4|40 5|50 6|60 7|70]
+B?
+B: select  k, v from t where k between 2 and 7
+  B: 6 rows [2|20 3|30 4|40 5|50 6|60 7|70]
+
+## a range of the clustered key, all, beside the third put back, which ends in commit #46bdce5e
+A: begin tran; delete t where k = 4; insert t values (4, 40, 1)
+  A: 2 affected
+B: select  k, v from t where k between 2 and 7
+  B waits
+A: commit
+  A: done
+  B: 6 rows [2|20 3|30 4|40 5|50 6|60 7|70]
+B?
+B: select  k, v from t where k between 2 and 7
+  B: 6 rows [2|20 3|30 4|40 5|50 6|60 7|70]
+
+## a range of the clustered key, all, beside the third put back, which ends in rollback #775eb3cc
+A: begin tran; delete t where k = 4; insert t values (4, 40, 1)
+  A: 2 affected
+B: select  k, v from t where k between 2 and 7
+  B waits
+A: rollback
+  A: done
+  B: 6 rows [2|20 3|30 4|40 5|50 6|60 7|70]
+B?
+B: select  k, v from t where k between 2 and 7
+  B: 6 rows [2|20 3|30 4|40 5|50 6|60 7|70]
+
+## a range of the clustered key, all, beside the third changed, which ends in commit #a1c75be6
+A: begin tran; update t set v = 41 where k = 4
+  A: 1 affected
+B: select  k, v from t where k between 2 and 7
+  B waits
+A: commit
+  A: done
+  B: 6 rows [2|20 3|30 4|41 5|50 6|60 7|70]
+B?
+B: select  k, v from t where k between 2 and 7
+  B: 6 rows [2|20 3|30 4|41 5|50 6|60 7|70]
+
+## a range of the clustered key, all, beside the third changed, which ends in rollback #8c3bfd29
+A: begin tran; update t set v = 41 where k = 4
+  A: 1 affected
+B: select  k, v from t where k between 2 and 7
+  B waits
+A: rollback
+  A: done
+  B: 6 rows [2|20 3|30 4|40 5|50 6|60 7|70]
+B?
+B: select  k, v from t where k between 2 and 7
+  B: 6 rows [2|20 3|30 4|40 5|50 6|60 7|70]
+
+## a range of the clustered key, all, beside the third moved ahead, which ends in commit #cafd7029
+A: begin tran; update t set v = 65 where k = 4
+  A: 1 affected
+B: select  k, v from t where k between 2 and 7
+  B waits
+A: commit
+  A: done
+  B: 6 rows [2|20 3|30 4|65 5|50 6|60 7|70]
+B?
+B: select  k, v from t where k between 2 and 7
+  B: 6 rows [2|20 3|30 4|65 5|50 6|60 7|70]
+
+## a range of the clustered key, all, beside the third moved ahead, which ends in rollback #0b5661db
+A: begin tran; update t set v = 65 where k = 4
+  A: 1 affected
+B: select  k, v from t where k between 2 and 7
+  B waits
+A: rollback
+  A: done
+  B: 6 rows [2|20 3|30 4|40 5|50 6|60 7|70]
+B?
+B: select  k, v from t where k between 2 and 7
+  B: 6 rows [2|20 3|30 4|40 5|50 6|60 7|70]
+
+## a range of the clustered key, all, beside a new row between, which ends in commit #e43300bc
+A: begin tran; insert t values (13, 35, 1)
+  A: 1 affected
+B: select  k, v from t where k between 2 and 7
+  B: 6 rows [2|20 3|30 4|40 5|50 6|60 7|70]
+A: commit
+  A: done
+B?
+B: select  k, v from t where k between 2 and 7
+  B: 6 rows [2|20 3|30 4|40 5|50 6|60 7|70]
+
+## a range of the clustered key, all, beside a new row between, which ends in rollback #5db0fc20
+A: begin tran; insert t values (13, 35, 1)
+  A: 1 affected
+B: select  k, v from t where k between 2 and 7
+  B: 6 rows [2|20 3|30 4|40 5|50 6|60 7|70]
+A: rollback
+  A: done
+B?
+B: select  k, v from t where k between 2 and 7
+  B: 6 rows [2|20 3|30 4|40 5|50 6|60 7|70]
+
+## a range of the clustered key, all, beside the last moved off, which ends in commit #7b3fcab1
+A: begin tran; update t set v = 1000, g = 5 where k = 6
+  A: 1 affected
+B: select  k, v from t where k between 2 and 7
+  B waits
+A: commit
+  A: done
+  B: 6 rows [2|20 3|30 4|40 5|50 6|1000 7|70]
+B?
+B: select  k, v from t where k between 2 and 7
+  B: 6 rows [2|20 3|30 4|40 5|50 6|1000 7|70]
+
+## a range of the clustered key, all, beside the last moved off, which ends in rollback #2f96b499
+A: begin tran; update t set v = 1000, g = 5 where k = 6
+  A: 1 affected
+B: select  k, v from t where k between 2 and 7
+  B waits
+A: rollback
+  A: done
+  B: 6 rows [2|20 3|30 4|40 5|50 6|60 7|70]
+B?
+B: select  k, v from t where k between 2 and 7
+  B: 6 rows [2|20 3|30 4|40 5|50 6|60 7|70]
+
+## a range of the clustered key, 2, beside a delete of the third, which ends in commit #310fb518
+A: begin tran; delete t where k = 4
+  A: 1 affected
+B: select top (2) k, v from t where k between 2 and 7
+  B: 2 rows [2|20 3|30]
+A: commit
+  A: done
+B?
+B: select top (2) k, v from t where k between 2 and 7
+  B: 2 rows [2|20 3|30]
+
+## a range of the clustered key, 2, beside a delete of the third, which ends in rollback #4bdb49c3
+A: begin tran; delete t where k = 4
+  A: 1 affected
+B: select top (2) k, v from t where k between 2 and 7
+  B: 2 rows [2|20 3|30]
+A: rollback
+  A: done
+B?
+B: select top (2) k, v from t where k between 2 and 7
+  B: 2 rows [2|20 3|30]
+
+## a range of the clustered key, 2, beside the third put back, which ends in commit #97d7ca79
+A: begin tran; delete t where k = 4; insert t values (4, 40, 1)
+  A: 2 affected
+B: select top (2) k, v from t where k between 2 and 7
+  B: 2 rows [2|20 3|30]
+A: commit
+  A: done
+B?
+B: select top (2) k, v from t where k between 2 and 7
+  B: 2 rows [2|20 3|30]
+
+## a range of the clustered key, 2, beside the third put back, which ends in rollback #b4aa4396
+A: begin tran; delete t where k = 4; insert t values (4, 40, 1)
+  A: 2 affected
+B: select top (2) k, v from t where k between 2 and 7
+  B: 2 rows [2|20 3|30]
+A: rollback
+  A: done
+B?
+B: select top (2) k, v from t where k between 2 and 7
+  B: 2 rows [2|20 3|30]
+
+## a range of the clustered key, 2, beside the third changed, which ends in commit #3addaf5b
+A: begin tran; update t set v = 41 where k = 4
+  A: 1 affected
+B: select top (2) k, v from t where k between 2 and 7
+  B: 2 rows [2|20 3|30]
+A: commit
+  A: done
+B?
+B: select top (2) k, v from t where k between 2 and 7
+  B: 2 rows [2|20 3|30]
+
+## a range of the clustered key, 2, beside the third changed, which ends in rollback #607d8a8d
+A: begin tran; update t set v = 41 where k = 4
+  A: 1 affected
+B: select top (2) k, v from t where k between 2 and 7
+  B: 2 rows [2|20 3|30]
+A: rollback
+  A: done
+B?
+B: select top (2) k, v from t where k between 2 and 7
+  B: 2 rows [2|20 3|30]
+
+## a range of the clustered key, 2, beside the third moved ahead, which ends in commit #c9c22f48
+A: begin tran; update t set v = 65 where k = 4
+  A: 1 affected
+B: select top (2) k, v from t where k between 2 and 7
+  B: 2 rows [2|20 3|30]
+A: commit
+  A: done
+B?
+B: select top (2) k, v from t where k between 2 and 7
+  B: 2 rows [2|20 3|30]
+
+## a range of the clustered key, 2, beside the third moved ahead, which ends in rollback #911120c0
+A: begin tran; update t set v = 65 where k = 4
+  A: 1 affected
+B: select top (2) k, v from t where k between 2 and 7
+  B: 2 rows [2|20 3|30]
+A: rollback
+  A: done
+B?
+B: select top (2) k, v from t where k between 2 and 7
+  B: 2 rows [2|20 3|30]
+
+## a range of the clustered key, 2, beside a new row between, which ends in commit #3172de21
+A: begin tran; insert t values (13, 35, 1)
+  A: 1 affected
+B: select top (2) k, v from t where k between 2 and 7
+  B: 2 rows [2|20 3|30]
+A: commit
+  A: done
+B?
+B: select top (2) k, v from t where k between 2 and 7
+  B: 2 rows [2|20 3|30]
+
+## a range of the clustered key, 2, beside a new row between, which ends in rollback #c9af252e
+A: begin tran; insert t values (13, 35, 1)
+  A: 1 affected
+B: select top (2) k, v from t where k between 2 and 7
+  B: 2 rows [2|20 3|30]
+A: rollback
+  A: done
+B?
+B: select top (2) k, v from t where k between 2 and 7
+  B: 2 rows [2|20 3|30]
+
+## a range of the clustered key, 2, beside the last moved off, which ends in commit #9d47aa7b
+A: begin tran; update t set v = 1000, g = 5 where k = 6
+  A: 1 affected
+B: select top (2) k, v from t where k between 2 and 7
+  B: 2 rows [2|20 3|30]
+A: commit
+  A: done
+B?
+B: select top (2) k, v from t where k between 2 and 7
+  B: 2 rows [2|20 3|30]
+
+## a range of the clustered key, 2, beside the last moved off, which ends in rollback #2a35cb7e
+A: begin tran; update t set v = 1000, g = 5 where k = 6
+  A: 1 affected
+B: select top (2) k, v from t where k between 2 and 7
+  B: 2 rows [2|20 3|30]
+A: rollback
+  A: done
+B?
+B: select top (2) k, v from t where k between 2 and 7
+  B: 2 rows [2|20 3|30]
+
+## a range of an index, all, beside a delete of the third, which ends in commit #47c047f9
+A: begin tran; delete t where k = 4
+  A: 1 affected
+B: select  k, v from t where v between 20 and 70
+  B waits
+A: commit
+  A: done
+  B: 5 rows [2|20 3|30 5|50 6|60 7|70]
+B?
+B: select  k, v from t where v between 20 and 70
+  B: 5 rows [2|20 3|30 5|50 6|60 7|70]
+
+## a range of an index, all, beside a delete of the third, which ends in rollback #0e2539cc
+A: begin tran; delete t where k = 4
+  A: 1 affected
+B: select  k, v from t where v between 20 and 70
+  B waits
+A: rollback
+  A: done
+  B: 6 rows [2|20 3|30 4|40 5|50 6|60 7|70]
+B?
+B: select  k, v from t where v between 20 and 70
+  B: 6 rows [2|20 3|30 4|40 5|50 6|60 7|70]
+
+## a range of an index, all, beside the third put back, which ends in commit #1e43a028
+A: begin tran; delete t where k = 4; insert t values (4, 40, 1)
+  A: 2 affected
+B: select  k, v from t where v between 20 and 70
+  B waits
+A: commit
+  A: done
+  B: 6 rows [2|20 3|30 4|40 5|50 6|60 7|70]
+B?
+B: select  k, v from t where v between 20 and 70
+  B: 6 rows [2|20 3|30 4|40 5|50 6|60 7|70]
+
+## a range of an index, all, beside the third put back, which ends in rollback #42359b61
+A: begin tran; delete t where k = 4; insert t values (4, 40, 1)
+  A: 2 affected
+B: select  k, v from t where v between 20 and 70
+  B waits
+A: rollback
+  A: done
+  B: 6 rows [2|20 3|30 4|40 5|50 6|60 7|70]
+B?
+B: select  k, v from t where v between 20 and 70
+  B: 6 rows [2|20 3|30 4|40 5|50 6|60 7|70]
+
+## a range of an index, all, beside the third changed, which ends in commit #d27439bb
+A: begin tran; update t set v = 41 where k = 4
+  A: 1 affected
+B: select  k, v from t where v between 20 and 70
+  B waits
+A: commit
+  A: done
+  B: 6 rows [2|20 3|30 4|41 5|50 6|60 7|70]
+B?
+B: select  k, v from t where v between 20 and 70
+  B: 6 rows [2|20 3|30 4|41 5|50 6|60 7|70]
+
+## a range of an index, all, beside the third changed, which ends in rollback #55509aeb
+A: begin tran; update t set v = 41 where k = 4
+  A: 1 affected
+B: select  k, v from t where v between 20 and 70
+  B waits
+A: rollback
+  A: done
+  B: 6 rows [2|20 3|30 4|40 5|50 6|60 7|70]
+B?
+B: select  k, v from t where v between 20 and 70
+  B: 6 rows [2|20 3|30 4|40 5|50 6|60 7|70]
+
+## a range of an index, all, beside the third moved ahead, which ends in commit #576ae1c5
+A: begin tran; update t set v = 65 where k = 4
+  A: 1 affected
+B: select  k, v from t where v between 20 and 70
+  B waits
+A: commit
+  A: done
+  B: 6 rows [2|20 3|30 5|50 6|60 4|65 7|70]
+B?
+B: select  k, v from t where v between 20 and 70
+  B: 6 rows [2|20 3|30 5|50 6|60 4|65 7|70]
+
+## a range of an index, all, beside the third moved ahead, which ends in rollback #6d56a80d
+A: begin tran; update t set v = 65 where k = 4
+  A: 1 affected
+B: select  k, v from t where v between 20 and 70
+  B waits
+A: rollback
+  A: done
+  B: 6 rows [2|20 3|30 4|40 5|50 6|60 7|70]
+B?
+B: select  k, v from t where v between 20 and 70
+  B: 6 rows [2|20 3|30 4|40 5|50 6|60 7|70]
+
+## a range of an index, all, beside a new row between, which ends in commit #565aeca0
+A: begin tran; insert t values (13, 35, 1)
+  A: 1 affected
+B: select  k, v from t where v between 20 and 70
+  B waits
+A: commit
+  A: done
+  B: 7 rows [2|20 3|30 13|35 4|40 5|50 6|60 7|70]
+B?
+B: select  k, v from t where v between 20 and 70
+  B: 7 rows [2|20 3|30 13|35 4|40 5|50 6|60 7|70]
+
+## a range of an index, all, beside a new row between, which ends in rollback #c3f8b952
+A: begin tran; insert t values (13, 35, 1)
+  A: 1 affected
+B: select  k, v from t where v between 20 and 70
+  B waits
+A: rollback
+  A: done
+  B: 6 rows [2|20 3|30 4|40 5|50 6|60 7|70]
+B?
+B: select  k, v from t where v between 20 and 70
+  B: 6 rows [2|20 3|30 4|40 5|50 6|60 7|70]
+
+## a range of an index, all, beside the last moved off, which ends in commit #ace52270
+A: begin tran; update t set v = 1000, g = 5 where k = 6
+  A: 1 affected
+B: select  k, v from t where v between 20 and 70
+  B waits
+A: commit
+  A: done
+  B: 5 rows [2|20 3|30 4|40 5|50 7|70]
+B?
+B: select  k, v from t where v between 20 and 70
+  B: 5 rows [2|20 3|30 4|40 5|50 7|70]
+
+## a range of an index, all, beside the last moved off, which ends in rollback #28a072bd
+A: begin tran; update t set v = 1000, g = 5 where k = 6
+  A: 1 affected
+B: select  k, v from t where v between 20 and 70
+  B waits
+A: rollback
+  A: done
+  B: 6 rows [2|20 3|30 4|40 5|50 6|60 7|70]
+B?
+B: select  k, v from t where v between 20 and 70
+  B: 6 rows [2|20 3|30 4|40 5|50 6|60 7|70]
+
+## a range of an index, 2, beside a delete of the third, which ends in commit #831bde72
+A: begin tran; delete t where k = 4
+  A: 1 affected
+B: select top (2) k, v from t where v between 20 and 70
+  B: 2 rows [2|20 3|30]
+A: commit
+  A: done
+B?
+B: select top (2) k, v from t where v between 20 and 70
+  B: 2 rows [2|20 3|30]
+
+## a range of an index, 2, beside a delete of the third, which ends in rollback #9adc5ed1
+A: begin tran; delete t where k = 4
+  A: 1 affected
+B: select top (2) k, v from t where v between 20 and 70
+  B: 2 rows [2|20 3|30]
+A: rollback
+  A: done
+B?
+B: select top (2) k, v from t where v between 20 and 70
+  B: 2 rows [2|20 3|30]
+
+## a range of an index, 2, beside the third put back, which ends in commit #8be383ed
+A: begin tran; delete t where k = 4; insert t values (4, 40, 1)
+  A: 2 affected
+B: select top (2) k, v from t where v between 20 and 70
+  B: 2 rows [2|20 3|30]
+A: commit
+  A: done
+B?
+B: select top (2) k, v from t where v between 20 and 70
+  B: 2 rows [2|20 3|30]
+
+## a range of an index, 2, beside the third put back, which ends in rollback #497473fe
+A: begin tran; delete t where k = 4; insert t values (4, 40, 1)
+  A: 2 affected
+B: select top (2) k, v from t where v between 20 and 70
+  B: 2 rows [2|20 3|30]
+A: rollback
+  A: done
+B?
+B: select top (2) k, v from t where v between 20 and 70
+  B: 2 rows [2|20 3|30]
+
+## a range of an index, 2, beside the third changed, which ends in commit #a08da7c8
+A: begin tran; update t set v = 41 where k = 4
+  A: 1 affected
+B: select top (2) k, v from t where v between 20 and 70
+  B: 2 rows [2|20 3|30]
+A: commit
+  A: done
+B?
+B: select top (2) k, v from t where v between 20 and 70
+  B: 2 rows [2|20 3|30]
+
+## a range of an index, 2, beside the third changed, which ends in rollback #9b818780
+A: begin tran; update t set v = 41 where k = 4
+  A: 1 affected
+B: select top (2) k, v from t where v between 20 and 70
+  B: 2 rows [2|20 3|30]
+A: rollback
+  A: done
+B?
+B: select top (2) k, v from t where v between 20 and 70
+  B: 2 rows [2|20 3|30]
+
+## a range of an index, 2, beside the third moved ahead, which ends in commit #beea9479
+A: begin tran; update t set v = 65 where k = 4
+  A: 1 affected
+B: select top (2) k, v from t where v between 20 and 70
+  B: 2 rows [2|20 3|30]
+A: commit
+  A: done
+B?
+B: select top (2) k, v from t where v between 20 and 70
+  B: 2 rows [2|20 3|30]
+
+## a range of an index, 2, beside the third moved ahead, which ends in rollback #754ef73a
+A: begin tran; update t set v = 65 where k = 4
+  A: 1 affected
+B: select top (2) k, v from t where v between 20 and 70
+  B: 2 rows [2|20 3|30]
+A: rollback
+  A: done
+B?
+B: select top (2) k, v from t where v between 20 and 70
+  B: 2 rows [2|20 3|30]
+
+## a range of an index, 2, beside a new row between, which ends in commit #cc247c41
+A: begin tran; insert t values (13, 35, 1)
+  A: 1 affected
+B: select top (2) k, v from t where v between 20 and 70
+  B: 2 rows [2|20 3|30]
+A: commit
+  A: done
+B?
+B: select top (2) k, v from t where v between 20 and 70
+  B: 2 rows [2|20 3|30]
+
+## a range of an index, 2, beside a new row between, which ends in rollback #2b5c3023
+A: begin tran; insert t values (13, 35, 1)
+  A: 1 affected
+B: select top (2) k, v from t where v between 20 and 70
+  B: 2 rows [2|20 3|30]
+A: rollback
+  A: done
+B?
+B: select top (2) k, v from t where v between 20 and 70
+  B: 2 rows [2|20 3|30]
+
+## a range of an index, 2, beside the last moved off, which ends in commit #75e6d48d
+A: begin tran; update t set v = 1000, g = 5 where k = 6
+  A: 1 affected
+B: select top (2) k, v from t where v between 20 and 70
+  B: 2 rows [2|20 3|30]
+A: commit
+  A: done
+B?
+B: select top (2) k, v from t where v between 20 and 70
+  B: 2 rows [2|20 3|30]
+
+## a range of an index, 2, beside the last moved off, which ends in rollback #30e332f6
+A: begin tran; update t set v = 1000, g = 5 where k = 6
+  A: 1 affected
+B: select top (2) k, v from t where v between 20 and 70
+  B: 2 rows [2|20 3|30]
+A: rollback
+  A: done
+B?
+B: select top (2) k, v from t where v between 20 and 70
+  B: 2 rows [2|20 3|30]
+
+## a list of keys, all, beside a delete of the third, which ends in commit #6cc0be65
+A: begin tran; delete t where k = 4
+  A: 1 affected
+B: select  k, v from t where k in (6, 2, 4, 5, 3)
+  B waits
+A: commit
+  A: done
+  B: 4 rows [2|20 3|30 5|50 6|60]
+B?
+B: select  k, v from t where k in (6, 2, 4, 5, 3)
+  B: 4 rows [2|20 3|30 5|50 6|60]
+
+## a list of keys, all, beside a delete of the third, which ends in rollback #cfa921ff
+A: begin tran; delete t where k = 4
+  A: 1 affected
+B: select  k, v from t where k in (6, 2, 4, 5, 3)
+  B waits
+A: rollback
+  A: done
+  B: 5 rows [2|20 3|30 4|40 5|50 6|60]
+B?
+B: select  k, v from t where k in (6, 2, 4, 5, 3)
+  B: 5 rows [2|20 3|30 4|40 5|50 6|60]
+
+## a list of keys, all, beside the third put back, which ends in commit #6d074a7e
+A: begin tran; delete t where k = 4; insert t values (4, 40, 1)
+  A: 2 affected
+B: select  k, v from t where k in (6, 2, 4, 5, 3)
+  B waits
+A: commit
+  A: done
+  B: 5 rows [2|20 3|30 4|40 5|50 6|60]
+B?
+B: select  k, v from t where k in (6, 2, 4, 5, 3)
+  B: 5 rows [2|20 3|30 4|40 5|50 6|60]
+
+## a list of keys, all, beside the third put back, which ends in rollback #6133275f
+A: begin tran; delete t where k = 4; insert t values (4, 40, 1)
+  A: 2 affected
+B: select  k, v from t where k in (6, 2, 4, 5, 3)
+  B waits
+A: rollback
+  A: done
+  B: 5 rows [2|20 3|30 4|40 5|50 6|60]
+B?
+B: select  k, v from t where k in (6, 2, 4, 5, 3)
+  B: 5 rows [2|20 3|30 4|40 5|50 6|60]
+
+## a list of keys, all, beside the third changed, which ends in commit #bfe4727c
+A: begin tran; update t set v = 41 where k = 4
+  A: 1 affected
+B: select  k, v from t where k in (6, 2, 4, 5, 3)
+  B waits
+A: commit
+  A: done
+  B: 5 rows [2|20 3|30 4|41 5|50 6|60]
+B?
+B: select  k, v from t where k in (6, 2, 4, 5, 3)
+  B: 5 rows [2|20 3|30 4|41 5|50 6|60]
+
+## a list of keys, all, beside the third changed, which ends in rollback #d45b45e2
+A: begin tran; update t set v = 41 where k = 4
+  A: 1 affected
+B: select  k, v from t where k in (6, 2, 4, 5, 3)
+  B waits
+A: rollback
+  A: done
+  B: 5 rows [2|20 3|30 4|40 5|50 6|60]
+B?
+B: select  k, v from t where k in (6, 2, 4, 5, 3)
+  B: 5 rows [2|20 3|30 4|40 5|50 6|60]
+
+## a list of keys, all, beside the third moved ahead, which ends in commit #8c845bbd
+A: begin tran; update t set v = 65 where k = 4
+  A: 1 affected
+B: select  k, v from t where k in (6, 2, 4, 5, 3)
+  B waits
+A: commit
+  A: done
+  B: 5 rows [2|20 3|30 4|65 5|50 6|60]
+B?
+B: select  k, v from t where k in (6, 2, 4, 5, 3)
+  B: 5 rows [2|20 3|30 4|65 5|50 6|60]
+
+## a list of keys, all, beside the third moved ahead, which ends in rollback #b2028e03
+A: begin tran; update t set v = 65 where k = 4
+  A: 1 affected
+B: select  k, v from t where k in (6, 2, 4, 5, 3)
+  B waits
+A: rollback
+  A: done
+  B: 5 rows [2|20 3|30 4|40 5|50 6|60]
+B?
+B: select  k, v from t where k in (6, 2, 4, 5, 3)
+  B: 5 rows [2|20 3|30 4|40 5|50 6|60]
+
+## a list of keys, all, beside a new row between, which ends in commit #dfa26b4b
+A: begin tran; insert t values (13, 35, 1)
+  A: 1 affected
+B: select  k, v from t where k in (6, 2, 4, 5, 3)
+  B: 5 rows [2|20 3|30 4|40 5|50 6|60]
+A: commit
+  A: done
+B?
+B: select  k, v from t where k in (6, 2, 4, 5, 3)
+  B: 5 rows [2|20 3|30 4|40 5|50 6|60]
+
+## a list of keys, all, beside a new row between, which ends in rollback #ec4be148
+A: begin tran; insert t values (13, 35, 1)
+  A: 1 affected
+B: select  k, v from t where k in (6, 2, 4, 5, 3)
+  B: 5 rows [2|20 3|30 4|40 5|50 6|60]
+A: rollback
+  A: done
+B?
+B: select  k, v from t where k in (6, 2, 4, 5, 3)
+  B: 5 rows [2|20 3|30 4|40 5|50 6|60]
+
+## a list of keys, all, beside the last moved off, which ends in commit #8e80dea5
+A: begin tran; update t set v = 1000, g = 5 where k = 6
+  A: 1 affected
+B: select  k, v from t where k in (6, 2, 4, 5, 3)
+  B waits
+A: commit
+  A: done
+  B: 5 rows [2|20 3|30 4|40 5|50 6|1000]
+B?
+B: select  k, v from t where k in (6, 2, 4, 5, 3)
+  B: 5 rows [2|20 3|30 4|40 5|50 6|1000]
+
+## a list of keys, all, beside the last moved off, which ends in rollback #e4fe7738
+A: begin tran; update t set v = 1000, g = 5 where k = 6
+  A: 1 affected
+B: select  k, v from t where k in (6, 2, 4, 5, 3)
+  B waits
+A: rollback
+  A: done
+  B: 5 rows [2|20 3|30 4|40 5|50 6|60]
+B?
+B: select  k, v from t where k in (6, 2, 4, 5, 3)
+  B: 5 rows [2|20 3|30 4|40 5|50 6|60]
+
+## a list of keys, 2, beside a delete of the third, which ends in commit #dfde71de
+A: begin tran; delete t where k = 4
+  A: 1 affected
+B: select top (2) k, v from t where k in (6, 2, 4, 5, 3)
+  B: 2 rows [2|20 3|30]
+A: commit
+  A: done
+B?
+B: select top (2) k, v from t where k in (6, 2, 4, 5, 3)
+  B: 2 rows [2|20 3|30]
+
+## a list of keys, 2, beside a delete of the third, which ends in rollback #ce93dc28
+A: begin tran; delete t where k = 4
+  A: 1 affected
+B: select top (2) k, v from t where k in (6, 2, 4, 5, 3)
+  B: 2 rows [2|20 3|30]
+A: rollback
+  A: done
+B?
+B: select top (2) k, v from t where k in (6, 2, 4, 5, 3)
+  B: 2 rows [2|20 3|30]
+
+## a list of keys, 2, beside the third put back, which ends in commit #84c8db52
+A: begin tran; delete t where k = 4; insert t values (4, 40, 1)
+  A: 2 affected
+B: select top (2) k, v from t where k in (6, 2, 4, 5, 3)
+  B: 2 rows [2|20 3|30]
+A: commit
+  A: done
+B?
+B: select top (2) k, v from t where k in (6, 2, 4, 5, 3)
+  B: 2 rows [2|20 3|30]
+
+## a list of keys, 2, beside the third put back, which ends in rollback #24f63e46
+A: begin tran; delete t where k = 4; insert t values (4, 40, 1)
+  A: 2 affected
+B: select top (2) k, v from t where k in (6, 2, 4, 5, 3)
+  B: 2 rows [2|20 3|30]
+A: rollback
+  A: done
+B?
+B: select top (2) k, v from t where k in (6, 2, 4, 5, 3)
+  B: 2 rows [2|20 3|30]
+
+## a list of keys, 2, beside the third changed, which ends in commit #c68cd505
+A: begin tran; update t set v = 41 where k = 4
+  A: 1 affected
+B: select top (2) k, v from t where k in (6, 2, 4, 5, 3)
+  B: 2 rows [2|20 3|30]
+A: commit
+  A: done
+B?
+B: select top (2) k, v from t where k in (6, 2, 4, 5, 3)
+  B: 2 rows [2|20 3|30]
+
+## a list of keys, 2, beside the third changed, which ends in rollback #cee7aad3
+A: begin tran; update t set v = 41 where k = 4
+  A: 1 affected
+B: select top (2) k, v from t where k in (6, 2, 4, 5, 3)
+  B: 2 rows [2|20 3|30]
+A: rollback
+  A: done
+B?
+B: select top (2) k, v from t where k in (6, 2, 4, 5, 3)
+  B: 2 rows [2|20 3|30]
+
+## a list of keys, 2, beside the third moved ahead, which ends in commit #8c72e5b7
+A: begin tran; update t set v = 65 where k = 4
+  A: 1 affected
+B: select top (2) k, v from t where k in (6, 2, 4, 5, 3)
+  B: 2 rows [2|20 3|30]
+A: commit
+  A: done
+B?
+B: select top (2) k, v from t where k in (6, 2, 4, 5, 3)
+  B: 2 rows [2|20 3|30]
+
+## a list of keys, 2, beside the third moved ahead, which ends in rollback #fab8440e
+A: begin tran; update t set v = 65 where k = 4
+  A: 1 affected
+B: select top (2) k, v from t where k in (6, 2, 4, 5, 3)
+  B: 2 rows [2|20 3|30]
+A: rollback
+  A: done
+B?
+B: select top (2) k, v from t where k in (6, 2, 4, 5, 3)
+  B: 2 rows [2|20 3|30]
+
+## a list of keys, 2, beside a new row between, which ends in commit #1aa93c52
+A: begin tran; insert t values (13, 35, 1)
+  A: 1 affected
+B: select top (2) k, v from t where k in (6, 2, 4, 5, 3)
+  B: 2 rows [2|20 3|30]
+A: commit
+  A: done
+B?
+B: select top (2) k, v from t where k in (6, 2, 4, 5, 3)
+  B: 2 rows [2|20 3|30]
+
+## a list of keys, 2, beside a new row between, which ends in rollback #32ddba51
+A: begin tran; insert t values (13, 35, 1)
+  A: 1 affected
+B: select top (2) k, v from t where k in (6, 2, 4, 5, 3)
+  B: 2 rows [2|20 3|30]
+A: rollback
+  A: done
+B?
+B: select top (2) k, v from t where k in (6, 2, 4, 5, 3)
+  B: 2 rows [2|20 3|30]
+
+## a list of keys, 2, beside the last moved off, which ends in commit #6dd4b39f
+A: begin tran; update t set v = 1000, g = 5 where k = 6
+  A: 1 affected
+B: select top (2) k, v from t where k in (6, 2, 4, 5, 3)
+  B: 2 rows [2|20 3|30]
+A: commit
+  A: done
+B?
+B: select top (2) k, v from t where k in (6, 2, 4, 5, 3)
+  B: 2 rows [2|20 3|30]
+
+## a list of keys, 2, beside the last moved off, which ends in rollback #e5851b11
+A: begin tran; update t set v = 1000, g = 5 where k = 6
+  A: 1 affected
+B: select top (2) k, v from t where k in (6, 2, 4, 5, 3)
+  B: 2 rows [2|20 3|30]
+A: rollback
+  A: done
+B?
+B: select top (2) k, v from t where k in (6, 2, 4, 5, 3)
+  B: 2 rows [2|20 3|30]
+
+## a list of an index's keys, all, beside a delete of the third, which ends in commit #1101c496
+A: begin tran; delete t where k = 4
+  A: 1 affected
+B: select  k, v from t where v in (60, 20, 40, 50, 30)
+  B waits
+A: commit
+  A: done
+  B: 4 rows [2|20 3|30 5|50 6|60]
+B?
+B: select  k, v from t where v in (60, 20, 40, 50, 30)
+  B: 4 rows [2|20 3|30 5|50 6|60]
+
+## a list of an index's keys, all, beside a delete of the third, which ends in rollback #f7288943
+A: begin tran; delete t where k = 4
+  A: 1 affected
+B: select  k, v from t where v in (60, 20, 40, 50, 30)
+  B waits
+A: rollback
+  A: done
+  B: 5 rows [2|20 3|30 4|40 5|50 6|60]
+B?
+B: select  k, v from t where v in (60, 20, 40, 50, 30)
+  B: 5 rows [2|20 3|30 4|40 5|50 6|60]
+
+## a list of an index's keys, all, beside the third put back, which ends in commit #71ca8ced
+A: begin tran; delete t where k = 4; insert t values (4, 40, 1)
+  A: 2 affected
+B: select  k, v from t where v in (60, 20, 40, 50, 30)
+  B waits
+A: commit
+  A: done
+  B: 5 rows [2|20 3|30 4|40 5|50 6|60]
+B?
+B: select  k, v from t where v in (60, 20, 40, 50, 30)
+  B: 5 rows [2|20 3|30 4|40 5|50 6|60]
+
+## a list of an index's keys, all, beside the third put back, which ends in rollback #ff041664
+A: begin tran; delete t where k = 4; insert t values (4, 40, 1)
+  A: 2 affected
+B: select  k, v from t where v in (60, 20, 40, 50, 30)
+  B waits
+A: rollback
+  A: done
+  B: 5 rows [2|20 3|30 4|40 5|50 6|60]
+B?
+B: select  k, v from t where v in (60, 20, 40, 50, 30)
+  B: 5 rows [2|20 3|30 4|40 5|50 6|60]
+
+## a list of an index's keys, all, beside the third changed, which ends in commit #d5217dd1
+A: begin tran; update t set v = 41 where k = 4
+  A: 1 affected
+B: select  k, v from t where v in (60, 20, 40, 50, 30)
+  B waits
+A: commit
+  A: done
+  B: 4 rows [2|20 3|30 5|50 6|60]
+B?
+B: select  k, v from t where v in (60, 20, 40, 50, 30)
+  B: 4 rows [2|20 3|30 5|50 6|60]
+
+## a list of an index's keys, all, beside the third changed, which ends in rollback #7d11d16d
+A: begin tran; update t set v = 41 where k = 4
+  A: 1 affected
+B: select  k, v from t where v in (60, 20, 40, 50, 30)
+  B waits
+A: rollback
+  A: done
+  B: 5 rows [2|20 3|30 4|40 5|50 6|60]
+B?
+B: select  k, v from t where v in (60, 20, 40, 50, 30)
+  B: 5 rows [2|20 3|30 4|40 5|50 6|60]
+
+## a list of an index's keys, all, beside the third moved ahead, which ends in commit #42ab4d91
+A: begin tran; update t set v = 65 where k = 4
+  A: 1 affected
+B: select  k, v from t where v in (60, 20, 40, 50, 30)
+  B waits
+A: commit
+  A: done
+  B: 4 rows [2|20 3|30 5|50 6|60]
+B?
+B: select  k, v from t where v in (60, 20, 40, 50, 30)
+  B: 4 rows [2|20 3|30 5|50 6|60]
+
+## a list of an index's keys, all, beside the third moved ahead, which ends in rollback #e3418666
+A: begin tran; update t set v = 65 where k = 4
+  A: 1 affected
+B: select  k, v from t where v in (60, 20, 40, 50, 30)
+  B waits
+A: rollback
+  A: done
+  B: 5 rows [2|20 3|30 4|40 5|50 6|60]
+B?
+B: select  k, v from t where v in (60, 20, 40, 50, 30)
+  B: 5 rows [2|20 3|30 4|40 5|50 6|60]
+
+## a list of an index's keys, all, beside a new row between, which ends in commit #af6e58a5
+A: begin tran; insert t values (13, 35, 1)
+  A: 1 affected
+B: select  k, v from t where v in (60, 20, 40, 50, 30)
+  B: 5 rows [2|20 3|30 4|40 5|50 6|60]
+A: commit
+  A: done
+B?
+B: select  k, v from t where v in (60, 20, 40, 50, 30)
+  B: 5 rows [2|20 3|30 4|40 5|50 6|60]
+
+## a list of an index's keys, all, beside a new row between, which ends in rollback #665733eb
+A: begin tran; insert t values (13, 35, 1)
+  A: 1 affected
+B: select  k, v from t where v in (60, 20, 40, 50, 30)
+  B: 5 rows [2|20 3|30 4|40 5|50 6|60]
+A: rollback
+  A: done
+B?
+B: select  k, v from t where v in (60, 20, 40, 50, 30)
+  B: 5 rows [2|20 3|30 4|40 5|50 6|60]
+
+## a list of an index's keys, all, beside the last moved off, which ends in commit #580bb4dc
+A: begin tran; update t set v = 1000, g = 5 where k = 6
+  A: 1 affected
+B: select  k, v from t where v in (60, 20, 40, 50, 30)
+  B waits
+A: commit
+  A: done
+  B: 4 rows [2|20 3|30 4|40 5|50]
+B?
+B: select  k, v from t where v in (60, 20, 40, 50, 30)
+  B: 4 rows [2|20 3|30 4|40 5|50]
+
+## a list of an index's keys, all, beside the last moved off, which ends in rollback #10edf8ff
+A: begin tran; update t set v = 1000, g = 5 where k = 6
+  A: 1 affected
+B: select  k, v from t where v in (60, 20, 40, 50, 30)
+  B waits
+A: rollback
+  A: done
+  B: 5 rows [2|20 3|30 4|40 5|50 6|60]
+B?
+B: select  k, v from t where v in (60, 20, 40, 50, 30)
+  B: 5 rows [2|20 3|30 4|40 5|50 6|60]
+
+## a list of an index's keys, 2, beside a delete of the third, which ends in commit #4b16d619
+A: begin tran; delete t where k = 4
+  A: 1 affected
+B: select top (2) k, v from t where v in (60, 20, 40, 50, 30)
+  B: 2 rows [2|20 3|30]
+A: commit
+  A: done
+B?
+B: select top (2) k, v from t where v in (60, 20, 40, 50, 30)
+  B: 2 rows [2|20 3|30]
+
+## a list of an index's keys, 2, beside a delete of the third, which ends in rollback #2cded2e0
+A: begin tran; delete t where k = 4
+  A: 1 affected
+B: select top (2) k, v from t where v in (60, 20, 40, 50, 30)
+  B: 2 rows [2|20 3|30]
+A: rollback
+  A: done
+B?
+B: select top (2) k, v from t where v in (60, 20, 40, 50, 30)
+  B: 2 rows [2|20 3|30]
+
+## a list of an index's keys, 2, beside the third put back, which ends in commit #fb1e99f0
+A: begin tran; delete t where k = 4; insert t values (4, 40, 1)
+  A: 2 affected
+B: select top (2) k, v from t where v in (60, 20, 40, 50, 30)
+  B: 2 rows [2|20 3|30]
+A: commit
+  A: done
+B?
+B: select top (2) k, v from t where v in (60, 20, 40, 50, 30)
+  B: 2 rows [2|20 3|30]
+
+## a list of an index's keys, 2, beside the third put back, which ends in rollback #2723319f
+A: begin tran; delete t where k = 4; insert t values (4, 40, 1)
+  A: 2 affected
+B: select top (2) k, v from t where v in (60, 20, 40, 50, 30)
+  B: 2 rows [2|20 3|30]
+A: rollback
+  A: done
+B?
+B: select top (2) k, v from t where v in (60, 20, 40, 50, 30)
+  B: 2 rows [2|20 3|30]
+
+## a list of an index's keys, 2, beside the third changed, which ends in commit #d8a34da3
+A: begin tran; update t set v = 41 where k = 4
+  A: 1 affected
+B: select top (2) k, v from t where v in (60, 20, 40, 50, 30)
+  B: 2 rows [2|20 3|30]
+A: commit
+  A: done
+B?
+B: select top (2) k, v from t where v in (60, 20, 40, 50, 30)
+  B: 2 rows [2|20 3|30]
+
+## a list of an index's keys, 2, beside the third changed, which ends in rollback #d527bc54
+A: begin tran; update t set v = 41 where k = 4
+  A: 1 affected
+B: select top (2) k, v from t where v in (60, 20, 40, 50, 30)
+  B: 2 rows [2|20 3|30]
+A: rollback
+  A: done
+B?
+B: select top (2) k, v from t where v in (60, 20, 40, 50, 30)
+  B: 2 rows [2|20 3|30]
+
+## a list of an index's keys, 2, beside the third moved ahead, which ends in commit #6e334057
+A: begin tran; update t set v = 65 where k = 4
+  A: 1 affected
+B: select top (2) k, v from t where v in (60, 20, 40, 50, 30)
+  B: 2 rows [2|20 3|30]
+A: commit
+  A: done
+B?
+B: select top (2) k, v from t where v in (60, 20, 40, 50, 30)
+  B: 2 rows [2|20 3|30]
+
+## a list of an index's keys, 2, beside the third moved ahead, which ends in rollback #6a0a790d
+A: begin tran; update t set v = 65 where k = 4
+  A: 1 affected
+B: select top (2) k, v from t where v in (60, 20, 40, 50, 30)
+  B: 2 rows [2|20 3|30]
+A: rollback
+  A: done
+B?
+B: select top (2) k, v from t where v in (60, 20, 40, 50, 30)
+  B: 2 rows [2|20 3|30]
+
+## a list of an index's keys, 2, beside a new row between, which ends in commit #e4dfc60d
+A: begin tran; insert t values (13, 35, 1)
+  A: 1 affected
+B: select top (2) k, v from t where v in (60, 20, 40, 50, 30)
+  B: 2 rows [2|20 3|30]
+A: commit
+  A: done
+B?
+B: select top (2) k, v from t where v in (60, 20, 40, 50, 30)
+  B: 2 rows [2|20 3|30]
+
+## a list of an index's keys, 2, beside a new row between, which ends in rollback #e0baa083
+A: begin tran; insert t values (13, 35, 1)
+  A: 1 affected
+B: select top (2) k, v from t where v in (60, 20, 40, 50, 30)
+  B: 2 rows [2|20 3|30]
+A: rollback
+  A: done
+B?
+B: select top (2) k, v from t where v in (60, 20, 40, 50, 30)
+  B: 2 rows [2|20 3|30]
+
+## a list of an index's keys, 2, beside the last moved off, which ends in commit #47e0529b
+A: begin tran; update t set v = 1000, g = 5 where k = 6
+  A: 1 affected
+B: select top (2) k, v from t where v in (60, 20, 40, 50, 30)
+  B: 2 rows [2|20 3|30]
+A: commit
+  A: done
+B?
+B: select top (2) k, v from t where v in (60, 20, 40, 50, 30)
+  B: 2 rows [2|20 3|30]
+
+## a list of an index's keys, 2, beside the last moved off, which ends in rollback #caa0f21e
+A: begin tran; update t set v = 1000, g = 5 where k = 6
+  A: 1 affected
+B: select top (2) k, v from t where v in (60, 20, 40, 50, 30)
+  B: 2 rows [2|20 3|30]
+A: rollback
+  A: done
+B?
+B: select top (2) k, v from t where v in (60, 20, 40, 50, 30)
+  B: 2 rows [2|20 3|30]
+
+## rows sharing a key, all, beside a delete of the third, which ends in commit #434ed29a
+A: begin tran; delete t where k = 4
+  A: 1 affected
+B: select  k, g from t where g = 1
+  B waits
+A: commit
+  A: done
+  B: 7 rows [1|1 2|1 3|1 5|1 6|1 7|1 9|1]
+B?
+B: select  k, g from t where g = 1
+  B: 7 rows [1|1 2|1 3|1 5|1 6|1 7|1 9|1]
+
+## rows sharing a key, all, beside a delete of the third, which ends in rollback #65dbee9c
+A: begin tran; delete t where k = 4
+  A: 1 affected
+B: select  k, g from t where g = 1
+  B waits
+A: rollback
+  A: done
+  B: 8 rows [1|1 2|1 3|1 4|1 5|1 6|1 7|1 9|1]
+B?
+B: select  k, g from t where g = 1
+  B: 8 rows [1|1 2|1 3|1 4|1 5|1 6|1 7|1 9|1]
+
+## rows sharing a key, all, beside the third put back, which ends in commit #b2fc08db
+A: begin tran; delete t where k = 4; insert t values (4, 40, 1)
+  A: 2 affected
+B: select  k, g from t where g = 1
+  B waits
+A: commit
+  A: done
+  B: 8 rows [1|1 2|1 3|1 4|1 5|1 6|1 7|1 9|1]
+B?
+B: select  k, g from t where g = 1
+  B: 8 rows [1|1 2|1 3|1 4|1 5|1 6|1 7|1 9|1]
+
+## rows sharing a key, all, beside the third put back, which ends in rollback #3d51b46f
+A: begin tran; delete t where k = 4; insert t values (4, 40, 1)
+  A: 2 affected
+B: select  k, g from t where g = 1
+  B waits
+A: rollback
+  A: done
+  B: 8 rows [1|1 2|1 3|1 4|1 5|1 6|1 7|1 9|1]
+B?
+B: select  k, g from t where g = 1
+  B: 8 rows [1|1 2|1 3|1 4|1 5|1 6|1 7|1 9|1]
+
+## rows sharing a key, all, beside a new row between, which ends in commit #dc742133
+A: begin tran; insert t values (13, 35, 1)
+  A: 1 affected
+B: select  k, g from t where g = 1
+  B waits
+A: commit
+  A: done
+  B: 9 rows [1|1 2|1 3|1 4|1 5|1 6|1 7|1 9|1 13|1]
+B?
+B: select  k, g from t where g = 1
+  B: 9 rows [1|1 2|1 3|1 4|1 5|1 6|1 7|1 9|1 13|1]
+
+## rows sharing a key, all, beside a new row between, which ends in rollback #014ce0d3
+A: begin tran; insert t values (13, 35, 1)
+  A: 1 affected
+B: select  k, g from t where g = 1
+  B waits
+A: rollback
+  A: done
+  B: 8 rows [1|1 2|1 3|1 4|1 5|1 6|1 7|1 9|1]
+B?
+B: select  k, g from t where g = 1
+  B: 8 rows [1|1 2|1 3|1 4|1 5|1 6|1 7|1 9|1]
+
+## rows sharing a key, all, beside the last moved off, which ends in commit #13542038
+A: begin tran; update t set v = 1000, g = 5 where k = 6
+  A: 1 affected
+B: select  k, g from t where g = 1
+  B waits
+A: commit
+  A: done
+  B: 7 rows [1|1 2|1 3|1 4|1 5|1 7|1 9|1]
+B?
+B: select  k, g from t where g = 1
+  B: 7 rows [1|1 2|1 3|1 4|1 5|1 7|1 9|1]
+
+## rows sharing a key, all, beside the last moved off, which ends in rollback #23c9ccdf
+A: begin tran; update t set v = 1000, g = 5 where k = 6
+  A: 1 affected
+B: select  k, g from t where g = 1
+  B waits
+A: rollback
+  A: done
+  B: 8 rows [1|1 2|1 3|1 4|1 5|1 6|1 7|1 9|1]
+B?
+B: select  k, g from t where g = 1
+  B: 8 rows [1|1 2|1 3|1 4|1 5|1 6|1 7|1 9|1]
+
+## rows sharing a key, 2, beside a delete of the third, which ends in commit #fe62e7f2
+A: begin tran; delete t where k = 4
+  A: 1 affected
+B: select top (2) k, g from t where g = 1
+  B: 2 rows [1|1 2|1]
+A: commit
+  A: done
+B?
+B: select top (2) k, g from t where g = 1
+  B: 2 rows [1|1 2|1]
+
+## rows sharing a key, 2, beside a delete of the third, which ends in rollback #d07b0589
+A: begin tran; delete t where k = 4
+  A: 1 affected
+B: select top (2) k, g from t where g = 1
+  B: 2 rows [1|1 2|1]
+A: rollback
+  A: done
+B?
+B: select top (2) k, g from t where g = 1
+  B: 2 rows [1|1 2|1]
+
+## rows sharing a key, 2, beside the third put back, which ends in commit #ab2f3a71
+A: begin tran; delete t where k = 4; insert t values (4, 40, 1)
+  A: 2 affected
+B: select top (2) k, g from t where g = 1
+  B: 2 rows [1|1 2|1]
+A: commit
+  A: done
+B?
+B: select top (2) k, g from t where g = 1
+  B: 2 rows [1|1 2|1]
+
+## rows sharing a key, 2, beside the third put back, which ends in rollback #18fd8d1b
+A: begin tran; delete t where k = 4; insert t values (4, 40, 1)
+  A: 2 affected
+B: select top (2) k, g from t where g = 1
+  B: 2 rows [1|1 2|1]
+A: rollback
+  A: done
+B?
+B: select top (2) k, g from t where g = 1
+  B: 2 rows [1|1 2|1]
+
+## rows sharing a key, 2, beside a new row between, which ends in commit #bb457099
+A: begin tran; insert t values (13, 35, 1)
+  A: 1 affected
+B: select top (2) k, g from t where g = 1
+  B: 2 rows [1|1 2|1]
+A: commit
+  A: done
+B?
+B: select top (2) k, g from t where g = 1
+  B: 2 rows [1|1 2|1]
+
+## rows sharing a key, 2, beside a new row between, which ends in rollback #ba963454
+A: begin tran; insert t values (13, 35, 1)
+  A: 1 affected
+B: select top (2) k, g from t where g = 1
+  B: 2 rows [1|1 2|1]
+A: rollback
+  A: done
+B?
+B: select top (2) k, g from t where g = 1
+  B: 2 rows [1|1 2|1]
+
+## rows sharing a key, 2, beside the last moved off, which ends in commit #65e96af9
+A: begin tran; update t set v = 1000, g = 5 where k = 6
+  A: 1 affected
+B: select top (2) k, g from t where g = 1
+  B: 2 rows [1|1 2|1]
+A: commit
+  A: done
+B?
+B: select top (2) k, g from t where g = 1
+  B: 2 rows [1|1 2|1]
+
+## rows sharing a key, 2, beside the last moved off, which ends in rollback #0941d1c0
+A: begin tran; update t set v = 1000, g = 5 where k = 6
+  A: 1 affected
+B: select top (2) k, g from t where g = 1
+  B: 2 rows [1|1 2|1]
+A: rollback
+  A: done
+B?
+B: select top (2) k, g from t where g = 1
+  B: 2 rows [1|1 2|1]
+
+## rows sharing a key, all, beside the third changed, which ends in commit #c1bd55b7
+A: begin tran; update t set v = 41 where k = 4
+  A: 1 affected
+B: select k, g from t where g = 1
+  B: 8 rows [1|1 2|1 3|1 4|1 5|1 6|1 7|1 9|1]
+A: commit
+  A: done
+B?
+B: select k, g from t where g = 1
+  B: 8 rows [1|1 2|1 3|1 4|1 5|1 6|1 7|1 9|1]
+
+## rows sharing a key, all, beside the third changed, which ends in rollback #8f4162b1
+A: begin tran; update t set v = 41 where k = 4
+  A: 1 affected
+B: select k, g from t where g = 1
+  B: 8 rows [1|1 2|1 3|1 4|1 5|1 6|1 7|1 9|1]
+A: rollback
+  A: done
+B?
+B: select k, g from t where g = 1
+  B: 8 rows [1|1 2|1 3|1 4|1 5|1 6|1 7|1 9|1]
+
+## rows sharing a key, all, beside the third moved in another index, which ends in commit #57700204
+A: begin tran; update t set v = 65 where k = 4
+  A: 1 affected
+B: select k, g from t where g = 1
+  B: 8 rows [1|1 2|1 3|1 4|1 5|1 6|1 7|1 9|1]
+A: commit
+  A: done
+B?
+B: select k, g from t where g = 1
+  B: 8 rows [1|1 2|1 3|1 4|1 5|1 6|1 7|1 9|1]
+
+## rows sharing a key, all, beside the third moved in another index, which ends in rollback #7d0b6e58
+A: begin tran; update t set v = 65 where k = 4
+  A: 1 affected
+B: select k, g from t where g = 1
+  B: 8 rows [1|1 2|1 3|1 4|1 5|1 6|1 7|1 9|1]
+A: rollback
+  A: done
+B?
+B: select k, g from t where g = 1
+  B: 8 rows [1|1 2|1 3|1 4|1 5|1 6|1 7|1 9|1]
+
+## rows sharing a key, the first two, beside the third changed, which ends in commit #fc3e654e
+A: begin tran; update t set v = 41 where k = 4
+  A: 1 affected
+B: select top (2) k, g from t where g = 1
+  B: 2 rows [1|1 2|1]
+A: commit
+  A: done
+B?
+B: select top (2) k, g from t where g = 1
+  B: 2 rows [1|1 2|1]
+
+## rows sharing a key, the first two, beside the third changed, which ends in rollback #904ec723
+A: begin tran; update t set v = 41 where k = 4
+  A: 1 affected
+B: select top (2) k, g from t where g = 1
+  B: 2 rows [1|1 2|1]
+A: rollback
+  A: done
+B?
+B: select top (2) k, g from t where g = 1
+  B: 2 rows [1|1 2|1]
+
+## rows sharing a key, the first two, beside the third moved in another index, which ends in commit #1fbbdbec
+A: begin tran; update t set v = 65 where k = 4
+  A: 1 affected
+B: select top (2) k, g from t where g = 1
+  B: 2 rows [1|1 2|1]
+A: commit
+  A: done
+B?
+B: select top (2) k, g from t where g = 1
+  B: 2 rows [1|1 2|1]
+
+## rows sharing a key, the first two, beside the third moved in another index, which ends in rollback #2b7b7a40
+A: begin tran; update t set v = 65 where k = 4
+  A: 1 affected
+B: select top (2) k, g from t where g = 1
+  B: 2 rows [1|1 2|1]
+A: rollback
+  A: done
+B?
+B: select top (2) k, g from t where g = 1
+  B: 2 rows [1|1 2|1]
+
+## a range of the clustered key held up twice under repeatable read #87b8284f
+A: begin tran; update t set v = v where k = 4
+  A: 1 affected
+C: begin tran; delete t where k = 6; insert t values (6, 60, 1)
+  C: 2 affected
+B: set transaction isolation level repeatable read; select k, v from t where k between 2 and 7
+  B waits
+A: rollback
+  A: done
+C: commit
+  B: 6 rows [2|20 3|30 4|40 5|50 6|60 7|70]
+  C: done
+B?
+
+## a range of the clustered key held up twice under serializable #5dddc53e
+A: begin tran; update t set v = v where k = 4
+  A: 1 affected
+C: begin tran; delete t where k = 6; insert t values (6, 60, 1)
+  C: 2 affected
+B: set transaction isolation level serializable; select k, v from t where k between 2 and 7
+  B waits
+A: rollback
+  A: done
+C: commit
+  B: 6 rows [2|20 3|30 4|40 5|50 6|60 7|70]
+  C: done
+B?
+
+## a range of an index held up twice under repeatable read #6056672b
+A: begin tran; update t set v = v where k = 4
+  A: 1 affected
+C: begin tran; delete t where k = 6; insert t values (6, 60, 1)
+  C: 2 affected
+B: set transaction isolation level repeatable read; select k, v from t where v between 20 and 70
+  B waits
+A: rollback
+  A: done
+C: commit
+  B: 6 rows [2|20 3|30 4|40 5|50 6|60 7|70]
+  C: done
+B?
+
+## a range of an index held up twice under serializable #44961d03
+A: begin tran; update t set v = v where k = 4
+  A: 1 affected
+C: begin tran; delete t where k = 6; insert t values (6, 60, 1)
+  C: 2 affected
+B: set transaction isolation level serializable; select k, v from t where v between 20 and 70
+  B waits
+A: rollback
+  A: done
+C: commit
+  B: 6 rows [2|20 3|30 4|40 5|50 6|60 7|70]
+  C: done
+B?
+
+## rows sharing a key held up twice under repeatable read #b508a160
+A: begin tran; update t set v = v where k = 4
+  A: 1 affected
+C: begin tran; delete t where k = 6; insert t values (6, 60, 1)
+  C: 2 affected
+B: set transaction isolation level repeatable read; select k, g from t where g = 1
+  B waits
+A: rollback
+  A: done
+C: commit
+  B: 8 rows [1|1 2|1 3|1 4|1 5|1 6|1 7|1 9|1]
+  C: done
+B?
+
+## rows sharing a key held up twice under serializable #aaa357a5
+A: begin tran; update t set v = v where k = 4
+  A: 1 affected
+C: begin tran; delete t where k = 6; insert t values (6, 60, 1)
+  C: 2 affected
+B: set transaction isolation level serializable; select k, g from t where g = 1
+  B waits
+A: rollback
+  A: done
+C: commit
+  B: 8 rows [1|1 2|1 3|1 4|1 5|1 6|1 7|1 9|1]
+  C: done
+B?
+

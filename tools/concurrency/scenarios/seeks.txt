@@ -1,0 +1,67 @@
+-- what a seek waits for and returns beside writes in flight, a TOP stopping it short of them or not
+@seek: a range of the clustered key = select {top} k, v from t where k between 2 and 7
+@seek: a range of an index = select {top} k, v from t where v between 20 and 70
+@seek: a list of keys = select {top} k, v from t where k in (6, 2, 4, 5, 3)
+@seek: a list of an index's keys = select {top} k, v from t where v in (60, 20, 40, 50, 30)
+@top: all = 
+@top: 2 = top (2)
+@with: a delete of the third = delete t where k = 4
+@with: the third put back = delete t where k = 4; insert t values (4, 40, 1)
+@with: the third changed = update t set v = 41 where k = 4
+@with: the third moved ahead = update t set v = 65 where k = 4
+@with: a new row between = insert t values (13, 35, 1)
+@with: the last moved off = update t set v = 1000, g = 5 where k = 6
+@then: commit = commit
+@then: rollback = rollback
+## {seek}, {top}, beside {with}, which ends in {then}
+S: create table t (k int not null primary key, v int not null, g int not null, index iv (v), index ig (g)); insert t select value, value * 10, value % 2 + iif(value in (2, 4, 6), 1, 0) from generate_series(1, 9)
+A: begin tran; {with}
+B: {seek}
+A: {then}
+B?
+B: {seek}
+
+@without: a delete of the third = delete t where k = 4
+@without: the third put back = delete t where k = 4; insert t values (4, 40, 1)
+@without: a new row between = insert t values (13, 35, 1)
+@without: the last moved off = update t set v = 1000, g = 5 where k = 6
+## rows sharing a key, {top}, beside {without}, which ends in {then}
+S: create table t (k int not null primary key, v int not null, g int not null, index iv (v), index ig (g)); insert t select value, value * 10, value % 2 + iif(value in (2, 4, 6), 1, 0) from generate_series(1, 9)
+A: begin tran; {without}
+B: select {top} k, g from t where g = 1
+A: {then}
+B?
+B: select {top} k, g from t where g = 1
+
+@other: the third changed = update t set v = 41 where k = 4
+@other: the third moved in another index = update t set v = 65 where k = 4
+## rows sharing a key, all, beside {other}, which ends in {then}
+known: a write of columns the index lacks holds up a read of it (docs/locking.md, Divergences)
+S: create table t (k int not null primary key, v int not null, g int not null, index iv (v), index ig (g)); insert t select value, value * 10, value % 2 + iif(value in (2, 4, 6), 1, 0) from generate_series(1, 9)
+A: begin tran; {other}
+B: select k, g from t where g = 1
+A: {then}
+B?
+B: select k, g from t where g = 1
+
+## rows sharing a key, the first two, beside {other}, which ends in {then}
+S: create table t (k int not null primary key, v int not null, g int not null, index iv (v), index ig (g)); insert t select value, value * 10, value % 2 + iif(value in (2, 4, 6), 1, 0) from generate_series(1, 9)
+A: begin tran; {other}
+B: select top (2) k, g from t where g = 1
+A: {then}
+B?
+B: select top (2) k, g from t where g = 1
+
+@seek2: a range of the clustered key = select k, v from t where k between 2 and 7
+@seek2: a range of an index = select k, v from t where v between 20 and 70
+@seek2: rows sharing a key = select k, g from t where g = 1
+@kept: repeatable read = repeatable read
+@kept: serializable = serializable
+## {seek2} held up twice under {kept}
+S: create table t (k int not null primary key, v int not null, g int not null, index iv (v), index ig (g)); insert t select value, value * 10, value % 2 + iif(value in (2, 4, 6), 1, 0) from generate_series(1, 9)
+A: begin tran; update t set v = v where k = 4
+C: begin tran; delete t where k = 6; insert t values (6, 60, 1)
+B: set transaction isolation level {kept}; {seek2}
+A: rollback
+C: commit
+B?

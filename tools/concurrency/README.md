@@ -59,6 +59,8 @@ Sessions run random statements at once, in process, against rules that hold what
 
 - writers that only roll back never show in any read, at `READ COMMITTED` or above, over a narrow table, one of many pages and a heap;
 - while other sessions move some rows' keys and commit, a read with an `ORDER BY` returns its rows in order and each row that stays put once; at `REPEATABLE READ` none comes twice, and at `SERIALIZABLE` they are all there;
+- a key that transactions only ever delete and put back is met once by every read and every kind of cursor, whichever way its index runs;
+- workers taking rows off a queue by a cursor never get the same one, nor deadlock;
 - every increment finds its row and stays, whatever a transaction that rolls back had taken away;
 - a key a transaction moved its row off can't be inserted until it ends;
 - a `SERIALIZABLE` transaction that reads twice, one key or a range, is answered alike, and an upsert under `HOLDLOCK` never meets a duplicate key;

@@ -477,7 +477,7 @@ internal sealed class UndoLog(LobReclamation? reclamation)
         HashSet<Heap>? overrun = null;
         foreach (var (heap, count) in counts)
         {
-            if (count > heap.SeekJournalCapacity)
+            if (!heap.HasSeekJournalRoom(count))
                 _ = (overrun ??= []).Add(heap);
         }
         return overrun;

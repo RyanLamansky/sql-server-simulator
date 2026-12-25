@@ -245,7 +245,7 @@ public sealed class CursorReadTests
         }
     }
 
-    /// <summary>A keyset lists each key once, whether its delete and insert are one transaction's or two's, and lists them all even where its own transaction writes the table.</summary>
+    /// <summary>A keyset lists no key twice though its delete and insert are two transactions, and its <c>OPEN</c> ends even where its own transaction writes the table.</summary>
     [TestMethod]
     [DataRow("read committed", "select id from t")]
     [DataRow("repeatable read", "select id from t")]
