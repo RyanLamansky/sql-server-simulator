@@ -186,13 +186,12 @@ internal sealed partial class Selection
             {
                 Pending.Enqueue((run, context));
                 if (idle > 0)
-                {
-                    // A parked thread takes it.
                     Monitor.Pulse(Gate);
-                    return;
-                }
-
-                if (threads < ParallelWorkerBudget)
+                // A thread counts as idle until it has the lock back, woken or
+                // not, and takes one run then, so the idle ones answer for as
+                // many as they are: with a run queued for each already, this
+                // one was left to a thread that never came.
+                if (Pending.Count > idle && threads < ParallelWorkerBudget)
                 {
                     threads++;
                     new Thread(Loop)
@@ -200,7 +199,6 @@ internal sealed partial class Selection
                         IsBackground = true,
                         Name = "SqlServerSimulator aggregate worker",
                     }.UnsafeStart();
-                    return;
                 }
 
                 // At the budget with every thread busy. That can only happen

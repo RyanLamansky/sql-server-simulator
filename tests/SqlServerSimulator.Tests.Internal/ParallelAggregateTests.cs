@@ -373,6 +373,29 @@ public sealed class ParallelAggregateTests
             """);
 
     /// <summary>
+    /// A fan-out wider than the threads the last one left parked has a thread
+    /// for each of its workers: one left without never drained its queue, and
+    /// the statement waited on it for good.
+    /// </summary>
+    [TestMethod]
+    public void WiderThanTheThreadsParked_ParallelMatchesSerial()
+    {
+        var budget = Selection.ParallelWorkerBudget;
+        try
+        {
+            for (var workers = 2; workers <= 8; workers++)
+            {
+                Selection.ParallelWorkerBudget = workers + 1;
+                AssertParallelAgreesWithSerial("select grp, count(*), sum(measure) from t group by grp order by grp");
+            }
+        }
+        finally
+        {
+            Selection.ParallelWorkerBudget = budget;
+        }
+    }
+
+    /// <summary>
     /// A derived-table source declines: its rows come from a plan that would
     /// have to be re-entered per row, and re-entering <c>Execute</c> writes
     /// <see cref="Parser.BatchContext"/> state.
