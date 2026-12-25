@@ -163,6 +163,14 @@ partial class Simulation
         /// <summary>The statement as the statement events place it, when a running session takes one of them.</summary>
         private ExtendedEvents.XeStatement? xeStatement;
         private bool announcedReader;
+
+        /// <summary>
+        /// The snapshot the statement this one is nested in reads at
+        /// (<see cref="SessionToken.StatementSnapshotXid"/>), put back as this
+        /// one leaves: a <c>WHILE</c> whose body's every read kept its own to
+        /// the loop's end had the version store keep all the loop wrote.
+        /// </summary>
+        private long enclosingSnapshot;
         private IoStatistics? enclosingIo;
         private FunctionBodyShape? shape;
         private bool opensConditional;
@@ -349,6 +357,7 @@ partial class Simulation
             // nested one's included, so it alone pins the LOB chains retired
             // meanwhile.
             this.announcedReader = connection.Simulation.LobReclamation.Enter(connection.Session);
+            this.enclosingSnapshot = Volatile.Read(ref connection.Session.StatementSnapshotXid);
             // SET STATISTICS IO: the statement gathers its own reads, its caller's
             // put aside until it completes.
             // Query Store times the statement and counts its reads the same way,
@@ -431,10 +440,8 @@ partial class Simulation
             if (placed is not null && (this.Error is not { } failed || CompletesDespite(batch, failed)))
                 ExtendedEvents.XeStatementEvents.Completed(connection, placed, (long)System.Diagnostics.Stopwatch.GetElapsedTime(this.xeStatement!.StartedTimestamp).TotalMicroseconds);
             if (this.announcedReader)
-            {
                 LobReclamation.Leave(connection.Session);
-                Volatile.Write(ref connection.Session.StatementSnapshotXid, long.MaxValue);
-            }
+            LeaveSnapshot(connection.Session, this.announcedReader ? long.MaxValue : this.enclosingSnapshot);
             if (this.ReportsStatistics)
                 connection.StatementIo = this.enclosingIo;
             if (this.opensConditional)

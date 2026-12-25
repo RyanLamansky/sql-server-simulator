@@ -414,8 +414,19 @@ public sealed partial class Simulation
         if (announcedReader)
         {
             LobReclamation.Leave(connection.Session);
-            Volatile.Write(ref connection.Session.StatementSnapshotXid, long.MaxValue);
+            LeaveSnapshot(connection.Session, long.MaxValue);
         }
+    }
+
+    /// <summary>
+    /// Lets go of the snapshot a statement read at, or a condition, leaving
+    /// the session registered at <paramref name="enclosing"/>, the one of the
+    /// statement it is nested in.
+    /// </summary>
+    private static void LeaveSnapshot(SessionToken session, long enclosing)
+    {
+        if (Volatile.Read(ref session.StatementSnapshotXid) != enclosing)
+            Volatile.Write(ref session.StatementSnapshotXid, enclosing);
     }
 
     /// <summary>

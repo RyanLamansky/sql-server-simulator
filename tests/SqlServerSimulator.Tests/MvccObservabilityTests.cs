@@ -226,4 +226,15 @@ public sealed class MvccObservabilityTests
         _ = olderReader.CreateCommand("commit").ExecuteNonQuery();
         AreEqual(0, sim.ExecuteScalar("select count(*) from sys.dm_tran_version_store"));
     }
+
+    /// <summary>A statement in a loop lets its snapshot go as it ends, so the versions the loop writes don't pile up behind its first read.</summary>
+    [TestMethod]
+    [DataRow("while @i <= 50", "select @v = v from t where id = @i;")]
+    [DataRow("while exists (select 1 from t where id = @i)", "")]
+    public void VersionStore_InALoop_KeepsOnlyWhatIsRead(string loop, string read)
+    {
+        var sim = NewWithVersioning();
+        _ = sim.ExecuteNonQuery("create table t (id int primary key, v int); insert t select value, 0 from generate_series(1, 50)");
+        IsLessThanOrEqualTo(2, (int)sim.ExecuteScalar($"declare @i int = 1, @v int = 0, @n int, @most int = 0; {loop} begin {read} update t set v = @v + 1 where id = @i; select @n = count(*) from sys.dm_tran_version_store; if @n > @most set @most = @n; set @i += 1 end; select @most")!);
+    }
 }

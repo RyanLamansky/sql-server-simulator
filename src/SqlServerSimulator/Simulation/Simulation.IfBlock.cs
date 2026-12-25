@@ -235,6 +235,7 @@ partial class Simulation
         reported = null;
         batch.ConditionRuns++;
         batch.CurrentStatement.WholeFences = null;
+        var enclosingSnapshot = Volatile.Read(ref batch.Connection.Session.StatementSnapshotXid);
         try
         {
             return condition.Run(new RuntimeContext(NoColumnResolver, batch)) == true;
@@ -256,6 +257,8 @@ partial class Simulation
         finally
         {
             batch.ReleaseStatementSchemaLocks();
+            batch.RcsiStatementSnapshotXid = null;
+            LeaveSnapshot(batch.Connection.Session, enclosingSnapshot);
         }
     }
 
