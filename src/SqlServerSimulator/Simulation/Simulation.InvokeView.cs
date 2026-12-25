@@ -126,13 +126,13 @@ partial class Simulation
             // again as the executing principal.
             using var principalIndependent = PlanCacheCaptureAudit.SuspendPrincipalWatch();
 #endif
-            plan = ParseViewBodyPlan(outerBatch, view, releaseStatementSchemaLocks: true, inherited, browseFlatten, graphIdentity, carriesDeferredReads);
+            plan = ParseViewBodyPlan(outerBatch, view, bindsOnly: true, inherited, browseFlatten, graphIdentity, carriesDeferredReads);
         }
         catch (SimulatedSqlException error) when (error.Number is 207 or 208 or 4104 or 15281 or 13590)
         {
             throw SimulatedSqlException.FollowedByViewBindingFailure(error, writtenName, view.Name);
         }
-        catch (Exception error) when (error is SimulatedSqlException or NotSupportedException)
+        catch (Exception error) when (error is SimulatedSqlException { EndedLockWait: false } or NotSupportedException)
         {
             return view.OutputColumns;
         }
@@ -185,7 +185,7 @@ partial class Simulation
     {
         try
         {
-            return ParseViewBodyPlan(outerBatch, view, releaseStatementSchemaLocks: true);
+            return ParseViewBodyPlan(outerBatch, view, bindsOnly: true);
         }
         catch (SimulatedSqlException)
         {
@@ -207,9 +207,9 @@ partial class Simulation
     /// parsed.
     /// </summary>
     internal Selection ParseViewBodyPlan(BatchContext outerBatch, View view) =>
-        view.UnstoredBody ?? ParseViewBodyPlan(outerBatch, view, releaseStatementSchemaLocks: false);
+        view.UnstoredBody ?? ParseViewBodyPlan(outerBatch, view, bindsOnly: false);
 
-    private Selection ParseViewBodyPlan(BatchContext outerBatch, View view, bool releaseStatementSchemaLocks, InheritedSystemTime? systemTime = null, bool browseFlatten = false, bool graphIdentity = false, bool carriesDeferredReads = false)
+    private Selection ParseViewBodyPlan(BatchContext outerBatch, View view, bool bindsOnly, InheritedSystemTime? systemTime = null, bool browseFlatten = false, bool graphIdentity = false, bool carriesDeferredReads = false)
     {
         var connection = outerBatch.Connection;
         if (connection.NestingLevel >= SimulatedDbConnection.MaxNestingLevel)
@@ -228,7 +228,7 @@ partial class Simulation
         connection.QuotedIdentifiers = view.UsesQuotedIdentifier;
         var savedAnsiNulls = connection.AnsiNulls;
         connection.AnsiNulls = view.UsesAnsiNulls;
-        var innerBatch = new BatchContext(bodyCommand, variables, new UdfFrame(SqlType.Int32)) { SuppressDiagnosticsResolution = true, BindsModuleDefinition = true, InlinedCalls = outerBatch.InlinedCalls, InheritedSystemTime = systemTime, ModuleSchema = view.Schema, LineOffset = view.BodyLineOffset };
+        var innerBatch = new BatchContext(bodyCommand, variables, new UdfFrame(SqlType.Int32)) { SuppressDiagnosticsResolution = true, BindsModuleDefinition = true, BindsOnly = bindsOnly, InlinedCalls = outerBatch.InlinedCalls, InheritedSystemTime = systemTime, ModuleSchema = view.Schema, LineOffset = view.BodyLineOffset };
         innerBatch.AdoptStatementFreezeFrom(outerBatch);
         innerBatch.InheritCallerTriggerFrame(outerBatch);
         innerBatch.ReadForWriteOf(outerBatch);
@@ -255,7 +255,7 @@ partial class Simulation
             // The body's batch is never dispatched, so nothing else releases
             // what it took: either now, or — for a write about to run through
             // the body — with the outer statement, which owns them from here.
-            if (releaseStatementSchemaLocks)
+            if (bindsOnly)
                 innerBatch.ReleaseStatementSchemaLocks();
             else
                 outerBatch.AdoptStatementLocks(innerBatch);

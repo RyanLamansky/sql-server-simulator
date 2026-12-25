@@ -120,7 +120,7 @@ internal sealed partial class Selection
             var binding = ParseSourcesAndJoins(context, QueryScope.Statement, sources, joins);
             return new PreParsedFrom(sources, joins, context.SaveCheckpoint(), binding);
         }
-        catch (Exception ex) when (ex is SimulatedSqlException or NotSupportedException)
+        catch (Exception ex) when (ex is SimulatedSqlException { EndedLockWait: false } or NotSupportedException)
         {
             return null;
         }

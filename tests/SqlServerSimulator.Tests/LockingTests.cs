@@ -1032,4 +1032,64 @@ public sealed class LockingTests
             $"select request_mode from sys.dm_tran_locks where request_session_id = {spid} and resource_type = 'OBJECT'")));
         _ = connection.CreateCommand("rollback").ExecuteNonQuery();
     }
+
+    /// <summary>A lock timeout ends the statement at the first wait, however many passes read its text.</summary>
+    [TestMethod]
+    [DataRow("select count(*) from q")]
+    [DataRow("with n as (select * from q) select * from n")]
+    [DataRow("select * from w")]
+    [DataRow("select * from g()")]
+    [DataRow("select dbo.f()")]
+    [DataRow("exec p")]
+    [DataRow("exec('select count(*) from q')")]
+    [DataRow("declare @i int = (select max(v) from q)")]
+    [DataRow("if exists (select 1 from q) select 1")]
+    [DataRow("select * into #t from q")]
+    [DataRow("update x set v = 1 from q x")]
+    [DataRow("update x set v = 1 output inserted.id from q x")]
+    [DataRow("delete x output deleted.id from q x join o on o.id = x.id")]
+    [DataRow("delete n output deleted.id from (select * from q) n")]
+    [DataRow("merge o using q on q.id = o.id when matched then delete;")]
+    public void LockTimeout_IsWaitedOutOnce(string statement)
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches(
+            "create table q (id int not null primary key, v int not null); create table o (id int not null primary key)",
+            "create view w as select * from q",
+            "create function g() returns table as return (select * from q)",
+            "create function f() returns int as begin return (select count(*) from q) end",
+            "create procedure p as select count(*) from q");
+        using var holder = sim.CreateOpenConnection();
+        using var waiter = sim.CreateOpenConnection();
+        _ = holder.CreateCommand("begin tran; select count(*) from q with (tablockx)").ExecuteScalar();
+        // The wait statistics count a wait each time one is taken up.
+        const string Waits = "select sum(waiting_tasks_count) from sys.dm_os_wait_stats where wait_type like 'LCK%'";
+        var before = (long)holder.CreateCommand(Waits).ExecuteScalar()!;
+        AreEqual(1222, ThrowsExactly<SimulatedSqlException>(() => waiter.CreateCommand($"set lock_timeout 1; {statement}").ExecuteScalar()).Number);
+        AreEqual(before + 1, holder.CreateCommand(Waits).ExecuteScalar());
+    }
+
+    /// <summary>Compiling what reads a view or inline function takes no lock on the rows beneath it, whether or not the text is reached.</summary>
+    [TestMethod]
+    [DataRow("if 1 = 0 select * from w; select 1")]
+    [DataRow("if 1 = 0 select * from g(); select 1")]
+    [DataRow("if 1 = 0 update w set v = 1; select 1")]
+    [DataRow("create view w2 as select * from w")]
+    [DataRow("create procedure p2 as select * from w join g() x on x.id = w.id")]
+    [DataRow("create function g2() returns table as return (select * from w)")]
+    public void Compiling_WaitsForNoRows(string batch)
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches(
+            "create table q (id int not null primary key, v int not null); insert q values (1, 0)",
+            "create view w as select * from q",
+            "create function g() returns table as return (select * from q)");
+        using var holder = sim.CreateOpenConnection();
+        using var compiler = sim.CreateOpenConnection();
+        _ = holder.CreateCommand("begin tran; select count(*) from q with (tablockx)").ExecuteScalar();
+        _ = compiler.CreateCommand("set lock_timeout 0").ExecuteNonQuery();
+        _ = compiler.CreateCommand(batch).ExecuteNonQuery();
+        // Nor is any left on them.
+        AreEqual(0, holder.CreateCommand("select count(*) from sys.dm_tran_locks where request_session_id <> @@spid and resource_type = 'OBJECT' and request_mode like 'I%'").ExecuteScalar());
+    }
 }

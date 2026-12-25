@@ -537,7 +537,7 @@ internal sealed partial class BatchContext
                 throw SimulatedSqlException.NotSupportedWithMemoryOptimized($"The table option '{refusedHint}'", 82);
             if (table.IsTableVariable)
                 return DataLockPlan.Bypass;
-            if (this.IsSkipping)
+            if (this.IsSkipping || this.BindsOnly)
                 return DataLockPlan.Bypass;
             // The check reads the transaction the statement runs in.
             if (this.ParsesForRun)
@@ -557,8 +557,9 @@ internal sealed partial class BatchContext
 
         // A skipped statement — an un-taken branch, or a batch compiling before
         // it runs — touches no rows, and a transaction-scoped lock taken for it
-        // would outlive it.
-        if (this.IsSkipping)
+        // would outlive it. Nor does a body parsed to be bound alone, whose
+        // wait would come as the batch compiles, ahead of its LOCK_TIMEOUT.
+        if (this.IsSkipping || this.BindsOnly)
             return DataLockPlan.Bypass;
         if (table.IsTableVariable)
             return DataLockPlan.Bypass;

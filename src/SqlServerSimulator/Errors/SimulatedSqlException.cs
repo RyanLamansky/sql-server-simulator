@@ -112,6 +112,14 @@ public sealed partial class SimulatedSqlException : DbException
     public int Number { get; }
 
     /// <summary>
+    /// Whether a lock wait ended in this error, by timeout or as a deadlock's
+    /// victim. It says nothing of the text being parsed when a lock was asked
+    /// for, so a speculative parse lets it through: swallowed, the parse in
+    /// place waits the <c>LOCK_TIMEOUT</c> out again.
+    /// </summary>
+    internal bool EndedLockWait => this.Number is 1222 or 1205;
+
+    /// <summary>
     /// A value from 1 to 25 that indicates the severity level of the error. The default is 0.
     /// Mirrors <c>SqlException.Class</c>.
     /// </summary>

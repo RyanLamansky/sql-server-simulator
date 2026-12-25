@@ -2246,7 +2246,7 @@ internal sealed partial class Selection
                 preParsedJoins = candidateJoins;
                 fromClause.ReadsRemoteSource = context.RemoteSourcesParsed > remoteSourcesBefore;
             }
-            catch (Exception ex) when (ex is SimulatedSqlException or NotSupportedException)
+            catch (Exception ex) when (ex is SimulatedSqlException { EndedLockWait: false } or NotSupportedException)
             {
                 // The pre-pass is speculative: it only exists to have the
                 // scope ready while the select list parses. If the FROM can't

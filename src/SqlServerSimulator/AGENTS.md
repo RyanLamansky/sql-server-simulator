@@ -121,6 +121,7 @@ Each names what to go through; the linked doc has the why.
 ### Deciding something while a batch compiles
 
 - Every batch is walked once in skip mode before it runs, so a check that reads session state or live rows (a cursor, `IDENTITY_INSERT`, a variable's value, a lock) waits for `!IsSkipping`, or it fails batches real runs → [`control-flow.md`](../../docs/control-flow.md).
+- A body parsed for its shape alone sets `BatchContext.BindsOnly`, or compiling waits on data locks, and a speculative parse that swallows errors lets `SimulatedSqlException.EndedLockWait` through → [`locking.md`](../../docs/locking.md#lock-timeout-semantics).
 - Cached plans are shared: per-execution state goes on `StatementContext`, and a permission check made while parsing through `PermissionEnforcement.CheckWhileParsing`, which a replay repeats → [`plan-cache.md`](../../docs/plan-cache.md).
 - Under `BatchContext.ParsesForRun`, an act on the server — a lock, a wait, a message, a statistic — logs for the replay or declines the attempt, and a write route that runs rows before its split point (`NoteDmlPlan`) declines, as `RouteViewWrite` does → [`plan-cache.md`](../../docs/plan-cache.md#the-compile-walk-against-the-run).
 - A name miss goes on `BatchContext.BindErrors` when one is installed, rather than being thrown → [`errors.md`](../../docs/errors.md).

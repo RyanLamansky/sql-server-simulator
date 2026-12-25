@@ -223,7 +223,7 @@ partial class Simulation
     /// </summary>
     internal static View FunctionDmlView(BatchContext batch, InlineTableValuedFunction inline, Expression?[] arguments, MultiPartName name)
     {
-        var body = ParseInlineTvfCall(batch, inline, arguments, name);
+        var body = ParseInlineTvfCall(batch, inline, arguments, name, bindsOnly: false);
         return UnstoredDmlView(body, inline.Schema.Database, name.ToString(), body.ColumnNames, isDerivedTable: false);
     }
 
@@ -239,7 +239,7 @@ partial class Simulation
         {
             return ParseInlineTvfCall(batch, inline, arguments, name).SeekShape;
         }
-        catch (Exception e) when (e is SimulatedSqlException or NotSupportedException)
+        catch (Exception e) when (e is SimulatedSqlException { EndedLockWait: false } or NotSupportedException)
         {
             return null;
         }
@@ -270,7 +270,7 @@ partial class Simulation
 #endif
             return ParseInlineTvfCall(batch, inline, arguments, name, inlinesArguments: true);
         }
-        catch (Exception e) when (e is SimulatedSqlException or NotSupportedException)
+        catch (Exception e) when (e is SimulatedSqlException { EndedLockWait: false } or NotSupportedException)
         {
             return null;
         }
@@ -300,7 +300,7 @@ partial class Simulation
 #endif
             _ = ParseInlineTvfCall(batch, inline, bound, name);
         }
-        catch (SimulatedSqlException error) when (!error.BindsWithBatch)
+        catch (SimulatedSqlException error) when (!error.BindsWithBatch && !error.EndedLockWait)
         {
         }
         catch (NotSupportedException)
@@ -326,14 +326,18 @@ partial class Simulation
         {
             return ParseInlineTvfCall(batch, inline, arguments, name, browseFlatten: true);
         }
-        catch (Exception e) when (e is SimulatedSqlException or NotSupportedException)
+        catch (Exception e) when (e is SimulatedSqlException { EndedLockWait: false } or NotSupportedException)
         {
             return null;
         }
     }
 
-    /// <summary>An inline function's body parsed with <paramref name="arguments"/> evaluated as its parameters' values.</summary>
-    private static Selection ParseInlineTvfCall(BatchContext batch, InlineTableValuedFunction inline, Expression?[] arguments, MultiPartName name, bool inlinesArguments = false, bool browseFlatten = false)
+    /// <summary>
+    /// An inline function's body parsed with <paramref name="arguments"/>
+    /// evaluated as its parameters' values, to bind it or, without
+    /// <paramref name="bindsOnly"/>, for the caller to run.
+    /// </summary>
+    private static Selection ParseInlineTvfCall(BatchContext batch, InlineTableValuedFunction inline, Expression?[] arguments, MultiPartName name, bool inlinesArguments = false, bool browseFlatten = false, bool bindsOnly = true)
     {
         var (argValues, isDefault, _) = EvaluateFunctionArguments(
             inline, arguments, new RuntimeContext(written => throw SimulatedSqlException.InvalidColumnName(written), batch));
@@ -366,6 +370,7 @@ partial class Simulation
         {
             SuppressDiagnosticsResolution = true,
             BindsModuleDefinition = true,
+            BindsOnly = bindsOnly,
             LineOffset = inline.BodyLineOffset,
             CursorDeclarationSnapshot = new Dictionary<string, VariableSlot>(variables, BatchContext.VariableNameComparer),
             InlinesVariableValues = inlinesArguments,

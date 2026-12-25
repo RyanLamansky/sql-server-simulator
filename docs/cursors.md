@@ -435,6 +435,7 @@ A session without `VIEW SERVER STATE` sees only its own, and the wrong argument 
 ## Divergences from SQL Server (documented, not byte-identical)
 
 - **`sys.dm_exec_cursors`' cost and plan columns** — `worker_time`, `reads`, `writes` and `dormant_duration` read 0 and `plan_generation_num` 1, where real's count work done and recompiles (a cursor declared in the batch that created its table reports its statement's recompile count there); `cursor_id` is the simulator's own handle numbering, and `statement_context_id` the simulator's own store's id.
+- **`DECLARE` locks nothing**: declaring a cursor over a view whose table another session holds under `TABLOCKX` waits on real (probed 2026-12-25 against SQL Server 2025), and here the `OPEN` does.
 - **A cursor declared in a module body** reports offsets into the body's text and a handle of it, where real's are into the module's whole definition.
 
 - **A cursor over a generator source is forced STATIC** — a TVF, a catalog view, `VALUES`, `OPENJSON`, PIVOT, `.nodes()`, a linked server.

@@ -1473,6 +1473,14 @@ internal sealed partial class BatchContext
     public bool BindsModuleDefinition;
 
     /// <summary>
+    /// Set beside it on a body parsed for its shape alone — its columns, and
+    /// what it offers the statement referencing it — and parsed again to run,
+    /// which takes the locks on the rows it reads (probed 2026-12-25 against
+    /// SQL Server 2025: compiling takes none).
+    /// </summary>
+    public bool BindsOnly;
+
+    /// <summary>
     /// Non-null when this batch is executing a trigger body. Holds the
     /// <c>INSERTED</c> / <c>DELETED</c> pseudo-tables (materialized from
     /// the firing DML's affected rows) so the trigger body's bare-name

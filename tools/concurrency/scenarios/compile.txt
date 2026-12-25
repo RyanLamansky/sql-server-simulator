@@ -1,0 +1,24 @@
+-- A batch compiles without waiting for anybody's rows, whatever views and
+-- functions it names, and only then runs its SET LOCK_TIMEOUT.
+@batch: view in a branch not taken = if 1 = 0 select * from w; select 1
+@batch: function in a branch not taken = if 1 = 0 select * from g(); select 1
+@batch: view written in a branch not taken = if 1 = 0 update w set v = 1; select 1
+@batch: create view = exec('create view w2 as select * from w'); select 1
+@batch: create procedure = exec('create procedure p2 as select * from w join g() x on x.id = w.id'); select 1
+@batch: create function = exec('create function g2() returns table as return (select * from w)'); select 1
+@batch: timeout then view = set lock_timeout 0; select count(*) from w
+@batch: timeout then function = set lock_timeout 0; select count(*) from g()
+## {batch}
+S: create table q (id int not null primary key, v int not null); insert q values (1, 0); exec('create view w as select * from q'); exec('create function g() returns table as return (select * from q)')
+A: begin tran; select count(*) from q with (tablockx)
+B: {batch}
+A: rollback
+B?
+
+## a cursor declared over a view
+known: declaring a cursor binds its query without a lock on the table, which OPEN takes (docs/cursors.md, Divergences from SQL Server)
+S: create table q (id int not null primary key, v int not null); insert q values (1, 0); exec('create view w as select * from q')
+A: begin tran; select count(*) from q with (tablockx)
+B: declare c cursor local for select * from w; select 1
+A: rollback
+B?
