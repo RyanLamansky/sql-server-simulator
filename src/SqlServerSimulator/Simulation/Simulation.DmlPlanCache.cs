@@ -127,9 +127,11 @@ partial class Simulation
             {
                 // The execution half reads no tokens, so the cursor is still
                 // where the split point recorded it; a mismatch means one did,
-                // and a replay would skip what it read.
+                // and a replay would skip what it read. A statement run again
+                // over a key put back under it (RunMutation) has read its own
+                // tokens a second time, ending on the same one.
                 var position = context.SaveCheckpoint();
-                if (position.MemoPosition != recording.End.MemoPosition || !ReferenceEquals(position.Token, recording.End.Token))
+                if (position.MemoPosition != recording.End.MemoPosition || position.Token?.StartIndex != recording.End.Token?.StartIndex)
                 {
 #if DEBUG
                     throw new InvalidOperationException("A DML statement's execution half moved the parser past its recorded end.");
