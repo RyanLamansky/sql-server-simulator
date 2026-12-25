@@ -1046,6 +1046,7 @@ So `TRUNCATE`, `SWITCH` and the `ALTER TABLE` rebuilds need no versioning of the
 - **A redefinition inside a `SNAPSHOT` transaction runs**, where real refuses it with Msg 3964 (`Transaction failed because this DDL statement is not allowed inside a snapshot isolation transaction. …`; probed 2026-10-09 against SQL Server 2025 for an `ALTER TABLE … ADD`); which other statements real refuses that way isn't probed.
 - **A failed change outside a transaction still stamps the table**: an autocommit DDL statement draws its stamp as it runs, so one that then fails keeps an older snapshot out as a committed one would.
 - **Msg 3960's state 4**: real reports a conflict it meets scanning a table with a clustered index at state 4 and one it meets seeking at state 2, where the simulator, knowing no access path there, reports 2 for every table with a clustered index (probed 2026-09-28 against SQL Server 2025).
+- **An autocommit statement under `SNAPSHOT` is judged against no snapshot**: a foreign key whose parent another session deletes while its check waits is Msg 547, where real raises Msg 3960 (probed 2026-12-25 against SQL Server 2025).
 - **`sys.dm_tran_version_store` timing**: real lists a version while its writer is still in flight and keeps it until its cleanup task runs, where the simulator lists only finalized versions and collects them at commit once no snapshot needs them.
 
 ## Concurrency stress findings

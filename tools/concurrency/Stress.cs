@@ -259,11 +259,12 @@ internal static class Stress
 
     // Children come, go, move between parents and count their own updates while
     // the parents are deleted, put back and renumbered under each cascading
-    // action: no child is left pointing at a parent that isn't there, and none
+    // action and none, beside a reader whose ranges hold up the children's
+    // writes: no child is left pointing at a parent that isn't there, and none
     // loses an update to a cascade that read it before waiting for it.
     private static Func<string?> CascadesKeepUp(StressRun run)
     {
-        string[] actions = ["on delete cascade on update cascade", "on delete set null on update cascade", "on delete set default on update set null"];
+        string[] actions = ["on delete cascade on update cascade", "on delete set null on update cascade", "on delete set default on update set null", ""];
         string[] writes =
         [
             "insert child{t} (p) values ({k})",
@@ -273,7 +274,13 @@ internal static class Stress
             "update child{t} set p = {k} where id = {i}",
             "update child{t} set n = n + 1 where id = {i}; if @@rowcount = 1 insert counted{t} values ({i})",
             "update parent{t} set k = k + 100 where k = {k}; update parent{t} set k = k - 100 where k = {k} + 100",
+            // Parents that come and go for good, so that an orphan stays one.
+            "insert parent{t} values ({j})",
+            "delete parent{t} where k = {j}",
+            "insert child{t} (p) values ({j})",
+            "update child{t} set p = {j} where id = {i}",
         ];
+        var passing = 0;
         for (var t = 0; t < actions.Length; t++)
         {
             run.Setup($"""
@@ -286,10 +293,17 @@ internal static class Stress
         {
             run.Start("family", (connection, random) =>
             {
-                var write = Pick(writes, random).Replace("{t}", $"{random.Next(actions.Length)}").Replace("{k}", $"{random.Next(1, 7)}").Replace("{i}", $"{random.Next(1, 200)}");
+                var write = Pick(writes, random).Replace("{t}", $"{random.Next(actions.Length)}").Replace("{k}", $"{random.Next(1, 7)}").Replace("{i}", $"{random.Next(1, 200)}")
+                    .Replace("{j}", $"{1000 + (Interlocked.Increment(ref passing) / 60) + random.Next(2)}");
                 Execute(connection, $"set xact_abort on; begin tran; {write}; {(random.Next(4) == 0 ? "rollback" : "commit")}");
             });
         }
+        run.Start("reader of children", (connection, random) =>
+        {
+            Execute(connection, $"set transaction isolation level serializable; set xact_abort on; begin tran; select count(*) from child{random.Next(actions.Length)} where id > {random.Next(200)}");
+            Thread.Sleep(random.Next(3));
+            Execute(connection, "commit");
+        });
         return () =>
         {
             for (var t = 0; t < actions.Length; t++)

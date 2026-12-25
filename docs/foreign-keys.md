@@ -102,14 +102,18 @@ Treating every non-NO_ACTION edge as propagating rejects both, which is how the 
 
 ### Child side (INSERT / UPDATE / MERGE-INSERT / MERGE-UPDATE)
 
-After per-row check + key validation, `EnforceOutgoingForeignKeys` walks `table.OutgoingForeignKeys`.
+Once a row is written, `EnforceOutgoingForeignKeys` walks `table.OutgoingForeignKeys`.
+The row lands first, as real's does, and a parent's delete or key change lands before its children are looked for: of two sessions doing one each, either the child's check waits for the parent's writer or the parent's finds the child (probed 2026-12-25 against SQL Server 2025, a dirty read seeing the child while its check waits).
+Checked ahead of the write, a child held up by any lock, a SERIALIZABLE reader's range or another session's U, landed after its parent had gone and stayed an orphan.
+The two waiting for each other is a deadlock, on real too.
+
 For each FK:
 
 - A NULL in any child FK column **skips the check** (probe-confirmed — applies to partial NULL in composite FKs too).
 - A non-NULL tuple that doesn't match any row of the parent on the FK's referenced columns → Msg 547 with the FK name and the parent's qualified table reference.
   Single-column FK appends `, column 'X'`; composite FK omits the column phrase.
   Self-referencing FK substitutes `FOREIGN KEY SAME TABLE` for `FOREIGN KEY`.
-- An INSERT or a MERGE checks a **self-referencing** FK once its rows are written, so a row may reference itself or another row of the same statement (`INSERT t VALUES (1, 1)`, probed 2026-10-01 against SQL Server 2025; the MERGE EF Core batches inserts into, probed 2026-10-02).
+- An INSERT checks a **self-referencing** FK once all its rows are written, and a MERGE every FK, so a row may reference itself or another row of the same statement (`INSERT t VALUES (1, 1)`, probed 2026-10-01 against SQL Server 2025; the MERGE EF Core batches inserts into, probed 2026-10-02).
 
 `ReferencedRowExists` **seeks** the parent rather than scanning it: the referenced columns are always a PK/UNIQUE key, so it probes the parent's per-`Heap` [`HeapSeekCache`](indexes.md) on those columns (the parent's own index, incrementally maintained) and verifies each candidate against live bytes — there's no residual WHERE to discard the cache's stale-entry false-positives, so the verify is mandatory.
 Bulk child inserts against a large parent drop from O(children × parent) to one parent-index build plus O(1) per insert (measured ~67× faster for 2 000 inserts against a 20 000-row parent, and the ratio grows with parent size).
@@ -143,6 +147,10 @@ For each FK:
 | `SET NULL` | Rewrite each child row's FK columns to NULL. |
 | `SET DEFAULT` | Rewrite each child row's FK columns to each column's `DEFAULT` expression (NULL if no default); a default no parent row carries fails the parent's statement with the child-side Msg 547 (`The DELETE statement conflicted with the FOREIGN KEY constraint …`, probed 2026-10-01). |
 
+**Real's lookups take more locks than these** (probed 2026-12-25 against SQL Server 2025), so sessions that wait or deadlock there can pass each other here, with the same rows left in the end:
+- a cascade reads its children under `RangeS-U`, kept to the transaction's end whatever its isolation level, where this one waits for a child's writer and locks the children it finds;
+- a parent's delete without an index on the child's column reads every child, waiting for writers of children it has nothing to do with, where this one's seek meets only its own.
+
 Statement-level atomicity continues to apply: a Msg 547 raised mid-cascade unwinds via the undo log, leaving the entire statement's mutations reverted.
 Cascade chains recurse up to `MaxCascadeDepth` (32) and then raise `NotSupportedException`.
 
@@ -150,6 +158,9 @@ Cascade chains recurse up to `MaxCascadeDepth` (32) and then raise `NotSupported
 Every child row is held in X and read again before the first is written (`HoldChildRowsOfParents`): the session its lock was waited for may have deleted the row or given it another parent, and it is then left alone, or written its other columns, which stay.
 Writing the rows as first matched deleted one twice, and the rollback of the second delete brought back a row whose bytes the first had given away, after which every read of the table failed; `Heap` asserts in debug builds that no write reaches a row that is gone.
 A SNAPSHOT transaction whose cascade meets a child another transaction changed since its snapshot raises Msg 3960 naming the child table.
+So does either side's check that meets a key written since the snapshot (`SnapshotKeyCheck`, probed 2026-12-25 against SQL Server 2025): a row that came to the key or left it, or one there all along whose entry in the index the check reads has changed.
+That entry is the whole row where the key is clustered or a child's column has no index, and otherwise the index's columns and the clustered key, so a change to another column is no conflict.
+A parent's delete that meets an unchanged child first is Msg 547 all the same.
 The writes once skipped the version store, so a snapshot read the cascade's effect while it was still in flight, and a delete cascade took no row X at all.
 
 **A rewrite is judged as an UPDATE of the child** (probed 2026-10-04 against SQL Server 2025): the rewritten rows take a new rowversion, ROW START and computed columns (`StampUpdatedRow`, the step every UPDATE-shaped write shares), the child's CHECK constraints refuse naming the parent's statement (`The DELETE statement conflicted with the CHECK constraint …` under a SET NULL), and its keys and indexed views judge the rewritten rows as one set before any lands (Msg 2627 for two children a SET NULL leaves with the same key).

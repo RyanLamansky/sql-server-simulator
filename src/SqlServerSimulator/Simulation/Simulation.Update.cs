@@ -1764,16 +1764,6 @@ partial class Simulation
         var keyGuard = BeginUniqueKeyGuard(context.Batch, table);
         EnforceKeysForUpdate(table, affected, context.Batch);
 
-        // Outgoing FK check on the post-update rows (UPDATE may have rewritten
-        // the child's FK columns to point at a parent that doesn't exist).
-        if (table.OutgoingForeignKeys.Count > 0)
-        {
-            var newRows = new List<SqlValue[]>(affected.Count);
-            foreach (var (_, _, fullNew, _) in affected)
-                newRows.Add(fullNew);
-            EnforceOutgoingForeignKeys(table, newRows, context, "UPDATE", updatedOrdinals: updatedColumnOrdinals);
-        }
-
         var undoLog = table.IsTableVariable ? context.Batch.CurrentTableVarUndoLog : context.Batch.CurrentUndoLog;
         // System-versioned UPDATE: copy each affected row's pre-update state
         // to the history sibling before tombstoning the current row. History
@@ -1833,6 +1823,15 @@ partial class Simulation
             // Row by row, as real's pipeline judges them: a function the
             // CHECK calls sees this row's new image and the rows before it.
             EnforceLandedRowChecks(table, fullNew, context.Batch, "UPDATE");
+        }
+        // Outgoing FK check on the post-update rows (UPDATE may have rewritten
+        // the child's FK columns to point at a parent that doesn't exist).
+        if (table.OutgoingForeignKeys.Count > 0)
+        {
+            var newRows = new List<SqlValue[]>(affected.Count);
+            foreach (var (_, _, fullNew, _) in affected)
+                newRows.Add(fullNew);
+            EnforceOutgoingForeignKeys(table, newRows, context, "UPDATE", updatedOrdinals: updatedColumnOrdinals);
         }
         tracking?.RecordKeyMoves(context.Batch, table, keyMoves);
         table.NoteColumnsUpdated(updatedColumnOrdinals, affected.Count);

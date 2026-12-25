@@ -1,0 +1,180 @@
+-- A child written while its parent is deleted, and the other way round: the
+-- child's row lands before its parent is looked up, and a parent's goes before
+-- its children are, so one of the two always sees the other.
+@insert: insert = insert c values (3, 1)
+@insert: insert two = insert c values (3, 1), (4, 1)
+@insert: insert select = insert c select k, 1 from src
+@insert: merge insert = merge c using (values (3, 1)) s (id, pid) on c.id = s.id when not matched then insert (id, pid) values (s.id, s.pid);
+@update: update = update c set pid = 1 where id = 1
+@update: merge update = merge c using (values (1, 1)) s (id, pid) on c.id = s.id when matched then update set pid = s.pid;
+@action: cascade = cascade
+@action: set null = set null
+@end: commit = commit
+@end: rollback = rollback
+
+## {insert} past a reader's range as the parent goes
+S: create table p (id int primary key, v int not null default 0); create table c (id int primary key, pid int null references p); create table src (k int primary key); insert p (id) values (1), (2); insert c values (1, 2); insert src values (3)
+A: set transaction isolation level serializable; begin tran; select id from c where id >= 1 order by id
+B: {insert}
+C: delete p where id = 1
+A: commit
+B?
+O: select id from p order by id
+O: select id, pid from c order by id
+
+## {insert} past a reader's range as the parent goes, on delete {action}
+known: a cascade reads its children without the RangeS-U real's takes, and so doesn't queue behind the insert (docs/foreign-keys.md, Parent side)
+S: create table p (id int primary key, v int not null default 0); create table c (id int primary key, pid int null references p on delete {action}); create table src (k int primary key); insert p (id) values (1), (2); insert c values (1, 2); insert src values (3)
+A: set transaction isolation level serializable; begin tran; select id from c where id >= 1 order by id
+B: {insert}
+C: delete p where id = 1
+A: commit
+B?
+C?
+O: select id from p order by id
+O: select id, pid from c order by id
+
+## update of a row held in U as the parent goes
+known: real's delete waits for the row the update waits for, whatever its parent (docs/foreign-keys.md, Parent side)
+S: create table p (id int primary key, v int not null default 0); create table c (id int primary key, pid int null references p); create table src (k int primary key); insert p (id) values (1), (2); insert c values (1, 2); insert src values (3)
+A: begin tran; select id from c with (updlock) where id = 1
+B: update c set pid = 1 where id = 1
+C: delete p where id = 1
+A: commit
+B?
+C?
+O: select id from p order by id
+O: select id, pid from c order by id
+
+## merge update of a row held in U as the parent goes
+S: create table p (id int primary key, v int not null default 0); create table c (id int primary key, pid int null references p); create table src (k int primary key); insert p (id) values (1), (2); insert c values (1, 2); insert src values (3)
+A: begin tran; select id from c with (updlock) where id = 1
+B: merge c using (values (1, 1)) s (id, pid) on c.id = s.id when matched then update set pid = s.pid;
+C: delete p where id = 1
+A: commit
+B?
+C?
+O: select id from p order by id
+O: select id, pid from c order by id
+
+## {insert} as its parent is being deleted, then {end}
+S: create table p (id int primary key, v int not null default 0); create table c (id int primary key, pid int null references p); create table src (k int primary key); insert p (id) values (1), (2); insert c values (1, 2); insert src values (3)
+A: begin tran; delete p where id = 1
+B: {insert}
+C: select id, pid from c with (nolock) order by id
+A: {end}
+B?
+O: select id, pid from c order by id
+
+## {update} as its parent is being deleted, then {end}
+S: create table p (id int primary key, v int not null default 0); create table c (id int primary key, pid int null references p); create table src (k int primary key); insert p (id) values (1), (2); insert c values (1, 2); insert src values (3)
+A: begin tran; delete p where id = 1
+B: {update}
+C: select id, pid from c with (nolock) order by id
+A: {end}
+B?
+O: select id, pid from c order by id
+
+## {update} under SERIALIZABLE as its parent is being deleted
+S: create table p (id int primary key, v int not null default 0); create table c (id int primary key, pid int null references p); create table src (k int primary key); insert p (id) values (1), (2); insert c values (1, 2); insert src values (3)
+A: begin tran; delete p where id = 1
+B: set transaction isolation level serializable; {update}
+A: commit
+B?
+O: select id, pid from c order by id
+
+## a child of a parent inserted and rolled back
+S: create table p (id int primary key, v int not null default 0); create table c (id int primary key, pid int null references p); create table src (k int primary key); insert p (id) values (1), (2); insert c values (1, 2); insert src values (3)
+A: begin tran; insert p (id) values (7)
+B: insert c values (3, 7)
+C: select id, pid from c with (nolock) order by id
+A: rollback
+B?
+O: select id, pid from c order by id
+
+## a parent deleted beside an uncommitted child, then {end}
+S: create table p (id int primary key, v int not null default 0); create table c (id int primary key, pid int null references p); create table src (k int primary key); insert p (id) values (1), (2); insert c values (1, 2); insert src values (3)
+A: begin tran; insert c values (3, 1)
+B: delete p where id = 1
+A: {end}
+B?
+O: select id from p order by id
+O: select id, pid from c order by id
+
+## a parent deleted beside an uncommitted child, on delete {action}, then {end}
+S: create table p (id int primary key, v int not null default 0); create table c (id int primary key, pid int null references p on delete {action}); create table src (k int primary key); insert p (id) values (1), (2); insert c values (1, 2); insert src values (3)
+A: begin tran; insert c values (3, 1)
+B: delete p where id = 1
+A: {end}
+B?
+O: select id from p order by id
+O: select id, pid from c order by id
+
+@since: deleted = delete p where id = 1
+@since: deleted and inserted again = delete p where id = 1; insert p values (1, 5)
+@since: another column updated = update p set v = 9 where id = 1
+@since: its key moved away = update p set id = 9 where id = 1
+@since: another parent's column updated = update p set v = 9 where id = 2
+
+## {insert} in a SNAPSHOT transaction, the parent since {since}
+S: alter database current set allow_snapshot_isolation on; create table p (id int primary key, v int not null default 0); create table c (id int primary key, pid int null references p); create table src (k int primary key); insert p (id) values (1), (2); insert c values (1, 2); insert src values (3)
+B: set transaction isolation level snapshot; begin tran; select id from p order by id
+A: {since}
+B: {insert}
+B: if @@trancount > 0 commit
+O: select id, pid from c order by id
+
+## {update} in a SNAPSHOT transaction, the parent since {since}
+S: alter database current set allow_snapshot_isolation on; create table p (id int primary key, v int not null default 0); create table c (id int primary key, pid int null references p); create table src (k int primary key); insert p (id) values (1), (2); insert c values (1, 2); insert src values (3)
+B: set transaction isolation level snapshot; begin tran; select id from p order by id
+A: {since}
+B: {update}
+B: if @@trancount > 0 commit
+O: select id, pid from c order by id
+
+@ix: indexed = , index ix (pid)
+@ix: not indexed = 
+@child: deleted = delete c where id = 1
+@child: moved to another parent = update c set pid = 2 where id = 1
+@child: written in another column = update c set v = 3 where id = 1
+@child: untouched, another deleted = delete c where id = 2
+@child: untouched, another inserted and deleted = insert c values (7, 1, 0); delete c where id = 7
+@parent: delete = delete p where id = 1
+@parent: key update = update p set id = 8 where id = 1
+
+## {parent} of a parent in a SNAPSHOT transaction, its child since {child}, {ix}
+S: alter database current set allow_snapshot_isolation on; create table p (id int primary key, v int); create table c (id int primary key, pid int null references p, v int{ix}); insert p values (1, 0), (2, 0), (3, 0); insert c values (1, 1, 0), (2, 2, 0)
+B: set transaction isolation level snapshot; begin tran; select id from p order by id
+A: {child}
+B: {parent}
+B: if @@trancount > 0 commit
+O: select id from p order by id
+
+@changed: another column = update p set v = 9 where id = 1
+@changed: its other key = update p set u = 90 where id = 1
+@pk: clustered key = id int primary key, u int not null unique nonclustered, v int
+@pk: nonclustered key = id int not null unique nonclustered, u int not null primary key clustered, v int
+
+## a child inserted in a SNAPSHOT transaction, its parent since changed in {changed}, {pk}
+S: alter database current set allow_snapshot_isolation on; create table p ({pk}); create table c (id int primary key, pid int null references p (id)); insert p values (1, 10, 0), (2, 20, 0)
+B: set transaction isolation level snapshot; begin tran; select id from p order by id
+A: {changed}
+B: insert c values (3, 1)
+B: if @@trancount > 0 commit
+O: select id, pid from c order by id
+
+## {insert} under SNAPSHOT alone as its parent is being deleted
+known: an autocommit statement under SNAPSHOT is judged against no snapshot (docs/locking.md, Known MVCC limitations)
+S: alter database current set allow_snapshot_isolation on; create table p (id int primary key, v int not null default 0); create table c (id int primary key, pid int null references p); create table src (k int primary key); insert p (id) values (1), (2); insert c values (1, 2); insert src values (3)
+A: begin tran; delete p where id = 1
+B: set transaction isolation level snapshot; {insert}
+A: commit
+B?
+O: select id, pid from c order by id
+
+## a child with a duplicate key and no parent, a failed CHECK and no parent
+S: create table p (id int primary key); create table c (id int primary key, pid int null references p, v int check (v > 0)); insert p values (1); insert c values (1, 1, 1)
+A: insert c values (1, 9, 1)
+A: insert c values (2, 9, -1)
+A: update c set id = 1, pid = 9 where id = 1
+O: select id, pid from c order by id

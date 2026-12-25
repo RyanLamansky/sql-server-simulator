@@ -707,6 +707,9 @@ internal static class VersionStore
         return chain.LiveXmin > snapshotXid ? WalkHistory(chain.Head, snapshotXid) : null;
     }
 
+    /// <summary>The committed version of the row a snapshot at <paramref name="snapshotXid"/> reads from <paramref name="chain"/>'s history, or null when it holds none for it.</summary>
+    internal static byte[]? VersionAt(RowVersionChain chain, long snapshotXid) => WalkHistory(chain.Head, snapshotXid);
+
     private static byte[]? WalkHistory(HistoricalVersion? head, long snapshotXid)
     {
         for (var hv = head; hv is not null; hv = hv.Next)

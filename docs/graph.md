@@ -52,6 +52,8 @@ A single-table `UPDATE` or `DELETE` reads a pseudo-column in its `WHERE` (`DELET
 Its name shares the schema's object namespace (Msg 2714 state 5 then 1750 for a taken one), and a clause resolves its target before its source, so `X TO Y` with neither existing names `Y` in its Msg 13931 (probed 2026-10-05 against SQL Server 2025).
 Each constraint must admit every edge — some clause names its pair of node tables, and both nodes exist — and the constraints on one table are checked independently.
 Deleting a node that a constrained edge still reaches is refused, or deletes those edges under `ON DELETE CASCADE`, which fires no trigger on the edge table (a foreign key's cascade does); an edge table with no constraint keeps its dangling edges.
+An edge is checked once it is written, and either check waits for another session writing the rows it looks for, as a [foreign key's](foreign-keys.md#enforcement) does.
+A node's delete reads every edge, so real's waits for an open write of any of them (probed 2026-12-25 against SQL Server 2025); here it waits for an open delete of any, and for a write of the ones that reach it.
 A node table a constraint names can't be dropped or truncated.
 `ALTER TABLE … NOCHECK | CHECK CONSTRAINT name | ALL` toggles one as it does a foreign key: `NOCHECK` sets `is_disabled` and `is_not_trusted`, a bare `CHECK` clears only `is_disabled`, and `WITH CHECK CHECK` re-validates the existing edges (Msg 547 as an `ALTER TABLE` statement) before clearing both; `OBJECTPROPERTY`'s `CnstIsDisabled` / `CnstIsNotTrusted` and `sp_helpconstraint`'s status read the same flags.
 A disabled constraint checks no edge write and neither refuses nor cascades a node delete, yet still keeps its node tables from `TRUNCATE` and `DROP`.

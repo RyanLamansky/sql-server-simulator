@@ -1185,8 +1185,6 @@ partial class Simulation
             var (page, slot, oldValues, newValues, sourceValues) = this.pendingUpdates[index];
             this.affected[0] = (page, slot, newValues, oldValues);
             EnforceKeysForUpdate(table, this.affected, batch, onlyRow: 0);
-            if (table.OutgoingForeignKeys.Count > 0)
-                EnforceOutgoingForeignKeys(table, [newValues], this.context, "MERGE", updatedOrdinals: this.updatedColumnOrdinals);
             if (this.lobColumns is not null)
                 NoteRootedLobNulls(table, this.lobColumns, page, slot, oldValues, newValues);
             List<(SqlValue[] OldKey, SqlValue[] NewKey)>? keyMoves = null;
@@ -1203,6 +1201,7 @@ partial class Simulation
             }
             UpdateCheckedRow(batch, table, this.affected, 0, rewritten, storedNew, this.undoLog, ReclaimSuperseded(table, this.context), this.keyGuard, gaps);
             ClusteredScan.NoteKeyAssignment(table, this.updatedColumnOrdinals, (page, slot), this.undoLog);
+            EnforceOutgoingForeignKeys(table, [newValues], this.context, "MERGE", updatedOrdinals: this.updatedColumnOrdinals);
             EnforceLandedRowChecks(table, newValues, batch, "MERGE");
             table.NoteColumnsUpdated(this.updatedColumnOrdinals, 1);
             IndexUsageAccounting.NoteWrite(batch, table, WriteKind.Update, 1, this.updatedColumnOrdinals);
@@ -1216,8 +1215,6 @@ partial class Simulation
             var (newValues, sourceValues) = this.pendingInserts[index];
             this.affected[0] = (-1, 0, newValues, null);
             EnforceKeysForUpdate(table, this.affected, batch, onlyRow: 0);
-            if (table.OutgoingForeignKeys.Count > 0)
-                EnforceOutgoingForeignKeys(table, [newValues], this.context, "MERGE");
             this.tracking?.RecordRow(batch, table, newValues, ChangeTrackingOperation.Insert);
             var storedNew = ProjectStoredValues(table, newValues);
             var image = RowEncoder.EncodeRow(table.StoredColumns, storedNew, table.Heap);
@@ -1226,6 +1223,8 @@ partial class Simulation
             while ((landed = InsertRow(batch, table, image, this.undoLog, guard: guard, storedValues: storedNew)).PageIndex < 0)
                 guard = RecheckAffectedRow(batch, table, this.affected, 0);
             this.LastInserted = landed;
+            EnforceOutgoingForeignKeys(table, [newValues], this.context, "MERGE");
+            EnforceEdgeConstraints(table, newValues, this.context, "MERGE");
             EnforceLandedRowChecks(table, newValues, batch, "MERGE");
             this.context.Connection.StatementIo?.CountWrite(table);
             return this.output?.ProjectRow(batch, insertedValues: newValues, deletedValues: this.nullTarget, sourceValues: sourceValues, action: "INSERT");
@@ -1545,7 +1544,6 @@ partial class Simulation
             // as the MERGE statement's (probed 2026-10-01 against SQL Server 2025).
             EnforceMergeInsertNotNull(destinationTable, rowValues, clause);
             EnforceCheckConstraints(destinationTable, rowValues, context.Batch, reportedVerb: "MERGE", deferFunctionChecks: true);
-            EnforceEdgeConstraints(destinationTable, rowValues, context, "MERGE");
             RowSecurity.EnforceBlock(context.Batch, destinationTable, BlockOperation.AfterInsert, rowValues);
         }
 
@@ -1650,35 +1648,6 @@ partial class Simulation
 
         var undoLog = destinationTable.IsTableVariable ? context.Batch.CurrentTableVarUndoLog : context.Batch.CurrentUndoLog;
 
-        // Outgoing FK validation on inserts + updates (the post-image rows
-        // that are about to land in the heap). Fires before mutation so a
-        // violation rolls back cleanly via the statement-atomic exception —
-        // except a key referencing the table itself, checked once the rows
-        // are written so a row may reference itself or another row of the
-        // same MERGE, as an INSERT's may (probed 2026-10-02 against SQL Server
-        // 2025).
-        var selfReferencing = ReferencesItself(destinationTable);
-        List<SqlValue[]>? outgoingRows = null;
-        if (destinationTable.OutgoingForeignKeys.Count > 0)
-        {
-            var newRows = new List<SqlValue[]>(pendingInserts.Count + pendingUpdates.Count);
-            if (!insteadOfInsert)
-            {
-                foreach (var (newValues, _) in pendingInserts)
-                    newRows.Add(newValues);
-            }
-            if (!insteadOfUpdate)
-            {
-                foreach (var (_, _, _, newValues, _) in pendingUpdates)
-                    newRows.Add(newValues);
-            }
-            if (newRows.Count > 0)
-            {
-                EnforceOutgoingForeignKeys(destinationTable, newRows, context, "MERGE", selfReferencing: selfReferencing ? false : null);
-                outgoingRows = newRows;
-            }
-        }
-
         // Apply heap operations only for non-INSTEAD-OF actions.
         var lockableTable = IsLockableTable(destinationTable);
 
@@ -1762,8 +1731,18 @@ partial class Simulation
             }
         }
 
-        if (selfReferencing && outgoingRows is not null)
-            EnforceOutgoingForeignKeys(destinationTable, outgoingRows, context, "MERGE", selfReferencing: true);
+        // The rows' parents and nodes are looked for once every row is written,
+        // so a row may reference itself or another row of the same MERGE, as
+        // an INSERT's may (probed 2026-10-02 against SQL Server 2025).
+        if (!insteadOfInsert && pendingInserts.Count > 0)
+        {
+            var inserted = pendingInserts.ConvertAll(static row => row.NewValues);
+            EnforceOutgoingForeignKeys(destinationTable, inserted, context, "MERGE");
+            foreach (var row in inserted)
+                EnforceEdgeConstraints(destinationTable, row, context, "MERGE");
+        }
+        if (!insteadOfUpdate && pendingUpdates.Count > 0)
+            EnforceOutgoingForeignKeys(destinationTable, pendingUpdates.ConvertAll(static row => row.NewValues), context, "MERGE", updatedOrdinals: updatedColumnOrdinals);
 
         // The written rows judged against any unique-indexed view over the
         // table, as an INSERT's and an UPDATE's are (Msg 2601).

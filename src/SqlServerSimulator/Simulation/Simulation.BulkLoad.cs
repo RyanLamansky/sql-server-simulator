@@ -261,13 +261,12 @@ partial class Simulation
                 continue;
             }
 
-            if (plan.CheckConstraints)
-                EnforceOutgoingForeignKeys(table, [rowValues], context, "INSERT");
-
             table.OwningDatabase?.RejectWriteWhenReadOnly();
             var length = RowEncoder.EncodeRowInto(table.StoredColumns, storedValues, table.Heap, ref encoded);
             if (!InsertCheckedRow(batch, table, rowValues, storedValues, encoded.AsSpan(0, length), batch.CurrentUndoLog, keyGuard))
                 continue;
+            if (plan.CheckConstraints)
+                EnforceOutgoingForeignKeys(table, [rowValues], context, "INSERT");
             table.ChangeTracking?.RecordRow(batch, table, rowValues, ChangeTrackingOperation.Insert);
             if (identityColumn is not null && !keepIdentity)
                 lastIdentity = IdentityState.FromSqlValue(rowValues[identityOrdinal]);

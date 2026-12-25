@@ -1191,8 +1191,6 @@ partial class Simulation
             {
                 if (storedValues is not null)
                 {
-                    EnforceOutgoingForeignKeys(destinationTable, [rowValues], context, plan.Verb, selfReferencing: selfReferencingRows is null ? null : false);
-                    EnforceEdgeConstraints(destinationTable, rowValues, context, plan.Verb);
                     destinationTable.OwningDatabase?.RejectWriteWhenReadOnly();
                     var image = RowEncoder.EncodeRow(destinationTable.StoredColumns, storedValues, destinationTable.Heap);
                     // The key-range probe runs before the heap write, not after:
@@ -1202,6 +1200,8 @@ partial class Simulation
                     // reader for the whole wait.
                     if (!InsertCheckedRow(context.Batch, destinationTable, rowValues, storedValues, image, destinationTable.IsTableVariable ? context.Batch.CurrentTableVarUndoLog : context.Batch.CurrentUndoLog, keyGuard))
                         return false;
+                    EnforceOutgoingForeignKeys(destinationTable, [rowValues], context, plan.Verb, selfReferencing: selfReferencingRows is null ? null : false);
+                    EnforceEdgeConstraints(destinationTable, rowValues, context, plan.Verb);
                     EnforceLandedRowChecks(destinationTable, rowValues, context.Batch, plan.Verb);
                     context.Connection.StatementIo?.CountWrite(destinationTable);
                     destinationTable.ChangeTracking?.RecordRow(context.Batch, destinationTable, rowValues, Storage.ChangeTrackingOperation.Insert);

@@ -16,7 +16,13 @@ partial class Simulation
 
     /// <summary>
     /// Validates every outgoing <see cref="ForeignKey"/> on the child side
-    /// after an INSERT / UPDATE / MERGE produced rows on <paramref name="childTable"/>.
+    /// once an INSERT / UPDATE / MERGE has written rows of <paramref name="childTable"/>.
+    /// A row is written before its parent is looked up, as real's is, and a
+    /// parent goes before its children are (probed 2026-12-25 against SQL
+    /// Server 2025): of two sessions doing one each, either the child's check
+    /// waits for the parent's delete or the delete finds the child. Checked
+    /// ahead of the write, a child held up by a lock landed after its parent
+    /// had gone.
     /// For each row in <paramref name="newRows"/>, every FK column tuple
     /// (full ordinals) is read; NULL in any FK column skips the check for that
     /// FK (probe-confirmed semantics). A non-NULL tuple that doesn't match any
@@ -24,8 +30,8 @@ partial class Simulation
     /// columns raises Msg 547 with the constraint name.
     /// <paramref name="selfReferencing"/> is null to check every key, false for
     /// only the keys referencing another table, true for only those referencing
-    /// <paramref name="childTable"/> itself, which an INSERT checks once its
-    /// rows are written so a row may reference itself or a later row (probed
+    /// <paramref name="childTable"/> itself, which an INSERT checks once all its
+    /// rows are written so a row may reference a later one (probed
     /// 2026-10-01 against SQL Server 2025).
     /// </summary>
     private static void EnforceOutgoingForeignKeys(HeapTable childTable, IReadOnlyList<SqlValue[]> newRows, ParserContext context, string verb, bool? selfReferencing = null, IReadOnlyList<int>? updatedOrdinals = null)
@@ -206,10 +212,130 @@ partial class Simulation
         }
 
         var exists = KeyIsCarried(batch, fk.ReferencedTable, refStorageOrdinals, commons, probe, LockMode.Shared);
+        if (SnapshotKeyCheck.For(batch, fk.ReferencedTable, refStorageOrdinals, commons) is { } snapshot)
+        {
+            var parent = fk.ReferencedTable;
+            foreach (var (page, slot, bytes) in HeapSeekCache.For(parent.Heap).MatchingRows(parent.Heap, parent.StoredColumns, refStorageOrdinals, commons, probe))
+                snapshot.Meet((page, slot), bytes);
+            if (!exists)
+                snapshot.MeetDeparted(probe);
+        }
         // A lookup of the referenced key: no scan, and the page of the row it found.
         if (batch.Connection.StatementIo?.Touch(fk.ReferencedTable) is { } io && exists)
             io.LogicalReads++;
         return exists;
+    }
+
+    /// <summary>
+    /// A foreign key's check in a <c>SNAPSHOT</c> transaction. It meets the rows
+    /// as they stand, and one that another transaction wrote since the snapshot
+    /// is an update conflict rather than an answer, Msg 3960 naming the table
+    /// that holds it (probed 2026-12-25 against SQL Server 2025): a row that
+    /// came to the key or left it since, and one there all along whose entry in
+    /// the index the check reads has changed, any column counting where the
+    /// check reads the row itself.
+    /// </summary>
+    private sealed class SnapshotKeyCheck
+    {
+        private readonly BatchContext batch;
+        private readonly HeapTable table;
+        private readonly int[] storageOrdinals;
+        private readonly SqlType[] commons;
+        private readonly long snapshotXid;
+        private readonly KeyLockGroup? index;
+
+        // The keys rows changed since the snapshot carried before they did.
+        private Dictionary<SqlValueKey, List<(int Page, int Slot)>>? left;
+
+        private SnapshotKeyCheck(BatchContext batch, HeapTable table, int[] storageOrdinals, SqlType[] commons, long snapshotXid)
+        {
+            this.batch = batch;
+            this.table = table;
+            this.storageOrdinals = storageOrdinals;
+            this.commons = commons;
+            this.snapshotXid = snapshotXid;
+            this.index = IndexLeadingWith(table, storageOrdinals);
+        }
+
+        /// <summary>Null when the statement's transaction reads no snapshot of <paramref name="table"/>.</summary>
+        public static SnapshotKeyCheck? For(BatchContext batch, HeapTable table, int[] storageOrdinals, SqlType[] commons) =>
+            table.IsMemoryOptimized || VersionStore.WriterSnapshotXid(batch, table) is not { } snapshotXid || Volatile.Read(ref table.DefinitionXid) > snapshotXid
+                ? null
+                : new(batch, table, storageOrdinals, commons, snapshotXid);
+
+        /// <summary>Judges a row carrying the key now, read as <paramref name="live"/>.</summary>
+        public void Meet((int Page, int Slot) address, byte[] live)
+        {
+            if (this.table.Heap.RowVersions.TryGetValue(address, out var chain)
+                && (this.index is not { } read || VersionStore.VersionAt(chain, this.snapshotXid) is not { } then || read.RowChanges(then, live)))
+            {
+                VersionStore.CheckSnapshotUpdateConflict(this.batch, this.table, address);
+            }
+        }
+
+        /// <summary>Judges the rows that carried <paramref name="probe"/> since the snapshot and no longer do.</summary>
+        public void MeetDeparted(SqlValueKey probe)
+        {
+            if (!(this.left ??= this.Departures()).TryGetValue(probe, out var addresses))
+                return;
+            var heap = this.table.Heap;
+            foreach (var address in addresses)
+            {
+                if (heap.ReadLiveRow(address.Page, address.Slot) is not { } live
+                    || !HeapSeekCache.TryComputeKey(live, this.storageOrdinals, this.commons, this.table.StoredColumns, heap, out var key)
+                    || !key.Equals(probe))
+                {
+                    VersionStore.CheckSnapshotUpdateConflict(this.batch, this.table, address);
+                }
+            }
+        }
+
+        private Dictionary<SqlValueKey, List<(int Page, int Slot)>> Departures()
+        {
+            var heap = this.table.Heap;
+            var departures = new Dictionary<SqlValueKey, List<(int Page, int Slot)>>();
+            foreach (var (address, chain) in heap.RowVersions)
+            {
+                for (var version = chain.Head; version is not null && version.Xmax > this.snapshotXid; version = version.Next)
+                {
+                    if (!HeapSeekCache.TryComputeKey(version.Payload, this.storageOrdinals, this.commons, this.table.StoredColumns, heap, out var key))
+                        continue;
+                    if (!departures.TryGetValue(key, out var addresses))
+                        departures[key] = addresses = [];
+                    addresses.Add(address);
+                }
+            }
+            return departures;
+        }
+
+        // The index a check of the columns reads, a nonclustered one first, or
+        // null where it can only read the rows.
+        private static KeyLockGroup? IndexLeadingWith(HeapTable table, int[] storageOrdinals)
+        {
+            KeyLockGroup? clustered = null;
+            foreach (var key in table.KeyConstraints)
+            {
+                if (!key.IsDisabled && LeadsWith(key.StorageOrdinals))
+                {
+                    if (!key.IsClustered)
+                        return KeyLockGroup.For(table, key);
+                    clustered = KeyLockGroup.For(table, key);
+                }
+            }
+            foreach (var index in table.Indexes)
+            {
+                if (index is { IsDisabled: false, IsColumnstore: false, Filter: null } && LeadsWith(index.KeyStorageOrdinals))
+                {
+                    if (!index.IsClustered)
+                        return KeyLockGroup.For(table, index);
+                    clustered = KeyLockGroup.For(table, index);
+                }
+            }
+            return clustered;
+
+            bool LeadsWith(int[] key) =>
+                key.Length >= storageOrdinals.Length && Array.TrueForAll(storageOrdinals, ordinal => Array.IndexOf(key, ordinal, 0, storageOrdinals.Length) >= 0);
+        }
     }
 
     // Maps a foreign key's full column ordinals to the heap's storage ordinals
@@ -287,6 +413,7 @@ partial class Simulation
             throw new InvalidOperationException($"FOREIGN KEY '{fk.Name}' has a child column that is not physically stored.");
 
         var cache = HeapSeekCache.For(fk.ChildTable.Heap);
+        var snapshot = SnapshotKeyCheck.For(batch, fk.ChildTable, childStorageOrdinals, commons);
         var seen = new HashSet<(int, int)>();
         for (var p = 0; p < parentKeyRows.Count; p++)
         {
@@ -299,6 +426,7 @@ partial class Simulation
             {
                 if (seen.Add((page, slot)))
                 {
+                    snapshot?.Meet((page, slot), bytes);
                     // Computed columns are evaluated here rather than left as
                     // the decoder's NULL stand-ins: this snapshot is both the
                     // base of the rewritten row and the `deleted` / `inserted`
@@ -308,6 +436,7 @@ partial class Simulation
                     yield return (page, slot, childFull, p);
                 }
             }
+            snapshot?.MeetDeparted(probe);
         }
     }
 
@@ -501,10 +630,14 @@ partial class Simulation
             var oldKeys = new List<SqlValue[]>(changedPairs.Count);
             foreach (var (oldFull, _) in changedPairs)
                 oldKeys.Add(oldFull);
+            if (fk.UpdateAction == ReferentialAction.NoAction)
+            {
+                if (MatchChildRowsToParents(fk, oldKeys, context.Batch).Any())
+                    throw BuildParentSideViolation(fk, context, verb);
+                continue;
+            }
             var matching = new List<(int PageIndex, int SlotIndex, SqlValue[] Full, SqlValue[]? ParentNew)>();
-            foreach (var (pageIndex, slotIndex, childFull, parentIndex) in fk.UpdateAction == ReferentialAction.NoAction
-                ? MatchChildRowsToParents(fk, oldKeys, context.Batch)
-                : HoldChildRowsOfParents(fk, oldKeys, context.Batch, RowLockPurpose.UpdatePreImage))
+            foreach (var (pageIndex, slotIndex, childFull, parentIndex) in HoldChildRowsOfParents(fk, oldKeys, context.Batch, RowLockPurpose.UpdatePreImage))
             {
                 matching.Add((pageIndex, slotIndex, childFull, changedPairs[parentIndex].New));
             }
@@ -513,8 +646,6 @@ partial class Simulation
 
             switch (fk.UpdateAction)
             {
-                case ReferentialAction.NoAction:
-                    throw BuildParentSideViolation(fk, context, verb);
                 case ReferentialAction.Cascade:
                     RewriteChildFkColumns(fk, matching, context, depth, CascadeWriteMode.MatchParentNew, verb);
                     break;

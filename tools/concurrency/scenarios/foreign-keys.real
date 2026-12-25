@@ -1,0 +1,1239 @@
+## insert past a reader's range as the parent goes #4304a68c
+A: set transaction isolation level serializable; begin tran; select id from c where id >= 1 order by id
+  A: 1 rows [1]
+B: insert c values (3, 1)
+  B waits
+C: delete p where id = 1
+  C: 1 affected
+A: commit
+  A: done
+  B: Msg 547 state 0: The INSERT statement conflicted with the FOREIGN KEY constraint "FK__c__pid". The conflict occurred in database "db", table "dbo.p", column 'id'. The statement has been terminated.
+B?
+O: select id from p order by id
+  1 rows [2]
+O: select id, pid from c order by id
+  1 rows [1|2]
+
+## insert two past a reader's range as the parent goes #716a3fff
+A: set transaction isolation level serializable; begin tran; select id from c where id >= 1 order by id
+  A: 1 rows [1]
+B: insert c values (3, 1), (4, 1)
+  B waits
+C: delete p where id = 1
+  C: 1 affected
+A: commit
+  A: done
+  B: Msg 547 state 0: The INSERT statement conflicted with the FOREIGN KEY constraint "FK__c__pid". The conflict occurred in database "db", table "dbo.p", column 'id'. The statement has been terminated.
+B?
+O: select id from p order by id
+  1 rows [2]
+O: select id, pid from c order by id
+  1 rows [1|2]
+
+## insert select past a reader's range as the parent goes #d276e74b
+A: set transaction isolation level serializable; begin tran; select id from c where id >= 1 order by id
+  A: 1 rows [1]
+B: insert c select k, 1 from src
+  B waits
+C: delete p where id = 1
+  C: 1 affected
+A: commit
+  A: done
+  B: Msg 547 state 0: The INSERT statement conflicted with the FOREIGN KEY constraint "FK__c__pid". The conflict occurred in database "db", table "dbo.p", column 'id'. The statement has been terminated.
+B?
+O: select id from p order by id
+  1 rows [2]
+O: select id, pid from c order by id
+  1 rows [1|2]
+
+## merge insert past a reader's range as the parent goes #4bc6ff8f
+A: set transaction isolation level serializable; begin tran; select id from c where id >= 1 order by id
+  A: 1 rows [1]
+B: merge c using (values (3, 1)) s (id, pid) on c.id = s.id when not matched then insert (id, pid) values (s.id, s.pid);
+  B waits
+C: delete p where id = 1
+  C: 1 affected
+A: commit
+  A: done
+  B: Msg 547 state 0: The MERGE statement conflicted with the FOREIGN KEY constraint "FK__c__pid". The conflict occurred in database "db", table "dbo.p", column 'id'. The statement has been terminated.
+B?
+O: select id from p order by id
+  1 rows [2]
+O: select id, pid from c order by id
+  1 rows [1|2]
+
+## insert past a reader's range as the parent goes, on delete cascade #7345b777
+A: set transaction isolation level serializable; begin tran; select id from c where id >= 1 order by id
+  A: 1 rows [1]
+B: insert c values (3, 1)
+  B waits
+C: delete p where id = 1
+  C waits
+A: commit
+  A: done
+  B: Msg 547 state 0: The INSERT statement conflicted with the FOREIGN KEY constraint "FK__c__pid". The conflict occurred in database "db", table "dbo.p", column 'id'. The statement has been terminated.
+  C: 1 affected
+B?
+C?
+O: select id from p order by id
+  1 rows [2]
+O: select id, pid from c order by id
+  1 rows [1|2]
+
+## insert past a reader's range as the parent goes, on delete set null #6afd0e97
+A: set transaction isolation level serializable; begin tran; select id from c where id >= 1 order by id
+  A: 1 rows [1]
+B: insert c values (3, 1)
+  B waits
+C: delete p where id = 1
+  C waits
+A: commit
+  A: done
+  B: Msg 547 state 0: The INSERT statement conflicted with the FOREIGN KEY constraint "FK__c__pid". The conflict occurred in database "db", table "dbo.p", column 'id'. The statement has been terminated.
+  C: 1 affected
+B?
+C?
+O: select id from p order by id
+  1 rows [2]
+O: select id, pid from c order by id
+  1 rows [1|2]
+
+## insert two past a reader's range as the parent goes, on delete cascade #8c7f0a74
+A: set transaction isolation level serializable; begin tran; select id from c where id >= 1 order by id
+  A: 1 rows [1]
+B: insert c values (3, 1), (4, 1)
+  B waits
+C: delete p where id = 1
+  C waits
+A: commit
+  A: done
+  B: Msg 547 state 0: The INSERT statement conflicted with the FOREIGN KEY constraint "FK__c__pid". The conflict occurred in database "db", table "dbo.p", column 'id'. The statement has been terminated.
+  C: 1 affected
+B?
+C?
+O: select id from p order by id
+  1 rows [2]
+O: select id, pid from c order by id
+  1 rows [1|2]
+
+## insert two past a reader's range as the parent goes, on delete set null #2756e9b9
+A: set transaction isolation level serializable; begin tran; select id from c where id >= 1 order by id
+  A: 1 rows [1]
+B: insert c values (3, 1), (4, 1)
+  B waits
+C: delete p where id = 1
+  C waits
+A: commit
+  A: done
+  B: Msg 547 state 0: The INSERT statement conflicted with the FOREIGN KEY constraint "FK__c__pid". The conflict occurred in database "db", table "dbo.p", column 'id'. The statement has been terminated.
+  C: 1 affected
+B?
+C?
+O: select id from p order by id
+  1 rows [2]
+O: select id, pid from c order by id
+  1 rows [1|2]
+
+## insert select past a reader's range as the parent goes, on delete cascade #b18e548a
+A: set transaction isolation level serializable; begin tran; select id from c where id >= 1 order by id
+  A: 1 rows [1]
+B: insert c select k, 1 from src
+  B waits
+C: delete p where id = 1
+  C waits
+A: commit
+  A: done
+  B: Msg 547 state 0: The INSERT statement conflicted with the FOREIGN KEY constraint "FK__c__pid". The conflict occurred in database "db", table "dbo.p", column 'id'. The statement has been terminated.
+  C: 1 affected
+B?
+C?
+O: select id from p order by id
+  1 rows [2]
+O: select id, pid from c order by id
+  1 rows [1|2]
+
+## insert select past a reader's range as the parent goes, on delete set null #2d161d4d
+A: set transaction isolation level serializable; begin tran; select id from c where id >= 1 order by id
+  A: 1 rows [1]
+B: insert c select k, 1 from src
+  B waits
+C: delete p where id = 1
+  C waits
+A: commit
+  A: done
+  B: Msg 547 state 0: The INSERT statement conflicted with the FOREIGN KEY constraint "FK__c__pid". The conflict occurred in database "db", table "dbo.p", column 'id'. The statement has been terminated.
+  C: 1 affected
+B?
+C?
+O: select id from p order by id
+  1 rows [2]
+O: select id, pid from c order by id
+  1 rows [1|2]
+
+## merge insert past a reader's range as the parent goes, on delete cascade #3f7dbea3
+A: set transaction isolation level serializable; begin tran; select id from c where id >= 1 order by id
+  A: 1 rows [1]
+B: merge c using (values (3, 1)) s (id, pid) on c.id = s.id when not matched then insert (id, pid) values (s.id, s.pid);
+  B waits
+C: delete p where id = 1
+  C waits
+A: commit
+  A: done
+  B: Msg 547 state 0: The MERGE statement conflicted with the FOREIGN KEY constraint "FK__c__pid". The conflict occurred in database "db", table "dbo.p", column 'id'. The statement has been terminated.
+  C: 1 affected
+B?
+C?
+O: select id from p order by id
+  1 rows [2]
+O: select id, pid from c order by id
+  1 rows [1|2]
+
+## merge insert past a reader's range as the parent goes, on delete set null #d9d0b9b5
+A: set transaction isolation level serializable; begin tran; select id from c where id >= 1 order by id
+  A: 1 rows [1]
+B: merge c using (values (3, 1)) s (id, pid) on c.id = s.id when not matched then insert (id, pid) values (s.id, s.pid);
+  B waits
+C: delete p where id = 1
+  C waits
+A: commit
+  A: done
+  B: Msg 547 state 0: The MERGE statement conflicted with the FOREIGN KEY constraint "FK__c__pid". The conflict occurred in database "db", table "dbo.p", column 'id'. The statement has been terminated.
+  C: 1 affected
+B?
+C?
+O: select id from p order by id
+  1 rows [2]
+O: select id, pid from c order by id
+  1 rows [1|2]
+
+## update of a row held in U as the parent goes #7b213c37
+A: begin tran; select id from c with (updlock) where id = 1
+  A: 1 rows [1]
+B: update c set pid = 1 where id = 1
+  B waits
+C: delete p where id = 1
+  C waits
+A: commit
+  A: done
+  B: 1 affected
+  C: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+B?
+C?
+O: select id from p order by id
+  2 rows [1 2]
+O: select id, pid from c order by id
+  1 rows [1|1]
+
+## merge update of a row held in U as the parent goes #ee49d10f
+A: begin tran; select id from c with (updlock) where id = 1
+  A: 1 rows [1]
+B: merge c using (values (1, 1)) s (id, pid) on c.id = s.id when matched then update set pid = s.pid;
+  B waits
+C: delete p where id = 1
+  C: 1 affected
+A: commit
+  A: done
+  B: Msg 547 state 0: The MERGE statement conflicted with the FOREIGN KEY constraint "FK__c__pid". The conflict occurred in database "db", table "dbo.p", column 'id'. The statement has been terminated.
+B?
+C?
+O: select id from p order by id
+  1 rows [2]
+O: select id, pid from c order by id
+  1 rows [1|2]
+
+## insert as its parent is being deleted, then commit #f738b44e
+A: begin tran; delete p where id = 1
+  A: 1 affected
+B: insert c values (3, 1)
+  B waits
+C: select id, pid from c with (nolock) order by id
+  C: 2 rows [1|2 3|1]
+A: commit
+  A: done
+  B: Msg 547 state 0: The INSERT statement conflicted with the FOREIGN KEY constraint "FK__c__pid". The conflict occurred in database "db", table "dbo.p", column 'id'. The statement has been terminated.
+B?
+O: select id, pid from c order by id
+  1 rows [1|2]
+
+## insert as its parent is being deleted, then rollback #4d1d7c2d
+A: begin tran; delete p where id = 1
+  A: 1 affected
+B: insert c values (3, 1)
+  B waits
+C: select id, pid from c with (nolock) order by id
+  C: 2 rows [1|2 3|1]
+A: rollback
+  A: done
+  B: 1 affected
+B?
+O: select id, pid from c order by id
+  2 rows [1|2 3|1]
+
+## insert two as its parent is being deleted, then commit #c36530e7
+A: begin tran; delete p where id = 1
+  A: 1 affected
+B: insert c values (3, 1), (4, 1)
+  B waits
+C: select id, pid from c with (nolock) order by id
+  C: 2 rows [1|2 3|1]
+A: commit
+  A: done
+  B: Msg 547 state 0: The INSERT statement conflicted with the FOREIGN KEY constraint "FK__c__pid". The conflict occurred in database "db", table "dbo.p", column 'id'. The statement has been terminated.
+B?
+O: select id, pid from c order by id
+  1 rows [1|2]
+
+## insert two as its parent is being deleted, then rollback #f7075540
+A: begin tran; delete p where id = 1
+  A: 1 affected
+B: insert c values (3, 1), (4, 1)
+  B waits
+C: select id, pid from c with (nolock) order by id
+  C: 2 rows [1|2 3|1]
+A: rollback
+  A: done
+  B: 2 affected
+B?
+O: select id, pid from c order by id
+  3 rows [1|2 3|1 4|1]
+
+## insert select as its parent is being deleted, then commit #27a97e9e
+A: begin tran; delete p where id = 1
+  A: 1 affected
+B: insert c select k, 1 from src
+  B waits
+C: select id, pid from c with (nolock) order by id
+  C: 2 rows [1|2 3|1]
+A: commit
+  A: done
+  B: Msg 547 state 0: The INSERT statement conflicted with the FOREIGN KEY constraint "FK__c__pid". The conflict occurred in database "db", table "dbo.p", column 'id'. The statement has been terminated.
+B?
+O: select id, pid from c order by id
+  1 rows [1|2]
+
+## insert select as its parent is being deleted, then rollback #e623fb91
+A: begin tran; delete p where id = 1
+  A: 1 affected
+B: insert c select k, 1 from src
+  B waits
+C: select id, pid from c with (nolock) order by id
+  C: 2 rows [1|2 3|1]
+A: rollback
+  A: done
+  B: 1 affected
+B?
+O: select id, pid from c order by id
+  2 rows [1|2 3|1]
+
+## merge insert as its parent is being deleted, then commit #62d1f453
+A: begin tran; delete p where id = 1
+  A: 1 affected
+B: merge c using (values (3, 1)) s (id, pid) on c.id = s.id when not matched then insert (id, pid) values (s.id, s.pid);
+  B waits
+C: select id, pid from c with (nolock) order by id
+  C: 2 rows [1|2 3|1]
+A: commit
+  A: done
+  B: Msg 547 state 0: The MERGE statement conflicted with the FOREIGN KEY constraint "FK__c__pid". The conflict occurred in database "db", table "dbo.p", column 'id'. The statement has been terminated.
+B?
+O: select id, pid from c order by id
+  1 rows [1|2]
+
+## merge insert as its parent is being deleted, then rollback #75d3f4d4
+A: begin tran; delete p where id = 1
+  A: 1 affected
+B: merge c using (values (3, 1)) s (id, pid) on c.id = s.id when not matched then insert (id, pid) values (s.id, s.pid);
+  B waits
+C: select id, pid from c with (nolock) order by id
+  C: 2 rows [1|2 3|1]
+A: rollback
+  A: done
+  B: 1 affected
+B?
+O: select id, pid from c order by id
+  2 rows [1|2 3|1]
+
+## update as its parent is being deleted, then commit #9df9ca0d
+A: begin tran; delete p where id = 1
+  A: 1 affected
+B: update c set pid = 1 where id = 1
+  B waits
+C: select id, pid from c with (nolock) order by id
+  C: 1 rows [1|1]
+A: commit
+  A: done
+  B: Msg 547 state 0: The UPDATE statement conflicted with the FOREIGN KEY constraint "FK__c__pid". The conflict occurred in database "db", table "dbo.p", column 'id'. The statement has been terminated.
+B?
+O: select id, pid from c order by id
+  1 rows [1|2]
+
+## update as its parent is being deleted, then rollback #6df818e8
+A: begin tran; delete p where id = 1
+  A: 1 affected
+B: update c set pid = 1 where id = 1
+  B waits
+C: select id, pid from c with (nolock) order by id
+  C: 1 rows [1|1]
+A: rollback
+  A: done
+  B: 1 affected
+B?
+O: select id, pid from c order by id
+  1 rows [1|1]
+
+## merge update as its parent is being deleted, then commit #7b82b404
+A: begin tran; delete p where id = 1
+  A: 1 affected
+B: merge c using (values (1, 1)) s (id, pid) on c.id = s.id when matched then update set pid = s.pid;
+  B waits
+C: select id, pid from c with (nolock) order by id
+  C: 1 rows [1|1]
+A: commit
+  A: done
+  B: Msg 547 state 0: The MERGE statement conflicted with the FOREIGN KEY constraint "FK__c__pid". The conflict occurred in database "db", table "dbo.p", column 'id'. The statement has been terminated.
+B?
+O: select id, pid from c order by id
+  1 rows [1|2]
+
+## merge update as its parent is being deleted, then rollback #8a1fd985
+A: begin tran; delete p where id = 1
+  A: 1 affected
+B: merge c using (values (1, 1)) s (id, pid) on c.id = s.id when matched then update set pid = s.pid;
+  B waits
+C: select id, pid from c with (nolock) order by id
+  C: 1 rows [1|1]
+A: rollback
+  A: done
+  B: 1 affected
+B?
+O: select id, pid from c order by id
+  1 rows [1|1]
+
+## update under SERIALIZABLE as its parent is being deleted #70513067
+A: begin tran; delete p where id = 1
+  A: 1 affected
+B: set transaction isolation level serializable; update c set pid = 1 where id = 1
+  B waits
+A: commit
+  A: done
+  B: Msg 547 state 0: The UPDATE statement conflicted with the FOREIGN KEY constraint "FK__c__pid". The conflict occurred in database "db", table "dbo.p", column 'id'. The statement has been terminated.
+B?
+O: select id, pid from c order by id
+  1 rows [1|2]
+
+## merge update under SERIALIZABLE as its parent is being deleted #7df4e6ba
+A: begin tran; delete p where id = 1
+  A: 1 affected
+B: set transaction isolation level serializable; merge c using (values (1, 1)) s (id, pid) on c.id = s.id when matched then update set pid = s.pid;
+  B waits
+A: commit
+  A: done
+  B: Msg 547 state 0: The MERGE statement conflicted with the FOREIGN KEY constraint "FK__c__pid". The conflict occurred in database "db", table "dbo.p", column 'id'. The statement has been terminated.
+B?
+O: select id, pid from c order by id
+  1 rows [1|2]
+
+## a child of a parent inserted and rolled back #21157cb9
+A: begin tran; insert p (id) values (7)
+  A: 1 affected
+B: insert c values (3, 7)
+  B waits
+C: select id, pid from c with (nolock) order by id
+  C: 2 rows [1|2 3|7]
+A: rollback
+  A: done
+  B: Msg 547 state 0: The INSERT statement conflicted with the FOREIGN KEY constraint "FK__c__pid". The conflict occurred in database "db", table "dbo.p", column 'id'. The statement has been terminated.
+B?
+O: select id, pid from c order by id
+  1 rows [1|2]
+
+## a parent deleted beside an uncommitted child, then commit #221720a4
+A: begin tran; insert c values (3, 1)
+  A: 1 affected
+B: delete p where id = 1
+  B waits
+A: commit
+  A: done
+  B: Msg 547 state 0: The DELETE statement conflicted with the REFERENCE constraint "FK__c__pid". The conflict occurred in database "db", table "dbo.c", column 'pid'. The statement has been terminated.
+B?
+O: select id from p order by id
+  2 rows [1 2]
+O: select id, pid from c order by id
+  2 rows [1|2 3|1]
+
+## a parent deleted beside an uncommitted child, then rollback #7609edfa
+A: begin tran; insert c values (3, 1)
+  A: 1 affected
+B: delete p where id = 1
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+B?
+O: select id from p order by id
+  1 rows [2]
+O: select id, pid from c order by id
+  1 rows [1|2]
+
+## a parent deleted beside an uncommitted child, on delete cascade, then commit #abd3e248
+A: begin tran; insert c values (3, 1)
+  A: 1 affected
+B: delete p where id = 1
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+B?
+O: select id from p order by id
+  1 rows [2]
+O: select id, pid from c order by id
+  1 rows [1|2]
+
+## a parent deleted beside an uncommitted child, on delete cascade, then rollback #eeef46dd
+A: begin tran; insert c values (3, 1)
+  A: 1 affected
+B: delete p where id = 1
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+B?
+O: select id from p order by id
+  1 rows [2]
+O: select id, pid from c order by id
+  1 rows [1|2]
+
+## a parent deleted beside an uncommitted child, on delete set null, then commit #dc69119a
+A: begin tran; insert c values (3, 1)
+  A: 1 affected
+B: delete p where id = 1
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+B?
+O: select id from p order by id
+  1 rows [2]
+O: select id, pid from c order by id
+  2 rows [1|2 3|NULL]
+
+## a parent deleted beside an uncommitted child, on delete set null, then rollback #a10a378c
+A: begin tran; insert c values (3, 1)
+  A: 1 affected
+B: delete p where id = 1
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+B?
+O: select id from p order by id
+  1 rows [2]
+O: select id, pid from c order by id
+  1 rows [1|2]
+
+## insert in a SNAPSHOT transaction, the parent since deleted #4dc98ae3
+B: set transaction isolation level snapshot; begin tran; select id from p order by id
+  B: 2 rows [1 2]
+A: delete p where id = 1
+  A: 1 affected
+B: insert c values (3, 1)
+  B: Msg 3960 state 2: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.p' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+B: if @@trancount > 0 commit
+  B: done
+O: select id, pid from c order by id
+  1 rows [1|2]
+
+## insert in a SNAPSHOT transaction, the parent since deleted and inserted again #1c272615
+B: set transaction isolation level snapshot; begin tran; select id from p order by id
+  B: 2 rows [1 2]
+A: delete p where id = 1; insert p values (1, 5)
+  A: 2 affected
+B: insert c values (3, 1)
+  B: Msg 3960 state 2: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.p' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+B: if @@trancount > 0 commit
+  B: done
+O: select id, pid from c order by id
+  1 rows [1|2]
+
+## insert in a SNAPSHOT transaction, the parent since another column updated #7fa29371
+B: set transaction isolation level snapshot; begin tran; select id from p order by id
+  B: 2 rows [1 2]
+A: update p set v = 9 where id = 1
+  A: 1 affected
+B: insert c values (3, 1)
+  B: Msg 3960 state 2: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.p' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+B: if @@trancount > 0 commit
+  B: done
+O: select id, pid from c order by id
+  1 rows [1|2]
+
+## insert in a SNAPSHOT transaction, the parent since its key moved away #50ea83c6
+B: set transaction isolation level snapshot; begin tran; select id from p order by id
+  B: 2 rows [1 2]
+A: update p set id = 9 where id = 1
+  A: 1 affected
+B: insert c values (3, 1)
+  B: Msg 3960 state 2: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.p' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+B: if @@trancount > 0 commit
+  B: done
+O: select id, pid from c order by id
+  1 rows [1|2]
+
+## insert in a SNAPSHOT transaction, the parent since another parent's column updated #f4c8d4f2
+B: set transaction isolation level snapshot; begin tran; select id from p order by id
+  B: 2 rows [1 2]
+A: update p set v = 9 where id = 2
+  A: 1 affected
+B: insert c values (3, 1)
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select id, pid from c order by id
+  2 rows [1|2 3|1]
+
+## insert two in a SNAPSHOT transaction, the parent since deleted #8f8bbebb
+B: set transaction isolation level snapshot; begin tran; select id from p order by id
+  B: 2 rows [1 2]
+A: delete p where id = 1
+  A: 1 affected
+B: insert c values (3, 1), (4, 1)
+  B: Msg 3960 state 2: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.p' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+B: if @@trancount > 0 commit
+  B: done
+O: select id, pid from c order by id
+  1 rows [1|2]
+
+## insert two in a SNAPSHOT transaction, the parent since deleted and inserted again #abef5058
+B: set transaction isolation level snapshot; begin tran; select id from p order by id
+  B: 2 rows [1 2]
+A: delete p where id = 1; insert p values (1, 5)
+  A: 2 affected
+B: insert c values (3, 1), (4, 1)
+  B: Msg 3960 state 2: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.p' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+B: if @@trancount > 0 commit
+  B: done
+O: select id, pid from c order by id
+  1 rows [1|2]
+
+## insert two in a SNAPSHOT transaction, the parent since another column updated #0f7820ce
+B: set transaction isolation level snapshot; begin tran; select id from p order by id
+  B: 2 rows [1 2]
+A: update p set v = 9 where id = 1
+  A: 1 affected
+B: insert c values (3, 1), (4, 1)
+  B: Msg 3960 state 2: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.p' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+B: if @@trancount > 0 commit
+  B: done
+O: select id, pid from c order by id
+  1 rows [1|2]
+
+## insert two in a SNAPSHOT transaction, the parent since its key moved away #8b9235ca
+B: set transaction isolation level snapshot; begin tran; select id from p order by id
+  B: 2 rows [1 2]
+A: update p set id = 9 where id = 1
+  A: 1 affected
+B: insert c values (3, 1), (4, 1)
+  B: Msg 3960 state 2: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.p' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+B: if @@trancount > 0 commit
+  B: done
+O: select id, pid from c order by id
+  1 rows [1|2]
+
+## insert two in a SNAPSHOT transaction, the parent since another parent's column updated #b30dc82d
+B: set transaction isolation level snapshot; begin tran; select id from p order by id
+  B: 2 rows [1 2]
+A: update p set v = 9 where id = 2
+  A: 1 affected
+B: insert c values (3, 1), (4, 1)
+  B: 2 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select id, pid from c order by id
+  3 rows [1|2 3|1 4|1]
+
+## insert select in a SNAPSHOT transaction, the parent since deleted #e889f5d9
+B: set transaction isolation level snapshot; begin tran; select id from p order by id
+  B: 2 rows [1 2]
+A: delete p where id = 1
+  A: 1 affected
+B: insert c select k, 1 from src
+  B: Msg 3960 state 2: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.p' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+B: if @@trancount > 0 commit
+  B: done
+O: select id, pid from c order by id
+  1 rows [1|2]
+
+## insert select in a SNAPSHOT transaction, the parent since deleted and inserted again #2cdd9114
+B: set transaction isolation level snapshot; begin tran; select id from p order by id
+  B: 2 rows [1 2]
+A: delete p where id = 1; insert p values (1, 5)
+  A: 2 affected
+B: insert c select k, 1 from src
+  B: Msg 3960 state 2: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.p' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+B: if @@trancount > 0 commit
+  B: done
+O: select id, pid from c order by id
+  1 rows [1|2]
+
+## insert select in a SNAPSHOT transaction, the parent since another column updated #05eeb344
+B: set transaction isolation level snapshot; begin tran; select id from p order by id
+  B: 2 rows [1 2]
+A: update p set v = 9 where id = 1
+  A: 1 affected
+B: insert c select k, 1 from src
+  B: Msg 3960 state 2: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.p' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+B: if @@trancount > 0 commit
+  B: done
+O: select id, pid from c order by id
+  1 rows [1|2]
+
+## insert select in a SNAPSHOT transaction, the parent since its key moved away #02510dd8
+B: set transaction isolation level snapshot; begin tran; select id from p order by id
+  B: 2 rows [1 2]
+A: update p set id = 9 where id = 1
+  A: 1 affected
+B: insert c select k, 1 from src
+  B: Msg 3960 state 2: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.p' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+B: if @@trancount > 0 commit
+  B: done
+O: select id, pid from c order by id
+  1 rows [1|2]
+
+## insert select in a SNAPSHOT transaction, the parent since another parent's column updated #c6f53707
+B: set transaction isolation level snapshot; begin tran; select id from p order by id
+  B: 2 rows [1 2]
+A: update p set v = 9 where id = 2
+  A: 1 affected
+B: insert c select k, 1 from src
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select id, pid from c order by id
+  2 rows [1|2 3|1]
+
+## merge insert in a SNAPSHOT transaction, the parent since deleted #4b7c0e86
+B: set transaction isolation level snapshot; begin tran; select id from p order by id
+  B: 2 rows [1 2]
+A: delete p where id = 1
+  A: 1 affected
+B: merge c using (values (3, 1)) s (id, pid) on c.id = s.id when not matched then insert (id, pid) values (s.id, s.pid);
+  B: Msg 3960 state 2: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.p' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+B: if @@trancount > 0 commit
+  B: done
+O: select id, pid from c order by id
+  1 rows [1|2]
+
+## merge insert in a SNAPSHOT transaction, the parent since deleted and inserted again #baeb7514
+B: set transaction isolation level snapshot; begin tran; select id from p order by id
+  B: 2 rows [1 2]
+A: delete p where id = 1; insert p values (1, 5)
+  A: 2 affected
+B: merge c using (values (3, 1)) s (id, pid) on c.id = s.id when not matched then insert (id, pid) values (s.id, s.pid);
+  B: Msg 3960 state 2: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.p' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+B: if @@trancount > 0 commit
+  B: done
+O: select id, pid from c order by id
+  1 rows [1|2]
+
+## merge insert in a SNAPSHOT transaction, the parent since another column updated #5a8f725f
+B: set transaction isolation level snapshot; begin tran; select id from p order by id
+  B: 2 rows [1 2]
+A: update p set v = 9 where id = 1
+  A: 1 affected
+B: merge c using (values (3, 1)) s (id, pid) on c.id = s.id when not matched then insert (id, pid) values (s.id, s.pid);
+  B: Msg 3960 state 2: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.p' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+B: if @@trancount > 0 commit
+  B: done
+O: select id, pid from c order by id
+  1 rows [1|2]
+
+## merge insert in a SNAPSHOT transaction, the parent since its key moved away #0fa1d11a
+B: set transaction isolation level snapshot; begin tran; select id from p order by id
+  B: 2 rows [1 2]
+A: update p set id = 9 where id = 1
+  A: 1 affected
+B: merge c using (values (3, 1)) s (id, pid) on c.id = s.id when not matched then insert (id, pid) values (s.id, s.pid);
+  B: Msg 3960 state 2: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.p' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+B: if @@trancount > 0 commit
+  B: done
+O: select id, pid from c order by id
+  1 rows [1|2]
+
+## merge insert in a SNAPSHOT transaction, the parent since another parent's column updated #6659daba
+B: set transaction isolation level snapshot; begin tran; select id from p order by id
+  B: 2 rows [1 2]
+A: update p set v = 9 where id = 2
+  A: 1 affected
+B: merge c using (values (3, 1)) s (id, pid) on c.id = s.id when not matched then insert (id, pid) values (s.id, s.pid);
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select id, pid from c order by id
+  2 rows [1|2 3|1]
+
+## update in a SNAPSHOT transaction, the parent since deleted #af15fd9d
+B: set transaction isolation level snapshot; begin tran; select id from p order by id
+  B: 2 rows [1 2]
+A: delete p where id = 1
+  A: 1 affected
+B: update c set pid = 1 where id = 1
+  B: Msg 3960 state 2: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.p' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+B: if @@trancount > 0 commit
+  B: done
+O: select id, pid from c order by id
+  1 rows [1|2]
+
+## update in a SNAPSHOT transaction, the parent since deleted and inserted again #0992f937
+B: set transaction isolation level snapshot; begin tran; select id from p order by id
+  B: 2 rows [1 2]
+A: delete p where id = 1; insert p values (1, 5)
+  A: 2 affected
+B: update c set pid = 1 where id = 1
+  B: Msg 3960 state 2: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.p' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+B: if @@trancount > 0 commit
+  B: done
+O: select id, pid from c order by id
+  1 rows [1|2]
+
+## update in a SNAPSHOT transaction, the parent since another column updated #07ad8862
+B: set transaction isolation level snapshot; begin tran; select id from p order by id
+  B: 2 rows [1 2]
+A: update p set v = 9 where id = 1
+  A: 1 affected
+B: update c set pid = 1 where id = 1
+  B: Msg 3960 state 2: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.p' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+B: if @@trancount > 0 commit
+  B: done
+O: select id, pid from c order by id
+  1 rows [1|2]
+
+## update in a SNAPSHOT transaction, the parent since its key moved away #689b0e7c
+B: set transaction isolation level snapshot; begin tran; select id from p order by id
+  B: 2 rows [1 2]
+A: update p set id = 9 where id = 1
+  A: 1 affected
+B: update c set pid = 1 where id = 1
+  B: Msg 3960 state 2: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.p' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+B: if @@trancount > 0 commit
+  B: done
+O: select id, pid from c order by id
+  1 rows [1|2]
+
+## update in a SNAPSHOT transaction, the parent since another parent's column updated #05488a7d
+B: set transaction isolation level snapshot; begin tran; select id from p order by id
+  B: 2 rows [1 2]
+A: update p set v = 9 where id = 2
+  A: 1 affected
+B: update c set pid = 1 where id = 1
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select id, pid from c order by id
+  1 rows [1|1]
+
+## merge update in a SNAPSHOT transaction, the parent since deleted #f48dad57
+B: set transaction isolation level snapshot; begin tran; select id from p order by id
+  B: 2 rows [1 2]
+A: delete p where id = 1
+  A: 1 affected
+B: merge c using (values (1, 1)) s (id, pid) on c.id = s.id when matched then update set pid = s.pid;
+  B: Msg 3960 state 2: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.p' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+B: if @@trancount > 0 commit
+  B: done
+O: select id, pid from c order by id
+  1 rows [1|2]
+
+## merge update in a SNAPSHOT transaction, the parent since deleted and inserted again #7376939f
+B: set transaction isolation level snapshot; begin tran; select id from p order by id
+  B: 2 rows [1 2]
+A: delete p where id = 1; insert p values (1, 5)
+  A: 2 affected
+B: merge c using (values (1, 1)) s (id, pid) on c.id = s.id when matched then update set pid = s.pid;
+  B: Msg 3960 state 2: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.p' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+B: if @@trancount > 0 commit
+  B: done
+O: select id, pid from c order by id
+  1 rows [1|2]
+
+## merge update in a SNAPSHOT transaction, the parent since another column updated #7160b197
+B: set transaction isolation level snapshot; begin tran; select id from p order by id
+  B: 2 rows [1 2]
+A: update p set v = 9 where id = 1
+  A: 1 affected
+B: merge c using (values (1, 1)) s (id, pid) on c.id = s.id when matched then update set pid = s.pid;
+  B: Msg 3960 state 2: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.p' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+B: if @@trancount > 0 commit
+  B: done
+O: select id, pid from c order by id
+  1 rows [1|2]
+
+## merge update in a SNAPSHOT transaction, the parent since its key moved away #ec3e4c1c
+B: set transaction isolation level snapshot; begin tran; select id from p order by id
+  B: 2 rows [1 2]
+A: update p set id = 9 where id = 1
+  A: 1 affected
+B: merge c using (values (1, 1)) s (id, pid) on c.id = s.id when matched then update set pid = s.pid;
+  B: Msg 3960 state 2: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.p' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+B: if @@trancount > 0 commit
+  B: done
+O: select id, pid from c order by id
+  1 rows [1|2]
+
+## merge update in a SNAPSHOT transaction, the parent since another parent's column updated #83feaa23
+B: set transaction isolation level snapshot; begin tran; select id from p order by id
+  B: 2 rows [1 2]
+A: update p set v = 9 where id = 2
+  A: 1 affected
+B: merge c using (values (1, 1)) s (id, pid) on c.id = s.id when matched then update set pid = s.pid;
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select id, pid from c order by id
+  1 rows [1|1]
+
+## delete of a parent in a SNAPSHOT transaction, its child since deleted, indexed #0b91f248
+B: set transaction isolation level snapshot; begin tran; select id from p order by id
+  B: 3 rows [1 2 3]
+A: delete c where id = 1
+  A: 1 affected
+B: delete p where id = 1
+  B: Msg 3960 state 2: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.c' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+B: if @@trancount > 0 commit
+  B: done
+O: select id from p order by id
+  3 rows [1 2 3]
+
+## delete of a parent in a SNAPSHOT transaction, its child since deleted, not indexed #8f5f8238
+B: set transaction isolation level snapshot; begin tran; select id from p order by id
+  B: 3 rows [1 2 3]
+A: delete c where id = 1
+  A: 1 affected
+B: delete p where id = 1
+  B: Msg 3960 state 2: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.c' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+B: if @@trancount > 0 commit
+  B: done
+O: select id from p order by id
+  3 rows [1 2 3]
+
+## delete of a parent in a SNAPSHOT transaction, its child since moved to another parent, indexed #24f1b7fb
+B: set transaction isolation level snapshot; begin tran; select id from p order by id
+  B: 3 rows [1 2 3]
+A: update c set pid = 2 where id = 1
+  A: 1 affected
+B: delete p where id = 1
+  B: Msg 3960 state 2: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.c' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+B: if @@trancount > 0 commit
+  B: done
+O: select id from p order by id
+  3 rows [1 2 3]
+
+## delete of a parent in a SNAPSHOT transaction, its child since moved to another parent, not indexed #5cacd552
+B: set transaction isolation level snapshot; begin tran; select id from p order by id
+  B: 3 rows [1 2 3]
+A: update c set pid = 2 where id = 1
+  A: 1 affected
+B: delete p where id = 1
+  B: Msg 3960 state 2: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.c' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+B: if @@trancount > 0 commit
+  B: done
+O: select id from p order by id
+  3 rows [1 2 3]
+
+## delete of a parent in a SNAPSHOT transaction, its child since written in another column, indexed #3aa270aa
+B: set transaction isolation level snapshot; begin tran; select id from p order by id
+  B: 3 rows [1 2 3]
+A: update c set v = 3 where id = 1
+  A: 1 affected
+B: delete p where id = 1
+  B: Msg 547 state 0: The DELETE statement conflicted with the REFERENCE constraint "FK__c__pid". The conflict occurred in database "db", table "dbo.c", column 'pid'. The statement has been terminated.
+B: if @@trancount > 0 commit
+  B: done
+O: select id from p order by id
+  3 rows [1 2 3]
+
+## delete of a parent in a SNAPSHOT transaction, its child since written in another column, not indexed #c7f0f0d4
+B: set transaction isolation level snapshot; begin tran; select id from p order by id
+  B: 3 rows [1 2 3]
+A: update c set v = 3 where id = 1
+  A: 1 affected
+B: delete p where id = 1
+  B: Msg 3960 state 2: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.c' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+B: if @@trancount > 0 commit
+  B: done
+O: select id from p order by id
+  3 rows [1 2 3]
+
+## delete of a parent in a SNAPSHOT transaction, its child since untouched, another deleted, indexed #1837c0ee
+B: set transaction isolation level snapshot; begin tran; select id from p order by id
+  B: 3 rows [1 2 3]
+A: delete c where id = 2
+  A: 1 affected
+B: delete p where id = 1
+  B: Msg 547 state 0: The DELETE statement conflicted with the REFERENCE constraint "FK__c__pid". The conflict occurred in database "db", table "dbo.c", column 'pid'. The statement has been terminated.
+B: if @@trancount > 0 commit
+  B: done
+O: select id from p order by id
+  3 rows [1 2 3]
+
+## delete of a parent in a SNAPSHOT transaction, its child since untouched, another deleted, not indexed #04110bc0
+B: set transaction isolation level snapshot; begin tran; select id from p order by id
+  B: 3 rows [1 2 3]
+A: delete c where id = 2
+  A: 1 affected
+B: delete p where id = 1
+  B: Msg 547 state 0: The DELETE statement conflicted with the REFERENCE constraint "FK__c__pid". The conflict occurred in database "db", table "dbo.c", column 'pid'. The statement has been terminated.
+B: if @@trancount > 0 commit
+  B: done
+O: select id from p order by id
+  3 rows [1 2 3]
+
+## delete of a parent in a SNAPSHOT transaction, its child since untouched, another inserted and deleted, indexed #ff7549dd
+B: set transaction isolation level snapshot; begin tran; select id from p order by id
+  B: 3 rows [1 2 3]
+A: insert c values (7, 1, 0); delete c where id = 7
+  A: 2 affected
+B: delete p where id = 1
+  B: Msg 547 state 0: The DELETE statement conflicted with the REFERENCE constraint "FK__c__pid". The conflict occurred in database "db", table "dbo.c", column 'pid'. The statement has been terminated.
+B: if @@trancount > 0 commit
+  B: done
+O: select id from p order by id
+  3 rows [1 2 3]
+
+## delete of a parent in a SNAPSHOT transaction, its child since untouched, another inserted and deleted, not indexed #b3d57a14
+B: set transaction isolation level snapshot; begin tran; select id from p order by id
+  B: 3 rows [1 2 3]
+A: insert c values (7, 1, 0); delete c where id = 7
+  A: 2 affected
+B: delete p where id = 1
+  B: Msg 547 state 0: The DELETE statement conflicted with the REFERENCE constraint "FK__c__pid". The conflict occurred in database "db", table "dbo.c", column 'pid'. The statement has been terminated.
+B: if @@trancount > 0 commit
+  B: done
+O: select id from p order by id
+  3 rows [1 2 3]
+
+## key update of a parent in a SNAPSHOT transaction, its child since deleted, indexed #a7c01334
+B: set transaction isolation level snapshot; begin tran; select id from p order by id
+  B: 3 rows [1 2 3]
+A: delete c where id = 1
+  A: 1 affected
+B: update p set id = 8 where id = 1
+  B: Msg 3960 state 2: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.c' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+B: if @@trancount > 0 commit
+  B: done
+O: select id from p order by id
+  3 rows [1 2 3]
+
+## key update of a parent in a SNAPSHOT transaction, its child since deleted, not indexed #be6d93c6
+B: set transaction isolation level snapshot; begin tran; select id from p order by id
+  B: 3 rows [1 2 3]
+A: delete c where id = 1
+  A: 1 affected
+B: update p set id = 8 where id = 1
+  B: Msg 3960 state 2: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.c' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+B: if @@trancount > 0 commit
+  B: done
+O: select id from p order by id
+  3 rows [1 2 3]
+
+## key update of a parent in a SNAPSHOT transaction, its child since moved to another parent, indexed #4ba58b7b
+B: set transaction isolation level snapshot; begin tran; select id from p order by id
+  B: 3 rows [1 2 3]
+A: update c set pid = 2 where id = 1
+  A: 1 affected
+B: update p set id = 8 where id = 1
+  B: Msg 3960 state 2: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.c' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+B: if @@trancount > 0 commit
+  B: done
+O: select id from p order by id
+  3 rows [1 2 3]
+
+## key update of a parent in a SNAPSHOT transaction, its child since moved to another parent, not indexed #3dd54b06
+B: set transaction isolation level snapshot; begin tran; select id from p order by id
+  B: 3 rows [1 2 3]
+A: update c set pid = 2 where id = 1
+  A: 1 affected
+B: update p set id = 8 where id = 1
+  B: Msg 3960 state 2: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.c' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+B: if @@trancount > 0 commit
+  B: done
+O: select id from p order by id
+  3 rows [1 2 3]
+
+## key update of a parent in a SNAPSHOT transaction, its child since written in another column, indexed #b04451b8
+B: set transaction isolation level snapshot; begin tran; select id from p order by id
+  B: 3 rows [1 2 3]
+A: update c set v = 3 where id = 1
+  A: 1 affected
+B: update p set id = 8 where id = 1
+  B: Msg 547 state 0: The UPDATE statement conflicted with the REFERENCE constraint "FK__c__pid". The conflict occurred in database "db", table "dbo.c", column 'pid'. The statement has been terminated.
+B: if @@trancount > 0 commit
+  B: done
+O: select id from p order by id
+  3 rows [1 2 3]
+
+## key update of a parent in a SNAPSHOT transaction, its child since written in another column, not indexed #78fc6903
+B: set transaction isolation level snapshot; begin tran; select id from p order by id
+  B: 3 rows [1 2 3]
+A: update c set v = 3 where id = 1
+  A: 1 affected
+B: update p set id = 8 where id = 1
+  B: Msg 3960 state 2: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.c' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+B: if @@trancount > 0 commit
+  B: done
+O: select id from p order by id
+  3 rows [1 2 3]
+
+## key update of a parent in a SNAPSHOT transaction, its child since untouched, another deleted, indexed #2c9e7211
+B: set transaction isolation level snapshot; begin tran; select id from p order by id
+  B: 3 rows [1 2 3]
+A: delete c where id = 2
+  A: 1 affected
+B: update p set id = 8 where id = 1
+  B: Msg 547 state 0: The UPDATE statement conflicted with the REFERENCE constraint "FK__c__pid". The conflict occurred in database "db", table "dbo.c", column 'pid'. The statement has been terminated.
+B: if @@trancount > 0 commit
+  B: done
+O: select id from p order by id
+  3 rows [1 2 3]
+
+## key update of a parent in a SNAPSHOT transaction, its child since untouched, another deleted, not indexed #54f19ad7
+B: set transaction isolation level snapshot; begin tran; select id from p order by id
+  B: 3 rows [1 2 3]
+A: delete c where id = 2
+  A: 1 affected
+B: update p set id = 8 where id = 1
+  B: Msg 547 state 0: The UPDATE statement conflicted with the REFERENCE constraint "FK__c__pid". The conflict occurred in database "db", table "dbo.c", column 'pid'. The statement has been terminated.
+B: if @@trancount > 0 commit
+  B: done
+O: select id from p order by id
+  3 rows [1 2 3]
+
+## key update of a parent in a SNAPSHOT transaction, its child since untouched, another inserted and deleted, indexed #363bbc21
+B: set transaction isolation level snapshot; begin tran; select id from p order by id
+  B: 3 rows [1 2 3]
+A: insert c values (7, 1, 0); delete c where id = 7
+  A: 2 affected
+B: update p set id = 8 where id = 1
+  B: Msg 547 state 0: The UPDATE statement conflicted with the REFERENCE constraint "FK__c__pid". The conflict occurred in database "db", table "dbo.c", column 'pid'. The statement has been terminated.
+B: if @@trancount > 0 commit
+  B: done
+O: select id from p order by id
+  3 rows [1 2 3]
+
+## key update of a parent in a SNAPSHOT transaction, its child since untouched, another inserted and deleted, not indexed #17fb19db
+B: set transaction isolation level snapshot; begin tran; select id from p order by id
+  B: 3 rows [1 2 3]
+A: insert c values (7, 1, 0); delete c where id = 7
+  A: 2 affected
+B: update p set id = 8 where id = 1
+  B: Msg 547 state 0: The UPDATE statement conflicted with the REFERENCE constraint "FK__c__pid". The conflict occurred in database "db", table "dbo.c", column 'pid'. The statement has been terminated.
+B: if @@trancount > 0 commit
+  B: done
+O: select id from p order by id
+  3 rows [1 2 3]
+
+## a child inserted in a SNAPSHOT transaction, its parent since changed in another column, clustered key #b6791d6b
+B: set transaction isolation level snapshot; begin tran; select id from p order by id
+  B: 2 rows [1 2]
+A: update p set v = 9 where id = 1
+  A: 1 affected
+B: insert c values (3, 1)
+  B: Msg 3960 state 2: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.p' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+B: if @@trancount > 0 commit
+  B: done
+O: select id, pid from c order by id
+  0 rows []
+
+## a child inserted in a SNAPSHOT transaction, its parent since changed in another column, nonclustered key #489efdbe
+B: set transaction isolation level snapshot; begin tran; select id from p order by id
+  B: 2 rows [1 2]
+A: update p set v = 9 where id = 1
+  A: 1 affected
+B: insert c values (3, 1)
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select id, pid from c order by id
+  1 rows [3|1]
+
+## a child inserted in a SNAPSHOT transaction, its parent since changed in its other key, clustered key #986d3f0a
+B: set transaction isolation level snapshot; begin tran; select id from p order by id
+  B: 2 rows [1 2]
+A: update p set u = 90 where id = 1
+  A: 1 affected
+B: insert c values (3, 1)
+  B: Msg 3960 state 2: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.p' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+B: if @@trancount > 0 commit
+  B: done
+O: select id, pid from c order by id
+  0 rows []
+
+## a child inserted in a SNAPSHOT transaction, its parent since changed in its other key, nonclustered key #56ea6ec0
+B: set transaction isolation level snapshot; begin tran; select id from p order by id
+  B: 2 rows [1 2]
+A: update p set u = 90 where id = 1
+  A: 1 affected
+B: insert c values (3, 1)
+  B: Msg 3960 state 2: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.p' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+B: if @@trancount > 0 commit
+  B: done
+O: select id, pid from c order by id
+  0 rows []
+
+## insert under SNAPSHOT alone as its parent is being deleted #d5cb16a6
+A: begin tran; delete p where id = 1
+  A: 1 affected
+B: set transaction isolation level snapshot; insert c values (3, 1)
+  B waits
+A: commit
+  A: done
+  B: Msg 3960 state 2: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.p' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+B?
+O: select id, pid from c order by id
+  1 rows [1|2]
+
+## insert two under SNAPSHOT alone as its parent is being deleted #6e6dcbd3
+A: begin tran; delete p where id = 1
+  A: 1 affected
+B: set transaction isolation level snapshot; insert c values (3, 1), (4, 1)
+  B waits
+A: commit
+  A: done
+  B: Msg 3960 state 2: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.p' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+B?
+O: select id, pid from c order by id
+  1 rows [1|2]
+
+## insert select under SNAPSHOT alone as its parent is being deleted #1d4b0c7e
+A: begin tran; delete p where id = 1
+  A: 1 affected
+B: set transaction isolation level snapshot; insert c select k, 1 from src
+  B waits
+A: commit
+  A: done
+  B: Msg 3960 state 2: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.p' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+B?
+O: select id, pid from c order by id
+  1 rows [1|2]
+
+## merge insert under SNAPSHOT alone as its parent is being deleted #9aa0d640
+A: begin tran; delete p where id = 1
+  A: 1 affected
+B: set transaction isolation level snapshot; merge c using (values (3, 1)) s (id, pid) on c.id = s.id when not matched then insert (id, pid) values (s.id, s.pid);
+  B waits
+A: commit
+  A: done
+  B: Msg 3960 state 2: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.p' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+B?
+O: select id, pid from c order by id
+  1 rows [1|2]
+
+## a child with a duplicate key and no parent, a failed CHECK and no parent #0af532b0
+A: insert c values (1, 9, 1)
+  A: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__c'. Cannot insert duplicate key in object 'dbo.c'. The duplicate key value is (1). The statement has been terminated.
+A: insert c values (2, 9, -1)
+  A: Msg 547 state 0: The INSERT statement conflicted with the CHECK constraint "CK__c__v". The conflict occurred in database "db", table "dbo.c", column 'v'. The statement has been terminated.
+A: update c set id = 1, pid = 9 where id = 1
+  A: Msg 547 state 0: The UPDATE statement conflicted with the FOREIGN KEY constraint "FK__c__pid". The conflict occurred in database "db", table "dbo.p", column 'id'. The statement has been terminated.
+O: select id, pid from c order by id
+  1 rows [1|1]
+

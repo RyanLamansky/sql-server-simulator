@@ -295,10 +295,11 @@ partial class Simulation
     }
 
     /// <summary>
-    /// Checks a new edge row against each of its table's edge constraints: the
+    /// Checks an edge row just written against each of its table's edge constraints: the
     /// row's pair of node tables must be one a clause admits, and both nodes
     /// must exist — Msg 547 naming the constraint otherwise (probed 2026-09-27
-    /// against SQL Server 2025).
+    /// against SQL Server 2025). It follows the write as a foreign key's check
+    /// does (<see cref="EnforceOutgoingForeignKeys"/>).
     /// </summary>
     internal static void EnforceEdgeConstraints(HeapTable table, SqlValue[] row, ParserContext context, string verb)
     {
@@ -317,8 +318,8 @@ partial class Simulation
             if (constraint.IsDisabled)
                 continue;
             if (!constraint.Admits(fromObjectId, toObjectId)
-                || !NodeExists(database, fromObjectId, fromId)
-                || !NodeExists(database, toObjectId, toId))
+                || !NodeExists(context.Batch, database, fromObjectId, fromId)
+                || !NodeExists(context.Batch, database, toObjectId, toId))
             {
                 throw SimulatedSqlException.EdgeConstraintConflict(verb, constraint.Name, database.Name, QualifiedEdgeName(database, table));
             }
@@ -328,12 +329,12 @@ partial class Simulation
     private static string QualifiedEdgeName(Database database, HeapTable table) =>
         $"{GraphColumns.SchemaOf(database, table)?.Name ?? Database.DefaultSchemaName}.{table.Name}";
 
-    private static bool NodeExists(Database database, int objectId, SqlValue graphId)
+    private static bool NodeExists(BatchContext batch, Database database, int objectId, SqlValue graphId)
     {
         if (GraphColumns.FindByObjectId(database, objectId) is not { GraphKind: GraphTableKind.Node } node)
             return false;
         var storage = node.StorageOrdinals[GraphColumns.OrdinalOf(node, GraphColumnKind.GraphId)];
-        return HeapSeekCache.For(node.Heap).AnyRowMatches(node.Heap, node.StoredColumns, [storage], [SqlType.BigInt], new SqlValueKey([graphId.CoerceTo(SqlType.BigInt)]));
+        return KeyIsCarried(batch, node, [storage], [SqlType.BigInt], new SqlValueKey([graphId.CoerceTo(SqlType.BigInt)]), LockMode.Shared);
     }
 
     /// <summary>The edge constraints across <paramref name="database"/> with a clause naming <paramref name="node"/>.</summary>
@@ -381,11 +382,23 @@ partial class Simulation
             // keeps the node table from being truncated or dropped.
             if (constraint.IsDisabled)
                 continue;
+            // An edge another session is deleting or inserting reaches the node
+            // or doesn't once that write settles.
+            var lockable = IsLockableTable(edge);
+            if (lockable)
+                context.Batch.AwaitUncommittedDeletes(edge);
             var reaching = EdgesReaching(edge, node.ObjectId, deletedIds);
-            if (reaching.Count == 0)
-                continue;
             if (!constraint.CascadeOnDelete)
-                throw SimulatedSqlException.EdgeReferenceConflict("DELETE", constraint.Name, database.Name, QualifiedEdgeName(database, edge));
+            {
+                foreach (var (pageIndex, slotIndex, _) in reaching)
+                {
+                    if (lockable)
+                        _ = context.Batch.AwaitRowWritersOf(edge, edge.GetOrCreateRowLock(pageIndex, slotIndex));
+                    if (edge.Heap.ReadLiveRow(pageIndex, slotIndex) is not null)
+                        throw SimulatedSqlException.EdgeReferenceConflict("DELETE", constraint.Name, database.Name, QualifiedEdgeName(database, edge));
+                }
+                continue;
+            }
             // Unlike a foreign key's cascade, this one fires no DELETE trigger
             // on the edge table (probed 2026-09-27 against SQL Server 2025).
             var undoLog = context.Batch.CurrentUndoLog;
