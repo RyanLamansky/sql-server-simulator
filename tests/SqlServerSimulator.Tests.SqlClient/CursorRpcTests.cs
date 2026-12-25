@@ -756,4 +756,17 @@ public sealed class CursorRpcTests
         AreEqual(2, reader.GetInt32(3));
         AreEqual(1, reader.GetInt32(4));
     }
+
+    [TestMethod]
+    public async Task CursorOpen_WithoutItsLastParameters_Opens()
+    {
+        await using var listener = await new Simulation().ListenLocalAsync(0, Token);
+        await using var connection = await OpenWithTableAsync(listener, Token);
+        await using var cmd = Proc("sp_cursoropen", connection);
+        var handle = Out("@cursor");
+        _ = cmd.Parameters.Add(handle);
+        _ = cmd.Parameters.Add(new SqlParameter("@stmt", SqlDbType.NVarChar, 4000) { Value = "SELECT id FROM dbo.curp" });
+        _ = await cmd.ExecuteNonQueryAsync(Token);
+        HasCount(2, await FetchAsync(connection, (int)handle.Value, 2, 0, 2, Token));
+    }
 }

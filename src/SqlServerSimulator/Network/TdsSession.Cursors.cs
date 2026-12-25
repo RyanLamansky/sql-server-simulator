@@ -187,11 +187,18 @@ internal sealed partial class TdsSession
             foreach (var (ordinal, pname, value) in extraReturns)
                 TdsTypeCodec.WriteReturnValue(writer, ordinal, pname, DbType.Int32, value);
         }
-        TdsTypeCodec.WriteReturnValue(writer, (ushort)cursorOrdinal, parameters[cursorOrdinal].Name, DbType.Int32, opening.Handle);
-        TdsTypeCodec.WriteReturnValue(writer, (ushort)scrollOrdinal, parameters[scrollOrdinal].Name, DbType.Int32, opening.Scroll);
-        TdsTypeCodec.WriteReturnValue(writer, (ushort)ccOrdinal, parameters[ccOrdinal].Name, DbType.Int32, opening.Cc);
-        TdsTypeCodec.WriteReturnValue(writer, (ushort)rowcountOrdinal, parameters[rowcountOrdinal].Name, DbType.Int32, opening.RowCount is { } rowcount ? rowcount : parameters[rowcountOrdinal].Value);
+        Return(cursorOrdinal, opening.Handle);
+        Return(scrollOrdinal, opening.Scroll);
+        Return(ccOrdinal, opening.Cc);
+        Return(rowcountOrdinal, opening.RowCount);
         this.CompleteCursorRpc(writer, moreRequests, error: opening.Error is not null);
+
+        // All but the handle may be left out of the call.
+        void Return(int ordinal, int? value)
+        {
+            if (ordinal < parameters.Count)
+                TdsTypeCodec.WriteReturnValue(writer, (ushort)ordinal, parameters[ordinal].Name, DbType.Int32, value ?? parameters[ordinal].Value);
+        }
     }
 
     // ---- sp_cursorfetch ---------------------------------------------------
