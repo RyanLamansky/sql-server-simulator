@@ -249,19 +249,26 @@ internal abstract partial class Collation
         var isSqlPrefix = prefix.StartsWith("SQL_", StringComparison.OrdinalIgnoreCase);
         if (isSqlPrefix)
         {
-            if (!SqlServerSortOrders.ContainsKey(name)) return false;
+            if (Spelled(SqlServerSortOrders.Keys, name) is not { } shipped) return false;
+            name = shipped;
         }
         else
         {
             if (!PrefixToPattern.TryGetValue(prefix, out var patternIdx)) return false;
             var tail = name[prefix.Length..];
-            if (!GetPatternTails(patternIdx).Contains(tail)) return false;
+            if (Spelled(GetPatternTails(patternIdx), tail) is not { } shipped) return false;
+            name = Spelled(KnownPrefixes.Keys, prefix) + shipped;
         }
 
         if (!IsCoherent(flags)) return false;
 
         collation = CreateInstance(name, prefix, prefixInfo, version, codePage, flags);
         return true;
+
+        // Real reports a collation by the name it ships under, however a
+        // statement spelled it (probed 2026-12-25 against SQL Server 2025).
+        static string? Spelled(IEnumerable<string> shipped, string written) =>
+            shipped.FirstOrDefault(name => name.Equals(written, StringComparison.OrdinalIgnoreCase));
     }
 
     [GeneratedRegex("^[A-Za-z0-9_]+$")]

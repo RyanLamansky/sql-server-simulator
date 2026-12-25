@@ -2787,8 +2787,8 @@ partial class Simulation
                         Name n => n.Value,
                         _ => throw SimulatedSqlException.SyntaxErrorNear(context),
                     }, context.Batch);
-                    if (!Collation.IsRecognized(collationName))
-                        throw SimulatedSqlException.InvalidCollation(collationName, state: 2);
+                    collationName = Collation.TryGet(collationName)?.Name
+                        ?? throw SimulatedSqlException.InvalidCollation(collationName, state: 2);
                     columnCollation = collationName;
                     context.MoveNextOptional();
                     continue;

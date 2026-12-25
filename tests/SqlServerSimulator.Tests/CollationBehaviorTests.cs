@@ -306,11 +306,11 @@ public sealed class CollationBehaviorTests
     {
         // CREATE TABLE accepts a lowercase collation name — verifies the
         // recognized-collation lookup is case-insensitive (collation names
-        // are themselves case-insensitive identifiers in SQL Server). The
-        // stored / round-tripped form reflects what was typed.
+        // are themselves case-insensitive identifiers in SQL Server), and
+        // reports the collation by its own spelling (probed 2026-12-25).
         var sim = new Simulation();
         _ = sim.ExecuteNonQuery("CREATE TABLE t (c nvarchar(50) COLLATE sql_latin1_general_cp1_ci_as)");
-        AreEqual("sql_latin1_general_cp1_ci_as", sim.ExecuteScalar(
+        AreEqual("SQL_Latin1_General_CP1_CI_AS", sim.ExecuteScalar(
             "SELECT collation_name FROM sys.columns WHERE name = 'c'"));
     }
 

@@ -1037,8 +1037,8 @@ partial class Simulation
                 Name n => n.Value,
                 _ => throw SimulatedSqlException.SyntaxErrorNear(context),
             }, context.Batch);
-            if (!Collation.IsRecognized(newCollationName))
-                throw SimulatedSqlException.InvalidCollation(newCollationName, state: 2);
+            newCollationName = Collation.TryGet(newCollationName)?.Name
+                ?? throw SimulatedSqlException.InvalidCollation(newCollationName, state: 2);
             context.MoveNextOptional();
         }
 

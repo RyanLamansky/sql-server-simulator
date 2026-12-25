@@ -97,6 +97,19 @@ public sealed class CreateDropDatabaseTests
         => AreEqual("Latin1_General_CI_AS", new Simulation().ExecuteScalar(
             "create database foo collate Latin1_General_CI_AS; select databasepropertyex('foo', 'Collation')"));
 
+    /// <summary>A collation reads back under the name it ships by, however it was typed (probed 2026-12-25 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("finnish_swedish_ci_as", "Finnish_Swedish_CI_AS")]
+    [DataRow("sql_latin1_general_pref_cp1_ci_as", "SQL_Latin1_General_Pref_CP1_CI_AS")]
+    [DataRow("LATIN1_GENERAL_100_ci_as_KS_ws_SC_utf8", "Latin1_General_100_CI_AS_KS_WS_SC_UTF8")]
+    [DataRow("japanese_xjis_140_CS_as_VSS", "Japanese_XJIS_140_CS_AS_VSS")]
+    public void CollationName_ReadsAsShipped(string written, string shipped)
+    {
+        var sim = new Simulation();
+        AreEqual(shipped, sim.ExecuteScalar($"create table t (a varchar(5) collate {written}); select collation_name from sys.columns where object_id = object_id('t')"));
+        AreEqual(shipped, sim.ExecuteScalar($"create database foo collate {written}; select databasepropertyex('foo', 'Collation')"));
+    }
+
     [TestMethod]
     public void CreateDatabase_FileAndOptionClauses_Discarded()
         => AreEqual(1, new Simulation().ExecuteBatchesScalar("create database foo on (name = 'x', filename = 'y') log on (name = 'xl', filename = 'yl')", """
