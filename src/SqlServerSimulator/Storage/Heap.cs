@@ -1108,8 +1108,11 @@ internal sealed class Heap(bool sessionPrivate = false)
 
     /// <summary>
     /// <see cref="EnumerateRowsWithAddress"/> for a read that waits on other
-    /// sessions' writes, a deleted slot coming too, with null bytes: a delete
-    /// begun since the read waited out the ones in flight may yet roll back.
+    /// sessions' writes, a deleted slot coming too, with null bytes, unless its
+    /// delete has committed: one begun since the read waited out the ones in
+    /// flight may yet roll back. A table keeps the slots of the rows deleted
+    /// from it, so a reader asking of each cost a scan of 1,000 rows five times
+    /// as much once 20,000 had come and gone (measured 2026-12-25).
     /// Such a one may have emptied a page at the front too, so the walk starts
     /// no later than <paramref name="firstPage"/>, read ahead of that wait
     /// (<see cref="Parser.BatchContext.FirstPageToRead"/>).
@@ -1130,7 +1133,7 @@ internal sealed class Heap(bool sessionPrivate = false)
                     case SlotRead.Live:
                         yield return (p, slotIndex, bytes);
                         break;
-                    case SlotRead.Tombstoned:
+                    case SlotRead.Tombstoned when !page.IsSlotReclaimable(slotIndex):
                         yield return (p, slotIndex, null);
                         break;
                     default:
