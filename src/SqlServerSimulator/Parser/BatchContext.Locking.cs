@@ -520,6 +520,22 @@ internal sealed partial class BatchContext
             : plan.WithVersioningRule(lockingRead: true, snapshotConflictCheck: hints.UpdLock || hints.XLock || hints.TabLockX);
     }
 
+    /// <summary>
+    /// Takes the table lock a view's or inline function's body wants on
+    /// <paramref name="table"/> for the statement reading it, or logs it with
+    /// the statement's own for a run of its plan: real locks every table a
+    /// query names as it starts, whether or not it comes to read the body's
+    /// rows (probed 2026-12-25 against SQL Server 2025: a view hinted
+    /// <c>TABLOCKX</c> inside holds its table under <c>WHERE 1 = 0</c>).
+    /// </summary>
+    private void LockBodyRead(HeapTable table, in Selection.TableHintInfo hints, bool readsRows)
+    {
+        if (this.BindsOnly)
+            this.BoundFor?.LockBodyRead(table, hints, readsRows);
+        else if (!this.IsSkipping)
+            _ = this.AcquireDataLockIfApplicable(table, hints, isWrite: false, readsRows);
+    }
+
     private DataLockPlan AcquireDataLockCore(HeapTable table, Selection.TableHintInfo hints, bool isWrite, bool readsRows)
     {
         // A vector index makes its table read-only, which real settles
@@ -558,9 +574,16 @@ internal sealed partial class BatchContext
         // A skipped statement — an un-taken branch, or a batch compiling before
         // it runs — touches no rows, and a transaction-scoped lock taken for it
         // would outlive it. Nor does a body parsed to be bound alone, whose
-        // wait would come as the batch compiles, ahead of its LOCK_TIMEOUT.
-        if (this.IsSkipping || this.BindsOnly)
+        // wait would come as the batch compiles, ahead of its LOCK_TIMEOUT:
+        // the statement it is bound for takes its table locks as it runs. One
+        // that only describes its result reads none either.
+        if (this.IsSkipping || this.Connection.FmtOnly)
             return DataLockPlan.Bypass;
+        if (this.BindsOnly)
+        {
+            this.BoundFor?.LockBodyRead(table, hints, readsRows);
+            return DataLockPlan.Bypass;
+        }
         if (table.IsTableVariable)
             return DataLockPlan.Bypass;
         if (IsLocalTempName(table.Name))

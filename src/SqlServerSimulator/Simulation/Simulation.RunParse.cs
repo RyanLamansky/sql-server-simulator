@@ -66,6 +66,8 @@ partial class Simulation
         catch (Exception refused) when (refused is SimulatedSqlException or RunParseDeclinedException or NotSupportedException)
         {
             Abandon(walk, start, parserState, heldLocks);
+            if (refused is SimulatedSqlException { EndedLockWait: true })
+                throw;
             return null;
         }
         finally
@@ -136,6 +138,8 @@ partial class Simulation
             EndPrincipalWatch(recording);
             RunParseAudit.Verify(walk, before);
 #endif
+            if (refused is SimulatedSqlException { EndedLockWait: true })
+                throw;
             return RunMutation(context, parse);
         }
         finally

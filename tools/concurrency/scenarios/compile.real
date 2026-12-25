@@ -52,6 +52,78 @@ A: rollback
   A: done
 B?
 
+## create view over the table #eb6328de
+A: begin tran; select count(*) from q with (tablockx)
+  A: 1 rows [1]
+B: exec('create view w2 as select * from q'); select 1
+  B: 1 rows [1]
+A: rollback
+  A: done
+B?
+
+## create function over the table #1b6af719
+A: begin tran; select count(*) from q with (tablockx)
+  A: 1 rows [1]
+B: exec('create function g2() returns table as return (select * from q)'); select 1
+  B: 1 rows [1]
+A: rollback
+  A: done
+B?
+
+## create function with a body #f0002fd2
+A: begin tran; select count(*) from q with (tablockx)
+  A: 1 rows [1]
+B: exec('create function h2() returns int as begin return (select count(*) from q) end'); select 1
+  B: 1 rows [1]
+A: rollback
+  A: done
+B?
+
+## create procedure over the table #cf8fcf7c
+A: begin tran; select count(*) from q with (tablockx)
+  A: 1 rows [1]
+B: exec('create procedure p2 as select * from q'); select 1
+  B: 1 rows [1]
+A: rollback
+  A: done
+B?
+
+## alter view #b51256f5
+A: begin tran; select count(*) from q with (tablockx)
+  A: 1 rows [1]
+B: exec('alter view w as select id from q'); select 1
+  B: 1 rows [1]
+A: rollback
+  A: done
+B?
+
+## refresh view #22dfe0ff
+A: begin tran; select count(*) from q with (tablockx)
+  A: 1 rows [1]
+B: exec sp_refreshview 'w'; select 1
+  B: 1 rows [1]
+A: rollback
+  A: done
+B?
+
+## describe #2ca26ea1
+A: begin tran; select count(*) from q with (tablockx)
+  A: 1 rows [1]
+B: set nocount on; exec sp_describe_first_result_set N'select v from w'; select 1
+  B: 1 rows [False|1|v|False|56|int|4|10|0|NULL|NULL|NULL|NULL|NULL|NULL|NULL|NULL|NULL|NULL|False|False|False|NULL|NULL|NULL|NULL|NULL|False|NULL|True|False|False|NULL|NULL|NULL|56|4|NULL|NULL] 1 rows [1]
+A: rollback
+  A: done
+B?
+
+## fmtonly #fcf447a7
+A: begin tran; select count(*) from q with (tablockx)
+  A: 1 rows [1]
+B: set fmtonly on; exec('select v from w'); set fmtonly off; select 1
+  B: 0 rows [] 1 rows [1]
+A: rollback
+  A: done
+B?
+
 ## timeout then view #0ba8a6c8
 A: begin tran; select count(*) from q with (tablockx)
   A: 1 rows [1]

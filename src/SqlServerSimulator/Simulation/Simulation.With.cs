@@ -273,17 +273,63 @@ partial class Simulation
     internal static CteBinding CteUnderLockHints(ParserContext context, CteBinding binding, in Selection.TableHintInfo hints)
     {
         var lockHints = hints.LockHints.Beneath(context.Batch.InheritedLockHints);
-        if (lockHints.LocksAs(binding.LockHints) || binding.Plan is null || binding.IsRecursive || context.Batch.BindErrors is { Count: > 0 })
+        if (binding.Plan is null || context.Batch.BindErrors is { Count: > 0 })
             return binding;
+        if (ParsedUnderLockHints(binding, lockHints) is { } known)
+            return known;
+        // The CTEs a body reads are parsed ahead of it, so a long chain of them
+        // is parsed one at a time rather than each within the one that reads it.
+        var pending = new Stack<(CteBinding Cte, Selection.TableHintInfo LockHints)>([(binding, lockHints)]);
+        while (pending.TryPeek(out var next))
+        {
+            if (ParsedUnderLockHints(next.Cte, next.LockHints) is not null)
+            {
+                _ = pending.Pop();
+                continue;
+            }
+            var ahead = pending.Count;
+            foreach (var (read, readHints) in next.Cte.Reads)
+            {
+                var beneath = readHints.Beneath(next.LockHints);
+                if (ParsedUnderLockHints(read, beneath) is null)
+                {
+                    pending.Push((read, beneath));
+                    break;
+                }
+            }
+            if (pending.Count == ahead)
+                ParseAgainUnderLockHints(context, next.Cte, next.LockHints);
+        }
+        return ParsedUnderLockHints(binding, lockHints)!;
+    }
+
+    /// <summary>
+    /// <paramref name="binding"/>, or the parse of its body its references
+    /// under <paramref name="lockHints"/> share; null where there is none.
+    /// </summary>
+    private static CteBinding? ParsedUnderLockHints(CteBinding binding, in Selection.TableHintInfo lockHints)
+    {
+        if (binding.IsRecursive || lockHints.LocksAs(binding.LockHints))
+            return binding;
+        foreach (var parsed in binding.UnderLockHints)
+        {
+            if (parsed.LockHints.LocksAs(lockHints))
+                return parsed;
+        }
+        return null;
+    }
+
+    private static void ParseAgainUnderLockHints(ParserContext context, CteBinding binding, in Selection.TableHintInfo lockHints)
+    {
         // The body sees the CTEs ahead of its own.
         var visible = new Dictionary<string, CteBinding>(StringComparer.OrdinalIgnoreCase);
         foreach (var (name, sibling) in context.CteBindings!)
         {
-            if (ReferenceEquals(sibling, binding.Original ?? binding))
+            if (ReferenceEquals(sibling, binding))
                 break;
             visible[name] = sibling;
         }
-        var again = new CteBinding(binding.Name, binding.ColumnNames, binding.Database) { Original = binding.Original ?? binding, Body = binding.Body, LockHints = lockHints, TakesReaderDemand = binding.TakesReaderDemand };
+        var again = new CteBinding(binding.Name, binding.ColumnNames, binding.Database) { Original = binding, Body = binding.Body, LockHints = lockHints, TakesReaderDemand = binding.TakesReaderDemand };
         var reference = context.SaveCheckpoint();
         using var bindings = ParserScope.Enter(ref context.CteBindings, visible);
         using var beneath = ParserScope.Enter(ref context.Batch.InheritedLockHints, lockHints);
@@ -297,7 +343,7 @@ partial class Simulation
         {
             context.RestoreCheckpoint(reference);
         }
-        return again;
+        binding.UnderLockHints.Add(again);
     }
 
     /// <summary>
@@ -313,6 +359,7 @@ partial class Simulation
     {
         using var securables = ParserScope.Enter(ref context.SecurableSink, []);
         using var readColumns = ParserScope.Enter(ref context.ReadColumnSink, []);
+        using var readCtes = ParserScope.Enter(ref context.CteReadSink, binding.Reads);
         // Real refuses NEXT VALUE FOR inside a common table expression by
         // name (Msg 11719, probe-confirmed) — over the body's whole parse,
         // not merely its clauses.

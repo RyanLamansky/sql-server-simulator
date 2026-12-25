@@ -122,7 +122,15 @@ partial class Simulation
         compileBatch.SendFipsWarnings();
         if (SettleSilentCompileEnd(compileBatch, errors) is { } silent)
             return silent;
-        var failures = this.InliningFailuresOf(compileBatch, inlined);
+        List<(int Position, SimulatedSqlException Failure)>? failures;
+        try
+        {
+            failures = errors.Exists(static error => error.EndedLockWait) ? null : this.InliningFailuresOf(compileBatch, inlined);
+        }
+        catch (SimulatedSqlException waited) when (waited.EndedLockWait)
+        {
+            return waited;
+        }
         if (errors.Exists(static error => error.PreemptsBinderErrors))
         {
             SimulatedSqlException.DropBinderErrorsBehindDeclarations(errors);

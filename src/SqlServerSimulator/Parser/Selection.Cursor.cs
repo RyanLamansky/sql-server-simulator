@@ -768,7 +768,7 @@ internal sealed partial class Selection
 
         if (source.BackingView is { } view)
         {
-            if (batch.Connection.Simulation.TryParseViewBodyPlan(batch, view) is not { } body)
+            if (batch.Connection.Simulation.TryParseViewBodyPlan(batch, view, source.BodyLockHints) is not { } body)
                 return null;
             // The columns the cursor's query never reads go uncomputed, as
             // they do when the view's rows are read in a statement.
@@ -1399,7 +1399,7 @@ internal sealed partial class Selection
             {
                 values[i] = plan.Projections[i].Run(runtime);
             }
-            catch (SimulatedSqlException error)
+            catch (SimulatedSqlException error) when (!error.EndedLockWait)
             {
                 projectionError = error;
                 values[i] = SqlValue.Null(SqlType.Int32);

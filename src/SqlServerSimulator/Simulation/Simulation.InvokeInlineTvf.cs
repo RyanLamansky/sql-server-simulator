@@ -152,7 +152,7 @@ partial class Simulation
         connection.AnsiNulls = function.UsesAnsiNulls;
         // Body errors attribute to the outer invoking statement (probe-
         // confirmed: real reports the referencing SELECT's line, no procedure).
-        var innerBatch = new BatchContext(bodyCommand, variables, dummyFrame) { SuppressDiagnosticsResolution = true, BindsModuleDefinition = true, ModuleSchema = function.Schema, LineOffset = function.BodyLineOffset, InheritedLockHints = lockHints };
+        var innerBatch = new BatchContext(bodyCommand, variables, dummyFrame) { SuppressDiagnosticsResolution = true, BindsModuleDefinition = true, RunsBoundBody = true, ModuleSchema = function.Schema, LineOffset = function.BodyLineOffset, InheritedLockHints = lockHints };
         SeedTableValuedParameters(innerBatch, outerBatch, function.Parameters, tableArguments);
         // Inlined into the referencing statement — same current-time freeze,
         // so a per-row APPLY reads one constant value (matching real).
@@ -300,7 +300,7 @@ partial class Simulation
 #if DEBUG
             using var principalIndependent = PlanCacheCaptureAudit.SuspendPrincipalWatch();
 #endif
-            _ = ParseInlineTvfCall(batch, inline, bound, name);
+            _ = ParseInlineTvfCall(batch, inline, bound, name, locksForOuter: true);
         }
         catch (SimulatedSqlException error) when (!error.BindsWithBatch && !error.EndedLockWait)
         {
@@ -337,9 +337,11 @@ partial class Simulation
     /// <summary>
     /// An inline function's body parsed with <paramref name="arguments"/>
     /// evaluated as its parameters' values, to bind it or, without
-    /// <paramref name="bindsOnly"/>, for the caller to run.
+    /// <paramref name="bindsOnly"/>, for the caller to run. With
+    /// <paramref name="locksForOuter"/> it is bound for a statement that reads
+    /// it, which locks the tables it names (<see cref="BatchContext.BoundFor"/>).
     /// </summary>
-    private static Selection ParseInlineTvfCall(BatchContext batch, InlineTableValuedFunction inline, Expression?[] arguments, MultiPartName name, bool inlinesArguments = false, bool browseFlatten = false, bool bindsOnly = true)
+    private static Selection ParseInlineTvfCall(BatchContext batch, InlineTableValuedFunction inline, Expression?[] arguments, MultiPartName name, bool inlinesArguments = false, bool browseFlatten = false, bool bindsOnly = true, bool locksForOuter = false)
     {
         var (argValues, isDefault, _) = EvaluateFunctionArguments(
             inline, arguments, new RuntimeContext(written => throw SimulatedSqlException.InvalidColumnName(written), batch));
@@ -373,6 +375,8 @@ partial class Simulation
             SuppressDiagnosticsResolution = true,
             BindsModuleDefinition = true,
             BindsOnly = bindsOnly,
+            BoundFor = locksForOuter ? batch : null,
+            InheritedLockHints = batch.InheritedLockHints,
             LineOffset = inline.BodyLineOffset,
             CursorDeclarationSnapshot = new Dictionary<string, VariableSlot>(variables, BatchContext.VariableNameComparer),
             InlinesVariableValues = inlinesArguments,

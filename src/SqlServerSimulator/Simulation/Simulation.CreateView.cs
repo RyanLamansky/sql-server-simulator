@@ -148,6 +148,7 @@ partial class Simulation
         try
         {
             using (ParserScope.Enter(ref context.DefiningModuleQuery, DefiningModuleQuery.View))
+            using (ParserScope.Enter(ref batch.BindsOnly, true))
                 bodySelection = ParseBodyQuery(context, rejectsNextValueFor: true, bodyParens > 0 ? QueryPosition.ParenthesizedModuleBody : QueryPosition.Statement);
         }
         finally

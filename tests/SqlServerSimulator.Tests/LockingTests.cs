@@ -1061,12 +1061,20 @@ public sealed class LockingTests
             "create procedure p as select count(*) from q");
         using var holder = sim.CreateOpenConnection();
         using var waiter = sim.CreateOpenConnection();
-        _ = holder.CreateCommand("begin tran; select count(*) from q with (tablockx)").ExecuteScalar();
         // The wait statistics count a wait each time one is taken up.
         const string Waits = "select sum(waiting_tasks_count) from sys.dm_os_wait_stats where wait_type like 'LCK%'";
-        var before = (long)holder.CreateCommand(Waits).ExecuteScalar()!;
-        AreEqual(1222, ThrowsExactly<SimulatedSqlException>(() => waiter.CreateCommand($"set lock_timeout 1; {statement}").ExecuteScalar()).Number);
-        AreEqual(before + 1, holder.CreateCommand(Waits).ExecuteScalar());
+        foreach (var held in (string[])["select count(*) from q with (tablockx)", "alter table q add z int"])
+        {
+            _ = holder.CreateCommand($"begin tran; {held}").ExecuteNonQuery();
+            // Twice, since a text waits otherwise as it first compiles.
+            for (var run = 0; run < 2; run++)
+            {
+                var before = (long)holder.CreateCommand(Waits).ExecuteScalar()!;
+                AreEqual(1222, ThrowsExactly<SimulatedSqlException>(() => waiter.CreateCommand($"set lock_timeout 1; {statement}").ExecuteScalar()).Number);
+                AreEqual(before + 1, holder.CreateCommand(Waits).ExecuteScalar(), held);
+            }
+            _ = holder.CreateCommand("rollback").ExecuteNonQuery();
+        }
     }
 
     /// <summary>Compiling what reads a view or inline function takes no lock on the rows beneath it, whether or not the text is reached.</summary>
@@ -1075,6 +1083,12 @@ public sealed class LockingTests
     [DataRow("if 1 = 0 select * from g(); select 1")]
     [DataRow("if 1 = 0 update w set v = 1; select 1")]
     [DataRow("create view w2 as select * from w")]
+    [DataRow("create view w2 as select * from q")]
+    [DataRow("alter view w as select id from q")]
+    [DataRow("create function g2() returns table as return (select * from q)")]
+    [DataRow("exec sp_refreshview 'w'")]
+    [DataRow("exec sp_describe_first_result_set N'select v from w'")]
+    [DataRow("set fmtonly on; select * from q; select * from w; set fmtonly off")]
     [DataRow("create procedure p2 as select * from w join g() x on x.id = w.id")]
     [DataRow("create function g2() returns table as return (select * from w)")]
     public void Compiling_WaitsForNoRows(string batch)

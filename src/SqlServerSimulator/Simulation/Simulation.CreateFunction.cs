@@ -872,6 +872,7 @@ partial class Simulation
             // Server 2025).
             var shape = new FunctionBodyShape { TokenLines = true };
             innerBatch.FunctionBodyShape = shape;
+            innerBatch.BindsOnly = true;
             parser.MoveNextRequired();
 
             Selection selection;

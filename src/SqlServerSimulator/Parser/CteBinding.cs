@@ -53,6 +53,12 @@ internal sealed class CteBinding(string name, string[] columnNames, Database dat
     /// <summary>The binding this one is the body of parsed again for one reference; null for a CTE's own.</summary>
     public CteBinding? Original;
 
+    /// <summary>The CTEs the body reads, each with the lock hints of the reference.</summary>
+    public readonly List<(CteBinding Cte, Selection.TableHintInfo LockHints)> Reads = [];
+
+    /// <summary>The bodies parsed again under each set of lock hints a reference has asked for, which its other references asking the same share.</summary>
+    public readonly List<CteBinding> UnderLockHints = [];
+
     /// <summary>
     /// The body's parsed plan, or <see langword="null"/> while parsing is
     /// in flight. Set once when the body's <c>Selection</c> resolves.

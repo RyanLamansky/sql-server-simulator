@@ -1120,6 +1120,13 @@ internal sealed class ParserContext(SimulatedDbCommand command, BatchContext bat
     public List<ReferencedSecurable>? SecurableSink;
 
     /// <summary>
+    /// The CTEs the body being parsed reads, each with the lock hints of the
+    /// reference, for <c>Simulation.CteUnderLockHints</c>; null outside a
+    /// CTE's body.
+    /// </summary>
+    public List<(CteBinding Cte, Selection.TableHintInfo LockHints)>? CteReadSink;
+
+    /// <summary>
     /// Accumulates, per table / view <c>object_id</c>, the set of 1-based column
     /// ordinals a query reads (select list / WHERE / JOIN ON / GROUP BY /
     /// HAVING / ORDER BY), so the outermost <see cref="Selection.Parse"/> can

@@ -516,7 +516,8 @@ When a conflict-driven wait would block, `LockManager.Acquire`:
 Negative = wait forever (default), `0` = fail-fast on first conflict, positive `N` = wait up to `N` ms before raising Msg 1222, whose state names the kind of lock (`LockManager.TimeoutState`); a write it ends on a row or key lock is followed by Msg 3621, one it ends on the object lock isn't (probed 2026-10-03 against SQL Server 2025).
 Applies uniformly to schema locks, data locks, and row locks.
 A statement waits it out once: the passes that read its text ahead of parsing it in place swallow the errors of the text, but not a lock wait that ended (`SimulatedSqlException.EndedLockWait`), which multiplied the timeout by two to six when they did.
-Compiling takes no data lock, a view's or inline function's body bound for its columns included (`BatchContext.BindsOnly`): such a wait came ahead of the batch's own `SET LOCK_TIMEOUT`, and for a branch never taken.
+Compiling takes no data lock, and neither does creating, altering, refreshing or describing what names a table (`BatchContext.BindsOnly`, probed 2026-12-25 against SQL Server 2025 in `scenarios/compile.txt`): such a wait came ahead of the batch's own `SET LOCK_TIMEOUT`, and for a branch never taken.
+A statement that runs locks every table it names as it starts, those its views' and inline functions' bodies name included, whether or not it comes to read their rows: the statement's own batch takes those as it binds the body (`BatchContext.LockBodyRead`), and logs them with its others for a kept plan's next run.
 
 **A blocked wait also observes the command's own cancellation** — its `CommandTimeout`, a TDS attention, or an in-process `Cancel()`.
 Without that, `SET LOCK_TIMEOUT`'s default of "wait forever" makes any block permanent, whatever the client asked for.

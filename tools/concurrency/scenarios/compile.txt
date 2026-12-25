@@ -6,6 +6,14 @@
 @batch: create view = exec('create view w2 as select * from w'); select 1
 @batch: create procedure = exec('create procedure p2 as select * from w join g() x on x.id = w.id'); select 1
 @batch: create function = exec('create function g2() returns table as return (select * from w)'); select 1
+@batch: create view over the table = exec('create view w2 as select * from q'); select 1
+@batch: create function over the table = exec('create function g2() returns table as return (select * from q)'); select 1
+@batch: create function with a body = exec('create function h2() returns int as begin return (select count(*) from q) end'); select 1
+@batch: create procedure over the table = exec('create procedure p2 as select * from q'); select 1
+@batch: alter view = exec('alter view w as select id from q'); select 1
+@batch: refresh view = exec sp_refreshview 'w'; select 1
+@batch: describe = set nocount on; exec sp_describe_first_result_set N'select v from w'; select 1
+@batch: fmtonly = set fmtonly on; exec('select v from w'); set fmtonly off; select 1
 @batch: timeout then view = set lock_timeout 0; select count(*) from w
 @batch: timeout then function = set lock_timeout 0; select count(*) from g()
 ## {batch}
@@ -16,7 +24,6 @@ A: rollback
 B?
 
 ## a cursor declared over a view
-known: declaring a cursor binds its query without a lock on the table, which OPEN takes (docs/cursors.md, Divergences from SQL Server)
 S: create table q (id int not null primary key, v int not null); insert q values (1, 0); exec('create view w as select * from q')
 A: begin tran; select count(*) from q with (tablockx)
 B: declare c cursor local for select * from w; select 1

@@ -1473,12 +1473,25 @@ internal sealed partial class BatchContext
     public bool BindsModuleDefinition;
 
     /// <summary>
-    /// Set beside it on a body parsed for its shape alone — its columns, and
-    /// what it offers the statement referencing it — and parsed again to run,
-    /// which takes the locks on the rows it reads (probed 2026-12-25 against
-    /// SQL Server 2025: compiling takes none).
+    /// Set on a body parsed for its shape alone — by its <c>CREATE</c>, or for
+    /// its columns and what else it offers the statement referencing it — and
+    /// parsed again to run, which takes the locks on the rows it reads (probed
+    /// 2026-12-25 against SQL Server 2025: neither takes one).
     /// </summary>
     public bool BindsOnly;
+
+    /// <summary>
+    /// On a body parsed for its shape for a statement that reads it, that
+    /// statement's batch, which locks the tables the body names itself
+    /// (<see cref="LockBodyRead"/>); null on one parsed for any other reason.
+    /// </summary>
+    public BatchContext? BoundFor;
+
+    /// <summary>
+    /// Set on a view's or inline function's body run for the statement that
+    /// read it, which locked the tables beneath the bodies it names in turn.
+    /// </summary>
+    public bool RunsBoundBody;
 
     /// <summary>
     /// The lock hints of the references to views, CTEs and functions the text

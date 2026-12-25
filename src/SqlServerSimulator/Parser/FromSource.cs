@@ -135,6 +135,13 @@ internal sealed class FromSource(
     public bool ReadsPastLocks;
 
     /// <summary>
+    /// The lock hints a view reference reads its body under
+    /// (<see cref="BatchContext.InheritedLockHints"/>), for a cursor, which
+    /// plans the body rather than running <see cref="LateralPlan"/>.
+    /// </summary>
+    public Selection.TableHintInfo BodyLockHints;
+
+    /// <summary>
     /// The hints a base table's own <c>WITH</c> clause wrote, which an
     /// <c>OPTION (TABLE HINT …)</c> clause for it is measured against; null
     /// for every other source.

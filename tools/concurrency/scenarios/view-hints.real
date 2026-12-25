@@ -2180,3 +2180,283 @@ A: return; select count(*) from hh with (xlock) /* over readcommittedlock: a tex
 A: with n as (select * from q with (readcommittedlock)) select count(*) from n with (xlock)
   A: 1 rows [1]
 
+## the table of view hinted inside, contradiction #acbd6a3b
+B: begin tran
+  B: done
+B: select * from wl where 1 = 0
+  B: 0 rows []
+O: select distinct o.name, l.resource_type, l.request_mode from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' order by o.name, l.resource_type, l.request_mode
+  1 rows [q|OBJECT|X]
+B: rollback
+  B: done
+
+## the table of table hinted, contradiction #939da405
+B: begin tran
+  B: done
+B: select * from q with (tablockx) where 1 = 0
+  B: 0 rows []
+O: select distinct o.name, l.resource_type, l.request_mode from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' order by o.name, l.resource_type, l.request_mode
+  1 rows [q|OBJECT|X]
+B: rollback
+  B: done
+
+## the table of hinted view, contradiction #b64a3eea
+B: begin tran
+  B: done
+B: select * from w with (tablockx) where 1 = 0
+  B: 0 rows []
+O: select distinct o.name, l.resource_type, l.request_mode from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' order by o.name, l.resource_type, l.request_mode
+  1 rows [q|OBJECT|X]
+B: rollback
+  B: done
+
+## the table of view hinted inside, apply under an empty table #02743da0
+B: begin tran
+  B: done
+B: select e.id from e cross apply (select top 1 * from wl where wl.id >= e.id) x
+  B: 0 rows []
+O: select distinct o.name, l.resource_type, l.request_mode from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' order by o.name, l.resource_type, l.request_mode
+  1 rows [q|OBJECT|X]
+B: rollback
+  B: done
+
+## the table of table hinted, apply under an empty table #1f7c53c7
+B: begin tran
+  B: done
+B: select e.id from e cross apply (select top 1 * from q with (tablockx) where q.id >= e.id) x
+  B: 0 rows []
+O: select distinct o.name, l.resource_type, l.request_mode from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' order by o.name, l.resource_type, l.request_mode
+  1 rows [q|OBJECT|X]
+B: rollback
+  B: done
+
+## the table of view hinted inside, exists under an empty table #27165133
+B: begin tran
+  B: done
+B: select * from e where exists (select 1 from wl where wl.id = e.id)
+  B: 0 rows []
+O: select distinct o.name, l.resource_type, l.request_mode from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' order by o.name, l.resource_type, l.request_mode
+  1 rows [q|OBJECT|X]
+B: rollback
+  B: done
+
+## the table of view hinted inside, top 0 #f8cd3044
+B: begin tran
+  B: done
+B: select top 0 * from wl
+  B: 0 rows []
+O: select distinct o.name, l.resource_type, l.request_mode from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' order by o.name, l.resource_type, l.request_mode
+  1 rows [q|OBJECT|X]
+B: rollback
+  B: done
+
+## the table of table hinted, top 0 #e0a4b6fa
+B: begin tran
+  B: done
+B: select top 0 * from q with (tablockx)
+  B: 0 rows []
+O: select distinct o.name, l.resource_type, l.request_mode from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' order by o.name, l.resource_type, l.request_mode
+  1 rows [q|OBJECT|X]
+B: rollback
+  B: done
+
+## the table of view hinted inside, empty side joined #28013c82
+B: begin tran
+  B: done
+B: select e.id from e join wl on wl.id = e.id
+  B: 0 rows []
+O: select distinct o.name, l.resource_type, l.request_mode from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' order by o.name, l.resource_type, l.request_mode
+  1 rows [q|OBJECT|X]
+B: rollback
+  B: done
+
+## the table of table hinted, empty side joined #1270ab7c
+B: begin tran
+  B: done
+B: select e.id from e join q with (tablockx) on q.id = e.id
+  B: 0 rows []
+O: select distinct o.name, l.resource_type, l.request_mode from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' order by o.name, l.resource_type, l.request_mode
+  1 rows [q|OBJECT|X]
+B: rollback
+  B: done
+
+## the table of cte hinted, contradiction #bf27b2b0
+B: begin tran
+  B: done
+B: with n as (select * from q) select * from n with (tablockx) where 1 = 0
+  B: 0 rows []
+O: select distinct o.name, l.resource_type, l.request_mode from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' order by o.name, l.resource_type, l.request_mode
+  1 rows [q|OBJECT|X]
+B: rollback
+  B: done
+
+## the table of view hinted inside, a variable false #b6f47a5f
+B: begin tran
+  B: done
+B: declare @x int = 0; select * from wl where @x = 1
+  B: 0 rows []
+O: select distinct o.name, l.resource_type, l.request_mode from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' order by o.name, l.resource_type, l.request_mode
+  1 rows [q|OBJECT|X]
+B: rollback
+  B: done
+
+## the table of view hinted inside, a branch of a union not read #8622574e
+B: begin tran
+  B: done
+B: select id from e union all select id from wl where 1 = 0
+  B: 0 rows []
+O: select distinct o.name, l.resource_type, l.request_mode from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' order by o.name, l.resource_type, l.request_mode
+  1 rows [q|OBJECT|X]
+B: rollback
+  B: done
+
+## the table of view hinted inside, a subquery of a case not taken #bcbb43d6
+B: begin tran
+  B: done
+B: select case when id < 0 then (select max(v) from wl) end from r
+  B: 2 rows [NULL NULL]
+O: select distinct o.name, l.resource_type, l.request_mode from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' order by o.name, l.resource_type, l.request_mode
+  1 rows [q|OBJECT|X]
+B: rollback
+  B: done
+
+## a default cursor over a view's subquery, no hint #1c1657c3
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local  for select id, v from ws ; open c; fetch c; fetch c; fetch c
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|0|1] 0 rows []
+B?
+
+## a default cursor over a view's subquery, NOLOCK #056109ea
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local  for select id, v from ws with (nolock); open c; fetch c; fetch c; fetch c
+  B: 1 rows [1|5|1] 1 rows [2|0|1] 0 rows []
+A: rollback
+  A: done
+B?
+
+## a default cursor over a view's subquery, READPAST #9516dca0
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local  for select id, v from ws with (readpast); open c; fetch c; fetch c; fetch c
+  B: 1 rows [1|NULL|1] 1 rows [2|0|1] 0 rows []
+A: rollback
+  A: done
+B?
+
+## a static cursor over a view's subquery, no hint #10f74304
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local static for select id, v from ws ; open c; fetch c; fetch c; fetch c
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|0|1] 0 rows []
+B?
+
+## a static cursor over a view's subquery, NOLOCK #10c18810
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local static for select id, v from ws with (nolock); open c; fetch c; fetch c; fetch c
+  B: 1 rows [1|5|1] 1 rows [2|0|1] 0 rows []
+A: rollback
+  A: done
+B?
+
+## a static cursor over a view's subquery, READPAST #0de22669
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local static for select id, v from ws with (readpast); open c; fetch c; fetch c; fetch c
+  B: 1 rows [1|NULL|1] 1 rows [2|0|1] 0 rows []
+A: rollback
+  A: done
+B?
+
+## a keyset cursor over a view's subquery, no hint #2ceff436
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local keyset for select id, v from ws ; open c; fetch c; fetch c; fetch c
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|0|1] 0 rows []
+B?
+
+## a keyset cursor over a view's subquery, NOLOCK #e52f7306
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local keyset for select id, v from ws with (nolock); open c; fetch c; fetch c; fetch c
+  B: 1 rows [1|5|1] 1 rows [2|0|1] 0 rows []
+A: rollback
+  A: done
+B?
+
+## a keyset cursor over a view's subquery, READPAST #98331846
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local keyset for select id, v from ws with (readpast); open c; fetch c; fetch c; fetch c
+  B: 1 rows [1|NULL|1] 1 rows [2|0|1] 0 rows []
+A: rollback
+  A: done
+B?
+
+## a dynamic cursor over a view's subquery, no hint #95acd440
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local dynamic for select id, v from ws ; open c; fetch c; fetch c; fetch c
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|0|1] 0 rows []
+B?
+
+## a dynamic cursor over a view's subquery, NOLOCK #4b4ed91f
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local dynamic for select id, v from ws with (nolock); open c; fetch c; fetch c; fetch c
+  B: 1 rows [1|5|1] 1 rows [2|0|1] 0 rows []
+A: rollback
+  A: done
+B?
+
+## a dynamic cursor over a view's subquery, READPAST #7f25078d
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local dynamic for select id, v from ws with (readpast); open c; fetch c; fetch c; fetch c
+  B: 1 rows [1|NULL|1] 1 rows [2|0|1] 0 rows []
+A: rollback
+  A: done
+B?
+
+## a fast_forward cursor over a view's subquery, no hint #9fdb40a8
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local fast_forward for select id, v from ws ; open c; fetch c; fetch c; fetch c
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1|0|1] 1 rows [2|0|1] 0 rows []
+B?
+
+## a fast_forward cursor over a view's subquery, NOLOCK #8d1c435c
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local fast_forward for select id, v from ws with (nolock); open c; fetch c; fetch c; fetch c
+  B: 1 rows [1|5|1] 1 rows [2|0|1] 0 rows []
+A: rollback
+  A: done
+B?
+
+## a fast_forward cursor over a view's subquery, READPAST #ca640e1a
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: declare c cursor local fast_forward for select id, v from ws with (readpast); open c; fetch c; fetch c; fetch c
+  B: 1 rows [1|NULL|1] 1 rows [2|0|1] 0 rows []
+A: rollback
+  A: done
+B?
+

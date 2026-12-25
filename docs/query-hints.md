@@ -98,6 +98,8 @@ See [`indexes.md`](indexes.md) for indexed views.
 A lock hint on a reference to a view or CTE reaches every table beneath it, through whatever views, inline functions, synonyms, set operations and subqueries lie between (probed 2026-12-25 against SQL Server 2025, for each hint and reference in `scenarios/view-hints.txt`), so `FROM vw WITH (NOLOCK)` reads dirty rows and an `UPDLOCK` keeps the rows it read.
 A `SELECT`, an `INSERT … SELECT`, a joined write's other sources and a MERGE's `USING` all take it.
 The hints join each table's own (`TableHintInfo.Beneath`, from `BatchContext.InheritedLockHints`): a view's or function's body is parsed in a batch of its own, which is handed them, and a CTE's, parsed before any reference to it is seen, is parsed again for a reference whose hints differ from those it was parsed under (`Simulation.CteUnderLockHints`), its other references reading it as they were.
+The second parse is kept for the other references asking the same, and the CTEs it reads are parsed ahead of it, or a chain of hinted CTEs would cost a parse for every path through it and a stack frame for every link.
+A cursor plans a view's body itself, and takes the reference's hints with it (`FromSource.BodyLockHints`).
 What one list can't hold together conflicts here too, as **Msg 4138** naming the table, compiling the batch; `READPAST` against a dirty read or `HOLDLOCK` stays Msg 650 as the statement runs.
 
 Divergences:

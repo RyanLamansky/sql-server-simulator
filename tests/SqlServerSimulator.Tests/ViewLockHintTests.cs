@@ -147,6 +147,87 @@ public sealed class ViewLockHintTests
         }
     }
 
+    /// <summary>A cursor plans a view's body itself, whose subqueries wait and take hints as its rows do.</summary>
+    [TestMethod]
+    [DataRow("")]
+    [DataRow("static")]
+    [DataRow("keyset")]
+    [DataRow("dynamic")]
+    [DataRow("fast_forward")]
+    public void CursorOverAViewsSubquery_ReadsAsItsStatementWould(string kind)
+    {
+        var sim = Views();
+        sim.ExecuteBatches("create view over_asked as select * from asked");
+        using var writer = sim.CreateOpenConnection();
+        _ = writer.CreateCommand("begin tran; update q set v = 5 where id = 1").ExecuteNonQuery();
+        foreach (var source in (string[])["asked", "over_asked", "(select * from asked) d"])
+            _ = sim.AssertSqlError($"set lock_timeout 0; declare c cursor local {kind} for select v from {source}; open c; fetch c", 1222);
+        AreEqual(5, sim.ExecuteScalar($"declare c cursor local {kind} for select v from asked with (nolock); open c; fetch c"));
+        AreEqual(5, sim.ExecuteScalar($"declare c cursor local {kind} for select v from over_asked with (nolock); open c; fetch c"));
+    }
+
+    /// <summary>A query locks the tables it names as it starts, those its views' and functions' bodies name among them, whether or not it reads their rows, and from a kept plan as from a new one.</summary>
+    [TestMethod]
+    [DataRow("select * from held where 1 = 0")]
+    [DataRow("select * from over_held where 1 = 0")]
+    [DataRow("select * from w with (tablockx) where 1 = 0")]
+    [DataRow("select * from held_by(1) where 1 = 0")]
+    [DataRow("select top 0 * from held")]
+    [DataRow("select e.id from e cross apply (select top 1 * from held where held.id >= e.id) x")]
+    [DataRow("select case when id < 0 then (select max(v) from held) end from r")]
+    [DataRow("insert e select id from held where 1 = 0")]
+    [DataRow("merge e using held on held.id = e.id when matched then delete;")]
+    public void HintBeneathRowsNotRead_LocksItsTable(string statement)
+    {
+        var sim = Views();
+        sim.ExecuteBatches(
+            "create table e (id int not null primary key)",
+            "create view held as select * from q with (tablockx)",
+            "create view over_held as select * from held",
+            "create function held_by(@least int) returns table as return (select * from q with (tablockx) where id >= @least)");
+        using var connection = sim.CreateOpenConnection();
+        for (var run = 0; run < 3; run++)
+        {
+            _ = connection.CreateCommand("begin tran").ExecuteNonQuery();
+            _ = connection.CreateCommand(statement).ExecuteNonQuery();
+            AreEqual("X", connection.CreateCommand("select request_mode from sys.dm_tran_locks where resource_type = 'OBJECT' and resource_associated_entity_id = object_id('q')").ExecuteScalar(), $"run {run}");
+            _ = connection.CreateCommand("rollback").ExecuteNonQuery();
+        }
+    }
+
+    /// <summary>Each level parses once, where parsing it for its columns and again for its hints would double the work at every one.</summary>
+    [TestMethod]
+    [Timeout(60_000, CooperativeCancellation = true)]
+    public void ViewsNestedUnderHints_ParseOnceALevel()
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches(["create table q (id int not null primary key); insert q values (1), (2)", "create view v0 as select * from q", .. Enumerable.Range(1, 28).Select(static i => $"create view v{i} as select * from v{i - 1} with (nolock)")]);
+        AreEqual(2, sim.ExecuteScalar("select count(*) from v28 with (nolock)"));
+    }
+
+    [TestMethod]
+    [Timeout(60_000, CooperativeCancellation = true)]
+    public void FunctionsNested_BindOnceALevel()
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches(["create table q (id int not null primary key); insert q values (1), (2)", "create function f0() returns table as return (select * from q)", .. Enumerable.Range(1, 28).Select(static i => $"create function f{i}() returns table as return (select * from f{i - 1}())")]);
+        AreEqual(2, sim.ExecuteScalar("select count(*) from f28()"));
+        AreEqual(2, sim.ExecuteScalar("select count(*) from f28()"));
+    }
+
+    [TestMethod]
+    [Timeout(60_000, CooperativeCancellation = true)]
+    [DataRow("", " with (nolock)", 600)]
+    [DataRow(" with (nolock)", " with (nolock)", 600)]
+    [DataRow(" with (nolock)", "", 600)]
+    public void CtesReadingOneAnother_ParseOnceForAHint(string between, string last, int depth)
+        => AreEqual(2, Views().ExecuteScalar($"with n0 as (select * from q), {string.Join(", ", Enumerable.Range(1, depth).Select(i => $"n{i} as (select * from n{i - 1}{between})"))} select count(*) from n{depth}{last}"));
+
+    [TestMethod]
+    [Timeout(60_000, CooperativeCancellation = true)]
+    public void CtesReadTwiceUnderAHint_ParseOnce()
+        => AreEqual(0, Views().ExecuteScalar($"with n0 as (select * from q where id < 0), {string.Join(", ", Enumerable.Range(1, 14).Select(static i => $"n{i} as (select a.id from n{i - 1} a with (nolock) join n{i - 1} b with (nolock) on b.id = a.id)"))} select count(*) from n14 with (nolock)"));
+
     [TestMethod]
     public void RecursiveCte_TakesTheHint()
         => AreEqual(5, new Simulation().ExecuteScalar("with n as (select 1 i union all select i + 1 from n where i < 5) select max(i) from n with (nolock)"));

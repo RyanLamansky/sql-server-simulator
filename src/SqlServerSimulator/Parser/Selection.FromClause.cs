@@ -1487,6 +1487,7 @@ internal sealed partial class Selection
                         cteHints = ParseOptionalTableHints(context, commitOnLegacyParen: true);
                     }
 
+                    context.CteReadSink?.Add((cteBinding, (cteHints ?? default).LockHints));
                     cteBinding = Simulation.CteUnderLockHints(context, cteBinding, cteHints ?? default);
                     var ctePlan = cteBinding.Plan!;
 
@@ -1622,8 +1623,11 @@ internal sealed partial class Selection
                     var viewSystemTime = ParseOptionalForSystemTimeClause(context);
                     var viewFlattens = context.BrowseFlattenFrom;
                     var viewGraphIdentity = !viewFlattens && context.GraphIdentityPassthrough;
+                    var viewAlias = viewSystemTime is null ? ConsumeOptionalAlias(context) : ConsumeOptionalAliasAtCurrent(context);
+                    var viewHints = ParseOptionalFromSourceHints(context, viewAlias is not null, objectName.ToString());
+                    var bodyLockHints = viewHints.LockHints.Beneath(context.Batch.InheritedLockHints);
                     var viewColumns = context.Batch.Connection.Simulation.BindViewColumns(context.Batch, resolvedView, objectName, out var viewBody, viewSystemTime, viewFlattens, viewGraphIdentity,
-                        carriesDeferredReads: !viewFlattens && !viewGraphIdentity && context.MayCarryDeferredReads);
+                        carriesDeferredReads: !viewFlattens && !viewGraphIdentity && context.MayCarryDeferredReads, lockHints: bodyLockHints, isRead: true);
                     // A body a browse statement flattens trails the view's own
                     // columns with its base tables' hidden ones, and a body
                     // carrying a graph table's identity with that.
@@ -1641,8 +1645,6 @@ internal sealed partial class Selection
                     var viewColumnNames = new string[viewColumns.Length];
                     for (var ci = 0; ci < viewColumnNames.Length; ci++)
                         viewColumnNames[ci] = viewColumns[ci].Name;
-                    var viewAlias = viewSystemTime is null ? ConsumeOptionalAlias(context) : ConsumeOptionalAliasAtCurrent(context);
-                    var viewHints = ParseOptionalFromSourceHints(context, viewAlias is not null, objectName.ToString());
                     // NOEXPAND reads an indexed view's materialized index
                     // rather than expanding its body, which is one of the
                     // operations real's SET-option gate covers — Msg 1934
@@ -1660,9 +1662,6 @@ internal sealed partial class Selection
                         throw SimulatedSqlException.IncorrectSetOptions(context.Batch.CurrentStatement.StatementVerb, noExpandSetOptions);
                     }
                     ValidateViewIndexHints(context, resolvedView, viewHints, objectName.ToString(), objectNameLine);
-                    var bodyLockHints = viewHints.LockHints.Beneath(context.Batch.InheritedLockHints);
-                    if (bodyLockHints.HasLockHints && (context.Batch.IsSkipping || context.Batch.BindsOnly))
-                        context.Batch.Connection.Simulation.CheckViewLockHints(context.Batch, resolvedView, bodyLockHints);
                     var viewSynonym = RecordSecurableRead(context, resolvedView, objectName, viewBody);
                     var viewPlan = Selection.ForView(resolvedView, viewColumns, systemTime: viewSystemTime, browseFlatten: viewFlattens, graphIdentity: viewGraphIdentity, lockHints: bodyLockHints).DeferringAs(viewBody);
                     viewPlan.OutputKeys = viewBody?.OutputKeys;
@@ -1688,6 +1687,7 @@ internal sealed partial class Selection
                         BodySeekShape = viewBody?.SeekShape,
                         ForcedSeekThrough = viewHints is { ForceSeek: true, NoExpand: false } ? viewHints : null,
                         ReadsPastLocks = viewHints.ReadPast,
+                        BodyLockHints = bodyLockHints,
                         ForcedViewIndexSeek = viewHints is { ForceSeek: true, NoExpand: true } ? viewHints : null,
                     };
                     if (viewSource.BodySeekShape is not null)
@@ -1754,7 +1754,11 @@ internal sealed partial class Selection
                         if (function is InlineTableValuedFunction expanded)
                         {
                             InlinedScalarCalls.Note(context, expanded);
-                            if (context.Batch.IsSkipping)
+                            // Bound where the walk reports what its body
+                            // refuses and where a running statement locks its
+                            // tables, not under every other parse of a body
+                            // that names it, which would double at each level.
+                            if (context.Batch.IsSkipping || context.Batch.BoundFor is not null || context.Batch is { BindsOnly: false, RunsBoundBody: false })
                                 Simulation.BindInlineTvfBody(context.Batch, expanded, tvfArgs, objectName);
                         }
                         // A browse statement flattens an inline function as it

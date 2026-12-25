@@ -94,3 +94,41 @@ A: select count(*) from h with ({above})
 A: select count(*) from hh with ({above})
 A: return; select count(*) from hh with ({above}) /* over {beneath}: a text of its own, or a plan kept from another scenario answers */
 A: with n as (select * from q with ({beneath})) select count(*) from n with ({above})
+
+@unread: view hinted inside, contradiction = select * from wl where 1 = 0
+@unread: table hinted, contradiction = select * from q with (tablockx) where 1 = 0
+@unread: hinted view, contradiction = select * from w with (tablockx) where 1 = 0
+@unread: view hinted inside, apply under an empty table = select e.id from e cross apply (select top 1 * from wl where wl.id >= e.id) x
+@unread: table hinted, apply under an empty table = select e.id from e cross apply (select top 1 * from q with (tablockx) where q.id >= e.id) x
+@unread: view hinted inside, exists under an empty table = select * from e where exists (select 1 from wl where wl.id = e.id)
+@unread: view hinted inside, top 0 = select top 0 * from wl
+@unread: table hinted, top 0 = select top 0 * from q with (tablockx)
+@unread: view hinted inside, empty side joined = select e.id from e join wl on wl.id = e.id
+@unread: table hinted, empty side joined = select e.id from e join q with (tablockx) on q.id = e.id
+@unread: cte hinted, contradiction = with n as (select * from q) select * from n with (tablockx) where 1 = 0
+@unread: view hinted inside, a variable false = declare @x int = 0; select * from wl where @x = 1
+@unread: view hinted inside, a branch of a union not read = select id from e union all select id from wl where 1 = 0
+@unread: view hinted inside, a subquery of a case not taken = select case when id < 0 then (select max(v) from wl) end from r
+
+## the table of {unread}
+S: create table q (id int not null primary key, v int not null); insert q values (1, 0), (2, 0); create table r (id int not null primary key, v int not null); insert r values (1, 0), (2, 0); create table e (id int not null primary key); exec('create view w as select * from q'); exec('create view ws as select id, (select v from q where q.id = r.id) v from r'); exec('create view wl as select * from q with (tablockx)')
+B: begin tran
+B: {unread}
+O: select distinct o.name, l.resource_type, l.request_mode from sys.dm_tran_locks l left join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = case when l.resource_type = 'OBJECT' then l.resource_associated_entity_id else p.object_id end where l.request_session_id = {B} and l.resource_type in ('KEY', 'OBJECT') and o.type = 'U' order by o.name, l.resource_type, l.request_mode
+B: rollback
+
+@kind: default = 
+@kind: static = static
+@kind: keyset = keyset
+@kind: dynamic = dynamic
+@kind: fast_forward = fast_forward
+@ask: no hint = 
+@ask: NOLOCK = with (nolock)
+@ask: READPAST = with (readpast)
+
+## a {kind} cursor over a view's subquery, {ask}
+S: create table q (id int not null primary key, v int not null); insert q values (1, 0), (2, 0); create table r (id int not null primary key, v int not null); insert r values (1, 0), (2, 0); create table e (id int not null primary key); exec('create view w as select * from q'); exec('create view ws as select id, (select v from q where q.id = r.id) v from r'); exec('create view wl as select * from q with (tablockx)')
+A: begin tran; update q set v = 5 where id = 1
+B: declare c cursor local {kind} for select id, v from ws {ask}; open c; fetch c; fetch c; fetch c
+A: rollback
+B?

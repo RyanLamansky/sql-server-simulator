@@ -2795,7 +2795,8 @@ public sealed partial class Simulation
         // error stops real before any call inlines.
         if (lifecycle.CompiledOnRun is { } compiledOnRun
             && !(lifecycle.Error is { RaisedRunningFunctionBody: false } compileError && IsDeferredCompileError(compileError))
-            && this.InliningFailuresOf(batch, compiledOnRun) is { } failures)
+            && lifecycle.Error is not { EndedLockWait: true }
+            && this.InliningFailuresOfRun(batch, compiledOnRun) is { } failures)
         {
             outcomes.InsertRange(0, failures.Select(failure => new SimulatedErrorOutcome(failure.Failure, raisedWhileCompiling: true)));
         }

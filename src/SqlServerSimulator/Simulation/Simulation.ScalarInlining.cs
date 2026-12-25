@@ -39,6 +39,23 @@ partial class Simulation
     }
 
     /// <summary>
+    /// <see cref="InliningFailuresOf"/> for a statement that compiled as it
+    /// ran, and has: a wait for a lock on what a function names that ends
+    /// without one leaves nothing to send, and the next compile to ask again.
+    /// </summary>
+    private List<(int Position, SimulatedSqlException Failure)>? InliningFailuresOfRun(BatchContext batch, InlinedScalarCalls calls)
+    {
+        try
+        {
+            return this.InliningFailuresOf(batch, calls);
+        }
+        catch (SimulatedSqlException waited) when (waited.EndedLockWait)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>
     /// The outcomes a compile that inlined nothing for
     /// <paramref name="failures"/> sends ahead of what its batch runs: each a
     /// non-aborting error, the last of which <c>@@ERROR</c> reads until the
@@ -228,9 +245,13 @@ partial class Simulation
             connection.AnsiNulls = function.UsesAnsiNulls;
             try
             {
-                _ = this.BindWithoutRunning(analysis, []);
+                // A lock the walk didn't get settles nothing about the body.
+                var met = new List<SimulatedSqlException>();
+                _ = this.BindWithoutRunning(analysis, met);
+                if (met.Find(static error => error.EndedLockWait) is { } waited)
+                    throw waited;
             }
-            catch (SimulatedSqlException)
+            catch (SimulatedSqlException error) when (!error.EndedLockWait)
             {
                 // A body that no longer parses or binds raises when it runs.
             }
