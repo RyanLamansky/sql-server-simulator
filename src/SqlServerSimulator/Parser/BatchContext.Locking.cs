@@ -2374,14 +2374,15 @@ internal sealed partial class BatchContext
     /// <summary>
     /// The keys between <paramref name="after"/> and <paramref name="before"/> —
     /// exclusive, an open side null — that rows carry now, with their rows, for
-    /// a scan reading on from where it stood after a wait on its client. One
+    /// a scan reading on from where it stood after a wait on its client,
+    /// <paramref name="after"/>'s own with <paramref name="fromAfter"/>. One
     /// that locks what it reads asks <see cref="SettledKeysBetween"/> instead.
     /// </summary>
-    internal static List<(SqlValueKey? Key, (int Page, int Slot)[] Rids)> KeysArrivedBetween(HeapTable table, KeyLockGroup group, SqlValueKey? after, SqlValueKey? before)
+    private static List<(SqlValueKey? Key, (int Page, int Slot)[] Rids)> KeysArrivedBetween(HeapTable table, KeyLockGroup group, SqlValueKey? after, SqlValueKey? before, bool fromAfter = false)
     {
         var heap = table.Heap;
         var anchors = HeapSeekCache.For(heap).KeyLockAnchors(heap, table.StoredColumns, heap, group.Ordinals, group.Commons,
-            after, false, before, false, int.MaxValue)!;
+            after, fromAfter, before, false, int.MaxValue)!;
         // The last entry is the key past the interval, which isn't in it.
         anchors.RemoveAt(anchors.Count - 1);
         return anchors;
@@ -3015,7 +3016,7 @@ internal sealed partial class BatchContext
             // A read that waits meets the slots deleted since it began, whose
             // deletes may yet roll back.
             var waits = !plan.NoLockReader && !plan.SkipBlockedRows;
-            var reach = waits ? new Heap.WalkReach() : null;
+            var reach = new Heap.WalkReach();
             using var rows = heap.EnumerateRowsAndDeletes(firstPage, reach).GetEnumerator();
             // Rows read early by key after the row the scan waited on was
             // deleted under it, which the walk then passes over.
@@ -3047,7 +3048,7 @@ internal sealed partial class BatchContext
                         && ClusteredScan.ServesKeyedOrder(table) && KeyLockGroup.RowGroupOf(table) is { } rowGroup)
                     {
                         SqlValueKey? lastKey = lastRead is null ? null : rowGroup.ReadKey(lastRead);
-                        var (order, keys) = KeysAhead(table, rowGroup, lastKey, batch.OwnWritesOf(table));
+                        var (order, keys) = KeysAhead(table, rowGroup, lastKey, batch.OwnWritesOf(table), address => address.CompareTo(lastAddress) <= 0 && reach.Covers(address));
                         foreach (var row in ScanInKeyOrder(table, batch, plan, order, keys, now, io, addresses))
                             yield return row;
                         yield break;
@@ -3132,7 +3133,7 @@ internal sealed partial class BatchContext
                                 // One the walk covers itself is its own to read, or
                                 // was already: a key deleted and put back that then
                                 // came back where it was.
-                                if (at.CompareTo((pageIndex, slotIndex)) < 0 && reach!.Covers(at))
+                                if (at.CompareTo((pageIndex, slotIndex)) < 0 && reach.Covers(at))
                                     continue;
                                 if (!(followed ??= []).Add(at) || !batch.TouchRowForRead(table, at.Page, at.Slot, plan))
                                     continue;
@@ -3320,7 +3321,7 @@ internal sealed partial class BatchContext
                 if (Volatile.Read(ref table.Heap.MutationGeneration) is var now && now != orderGeneration)
                 {
                     orderGeneration = now;
-                    (clusteredOrder, orderKeys) = KeysAhead(table, rowGroup, lastKey, batch.OwnWritesOf(table));
+                    (clusteredOrder, orderKeys) = KeysAhead(table, rowGroup, lastKey, batch.OwnWritesOf(table), seen.Contains);
                     ownsOrder = true;
                     position = 0;
                 }
@@ -3432,26 +3433,32 @@ internal sealed partial class BatchContext
     /// The addresses of <paramref name="group"/>'s keys above
     /// <paramref name="after"/> — every key when null — in key order, each
     /// with its key at the same index: where a scan in key order reads on from
-    /// as the table stands now.
+    /// as the table stands now. Of a key that rows may share,
+    /// <paramref name="after"/>'s own rows come first, save those
+    /// <paramref name="read"/> says the scan has read.
     /// </summary>
     /// <remarks>
     /// With <paramref name="own"/>, the rows another request of the running
     /// statement's transaction wrote since it began stand where the statement
     /// found them (<see cref="WithOwnWrites(HeapTable, OwnWriteImages, int[], SqlType[], List{ValueTuple{SqlValueKey?, ValueTuple{int, int}[]}}, SqlValueKey?, bool, SqlValueKey?, bool)"/>).
     /// </remarks>
-    private static (List<(int Page, int Slot)> Order, List<SqlValueKey> Keys) KeysAhead(HeapTable table, KeyLockGroup group, SqlValueKey? after, OwnWriteImages? own)
+    internal static (List<(int Page, int Slot)> Order, List<SqlValueKey> Keys) KeysAhead(
+        HeapTable table, KeyLockGroup group, SqlValueKey? after, OwnWriteImages? own, Func<(int Page, int Slot), bool> read)
     {
         List<(int Page, int Slot)> order = [];
         List<SqlValueKey> keys = [];
-        var ahead = KeysArrivedBetween(table, group, after, null);
+        var shared = after is not null && ClusteredScan.Key(table) is (_, _, false);
+        var ahead = KeysArrivedBetween(table, group, after, null, fromAfter: shared);
         if (own is not null)
-            ahead = WithOwnWrites(table, own, group.Ordinals, group.Commons, ahead, after, false, null, false);
+            ahead = WithOwnWrites(table, own, group.Ordinals, group.Commons, ahead, after, shared, null, false);
         foreach (var (key, rids) in ahead)
         {
             if (key is not { } named)
                 continue;
             foreach (var rid in rids)
             {
+                if (shared && named.Equals(after!.Value) && read(rid))
+                    continue;
                 order.Add(rid);
                 keys.Add(named);
             }

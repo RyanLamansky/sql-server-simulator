@@ -387,20 +387,11 @@ internal static class ClusteredScan
                     generation = now;
                     if (rowGroup is not null && (order is null ? ServesKeyedOrder(table) : keys is not null))
                     {
-                        SqlValueKey? lastKey = lastRead is null ? null : rowGroup.ReadKey(lastRead);
-                        var ahead = BatchContext.KeysArrivedBetween(table, rowGroup, lastKey, null);
-                        if (batch.OwnWritesOf(table) is { } own)
-                            ahead = BatchContext.WithOwnWrites(table, own, rowGroup.Ordinals, rowGroup.Commons, ahead, lastKey, false, null, false);
-                        order = [];
-                        keys = [];
-                        foreach (var (key, rids) in ahead)
-                        {
-                            foreach (var rid in rids)
-                            {
-                                order.Add(rid);
-                                keys.Add(key!.Value);
-                            }
-                        }
+                        // What the walk of the heap passed is behind the last
+                        // address, and what the order gave is seen.
+                        (order, keys) = BatchContext.KeysAhead(
+                            table, rowGroup, lastRead is null ? null : rowGroup.ReadKey(lastRead), batch.OwnWritesOf(table),
+                            address => address.CompareTo(lastAddress) <= 0 || seen.Contains(address));
                         position = 0;
                     }
                 }

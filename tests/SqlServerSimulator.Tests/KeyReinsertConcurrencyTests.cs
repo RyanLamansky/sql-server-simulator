@@ -104,6 +104,34 @@ public sealed class KeyReinsertConcurrencyTests
     }
 
     /// <summary>
+    /// A scan that waits for nothing reads on among the rows sharing a clustered
+    /// key once another session has written the table, as one that waits does.
+    /// </summary>
+    [TestMethod]
+    [DataRow("nolock", "delete t where id = 5")]
+    [DataRow("nolock", "insert t values (999, 1, 'n')")]
+    [DataRow("readpast", "delete t where id = 5")]
+    [DataRow("readpast", "update t set k = 1 where id = 300")]
+    [DataRow("holdlock", "select 1")]
+    [DataRow("repeatableread", "insert t values (999, 1, 'n')")]
+    public void ScanBesideAWrite_ReadsOnAmongTheRowsOfAKey(string hint, string write)
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("create table t (id int not null, k int not null, p char(2000) not null); create clustered index cx on t (k); insert t select value, value / 200, 'x' from generate_series(1, 400)");
+        using var reader = sim.CreateOpenConnection();
+        using var command = reader.CreateCommand($"select id, p from t with ({hint})");
+        using var rows = command.ExecuteReader();
+        var ids = new List<int>();
+        while (rows.Read())
+        {
+            ids.Add(rows.GetInt32(0));
+            if (ids.Count == 100)
+                _ = sim.ExecuteNonQuery(write);
+        }
+        AreEqual(string.Join(' ', Enumerable.Range(1, 400)), string.Join(' ', ids.Where(static id => id != 999).Order()));
+    }
+
+    /// <summary>
     /// Rows sharing a clustered key are each met once beside a transaction that
     /// gives some of them their key anew, or another, whatever it does in the
     /// end.
