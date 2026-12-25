@@ -228,8 +228,9 @@ partial class Simulation
             output?.CheckIntoTarget(context.Batch);
         }
 
+        var onBase = OnBaseColumns(context.Batch, table, where, sourceView, out var wholeOnBase);
         if (positionedCursor is null)
-            Selection.SettleSerializableWriteFence(table, where, serializableHint, context.Batch);
+            Selection.SettleSerializableWriteFence(table, onBase, serializableHint, context.Batch);
 
         var storedColumns = table.StoredColumns;
         var lobStore = table.Heap;
@@ -249,11 +250,11 @@ partial class Simulation
         // The compile walk holds no schema lock, so it doesn't read the
         // target's rows or seek cache at all: another session redefining the
         // table meanwhile left them in a layout the walk decoded wrongly.
-        var target = new TargetRead(table, sourceView is null ? where : null, positionedCursor is null ? TargetSnapshot(context.Batch, table, sourceView is null ? where : null) : null);
+        var target = new TargetRead(table, sourceView is null ? where : null, positionedCursor is null ? TargetSnapshot(context.Batch, table, wholeOnBase && !IsLimited(context.Batch, top) ? onBase : null) : null);
         var rows = context.Batch.IsSkipping ? []
             : positionedCursor is { } positioned ? ListedTargetRows(context.Batch, table, PositionedRow(table, positioned, context.Batch), target)
             : IsRowSelective(sourceView) ? []
-            : Selection.ReadTarget(table, WithSeekExcluders(where, sourceView), context.Batch, target);
+            : Selection.ReadTarget(table, WithSeekExcluders(onBase, sourceView), context.Batch, target);
         // Skip mode commits nothing (CommitDelete returns early) — same reason
         // the UPDATE path drops its row source, including the runtime errors a
         // never-run statement's WHERE would otherwise raise while a module body
@@ -375,7 +376,6 @@ partial class Simulation
         // it (WriteOrder.AsRead): read, locked, deleted and sent one at a time.
         IEnumerable<byte[]> DeleteAsRead()
         {
-            CheckSnapshotConflictOnTombstonedRows(context, table, where, sourceView, target);
             List<(int PageIndex, int SlotIndex, SqlValue[]? FullOld)> row = [];
             try
             {
@@ -385,7 +385,12 @@ partial class Simulation
                     context.Batch.PollCancellation();
                     var readAt = Volatile.Read(ref table.Heap.MutationGeneration);
                     if (!walk.MoveNext())
+                    {
+                        // Asked once the walk has waited for the changes still
+                        // open, each of which may be rolled back.
+                        CheckSnapshotConflictOnTombstonedRows(context, table, where, sourceView, target);
                         yield break;
+                    }
                     var rowBytes = walk.Current;
                     if (TakeRow(ref rowBytes, readAt) is not { } taken)
                         continue;

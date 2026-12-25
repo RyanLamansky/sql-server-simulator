@@ -590,6 +590,114 @@ A: if @@trancount > 0 commit
 O: select id, v, p from t order by id
   2 rows [2|20|0 3|30|0]
 
+## a TOP of 1 over a key range, after the last deleted since #e77dd0e0
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [4]
+B: delete t where id = 4
+  B: 1 affected
+A: update top (1) t set v = v + 1 where id between 1 and 3
+  A: 1 affected
+A: commit
+  A: done
+O: select id, v from t order by id
+  3 rows [1.0|11 2.0|20 3.0|30]
+
+## a TOP of 1 over a key range, after the last moved off since #60c564c9
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [4]
+B: update t set id = 9 where id = 4
+  B: 1 affected
+A: update top (1) t set v = v + 1 where id between 1 and 3
+  A: 1 affected
+A: commit
+  A: done
+O: select id, v from t order by id
+  4 rows [1.0|11 2.0|20 3.0|30 9.0|40]
+
+## a TOP of 1 over a key range, after one put between since #baee6528
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [4]
+B: insert t values (2.5, 5)
+  B: 1 affected
+A: update top (1) t set v = v + 1 where id between 1 and 3
+  A: 1 affected
+A: commit
+  A: done
+O: select id, v from t order by id
+  5 rows [1.0|11 2.0|20 2.5|5 3.0|30 4.0|40]
+
+## a TOP of 1 over everything, after the last deleted since #65943320
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [4]
+B: delete t where id = 4
+  B: 1 affected
+A: update top (1) t set v = v + 1
+  A: 1 affected
+A: commit
+  A: done
+O: select id, v from t order by id
+  3 rows [1.0|11 2.0|20 3.0|30]
+
+## a TOP of 1 over everything, after the last moved off since #b5d35698
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [4]
+B: update t set id = 9 where id = 4
+  B: 1 affected
+A: update top (1) t set v = v + 1
+  A: 1 affected
+A: commit
+  A: done
+O: select id, v from t order by id
+  4 rows [1.0|11 2.0|20 3.0|30 9.0|40]
+
+## a TOP of 1 over everything, after one put between since #0f3fda25
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [4]
+B: insert t values (2.5, 5)
+  B: 1 affected
+A: update top (1) t set v = v + 1
+  A: 1 affected
+A: commit
+  A: done
+O: select id, v from t order by id
+  5 rows [1.0|11 2.0|20 2.5|5 3.0|30 4.0|40]
+
+## a TOP of 2 over a key range, after the last deleted since #80d9c3df
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [4]
+B: delete t where id = 4
+  B: 1 affected
+A: update top (2) t set v = v + 1 where id between 1 and 4
+  A: 2 affected
+A: commit
+  A: done
+O: select id, v from t order by id
+  3 rows [1.0|11 2.0|21 3.0|30]
+
+## a TOP of 2 over a key range, after the last moved off since #1dc709b2
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [4]
+B: update t set id = 9 where id = 4
+  B: 1 affected
+A: update top (2) t set v = v + 1 where id between 1 and 4
+  A: 2 affected
+A: commit
+  A: done
+O: select id, v from t order by id
+  4 rows [1.0|11 2.0|21 3.0|30 9.0|40]
+
+## a TOP of 2 over a key range, after one put between since #b3c1b565
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [4]
+B: insert t values (2.5, 5)
+  B: 1 affected
+A: update top (2) t set v = v + 1 where id between 1 and 4
+  A: 2 affected
+A: commit
+  A: done
+O: select id, v from t order by id
+  5 rows [1.0|11 2.0|21 2.5|5 3.0|30 4.0|40]
+
 ## a join, after a row put in front #80d7914e
 A: set transaction isolation level snapshot; begin tran; select count(*) from t
   A: 1 rows [3]

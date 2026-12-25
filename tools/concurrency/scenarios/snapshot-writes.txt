@@ -56,6 +56,21 @@ A: select @@trancount t
 A: if @@trancount > 0 commit
 O: select id, v, p from t order by id
 
+@top: 1 over a key range = update top (1) t set v = v + 1 where id between 1 and 3
+@top: 1 over everything = update top (1) t set v = v + 1
+@top: 2 over a key range = update top (2) t set v = v + 1 where id between 1 and 4
+@after: the last deleted = delete t where id = 4
+@after: the last moved off = update t set id = 9 where id = 4
+@after: one put between = insert t values (2.5, 5)
+## a TOP of {top}, after {after} since
+S: alter database current set allow_snapshot_isolation on
+S: create table t (id decimal(5, 1) not null primary key, v int not null); insert t values (1, 10), (2, 20), (3, 30), (4, 40)
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+B: {after}
+A: {top}
+A: commit
+O: select id, v from t order by id
+
 @older: a join = update t set v = t.v + 1 from t join s on s.id = t.id
 @older: a merge = merge t using s on s.id = t.id when matched then update set v = t.v + 1;
 ## {older}, after {since}

@@ -207,8 +207,9 @@ internal sealed class TargetRead(HeapTable table, BooleanExpression? where, long
     /// since is Msg 3960 (probed 2026-12-25 against SQL Server 2025: a row put
     /// in since is not met, and one changed is nothing to a <c>TOP</c> that ends
     /// before it). Null for any other write, and for one wholly through a seek
-    /// of the clustered key, which real makes without reading ahead and which a
-    /// row put in its range since ends the same way.
+    /// of the clustered key and limited by no <c>TOP</c>, which real makes
+    /// without reading ahead and which a row put in its range since ends the
+    /// same way.
     /// </summary>
     public readonly long? Snapshot = snapshot;
 

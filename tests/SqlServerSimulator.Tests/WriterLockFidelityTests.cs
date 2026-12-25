@@ -191,6 +191,14 @@ public sealed class WriterLockFidelityTests
     [DataRow("update t set v = v + 1", "update t set v = 9 where k = 20", -1)]
     [DataRow("delete t where g > 0", "delete t where k = 20", -1)]
     [DataRow("update t set v = v + 1 where k between 1 and 100", "insert t values (5, 50, 7)", -1)]
+    [DataRow("with c as (select * from t) update c set v = v + 1 where k between 1 and 100", "insert t values (5, 50, 7)", -1)]
+    [DataRow("update top (1) t set v = v + 1 where k between 1 and 100", "delete t where k = 10", -1)]
+    [DataRow("update top (1) t set v = v + 1 output inserted.k where k between 1 and 100", "update t set k = 95 where k = 10", -1)]
+    [DataRow("delete top (2) t where k between 1 and 100", "delete t where k = 20", -1)]
+    [DataRow("delete top (2) t where k between 1 and 100", "delete t where k = 30", 2)]
+    [DataRow("set rowcount 1; update t set v = v + 1 where k between 1 and 100", "delete t where k = 10", -1)]
+    [DataRow("update top (1) t set v = v + 1 where k between 1 and 100", "insert t values (5, 50, 7)", 1)]
+    [DataRow("with c as (select k, v from t where g > 0) update c set v = v + 1 where k between 1 and 100", "insert t values (5, 50, 7)", 9)]
     public void SnapshotWrite_ReadsItsRowsAsOfTheSnapshot(string write, string change, int written)
     {
         var sim = NineRows();
@@ -226,6 +234,29 @@ public sealed class WriterLockFidelityTests
         _ = other.CreateCommand(end).ExecuteNonQuery();
         if (end == "rollback")
             AreEqual(9, (await held).Single());
+        else
+            AreEqual(3960, (await ThrowsExactlyAsync<SimulatedSqlException>(() => held)).Number);
+    }
+
+    /// <summary>So does one sought by its key, as EF Core's are, whose rows go out as they are written.</summary>
+    [TestMethod]
+    [DataRow("update t set v = v + 1 output inserted.k where k = 20", "update t set v = 9 where k = 20", "rollback")]
+    [DataRow("update t set v = v + 1 output inserted.k where k between 15 and 25", "delete t where k = 20", "rollback")]
+    [DataRow("delete t output deleted.k where k = 20", "delete t where k = 20", "rollback")]
+    [DataRow("update t set v = v + 1 output inserted.k where k = 20", "update t set v = 9 where k = 20", "commit")]
+    [DataRow("delete t output deleted.k where k = 20", "delete t where k = 20", "commit")]
+    public async Task SnapshotWriteByKey_WaitsForAnOpenChange(string write, string change, string end)
+    {
+        var sim = NineRows();
+        _ = sim.ExecuteNonQuery("alter database current set allow_snapshot_isolation on");
+        using var writer = sim.CreateOpenConnection();
+        using var other = sim.CreateOpenConnection();
+        _ = writer.CreateCommand("set transaction isolation level snapshot; begin tran; select count(*) from t").ExecuteNonQuery();
+        _ = other.CreateCommand($"begin tran; {change}").ExecuteNonQuery();
+        var held = await sim.StartBlocked(writer, write, TestContext.CancellationToken);
+        _ = other.CreateCommand(end).ExecuteNonQuery();
+        if (end == "rollback")
+            AreEqual(20, (await held).Single());
         else
             AreEqual(3960, (await ThrowsExactlyAsync<SimulatedSqlException>(() => held)).Number);
     }

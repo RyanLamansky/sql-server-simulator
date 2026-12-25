@@ -780,8 +780,9 @@ partial class Simulation
         RowSecurity.NoteWrite(context.Batch, table);
         var setMasks = DataMasking.Applying(context.Batch, plan.SetMasks);
         var enforceConstraints = !ReplacedByInsteadOfTrigger(context.Batch, table, sourceView);
+        var onBase = OnBaseColumns(context.Batch, table, where, sourceView, out var wholeOnBase);
         if (positionedCursor is null)
-            Selection.SettleSerializableWriteFence(table, where, serializableHint, context.Batch);
+            Selection.SettleSerializableWriteFence(table, onBase, serializableHint, context.Batch);
 
         var affected = new List<(int PageIndex, int SlotIndex, SqlValue[] FullNew, SqlValue[]? FullOld)>();
         var storedColumns = table.StoredColumns;
@@ -803,11 +804,11 @@ partial class Simulation
         // The compile walk holds no schema lock, so it doesn't read the
         // target's rows or seek cache at all: another session redefining the
         // table meanwhile left them in a layout the walk decoded wrongly.
-        var target = new TargetRead(table, sourceView is null ? where : null, positionedCursor is null ? TargetSnapshot(context.Batch, table, sourceView is null ? where : null) : null);
+        var target = new TargetRead(table, sourceView is null ? where : null, positionedCursor is null ? TargetSnapshot(context.Batch, table, wholeOnBase && !IsLimited(context.Batch, top) ? onBase : null) : null);
         var rows = context.Batch.IsSkipping ? []
             : positionedCursor is { } positioned ? ListedTargetRows(context.Batch, table, PositionedRow(table, positioned, context.Batch), target)
             : IsRowSelective(sourceView) ? []
-            : Selection.ReadTarget(table, WithSeekExcluders(where, sourceView), context.Batch, target);
+            : Selection.ReadTarget(table, WithSeekExcluders(onBase, sourceView), context.Batch, target);
         // Skip mode commits nothing (CommitUpdate returns early), so the walk
         // is pure cost — and running WHERE / SET against live rows can raise a
         // runtime error (a division by zero, a conversion failure) on behalf of
@@ -922,7 +923,6 @@ partial class Simulation
         // it (WriteOrder.AsRead): read, locked, written and sent one at a time.
         IEnumerable<byte[]> UpdateAsRead()
         {
-            CheckSnapshotConflictOnTombstonedRows(context, table, where, sourceView, target);
             List<(int PageIndex, int SlotIndex, SqlValue[] FullNew, SqlValue[]? FullOld)> row = [];
             try
             {
@@ -932,7 +932,12 @@ partial class Simulation
                     context.Batch.PollCancellation();
                     var readAt = Volatile.Read(ref table.Heap.MutationGeneration);
                     if (!walk.MoveNext())
+                    {
+                        // Asked once the walk has waited for the changes still
+                        // open, each of which may be rolled back.
+                        CheckSnapshotConflictOnTombstonedRows(context, table, where, sourceView, target);
                         yield break;
+                    }
                     var rowBytes = walk.Current;
                     if (TakeRow(ref rowBytes, readAt) is not { } taken)
                         continue;
@@ -1124,10 +1129,13 @@ partial class Simulation
         return (read, assigned);
     }
 
+    /// <summary>Whether a <c>TOP</c> or <c>SET ROWCOUNT</c> limits the rows written, for which real reads them ahead whatever finds them.</summary>
+    private static bool IsLimited(BatchContext batch, Selection.DmlTopLimit? top) => top is not null || batch.Connection.RowCountLimit is > 0;
+
     /// <summary>
     /// What <see cref="TargetRead.Snapshot"/> is for a write of
-    /// <paramref name="table"/> by <paramref name="where"/>, null through a
-    /// view; a transaction that has read nothing yet takes its snapshot here.
+    /// <paramref name="table"/> by <paramref name="where"/>, null where a view
+    /// or a row limit has more to say; a transaction that has read nothing yet takes its snapshot here.
     /// </summary>
     private static long? TargetSnapshot(BatchContext batch, HeapTable table, BooleanExpression? where)
     {
@@ -1504,6 +1512,47 @@ partial class Simulation
     {
         IndexUsageAccounting.NoteRead(batch, table, null, seek: true, equality: true);
         return positioned.Cursor.CurrentRids is { } rids && rids[positioned.Slot] is { } current ? [(current.Page, current.Slot)] : [];
+    }
+
+    /// <summary>
+    /// What of <paramref name="where"/>, written on the columns of
+    /// <paramref name="view"/>, says the same of <paramref name="table"/>, its
+    /// base table, for a seek to go by: the terms naming only columns that are
+    /// the base columns of their names. One the view gives another column's name
+    /// sought that other column, and the write changed no row.
+    /// <paramref name="whole"/> is whether that is all there is to the rows
+    /// written, the view having no <c>WHERE</c> of its own, as real reads a view
+    /// into the write's plan (probed 2026-12-25 against SQL Server 2025: a key
+    /// sought through a view, a CTE and a derived table meets a conflict under
+    /// <c>SNAPSHOT</c> as one sought in the table does).
+    /// </summary>
+    private static BooleanExpression? OnBaseColumns(BatchContext batch, HeapTable table, BooleanExpression? where, View? view, out bool whole)
+    {
+        whole = view is null || (view.VisibilityCheck is null && !IsRowSelective(view));
+        if (view is null || where is null)
+            return where;
+        var terms = new List<BooleanExpression>();
+        where.CollectConjuncts(terms);
+        var all = terms.Count;
+        _ = terms.RemoveAll(term =>
+        {
+            var renamed = false;
+            term.VisitOperandExpressions(operand => operand.VisitColumnReferences(name => renamed |= !IsBaseColumn(name.Leaf)));
+            return renamed;
+        });
+        whole &= terms.Count == all;
+        return terms.Count == 0 ? null : terms.Count == all ? where : BooleanExpression.AndAll([.. terms]);
+
+        bool IsBaseColumn(string name)
+        {
+            var collation = batch.CurrentDatabase.Collation;
+            for (var i = 0; i < view.OutputColumns.Length; i++)
+            {
+                if (collation.Equals(view.OutputColumns[i].Name, name))
+                    return view.BaseColumnOrdinals[i] is >= 0 and var ordinal && collation.Equals(table.Columns[ordinal].Name, name);
+            }
+            return false;
+        }
     }
 
     /// <summary>

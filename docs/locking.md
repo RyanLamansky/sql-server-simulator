@@ -1050,7 +1050,7 @@ Uncaught, it rolls the transaction back; a `CATCH` finds the transaction open an
 
 An `UPDATE` or `DELETE` of one table, through a view, CTE or `TOP` as well, reads its rows as the transaction's snapshot sees them (`TargetRead.Snapshot`) and meets a conflict only on a row it writes (probed 2026-12-25 against SQL Server 2025).
 So a row put in since is no conflict and isn't written, nor is a row changed beyond where a `TOP` ends one, and a change still open is waited for, a conflict only if it commits.
-A write wholly through a range of the clustered key reads what stands, in real too, and a row put into the range since is a conflict.
+A write wholly through a seek of the clustered key, on the table or through a view or CTE with no `WHERE` of its own, and with no `TOP`, reads what stands, in real too, and a row put into the range since is a conflict.
 Read live, as every write once did, an `UPDATE` failed for any row another session had put in that its `WHERE` passes, and at once for a change that might yet be rolled back.
 A joined write and a `MERGE` still read what stands.
 

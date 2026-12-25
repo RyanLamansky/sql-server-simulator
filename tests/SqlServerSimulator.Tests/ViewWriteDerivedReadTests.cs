@@ -122,4 +122,21 @@ public sealed class ViewWriteDerivedReadTests
             "create function g(@m int) returns @r table (k int, v int) as begin insert @r select k, v from t where k >= @m; return; end");
         simulation.AssertSqlError("delete x from dbo.g(1) x join u on u.k = x.k", 270, "Object 'dbo.g' cannot be modified.");
     }
+
+    /// <summary>A column the view gives another column's name is the one its filter means, an index on that other column or not.</summary>
+    [TestMethod]
+    [DataRow("update w set v = 99 where id = 10", "1:99")]
+    [DataRow("with c as (select v as id, id as v from t) update c set v = 99 where id = 10", "1:99")]
+    [DataRow("update w set v = 99 where id between 10 and 12 and v > 0", "1:99")]
+    [DataRow("delete w where id = 10", "gone")]
+    public void WriteThroughARenamedColumn_FindsItsRow(string write, string first)
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches(
+            "create table t (id int not null primary key, v int not null, o int not null, index iv (v)); insert t select value, value * 10, value from generate_series(1, 30)",
+            "create view w as select v as id, id as v from t",
+            write);
+        AreEqual(first, sim.ExecuteScalar("select isnull((select concat(o, ':', id) from t where o = 1), 'gone')"));
+        AreEqual(29, sim.ExecuteScalar("select count(*) from t where id = o"));
+    }
 }
