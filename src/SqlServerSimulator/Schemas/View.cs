@@ -272,6 +272,9 @@ internal sealed class View(
     /// </summary>
     public bool ReadsPastLocks;
 
+    /// <summary>The inline function a write names as its target, on the unstored view its call is; null for any other.</summary>
+    public UserDefinedFunction? CalledFunction;
+
     /// <summary>Whether that hint is on the source that reads <see cref="BaseTable"/> itself.</summary>
     public bool BodyReadsPast;
 

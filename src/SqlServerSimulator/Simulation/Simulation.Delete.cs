@@ -198,7 +198,11 @@ partial class Simulation
             : PermissionEnforcement.SecurableFor(context.Batch, targetName, (SchemaObject?)sourceView ?? table);
         if (deleteSecurable is { } audited && context.Simulation.RunningAudits is not null && !PermissionEnforcement.Applies(context.Batch, context.Batch.DatabaseFor(audited)))
             Audit.AuditSites.TargetWrite(context.Batch, audited, "DELETE", reads: where is not null, succeeded: true);
-        if (deleteSecurable is { } securable && PermissionEnforcement.Applies(context.Batch, context.Batch.DatabaseFor(securable)))
+        if (deleteSecurable is View { UnstoredBody: not null } unstored)
+        {
+            CheckUnstoredViewWrite(context.Batch, unstored, "DELETE", assignedColumns: null);
+        }
+        else if (deleteSecurable is { } securable && PermissionEnforcement.MayRefuse(context.Batch, context.Batch.DatabaseFor(securable)))
         {
             var read = sourceView is not null ? new ColumnReadTarget(sourceView) : new ColumnReadTarget(table);
             where?.VisitOperandExpressions(op => op.VisitColumnReferences(read.Add));
@@ -549,6 +553,7 @@ partial class Simulation
         List<ExpressionNode> reads = where is null ? [] : [where];
         output?.VisitExpressions(reads.Add);
         Selection.NoteMutationDemand(sources, joins, targetIndex, reads);
+        SettleJoinedMutation(context.Batch, sources, joins, targetIndex, reads, table, rawAssignments: null, output);
 
         var plan = new JoinedDeletePlan(table, sources, joins, targetIndex, where, output, top);
         return NoteDmlPlan(context, plan, admitted: AdmitsDmlPlan(context.Batch, table, view: null, output))

@@ -76,7 +76,21 @@ partial class Simulation
         var destination = plan.TriggerTarget;
 
         var target = PermissionEnforcement.SecurableFor(batch, plan.DestinationName, destination);
-        if (PermissionEnforcement.Applies(batch, batch.DatabaseFor(target)))
+        if (target is View { UnstoredBody: not null } unstored)
+        {
+            if (!PermissionEnforcement.BypassesEverywhere(batch.Connection))
+            {
+                var assigned = (plan.TargetColumns ??= MergeTargetColumns(batch, plan)).Assigned;
+                if (insert)
+                    CheckUnstoredViewWrite(batch, unstored, "INSERT", assignedColumns: null);
+                if (delete)
+                    CheckUnstoredViewWrite(batch, unstored, "DELETE", assignedColumns: null);
+                if (update)
+                    CheckUnstoredViewWrite(batch, unstored, "UPDATE", assigned.Ordinals.Select(ordinal => unstored.OutputColumns[ordinal - 1].Name));
+            }
+            return;
+        }
+        if (PermissionEnforcement.MayRefuse(batch, batch.DatabaseFor(target)))
         {
             var (read, assigned) = plan.TargetColumns ??= MergeTargetColumns(batch, plan);
             // A synonym takes no column grants, so a reference through one is

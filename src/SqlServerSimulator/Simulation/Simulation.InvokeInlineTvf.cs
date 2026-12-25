@@ -229,7 +229,7 @@ partial class Simulation
         var body = ParseInlineTvfCall(batch, inline, arguments, name, bindsOnly: false);
         return body.Schema.Length < inline.OutputColumns.Length
             ? throw SimulatedSqlException.ViewHasMoreColumnNamesThanColumns(name.ToString())
-            : UnstoredDmlView(body, inline.Schema.Database, name.ToString(), Array.ConvertAll(inline.OutputColumns, static column => column.Name), isDerivedTable: false);
+            : UnstoredDmlView(body, inline.Schema.Database, name.ToString(), Array.ConvertAll(inline.OutputColumns, static column => column.Name), isDerivedTable: false, calledFunction: inline);
     }
 
     /// <summary>

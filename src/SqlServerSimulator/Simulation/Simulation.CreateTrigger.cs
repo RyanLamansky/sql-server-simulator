@@ -518,6 +518,12 @@ partial class Simulation
             }
             if (context.Batch.IsSkipping)
                 return true;
+            if (!(serverScope
+                ? context.Simulation.SessionHoldsServerPermission(context.Connection, Permission.ControlServer)
+                : PermissionEnforcement.HasDatabasePermission(context.Batch, context.CurrentDatabase, Permission.AlterAnyDatabaseDdlTrigger)))
+            {
+                throw SimulatedSqlException.CannotFindScopedTrigger(allTriggers ? "ALL" : triggerNames[0].Leaf);
+            }
             var scoped = serverScope ? context.Simulation.ServerTriggers.All : context.CurrentDatabase.DdlTriggers.EnumerateValues();
             if (allTriggers)
             {
@@ -550,6 +556,10 @@ partial class Simulation
             : context.Batch.TryResolveTable(parentName, out var parentTable)
                 ? parentTable
                 : throw SimulatedSqlException.CannotFindTriggerParent(parentName.ToString());
+        // Toggling a trigger takes ALTER on its table or view, whose absence
+        // reads as there being none.
+        if (!PermissionEnforcement.HasObjectAlter(context.Batch, context.Batch.DatabaseFor(parent), parent.ObjectId, parent.SchemaId))
+            throw SimulatedSqlException.CannotFindTriggerParent(parentName.ToString());
         if (parent is HeapTable toggled)
         {
             context.Batch.AcquireTableRedefinitionLock(toggled);

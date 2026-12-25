@@ -637,7 +637,7 @@ partial class Simulation
         && (source.WrittenHints is { ReadPast: true } || source.UpdatableView() is { BodyReadsPast: true });
 
     /// <summary>The unstored view over <paramref name="body"/> that a CTE or derived table named <paramref name="name"/> is to a write.</summary>
-    private static View UnstoredDmlView(Selection body, Database database, string name, string[] columnNames, bool isDerivedTable, bool correlated = false)
+    private static View UnstoredDmlView(Selection body, Database database, string name, string[] columnNames, bool isDerivedTable, bool correlated = false, InlineTableValuedFunction? calledFunction = null)
     {
         var collation = database.Collation;
         var (baseTable, baseColumnOrdinals, rejection, visibilityCheck, checkOptionCheck, isJoinUpdatable, partitionedBase) = AnalyzeViewUpdatability(collation, body, withCheckOption: false, correlated);
@@ -672,6 +672,7 @@ partial class Simulation
             BodyReadsPast = BodyReadsPast(body),
             VolatileColumns = body.VolatileColumns,
             UnstoredBody = body,
+            CalledFunction = calledFunction,
             SeekExcluders = !correlated && body.UpdatabilityProfile is { Sources: [{ BackingTable: { } read }], Excluders: { Length: > 0 } excluders }
                 && ReferenceEquals(read, baseTable) && !IsRowLimitedBody(body) && !IsWindowedBody(body)
                 ? excluders

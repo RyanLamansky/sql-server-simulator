@@ -134,8 +134,10 @@ internal sealed class CompiledPermissionCheck
     private readonly string? permission;
     private readonly MultiPartName? writtenName;
     private readonly Schemas.SchemaObject? resolved;
-    private readonly Selection? reads;
+    private readonly List<ReferencedSecurable>? reads;
+    private readonly Dictionary<int, ColumnReadTarget>? readColumns;
     private readonly Schemas.SchemaObject? chainTarget;
+    private readonly ColumnReadTarget? assigned;
 
     public CompiledPermissionCheck(string permission, MultiPartName? writtenName, Schemas.SchemaObject resolved)
     {
@@ -145,7 +147,20 @@ internal sealed class CompiledPermissionCheck
     }
 
     /// <summary>The read permissions on everything <paramref name="reads"/> reads (<see cref="PermissionEnforcement.CheckReadSources"/>).</summary>
-    public CompiledPermissionCheck(Selection reads) => this.reads = reads;
+    public CompiledPermissionCheck(Selection reads)
+        : this(reads.ReferencedSecurables ?? [], reads.ReadColumnsByObject)
+    {
+    }
+
+    /// <summary>The read permissions on <paramref name="reads"/>, on the columns <paramref name="readColumns"/> has for an object where it has any.</summary>
+    public CompiledPermissionCheck(List<ReferencedSecurable> reads, Dictionary<int, ColumnReadTarget>? readColumns)
+    {
+        this.reads = reads;
+        this.readColumns = readColumns;
+    }
+
+    /// <summary>UPDATE on the columns <paramref name="assigned"/> holds.</summary>
+    public CompiledPermissionCheck(ColumnReadTarget assigned) => this.assigned = assigned;
 
     private CompiledPermissionCheck(string permission, Schemas.SchemaObject module, Schemas.SchemaObject target)
     {
@@ -162,11 +177,19 @@ internal sealed class CompiledPermissionCheck
     public static CompiledPermissionCheck BrokenChainWrite(string permission, Schemas.SchemaObject module, Schemas.SchemaObject target) =>
         new(permission, module, target);
 
+    /// <summary><paramref name="permission"/> on what a write through <paramref name="view"/>, a CTE's, reaches (<see cref="Simulation.CheckUnstoredViewWrite"/>).</summary>
+    public static CompiledPermissionCheck UnstoredViewWrite(string permission, Schemas.View view) =>
+        new(permission, writtenName: null, view);
+
     /// <summary>Makes the check as <paramref name="batch"/>'s effective principal.</summary>
     public void Run(BatchContext batch)
     {
-        if (this.reads is { } query)
-            PermissionEnforcement.CheckReadSources(batch, query.ReferencedSecurables, query.ReadColumnsByObject);
+        if (this.reads is { } securables)
+            PermissionEnforcement.CheckReadSources(batch, securables, this.readColumns);
+        else if (this.assigned is { } columns)
+            PermissionEnforcement.CheckColumns(batch, Permission.Update, columns);
+        else if (this.resolved is Schemas.View { UnstoredBody: not null } unstored)
+            Simulation.CheckUnstoredViewWrite(batch, unstored, this.permission!, assignedColumns: null);
         else if (this.chainTarget is { } target)
             PermissionEnforcement.CheckBrokenChainWrite(batch, this.permission!, this.resolved!, target);
         else if (this.writtenName is { } name)
@@ -205,6 +228,17 @@ internal static class PermissionEnforcement
         && (batch.EnforcesPermissions || !ReferenceEquals(target, batch.CurrentDatabase));
 
     /// <summary>
+    /// Whether a check of an object in <paramref name="target"/> could refuse
+    /// the session anything, which spares <c>dbo</c> the gathering of what to
+    /// check. A module body isn't spared: whether its ownership chain covers
+    /// an object is each check's own to judge, where asking
+    /// <see cref="Applies"/> let a body write what another owner denied its
+    /// caller.
+    /// </summary>
+    internal static bool MayRefuse(BatchContext batch, Database target) =>
+        !Bypasses(batch.Connection, target) && !batch.CreateTimeBinding;
+
+    /// <summary>
     /// The <c>dbo</c> bypass, database-boundary aware. An effective <c>dbo</c>
     /// waves through every check in its own database, and in another one too
     /// when the identity carries a server principal — exact in the simulator's
@@ -233,7 +267,7 @@ internal static class PermissionEnforcement
     /// <c>dbo</c> frame answers false, and each securable is then examined in
     /// turn.
     /// </summary>
-    private static bool BypassesEverywhere(SimulatedDbConnection connection)
+    internal static bool BypassesEverywhere(SimulatedDbConnection connection)
     {
         var effective = connection.Security.Effective;
         return effective.DatabasePrincipalId == Database.DboPrincipalId && !effective.IsDatabaseScoped;
@@ -689,7 +723,7 @@ internal static class PermissionEnforcement
     /// a view body is inlined into the referencing statement and reaches none,
     /// so its plan is checked at invocation.
     /// </summary>
-    internal static void CheckCrossDatabaseReads(BatchContext batch, Database moduleDatabase, int moduleOwnerId, List<ReferencedSecurable>? securables)
+    internal static void CheckCrossDatabaseReads(BatchContext batch, Database moduleDatabase, int moduleOwnerId, List<ReferencedSecurable>? securables, Dictionary<int, ColumnReadTarget>? readColumns)
     {
         if (securables is null || BypassesEverywhere(batch.Connection) || batch.CreateTimeBinding)
             return;
@@ -700,9 +734,14 @@ internal static class PermissionEnforcement
             // Resolving first is what keeps Msg 916 in play even when the chain
             // re-links — the caller needs a user in the target either way.
             var principalId = ResolveCrossDatabasePrincipal(batch.Connection, s.Database).PrincipalId;
-            if (principalId != Database.DboPrincipalId
-                && !ChainsAcross(moduleDatabase, moduleOwnerId, s.Database, s.ObjectId)
-                && !PermissionChecker.IsGranted(s.Database, principalId, Permission.Resolve(s.Permission), PermissionChecker.ClassObject, s.ObjectId, s.SchemaId, Rights(batch)))
+            if (principalId == Database.DboPrincipalId || ChainsAcross(moduleDatabase, moduleOwnerId, s.Database, s.ObjectId))
+                continue;
+            if (Permission.Resolve(s.Permission) == Permission.Select && readColumns is not null && readColumns.TryGetValue(s.ObjectId, out var target))
+            {
+                CheckColumnGrants(s.Database, principalId, Permission.Select, target, Rights(batch));
+                continue;
+            }
+            if (!PermissionChecker.IsGranted(s.Database, principalId, Permission.Resolve(s.Permission), PermissionChecker.ClassObject, s.ObjectId, s.SchemaId, Rights(batch)))
             {
                 throw SimulatedSqlException.PermissionDenied(s.Permission.ToUpperInvariant(), s.ObjectName, s.Database.Name, s.SchemaName);
             }
@@ -725,7 +764,7 @@ internal static class PermissionEnforcement
     internal static void CheckModuleBodyReads(
         BatchContext batch, Schemas.SchemaObject module, Database moduleDatabase, List<ReferencedSecurable>? securables, Dictionary<int, ColumnReadTarget>? bodyReadColumns)
     {
-        CheckCrossDatabaseReads(batch, moduleDatabase, Ownership.EffectiveOwnerId(moduleDatabase, module), securables);
+        CheckCrossDatabaseReads(batch, moduleDatabase, Ownership.EffectiveOwnerId(moduleDatabase, module), securables, bodyReadColumns);
         if (securables is null || batch.CreateTimeBinding || Bypasses(batch.Connection, moduleDatabase))
             return;
         int? moduleOwner = null;
@@ -918,11 +957,13 @@ internal static class PermissionEnforcement
     {
         database = batch.DatabaseFor(target);
         principalId = Database.DboPrincipalId;
-        if (batch.CreateTimeBinding || Bypasses(batch.Connection, database)
-            || Ownership.EffectiveOwnerId(batch.DatabaseFor(module), module) == Ownership.EffectiveOwnerId(database, target))
-        {
+        if (batch.CreateTimeBinding || Bypasses(batch.Connection, database))
             return false;
-        }
+        // A chain breaks at a database's edge too, unless both let it across.
+        var from = batch.DatabaseFor(module);
+        var owner = Ownership.EffectiveOwnerId(from, module);
+        if (ReferenceEquals(from, database) ? owner == Ownership.EffectiveOwnerId(database, target) : ChainsAcross(from, owner, database, target.ObjectId))
+            return false;
         principalId = ReferenceEquals(database, batch.CurrentDatabase)
             ? batch.Connection.Security.Effective.DatabasePrincipalId
             : ResolveCrossDatabasePrincipal(batch.Connection, database).PrincipalId;
@@ -933,8 +974,10 @@ internal static class PermissionEnforcement
     /// Column-level enforcement over an ordinal set gathered inline (the UPDATE /
     /// DELETE write and read-implies-SELECT paths, which don't ride a
     /// <see cref="Parser.Selection"/> plan). No-op for dbo / module bodies, and
-    /// no-op when nothing was named — unlike a query read, a DML statement that
-    /// resolved no column of the target genuinely touches none of them.
+    /// no-op when no column is read — unlike a query, a DML statement that
+    /// resolved no column of the target genuinely reads none of them. An UPDATE
+    /// that assigns none, only variables, writes its rows all the same and is
+    /// asked for the object (unprobed, the stricter reading).
     /// </summary>
     internal static void CheckColumns(BatchContext batch, Permission permission, ColumnReadTarget target)
     {
@@ -945,8 +988,11 @@ internal static class PermissionEnforcement
     /// <summary><see cref="CheckColumns"/> returning the refusal rather than raising it, so a statement can report every permission it lacks together.</summary>
     internal static SimulatedSqlException? ColumnsDenial(BatchContext batch, Permission permission, ColumnReadTarget target)
     {
-        if (target.Ordinals.Count == 0)
+        // A temp table or table variable is no securable (see CheckSchemaObject).
+        if (target.Securable is Storage.HeapTable { IsTableVariable: true } or Storage.HeapTable { Name: ['#', ..] })
             return null;
+        if (target.Ordinals.Count == 0)
+            return permission == Permission.Update ? SchemaObjectDenial(batch, "UPDATE", target.Securable) : null;
         var database = batch.DatabaseFor(target.Securable);
         return TryResolveScope(batch, database, target.Securable.ObjectId, out var principalId, target.Securable)
             ? ColumnGrantsDenial(database, principalId, permission, target, Rights(batch))
@@ -1169,10 +1215,11 @@ internal static class PermissionEnforcement
     /// A synonym is its own securable and real never walks the check through to
     /// the base object — a grant on the base alone does not admit a reference
     /// through the synonym (the denial even names the synonym), and a DENY on the
-    /// base does not block one. Probe-confirmed against SQL Server 2025.
+    /// base does not block one. Probe-confirmed against SQL Server 2025. A CTE
+    /// hides a synonym of its name.
     /// </remarks>
     internal static Schemas.SchemaObject SecurableFor(BatchContext batch, MultiPartName writtenName, Schemas.SchemaObject resolved) =>
-        batch.TryResolveSynonym(writtenName, out var synonym) ? synonym : resolved;
+        resolved is not Schemas.View { UnstoredBody: not null } && batch.TryResolveSynonym(writtenName, out var synonym) ? synonym : resolved;
 
     internal static string SchemaNameFor(Database database, int schemaId)
     {

@@ -143,7 +143,7 @@ partial class Simulation
         // already read; INSERTED / DELETED are the view's columns.
         var output = ParseJoinedViewTargetOutput(context, leadingIdent, view, table, TriggerActions.Update, new OutputPartnerScope(sources, targetIndex));
         var where = ParseJoinedViewTargetWhere(context, from.After, sources, joins, tupleTypeResolver);
-        CheckJoinedViewTargetPermissions(batch, sources, targetIndex, view, table, TriggerActions.Update, rawAssignments, output);
+        CheckJoinedViewTargetPermissions(batch, sources, joins, targetIndex, view, TriggerActions.Update, rawAssignments, output, where);
         if (batch.IsSkipping)
             return new SimulatedNonQuery(0);
         output?.CheckIntoTarget(batch);
@@ -312,7 +312,7 @@ partial class Simulation
 
         var output = ParseJoinedViewTargetOutput(context, leadingIdent, view, table, TriggerActions.Delete, new OutputPartnerScope(sources, targetIndex));
         var where = ParseJoinedViewTargetWhere(context, from.After, sources, joins, Selection.ColumnTypeResolverFor(sources));
-        CheckJoinedViewTargetPermissions(batch, sources, targetIndex, view, table, TriggerActions.Delete, rawAssignments: null, output);
+        CheckJoinedViewTargetPermissions(batch, sources, joins, targetIndex, view, TriggerActions.Delete, rawAssignments: null, output, where);
         if (batch.IsSkipping)
             return new SimulatedNonQuery(0);
         output?.CheckIntoTarget(batch);
@@ -487,9 +487,9 @@ partial class Simulation
             RejectClientOutputOnTriggeredTarget(batch, table, TriggerActions.Update, table.Name, output is { HasTarget: false });
         }
         var where = ParseJoinedViewTargetWhere(context, afterFrom, sources, joins, tupleTypeResolver);
-        CheckJoinedViewTargetPermissions(batch, sources, targetIndex, view, table, TriggerActions.Update, rawAssignments, output);
+        CheckJoinedViewTargetPermissions(batch, sources, joins, targetIndex, view, TriggerActions.Update, rawAssignments, output, where);
         var readViewColumns = new List<string>();
-        CollectTargetColumnReads(sources, targetIndex, where, rawAssignments, readViewColumns.Add);
+        CollectTargetColumnReads(sources, joins, targetIndex, where, rawAssignments, readViewColumns.Add);
         output?.VisitTargetReads(name => readViewColumns.Add(name.Leaf));
         CheckJoinViewBrokenChains(batch, nested, table, readViewColumns, assignments);
         if (batch.IsSkipping)
@@ -616,17 +616,22 @@ partial class Simulation
     private static void CheckJoinedViewTargetPermissions(
         BatchContext batch,
         FromSource[] sources,
+        JoinSpec[] joins,
         int targetIndex,
         View view,
-        HeapTable table,
         TriggerActions action,
         List<(string? ColumnName, Expression Expr)>? rawAssignments,
-        OutputProjection? output)
+        OutputProjection? output,
+        BooleanExpression? where)
     {
         if (batch.IsSkipping)
             return;
         var verb = action == TriggerActions.Delete ? "DELETE" : "UPDATE";
-        CheckJoinedReadSources(batch, sources, targetIndex);
+        List<ExpressionNode> reads = [.. (rawAssignments ?? []).Select(static assignment => assignment.Expr)];
+        if (where is not null)
+            reads.Add(where);
+        output?.VisitExpressions(reads.Add);
+        CheckJoinedReadSources(batch, sources, joins, targetIndex, reads, output);
         if (sources[targetIndex].ViaSynonym is { } synonym)
         {
             PermissionEnforcement.CheckSchemaObject(batch, verb, synonym);
@@ -634,16 +639,16 @@ partial class Simulation
         }
         if (view.UnstoredBody is not null)
         {
-            PermissionEnforcement.CheckSchemaObject(batch, verb, table);
+            CheckUnstoredViewWrite(batch, view, verb, rawAssignments is null ? null : SetColumnNames(rawAssignments));
             return;
         }
-        if (!PermissionEnforcement.Applies(batch, batch.DatabaseFor(view)))
+        if (!PermissionEnforcement.MayRefuse(batch, batch.DatabaseFor(view)))
         {
             CheckBrokenChainMutation(batch, view, action, where: null, rawAssignments, output);
             return;
         }
         var read = new ColumnReadTarget(view);
-        CollectTargetColumnReads(sources, targetIndex, where: null, rawAssignments, read.Add);
+        CollectTargetColumnReads(sources, joins, targetIndex, where, rawAssignments, read.Add);
         output?.NoteTargetReads(read);
         PermissionEnforcement.CheckColumns(batch, Permission.Select, read);
         if (rawAssignments is null)
@@ -662,10 +667,12 @@ partial class Simulation
 
     /// <summary>
     /// Hands <paramref name="add"/> each column of the target source the
-    /// <c>WHERE</c> and <c>SET</c> values of a joined write read.
+    /// <c>ON</c> and <c>WHERE</c> predicates and the <c>SET</c> values of a
+    /// joined write read, a query nested in one included.
     /// </summary>
     private static void CollectTargetColumnReads(
         FromSource[] sources,
+        JoinSpec[] joins,
         int targetIndex,
         BooleanExpression? where,
         List<(string? ColumnName, Expression Expr)>? rawAssignments,
@@ -676,6 +683,10 @@ partial class Simulation
             if (Selection.TryResolveSourceColumn(sources, name) is { } resolved && resolved.Source == targetIndex)
                 add(sources[targetIndex].ColumnNames[resolved.Column]);
         }
+        foreach (var column in sources[targetIndex].NestedReads ?? [])
+            add(sources[targetIndex].ColumnNames[column]);
+        foreach (var join in joins)
+            join.OnPredicate?.VisitOperandExpressions(operand => operand.VisitColumnReferences(Visit));
         where?.VisitOperandExpressions(operand => operand.VisitColumnReferences(Visit));
         if (rawAssignments is null)
             return;

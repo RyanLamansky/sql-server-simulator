@@ -392,14 +392,7 @@ partial class Simulation
     /// <summary>
     /// The table a joined <c>UPDATE</c> / <c>DELETE</c> writes, once its
     /// <c>FROM</c> clause has named it — so the write is classified for a
-    /// function body's Msg 443 here rather than at the leading identifier. The
-    /// statement reads every <c>FROM</c> source, target included, and real
-    /// requires SELECT on each, checked before the write permission
-    /// (probe-confirmed); reads inside a <c>WHERE</c> subquery route through the standard
-    /// read-source sink. The table-level lock, which the leading identifier
-    /// couldn't take before the <c>FROM</c> clause identified the target, is
-    /// taken here; row locks follow at the mutation site, as on the
-    /// single-table path.
+    /// function body's Msg 443 here rather than at the leading identifier.
     /// </summary>
     private static HeapTable BindJoinedMutationTable(ParserContext context, FromSource[] sources, int targetIndex, string verb)
     {
@@ -422,16 +415,159 @@ partial class Simulation
         var table = target.BackingTable
             ?? throw new NotSupportedException("A joined UPDATE / DELETE whose target is an APPLY's derived table, a table value constructor or a rowset function isn't modeled, nor one whose OUTPUT clause bound a table its alias names.");
         FunctionBodyShape.NoteTableWrite(context.Batch, verb, table);
+        RejectIncorrectSetOptionsForWrite(table, context.Batch, verb);
+        return table;
+    }
+
+    /// <summary>
+    /// What a joined <c>UPDATE</c> / <c>DELETE</c> of <paramref name="table"/>
+    /// takes once all it <paramref name="reads"/> is bound. The statement reads
+    /// every <c>FROM</c> source, target included, and real requires SELECT on
+    /// each, checked before the write permission (probe-confirmed); reads
+    /// inside a <c>WHERE</c> subquery route through the standard read-source
+    /// sink. The table-level lock, which the leading identifier couldn't take
+    /// before the <c>FROM</c> clause identified the target, is taken here; row
+    /// locks follow at the mutation site, as on the single-table path. The
+    /// write is asked of the columns an UPDATE's
+    /// <paramref name="rawAssignments"/> name, null for a DELETE's whole rows.
+    /// </summary>
+    private static void SettleJoinedMutation(
+        BatchContext batch, FromSource[] sources, JoinSpec[] joins, int targetIndex, List<ExpressionNode> reads, HeapTable table, List<(string? ColumnName, Expression Expr)>? rawAssignments, OutputProjection? output)
+    {
         // Made while parsing, so a replay of the statement's cached plan makes
         // them again in the same place.
-        if (!context.Batch.IsSkipping)
+        if (!batch.IsSkipping)
         {
-            CheckJoinedReadSources(context.Batch, sources, targetIndex);
-            PermissionEnforcement.CheckWhileParsing(context.Batch, verb, writtenName: null, (SchemaObject?)sources[targetIndex].ViaSynonym ?? table);
+            CheckJoinedReadSources(batch, sources, joins, targetIndex, reads, output);
+            var synonym = sources[targetIndex].ViaSynonym;
+            if (rawAssignments is not null && synonym is null)
+            {
+                var assigned = new ColumnReadTarget(table);
+                foreach (var columnName in SetColumnNames(rawAssignments))
+                    assigned.Add(columnName);
+                PermissionEnforcement.CheckWhileParsing(batch, new CompiledPermissionCheck(assigned));
+            }
+            else
+            {
+                PermissionEnforcement.CheckWhileParsing(batch, rawAssignments is null ? "DELETE" : "UPDATE", writtenName: null, (SchemaObject?)synonym ?? table);
+            }
         }
-        RejectIncorrectSetOptionsForWrite(table, context.Batch, verb);
-        _ = context.Batch.AcquireDataLockIfApplicable(table, new Selection.TableHintInfo { ReadPast = target.WrittenHints is { ReadPast: true } }, isWrite: true);
-        return table;
+        _ = batch.AcquireDataLockIfApplicable(table, new Selection.TableHintInfo { ReadPast = sources[targetIndex].WrittenHints is { ReadPast: true } }, isWrite: true);
+    }
+
+    /// <summary>
+    /// The permissions a write through a CTE, a derived table or an inline
+    /// function's call checks: <c>SELECT</c> on what its body reads, then
+    /// <paramref name="verb"/> all the way down to the table written
+    /// (<see cref="CheckWriteBeneath"/>). A CTE and a derived table are no
+    /// securable of their own; a function is one, whose body an ownership
+    /// chain from it covers.
+    /// </summary>
+    internal static void CheckUnstoredViewWrite(BatchContext batch, View view, string verb, IEnumerable<string>? assignedColumns)
+    {
+        if (PermissionEnforcement.BypassesEverywhere(batch.Connection) || batch.CreateTimeBinding)
+            return;
+        var body = view.UnstoredBody!;
+        HashSet<int>? columns = null;
+        foreach (var name in assignedColumns ?? [])
+        {
+            if (IndexOfViewOutputColumn(batch.CurrentDatabase.Collation, view, name) is >= 0 and var ordinal)
+                _ = (columns ??= []).Add(ordinal);
+        }
+        if (view.CalledFunction is { } called)
+        {
+            PermissionEnforcement.CheckSchemaObject(batch, "SELECT", called);
+            PermissionEnforcement.CheckSchemaObject(batch, verb, called);
+            PermissionEnforcement.CheckModuleBodyReads(batch, called, called.Schema.Database, body);
+        }
+        else
+        {
+            PermissionEnforcement.CheckSubqueryReads(batch, body);
+        }
+        CheckWriteBeneath(batch, body, verb, columns, view.CalledFunction);
+    }
+
+    /// <summary>
+    /// Checks <paramref name="verb"/> on each object a write through
+    /// <paramref name="body"/> passes on its way to the table it changes: the
+    /// first one named, against the caller, and each further one where the
+    /// ownership chain from the module naming it breaks — the module being
+    /// <paramref name="module"/>, null while nothing but CTEs and derived
+    /// tables lies above. <paramref name="columns"/> are the body's columns
+    /// assigned, by ordinal; without them the write may land in any source.
+    /// </summary>
+    private static void CheckWriteBeneath(BatchContext batch, Selection body, string verb, HashSet<int>? columns, SchemaObject? module)
+    {
+        if (body.UpdatabilityProfile is not { } profile)
+        {
+            // A partitioned view's union, or a body no write passes through,
+            // which the statement refuses for what it is; until it does, all
+            // it reads counts as written.
+            foreach (var read in body.ReferencedSecurables ?? [])
+            {
+                if (module is not null)
+                    PermissionEnforcement.CheckBrokenChainLink(batch, verb, module, read.Securable);
+                else
+                    PermissionEnforcement.CheckSchemaObject(batch, verb, read.Securable);
+            }
+            return;
+        }
+        var reached = new HashSet<int>?[profile.Sources.Length];
+        foreach (var ordinal in columns ?? [])
+        {
+            if (ordinal >= profile.Projections.Length)
+                continue;
+            profile.Projections[ordinal].VisitColumnReferences(name =>
+            {
+                var (source, column) = Selection.FindSourceColumn(profile.Sources, name);
+                if (source >= 0)
+                    _ = (reached[source] ??= []).Add(column);
+            });
+        }
+        var known = Array.Exists(reached, static source => source is not null);
+        for (var s = 0; s < profile.Sources.Length; s++)
+        {
+            if (!known || reached[s] is not null)
+                CheckWriteInto(batch, profile.Sources[s], verb, reached[s], module);
+        }
+    }
+
+    private static void CheckWriteInto(BatchContext batch, FromSource source, string verb, HashSet<int>? columns, SchemaObject? module)
+    {
+        var named = (SchemaObject?)source.ViaSynonym ?? source.BackingTable ?? source.BackingView ?? (SchemaObject?)source.CalledFunction;
+        if (named is null)
+        {
+            if (source.LateralPlan is { } nested)
+                CheckWriteBeneath(batch, nested, verb, columns, module);
+            return;
+        }
+        if (module is not null)
+        {
+            PermissionEnforcement.CheckBrokenChainLink(batch, verb, module, named);
+        }
+        else if (verb == "UPDATE" && columns is not null && named is HeapTable or View)
+        {
+            var assigned = named is View through ? new ColumnReadTarget(through) : new ColumnReadTarget((HeapTable)named);
+            foreach (var column in columns)
+                assigned.Add(source.ColumnNames[column]);
+            PermissionEnforcement.CheckColumns(batch, Permission.Update, assigned);
+        }
+        else
+        {
+            PermissionEnforcement.CheckSchemaObject(batch, verb, named);
+        }
+
+        if (source.BackingView is { } view)
+        {
+            // An INSTEAD OF trigger takes the write in its place.
+            var action = verb switch { "DELETE" => TriggerActions.Delete, "INSERT" => TriggerActions.Insert, _ => TriggerActions.Update };
+            if (!HasInsteadOfTrigger(batch, view, action))
+                CheckWriteBeneath(batch, batch.Connection.Simulation.ParseViewBodyPlan(batch, view), verb, columns, view);
+        }
+        else if (source.InlineCall is var (function, arguments, name))
+        {
+            CheckWriteBeneath(batch, FunctionDmlView(batch, function, arguments, name).UnstoredBody!, verb, columns, function);
+        }
     }
 
     /// <summary>
@@ -454,7 +590,7 @@ partial class Simulation
         List<(string? ColumnName, Expression Expr)>? rawAssignments,
         OutputProjection? output = null)
     {
-        if (sourceView is not { BaseTable: { } baseTable })
+        if (sourceView is not { BaseTable: { } baseTable, UnstoredBody: null })
             return;
         if (HasInsteadOfTrigger(batch, sourceView, action))
         {

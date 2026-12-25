@@ -136,11 +136,14 @@ partial class Simulation
         var route = RouteViewWrite(context.Batch, destinationView, TriggerActions.Insert);
         if (route is DmlViewRoute.BaseTable or DmlViewRoute.JoinView)
             RejectCheckOptionOverRowLimit(destinationView, destinationName.ToString());
-        PermissionEnforcement.CheckWhileParsing(context.Batch, "INSERT", destinationName, destinationView);
+        if (destinationView.UnstoredBody is not null)
+            PermissionEnforcement.CheckWhileParsing(context.Batch, CompiledPermissionCheck.UnstoredViewWrite("INSERT", destinationView));
+        else
+            PermissionEnforcement.CheckWhileParsing(context.Batch, "INSERT", destinationName, destinationView);
         // An INSTEAD OF INSERT trigger writes nothing through the view, so
         // the base table goes unchecked (probed 2026-09-27 against SQL
         // Server 2025).
-        if (destinationView.BaseTable is { } baseTable && route != DmlViewRoute.InsteadOf)
+        if (destinationView is { BaseTable: { } baseTable, UnstoredBody: null } && route != DmlViewRoute.InsteadOf)
             PermissionEnforcement.CheckWhileParsing(context.Batch, CompiledPermissionCheck.BrokenChainWrite("INSERT", destinationView, baseTable));
         return route switch
         {
@@ -219,7 +222,7 @@ partial class Simulation
         {
             if (output.ReadsTargetColumn()
                 && PermissionEnforcement.SecurableFor(context.Batch, destinationName, destinationView) is { } securable
-                && PermissionEnforcement.Applies(context.Batch, context.Batch.DatabaseFor(securable)))
+                && PermissionEnforcement.MayRefuse(context.Batch, context.Batch.DatabaseFor(securable)))
             {
                 PermissionEnforcement.CheckSchemaObject(context.Batch, "SELECT", securable);
             }
@@ -778,7 +781,8 @@ partial class Simulation
             return;
         var view = plan.DestinationView;
         var target = (SchemaObject?)view ?? plan.DestinationTable;
-        var applies = PermissionEnforcement.Applies(batch, batch.DatabaseFor(target));
+        // What a CTE or derived table reads was asked for with the write.
+        var applies = view?.UnstoredBody is null && PermissionEnforcement.MayRefuse(batch, batch.DatabaseFor(target));
         var chainedView = view is { BaseTable: not null } && plan.JoinViewPlan is null ? view : null;
         if (applies || chainedView is not null)
         {

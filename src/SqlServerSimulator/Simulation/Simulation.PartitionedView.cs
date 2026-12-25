@@ -761,7 +761,7 @@ partial class Simulation
         }
         var resolver = Selection.ColumnTypeResolverFor(sources);
         BindSetValues(batch, plan.Members[0].Table, assignments[0], resolver, _ => false);
-        CheckPartitionedWritePermissions(batch, name, view, "UPDATE", where is not null || rawAssignments.Exists(static assignment => assignment.Expr.ReadsAnyColumn()));
+        CheckPartitionedWritePermissions(batch, name, view, "UPDATE", where is not null || context.TargetReads is { Count: > 0 } || rawAssignments.Exists(static assignment => assignment.Expr.ReadsAnyColumn()));
         RefuseDistributedPartitionedWrite(batch, plan);
         foreach (var member in plan.Members)
         {
@@ -1040,7 +1040,7 @@ partial class Simulation
         if (batch.IsSkipping)
             return;
         var securable = view.UnstoredBody is null ? PermissionEnforcement.SecurableFor(batch, name, view) : view.PartitionedBase!;
-        if (!PermissionEnforcement.Applies(batch, batch.DatabaseFor(securable)))
+        if (!PermissionEnforcement.MayRefuse(batch, batch.DatabaseFor(securable)))
             return;
         if (reads)
             PermissionEnforcement.CheckSchemaObject(batch, "SELECT", securable);

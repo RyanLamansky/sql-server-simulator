@@ -286,7 +286,7 @@ internal sealed partial class Selection
         else if (NextSourceIsVectorSearch(context))
             AddVectorSearch(context, sources, joins, scope.OuterTypeResolver);
         else
-            AddSource(context, sources, ParseSourceCollectingColumnReads(context, scope, sources, siblingCandidates));
+            AddSource(context, sources, ParseSourceNotingReads(context, scope, sources, siblingCandidates));
 
         ParseJoinClauses(context, scope, sources, joins, siblingCandidates, scopeStart, nested: false);
     }
@@ -327,7 +327,7 @@ internal sealed partial class Selection
                     }
                     else
                     {
-                        AddSource(context, sources, ParseLateralFromSource(context, scope, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(sources)[scopeStart..].ToArray()));
+                        AddSource(context, sources, ParseLateralSourceNotingReads(context, scope, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(sources)[scopeStart..].ToArray()));
                         joins.Add(new JoinSpec(kind, onPredicate: null));
                     }
                     if (context.Token is ReservedKeyword { Keyword: Keyword.On } onToken)
@@ -426,7 +426,7 @@ internal sealed partial class Selection
                 // resolving against a wrong scope.
                 var rightStart = sources.Count;
                 var joinIndex = joins.Count;
-                AddSource(context, sources, ParseSourceCollectingColumnReads(context, scope, sources, siblingCandidates));
+                AddSource(context, sources, ParseSourceNotingReads(context, scope, sources, siblingCandidates));
                 BooleanExpression? on = null;
                 if (kind == JoinKind.Cross)
                 {
@@ -689,6 +689,44 @@ internal sealed partial class Selection
 
     /// <summary>Msg 207's number, so the generator-argument catch above reads as what it matches.</summary>
     private const int InvalidColumnNameNumber = 207;
+
+    /// <summary>
+    /// <see cref="ParseSourceCollectingColumnReads"/> keeping what the source
+    /// reads on it (<see cref="FromSource.OwnReads"/>) where no query
+    /// expression is gathering its reads: a joined write's <c>FROM</c>.
+    /// </summary>
+    private static FromSource ParseSourceNotingReads(ParserContext context, QueryScope scope, List<FromSource> sourcesSoFar, List<Reference> siblingCandidates)
+    {
+        if (context.SecurableSink is not null)
+            return ParseSourceCollectingColumnReads(context, scope, sourcesSoFar, siblingCandidates);
+        using var securables = ParserScope.Enter(ref context.SecurableSink, []);
+        using var columns = ParserScope.Enter(ref context.ReadColumnSink, []);
+        return KeepingReads(context, ParseSourceCollectingColumnReads(context, scope, sourcesSoFar, siblingCandidates));
+    }
+
+    /// <summary><see cref="ParseSourceNotingReads"/> for an <c>APPLY</c>'s right side.</summary>
+    private static FromSource ParseLateralSourceNotingReads(ParserContext context, QueryScope scope, FromSource[] leftSources)
+    {
+        if (context.SecurableSink is not null)
+            return ParseLateralFromSource(context, scope, leftSources);
+        using var securables = ParserScope.Enter(ref context.SecurableSink, []);
+        using var columns = ParserScope.Enter(ref context.ReadColumnSink, []);
+        return KeepingReads(context, ParseLateralFromSource(context, scope, leftSources));
+    }
+
+    private static FromSource KeepingReads(ParserContext context, FromSource source)
+    {
+        // A refusal a query expression holds until its statement has parsed
+        // has none to hold it here.
+        if (context.PendingBindError is { } owed)
+        {
+            context.PendingBindError = null;
+            throw owed;
+        }
+        if (context.SecurableSink is { Count: > 0 } securables)
+            source.OwnReads = (securables, context.ReadColumnSink!);
+        return source;
+    }
 
     /// <summary>
     /// SQL Server binds a non-<c>APPLY</c> FROM source's arguments in a scope
@@ -1837,6 +1875,7 @@ internal sealed partial class Selection
                                 ? objectName.ToString()
                                 : null,
                             InlineCall = function is InlineTableValuedFunction called ? (called, tvfArgs, objectName) : null,
+                            CalledFunction = function,
                             BrowseBody = inlineBrowseBody,
                             // Only a browse statement's, whose plan is never
                             // cached, holds the return table's shape.

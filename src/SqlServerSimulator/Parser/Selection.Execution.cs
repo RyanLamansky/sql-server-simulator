@@ -939,10 +939,12 @@ internal sealed partial class Selection
     /// paths can hand to <see cref="BooleanExpression.Bind"/> /
     /// <see cref="Expression.GetSqlType"/> — a joined UPDATE / DELETE parses
     /// its own <see cref="FromSource"/> set and needs the same
-    /// compile-time column binding a SELECT gets.
+    /// compile-time column binding a SELECT gets. A query nested in the
+    /// statement binds through it too, so what it answers is noted
+    /// (<see cref="FromSource.NestedReads"/>).
     /// </summary>
     internal static Func<MultiPartName, SqlType> ColumnTypeResolverFor(FromSource[] sources, Func<MultiPartName, SqlType>? outerTypeResolver = null) =>
-        name => ResolveColumnTypeAcrossSources(sources, name, outerTypeResolver);
+        name => ResolveColumnTypeAcrossSources(sources, name, outerTypeResolver, forNestedQueries: true);
 
     /// <summary>
     /// The compile-time resolver for DML written against a view whose body

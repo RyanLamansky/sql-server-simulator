@@ -138,9 +138,9 @@ partial class Simulation
         // way when it couldn't parse it for the run.
         using var keepsOuterScope = ParserScope.Save(ref context.OuterTypeResolver);
         var savedOuterTypeResolver = context.OuterTypeResolver;
-        if (leadingTable is { } scopeTable && !joinedView)
+        if ((leadingView?.OutputColumns ?? leadingTable?.Columns) is { } scopeColumns && !joinedView)
         {
-            context.OuterTypeResolver = UpdateTargetTypeResolver(context.CurrentDatabase, leadingIdent, scopeTable, savedOuterTypeResolver, context.TargetReads);
+            context.OuterTypeResolver = UpdateTargetTypeResolver(context.CurrentDatabase, leadingIdent, scopeColumns, savedOuterTypeResolver, context.TargetReads);
             if (preParsedFrom is { } tableFrom)
                 context.OuterTypeResolver = Selection.ColumnTypeResolverFor([.. tableFrom.Sources], context.OuterTypeResolver);
         }
@@ -1078,12 +1078,18 @@ partial class Simulation
     private static void CheckUpdateSecurable(ParserContext context, SchemaObject updateSecurable, HeapTable table, View? sourceView,
         List<(string? ColumnName, Expression Expr)> rawAssignments, BooleanExpression? where, OutputProjection? output, UpdatePlan? plan)
     {
-        if (!PermissionEnforcement.Applies(context.Batch, context.Batch.DatabaseFor(updateSecurable)))
+        if (!PermissionEnforcement.MayRefuse(context.Batch, context.Batch.DatabaseFor(updateSecurable)))
         {
             // A module body's reference to the view is chained, but the
             // view's own reference to its base table still breaks on an
             // owner change.
             CheckBrokenChainMutation(context.Batch, sourceView, TriggerActions.Update, where, rawAssignments, output);
+            return;
+        }
+
+        if (sourceView is { UnstoredBody: not null })
+        {
+            CheckUnstoredViewWrite(context.Batch, sourceView, "UPDATE", SetColumnNames(rawAssignments));
             return;
         }
 
@@ -1257,6 +1263,7 @@ partial class Simulation
             reads.Add(where);
         output?.VisitExpressions(reads.Add);
         Selection.NoteMutationDemand(sources, joins, targetIndex, reads);
+        SettleJoinedMutation(context.Batch, sources, joins, targetIndex, reads, table, rawAssignments, output);
 
         var plan = new JoinedUpdatePlan(table, assignments, setMasks, sources, joins, targetIndex, where, output, top);
         return NoteDmlPlan(
@@ -2321,14 +2328,15 @@ partial class Simulation
     /// the shape ORMs emit for GREATEST / LEAST). A qualified reference must
     /// name the target table; anything else falls through to the enclosing
     /// scope, which is null at statement level and raises Msg 207 there.
-    /// A name the target answers joins <paramref name="reads"/>.
+    /// A name the target answers, one of the <paramref name="columns"/> of the
+    /// table or view written, joins <paramref name="reads"/>.
     /// </summary>
-    private static SqlType ResolveUpdateTargetColumnType(Database database, MultiPartName targetName, HeapTable table, MultiPartName name, Func<MultiPartName, SqlType>? enclosing, List<string>? reads)
+    private static SqlType ResolveUpdateTargetColumnType(Database database, MultiPartName targetName, HeapColumn[] columns, MultiPartName name, Func<MultiPartName, SqlType>? enclosing, List<string>? reads)
     {
         var qualifierIsTarget = Selection.QualifierIsDmlTarget(database, targetName, name);
         if (qualifierIsTarget)
         {
-            foreach (var column in table.Columns)
+            foreach (var column in columns)
             {
                 if (BuiltInToken.Equals(column.Name, name.Leaf))
                 {
@@ -2351,8 +2359,8 @@ partial class Simulation
     /// database rather than the parsing context: a subquery in the list keeps
     /// it, and a cached plan must reach no parse.
     /// </summary>
-    private static Func<MultiPartName, SqlType> UpdateTargetTypeResolver(Database database, MultiPartName targetName, HeapTable table, Func<MultiPartName, SqlType>? enclosing, List<string>? reads) =>
-        name => ResolveUpdateTargetColumnType(database, targetName, table, name, enclosing, reads);
+    private static Func<MultiPartName, SqlType> UpdateTargetTypeResolver(Database database, MultiPartName targetName, HeapColumn[] columns, Func<MultiPartName, SqlType>? enclosing, List<string>? reads) =>
+        name => ResolveUpdateTargetColumnType(database, targetName, columns, name, enclosing, reads);
 
     /// <summary>
     /// Types a joined write's <c>ON</c> predicates as the statement compiles,
@@ -2611,13 +2619,11 @@ partial class Simulation
     }
 
     /// <summary>
-    /// SELECT-checks every FROM source of a joined UPDATE / DELETE that is
-    /// backed by a real table (the target and each join source) — real requires
-    /// SELECT on each read source. Derived-table / view sources with
-    /// no backing table are skipped (their inner reads route through the
-    /// standard <see cref="Parser.Selection"/> read-source sink).
+    /// SELECT-checks every FROM source a joined UPDATE / DELETE reads beside
+    /// its target, whatever kind it is, and the target where it is a table: a
+    /// view's columns are the caller's to check.
     /// </summary>
-    private static void CheckJoinedReadSources(BatchContext batch, FromSource[] sources, int targetIndex)
+    private static void CheckJoinedReadSources(BatchContext batch, FromSource[] sources, JoinSpec[] joins, int targetIndex, List<ExpressionNode> reads, OutputProjection? output)
     {
         // Non-target join sources first, then the target — real surfaces the
         // additional-source SELECT denial ahead of the target's
@@ -2626,24 +2632,44 @@ partial class Simulation
         for (var i = 0; i < sources.Length; i++)
         {
             if (i != targetIndex)
-                CheckSourceSelect(batch, sources[i]);
+                CheckSourceSelect(batch, sources[i], Selection.TargetColumnReads(sources, joins, i, reads));
         }
-        CheckSourceSelect(batch, sources[targetIndex]);
+        if (sources[targetIndex] is not { ViaSynonym: null, BackingView: not null })
+            CheckSourceSelect(batch, sources[targetIndex], Selection.TargetColumnReads(sources, joins, targetIndex, reads), output);
     }
 
     /// <summary>
-    /// SELECT-checks one joined FROM source against the securable it was written
-    /// as — the synonym when the reference arrived through one, otherwise the
-    /// backing table. Sources with neither (derived tables, views) are skipped;
-    /// their inner reads route through the standard read-source sink. Made
-    /// while the statement parses (<see cref="PermissionEnforcement.CheckWhileParsing(BatchContext, CompiledPermissionCheck)"/>).
+    /// SELECT-checks what reading one joined FROM source reads
+    /// (<see cref="FromSource.OwnReads"/>), each object by the columns read of
+    /// it: a table or view the source names by those the statement reads,
+    /// <paramref name="read"/> — null where something may read what no walk
+    /// sees, and it is asked for whole, as a synonym or a function is — and,
+    /// for the statement's target, those <paramref name="output"/> reads back
+    /// through <c>INSERTED</c> and <c>DELETED</c>. Made
+    /// while the statement parses
+    /// (<see cref="PermissionEnforcement.CheckWhileParsing(BatchContext, CompiledPermissionCheck)"/>).
     /// </summary>
-    private static void CheckSourceSelect(BatchContext batch, FromSource source)
+    private static void CheckSourceSelect(BatchContext batch, FromSource source, bool[]? read, OutputProjection? output = null)
     {
-        if (source.ViaSynonym is { } synonym)
-            PermissionEnforcement.CheckWhileParsing(batch, "SELECT", writtenName: null, synonym);
-        else if (source.BackingTable is { } backing)
-            PermissionEnforcement.CheckWhileParsing(batch, "SELECT", writtenName: null, backing);
+        if (source.OwnReads is not var (securables, columns))
+            return;
+        if (((SchemaObject?)source.ViaSynonym ?? source.BackingTable ?? source.BackingView ?? (SchemaObject?)source.CalledFunction) is { } named)
+        {
+            columns = new(columns);
+            _ = columns.Remove(named.ObjectId);
+            if (read is not null && named is HeapTable or View)
+            {
+                var target = named is View view ? new ColumnReadTarget(view) : new ColumnReadTarget((HeapTable)named);
+                for (var i = 0; i < read.Length; i++)
+                {
+                    if (read[i])
+                        target.Add(source.ColumnNames[i]);
+                }
+                output?.NoteTargetReads(target);
+                columns.Add(named.ObjectId, target);
+            }
+        }
+        PermissionEnforcement.CheckWhileParsing(batch, new CompiledPermissionCheck(securables, columns));
     }
 
     /// <summary>

@@ -194,7 +194,7 @@ partial class Simulation
         var where = ParseInsteadOfViewWhere(context, from is null ? Selection.ViewOutputColumnTypeResolver(batch.CurrentDatabase, statementView) : Selection.ColumnTypeResolverFor([.. from.Sources]));
         if (!batch.IsSkipping
             && PermissionEnforcement.SecurableFor(batch, targetName, view) is { } securable
-            && PermissionEnforcement.Applies(batch, batch.DatabaseFor(securable)))
+            && PermissionEnforcement.MayRefuse(batch, batch.DatabaseFor(securable)))
         {
             if (where is not null || output?.ReadsTargetColumn() == true)
                 PermissionEnforcement.CheckSchemaObject(batch, "SELECT", securable);
