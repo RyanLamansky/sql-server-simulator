@@ -123,7 +123,7 @@ internal static class RowLocator
 /// rewrite 11k (2026-10-17). A later record of one instance wins: the newest
 /// record is the last, and the dictionary takes the records in order.
 /// </remarks>
-internal sealed class RowAddressMap
+internal sealed class RowAddressMap(bool newestOnly = false)
 {
     /// <summary>A segment's length: a power of two, and its array below the large-object heap's threshold.</summary>
     private const int SegmentLength = 4096;
@@ -138,12 +138,17 @@ internal sealed class RowAddressMap
 
     public void Record(byte[] row, int page, int slot)
     {
+        if (newestOnly)
+            this.count = 0;
         var at = this.count & (SegmentLength - 1);
-        if (at == 0)
-            this.segments.Add(this.tail = new (byte[], int, int)[SegmentLength]);
+        if (at == 0 && !(newestOnly && this.tail.Length != 0))
+            this.segments.Add(this.tail = new (byte[], int, int)[newestOnly ? 1 : SegmentLength]);
         this.tail[at] = (row, page, slot);
         this.count++;
     }
+
+    /// <summary>The address of the row recorded last.</summary>
+    public (int Page, int Slot) Newest => this.tail[(this.count - 1) & (SegmentLength - 1)] is var (_, page, slot) ? (page, slot) : default;
 
     public bool TryGet(byte[] row, out (int Page, int Slot) address)
     {

@@ -120,7 +120,7 @@ A command not reading its rows as they come (`ExecuteNonQuery`), and an `OUTPUT`
 
 When real writes the rows is its plan's to say, and the simulator follows it shape by shape (`Simulation.WriteOrder`, probed 2026-10-09 against SQL Server 2025):
 
-- **As read** — a single-table `UPDATE` setting no key or index column, a `DELETE`, an `INSERT`, a joined write to another table, a `MERGE`: each row read, locked and written as it goes out, the rows ahead untouched, a scan reading on from the key it stopped at once the statement has waited and another session changed the table (`Simulation.TargetRowsAsTheyStand`).
+- **As read** — a single-table `UPDATE` setting no key or index column, a `DELETE`, an `INSERT`, a joined write to another table, a `MERGE`: each row read, locked and written as it goes out, the rows ahead untouched, a scan or a seek reading on from its place as others change the table (`Selection.ReadTarget`).
   A `DELETE` from a table with no nonclustered index sends each row before it deletes it, so the row a window ends on is held but not yet gone — 20 held and 19 gone, a heap's too, 20 gone with a nonclustered index — a row a foreign key's child references refused before it is sent.
 - **Read first** — an `UPDATE` setting a nonclustered index's key or included column, a statement holding a subquery, a self-join: every qualifying row read first and held in U, each converted to X as it is written (real held U on the 1,980 rows ahead and X on 20, a `NOLOCK` reader counting 20 written).
   A joined write reads its join whole before its first write, holding the rows ahead in U only where real's spool does.

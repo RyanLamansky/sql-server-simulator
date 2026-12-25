@@ -87,6 +87,102 @@ public sealed class WriterLockFidelityTests
     private static int Spid(DbConnection connection) => (short)connection.CreateCommand("select @@spid").ExecuteScalar()!;
 
     /// <summary>
+    /// A write waiting on a row goes on from there: what others put behind it
+    /// stays as it is, what they put ahead of it is written (probed 2026-12-25
+    /// against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("update t set v = v + 1", "update t set k = 5 where k = 80", "5:0 10:1 20:1 30:101 40:1 50:1 60:1 70:1 90:1")]
+    [DataRow("update t set v = v + 1 where k between 1 and 100", "update t set k = 95 where k = 80", "10:1 20:1 30:101 40:1 50:1 60:1 70:1 90:1 95:1")]
+    [DataRow("update t set v = v + 1 where g > 0", "insert t values (5, 50, 7)", "5:7 10:1 20:1 30:101 40:1 50:1 60:1 70:1 80:1 90:1")]
+    [DataRow("update t set v = v + 1 where k in (5, 10, 30, 45, 80)", "insert t values (45, 450, 7)", "10:1 20:0 30:101 40:0 45:8 50:0 60:0 70:0 80:1 90:0")]
+    [DataRow("update t set v = v + 1 where k = 5 or k = 30 or g = 800", "insert t values (5, 50, 7)", "5:7 10:0 20:0 30:101 40:0 50:0 60:0 70:0 80:1 90:0")]
+    [DataRow("update top (8) t set v = v + 1", "insert t values (5, 50, 7)", "5:7 10:1 20:1 30:101 40:1 50:1 60:1 70:1 80:1 90:0")]
+    [DataRow("delete t", "insert t values (5, 50, 7)", "5:7")]
+    [DataRow("delete t where k < 85", "begin tran; delete t where k = 80; insert t values (80, 800, 9); commit", "90:0")]
+    public async Task WriteHeldAtARow_GoesOnFromThere(string write, string change, string expected)
+    {
+        var sim = NineRows();
+        using var first = sim.CreateOpenConnection();
+        using var second = sim.CreateOpenConnection();
+        _ = first.CreateCommand("begin tran; update t set v = v + 100 where k = 30").ExecuteNonQuery();
+        var held = await sim.StartBlocked(second, write, TestContext.CancellationToken);
+        _ = sim.ExecuteNonQuery(change);
+        _ = first.CreateCommand("commit").ExecuteNonQuery();
+        _ = await held;
+        AreEqual(expected, sim.ExecuteScalar("select string_agg(concat(k, ':', v), ' ') within group (order by k) from t"));
+    }
+
+    /// <summary>
+    /// A write waiting on a row holds those it has passed that it will write:
+    /// in X, which a reader waits on, or in U where its plan reads them all
+    /// before it writes one (probed 2026-12-25 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("update t set v = v + 1", "X")]
+    [DataRow("update t set g = g + 1 where k between 1 and 100", "X")]
+    [DataRow("update t set v = v + 1 where k in (select k from s)", "X")]
+    [DataRow("delete t where k between 1 and 100", "X")]
+    [DataRow("update t set k = k + 1", "U")]
+    [DataRow("update t set v = (select max(v) from t) where k between 1 and 100", "U")]
+    [DataRow("update top (50) percent t set v = v + 1", "U")]
+    [DataRow("delete t where v = (select min(v) from t)", "U")]
+    public async Task WriteHeldAtARow_HoldsTheRowsItHasPassed(string write, string mode)
+    {
+        var sim = NineRows();
+        _ = sim.ExecuteNonQuery("create table s (k int not null primary key); insert s select k from t");
+        using var first = sim.CreateOpenConnection();
+        using var second = sim.CreateOpenConnection();
+        // Read under the table's own snapshot of itself, the subquery's read
+        // of the target doesn't wait where the write is to.
+        _ = first.CreateCommand("begin tran; select k from t with (updlock) where k = 30").ExecuteNonQuery();
+        var held = await sim.StartBlocked(second, write, TestContext.CancellationToken);
+        using var reader = sim.CreateOpenConnection();
+        var read = reader.CreateCommand("set lock_timeout 0; select v from t where k = 20");
+        if (mode == "X")
+            AreEqual(1222, ThrowsExactly<SimulatedSqlException>(read.ExecuteScalar).Number);
+        else
+            AreEqual(0, read.ExecuteScalar());
+        AreEqual(1222, ThrowsExactly<SimulatedSqlException>(() => reader.CreateCommand("set lock_timeout 0; select v from t with (updlock) where k = 20").ExecuteScalar()).Number);
+        AreEqual(0, reader.CreateCommand("select v from t with (updlock) where k = 80").ExecuteScalar());
+        _ = first.CreateCommand("commit").ExecuteNonQuery();
+        _ = await held;
+    }
+
+    /// <summary>
+    /// Sessions writing through a body that numbers or limits its rows each
+    /// write from the values the one before left, under row versioning too: the
+    /// body's read holds its rows in U (probed 2026-12-25 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("with c as (select top (2) * from t order by k) update c set v = v + 1", false)]
+    [DataRow("with c as (select top (2) * from t order by g desc) update c set v = v + 1", false)]
+    [DataRow("with c as (select *, row_number() over (order by g) n from t) update c set v = v + 1 where n <= 2", false)]
+    [DataRow("with c as (select *, row_number() over (order by g) n from t) update c set v = v + 1 where n <= 2", true)]
+    [DataRow("update x set v = v + 1 from (select top (2) * from t order by k) x", true)]
+    public void WritesThroughTheFirstRows_EachLand(string write, bool versioned)
+    {
+        var sim = NineRows();
+        if (versioned)
+            _ = sim.ExecuteNonQuery("alter database current set read_committed_snapshot on");
+        _ = Parallel.For(0, 4, new ParallelOptions { MaxDegreeOfParallelism = 4 }, _ =>
+        {
+            using var connection = sim.CreateOpenConnection();
+            using var command = connection.CreateCommand(write);
+            for (var i = 0; i < 150; i++)
+                AreEqual(2, command.ExecuteNonQuery());
+        });
+        AreEqual(1200, sim.ExecuteScalar("select sum(v) from t"));
+    }
+
+    private static Simulation NineRows()
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("create table t (k int not null primary key, g int not null, v int not null, index ig (g)); insert t select value * 10, value * 100, 0 from generate_series(1, 9)");
+        return sim;
+    }
+
+    /// <summary>
     /// Each write's locks as real reports them, past the object's IX and
     /// real's page locks: the row, and the key in each index the write
     /// changed — for an insert or delete every index the row is in, for an

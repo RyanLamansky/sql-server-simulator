@@ -825,7 +825,7 @@ partial class Simulation
             computes[i] |= view.BaseColumnOrdinals[i] >= 0;
         var rows = new List<byte[]>();
         DeferredColumn?[]? deferred = null;
-        var bodyRows = batch.ReadForWrite(view, table, () => ViewRowsWithAddresses(batch, view, computes, out deferred, sources, targetIndex));
+        var bodyRows = batch.ReadForWrite(view, () => ViewRowsWithAddresses(batch, view, computes, out deferred, sources, targetIndex));
         target.Computes = computes;
         foreach (var (row, address) in bodyRows)
         {

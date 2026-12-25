@@ -173,6 +173,9 @@ partial class Simulation
         /// <summary>Whether the <c>WHERE</c> holds a subquery, once a run writing as it sends has asked (<see cref="Simulation.ReadsSubquery"/>).</summary>
         public bool? ReadsSubquery;
 
+        /// <summary>Whether a subquery in it may read the target, once a run has asked (<see cref="Simulation.MayReadTarget"/>).</summary>
+        public bool? MayReadTarget;
+
         public override SimulatedStatementOutcome Run(ParserContext context) => RunDelete(context, this);
     }
 
@@ -236,27 +239,21 @@ partial class Simulation
         var needsFull = DeleteNeedsOldRows(context.Batch, table, (SchemaObject?)sourceView ?? table, output);
         var filtered = context.Batch.IsSkipping ? null : RowSecurity.For(context.Batch, table)?.Filter;
 
-        // The walk reads the rows as it goes and never meets a row another
-        // session deleted meanwhile; real's read meets the deleted key and
-        // waits on it. Those still in flight are waited out once the walk is
-        // done, before the statement holds anything, and a key one of them —
-        // or any delete since the seek below chose the rows — put back sends
-        // the statement to run again (BatchContext.TargetKeyReinserted).
-        // Noted before the seek: a delete and reinsert settling between the
-        // seek and the note left the key in neither.
-        var keysPutBack = Volatile.Read(ref table.KeysPutBack);
+        if (sourceView is null && where is not null && context.Batch.WritesPastLocks(table) && Selection.WhereIsClusteredKeySeek(table, where))
+            context.Batch.WaitForWrittenRows(table);
 
-        // Seek the target when WHERE carries an indexable equality / range
-        // (positioned DELETE leaves where null, so it keeps the full scan — the
-        // cursor already fixed one row). The loop re-runs WHERE below, so the
-        // seek only narrows the rows considered.
+        // Seek the target when WHERE carries an indexable equality / range. The
+        // loop re-runs WHERE below, so the seek only narrows the rows
+        // considered. A cursor's row, and those of a view or CTE that numbers or
+        // limits them, are found otherwise.
         // The compile walk holds no schema lock, so it doesn't read the
         // target's rows or seek cache at all: another session redefining the
         // table meanwhile left them in a layout the walk decoded wrongly.
-        IEnumerable<(int Page, int Slot, byte[] Bytes)>? seek = null;
-        var rowSource = context.Batch.IsSkipping ? []
-            : positionedCursor is { } positionedRow ? PositionedRow(table, positionedRow, context.Batch)
-            : MutationRowSource(table, where, context.Batch, out seek, sourceView);
+        var target = new TargetRead(table, sourceView is null ? where : null);
+        var rows = context.Batch.IsSkipping ? []
+            : positionedCursor is { } positioned ? ListedTargetRows(context.Batch, table, PositionedRow(table, positioned, context.Batch), target)
+            : IsRowSelective(sourceView) ? []
+            : Selection.ReadTarget(table, WithSeekExcluders(where, sourceView), context.Batch, target);
         // Skip mode commits nothing (CommitDelete returns early) — same reason
         // the UPDATE path drops its row source, including the runtime errors a
         // never-run statement's WHERE would otherwise raise while a module body
@@ -265,7 +262,7 @@ partial class Simulation
         if (readsNoRow)
         {
             // TOP (0) reads no row at all, so nothing per row can raise either.
-            rowSource = [];
+            rows = [];
         }
         else if (where is not null && Selection.MutationPlanStarts(table, where))
         {
@@ -273,33 +270,18 @@ partial class Simulation
             // so `DELETE t WHERE id = 1/0` raises over an empty table.
             RunUpdateStartupConstants(context, table, [where], []);
         }
-        if (sourceView is null && where is not null && context.Batch.WritesPastLocks(table) && Selection.WhereIsClusteredKeySeek(table, where))
-            context.Batch.WaitForWrittenRows(table);
         var viewRows = MaterializeRowSelectiveViewRows(context, sourceView, positionedCursor is not null);
-        // A write wholly through a seek of the clustered key waits in X, as
-        // real's plan writes through that seek without reading ahead. Only
-        // another session's write in flight makes the walk wait at all; a
-        // shared reader is waited out by the X the row is then written under.
-        var contended = positionedCursor is null && sourceView is null && where is not null && !readsNoRow
-            && (Volatile.Read(ref table.ActiveDataWriters) != 0 || Volatile.Read(ref table.ActiveUpdateLocks) != 0 || !table.SupersededKeyImages.IsEmptyLockFree());
-        var targetWait = contended && Selection.WhereIsClusteredKeySeek(table, where!) ? LockMode.Exclusive : LockMode.Update;
-        var throughIndex = contended && targetWait == LockMode.Update ? Selection.MutationSeekIndex(table, where!) : null;
         // A statement whose client reads its OUTPUT rows as they come deletes
         // each as it sends it, in the order real's plan for its shape does.
         var writeOrder = positionedCursor is null && sourceView is null && viewRows is null && !readsNoRow && WritesAsItSends(context.Batch, output)
             ? DeleteWriteOrder(context.Batch, table, plan.ReadsSubquery ??= ReadsSubquery([where]), top)
             : WriteOrder.WholeFirst;
-        // A seek chose its rows from the images they carried; one a wait here
-        // let settle may carry another. A walk writing as it reads waits on a
-        // row it meets where it meets it, the rows before it out first.
-        if (positionedCursor is null && !readsNoRow && !table.SupersededKeyImages.IsEmptyLockFree()
-            && AwaitSupersededTargetRows(context.Batch, table, (address, prior) => (writeOrder != WriteOrder.AsRead || table.Heap.ReadLiveRow(address.Page, address.Slot) is null) && JudgeRow(address.Page, address.Slot, prior, out _), targetWait, throughIndex)
-            && where is not null)
-        {
-            rowSource = MutationRowSource(table, where, context.Batch, out seek, sourceView);
-        }
+        var keep = writeOrder == WriteOrder.ReadsFirst ? LockMode.Update : WalkHold(table, [], plan.MayReadTarget ??= MayReadTarget(table, [where]), top);
+        // Held in U since the body read them.
+        if (viewRows is not null && !readsNoRow)
+            rows = ListedTargetRows(context.Batch, table, viewRows.Keys, target);
         var walkGeneration = Volatile.Read(ref table.Heap.MutationGeneration);
-        var judgedRows = new List<(int PageIndex, int SlotIndex, byte[] Bytes)>();
+        var judgedRows = keep == LockMode.Update ? new List<(int PageIndex, int SlotIndex, byte[] Bytes)>() : null;
         // Real's plan for a table with no nonclustered index sends each row
         // before it deletes it, so the row a reader's window ends on is held,
         // not yet deleted.
@@ -307,46 +289,40 @@ partial class Simulation
         var rowCap = readsNoRow ? int.MaxValue : DmlWalkCap(top, context.Batch);
         if (writeOrder == WriteOrder.AsRead)
             return SentAsWritten(output!, DeleteAsRead());
-        foreach (var (pageIndex, slotIndex, scannedBytes) in rowSource)
+        var walked = false;
+        try
         {
-            if (deleted.Count >= rowCap)
-                break;
-            context.Batch.PollCancellation();
-            // Positioned DELETE (WHERE CURRENT OF): only the cursor's row.
-            if (positionedCursor is { } positioned && !CursorRowMatches(positioned, (pageIndex, slotIndex)))
-                continue;
-
-            // Judged as another session's write leaves it, as UPDATE's are.
-            var rowBytes = scannedBytes;
-            if (viewRows?.ContainsKey((pageIndex, slotIndex)) == false)
-                continue;
-            if (!context.Batch.AwaitTargetRowWriters(table, pageIndex, slotIndex, ref rowBytes, targetWait, throughIndex))
-                continue;
-            if (!JudgeRow(pageIndex, slotIndex, rowBytes, out var fullOld))
+            using var walk = rows.GetEnumerator();
+            while (deleted.Count < rowCap)
             {
-                context.Batch.LetGoTargetRow(table, pageIndex, slotIndex);
-                continue;
+                context.Batch.PollCancellation();
+                var readAt = Volatile.Read(ref table.Heap.MutationGeneration);
+                if (!walk.MoveNext())
+                    break;
+                var rowBytes = walk.Current;
+                if (TakeRow(ref rowBytes, readAt) is not { } taken)
+                    continue;
+                deleted.Add(taken);
+                judgedRows?.Add((taken.PageIndex, taken.SlotIndex, rowBytes));
             }
-            deleted.Add((pageIndex, slotIndex, fullOld));
-            judgedRows.Add((pageIndex, slotIndex, rowBytes));
+            walked = true;
+        }
+        finally
+        {
+            context.Batch.LetGoOfTargetRow(table, target);
+            if (!walked)
+                LetGoOfReadRows(context.Batch, table, judgedRows, from: 0);
         }
 
-        if (positionedCursor is null && !readsNoRow)
-        {
-            if (!table.SupersededKeyImages.IsEmptyLockFree())
-                _ = AwaitSupersededTargetRows(context.Batch, table, (address, prior) => JudgeRow(address.Page, address.Slot, prior, out _), targetWait, throughIndex);
-            if (Volatile.Read(ref table.KeysPutBack) != keysPutBack && !context.Batch.WritesPastLocks(table))
-                context.Batch.TargetKeyReinserted = true;
-        }
         ApplyDmlTopCap(top, deleted, context.Batch);
+        LetGoOfReadRows(context.Batch, table, judgedRows, from: deleted.Count);
         if (writeOrder == WriteOrder.ReadsFirst)
         {
-            judgedRows.RemoveRange(deleted.Count, judgedRows.Count - deleted.Count);
-            HoldReadRows(context.Batch, table, judgedRows);
             CheckSnapshotConflictOnTombstonedRows(context, table, where, sourceView);
             return SentAsWritten(output!, DeleteReadRows());
         }
-        HoldQualifyingRows(context.Batch, table, deleted, judgedRows, walkGeneration, RowLockPurpose.Delete, (i, rowBytes) => Rejudge(deleted, i, rowBytes));
+        if (judgedRows is not null)
+            HoldQualifyingRows(context.Batch, table, deleted, judgedRows, walkGeneration, RowLockPurpose.Delete, (i, rowBytes) => Rejudge(deleted, i, rowBytes), TargetRowHold.Update);
 
         // SI writer pre-flight: scan the version chain for snapshot-visible
         // tombstoned rows. A pre-delete payload matching WHERE means
@@ -359,6 +335,30 @@ partial class Simulation
             CheckSnapshotConflictOnTombstonedRows(context, table, where, sourceView);
 
         return CommitDelete(context, table, deleted, output, sourceView, rowsLocked: true);
+
+        // Judges the row the walk met last and keeps it, judged again should
+        // another session have written it first; null for a row the statement
+        // doesn't delete, which it lets go.
+        (int PageIndex, int SlotIndex, SqlValue[]? FullOld)? TakeRow(ref byte[] rowBytes, long readAt)
+        {
+            var (page, slot) = target.Rows.Newest;
+            if (!JudgeRow(page, slot, rowBytes, out var fullOld))
+            {
+                context.Batch.LetGoOfTargetRow(table, target);
+                return null;
+            }
+            if (!context.Batch.KeepTargetRow(table, target, keep, ref rowBytes, readAt, RowLockPurpose.Delete))
+            {
+                if (target.Lost)
+                    return null;
+                if (!JudgeRow(page, slot, rowBytes, out fullOld))
+                {
+                    context.Batch.LetGoOfKeptRow(table, (page, slot), keep);
+                    return null;
+                }
+            }
+            return (page, slot, fullOld);
+        }
 
         // Judges the row at rows[i] again as rowBytes, replacing its entry;
         // false when it no longer qualifies.
@@ -376,46 +376,35 @@ partial class Simulation
         IEnumerable<byte[]> DeleteAsRead()
         {
             CheckSnapshotConflictOnTombstonedRows(context, table, where, sourceView);
-            var written = 0;
-            var walk = new TargetWalk();
             List<(int PageIndex, int SlotIndex, SqlValue[]? FullOld)> row = [];
-            List<(int PageIndex, int SlotIndex, byte[] Bytes)> read = [];
-            bool RejudgeRow(int at, byte[] current) => Rejudge(row, at, current);
-            Func<int, byte[], bool> rejudge = RejudgeRow;
-            using var rows = TargetRowsAsTheyStand(table, seek, context.Batch, walk).GetEnumerator();
-            while (written < rowCap)
+            try
             {
-                context.Batch.PollCancellation();
-                var generation = Volatile.Read(ref table.Heap.MutationGeneration);
-                if (!rows.MoveNext())
-                    yield break;
-                var (pageIndex, slotIndex, rowBytes) = rows.Current;
-                if (!context.Batch.AwaitTargetRowWriters(table, pageIndex, slotIndex, ref rowBytes, targetWait, throughIndex))
-                    continue;
-                if (!JudgeRow(pageIndex, slotIndex, rowBytes, out var fullOld))
+                using var walk = rows.GetEnumerator();
+                for (var written = 0; written < rowCap;)
                 {
-                    context.Batch.LetGoTargetRow(table, pageIndex, slotIndex);
-                    continue;
+                    context.Batch.PollCancellation();
+                    var readAt = Volatile.Read(ref table.Heap.MutationGeneration);
+                    if (!walk.MoveNext())
+                        yield break;
+                    var rowBytes = walk.Current;
+                    if (TakeRow(ref rowBytes, readAt) is not { } taken)
+                        continue;
+                    row.Clear();
+                    row.Add(taken);
+                    written++;
+                    if (!sendsBeforeDeleting)
+                    {
+                        yield return OutputRowOf(CommitDelete(context, table, row, output, sourceView: null, rowsLocked: true));
+                        continue;
+                    }
+                    CheckBeforeSending(context, table, row[0].FullOld);
+                    yield return ProjectDeleteOutput(row, output!, context.Batch)[0];
+                    _ = CommitDelete(context, table, row, output: null, sourceView: null, rowsLocked: true);
                 }
-                row.Clear();
-                row.Add((pageIndex, slotIndex, fullOld));
-                read.Clear();
-                read.Add((pageIndex, slotIndex, rowBytes));
-                HoldQualifyingRows(context.Batch, table, row, read, generation, RowLockPurpose.Delete, rejudge);
-                if (row.Count == 0)
-                    continue;
-                written++;
-                if (!sendsBeforeDeleting)
-                {
-                    var sent = OutputRowOf(CommitDelete(context, table, row, output, sourceView: null, rowsLocked: true));
-                    walk.NoteOwnWrites(table);
-                    yield return sent;
-                    continue;
-                }
-                CheckBeforeSending(context, table, row[0].FullOld);
-                yield return ProjectDeleteOutput(row, output!, context.Batch)[0];
-                _ = CommitDelete(context, table, row, output: null, sourceView: null, rowsLocked: true);
-                walk.NoteOwnWrites(table);
+            }
+            finally
+            {
+                context.Batch.LetGoOfTargetRow(table, target);
             }
         }
 
@@ -433,8 +422,8 @@ partial class Simulation
                 row.Clear();
                 row.Add(deleted[i]);
                 read.Clear();
-                read.Add(judgedRows[i]);
-                HoldQualifyingRows(context.Batch, table, row, read, walkGeneration, RowLockPurpose.Delete, rejudge);
+                read.Add(judgedRows![i]);
+                HoldQualifyingRows(context.Batch, table, row, read, walkGeneration, RowLockPurpose.Delete, rejudge, TargetRowHold.Update);
                 if (row.Count == 0)
                     continue;
                 if (!sendsBeforeDeleting)

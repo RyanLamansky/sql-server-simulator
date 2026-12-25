@@ -3744,7 +3744,7 @@ internal sealed partial class Selection
     /// </summary>
     private readonly struct SeekListing(
         FromSource? source, Func<MultiPartName, SqlValue>? outerResolver, Dictionary<int, Expression[]>? equalities, Dictionary<int, RangeBoundExprs>? bounds,
-        ClusteredScan.SeekOrder order, long listedAt)
+        ClusteredScan.SeekOrder order, long listedAt, List<BooleanExpression>? conjuncts = null)
     {
         private readonly FromSource? source = source;
         private readonly Func<MultiPartName, SqlValue>? outerResolver = outerResolver;
@@ -3764,6 +3764,15 @@ internal sealed partial class Selection
         /// <summary>The rows listed again, as they stand, in a list of the caller's own.</summary>
         public List<(int Page, int Slot)> Again(HeapTable table, BatchContext batch)
         {
+            if (conjuncts is not null)
+            {
+                if (TryComputeUnionCandidates(this.source!, table, batch, this.outerResolver, conjuncts, allowCorrelatedColumnValue: false, planSources: null, out var united, out _))
+                {
+                    var unplaced = ClusteredScan.OrderAsScanned(table, united);
+                    return unplaced == 0 ? united : united[..^unplaced];
+                }
+                return ClusteredScan.InPlace(table, this.Order.PlacesIn(table), this.Finds(table, batch));
+            }
             if (this.source is null || this.bounds is null)
                 return [.. ClusteredScan.Addresses(table)];
             if (this.equalities is { } equalities)
@@ -3781,7 +3790,8 @@ internal sealed partial class Selection
 
         /// <summary>What a row's image has to hold for the seek to list it.</summary>
         public Func<byte[], bool> Finds(HeapTable table, BatchContext batch) =>
-            this.bounds is null ? static _ => true
+            conjuncts is not null ? UnionMatcher(this.source!, table, batch, this.outerResolver, conjuncts)
+            : this.bounds is null ? static _ => true
             : this.equalities is { } equalities ? EqualityMatcher(table, batch, this.outerResolver, equalities)
             : RangeMatcher(table, batch, this.outerResolver, this.bounds);
     }
@@ -3968,6 +3978,13 @@ internal sealed partial class Selection
                 _ = this.read.Add(key);
         }
 
+        /// <summary>Takes back <see cref="NoteRead"/> of a row that was lost to the statement reading it.</summary>
+        public void Forget(byte[] image)
+        {
+            if (this.TryReadIdentity(image, out var key))
+                _ = this.read.Remove(key);
+        }
+
         /// <summary>
         /// Whether the row read of <paramref name="address"/> as
         /// <paramref name="image"/> stands where the seek came to it: where it
@@ -4113,7 +4130,7 @@ internal sealed partial class Selection
             table.Heap.KeepSeekJournal();
             try
             {
-                if (!batch.AwaitRowRewriter(table, address, plan.RowMode ?? LockMode.Shared) && !batch.MayComeBack(table, address))
+                if (!batch.AwaitRowRewriter(table, address, plan) && !batch.MayComeBack(table, address))
                     return false;
                 this.CatchUp(seen, last);
                 return true;
@@ -4601,6 +4618,28 @@ internal sealed partial class Selection
         return false;
     }
 
+    // Whether a row's image is one the union of seeks over conjuncts lists: one
+    // some disjunct's equalities find, every row where no OR is planned.
+    private static Func<byte[], bool> UnionMatcher(
+        FromSource source, HeapTable table, BatchContext batch, Func<MultiPartName, SqlValue>? outerResolver, List<BooleanExpression> conjuncts)
+    {
+        var disjuncts = new List<BooleanExpression>();
+        foreach (var conjunct in conjuncts)
+        {
+            disjuncts.Clear();
+            conjunct.CollectDisjuncts(disjuncts);
+            if (disjuncts.Count < 2
+                || IsSingleColumnEqualityFamily(source, conjunct, allowCorrelatedColumnValue: false, planSources: null)
+                || !TryPlanUnionDisjuncts(source, table, disjuncts, allowCorrelatedColumnValue: false, planSources: null, out var planned))
+            {
+                continue;
+            }
+            var matchers = planned.ConvertAll(disjunct => EqualityMatcher(table, batch, outerResolver, disjunct.Equalities));
+            return image => matchers.Exists(matches => matches(image));
+        }
+        return static _ => true;
+    }
+
     // True when this OR is the same-column equality family the IN-list path
     // already claims (`a = 1 OR a = 2`, which CollectColumnEqualities records as
     // one multi-value equality). It is the whole of the exclusivity between the
@@ -5039,7 +5078,7 @@ internal sealed partial class Selection
                         continue;
                     seen ??= ReadAhead(listed, position);
                     _ = seen.Remove(address);
-                    if (waits && (rest?.AwaitDelete(address, plan, seen, last) ?? (batch.AwaitRowRewriter(table, address, plan.RowMode ?? LockMode.Shared) || batch.MayComeBack(table, address))))
+                    if (waits && (rest?.AwaitDelete(address, plan, seen, last) ?? (batch.AwaitRowRewriter(table, address, plan) || batch.MayComeBack(table, address))))
                     {
                         batch.ThrowIfCancelled();
                         if (apart)
@@ -5077,6 +5116,7 @@ internal sealed partial class Selection
                     if (overtaken)
                         rest.NoteRead(bytes);
                 }
+                var before = last;
                 last = (bytes, address);
                 rest?.NoteProgress();
                 addresses?.Record(bytes, page, slot);
@@ -5091,6 +5131,14 @@ internal sealed partial class Selection
                     }
                 }
                 yield return bytes;
+                if (plan.Target is { Lost: true } target)
+                {
+                    target.Lost = false;
+                    seen ??= ReadAhead(listed, position);
+                    _ = seen.Remove(address);
+                    (rest ??= new(table, batch, listing, waits)).Forget(bytes);
+                    last = before;
+                }
             }
         }
         finally
@@ -5269,10 +5317,36 @@ internal sealed partial class Selection
     /// X-locks only the rows it commits, so narrowing the candidate set never
     /// changes the lock footprint.
     /// </summary>
-    internal static IEnumerable<(int Page, int Slot, byte[] Bytes)>? SeekMutationTarget(
-        HeapTable table, BooleanExpression where, BatchContext batch)
+    internal static IEnumerable<(int Page, int Slot, byte[] Bytes)>? SeekMutationTarget(HeapTable table, BooleanExpression where, BatchContext batch) =>
+        TryListMutationSeek(table, where, batch, out var candidates, out var seeks, out _) ? MaterializeMutationCandidates(table, candidates, batch, seeks) : null;
+
+    /// <summary>
+    /// The rows an <c>UPDATE</c> or <c>DELETE</c> of <paramref name="table"/>
+    /// alone judges, sought by its <paramref name="where"/> as
+    /// <see cref="SeekMutationTarget"/> does or scanned, read as a locking
+    /// <c>SELECT</c> reads them — each where it stands in the order, waited for
+    /// there while another session writes it, what others move or insert past
+    /// the place reached met in its turn and what lands behind it not at all —
+    /// in the locks <paramref name="target"/> says (probed 2026-12-25 against
+    /// SQL Server 2025, 249 cases of a write held up on one row beside changes
+    /// before and behind it).
+    /// </summary>
+    internal static IEnumerable<byte[]> ReadTarget(HeapTable table, BooleanExpression? where, BatchContext batch, TargetRead target)
     {
+        var plan = DataLockPlan.ForTargetRead(target, batch.WritesPastLocks(table));
+        if (where is not null && TryListMutationSeek(table, where, batch, out var candidates, out var seeks, out var listing))
+            return ReadSeek(table, batch, plan, candidates, qualifier: null, seeks, listing);
+        IndexUsageAccounting.NoteRead(batch, table, null, seek: false);
+        return BatchContext.WrapWithRowConflictChecks(table, batch, plan);
+    }
+
+    // The rows SeekMutationTarget finds, and how; false where it finds no seek.
+    private static bool TryListMutationSeek(
+        HeapTable table, BooleanExpression where, BatchContext batch, [NotNullWhen(true)] out List<(int Page, int Slot)>? candidates, out int seeks, out SeekListing listing)
+    {
+        var listedAt = Volatile.Read(ref table.Heap.MutationGeneration);
         var source = BuildBaseTableSeekSource(table, table.Name);
+        seeks = 1;
 
         var conjuncts = new List<BooleanExpression>();
         where.CollectConjuncts(conjuncts);
@@ -5294,28 +5368,33 @@ internal sealed partial class Selection
         var bounds = CollectRangeBounds(source, conjuncts, allowCorrelatedColumnValue: false);
 
         if (equalities.Count != 0
-            && TryComputeEqualityCandidates(source, table, batch, outerResolver: null, equalities, bounds, out var eqCandidates, out _, out _, out var eqSeeks, out var eqKeyed, out _))
+            && TryComputeEqualityCandidates(source, table, batch, outerResolver: null, equalities, bounds, out candidates, out _, out _, out seeks, out var eqKeyed, out var order))
         {
             IndexUsageAccounting.NoteRead(batch, table, eqKeyed, seek: true, equality: true);
-            return MaterializeMutationCandidates(table, eqCandidates, batch, eqSeeks);
+            listing = new(source, null, equalities, bounds, order, listedAt);
+            return true;
         }
 
         if (TryComputeUnionCandidates(
             source, table, batch, outerResolver: null, conjuncts, allowCorrelatedColumnValue: false, planSources: null,
-            out var unionCandidates, out _))
+            out candidates, out _))
         {
             IndexUsageAccounting.NoteRead(batch, table, null, seek: true);
-            return MaterializeMutationCandidates(table, unionCandidates, batch, 1);
+            listing = new(source, null, null, null, new([], thenClustered: true, ClusteredScan.OrderAsScanned(table, candidates)), listedAt, conjuncts);
+            return true;
         }
 
-        if (TryComputeRangeCandidates(source, table, batch, outerResolver: null, bounds, out var rangeCandidates, out _))
+        if (TryComputeRangeCandidates(source, table, batch, outerResolver: null, bounds, out candidates, out order))
         {
             IndexUsageAccounting.NoteRead(batch, table, FindRangeLeadingKey(table, bounds, out _) is { } rangeKey ? [rangeKey[0]] : null, seek: true);
-            return MaterializeMutationCandidates(table, rangeCandidates, batch, 1);
+            listing = new(source, null, null, bounds, order, listedAt);
+            return true;
         }
 
         // No seekable equality or range conjunct: caller keeps its full scan.
-        return null;
+        candidates = null;
+        listing = default;
+        return false;
     }
 
     /// <summary>

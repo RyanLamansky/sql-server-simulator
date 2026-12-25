@@ -847,12 +847,25 @@ Real waits in U on the target row whichever side it sits, holding S on the partn
 EF Core's ExecuteUpdate / ExecuteDelete emit exactly this shape — `UPDATE [m] SET … FROM [Members] AS [m] INNER JOIN [Teams] AS [t] ON …`, `DELETE TOP(@p) FROM [m] FROM …` — whenever the LINQ query filters through a navigation.
 They once judged the target off whatever image the heap held and took X only in the commit, so eight sessions each running `UPDATE t SET v = t.v + 1 FROM t JOIN …` forty times ended at 70–112 of 320, and eight draining one queue with a joined `DELETE TOP (3)` deleted 467–613 rows of 200.
 
-The pieces, each shared by the single-table and joined forms:
+An `UPDATE` or `DELETE` of one table reads it as a locking `SELECT` does (`Selection.ReadTarget`, `DataLockPlan.Target`), each row where it stands ([above](#a-read-over-an-index-others-are-writing)), and keeps what qualifies as it goes (probed 2026-12-25 against SQL Server 2025, 270 cases of a write held up at one row beside changes to the rows before and behind it; `tools/concurrency` replays them):
+
+- A row that lands behind the place reached, inserted or by a key moved, isn't written, and one that lands ahead is, whatever it was before; a heap's walk goes by address, so a row put back behind it is passed by, as real's updates of a heap missed one in three of four runs beside sessions deleting and reinserting keys (measured 2026-12-25).
+- A row in flight is waited for where it stands or stood, the rows before it kept by then, so another session waits on those, and a cycle between two writers going opposite ways is a deadlock, as on real.
+- The rows passed are held in **X**, or in **U** where real's plan reads every row before it writes any: the clustered key set, a subquery reading the target, a `PERCENT` (`Simulation.WalkHold`).
+  A nonclustered index's column set, its own index sought or not, keeps X.
+- A row another session deletes between its being judged and locked is one the walk hasn't come to (`TargetRead.Lost`), since its key may stand again further on.
+
+It once waited out every write in flight ahead of the walk, read with no lock held, locked the rows once it was done, and ran the statement again when a key had been put back meanwhile, which wrote the rows that had come in behind it and let others change the rows it had passed.
+
+A body that numbers or limits the rows a write goes through (`BatchContext.ReadForWrite`) holds each it reads in U to the statement's end, whatever versions the session reads, as real's does where it sorts; where it doesn't, real has each in X as it comes out (probed 2026-12-25).
+Read without holding them, sessions updating through a `TOP` lost one increment in a hundred, and through a `ROW_NUMBER()` more than half, each writing from values another was changing (four sessions, measured 2026-12-25).
+
+The joined forms and a `MERGE` still wait ahead; their pieces:
 
 - **The walk** waits on a row it reaches only when another session holds a lock U conflicts with (`BatchContext.AwaitTargetRow`, skipped lock-free while `HeapTable.ActiveDataWriters` and its U companion `ActiveUpdateLocks` read zero).
   A joined form waits once a tuple has passed the join and the WHERE, so it waits only on a row that joins, as real's plan seeking the target by its join key does, and judges a row the wait changed again against its partners, re-running the join with the target narrowed to that row (`WithTargetNarrowedTo`, the join-view path's `SourcesAlongPath` with a one-row source).
 - **The walk holds nothing.**
-  UPDATE and DELETE let the U go once the waited row is read (`BatchContext.AwaitTargetRowWriters`) and take every qualifying row's X after the walk and its `TOP`, in walk order (`Simulation.HoldQualifyingRows`), reading a row again and judging it afresh when the heap's `MutationGeneration` has moved.
+  They let the U go once the waited row is read (`BatchContext.AwaitTargetRowWriters`) and take every qualifying row's X after the walk and its `TOP`, in walk order (`Simulation.HoldQualifyingRows`), reading a row again and judging it afresh when the heap's `MutationGeneration` has moved.
   A statement writing as its client reads its `OUTPUT` rows takes each row's X as it writes it instead, one row at a time, the walk reading each row as it reaches it, or, where real's plan spools the read, holding every row read in U until its write ([`data-reader.md`](data-reader.md#a-dml-statements-output-rows)); a `MERGE` writing so holds its matched rows in U rather than X, save one judging each source row's action in turn ([`data-reader.md`](data-reader.md#a-dml-statements-output-rows)), which holds nothing ahead.
   Holding the walk's U, a session could keep a later row while its X waited on an earlier one, held by another session whose X waited on the later: eight sessions each updating the same two rows forty times deadlocked one to seventeen times per run, single-table or joined, where real meets no deadlock because its walk takes U on every row in order.
   MERGE takes X inline, matched row by matched row, right after the U it waited in, which keeps the same order; its actions take it again re-entrantly.

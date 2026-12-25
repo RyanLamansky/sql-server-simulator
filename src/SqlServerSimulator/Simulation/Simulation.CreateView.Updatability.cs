@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using SqlServerSimulator.Parser;
 using SqlServerSimulator.Parser.Expressions;
 using SqlServerSimulator.Parser.Tokens;
@@ -435,6 +436,9 @@ partial class Simulation
         body.HasWindows
         || (body.UpdatabilityProfile is { Sources: [var source] } && source.UpdatableView() is { IsWindowed: true });
 
+    // Whether a write through the view reaches only the rows its body numbers or limits.
+    private static bool IsRowSelective([NotNullWhen(true)] View? view) => view is { IsWindowed: true } or { IsRowLimited: true };
+
     /// <summary>
     /// The rows a windowed or row-limited view or CTE yields, keyed by the base
     /// row each came from, for an UPDATE / DELETE / MERGE through it: real
@@ -457,11 +461,11 @@ partial class Simulation
     /// </remarks>
     private static Dictionary<(int Page, int Slot), SqlValue[]>? MaterializeRowSelectiveViewRows(ParserContext context, View? view, bool positioned)
     {
-        if (view is not ({ IsWindowed: true } or { IsRowLimited: true }) || positioned || context.Batch.IsSkipping)
+        if (!IsRowSelective(view) || positioned || context.Batch.IsSkipping)
             return null;
         var rows = new Dictionary<(int Page, int Slot), SqlValue[]>();
         var batch = context.Batch;
-        foreach (var (row, address) in batch.ReadForWrite(view, view.BaseTable!, () => ViewRowsWithAddresses(batch, view)))
+        foreach (var (row, address) in batch.ReadForWrite(view, () => ViewRowsWithAddresses(batch, view)))
             rows[address!.Value] = row;
         return rows;
     }

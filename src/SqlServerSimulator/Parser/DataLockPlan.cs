@@ -22,7 +22,8 @@ internal readonly struct DataLockPlan(
     RowAddressMap? writeTargetAddresses = null,
     PagePosition? pages = null,
     bool heldByStatement = false,
-    CursorReadSite? site = null)
+    CursorReadSite? site = null,
+    TargetRead? target = null)
 {
     /// <summary>
     /// Lock mode to acquire per touched row, or <c>null</c> when no row-
@@ -118,6 +119,13 @@ internal readonly struct DataLockPlan(
     /// </summary>
     public readonly CursorReadSite? Site = site;
 
+    /// <summary>
+    /// Set on the plan an <c>UPDATE</c> or <c>DELETE</c> of one table reads that
+    /// table by (<see cref="ForTargetRead"/>): what it waits in at a row, and
+    /// what it holds of the row it met last. Null for every other read.
+    /// </summary>
+    public readonly TargetRead? Target = target;
+
     /// <summary>This plan, bound at <paramref name="site"/>.</summary>
     public DataLockPlan At(CursorReadSite site) =>
         new(this.RowMode, this.RowTxScoped, this.SkipBlockedRows, this.NoLockReader, this.SerializableRangeMode, this.Fence, this.LockingRead, this.SnapshotConflictCheck, this.WriteTargetAddresses, this.Pages, this.HeldByStatement, site);
@@ -128,21 +136,31 @@ internal readonly struct DataLockPlan(
 
     /// <summary>
     /// Whether the row locks go with the statement rather than its
-    /// transaction: the U of a <c>READPAST</c> write's target read, save where
-    /// <c>UPDLOCK</c> or <c>REPEATABLE READ</c> has it kept (probed 2026-12-25
-    /// against SQL Server 2025, which keeps it in U at that level too).
+    /// transaction: the U a write reads its target in through a body that
+    /// numbers or limits its rows, save where <c>UPDLOCK</c> or <c>REPEATABLE
+    /// READ</c> has it kept (probed 2026-12-25 against SQL Server 2025, which
+    /// keeps it in U at that level too).
     /// </summary>
     public readonly bool HeldByStatement = heldByStatement;
 
     /// <summary>
-    /// This plan of a source some <c>READPAST</c> write reads its target
-    /// through: each row taken in U, or the X its hint asks for, or passed
-    /// where another session's lock refuses it, and read as it stands.
-    /// <paramref name="kept"/> says the hint on the target asks to keep them.
+    /// This plan of a source some write reads its target through: each row taken
+    /// in U, or the X its hint asks for, and read as it stands, a row another
+    /// session's lock refuses waited for or, <paramref name="readsPast"/>,
+    /// passed. <paramref name="kept"/> says the hint on the target asks to keep
+    /// them.
     /// </summary>
-    public DataLockPlan ForReadPastWrite(bool kept) =>
-        new(this.RowMode == LockMode.Exclusive ? LockMode.Exclusive : LockMode.Update, rowTxScoped: true, skipBlockedRows: true, noLockReader: false,
+    public DataLockPlan ForWrittenBody(bool readsPast, bool kept) =>
+        new(this.RowMode == LockMode.Exclusive ? LockMode.Exclusive : LockMode.Update, rowTxScoped: true, skipBlockedRows: readsPast, noLockReader: false,
             lockingRead: true, heldByStatement: !(this.RowTxScoped || kept));
+
+    /// <summary>
+    /// The plan a single-table <c>UPDATE</c> or <c>DELETE</c> reads its target
+    /// by: a row another session is writing waited for as
+    /// <paramref name="target"/> says, or, <paramref name="readsPast"/>, passed.
+    /// </summary>
+    public static DataLockPlan ForTargetRead(TargetRead target, bool readsPast) =>
+        new(rowMode: null, rowTxScoped: false, skipBlockedRows: readsPast, noLockReader: false, lockingRead: true, writeTargetAddresses: target.Rows, target: target);
 
     /// <summary>
     /// Plan for a joined write's target read: the heap's live rows, every one
@@ -166,6 +184,51 @@ internal readonly struct DataLockPlan(
     /// reader skips conflict checks entirely.
     /// </summary>
     public static readonly DataLockPlan NoLock = new(rowMode: null, rowTxScoped: false, skipBlockedRows: false, noLockReader: true);
+}
+
+/// <summary>
+/// What passes between an <c>UPDATE</c> or <c>DELETE</c> and the read of its
+/// target, one row at a time: the read says where the row is and what lock its
+/// wait for the row left it with, and the statement keeps the row or lets it go
+/// before it asks for the next, as real's does (probed 2026-12-25 against SQL
+/// Server 2025: a write held up on its fifth row holds X on the four before it
+/// that qualified, or U where its plan reads every row before writing any, and
+/// nothing of the others).
+/// </summary>
+/// <param name="table">The target.</param>
+/// <param name="where">The statement's <c>WHERE</c>, for how the read waits; null through a view.</param>
+internal sealed class TargetRead(HeapTable table, BooleanExpression? where)
+{
+    private (LockMode Mode, KeyLockGroup? ThroughIndex)? waits;
+
+    /// <summary>The row read last, against its address.</summary>
+    public readonly RowAddressMap Rows = new(newestOnly: true);
+
+    /// <summary>The address of the row the read met last, <see cref="Hold"/> its lock.</summary>
+    public (int Page, int Slot) Met;
+
+    /// <summary>What the read holds of the row at <see cref="Met"/>, until the statement keeps the row or it is let go.</summary>
+    public TargetRowHold Hold;
+
+    /// <summary>
+    /// Set by the statement on the row it was handed: another session deleted
+    /// it before its lock was had, so the read goes on as if it had yet to come
+    /// to it, for its key may stand again elsewhere.
+    /// </summary>
+    public bool Lost;
+
+    /// <summary>
+    /// The lock a row another session is writing is waited for in — U, or X for
+    /// a write wholly through a seek of the clustered key
+    /// (<see cref="Selection.WhereIsClusteredKeySeek"/>) — and the nonclustered
+    /// index the read's seek reaches the row through
+    /// (<see cref="Selection.MutationSeekIndex"/>), whose key it holds in U
+    /// meanwhile, null for any other read. Worked out at the first wait.
+    /// </summary>
+    public (LockMode Mode, KeyLockGroup? ThroughIndex) Waits => this.waits ??=
+        where is null ? (LockMode.Update, null)
+        : Selection.WhereIsClusteredKeySeek(table, where) ? (LockMode.Exclusive, null)
+        : (LockMode.Update, Selection.MutationSeekIndex(table, where));
 }
 
 /// <summary>

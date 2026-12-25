@@ -222,102 +222,81 @@ partial class Simulation
     }
 
     /// <summary>
-    /// The heap generation a write walking its target as it writes
-    /// (<see cref="TargetRowsAsTheyStand"/>) last saw settle: its own writes
-    /// move it on (<see cref="NoteOwnWrites"/>), so a change found once the
-    /// statement has waited on its client is another session's.
+    /// Whether any of <paramref name="nodes"/> holds a subquery that may read
+    /// <paramref name="target"/>: any but one over plain base tables, none of
+    /// them the target, however nested.
     /// </summary>
-    private sealed class TargetWalk
+    private static bool MayReadTarget(HeapTable target, IEnumerable<ExpressionNode?> nodes)
     {
-        public long Generation;
+        foreach (var node in nodes)
+        {
+            if (node is null)
+                continue;
+            var state = (Target: target, Found: false);
+            node.Walk(ref state, static (_, shape, ref state) =>
+            {
+                foreach (var local in shape.Locals)
+                {
+                    if (local is Selection body && !ReadsOthersAlone(body, state.Target))
+                        state.Found = true;
+                }
+                return !state.Found;
+            });
+            if (state.Found)
+                return true;
+        }
+        return false;
+    }
 
-        /// <summary>Takes the heap's generation after the walk's own writes as the one it reads from.</summary>
-        public void NoteOwnWrites(HeapTable table) => this.Generation = Volatile.Read(ref table.Heap.MutationGeneration);
+    private static bool ReadsOthersAlone(Selection body, HeapTable target) =>
+        !body.IsSetOperationResult
+        && body.BranchFromSources is { } sources
+        && body.ProjectionExpressions is { } projections
+        && body.ClauseExpressions is { } clauses
+        && Array.TrueForAll(sources, source => source is { BackingTable: { } table, LateralPlan: null, BackingView: null, BackingCatalogView: null } && !ReferenceEquals(table, target))
+        && !MayReadTarget(target, projections)
+        && !MayReadTarget(target, clauses);
+
+    /// <summary>
+    /// The lock the walk of an <c>UPDATE</c> setting
+    /// <paramref name="setOrdinals"/>, or of a <c>DELETE</c> setting none,
+    /// keeps each qualifying row in until the statement writes it: U where
+    /// real's plan reads every row before it writes any — the clustered key
+    /// set, a subquery reading the target, a <c>PERCENT</c> — and X otherwise,
+    /// a nonclustered index's column set or not (probed 2026-12-25 against SQL
+    /// Server 2025: seventeen shapes held up on one row, over nine rows and over
+    /// 3,000, a reader of a row they had passed waiting on all but those).
+    /// </summary>
+    private static LockMode WalkHold(HeapTable table, int[] setOrdinals, bool mayReadTarget, Selection.DmlTopLimit? top)
+    {
+        if (mayReadTarget || top is { Percent: true })
+            return LockMode.Update;
+        foreach (var key in table.KeyConstraints)
+        {
+            if (key.IsClustered)
+                return SetsAnyOf(table, setOrdinals, key.FullOrdinals) ? LockMode.Update : LockMode.Exclusive;
+        }
+        foreach (var index in table.Indexes)
+        {
+            if (index is { IsClustered: true, IsDisabled: false })
+                return SetsAnyOf(table, setOrdinals, index.KeyFullOrdinals) ? LockMode.Update : LockMode.Exclusive;
+        }
+        return LockMode.Exclusive;
     }
 
     /// <summary>
-    /// The rows a single-table write walks as it writes them
-    /// (<see cref="WriteOrder.AsRead"/>), each as it stands when the walk
-    /// reaches it: <paramref name="seek"/>'s rows read again at their
-    /// addresses where the statement seeks, a scan's read
-    /// on in key order from where the statement stood once it waited on its
-    /// client while another session changed the table, as a streaming
-    /// <c>SELECT</c>'s scan reads on (<see cref="ClusteredScan.Rows"/>), so a
-    /// key inserted ahead is written and one deleted ahead isn't.
+    /// The rows a write finds by something other than its own walk of the
+    /// table — a cursor's row, those a view numbers or limits — each waited for
+    /// and handed over as <see cref="Selection.ReadTarget"/> hands its own.
     /// </summary>
-    private static IEnumerable<(int Page, int Slot, byte[] Bytes)> TargetRowsAsTheyStand(HeapTable table, IEnumerable<(int Page, int Slot, byte[] Bytes)>? seek, BatchContext batch, TargetWalk walk)
+    private static IEnumerable<byte[]> ListedTargetRows(BatchContext batch, HeapTable table, IEnumerable<(int Page, int Slot)> listed, TargetRead target)
     {
-        if (seek is not null)
+        foreach (var (page, slot) in listed)
         {
-            foreach (var (page, slot, _) in seek)
-            {
-                if (table.Heap.ReadLiveRow(page, slot) is { } live)
-                    yield return (page, slot, live);
-            }
-            yield break;
-        }
-        var counts = batch.Connection.StatementIo?.Touch(table);
-        _ = counts?.ScanCount += 1;
-        var lastPage = -1;
-        var heap = table.Heap;
-        var statement = batch.CurrentStatement;
-        var suspensions = statement.Suspensions;
-        walk.Generation = Volatile.Read(ref heap.MutationGeneration);
-        var rowGroup = KeyLockGroup.RowGroupOf(table);
-        var order = ClusteredScan.Order(table, out var keys);
-        if (rowGroup is null || order is null || keys?.Count != order.Count)
-            keys = null;
-        byte[]? lastRead = null;
-        var seen = new HashSet<(int, int)>();
-        using var heapRows = order is null ? heap.EnumerateRowsWithAddress().GetEnumerator() : null;
-        for (var position = 0; ; position++)
-        {
-            if (statement.Suspensions != suspensions)
-            {
-                suspensions = statement.Suspensions;
-                if (Volatile.Read(ref heap.MutationGeneration) is var now && now != walk.Generation)
-                {
-                    walk.Generation = now;
-                    if (rowGroup is not null && (order is null ? ClusteredScan.ServesKeyedOrder(table) : keys is not null))
-                    {
-                        order = [];
-                        keys = [];
-                        foreach (var (key, rids) in BatchContext.KeysArrivedBetween(table, rowGroup, lastRead is null ? null : rowGroup.ReadKey(lastRead), null))
-                        {
-                            foreach (var rid in rids)
-                            {
-                                order.Add(rid);
-                                keys.Add(key!.Value);
-                            }
-                        }
-                        position = 0;
-                    }
-                }
-            }
-            (int Page, int Slot) address;
-            byte[]? bytes;
-            if (order is not null)
-            {
-                if (position >= order.Count)
-                    yield break;
-                address = order[position];
-                if (!seen.Add(address))
-                    continue;
-                bytes = heap.ReadLiveRow(address.Page, address.Slot);
-            }
-            else
-            {
-                if (!heapRows!.MoveNext())
-                    yield break;
-                var (page, slot, live) = heapRows.Current;
-                address = (page, slot);
-                bytes = live;
-            }
-            if (bytes is null)
+            if (table.Heap.ReadLiveRow(page, slot) is not { } bytes || !batch.AwaitListedTargetRow(table, page, slot, ref bytes, target))
                 continue;
-            counts?.Enter(address.Page, ref lastPage);
-            lastRead = bytes;
-            yield return (address.Page, address.Slot, bytes);
+            target.Rows.Record(bytes, page, slot);
+            yield return bytes;
         }
     }
 
@@ -332,6 +311,16 @@ partial class Simulation
             return;
         foreach (var (page, slot, _) in rows)
             _ = batch.HoldTargetRowForUpdate(table, page, slot);
+    }
+
+    /// <summary>Lets go of the rows of <paramref name="read"/>, held in U by the walk, past the first <paramref name="from"/>.</summary>
+    private static void LetGoOfReadRows(BatchContext batch, HeapTable table, List<(int PageIndex, int SlotIndex, byte[] Bytes)>? read, int from)
+    {
+        if (read is null || read.Count == from)
+            return;
+        for (var i = from; i < read.Count; i++)
+            batch.LetGoOfKeptRow(table, (read[i].PageIndex, read[i].SlotIndex), LockMode.Update);
+        read.RemoveRange(from, read.Count - from);
     }
 
     /// <summary>The one <c>OUTPUT</c> row a write of one row produced.</summary>

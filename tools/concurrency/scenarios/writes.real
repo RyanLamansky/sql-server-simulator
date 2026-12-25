@@ -1,0 +1,4472 @@
+## update of every row held at a row changed, beside a key ahead moved behind #5c38aa69
+A: begin tran; update t set v = v + 100, p = p + 100 where k = 30
+  A: 1 affected
+B: update t set v = v + 1; select @@rowcount n
+  B waits
+C: update t set k = 5, g = 50 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [8] 8 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [5|0|0 10|1|0 20|1|0 30|101|100 40|1|0 50|1|0 60|1|0 70|1|0 90|1|0]
+
+## update of every row held at a row changed, beside a key ahead moved further #5e8ef007
+A: begin tran; update t set v = v + 100, p = p + 100 where k = 30
+  A: 1 affected
+B: update t set v = v + 1; select @@rowcount n
+  B waits
+C: update t set k = 95, g = 950 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [9] 9 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [10|1|0 20|1|0 30|101|100 40|1|0 50|1|0 60|1|0 70|1|0 90|1|0 95|1|0]
+
+## update of every row held at a row changed, beside a key ahead moved nearer #9e01f1b7
+A: begin tran; update t set v = v + 100, p = p + 100 where k = 30
+  A: 1 affected
+B: update t set v = v + 1; select @@rowcount n
+  B waits
+C: update t set k = 45, g = 450 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [9] 9 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [10|1|0 20|1|0 30|101|100 40|1|0 45|1|0 50|1|0 60|1|0 70|1|0 90|1|0]
+
+## update of every row held at a row changed, beside a key ahead deleted #7321f781
+A: begin tran; update t set v = v + 100, p = p + 100 where k = 30
+  A: 1 affected
+B: update t set v = v + 1; select @@rowcount n
+  B waits
+C: delete t where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [8] 8 affected
+B?
+C?
+O: select k, v, p from t order by k
+  8 rows [10|1|0 20|1|0 30|101|100 40|1|0 50|1|0 60|1|0 70|1|0 90|1|0]
+
+## update of every row held at a row changed, beside a key ahead put back #f668c681
+A: begin tran; update t set v = v + 100, p = p + 100 where k = 30
+  A: 1 affected
+B: update t set v = v + 1; select @@rowcount n
+  B waits
+C: begin tran; delete t where k = 80; insert t values (80, 800, 7, 7); commit
+  C: 2 affected
+A: commit
+  A: done
+  B: 1 rows [9] 9 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [10|1|0 20|1|0 30|101|100 40|1|0 50|1|0 60|1|0 70|1|0 80|8|7 90|1|0]
+
+## update of every row held at a row changed, beside a new key behind #49f05bfe
+A: begin tran; update t set v = v + 100, p = p + 100 where k = 30
+  A: 1 affected
+B: update t set v = v + 1; select @@rowcount n
+  B waits
+C: insert t values (5, 50, 7, 7)
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [9] 9 affected
+B?
+C?
+O: select k, v, p from t order by k
+  10 rows [5|7|7 10|1|0 20|1|0 30|101|100 40|1|0 50|1|0 60|1|0 70|1|0 80|1|0 90|1|0]
+
+## update of every row held at a row changed, beside a new key ahead #fd89027d
+A: begin tran; update t set v = v + 100, p = p + 100 where k = 30
+  A: 1 affected
+B: update t set v = v + 1; select @@rowcount n
+  B waits
+C: insert t values (45, 450, 7, 7)
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [10] 10 affected
+B?
+C?
+O: select k, v, p from t order by k
+  10 rows [10|1|0 20|1|0 30|101|100 40|1|0 45|8|7 50|1|0 60|1|0 70|1|0 80|1|0 90|1|0]
+
+## update of every row held at a row deleted, beside a key ahead moved behind #0711cb9d
+A: begin tran; delete t where k = 30
+  A: 1 affected
+B: update t set v = v + 1; select @@rowcount n
+  B waits
+C: update t set k = 5, g = 50 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [7] 7 affected
+B?
+C?
+O: select k, v, p from t order by k
+  8 rows [5|0|0 10|1|0 20|1|0 40|1|0 50|1|0 60|1|0 70|1|0 90|1|0]
+
+## update of every row held at a row deleted, beside a key ahead moved further #ecc5ce42
+A: begin tran; delete t where k = 30
+  A: 1 affected
+B: update t set v = v + 1; select @@rowcount n
+  B waits
+C: update t set k = 95, g = 950 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [8] 8 affected
+B?
+C?
+O: select k, v, p from t order by k
+  8 rows [10|1|0 20|1|0 40|1|0 50|1|0 60|1|0 70|1|0 90|1|0 95|1|0]
+
+## update of every row held at a row deleted, beside a key ahead moved nearer #9ace16c2
+A: begin tran; delete t where k = 30
+  A: 1 affected
+B: update t set v = v + 1; select @@rowcount n
+  B waits
+C: update t set k = 45, g = 450 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [8] 8 affected
+B?
+C?
+O: select k, v, p from t order by k
+  8 rows [10|1|0 20|1|0 40|1|0 45|1|0 50|1|0 60|1|0 70|1|0 90|1|0]
+
+## update of every row held at a row deleted, beside a key ahead deleted #75eb28b1
+A: begin tran; delete t where k = 30
+  A: 1 affected
+B: update t set v = v + 1; select @@rowcount n
+  B waits
+C: delete t where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [7] 7 affected
+B?
+C?
+O: select k, v, p from t order by k
+  7 rows [10|1|0 20|1|0 40|1|0 50|1|0 60|1|0 70|1|0 90|1|0]
+
+## update of every row held at a row deleted, beside a key ahead put back #75b59f15
+A: begin tran; delete t where k = 30
+  A: 1 affected
+B: update t set v = v + 1; select @@rowcount n
+  B waits
+C: begin tran; delete t where k = 80; insert t values (80, 800, 7, 7); commit
+  C: 2 affected
+A: commit
+  A: done
+  B: 1 rows [8] 8 affected
+B?
+C?
+O: select k, v, p from t order by k
+  8 rows [10|1|0 20|1|0 40|1|0 50|1|0 60|1|0 70|1|0 80|8|7 90|1|0]
+
+## update of every row held at a row deleted, beside a new key behind #ac8f537e
+A: begin tran; delete t where k = 30
+  A: 1 affected
+B: update t set v = v + 1; select @@rowcount n
+  B waits
+C: insert t values (5, 50, 7, 7)
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [8] 8 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [5|7|7 10|1|0 20|1|0 40|1|0 50|1|0 60|1|0 70|1|0 80|1|0 90|1|0]
+
+## update of every row held at a row deleted, beside a new key ahead #4b3b8e5f
+A: begin tran; delete t where k = 30
+  A: 1 affected
+B: update t set v = v + 1; select @@rowcount n
+  B waits
+C: insert t values (45, 450, 7, 7)
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [9] 9 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [10|1|0 20|1|0 40|1|0 45|8|7 50|1|0 60|1|0 70|1|0 80|1|0 90|1|0]
+
+## update of every row held at a row put back, beside a key ahead moved behind #657c55d4
+A: begin tran; delete t where k = 30; insert t values (30, 300, 100, 100)
+  A: 2 affected
+B: update t set v = v + 1; select @@rowcount n
+  B waits
+C: update t set k = 5, g = 50 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [8] 8 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [5|0|0 10|1|0 20|1|0 30|101|100 40|1|0 50|1|0 60|1|0 70|1|0 90|1|0]
+
+## update of every row held at a row put back, beside a key ahead moved further #d2049ef8
+A: begin tran; delete t where k = 30; insert t values (30, 300, 100, 100)
+  A: 2 affected
+B: update t set v = v + 1; select @@rowcount n
+  B waits
+C: update t set k = 95, g = 950 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [9] 9 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [10|1|0 20|1|0 30|101|100 40|1|0 50|1|0 60|1|0 70|1|0 90|1|0 95|1|0]
+
+## update of every row held at a row put back, beside a key ahead moved nearer #f9695eee
+A: begin tran; delete t where k = 30; insert t values (30, 300, 100, 100)
+  A: 2 affected
+B: update t set v = v + 1; select @@rowcount n
+  B waits
+C: update t set k = 45, g = 450 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [9] 9 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [10|1|0 20|1|0 30|101|100 40|1|0 45|1|0 50|1|0 60|1|0 70|1|0 90|1|0]
+
+## update of every row held at a row put back, beside a key ahead deleted #961956a2
+A: begin tran; delete t where k = 30; insert t values (30, 300, 100, 100)
+  A: 2 affected
+B: update t set v = v + 1; select @@rowcount n
+  B waits
+C: delete t where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [8] 8 affected
+B?
+C?
+O: select k, v, p from t order by k
+  8 rows [10|1|0 20|1|0 30|101|100 40|1|0 50|1|0 60|1|0 70|1|0 90|1|0]
+
+## update of every row held at a row put back, beside a key ahead put back #c226d251
+A: begin tran; delete t where k = 30; insert t values (30, 300, 100, 100)
+  A: 2 affected
+B: update t set v = v + 1; select @@rowcount n
+  B waits
+C: begin tran; delete t where k = 80; insert t values (80, 800, 7, 7); commit
+  C: 2 affected
+A: commit
+  A: done
+  B: 1 rows [9] 9 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [10|1|0 20|1|0 30|101|100 40|1|0 50|1|0 60|1|0 70|1|0 80|8|7 90|1|0]
+
+## update of every row held at a row put back, beside a new key behind #3f7fc81c
+A: begin tran; delete t where k = 30; insert t values (30, 300, 100, 100)
+  A: 2 affected
+B: update t set v = v + 1; select @@rowcount n
+  B waits
+C: insert t values (5, 50, 7, 7)
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [9] 9 affected
+B?
+C?
+O: select k, v, p from t order by k
+  10 rows [5|7|7 10|1|0 20|1|0 30|101|100 40|1|0 50|1|0 60|1|0 70|1|0 80|1|0 90|1|0]
+
+## update of every row held at a row put back, beside a new key ahead #1acd5ee8
+A: begin tran; delete t where k = 30; insert t values (30, 300, 100, 100)
+  A: 2 affected
+B: update t set v = v + 1; select @@rowcount n
+  B waits
+C: insert t values (45, 450, 7, 7)
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [10] 10 affected
+B?
+C?
+O: select k, v, p from t order by k
+  10 rows [10|1|0 20|1|0 30|101|100 40|1|0 45|8|7 50|1|0 60|1|0 70|1|0 80|1|0 90|1|0]
+
+## update of a key range held at a row changed, beside a key ahead moved behind #9a70fb0a
+A: begin tran; update t set v = v + 100, p = p + 100 where k = 30
+  A: 1 affected
+B: update t set v = v + 1 where k between 1 and 100; select @@rowcount n
+  B waits
+C: update t set k = 5, g = 50 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [8] 8 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [5|0|0 10|1|0 20|1|0 30|101|100 40|1|0 50|1|0 60|1|0 70|1|0 90|1|0]
+
+## update of a key range held at a row changed, beside a key ahead moved further #95ca8c1a
+A: begin tran; update t set v = v + 100, p = p + 100 where k = 30
+  A: 1 affected
+B: update t set v = v + 1 where k between 1 and 100; select @@rowcount n
+  B waits
+C: update t set k = 95, g = 950 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [9] 9 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [10|1|0 20|1|0 30|101|100 40|1|0 50|1|0 60|1|0 70|1|0 90|1|0 95|1|0]
+
+## update of a key range held at a row changed, beside a key ahead moved nearer #b5dd1080
+A: begin tran; update t set v = v + 100, p = p + 100 where k = 30
+  A: 1 affected
+B: update t set v = v + 1 where k between 1 and 100; select @@rowcount n
+  B waits
+C: update t set k = 45, g = 450 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [9] 9 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [10|1|0 20|1|0 30|101|100 40|1|0 45|1|0 50|1|0 60|1|0 70|1|0 90|1|0]
+
+## update of a key range held at a row changed, beside a key ahead deleted #dcfd0d12
+A: begin tran; update t set v = v + 100, p = p + 100 where k = 30
+  A: 1 affected
+B: update t set v = v + 1 where k between 1 and 100; select @@rowcount n
+  B waits
+C: delete t where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [8] 8 affected
+B?
+C?
+O: select k, v, p from t order by k
+  8 rows [10|1|0 20|1|0 30|101|100 40|1|0 50|1|0 60|1|0 70|1|0 90|1|0]
+
+## update of a key range held at a row changed, beside a key ahead put back #d09562ca
+A: begin tran; update t set v = v + 100, p = p + 100 where k = 30
+  A: 1 affected
+B: update t set v = v + 1 where k between 1 and 100; select @@rowcount n
+  B waits
+C: begin tran; delete t where k = 80; insert t values (80, 800, 7, 7); commit
+  C: 2 affected
+A: commit
+  A: done
+  B: 1 rows [9] 9 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [10|1|0 20|1|0 30|101|100 40|1|0 50|1|0 60|1|0 70|1|0 80|8|7 90|1|0]
+
+## update of a key range held at a row changed, beside a new key behind #362b79a7
+A: begin tran; update t set v = v + 100, p = p + 100 where k = 30
+  A: 1 affected
+B: update t set v = v + 1 where k between 1 and 100; select @@rowcount n
+  B waits
+C: insert t values (5, 50, 7, 7)
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [9] 9 affected
+B?
+C?
+O: select k, v, p from t order by k
+  10 rows [5|7|7 10|1|0 20|1|0 30|101|100 40|1|0 50|1|0 60|1|0 70|1|0 80|1|0 90|1|0]
+
+## update of a key range held at a row changed, beside a new key ahead #2bfa35dc
+A: begin tran; update t set v = v + 100, p = p + 100 where k = 30
+  A: 1 affected
+B: update t set v = v + 1 where k between 1 and 100; select @@rowcount n
+  B waits
+C: insert t values (45, 450, 7, 7)
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [10] 10 affected
+B?
+C?
+O: select k, v, p from t order by k
+  10 rows [10|1|0 20|1|0 30|101|100 40|1|0 45|8|7 50|1|0 60|1|0 70|1|0 80|1|0 90|1|0]
+
+## update of a key range held at a row deleted, beside a key ahead moved behind #08bcb52f
+A: begin tran; delete t where k = 30
+  A: 1 affected
+B: update t set v = v + 1 where k between 1 and 100; select @@rowcount n
+  B waits
+C: update t set k = 5, g = 50 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [7] 7 affected
+B?
+C?
+O: select k, v, p from t order by k
+  8 rows [5|0|0 10|1|0 20|1|0 40|1|0 50|1|0 60|1|0 70|1|0 90|1|0]
+
+## update of a key range held at a row deleted, beside a key ahead moved further #d24e4516
+A: begin tran; delete t where k = 30
+  A: 1 affected
+B: update t set v = v + 1 where k between 1 and 100; select @@rowcount n
+  B waits
+C: update t set k = 95, g = 950 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [8] 8 affected
+B?
+C?
+O: select k, v, p from t order by k
+  8 rows [10|1|0 20|1|0 40|1|0 50|1|0 60|1|0 70|1|0 90|1|0 95|1|0]
+
+## update of a key range held at a row deleted, beside a key ahead moved nearer #290a83df
+A: begin tran; delete t where k = 30
+  A: 1 affected
+B: update t set v = v + 1 where k between 1 and 100; select @@rowcount n
+  B waits
+C: update t set k = 45, g = 450 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [8] 8 affected
+B?
+C?
+O: select k, v, p from t order by k
+  8 rows [10|1|0 20|1|0 40|1|0 45|1|0 50|1|0 60|1|0 70|1|0 90|1|0]
+
+## update of a key range held at a row deleted, beside a key ahead deleted #9fd395e6
+A: begin tran; delete t where k = 30
+  A: 1 affected
+B: update t set v = v + 1 where k between 1 and 100; select @@rowcount n
+  B waits
+C: delete t where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [7] 7 affected
+B?
+C?
+O: select k, v, p from t order by k
+  7 rows [10|1|0 20|1|0 40|1|0 50|1|0 60|1|0 70|1|0 90|1|0]
+
+## update of a key range held at a row deleted, beside a key ahead put back #a5e2e97f
+A: begin tran; delete t where k = 30
+  A: 1 affected
+B: update t set v = v + 1 where k between 1 and 100; select @@rowcount n
+  B waits
+C: begin tran; delete t where k = 80; insert t values (80, 800, 7, 7); commit
+  C: 2 affected
+A: commit
+  A: done
+  B: 1 rows [8] 8 affected
+B?
+C?
+O: select k, v, p from t order by k
+  8 rows [10|1|0 20|1|0 40|1|0 50|1|0 60|1|0 70|1|0 80|8|7 90|1|0]
+
+## update of a key range held at a row deleted, beside a new key behind #6a404062
+A: begin tran; delete t where k = 30
+  A: 1 affected
+B: update t set v = v + 1 where k between 1 and 100; select @@rowcount n
+  B waits
+C: insert t values (5, 50, 7, 7)
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [8] 8 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [5|7|7 10|1|0 20|1|0 40|1|0 50|1|0 60|1|0 70|1|0 80|1|0 90|1|0]
+
+## update of a key range held at a row deleted, beside a new key ahead #a8e967a2
+A: begin tran; delete t where k = 30
+  A: 1 affected
+B: update t set v = v + 1 where k between 1 and 100; select @@rowcount n
+  B waits
+C: insert t values (45, 450, 7, 7)
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [9] 9 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [10|1|0 20|1|0 40|1|0 45|8|7 50|1|0 60|1|0 70|1|0 80|1|0 90|1|0]
+
+## update of a key range held at a row put back, beside a key ahead moved behind #959ce464
+A: begin tran; delete t where k = 30; insert t values (30, 300, 100, 100)
+  A: 2 affected
+B: update t set v = v + 1 where k between 1 and 100; select @@rowcount n
+  B waits
+C: update t set k = 5, g = 50 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [8] 8 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [5|0|0 10|1|0 20|1|0 30|101|100 40|1|0 50|1|0 60|1|0 70|1|0 90|1|0]
+
+## update of a key range held at a row put back, beside a key ahead moved further #b387b389
+A: begin tran; delete t where k = 30; insert t values (30, 300, 100, 100)
+  A: 2 affected
+B: update t set v = v + 1 where k between 1 and 100; select @@rowcount n
+  B waits
+C: update t set k = 95, g = 950 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [9] 9 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [10|1|0 20|1|0 30|101|100 40|1|0 50|1|0 60|1|0 70|1|0 90|1|0 95|1|0]
+
+## update of a key range held at a row put back, beside a key ahead moved nearer #e835f285
+A: begin tran; delete t where k = 30; insert t values (30, 300, 100, 100)
+  A: 2 affected
+B: update t set v = v + 1 where k between 1 and 100; select @@rowcount n
+  B waits
+C: update t set k = 45, g = 450 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [9] 9 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [10|1|0 20|1|0 30|101|100 40|1|0 45|1|0 50|1|0 60|1|0 70|1|0 90|1|0]
+
+## update of a key range held at a row put back, beside a key ahead deleted #a6716e15
+A: begin tran; delete t where k = 30; insert t values (30, 300, 100, 100)
+  A: 2 affected
+B: update t set v = v + 1 where k between 1 and 100; select @@rowcount n
+  B waits
+C: delete t where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [8] 8 affected
+B?
+C?
+O: select k, v, p from t order by k
+  8 rows [10|1|0 20|1|0 30|101|100 40|1|0 50|1|0 60|1|0 70|1|0 90|1|0]
+
+## update of a key range held at a row put back, beside a key ahead put back #69546c5f
+A: begin tran; delete t where k = 30; insert t values (30, 300, 100, 100)
+  A: 2 affected
+B: update t set v = v + 1 where k between 1 and 100; select @@rowcount n
+  B waits
+C: begin tran; delete t where k = 80; insert t values (80, 800, 7, 7); commit
+  C: 2 affected
+A: commit
+  A: done
+  B: 1 rows [9] 9 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [10|1|0 20|1|0 30|101|100 40|1|0 50|1|0 60|1|0 70|1|0 80|8|7 90|1|0]
+
+## update of a key range held at a row put back, beside a new key behind #37a29f4f
+A: begin tran; delete t where k = 30; insert t values (30, 300, 100, 100)
+  A: 2 affected
+B: update t set v = v + 1 where k between 1 and 100; select @@rowcount n
+  B waits
+C: insert t values (5, 50, 7, 7)
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [9] 9 affected
+B?
+C?
+O: select k, v, p from t order by k
+  10 rows [5|7|7 10|1|0 20|1|0 30|101|100 40|1|0 50|1|0 60|1|0 70|1|0 80|1|0 90|1|0]
+
+## update of a key range held at a row put back, beside a new key ahead #9f9457f4
+A: begin tran; delete t where k = 30; insert t values (30, 300, 100, 100)
+  A: 2 affected
+B: update t set v = v + 1 where k between 1 and 100; select @@rowcount n
+  B waits
+C: insert t values (45, 450, 7, 7)
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [10] 10 affected
+B?
+C?
+O: select k, v, p from t order by k
+  10 rows [10|1|0 20|1|0 30|101|100 40|1|0 45|8|7 50|1|0 60|1|0 70|1|0 80|1|0 90|1|0]
+
+## update of an index range held at a row changed, beside a key ahead moved behind #fba2efe0
+A: begin tran; update t set v = v + 100, p = p + 100 where k = 30
+  A: 1 affected
+B: update t set p = p + 1 where g between 10 and 1000; select @@rowcount n
+  B waits
+C: update t set k = 5, g = 50 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [8] 8 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [5|0|0 10|0|1 20|0|1 30|100|101 40|0|1 50|0|1 60|0|1 70|0|1 90|0|1]
+
+## update of an index range held at a row changed, beside a key ahead moved further #2b1139a8
+A: begin tran; update t set v = v + 100, p = p + 100 where k = 30
+  A: 1 affected
+B: update t set p = p + 1 where g between 10 and 1000; select @@rowcount n
+  B waits
+C: update t set k = 95, g = 950 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [9] 9 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [10|0|1 20|0|1 30|100|101 40|0|1 50|0|1 60|0|1 70|0|1 90|0|1 95|0|1]
+
+## update of an index range held at a row changed, beside a key ahead moved nearer #ff0caca8
+A: begin tran; update t set v = v + 100, p = p + 100 where k = 30
+  A: 1 affected
+B: update t set p = p + 1 where g between 10 and 1000; select @@rowcount n
+  B waits
+C: update t set k = 45, g = 450 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [9] 9 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [10|0|1 20|0|1 30|100|101 40|0|1 45|0|1 50|0|1 60|0|1 70|0|1 90|0|1]
+
+## update of an index range held at a row changed, beside a key ahead deleted #a285f33e
+A: begin tran; update t set v = v + 100, p = p + 100 where k = 30
+  A: 1 affected
+B: update t set p = p + 1 where g between 10 and 1000; select @@rowcount n
+  B waits
+C: delete t where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [8] 8 affected
+B?
+C?
+O: select k, v, p from t order by k
+  8 rows [10|0|1 20|0|1 30|100|101 40|0|1 50|0|1 60|0|1 70|0|1 90|0|1]
+
+## update of an index range held at a row changed, beside a key ahead put back #7d3bdbac
+A: begin tran; update t set v = v + 100, p = p + 100 where k = 30
+  A: 1 affected
+B: update t set p = p + 1 where g between 10 and 1000; select @@rowcount n
+  B waits
+C: begin tran; delete t where k = 80; insert t values (80, 800, 7, 7); commit
+  C: 2 affected
+A: commit
+  A: done
+  B: 1 rows [9] 9 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [10|0|1 20|0|1 30|100|101 40|0|1 50|0|1 60|0|1 70|0|1 80|7|8 90|0|1]
+
+## update of an index range held at a row changed, beside a new key behind #525c4de0
+A: begin tran; update t set v = v + 100, p = p + 100 where k = 30
+  A: 1 affected
+B: update t set p = p + 1 where g between 10 and 1000; select @@rowcount n
+  B waits
+C: insert t values (5, 50, 7, 7)
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [9] 9 affected
+B?
+C?
+O: select k, v, p from t order by k
+  10 rows [5|7|7 10|0|1 20|0|1 30|100|101 40|0|1 50|0|1 60|0|1 70|0|1 80|0|1 90|0|1]
+
+## update of an index range held at a row changed, beside a new key ahead #a3237a18
+A: begin tran; update t set v = v + 100, p = p + 100 where k = 30
+  A: 1 affected
+B: update t set p = p + 1 where g between 10 and 1000; select @@rowcount n
+  B waits
+C: insert t values (45, 450, 7, 7)
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [10] 10 affected
+B?
+C?
+O: select k, v, p from t order by k
+  10 rows [10|0|1 20|0|1 30|100|101 40|0|1 45|7|8 50|0|1 60|0|1 70|0|1 80|0|1 90|0|1]
+
+## update of an index range held at a row deleted, beside a key ahead moved behind #68a04aee
+A: begin tran; delete t where k = 30
+  A: 1 affected
+B: update t set p = p + 1 where g between 10 and 1000; select @@rowcount n
+  B waits
+C: update t set k = 5, g = 50 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [7] 7 affected
+B?
+C?
+O: select k, v, p from t order by k
+  8 rows [5|0|0 10|0|1 20|0|1 40|0|1 50|0|1 60|0|1 70|0|1 90|0|1]
+
+## update of an index range held at a row deleted, beside a key ahead moved further #3fb42b33
+A: begin tran; delete t where k = 30
+  A: 1 affected
+B: update t set p = p + 1 where g between 10 and 1000; select @@rowcount n
+  B waits
+C: update t set k = 95, g = 950 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [8] 8 affected
+B?
+C?
+O: select k, v, p from t order by k
+  8 rows [10|0|1 20|0|1 40|0|1 50|0|1 60|0|1 70|0|1 90|0|1 95|0|1]
+
+## update of an index range held at a row deleted, beside a key ahead moved nearer #c10075dd
+A: begin tran; delete t where k = 30
+  A: 1 affected
+B: update t set p = p + 1 where g between 10 and 1000; select @@rowcount n
+  B waits
+C: update t set k = 45, g = 450 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [8] 8 affected
+B?
+C?
+O: select k, v, p from t order by k
+  8 rows [10|0|1 20|0|1 40|0|1 45|0|1 50|0|1 60|0|1 70|0|1 90|0|1]
+
+## update of an index range held at a row deleted, beside a key ahead deleted #712ac2da
+A: begin tran; delete t where k = 30
+  A: 1 affected
+B: update t set p = p + 1 where g between 10 and 1000; select @@rowcount n
+  B waits
+C: delete t where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [7] 7 affected
+B?
+C?
+O: select k, v, p from t order by k
+  7 rows [10|0|1 20|0|1 40|0|1 50|0|1 60|0|1 70|0|1 90|0|1]
+
+## update of an index range held at a row deleted, beside a key ahead put back #6408ed2e
+A: begin tran; delete t where k = 30
+  A: 1 affected
+B: update t set p = p + 1 where g between 10 and 1000; select @@rowcount n
+  B waits
+C: begin tran; delete t where k = 80; insert t values (80, 800, 7, 7); commit
+  C: 2 affected
+A: commit
+  A: done
+  B: 1 rows [8] 8 affected
+B?
+C?
+O: select k, v, p from t order by k
+  8 rows [10|0|1 20|0|1 40|0|1 50|0|1 60|0|1 70|0|1 80|7|8 90|0|1]
+
+## update of an index range held at a row deleted, beside a new key behind #f9895ca2
+A: begin tran; delete t where k = 30
+  A: 1 affected
+B: update t set p = p + 1 where g between 10 and 1000; select @@rowcount n
+  B waits
+C: insert t values (5, 50, 7, 7)
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [8] 8 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [5|7|7 10|0|1 20|0|1 40|0|1 50|0|1 60|0|1 70|0|1 80|0|1 90|0|1]
+
+## update of an index range held at a row deleted, beside a new key ahead #c441b527
+A: begin tran; delete t where k = 30
+  A: 1 affected
+B: update t set p = p + 1 where g between 10 and 1000; select @@rowcount n
+  B waits
+C: insert t values (45, 450, 7, 7)
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [9] 9 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [10|0|1 20|0|1 40|0|1 45|7|8 50|0|1 60|0|1 70|0|1 80|0|1 90|0|1]
+
+## update of an index range held at a row put back, beside a key ahead moved behind #07d20a80
+A: begin tran; delete t where k = 30; insert t values (30, 300, 100, 100)
+  A: 2 affected
+B: update t set p = p + 1 where g between 10 and 1000; select @@rowcount n
+  B waits
+C: update t set k = 5, g = 50 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [8] 8 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [5|0|0 10|0|1 20|0|1 30|100|101 40|0|1 50|0|1 60|0|1 70|0|1 90|0|1]
+
+## update of an index range held at a row put back, beside a key ahead moved further #67f8353a
+A: begin tran; delete t where k = 30; insert t values (30, 300, 100, 100)
+  A: 2 affected
+B: update t set p = p + 1 where g between 10 and 1000; select @@rowcount n
+  B waits
+C: update t set k = 95, g = 950 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [9] 9 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [10|0|1 20|0|1 30|100|101 40|0|1 50|0|1 60|0|1 70|0|1 90|0|1 95|0|1]
+
+## update of an index range held at a row put back, beside a key ahead moved nearer #ec3e5c12
+A: begin tran; delete t where k = 30; insert t values (30, 300, 100, 100)
+  A: 2 affected
+B: update t set p = p + 1 where g between 10 and 1000; select @@rowcount n
+  B waits
+C: update t set k = 45, g = 450 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [9] 9 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [10|0|1 20|0|1 30|100|101 40|0|1 45|0|1 50|0|1 60|0|1 70|0|1 90|0|1]
+
+## update of an index range held at a row put back, beside a key ahead deleted #1cc24493
+A: begin tran; delete t where k = 30; insert t values (30, 300, 100, 100)
+  A: 2 affected
+B: update t set p = p + 1 where g between 10 and 1000; select @@rowcount n
+  B waits
+C: delete t where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [8] 8 affected
+B?
+C?
+O: select k, v, p from t order by k
+  8 rows [10|0|1 20|0|1 30|100|101 40|0|1 50|0|1 60|0|1 70|0|1 90|0|1]
+
+## update of an index range held at a row put back, beside a key ahead put back #96a36e08
+A: begin tran; delete t where k = 30; insert t values (30, 300, 100, 100)
+  A: 2 affected
+B: update t set p = p + 1 where g between 10 and 1000; select @@rowcount n
+  B waits
+C: begin tran; delete t where k = 80; insert t values (80, 800, 7, 7); commit
+  C: 2 affected
+A: commit
+  A: done
+  B: 1 rows [9] 9 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [10|0|1 20|0|1 30|100|101 40|0|1 50|0|1 60|0|1 70|0|1 80|7|8 90|0|1]
+
+## update of an index range held at a row put back, beside a new key behind #26d17c66
+A: begin tran; delete t where k = 30; insert t values (30, 300, 100, 100)
+  A: 2 affected
+B: update t set p = p + 1 where g between 10 and 1000; select @@rowcount n
+  B waits
+C: insert t values (5, 50, 7, 7)
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [9] 9 affected
+B?
+C?
+O: select k, v, p from t order by k
+  10 rows [5|7|7 10|0|1 20|0|1 30|100|101 40|0|1 50|0|1 60|0|1 70|0|1 80|0|1 90|0|1]
+
+## update of an index range held at a row put back, beside a new key ahead #7084c55c
+A: begin tran; delete t where k = 30; insert t values (30, 300, 100, 100)
+  A: 2 affected
+B: update t set p = p + 1 where g between 10 and 1000; select @@rowcount n
+  B waits
+C: insert t values (45, 450, 7, 7)
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [10] 10 affected
+B?
+C?
+O: select k, v, p from t order by k
+  10 rows [10|0|1 20|0|1 30|100|101 40|0|1 45|7|8 50|0|1 60|0|1 70|0|1 80|0|1 90|0|1]
+
+## update of a list held at a row changed, beside a key ahead moved behind #8be08640
+A: begin tran; update t set v = v + 100, p = p + 100 where k = 30
+  A: 1 affected
+B: update t set v = v + 1 where k in (5, 10, 20, 30, 45, 80, 95); select @@rowcount n
+  B waits
+C: update t set k = 5, g = 50 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [3] 3 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [5|0|0 10|1|0 20|1|0 30|101|100 40|0|0 50|0|0 60|0|0 70|0|0 90|0|0]
+
+## update of a list held at a row changed, beside a key ahead moved further #3b5f74fc
+A: begin tran; update t set v = v + 100, p = p + 100 where k = 30
+  A: 1 affected
+B: update t set v = v + 1 where k in (5, 10, 20, 30, 45, 80, 95); select @@rowcount n
+  B waits
+C: update t set k = 95, g = 950 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [4] 4 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [10|1|0 20|1|0 30|101|100 40|0|0 50|0|0 60|0|0 70|0|0 90|0|0 95|1|0]
+
+## update of a list held at a row changed, beside a key ahead moved nearer #355d83a0
+A: begin tran; update t set v = v + 100, p = p + 100 where k = 30
+  A: 1 affected
+B: update t set v = v + 1 where k in (5, 10, 20, 30, 45, 80, 95); select @@rowcount n
+  B waits
+C: update t set k = 45, g = 450 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [4] 4 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [10|1|0 20|1|0 30|101|100 40|0|0 45|1|0 50|0|0 60|0|0 70|0|0 90|0|0]
+
+## update of a list held at a row changed, beside a key ahead deleted #160b006c
+A: begin tran; update t set v = v + 100, p = p + 100 where k = 30
+  A: 1 affected
+B: update t set v = v + 1 where k in (5, 10, 20, 30, 45, 80, 95); select @@rowcount n
+  B waits
+C: delete t where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [3] 3 affected
+B?
+C?
+O: select k, v, p from t order by k
+  8 rows [10|1|0 20|1|0 30|101|100 40|0|0 50|0|0 60|0|0 70|0|0 90|0|0]
+
+## update of a list held at a row changed, beside a key ahead put back #fd5841ba
+A: begin tran; update t set v = v + 100, p = p + 100 where k = 30
+  A: 1 affected
+B: update t set v = v + 1 where k in (5, 10, 20, 30, 45, 80, 95); select @@rowcount n
+  B waits
+C: begin tran; delete t where k = 80; insert t values (80, 800, 7, 7); commit
+  C: 2 affected
+A: commit
+  A: done
+  B: 1 rows [4] 4 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [10|1|0 20|1|0 30|101|100 40|0|0 50|0|0 60|0|0 70|0|0 80|8|7 90|0|0]
+
+## update of a list held at a row changed, beside a new key behind #14aa1781
+A: begin tran; update t set v = v + 100, p = p + 100 where k = 30
+  A: 1 affected
+B: update t set v = v + 1 where k in (5, 10, 20, 30, 45, 80, 95); select @@rowcount n
+  B waits
+C: insert t values (5, 50, 7, 7)
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [4] 4 affected
+B?
+C?
+O: select k, v, p from t order by k
+  10 rows [5|7|7 10|1|0 20|1|0 30|101|100 40|0|0 50|0|0 60|0|0 70|0|0 80|1|0 90|0|0]
+
+## update of a list held at a row changed, beside a new key ahead #1d92841d
+A: begin tran; update t set v = v + 100, p = p + 100 where k = 30
+  A: 1 affected
+B: update t set v = v + 1 where k in (5, 10, 20, 30, 45, 80, 95); select @@rowcount n
+  B waits
+C: insert t values (45, 450, 7, 7)
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [5] 5 affected
+B?
+C?
+O: select k, v, p from t order by k
+  10 rows [10|1|0 20|1|0 30|101|100 40|0|0 45|8|7 50|0|0 60|0|0 70|0|0 80|1|0 90|0|0]
+
+## update of a list held at a row deleted, beside a key ahead moved behind #496f0298
+A: begin tran; delete t where k = 30
+  A: 1 affected
+B: update t set v = v + 1 where k in (5, 10, 20, 30, 45, 80, 95); select @@rowcount n
+  B waits
+C: update t set k = 5, g = 50 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [2] 2 affected
+B?
+C?
+O: select k, v, p from t order by k
+  8 rows [5|0|0 10|1|0 20|1|0 40|0|0 50|0|0 60|0|0 70|0|0 90|0|0]
+
+## update of a list held at a row deleted, beside a key ahead moved further #75b08930
+A: begin tran; delete t where k = 30
+  A: 1 affected
+B: update t set v = v + 1 where k in (5, 10, 20, 30, 45, 80, 95); select @@rowcount n
+  B waits
+C: update t set k = 95, g = 950 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [3] 3 affected
+B?
+C?
+O: select k, v, p from t order by k
+  8 rows [10|1|0 20|1|0 40|0|0 50|0|0 60|0|0 70|0|0 90|0|0 95|1|0]
+
+## update of a list held at a row deleted, beside a key ahead moved nearer #0dd68dae
+A: begin tran; delete t where k = 30
+  A: 1 affected
+B: update t set v = v + 1 where k in (5, 10, 20, 30, 45, 80, 95); select @@rowcount n
+  B waits
+C: update t set k = 45, g = 450 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [3] 3 affected
+B?
+C?
+O: select k, v, p from t order by k
+  8 rows [10|1|0 20|1|0 40|0|0 45|1|0 50|0|0 60|0|0 70|0|0 90|0|0]
+
+## update of a list held at a row deleted, beside a key ahead deleted #0a370236
+A: begin tran; delete t where k = 30
+  A: 1 affected
+B: update t set v = v + 1 where k in (5, 10, 20, 30, 45, 80, 95); select @@rowcount n
+  B waits
+C: delete t where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [2] 2 affected
+B?
+C?
+O: select k, v, p from t order by k
+  7 rows [10|1|0 20|1|0 40|0|0 50|0|0 60|0|0 70|0|0 90|0|0]
+
+## update of a list held at a row deleted, beside a key ahead put back #795dbc9a
+A: begin tran; delete t where k = 30
+  A: 1 affected
+B: update t set v = v + 1 where k in (5, 10, 20, 30, 45, 80, 95); select @@rowcount n
+  B waits
+C: begin tran; delete t where k = 80; insert t values (80, 800, 7, 7); commit
+  C: 2 affected
+A: commit
+  A: done
+  B: 1 rows [3] 3 affected
+B?
+C?
+O: select k, v, p from t order by k
+  8 rows [10|1|0 20|1|0 40|0|0 50|0|0 60|0|0 70|0|0 80|8|7 90|0|0]
+
+## update of a list held at a row deleted, beside a new key behind #941cf667
+A: begin tran; delete t where k = 30
+  A: 1 affected
+B: update t set v = v + 1 where k in (5, 10, 20, 30, 45, 80, 95); select @@rowcount n
+  B waits
+C: insert t values (5, 50, 7, 7)
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [3] 3 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [5|7|7 10|1|0 20|1|0 40|0|0 50|0|0 60|0|0 70|0|0 80|1|0 90|0|0]
+
+## update of a list held at a row deleted, beside a new key ahead #82f4cecc
+A: begin tran; delete t where k = 30
+  A: 1 affected
+B: update t set v = v + 1 where k in (5, 10, 20, 30, 45, 80, 95); select @@rowcount n
+  B waits
+C: insert t values (45, 450, 7, 7)
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [4] 4 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [10|1|0 20|1|0 40|0|0 45|8|7 50|0|0 60|0|0 70|0|0 80|1|0 90|0|0]
+
+## update of a list held at a row put back, beside a key ahead moved behind #0bc413fc
+A: begin tran; delete t where k = 30; insert t values (30, 300, 100, 100)
+  A: 2 affected
+B: update t set v = v + 1 where k in (5, 10, 20, 30, 45, 80, 95); select @@rowcount n
+  B waits
+C: update t set k = 5, g = 50 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [3] 3 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [5|0|0 10|1|0 20|1|0 30|101|100 40|0|0 50|0|0 60|0|0 70|0|0 90|0|0]
+
+## update of a list held at a row put back, beside a key ahead moved further #2d66f112
+A: begin tran; delete t where k = 30; insert t values (30, 300, 100, 100)
+  A: 2 affected
+B: update t set v = v + 1 where k in (5, 10, 20, 30, 45, 80, 95); select @@rowcount n
+  B waits
+C: update t set k = 95, g = 950 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [4] 4 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [10|1|0 20|1|0 30|101|100 40|0|0 50|0|0 60|0|0 70|0|0 90|0|0 95|1|0]
+
+## update of a list held at a row put back, beside a key ahead moved nearer #b1770f05
+A: begin tran; delete t where k = 30; insert t values (30, 300, 100, 100)
+  A: 2 affected
+B: update t set v = v + 1 where k in (5, 10, 20, 30, 45, 80, 95); select @@rowcount n
+  B waits
+C: update t set k = 45, g = 450 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [4] 4 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [10|1|0 20|1|0 30|101|100 40|0|0 45|1|0 50|0|0 60|0|0 70|0|0 90|0|0]
+
+## update of a list held at a row put back, beside a key ahead deleted #13b2af3f
+A: begin tran; delete t where k = 30; insert t values (30, 300, 100, 100)
+  A: 2 affected
+B: update t set v = v + 1 where k in (5, 10, 20, 30, 45, 80, 95); select @@rowcount n
+  B waits
+C: delete t where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [3] 3 affected
+B?
+C?
+O: select k, v, p from t order by k
+  8 rows [10|1|0 20|1|0 30|101|100 40|0|0 50|0|0 60|0|0 70|0|0 90|0|0]
+
+## update of a list held at a row put back, beside a key ahead put back #1d58110a
+A: begin tran; delete t where k = 30; insert t values (30, 300, 100, 100)
+  A: 2 affected
+B: update t set v = v + 1 where k in (5, 10, 20, 30, 45, 80, 95); select @@rowcount n
+  B waits
+C: begin tran; delete t where k = 80; insert t values (80, 800, 7, 7); commit
+  C: 2 affected
+A: commit
+  A: done
+  B: 1 rows [4] 4 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [10|1|0 20|1|0 30|101|100 40|0|0 50|0|0 60|0|0 70|0|0 80|8|7 90|0|0]
+
+## update of a list held at a row put back, beside a new key behind #9a306a4f
+A: begin tran; delete t where k = 30; insert t values (30, 300, 100, 100)
+  A: 2 affected
+B: update t set v = v + 1 where k in (5, 10, 20, 30, 45, 80, 95); select @@rowcount n
+  B waits
+C: insert t values (5, 50, 7, 7)
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [4] 4 affected
+B?
+C?
+O: select k, v, p from t order by k
+  10 rows [5|7|7 10|1|0 20|1|0 30|101|100 40|0|0 50|0|0 60|0|0 70|0|0 80|1|0 90|0|0]
+
+## update of a list held at a row put back, beside a new key ahead #4afd1d1b
+A: begin tran; delete t where k = 30; insert t values (30, 300, 100, 100)
+  A: 2 affected
+B: update t set v = v + 1 where k in (5, 10, 20, 30, 45, 80, 95); select @@rowcount n
+  B waits
+C: insert t values (45, 450, 7, 7)
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [5] 5 affected
+B?
+C?
+O: select k, v, p from t order by k
+  10 rows [10|1|0 20|1|0 30|101|100 40|0|0 45|8|7 50|0|0 60|0|0 70|0|0 80|1|0 90|0|0]
+
+## update top 8 held at a row changed, beside a key ahead moved behind #00e8d75a
+A: begin tran; update t set v = v + 100, p = p + 100 where k = 30
+  A: 1 affected
+B: update top (8) t set v = v + 1; select @@rowcount n
+  B waits
+C: update t set k = 5, g = 50 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [8] 8 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [5|0|0 10|1|0 20|1|0 30|101|100 40|1|0 50|1|0 60|1|0 70|1|0 90|1|0]
+
+## update top 8 held at a row changed, beside a key ahead moved further #d9ac89c2
+A: begin tran; update t set v = v + 100, p = p + 100 where k = 30
+  A: 1 affected
+B: update top (8) t set v = v + 1; select @@rowcount n
+  B waits
+C: update t set k = 95, g = 950 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [8] 8 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [10|1|0 20|1|0 30|101|100 40|1|0 50|1|0 60|1|0 70|1|0 90|1|0 95|0|0]
+
+## update top 8 held at a row changed, beside a key ahead moved nearer #a833d770
+A: begin tran; update t set v = v + 100, p = p + 100 where k = 30
+  A: 1 affected
+B: update top (8) t set v = v + 1; select @@rowcount n
+  B waits
+C: update t set k = 45, g = 450 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [8] 8 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [10|1|0 20|1|0 30|101|100 40|1|0 45|1|0 50|1|0 60|1|0 70|1|0 90|0|0]
+
+## update top 8 held at a row changed, beside a key ahead deleted #5da04cec
+A: begin tran; update t set v = v + 100, p = p + 100 where k = 30
+  A: 1 affected
+B: update top (8) t set v = v + 1; select @@rowcount n
+  B waits
+C: delete t where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [8] 8 affected
+B?
+C?
+O: select k, v, p from t order by k
+  8 rows [10|1|0 20|1|0 30|101|100 40|1|0 50|1|0 60|1|0 70|1|0 90|1|0]
+
+## update top 8 held at a row changed, beside a key ahead put back #83cde5b4
+A: begin tran; update t set v = v + 100, p = p + 100 where k = 30
+  A: 1 affected
+B: update top (8) t set v = v + 1; select @@rowcount n
+  B waits
+C: begin tran; delete t where k = 80; insert t values (80, 800, 7, 7); commit
+  C: 2 affected
+A: commit
+  A: done
+  B: 1 rows [8] 8 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [10|1|0 20|1|0 30|101|100 40|1|0 50|1|0 60|1|0 70|1|0 80|8|7 90|0|0]
+
+## update top 8 held at a row changed, beside a new key behind #f3601f0c
+A: begin tran; update t set v = v + 100, p = p + 100 where k = 30
+  A: 1 affected
+B: update top (8) t set v = v + 1; select @@rowcount n
+  B waits
+C: insert t values (5, 50, 7, 7)
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [8] 8 affected
+B?
+C?
+O: select k, v, p from t order by k
+  10 rows [5|7|7 10|1|0 20|1|0 30|101|100 40|1|0 50|1|0 60|1|0 70|1|0 80|1|0 90|0|0]
+
+## update top 8 held at a row changed, beside a new key ahead #5d71954e
+A: begin tran; update t set v = v + 100, p = p + 100 where k = 30
+  A: 1 affected
+B: update top (8) t set v = v + 1; select @@rowcount n
+  B waits
+C: insert t values (45, 450, 7, 7)
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [8] 8 affected
+B?
+C?
+O: select k, v, p from t order by k
+  10 rows [10|1|0 20|1|0 30|101|100 40|1|0 45|8|7 50|1|0 60|1|0 70|1|0 80|0|0 90|0|0]
+
+## update top 8 held at a row deleted, beside a key ahead moved behind #53050d80
+A: begin tran; delete t where k = 30
+  A: 1 affected
+B: update top (8) t set v = v + 1; select @@rowcount n
+  B waits
+C: update t set k = 5, g = 50 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [7] 7 affected
+B?
+C?
+O: select k, v, p from t order by k
+  8 rows [5|0|0 10|1|0 20|1|0 40|1|0 50|1|0 60|1|0 70|1|0 90|1|0]
+
+## update top 8 held at a row deleted, beside a key ahead moved further #477d6c29
+A: begin tran; delete t where k = 30
+  A: 1 affected
+B: update top (8) t set v = v + 1; select @@rowcount n
+  B waits
+C: update t set k = 95, g = 950 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [8] 8 affected
+B?
+C?
+O: select k, v, p from t order by k
+  8 rows [10|1|0 20|1|0 40|1|0 50|1|0 60|1|0 70|1|0 90|1|0 95|1|0]
+
+## update top 8 held at a row deleted, beside a key ahead moved nearer #185dacef
+A: begin tran; delete t where k = 30
+  A: 1 affected
+B: update top (8) t set v = v + 1; select @@rowcount n
+  B waits
+C: update t set k = 45, g = 450 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [8] 8 affected
+B?
+C?
+O: select k, v, p from t order by k
+  8 rows [10|1|0 20|1|0 40|1|0 45|1|0 50|1|0 60|1|0 70|1|0 90|1|0]
+
+## update top 8 held at a row deleted, beside a key ahead deleted #9c36201b
+A: begin tran; delete t where k = 30
+  A: 1 affected
+B: update top (8) t set v = v + 1; select @@rowcount n
+  B waits
+C: delete t where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [7] 7 affected
+B?
+C?
+O: select k, v, p from t order by k
+  7 rows [10|1|0 20|1|0 40|1|0 50|1|0 60|1|0 70|1|0 90|1|0]
+
+## update top 8 held at a row deleted, beside a key ahead put back #d29e785e
+A: begin tran; delete t where k = 30
+  A: 1 affected
+B: update top (8) t set v = v + 1; select @@rowcount n
+  B waits
+C: begin tran; delete t where k = 80; insert t values (80, 800, 7, 7); commit
+  C: 2 affected
+A: commit
+  A: done
+  B: 1 rows [8] 8 affected
+B?
+C?
+O: select k, v, p from t order by k
+  8 rows [10|1|0 20|1|0 40|1|0 50|1|0 60|1|0 70|1|0 80|8|7 90|1|0]
+
+## update top 8 held at a row deleted, beside a new key behind #02b77615
+A: begin tran; delete t where k = 30
+  A: 1 affected
+B: update top (8) t set v = v + 1; select @@rowcount n
+  B waits
+C: insert t values (5, 50, 7, 7)
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [8] 8 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [5|7|7 10|1|0 20|1|0 40|1|0 50|1|0 60|1|0 70|1|0 80|1|0 90|1|0]
+
+## update top 8 held at a row deleted, beside a new key ahead #aa2b6952
+A: begin tran; delete t where k = 30
+  A: 1 affected
+B: update top (8) t set v = v + 1; select @@rowcount n
+  B waits
+C: insert t values (45, 450, 7, 7)
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [8] 8 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [10|1|0 20|1|0 40|1|0 45|8|7 50|1|0 60|1|0 70|1|0 80|1|0 90|0|0]
+
+## update top 8 held at a row put back, beside a key ahead moved behind #c3f0ae5e
+A: begin tran; delete t where k = 30; insert t values (30, 300, 100, 100)
+  A: 2 affected
+B: update top (8) t set v = v + 1; select @@rowcount n
+  B waits
+C: update t set k = 5, g = 50 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [8] 8 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [5|0|0 10|1|0 20|1|0 30|101|100 40|1|0 50|1|0 60|1|0 70|1|0 90|1|0]
+
+## update top 8 held at a row put back, beside a key ahead moved further #002dccb7
+A: begin tran; delete t where k = 30; insert t values (30, 300, 100, 100)
+  A: 2 affected
+B: update top (8) t set v = v + 1; select @@rowcount n
+  B waits
+C: update t set k = 95, g = 950 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [8] 8 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [10|1|0 20|1|0 30|101|100 40|1|0 50|1|0 60|1|0 70|1|0 90|1|0 95|0|0]
+
+## update top 8 held at a row put back, beside a key ahead moved nearer #f5aaf386
+A: begin tran; delete t where k = 30; insert t values (30, 300, 100, 100)
+  A: 2 affected
+B: update top (8) t set v = v + 1; select @@rowcount n
+  B waits
+C: update t set k = 45, g = 450 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [8] 8 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [10|1|0 20|1|0 30|101|100 40|1|0 45|1|0 50|1|0 60|1|0 70|1|0 90|0|0]
+
+## update top 8 held at a row put back, beside a key ahead deleted #11a67d5a
+A: begin tran; delete t where k = 30; insert t values (30, 300, 100, 100)
+  A: 2 affected
+B: update top (8) t set v = v + 1; select @@rowcount n
+  B waits
+C: delete t where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [8] 8 affected
+B?
+C?
+O: select k, v, p from t order by k
+  8 rows [10|1|0 20|1|0 30|101|100 40|1|0 50|1|0 60|1|0 70|1|0 90|1|0]
+
+## update top 8 held at a row put back, beside a key ahead put back #1b459ecf
+A: begin tran; delete t where k = 30; insert t values (30, 300, 100, 100)
+  A: 2 affected
+B: update top (8) t set v = v + 1; select @@rowcount n
+  B waits
+C: begin tran; delete t where k = 80; insert t values (80, 800, 7, 7); commit
+  C: 2 affected
+A: commit
+  A: done
+  B: 1 rows [8] 8 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [10|1|0 20|1|0 30|101|100 40|1|0 50|1|0 60|1|0 70|1|0 80|8|7 90|0|0]
+
+## update top 8 held at a row put back, beside a new key behind #972dc177
+A: begin tran; delete t where k = 30; insert t values (30, 300, 100, 100)
+  A: 2 affected
+B: update top (8) t set v = v + 1; select @@rowcount n
+  B waits
+C: insert t values (5, 50, 7, 7)
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [8] 8 affected
+B?
+C?
+O: select k, v, p from t order by k
+  10 rows [5|7|7 10|1|0 20|1|0 30|101|100 40|1|0 50|1|0 60|1|0 70|1|0 80|1|0 90|0|0]
+
+## update top 8 held at a row put back, beside a new key ahead #ac5fc62f
+A: begin tran; delete t where k = 30; insert t values (30, 300, 100, 100)
+  A: 2 affected
+B: update top (8) t set v = v + 1; select @@rowcount n
+  B waits
+C: insert t values (45, 450, 7, 7)
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [8] 8 affected
+B?
+C?
+O: select k, v, p from t order by k
+  10 rows [10|1|0 20|1|0 30|101|100 40|1|0 45|8|7 50|1|0 60|1|0 70|1|0 80|0|0 90|0|0]
+
+## delete of every row held at a row changed, beside a key ahead moved behind #776318a1
+A: begin tran; update t set v = v + 100, p = p + 100 where k = 30
+  A: 1 affected
+B: delete t output deleted.k
+  B waits
+C: update t set k = 5, g = 50 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 8 rows [10 20 30 40 50 60 70 90] 8 affected
+B?
+C?
+O: select k, v, p from t order by k
+  1 rows [5|0|0]
+
+## delete of every row held at a row changed, beside a key ahead moved further #1d9df88b
+A: begin tran; update t set v = v + 100, p = p + 100 where k = 30
+  A: 1 affected
+B: delete t output deleted.k
+  B waits
+C: update t set k = 95, g = 950 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 9 rows [10 20 30 40 50 60 70 90 95] 9 affected
+B?
+C?
+O: select k, v, p from t order by k
+  0 rows []
+
+## delete of every row held at a row changed, beside a key ahead moved nearer #2d903edc
+A: begin tran; update t set v = v + 100, p = p + 100 where k = 30
+  A: 1 affected
+B: delete t output deleted.k
+  B waits
+C: update t set k = 45, g = 450 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 9 rows [10 20 30 40 45 50 60 70 90] 9 affected
+B?
+C?
+O: select k, v, p from t order by k
+  0 rows []
+
+## delete of every row held at a row changed, beside a key ahead deleted #8ad42a50
+A: begin tran; update t set v = v + 100, p = p + 100 where k = 30
+  A: 1 affected
+B: delete t output deleted.k
+  B waits
+C: delete t where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 8 rows [10 20 30 40 50 60 70 90] 8 affected
+B?
+C?
+O: select k, v, p from t order by k
+  0 rows []
+
+## delete of every row held at a row changed, beside a key ahead put back #57afd01a
+A: begin tran; update t set v = v + 100, p = p + 100 where k = 30
+  A: 1 affected
+B: delete t output deleted.k
+  B waits
+C: begin tran; delete t where k = 80; insert t values (80, 800, 7, 7); commit
+  C: 2 affected
+A: commit
+  A: done
+  B: 9 rows [10 20 30 40 50 60 70 80 90] 9 affected
+B?
+C?
+O: select k, v, p from t order by k
+  0 rows []
+
+## delete of every row held at a row changed, beside a new key behind #a93fdd88
+A: begin tran; update t set v = v + 100, p = p + 100 where k = 30
+  A: 1 affected
+B: delete t output deleted.k
+  B waits
+C: insert t values (5, 50, 7, 7)
+  C: 1 affected
+A: commit
+  A: done
+  B: 9 rows [10 20 30 40 50 60 70 80 90] 9 affected
+B?
+C?
+O: select k, v, p from t order by k
+  1 rows [5|7|7]
+
+## delete of every row held at a row changed, beside a new key ahead #46ebb2cd
+A: begin tran; update t set v = v + 100, p = p + 100 where k = 30
+  A: 1 affected
+B: delete t output deleted.k
+  B waits
+C: insert t values (45, 450, 7, 7)
+  C: 1 affected
+A: commit
+  A: done
+  B: 10 rows [10 20 30 40 45 50 60 70 80 90] 10 affected
+B?
+C?
+O: select k, v, p from t order by k
+  0 rows []
+
+## delete of every row held at a row deleted, beside a key ahead moved behind #e8bd936b
+A: begin tran; delete t where k = 30
+  A: 1 affected
+B: delete t output deleted.k
+  B waits
+C: update t set k = 5, g = 50 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 7 rows [10 20 40 50 60 70 90] 7 affected
+B?
+C?
+O: select k, v, p from t order by k
+  1 rows [5|0|0]
+
+## delete of every row held at a row deleted, beside a key ahead moved further #da9fdf71
+A: begin tran; delete t where k = 30
+  A: 1 affected
+B: delete t output deleted.k
+  B waits
+C: update t set k = 95, g = 950 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 8 rows [10 20 40 50 60 70 90 95] 8 affected
+B?
+C?
+O: select k, v, p from t order by k
+  0 rows []
+
+## delete of every row held at a row deleted, beside a key ahead moved nearer #8cccb70a
+A: begin tran; delete t where k = 30
+  A: 1 affected
+B: delete t output deleted.k
+  B waits
+C: update t set k = 45, g = 450 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 8 rows [10 20 40 45 50 60 70 90] 8 affected
+B?
+C?
+O: select k, v, p from t order by k
+  0 rows []
+
+## delete of every row held at a row deleted, beside a key ahead deleted #07017826
+A: begin tran; delete t where k = 30
+  A: 1 affected
+B: delete t output deleted.k
+  B waits
+C: delete t where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 7 rows [10 20 40 50 60 70 90] 7 affected
+B?
+C?
+O: select k, v, p from t order by k
+  0 rows []
+
+## delete of every row held at a row deleted, beside a key ahead put back #3ff0289b
+A: begin tran; delete t where k = 30
+  A: 1 affected
+B: delete t output deleted.k
+  B waits
+C: begin tran; delete t where k = 80; insert t values (80, 800, 7, 7); commit
+  C: 2 affected
+A: commit
+  A: done
+  B: 8 rows [10 20 40 50 60 70 80 90] 8 affected
+B?
+C?
+O: select k, v, p from t order by k
+  0 rows []
+
+## delete of every row held at a row deleted, beside a new key behind #11c6d5b6
+A: begin tran; delete t where k = 30
+  A: 1 affected
+B: delete t output deleted.k
+  B waits
+C: insert t values (5, 50, 7, 7)
+  C: 1 affected
+A: commit
+  A: done
+  B: 8 rows [10 20 40 50 60 70 80 90] 8 affected
+B?
+C?
+O: select k, v, p from t order by k
+  1 rows [5|7|7]
+
+## delete of every row held at a row deleted, beside a new key ahead #ba671ba3
+A: begin tran; delete t where k = 30
+  A: 1 affected
+B: delete t output deleted.k
+  B waits
+C: insert t values (45, 450, 7, 7)
+  C: 1 affected
+A: commit
+  A: done
+  B: 9 rows [10 20 40 45 50 60 70 80 90] 9 affected
+B?
+C?
+O: select k, v, p from t order by k
+  0 rows []
+
+## delete of every row held at a row put back, beside a key ahead moved behind #83f98ce9
+A: begin tran; delete t where k = 30; insert t values (30, 300, 100, 100)
+  A: 2 affected
+B: delete t output deleted.k
+  B waits
+C: update t set k = 5, g = 50 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 8 rows [10 20 30 40 50 60 70 90] 8 affected
+B?
+C?
+O: select k, v, p from t order by k
+  1 rows [5|0|0]
+
+## delete of every row held at a row put back, beside a key ahead moved further #4cad2c3f
+A: begin tran; delete t where k = 30; insert t values (30, 300, 100, 100)
+  A: 2 affected
+B: delete t output deleted.k
+  B waits
+C: update t set k = 95, g = 950 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 9 rows [10 20 30 40 50 60 70 90 95] 9 affected
+B?
+C?
+O: select k, v, p from t order by k
+  0 rows []
+
+## delete of every row held at a row put back, beside a key ahead moved nearer #8222f502
+A: begin tran; delete t where k = 30; insert t values (30, 300, 100, 100)
+  A: 2 affected
+B: delete t output deleted.k
+  B waits
+C: update t set k = 45, g = 450 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 9 rows [10 20 30 40 45 50 60 70 90] 9 affected
+B?
+C?
+O: select k, v, p from t order by k
+  0 rows []
+
+## delete of every row held at a row put back, beside a key ahead deleted #d28c945e
+A: begin tran; delete t where k = 30; insert t values (30, 300, 100, 100)
+  A: 2 affected
+B: delete t output deleted.k
+  B waits
+C: delete t where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 8 rows [10 20 30 40 50 60 70 90] 8 affected
+B?
+C?
+O: select k, v, p from t order by k
+  0 rows []
+
+## delete of every row held at a row put back, beside a key ahead put back #95060504
+A: begin tran; delete t where k = 30; insert t values (30, 300, 100, 100)
+  A: 2 affected
+B: delete t output deleted.k
+  B waits
+C: begin tran; delete t where k = 80; insert t values (80, 800, 7, 7); commit
+  C: 2 affected
+A: commit
+  A: done
+  B: 9 rows [10 20 30 40 50 60 70 80 90] 9 affected
+B?
+C?
+O: select k, v, p from t order by k
+  0 rows []
+
+## delete of every row held at a row put back, beside a new key behind #820fd683
+A: begin tran; delete t where k = 30; insert t values (30, 300, 100, 100)
+  A: 2 affected
+B: delete t output deleted.k
+  B waits
+C: insert t values (5, 50, 7, 7)
+  C: 1 affected
+A: commit
+  A: done
+  B: 9 rows [10 20 30 40 50 60 70 80 90] 9 affected
+B?
+C?
+O: select k, v, p from t order by k
+  1 rows [5|7|7]
+
+## delete of every row held at a row put back, beside a new key ahead #7d3ede81
+A: begin tran; delete t where k = 30; insert t values (30, 300, 100, 100)
+  A: 2 affected
+B: delete t output deleted.k
+  B waits
+C: insert t values (45, 450, 7, 7)
+  C: 1 affected
+A: commit
+  A: done
+  B: 10 rows [10 20 30 40 45 50 60 70 80 90] 10 affected
+B?
+C?
+O: select k, v, p from t order by k
+  0 rows []
+
+## delete of a key range held at a row changed, beside a key ahead moved behind #4e85e890
+A: begin tran; update t set v = v + 100, p = p + 100 where k = 30
+  A: 1 affected
+B: delete t output deleted.k where k between 1 and 100
+  B waits
+C: update t set k = 5, g = 50 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 8 rows [10 20 30 40 50 60 70 90] 8 affected
+B?
+C?
+O: select k, v, p from t order by k
+  1 rows [5|0|0]
+
+## delete of a key range held at a row changed, beside a key ahead moved further #5316859c
+A: begin tran; update t set v = v + 100, p = p + 100 where k = 30
+  A: 1 affected
+B: delete t output deleted.k where k between 1 and 100
+  B waits
+C: update t set k = 95, g = 950 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 9 rows [10 20 30 40 50 60 70 90 95] 9 affected
+B?
+C?
+O: select k, v, p from t order by k
+  0 rows []
+
+## delete of a key range held at a row changed, beside a key ahead moved nearer #1a5d87aa
+A: begin tran; update t set v = v + 100, p = p + 100 where k = 30
+  A: 1 affected
+B: delete t output deleted.k where k between 1 and 100
+  B waits
+C: update t set k = 45, g = 450 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 9 rows [10 20 30 40 45 50 60 70 90] 9 affected
+B?
+C?
+O: select k, v, p from t order by k
+  0 rows []
+
+## delete of a key range held at a row changed, beside a key ahead deleted #12eac13d
+A: begin tran; update t set v = v + 100, p = p + 100 where k = 30
+  A: 1 affected
+B: delete t output deleted.k where k between 1 and 100
+  B waits
+C: delete t where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 8 rows [10 20 30 40 50 60 70 90] 8 affected
+B?
+C?
+O: select k, v, p from t order by k
+  0 rows []
+
+## delete of a key range held at a row changed, beside a key ahead put back #84e76b52
+A: begin tran; update t set v = v + 100, p = p + 100 where k = 30
+  A: 1 affected
+B: delete t output deleted.k where k between 1 and 100
+  B waits
+C: begin tran; delete t where k = 80; insert t values (80, 800, 7, 7); commit
+  C: 2 affected
+A: commit
+  A: done
+  B: 9 rows [10 20 30 40 50 60 70 80 90] 9 affected
+B?
+C?
+O: select k, v, p from t order by k
+  0 rows []
+
+## delete of a key range held at a row changed, beside a new key behind #4453a49c
+A: begin tran; update t set v = v + 100, p = p + 100 where k = 30
+  A: 1 affected
+B: delete t output deleted.k where k between 1 and 100
+  B waits
+C: insert t values (5, 50, 7, 7)
+  C: 1 affected
+A: commit
+  A: done
+  B: 9 rows [10 20 30 40 50 60 70 80 90] 9 affected
+B?
+C?
+O: select k, v, p from t order by k
+  1 rows [5|7|7]
+
+## delete of a key range held at a row changed, beside a new key ahead #7d6e6eec
+A: begin tran; update t set v = v + 100, p = p + 100 where k = 30
+  A: 1 affected
+B: delete t output deleted.k where k between 1 and 100
+  B waits
+C: insert t values (45, 450, 7, 7)
+  C: 1 affected
+A: commit
+  A: done
+  B: 10 rows [10 20 30 40 45 50 60 70 80 90] 10 affected
+B?
+C?
+O: select k, v, p from t order by k
+  0 rows []
+
+## delete of a key range held at a row deleted, beside a key ahead moved behind #fc27ed61
+A: begin tran; delete t where k = 30
+  A: 1 affected
+B: delete t output deleted.k where k between 1 and 100
+  B waits
+C: update t set k = 5, g = 50 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 7 rows [10 20 40 50 60 70 90] 7 affected
+B?
+C?
+O: select k, v, p from t order by k
+  1 rows [5|0|0]
+
+## delete of a key range held at a row deleted, beside a key ahead moved further #b2f5f094
+A: begin tran; delete t where k = 30
+  A: 1 affected
+B: delete t output deleted.k where k between 1 and 100
+  B waits
+C: update t set k = 95, g = 950 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 8 rows [10 20 40 50 60 70 90 95] 8 affected
+B?
+C?
+O: select k, v, p from t order by k
+  0 rows []
+
+## delete of a key range held at a row deleted, beside a key ahead moved nearer #6d26ff31
+A: begin tran; delete t where k = 30
+  A: 1 affected
+B: delete t output deleted.k where k between 1 and 100
+  B waits
+C: update t set k = 45, g = 450 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 8 rows [10 20 40 45 50 60 70 90] 8 affected
+B?
+C?
+O: select k, v, p from t order by k
+  0 rows []
+
+## delete of a key range held at a row deleted, beside a key ahead deleted #30745bc3
+A: begin tran; delete t where k = 30
+  A: 1 affected
+B: delete t output deleted.k where k between 1 and 100
+  B waits
+C: delete t where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 7 rows [10 20 40 50 60 70 90] 7 affected
+B?
+C?
+O: select k, v, p from t order by k
+  0 rows []
+
+## delete of a key range held at a row deleted, beside a key ahead put back #504cfec6
+A: begin tran; delete t where k = 30
+  A: 1 affected
+B: delete t output deleted.k where k between 1 and 100
+  B waits
+C: begin tran; delete t where k = 80; insert t values (80, 800, 7, 7); commit
+  C: 2 affected
+A: commit
+  A: done
+  B: 8 rows [10 20 40 50 60 70 80 90] 8 affected
+B?
+C?
+O: select k, v, p from t order by k
+  0 rows []
+
+## delete of a key range held at a row deleted, beside a new key behind #bd1ce9dd
+A: begin tran; delete t where k = 30
+  A: 1 affected
+B: delete t output deleted.k where k between 1 and 100
+  B waits
+C: insert t values (5, 50, 7, 7)
+  C: 1 affected
+A: commit
+  A: done
+  B: 8 rows [10 20 40 50 60 70 80 90] 8 affected
+B?
+C?
+O: select k, v, p from t order by k
+  1 rows [5|7|7]
+
+## delete of a key range held at a row deleted, beside a new key ahead #478f904d
+A: begin tran; delete t where k = 30
+  A: 1 affected
+B: delete t output deleted.k where k between 1 and 100
+  B waits
+C: insert t values (45, 450, 7, 7)
+  C: 1 affected
+A: commit
+  A: done
+  B: 9 rows [10 20 40 45 50 60 70 80 90] 9 affected
+B?
+C?
+O: select k, v, p from t order by k
+  0 rows []
+
+## delete of a key range held at a row put back, beside a key ahead moved behind #9d7089d0
+A: begin tran; delete t where k = 30; insert t values (30, 300, 100, 100)
+  A: 2 affected
+B: delete t output deleted.k where k between 1 and 100
+  B waits
+C: update t set k = 5, g = 50 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 8 rows [10 20 30 40 50 60 70 90] 8 affected
+B?
+C?
+O: select k, v, p from t order by k
+  1 rows [5|0|0]
+
+## delete of a key range held at a row put back, beside a key ahead moved further #c6df848f
+A: begin tran; delete t where k = 30; insert t values (30, 300, 100, 100)
+  A: 2 affected
+B: delete t output deleted.k where k between 1 and 100
+  B waits
+C: update t set k = 95, g = 950 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 9 rows [10 20 30 40 50 60 70 90 95] 9 affected
+B?
+C?
+O: select k, v, p from t order by k
+  0 rows []
+
+## delete of a key range held at a row put back, beside a key ahead moved nearer #a500ac64
+A: begin tran; delete t where k = 30; insert t values (30, 300, 100, 100)
+  A: 2 affected
+B: delete t output deleted.k where k between 1 and 100
+  B waits
+C: update t set k = 45, g = 450 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 9 rows [10 20 30 40 45 50 60 70 90] 9 affected
+B?
+C?
+O: select k, v, p from t order by k
+  0 rows []
+
+## delete of a key range held at a row put back, beside a key ahead deleted #23a4582e
+A: begin tran; delete t where k = 30; insert t values (30, 300, 100, 100)
+  A: 2 affected
+B: delete t output deleted.k where k between 1 and 100
+  B waits
+C: delete t where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 8 rows [10 20 30 40 50 60 70 90] 8 affected
+B?
+C?
+O: select k, v, p from t order by k
+  0 rows []
+
+## delete of a key range held at a row put back, beside a key ahead put back #902ba1dc
+A: begin tran; delete t where k = 30; insert t values (30, 300, 100, 100)
+  A: 2 affected
+B: delete t output deleted.k where k between 1 and 100
+  B waits
+C: begin tran; delete t where k = 80; insert t values (80, 800, 7, 7); commit
+  C: 2 affected
+A: commit
+  A: done
+  B: 9 rows [10 20 30 40 50 60 70 80 90] 9 affected
+B?
+C?
+O: select k, v, p from t order by k
+  0 rows []
+
+## delete of a key range held at a row put back, beside a new key behind #c2e44c58
+A: begin tran; delete t where k = 30; insert t values (30, 300, 100, 100)
+  A: 2 affected
+B: delete t output deleted.k where k between 1 and 100
+  B waits
+C: insert t values (5, 50, 7, 7)
+  C: 1 affected
+A: commit
+  A: done
+  B: 9 rows [10 20 30 40 50 60 70 80 90] 9 affected
+B?
+C?
+O: select k, v, p from t order by k
+  1 rows [5|7|7]
+
+## delete of a key range held at a row put back, beside a new key ahead #0386b8d9
+A: begin tran; delete t where k = 30; insert t values (30, 300, 100, 100)
+  A: 2 affected
+B: delete t output deleted.k where k between 1 and 100
+  B waits
+C: insert t values (45, 450, 7, 7)
+  C: 1 affected
+A: commit
+  A: done
+  B: 10 rows [10 20 30 40 45 50 60 70 80 90] 10 affected
+B?
+C?
+O: select k, v, p from t order by k
+  0 rows []
+
+## an update of a join held at a row changed, beside a key ahead moved further #17e35bef
+A: begin tran; update t set v = v + 100, p = p + 100 where k = 30
+  A: 1 affected
+B: update t set v = t.v + 1 from t join s on s.k = t.k; select @@rowcount n
+  B waits
+C: update t set k = 95, g = 950 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [9] 9 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [10|1|0 20|1|0 30|101|100 40|1|0 50|1|0 60|1|0 70|1|0 90|1|0 95|1|0]
+
+## an update of a join held at a row changed, beside a key ahead moved nearer #6a3652fd
+A: begin tran; update t set v = v + 100, p = p + 100 where k = 30
+  A: 1 affected
+B: update t set v = t.v + 1 from t join s on s.k = t.k; select @@rowcount n
+  B waits
+C: update t set k = 45, g = 450 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [9] 9 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [10|1|0 20|1|0 30|101|100 40|1|0 45|1|0 50|1|0 60|1|0 70|1|0 90|1|0]
+
+## an update of a join held at a row changed, beside a key ahead deleted #d7857846
+A: begin tran; update t set v = v + 100, p = p + 100 where k = 30
+  A: 1 affected
+B: update t set v = t.v + 1 from t join s on s.k = t.k; select @@rowcount n
+  B waits
+C: delete t where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [8] 8 affected
+B?
+C?
+O: select k, v, p from t order by k
+  8 rows [10|1|0 20|1|0 30|101|100 40|1|0 50|1|0 60|1|0 70|1|0 90|1|0]
+
+## an update of a join held at a row changed, beside a key ahead put back #2e62cfbf
+A: begin tran; update t set v = v + 100, p = p + 100 where k = 30
+  A: 1 affected
+B: update t set v = t.v + 1 from t join s on s.k = t.k; select @@rowcount n
+  B waits
+C: begin tran; delete t where k = 80; insert t values (80, 800, 7, 7); commit
+  C: 2 affected
+A: commit
+  A: done
+  B: 1 rows [9] 9 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [10|1|0 20|1|0 30|101|100 40|1|0 50|1|0 60|1|0 70|1|0 80|8|7 90|1|0]
+
+## an update of a join held at a row changed, beside a new key ahead #6eed59e8
+A: begin tran; update t set v = v + 100, p = p + 100 where k = 30
+  A: 1 affected
+B: update t set v = t.v + 1 from t join s on s.k = t.k; select @@rowcount n
+  B waits
+C: insert t values (45, 450, 7, 7)
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [10] 10 affected
+B?
+C?
+O: select k, v, p from t order by k
+  10 rows [10|1|0 20|1|0 30|101|100 40|1|0 45|8|7 50|1|0 60|1|0 70|1|0 80|1|0 90|1|0]
+
+## an update of a join held at a row deleted, beside a key ahead moved further #acdbf9d9
+A: begin tran; delete t where k = 30
+  A: 1 affected
+B: update t set v = t.v + 1 from t join s on s.k = t.k; select @@rowcount n
+  B waits
+C: update t set k = 95, g = 950 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [8] 8 affected
+B?
+C?
+O: select k, v, p from t order by k
+  8 rows [10|1|0 20|1|0 40|1|0 50|1|0 60|1|0 70|1|0 90|1|0 95|1|0]
+
+## an update of a join held at a row deleted, beside a key ahead moved nearer #68d1cb32
+A: begin tran; delete t where k = 30
+  A: 1 affected
+B: update t set v = t.v + 1 from t join s on s.k = t.k; select @@rowcount n
+  B waits
+C: update t set k = 45, g = 450 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [8] 8 affected
+B?
+C?
+O: select k, v, p from t order by k
+  8 rows [10|1|0 20|1|0 40|1|0 45|1|0 50|1|0 60|1|0 70|1|0 90|1|0]
+
+## an update of a join held at a row deleted, beside a key ahead deleted #69003174
+A: begin tran; delete t where k = 30
+  A: 1 affected
+B: update t set v = t.v + 1 from t join s on s.k = t.k; select @@rowcount n
+  B waits
+C: delete t where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [7] 7 affected
+B?
+C?
+O: select k, v, p from t order by k
+  7 rows [10|1|0 20|1|0 40|1|0 50|1|0 60|1|0 70|1|0 90|1|0]
+
+## an update of a join held at a row deleted, beside a key ahead put back #496b5a1e
+A: begin tran; delete t where k = 30
+  A: 1 affected
+B: update t set v = t.v + 1 from t join s on s.k = t.k; select @@rowcount n
+  B waits
+C: begin tran; delete t where k = 80; insert t values (80, 800, 7, 7); commit
+  C: 2 affected
+A: commit
+  A: done
+  B: 1 rows [8] 8 affected
+B?
+C?
+O: select k, v, p from t order by k
+  8 rows [10|1|0 20|1|0 40|1|0 50|1|0 60|1|0 70|1|0 80|8|7 90|1|0]
+
+## an update of a join held at a row deleted, beside a new key ahead #9a955459
+A: begin tran; delete t where k = 30
+  A: 1 affected
+B: update t set v = t.v + 1 from t join s on s.k = t.k; select @@rowcount n
+  B waits
+C: insert t values (45, 450, 7, 7)
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [9] 9 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [10|1|0 20|1|0 40|1|0 45|8|7 50|1|0 60|1|0 70|1|0 80|1|0 90|1|0]
+
+## an update of a join held at a row put back, beside a key ahead moved further #37d3c87e
+A: begin tran; delete t where k = 30; insert t values (30, 300, 100, 100)
+  A: 2 affected
+B: update t set v = t.v + 1 from t join s on s.k = t.k; select @@rowcount n
+  B waits
+C: update t set k = 95, g = 950 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [9] 9 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [10|1|0 20|1|0 30|101|100 40|1|0 50|1|0 60|1|0 70|1|0 90|1|0 95|1|0]
+
+## an update of a join held at a row put back, beside a key ahead moved nearer #b19c45ab
+A: begin tran; delete t where k = 30; insert t values (30, 300, 100, 100)
+  A: 2 affected
+B: update t set v = t.v + 1 from t join s on s.k = t.k; select @@rowcount n
+  B waits
+C: update t set k = 45, g = 450 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [9] 9 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [10|1|0 20|1|0 30|101|100 40|1|0 45|1|0 50|1|0 60|1|0 70|1|0 90|1|0]
+
+## an update of a join held at a row put back, beside a key ahead deleted #c780f23d
+A: begin tran; delete t where k = 30; insert t values (30, 300, 100, 100)
+  A: 2 affected
+B: update t set v = t.v + 1 from t join s on s.k = t.k; select @@rowcount n
+  B waits
+C: delete t where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [8] 8 affected
+B?
+C?
+O: select k, v, p from t order by k
+  8 rows [10|1|0 20|1|0 30|101|100 40|1|0 50|1|0 60|1|0 70|1|0 90|1|0]
+
+## an update of a join held at a row put back, beside a key ahead put back #d14c343a
+A: begin tran; delete t where k = 30; insert t values (30, 300, 100, 100)
+  A: 2 affected
+B: update t set v = t.v + 1 from t join s on s.k = t.k; select @@rowcount n
+  B waits
+C: begin tran; delete t where k = 80; insert t values (80, 800, 7, 7); commit
+  C: 2 affected
+A: commit
+  A: done
+  B: 1 rows [9] 9 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [10|1|0 20|1|0 30|101|100 40|1|0 50|1|0 60|1|0 70|1|0 80|8|7 90|1|0]
+
+## an update of a join held at a row put back, beside a new key ahead #5700c141
+A: begin tran; delete t where k = 30; insert t values (30, 300, 100, 100)
+  A: 2 affected
+B: update t set v = t.v + 1 from t join s on s.k = t.k; select @@rowcount n
+  B waits
+C: insert t values (45, 450, 7, 7)
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [10] 10 affected
+B?
+C?
+O: select k, v, p from t order by k
+  10 rows [10|1|0 20|1|0 30|101|100 40|1|0 45|8|7 50|1|0 60|1|0 70|1|0 80|1|0 90|1|0]
+
+## an update of a join held at a row changed, beside a key ahead moved behind #3c6c2a17
+A: begin tran; update t set v = v + 100, p = p + 100 where k = 30
+  A: 1 affected
+B: update t set v = t.v + 1 from t join s on s.k = t.k; select @@rowcount n
+  B waits
+C: update t set k = 5, g = 50 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [8] 8 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [5|0|0 10|1|0 20|1|0 30|101|100 40|1|0 50|1|0 60|1|0 70|1|0 90|1|0]
+
+## an update of a join held at a row changed, beside a new key behind #c145498b
+A: begin tran; update t set v = v + 100, p = p + 100 where k = 30
+  A: 1 affected
+B: update t set v = t.v + 1 from t join s on s.k = t.k; select @@rowcount n
+  B waits
+C: insert t values (5, 50, 7, 7)
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [9] 9 affected
+B?
+C?
+O: select k, v, p from t order by k
+  10 rows [5|7|7 10|1|0 20|1|0 30|101|100 40|1|0 50|1|0 60|1|0 70|1|0 80|1|0 90|1|0]
+
+## an update of a join held at a row deleted, beside a key ahead moved behind #f2386eca
+A: begin tran; delete t where k = 30
+  A: 1 affected
+B: update t set v = t.v + 1 from t join s on s.k = t.k; select @@rowcount n
+  B waits
+C: update t set k = 5, g = 50 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [7] 7 affected
+B?
+C?
+O: select k, v, p from t order by k
+  8 rows [5|0|0 10|1|0 20|1|0 40|1|0 50|1|0 60|1|0 70|1|0 90|1|0]
+
+## an update of a join held at a row deleted, beside a new key behind #3587f27f
+A: begin tran; delete t where k = 30
+  A: 1 affected
+B: update t set v = t.v + 1 from t join s on s.k = t.k; select @@rowcount n
+  B waits
+C: insert t values (5, 50, 7, 7)
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [8] 8 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [5|7|7 10|1|0 20|1|0 40|1|0 50|1|0 60|1|0 70|1|0 80|1|0 90|1|0]
+
+## an update of a join held at a row put back, beside a key ahead moved behind #bfb5bf3e
+A: begin tran; delete t where k = 30; insert t values (30, 300, 100, 100)
+  A: 2 affected
+B: update t set v = t.v + 1 from t join s on s.k = t.k; select @@rowcount n
+  B waits
+C: update t set k = 5, g = 50 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [8] 8 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [5|0|0 10|1|0 20|1|0 30|101|100 40|1|0 50|1|0 60|1|0 70|1|0 90|1|0]
+
+## an update of a join held at a row put back, beside a new key behind #c626b4e8
+A: begin tran; delete t where k = 30; insert t values (30, 300, 100, 100)
+  A: 2 affected
+B: update t set v = t.v + 1 from t join s on s.k = t.k; select @@rowcount n
+  B waits
+C: insert t values (5, 50, 7, 7)
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [9] 9 affected
+B?
+C?
+O: select k, v, p from t order by k
+  10 rows [5|7|7 10|1|0 20|1|0 30|101|100 40|1|0 50|1|0 60|1|0 70|1|0 80|1|0 90|1|0]
+
+## a merge held at a row changed, beside a key ahead moved further #24982dd3
+A: begin tran; update t set v = v + 100, p = p + 100 where k = 30
+  A: 1 affected
+B: merge t using s on s.k = t.k when matched then update set v = t.v + 1 when not matched by target then insert (k, g, v, p) values (s.k, s.k, 0, 0); select @@rowcount n
+  B waits
+C: update t set k = 95, g = 950 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [20] 20 affected
+B?
+C?
+O: select k, v, p from t order by k
+  20 rows [5|0|0 10|1|0 15|0|0 20|1|0 25|0|0 30|101|100 35|0|0 40|1|0 45|0|0 50|1|0 55|0|0 60|1|0 …]
+
+## a merge held at a row changed, beside a key ahead moved nearer #ed20e9fa
+A: begin tran; update t set v = v + 100, p = p + 100 where k = 30
+  A: 1 affected
+B: merge t using s on s.k = t.k when matched then update set v = t.v + 1 when not matched by target then insert (k, g, v, p) values (s.k, s.k, 0, 0); select @@rowcount n
+  B waits
+C: update t set k = 45, g = 450 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [20] 20 affected
+B?
+C?
+O: select k, v, p from t order by k
+  20 rows [5|0|0 10|1|0 15|0|0 20|1|0 25|0|0 30|101|100 35|0|0 40|1|0 45|1|0 50|1|0 55|0|0 60|1|0 …]
+
+## a merge held at a row changed, beside a key ahead deleted #35e0ce71
+A: begin tran; update t set v = v + 100, p = p + 100 where k = 30
+  A: 1 affected
+B: merge t using s on s.k = t.k when matched then update set v = t.v + 1 when not matched by target then insert (k, g, v, p) values (s.k, s.k, 0, 0); select @@rowcount n
+  B waits
+C: delete t where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [20] 20 affected
+B?
+C?
+O: select k, v, p from t order by k
+  20 rows [5|0|0 10|1|0 15|0|0 20|1|0 25|0|0 30|101|100 35|0|0 40|1|0 45|0|0 50|1|0 55|0|0 60|1|0 …]
+
+## a merge held at a row changed, beside a key ahead put back #7b3ce31c
+A: begin tran; update t set v = v + 100, p = p + 100 where k = 30
+  A: 1 affected
+B: merge t using s on s.k = t.k when matched then update set v = t.v + 1 when not matched by target then insert (k, g, v, p) values (s.k, s.k, 0, 0); select @@rowcount n
+  B waits
+C: begin tran; delete t where k = 80; insert t values (80, 800, 7, 7); commit
+  C: 2 affected
+A: commit
+  A: done
+  B: 1 rows [20] 20 affected
+B?
+C?
+O: select k, v, p from t order by k
+  20 rows [5|0|0 10|1|0 15|0|0 20|1|0 25|0|0 30|101|100 35|0|0 40|1|0 45|0|0 50|1|0 55|0|0 60|1|0 …]
+
+## a merge held at a row changed, beside a new key behind #4fb49adf
+A: begin tran; update t set v = v + 100, p = p + 100 where k = 30
+  A: 1 affected
+B: merge t using s on s.k = t.k when matched then update set v = t.v + 1 when not matched by target then insert (k, g, v, p) values (s.k, s.k, 0, 0); select @@rowcount n
+  B waits
+C: insert t values (5, 50, 7, 7)
+  C waits
+A: commit
+  A: done
+  B: 1 rows [20] 20 affected
+  C: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (5). The statement has been terminated.
+B?
+C?
+O: select k, v, p from t order by k
+  20 rows [5|0|0 10|1|0 15|0|0 20|1|0 25|0|0 30|101|100 35|0|0 40|1|0 45|0|0 50|1|0 55|0|0 60|1|0 …]
+
+## a merge held at a row changed, beside a new key ahead #aaf2be3a
+A: begin tran; update t set v = v + 100, p = p + 100 where k = 30
+  A: 1 affected
+B: merge t using s on s.k = t.k when matched then update set v = t.v + 1 when not matched by target then insert (k, g, v, p) values (s.k, s.k, 0, 0); select @@rowcount n
+  B waits
+C: insert t values (45, 450, 7, 7)
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [20] 20 affected
+B?
+C?
+O: select k, v, p from t order by k
+  20 rows [5|0|0 10|1|0 15|0|0 20|1|0 25|0|0 30|101|100 35|0|0 40|1|0 45|8|7 50|1|0 55|0|0 60|1|0 …]
+
+## a merge held at a row deleted, beside a key ahead moved further #f666da03
+A: begin tran; delete t where k = 30
+  A: 1 affected
+B: merge t using s on s.k = t.k when matched then update set v = t.v + 1 when not matched by target then insert (k, g, v, p) values (s.k, s.k, 0, 0); select @@rowcount n
+  B waits
+C: update t set k = 95, g = 950 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [20] 20 affected
+B?
+C?
+O: select k, v, p from t order by k
+  20 rows [5|0|0 10|1|0 15|0|0 20|1|0 25|0|0 30|0|0 35|0|0 40|1|0 45|0|0 50|1|0 55|0|0 60|1|0 …]
+
+## a merge held at a row deleted, beside a key ahead moved nearer #875462f1
+A: begin tran; delete t where k = 30
+  A: 1 affected
+B: merge t using s on s.k = t.k when matched then update set v = t.v + 1 when not matched by target then insert (k, g, v, p) values (s.k, s.k, 0, 0); select @@rowcount n
+  B waits
+C: update t set k = 45, g = 450 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [20] 20 affected
+B?
+C?
+O: select k, v, p from t order by k
+  20 rows [5|0|0 10|1|0 15|0|0 20|1|0 25|0|0 30|0|0 35|0|0 40|1|0 45|1|0 50|1|0 55|0|0 60|1|0 …]
+
+## a merge held at a row deleted, beside a key ahead deleted #8b678398
+A: begin tran; delete t where k = 30
+  A: 1 affected
+B: merge t using s on s.k = t.k when matched then update set v = t.v + 1 when not matched by target then insert (k, g, v, p) values (s.k, s.k, 0, 0); select @@rowcount n
+  B waits
+C: delete t where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [20] 20 affected
+B?
+C?
+O: select k, v, p from t order by k
+  20 rows [5|0|0 10|1|0 15|0|0 20|1|0 25|0|0 30|0|0 35|0|0 40|1|0 45|0|0 50|1|0 55|0|0 60|1|0 …]
+
+## a merge held at a row deleted, beside a key ahead put back #ae08657a
+A: begin tran; delete t where k = 30
+  A: 1 affected
+B: merge t using s on s.k = t.k when matched then update set v = t.v + 1 when not matched by target then insert (k, g, v, p) values (s.k, s.k, 0, 0); select @@rowcount n
+  B waits
+C: begin tran; delete t where k = 80; insert t values (80, 800, 7, 7); commit
+  C: 2 affected
+A: commit
+  A: done
+  B: 1 rows [20] 20 affected
+B?
+C?
+O: select k, v, p from t order by k
+  20 rows [5|0|0 10|1|0 15|0|0 20|1|0 25|0|0 30|0|0 35|0|0 40|1|0 45|0|0 50|1|0 55|0|0 60|1|0 …]
+
+## a merge held at a row deleted, beside a new key behind #981efb01
+A: begin tran; delete t where k = 30
+  A: 1 affected
+B: merge t using s on s.k = t.k when matched then update set v = t.v + 1 when not matched by target then insert (k, g, v, p) values (s.k, s.k, 0, 0); select @@rowcount n
+  B waits
+C: insert t values (5, 50, 7, 7)
+  C waits
+A: commit
+  A: done
+  B: 1 rows [20] 20 affected
+  C: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (5). The statement has been terminated.
+B?
+C?
+O: select k, v, p from t order by k
+  20 rows [5|0|0 10|1|0 15|0|0 20|1|0 25|0|0 30|0|0 35|0|0 40|1|0 45|0|0 50|1|0 55|0|0 60|1|0 …]
+
+## a merge held at a row deleted, beside a new key ahead #fe82f3eb
+A: begin tran; delete t where k = 30
+  A: 1 affected
+B: merge t using s on s.k = t.k when matched then update set v = t.v + 1 when not matched by target then insert (k, g, v, p) values (s.k, s.k, 0, 0); select @@rowcount n
+  B waits
+C: insert t values (45, 450, 7, 7)
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [20] 20 affected
+B?
+C?
+O: select k, v, p from t order by k
+  20 rows [5|0|0 10|1|0 15|0|0 20|1|0 25|0|0 30|0|0 35|0|0 40|1|0 45|8|7 50|1|0 55|0|0 60|1|0 …]
+
+## a merge held at a row put back, beside a key ahead moved further #75c8a8d4
+A: begin tran; delete t where k = 30; insert t values (30, 300, 100, 100)
+  A: 2 affected
+B: merge t using s on s.k = t.k when matched then update set v = t.v + 1 when not matched by target then insert (k, g, v, p) values (s.k, s.k, 0, 0); select @@rowcount n
+  B waits
+C: update t set k = 95, g = 950 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [20] 20 affected
+B?
+C?
+O: select k, v, p from t order by k
+  20 rows [5|0|0 10|1|0 15|0|0 20|1|0 25|0|0 30|101|100 35|0|0 40|1|0 45|0|0 50|1|0 55|0|0 60|1|0 …]
+
+## a merge held at a row put back, beside a key ahead moved nearer #fad8f1b2
+A: begin tran; delete t where k = 30; insert t values (30, 300, 100, 100)
+  A: 2 affected
+B: merge t using s on s.k = t.k when matched then update set v = t.v + 1 when not matched by target then insert (k, g, v, p) values (s.k, s.k, 0, 0); select @@rowcount n
+  B waits
+C: update t set k = 45, g = 450 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [20] 20 affected
+B?
+C?
+O: select k, v, p from t order by k
+  20 rows [5|0|0 10|1|0 15|0|0 20|1|0 25|0|0 30|101|100 35|0|0 40|1|0 45|1|0 50|1|0 55|0|0 60|1|0 …]
+
+## a merge held at a row put back, beside a key ahead deleted #1071f7da
+A: begin tran; delete t where k = 30; insert t values (30, 300, 100, 100)
+  A: 2 affected
+B: merge t using s on s.k = t.k when matched then update set v = t.v + 1 when not matched by target then insert (k, g, v, p) values (s.k, s.k, 0, 0); select @@rowcount n
+  B waits
+C: delete t where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [20] 20 affected
+B?
+C?
+O: select k, v, p from t order by k
+  20 rows [5|0|0 10|1|0 15|0|0 20|1|0 25|0|0 30|101|100 35|0|0 40|1|0 45|0|0 50|1|0 55|0|0 60|1|0 …]
+
+## a merge held at a row put back, beside a key ahead put back #51ea1326
+A: begin tran; delete t where k = 30; insert t values (30, 300, 100, 100)
+  A: 2 affected
+B: merge t using s on s.k = t.k when matched then update set v = t.v + 1 when not matched by target then insert (k, g, v, p) values (s.k, s.k, 0, 0); select @@rowcount n
+  B waits
+C: begin tran; delete t where k = 80; insert t values (80, 800, 7, 7); commit
+  C: 2 affected
+A: commit
+  A: done
+  B: 1 rows [20] 20 affected
+B?
+C?
+O: select k, v, p from t order by k
+  20 rows [5|0|0 10|1|0 15|0|0 20|1|0 25|0|0 30|101|100 35|0|0 40|1|0 45|0|0 50|1|0 55|0|0 60|1|0 …]
+
+## a merge held at a row put back, beside a new key behind #a0acf0e2
+A: begin tran; delete t where k = 30; insert t values (30, 300, 100, 100)
+  A: 2 affected
+B: merge t using s on s.k = t.k when matched then update set v = t.v + 1 when not matched by target then insert (k, g, v, p) values (s.k, s.k, 0, 0); select @@rowcount n
+  B waits
+C: insert t values (5, 50, 7, 7)
+  C waits
+A: commit
+  A: done
+  B: 1 rows [20] 20 affected
+  C: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (5). The statement has been terminated.
+B?
+C?
+O: select k, v, p from t order by k
+  20 rows [5|0|0 10|1|0 15|0|0 20|1|0 25|0|0 30|101|100 35|0|0 40|1|0 45|0|0 50|1|0 55|0|0 60|1|0 …]
+
+## a merge held at a row put back, beside a new key ahead #323feade
+A: begin tran; delete t where k = 30; insert t values (30, 300, 100, 100)
+  A: 2 affected
+B: merge t using s on s.k = t.k when matched then update set v = t.v + 1 when not matched by target then insert (k, g, v, p) values (s.k, s.k, 0, 0); select @@rowcount n
+  B waits
+C: insert t values (45, 450, 7, 7)
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [20] 20 affected
+B?
+C?
+O: select k, v, p from t order by k
+  20 rows [5|0|0 10|1|0 15|0|0 20|1|0 25|0|0 30|101|100 35|0|0 40|1|0 45|8|7 50|1|0 55|0|0 60|1|0 …]
+
+## a merge held at a row changed, beside a key ahead moved behind #672b15e8
+A: begin tran; update t set v = v + 100, p = p + 100 where k = 30
+  A: 1 affected
+B: merge t using s on s.k = t.k when matched then update set v = t.v + 1 when not matched by target then insert (k, g, v, p) values (s.k, s.k, 0, 0); select @@rowcount n
+  B waits
+C: update t set k = 5, g = 50 where k = 80
+  C waits
+A: commit
+  A: done
+  B: 1 rows [20] 20 affected
+  C: Msg 1205 state 47: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+B?
+C?
+O: select k, v, p from t order by k
+  20 rows [5|0|0 10|1|0 15|0|0 20|1|0 25|0|0 30|101|100 35|0|0 40|1|0 45|0|0 50|1|0 55|0|0 60|1|0 …]
+
+## a merge held at a row deleted, beside a key ahead moved behind #97bd2bbd
+A: begin tran; delete t where k = 30
+  A: 1 affected
+B: merge t using s on s.k = t.k when matched then update set v = t.v + 1 when not matched by target then insert (k, g, v, p) values (s.k, s.k, 0, 0); select @@rowcount n
+  B waits
+C: update t set k = 5, g = 50 where k = 80
+  C waits
+A: commit
+  A: done
+  B: 1 rows [20] 20 affected
+  C: Msg 1205 state 47: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+B?
+C?
+O: select k, v, p from t order by k
+  20 rows [5|0|0 10|1|0 15|0|0 20|1|0 25|0|0 30|0|0 35|0|0 40|1|0 45|0|0 50|1|0 55|0|0 60|1|0 …]
+
+## a merge held at a row put back, beside a key ahead moved behind #e438e97e
+A: begin tran; delete t where k = 30; insert t values (30, 300, 100, 100)
+  A: 2 affected
+B: merge t using s on s.k = t.k when matched then update set v = t.v + 1 when not matched by target then insert (k, g, v, p) values (s.k, s.k, 0, 0); select @@rowcount n
+  B waits
+C: update t set k = 5, g = 50 where k = 80
+  C waits
+A: commit
+  A: done
+  B: 1 rows [20] 20 affected
+  C: Msg 1205 state 47: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+B?
+C?
+O: select k, v, p from t order by k
+  20 rows [5|0|0 10|1|0 15|0|0 20|1|0 25|0|0 30|101|100 35|0|0 40|1|0 45|0|0 50|1|0 55|0|0 60|1|0 …]
+
+## update of every row held at a row, beside an update of a row passed #1dc64b9d
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: update t set v = v + 1; select @@rowcount n
+  B waits
+C: update t set v = v + 1000 where k = 20
+  C waits
+A: commit
+  A: done
+  B: 1 rows [9] 9 affected
+  C: 1 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [10|1|1 20|1001|0 30|1|1 40|1|0 50|101|1 60|1|0 70|1|1 80|1|0 90|1|1]
+
+## update of every row held at a row, beside a delete of a row passed #0629cf69
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: update t set v = v + 1; select @@rowcount n
+  B waits
+C: delete t where k = 20
+  C waits
+A: commit
+  A: done
+  B: 1 rows [9] 9 affected
+  C: 1 affected
+B?
+C?
+O: select k, v, p from t order by k
+  8 rows [10|1|1 30|1|1 40|1|0 50|101|1 60|1|0 70|1|1 80|1|0 90|1|1]
+
+## update of every row held at a row, beside a read of a row passed #fa78b59b
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: update t set v = v + 1; select @@rowcount n
+  B waits
+C: select k, v from t where k = 20
+  C waits
+A: commit
+  A: done
+  B: 1 rows [9] 9 affected
+  C: 1 rows [20|1]
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [10|1|1 20|1|0 30|1|1 40|1|0 50|101|1 60|1|0 70|1|1 80|1|0 90|1|1]
+
+## update of every row held at a row, beside a read of a row ahead #3094dfc4
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: update t set v = v + 1; select @@rowcount n
+  B waits
+C: select k, v from t where k = 80
+  C: 1 rows [80|0]
+A: commit
+  A: done
+  B: 1 rows [9] 9 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [10|1|1 20|1|0 30|1|1 40|1|0 50|101|1 60|1|0 70|1|1 80|1|0 90|1|1]
+
+## update of every row held at a row, beside an update of a row ahead #e31efe06
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: update t set v = v + 1; select @@rowcount n
+  B waits
+C: update t set v = v + 1000 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [9] 9 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [10|1|1 20|1|0 30|1|1 40|1|0 50|101|1 60|1|0 70|1|1 80|1001|0 90|1|1]
+
+## update of a key range held at a row, beside an update of a row passed #c0b84b2d
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: update t set v = v + 1 where k between 1 and 100; select @@rowcount n
+  B waits
+C: update t set v = v + 1000 where k = 20
+  C waits
+A: commit
+  A: done
+  B: 1 rows [9] 9 affected
+  C: 1 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [10|1|1 20|1001|0 30|1|1 40|1|0 50|101|1 60|1|0 70|1|1 80|1|0 90|1|1]
+
+## update of a key range held at a row, beside a delete of a row passed #08ced4ec
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: update t set v = v + 1 where k between 1 and 100; select @@rowcount n
+  B waits
+C: delete t where k = 20
+  C waits
+A: commit
+  A: done
+  B: 1 rows [9] 9 affected
+  C: 1 affected
+B?
+C?
+O: select k, v, p from t order by k
+  8 rows [10|1|1 30|1|1 40|1|0 50|101|1 60|1|0 70|1|1 80|1|0 90|1|1]
+
+## update of a key range held at a row, beside a read of a row passed #376b7423
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: update t set v = v + 1 where k between 1 and 100; select @@rowcount n
+  B waits
+C: select k, v from t where k = 20
+  C waits
+A: commit
+  A: done
+  B: 1 rows [9] 9 affected
+  C: 1 rows [20|1]
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [10|1|1 20|1|0 30|1|1 40|1|0 50|101|1 60|1|0 70|1|1 80|1|0 90|1|1]
+
+## update of a key range held at a row, beside a read of a row ahead #47b04f49
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: update t set v = v + 1 where k between 1 and 100; select @@rowcount n
+  B waits
+C: select k, v from t where k = 80
+  C: 1 rows [80|0]
+A: commit
+  A: done
+  B: 1 rows [9] 9 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [10|1|1 20|1|0 30|1|1 40|1|0 50|101|1 60|1|0 70|1|1 80|1|0 90|1|1]
+
+## update of a key range held at a row, beside an update of a row ahead #f0a9d8a4
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: update t set v = v + 1 where k between 1 and 100; select @@rowcount n
+  B waits
+C: update t set v = v + 1000 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [9] 9 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [10|1|1 20|1|0 30|1|1 40|1|0 50|101|1 60|1|0 70|1|1 80|1001|0 90|1|1]
+
+## update of a key range, judged held at a row, beside an update of a row passed #401523e8
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: update t set v = v + 1 where k between 1 and 100 and p = 0; select @@rowcount n
+  B waits
+C: update t set v = v + 1000 where k = 20
+  C waits
+A: commit
+  A: done
+  B: 1 rows [4] 4 affected
+  C: 1 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [10|0|1 20|1001|0 30|0|1 40|1|0 50|100|1 60|1|0 70|0|1 80|1|0 90|0|1]
+
+## update of a key range, judged held at a row, beside a delete of a row passed #3f6b70e1
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: update t set v = v + 1 where k between 1 and 100 and p = 0; select @@rowcount n
+  B waits
+C: delete t where k = 20
+  C waits
+A: commit
+  A: done
+  B: 1 rows [4] 4 affected
+  C: 1 affected
+B?
+C?
+O: select k, v, p from t order by k
+  8 rows [10|0|1 30|0|1 40|1|0 50|100|1 60|1|0 70|0|1 80|1|0 90|0|1]
+
+## update of a key range, judged held at a row, beside a read of a row passed #54385695
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: update t set v = v + 1 where k between 1 and 100 and p = 0; select @@rowcount n
+  B waits
+C: select k, v from t where k = 20
+  C waits
+A: commit
+  A: done
+  B: 1 rows [4] 4 affected
+  C: 1 rows [20|1]
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [10|0|1 20|1|0 30|0|1 40|1|0 50|100|1 60|1|0 70|0|1 80|1|0 90|0|1]
+
+## update of a key range, judged held at a row, beside a read of a row ahead #6a126dae
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: update t set v = v + 1 where k between 1 and 100 and p = 0; select @@rowcount n
+  B waits
+C: select k, v from t where k = 80
+  C: 1 rows [80|0]
+A: commit
+  A: done
+  B: 1 rows [4] 4 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [10|0|1 20|1|0 30|0|1 40|1|0 50|100|1 60|1|0 70|0|1 80|1|0 90|0|1]
+
+## update of a key range, judged held at a row, beside an update of a row ahead #451b8ee6
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: update t set v = v + 1 where k between 1 and 100 and p = 0; select @@rowcount n
+  B waits
+C: update t set v = v + 1000 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [4] 4 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [10|0|1 20|1|0 30|0|1 40|1|0 50|100|1 60|1|0 70|0|1 80|1001|0 90|0|1]
+
+## update of an index range held at a row, beside an update of a row passed #532e206b
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: update t set p = p + 1 where g between 10 and 1000; select @@rowcount n
+  B waits
+C: update t set v = v + 1000 where k = 20
+  C waits
+A: commit
+  A: done
+  B: 1 rows [9] 9 affected
+  C: 1 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [10|0|2 20|1000|1 30|0|2 40|0|1 50|100|2 60|0|1 70|0|2 80|0|1 90|0|2]
+
+## update of an index range held at a row, beside a delete of a row passed #f113b98c
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: update t set p = p + 1 where g between 10 and 1000; select @@rowcount n
+  B waits
+C: delete t where k = 20
+  C waits
+A: commit
+  A: done
+  B: 1 rows [9] 9 affected
+  C: 1 affected
+B?
+C?
+O: select k, v, p from t order by k
+  8 rows [10|0|2 30|0|2 40|0|1 50|100|2 60|0|1 70|0|2 80|0|1 90|0|2]
+
+## update of an index range held at a row, beside a read of a row passed #42406680
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: update t set p = p + 1 where g between 10 and 1000; select @@rowcount n
+  B waits
+C: select k, v from t where k = 20
+  C waits
+A: commit
+  A: done
+  B: 1 rows [9] 9 affected
+  C: 1 rows [20|0]
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [10|0|2 20|0|1 30|0|2 40|0|1 50|100|2 60|0|1 70|0|2 80|0|1 90|0|2]
+
+## update of an index range held at a row, beside a read of a row ahead #04904c0f
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: update t set p = p + 1 where g between 10 and 1000; select @@rowcount n
+  B waits
+C: select k, v from t where k = 80
+  C: 1 rows [80|0]
+A: commit
+  A: done
+  B: 1 rows [9] 9 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [10|0|2 20|0|1 30|0|2 40|0|1 50|100|2 60|0|1 70|0|2 80|0|1 90|0|2]
+
+## update of an index range held at a row, beside an update of a row ahead #effb1c27
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: update t set p = p + 1 where g between 10 and 1000; select @@rowcount n
+  B waits
+C: update t set v = v + 1000 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [9] 9 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [10|0|2 20|0|1 30|0|2 40|0|1 50|100|2 60|0|1 70|0|2 80|1000|1 90|0|2]
+
+## update of the index's own column held at a row, beside an update of a row passed #1beecdee
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: update t set g = g + 1 where g between 10 and 1000; select @@rowcount n
+  B waits
+C: update t set v = v + 1000 where k = 20
+  C waits
+A: commit
+  A: done
+  B: 1 rows [9] 9 affected
+  C: 1 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [10|0|1 20|1000|0 30|0|1 40|0|0 50|100|1 60|0|0 70|0|1 80|0|0 90|0|1]
+
+## update of the index's own column held at a row, beside a delete of a row passed #ee3ea848
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: update t set g = g + 1 where g between 10 and 1000; select @@rowcount n
+  B waits
+C: delete t where k = 20
+  C waits
+A: commit
+  A: done
+  B: 1 rows [9] 9 affected
+  C: 1 affected
+B?
+C?
+O: select k, v, p from t order by k
+  8 rows [10|0|1 30|0|1 40|0|0 50|100|1 60|0|0 70|0|1 80|0|0 90|0|1]
+
+## update of the index's own column held at a row, beside a read of a row passed #7a43f8e7
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: update t set g = g + 1 where g between 10 and 1000; select @@rowcount n
+  B waits
+C: select k, v from t where k = 20
+  C waits
+A: commit
+  A: done
+  B: 1 rows [9] 9 affected
+  C: 1 rows [20|0]
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [10|0|1 20|0|0 30|0|1 40|0|0 50|100|1 60|0|0 70|0|1 80|0|0 90|0|1]
+
+## update of the index's own column held at a row, beside a read of a row ahead #8e2a10f4
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: update t set g = g + 1 where g between 10 and 1000; select @@rowcount n
+  B waits
+C: select k, v from t where k = 80
+  C: 1 rows [80|0]
+A: commit
+  A: done
+  B: 1 rows [9] 9 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [10|0|1 20|0|0 30|0|1 40|0|0 50|100|1 60|0|0 70|0|1 80|0|0 90|0|1]
+
+## update of the index's own column held at a row, beside an update of a row ahead #08ec82ae
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: update t set g = g + 1 where g between 10 and 1000; select @@rowcount n
+  B waits
+C: update t set v = v + 1000 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [9] 9 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [10|0|1 20|0|0 30|0|1 40|0|0 50|100|1 60|0|0 70|0|1 80|1000|0 90|0|1]
+
+## update of the key held at a row, beside an update of a row passed #5289219b
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: update t set k = k + 1; select @@rowcount n
+  B waits
+C: update t set v = v + 1000 where k = 20
+  C waits
+A: commit
+  A: done
+  B: 1 rows [9] 9 affected
+  C: 0 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [11|0|1 21|0|0 31|0|1 41|0|0 51|100|1 61|0|0 71|0|1 81|0|0 91|0|1]
+
+## update of the key held at a row, beside a delete of a row passed #b1a83e4a
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: update t set k = k + 1; select @@rowcount n
+  B waits
+C: delete t where k = 20
+  C waits
+A: commit
+  A: done
+  B: 1 rows [9] 9 affected
+  C: 0 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [11|0|1 21|0|0 31|0|1 41|0|0 51|100|1 61|0|0 71|0|1 81|0|0 91|0|1]
+
+## update of the key held at a row, beside a read of a row passed #9a43ba1f
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: update t set k = k + 1; select @@rowcount n
+  B waits
+C: select k, v from t where k = 20
+  C: 1 rows [20|0]
+A: commit
+  A: done
+  B: 1 rows [9] 9 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [11|0|1 21|0|0 31|0|1 41|0|0 51|100|1 61|0|0 71|0|1 81|0|0 91|0|1]
+
+## update of the key held at a row, beside a read of a row ahead #64f6d3be
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: update t set k = k + 1; select @@rowcount n
+  B waits
+C: select k, v from t where k = 80
+  C: 1 rows [80|0]
+A: commit
+  A: done
+  B: 1 rows [9] 9 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [11|0|1 21|0|0 31|0|1 41|0|0 51|100|1 61|0|0 71|0|1 81|0|0 91|0|1]
+
+## update of the key held at a row, beside an update of a row ahead #e9429e91
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: update t set k = k + 1; select @@rowcount n
+  B waits
+C: update t set v = v + 1000 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [9] 9 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [11|0|1 21|0|0 31|0|1 41|0|0 51|100|1 61|0|0 71|0|1 81|1000|0 91|0|1]
+
+## update of odd rows held at a row, beside an update of a row passed #c8ff891e
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: update t set v = v + 1 where p = 1; select @@rowcount n
+  B waits
+C: update t set v = v + 1000 where k = 20
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [5] 5 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [10|1|1 20|1000|0 30|1|1 40|0|0 50|101|1 60|0|0 70|1|1 80|0|0 90|1|1]
+
+## update of odd rows held at a row, beside a delete of a row passed #89a6109c
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: update t set v = v + 1 where p = 1; select @@rowcount n
+  B waits
+C: delete t where k = 20
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [5] 5 affected
+B?
+C?
+O: select k, v, p from t order by k
+  8 rows [10|1|1 30|1|1 40|0|0 50|101|1 60|0|0 70|1|1 80|0|0 90|1|1]
+
+## update of odd rows held at a row, beside a read of a row passed #14e53dd7
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: update t set v = v + 1 where p = 1; select @@rowcount n
+  B waits
+C: select k, v from t where k = 20
+  C: 1 rows [20|0]
+A: commit
+  A: done
+  B: 1 rows [5] 5 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [10|1|1 20|0|0 30|1|1 40|0|0 50|101|1 60|0|0 70|1|1 80|0|0 90|1|1]
+
+## update of odd rows held at a row, beside a read of a row ahead #6691a6de
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: update t set v = v + 1 where p = 1; select @@rowcount n
+  B waits
+C: select k, v from t where k = 80
+  C: 1 rows [80|0]
+A: commit
+  A: done
+  B: 1 rows [5] 5 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [10|1|1 20|0|0 30|1|1 40|0|0 50|101|1 60|0|0 70|1|1 80|0|0 90|1|1]
+
+## update of odd rows held at a row, beside an update of a row ahead #f91c2705
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: update t set v = v + 1 where p = 1; select @@rowcount n
+  B waits
+C: update t set v = v + 1000 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [5] 5 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [10|1|1 20|0|0 30|1|1 40|0|0 50|101|1 60|0|0 70|1|1 80|1000|0 90|1|1]
+
+## delete of every row held at a row, beside an update of a row passed #af30191a
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: delete t output deleted.k
+  B waits
+C: update t set v = v + 1000 where k = 20
+  C waits
+A: commit
+  A: done
+  B: 9 rows [10 20 30 40 50 60 70 80 90] 9 affected
+  C: 0 affected
+B?
+C?
+O: select k, v, p from t order by k
+  0 rows []
+
+## delete of every row held at a row, beside a delete of a row passed #4b80a41e
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: delete t output deleted.k
+  B waits
+C: delete t where k = 20
+  C waits
+A: commit
+  A: done
+  B: 9 rows [10 20 30 40 50 60 70 80 90] 9 affected
+  C: 0 affected
+B?
+C?
+O: select k, v, p from t order by k
+  0 rows []
+
+## delete of every row held at a row, beside a read of a row passed #bd6eebe1
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: delete t output deleted.k
+  B waits
+C: select k, v from t where k = 20
+  C waits
+A: commit
+  A: done
+  B: 9 rows [10 20 30 40 50 60 70 80 90] 9 affected
+  C: 0 rows []
+B?
+C?
+O: select k, v, p from t order by k
+  0 rows []
+
+## delete of every row held at a row, beside a read of a row ahead #69215401
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: delete t output deleted.k
+  B waits
+C: select k, v from t where k = 80
+  C: 1 rows [80|0]
+A: commit
+  A: done
+  B: 9 rows [10 20 30 40 50 60 70 80 90] 9 affected
+B?
+C?
+O: select k, v, p from t order by k
+  0 rows []
+
+## delete of every row held at a row, beside an update of a row ahead #c354be22
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: delete t output deleted.k
+  B waits
+C: update t set v = v + 1000 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 9 rows [10 20 30 40 50 60 70 80 90] 9 affected
+B?
+C?
+O: select k, v, p from t order by k
+  0 rows []
+
+## delete of odd rows held at a row, beside an update of a row passed #14d43a1d
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: delete t output deleted.k where p = 1
+  B waits
+C: update t set v = v + 1000 where k = 20
+  C: 1 affected
+A: commit
+  A: done
+  B: 5 rows [10 30 50 70 90] 5 affected
+B?
+C?
+O: select k, v, p from t order by k
+  4 rows [20|1000|0 40|0|0 60|0|0 80|0|0]
+
+## delete of odd rows held at a row, beside a delete of a row passed #24261102
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: delete t output deleted.k where p = 1
+  B waits
+C: delete t where k = 20
+  C: 1 affected
+A: commit
+  A: done
+  B: 5 rows [10 30 50 70 90] 5 affected
+B?
+C?
+O: select k, v, p from t order by k
+  3 rows [40|0|0 60|0|0 80|0|0]
+
+## delete of odd rows held at a row, beside a read of a row passed #3593559d
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: delete t output deleted.k where p = 1
+  B waits
+C: select k, v from t where k = 20
+  C: 1 rows [20|0]
+A: commit
+  A: done
+  B: 5 rows [10 30 50 70 90] 5 affected
+B?
+C?
+O: select k, v, p from t order by k
+  4 rows [20|0|0 40|0|0 60|0|0 80|0|0]
+
+## delete of odd rows held at a row, beside a read of a row ahead #6ab510d0
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: delete t output deleted.k where p = 1
+  B waits
+C: select k, v from t where k = 80
+  C: 1 rows [80|0]
+A: commit
+  A: done
+  B: 5 rows [10 30 50 70 90] 5 affected
+B?
+C?
+O: select k, v, p from t order by k
+  4 rows [20|0|0 40|0|0 60|0|0 80|0|0]
+
+## delete of odd rows held at a row, beside an update of a row ahead #517311d5
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: delete t output deleted.k where p = 1
+  B waits
+C: update t set v = v + 1000 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 5 rows [10 30 50 70 90] 5 affected
+B?
+C?
+O: select k, v, p from t order by k
+  4 rows [20|0|0 40|0|0 60|0|0 80|1000|0]
+
+## merge held at a row, beside an update of a row passed #2c724527
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: merge t using s on s.k = t.k when matched then update set v = t.v + 1 when not matched by target then insert (k, g, v, p) values (s.k, s.k, 0, 0); select @@rowcount n
+  B waits
+C: update t set v = v + 1000 where k = 20
+  C waits
+A: commit
+  A: done
+  B: 1 rows [20] 20 affected
+  C: 1 affected
+B?
+C?
+O: select k, v, p from t order by k
+  20 rows [5|0|0 10|1|1 15|0|0 20|1001|0 25|0|0 30|1|1 35|0|0 40|1|0 45|0|0 50|101|1 55|0|0 60|1|0 …]
+
+## merge held at a row, beside a delete of a row passed #45f9b0dd
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: merge t using s on s.k = t.k when matched then update set v = t.v + 1 when not matched by target then insert (k, g, v, p) values (s.k, s.k, 0, 0); select @@rowcount n
+  B waits
+C: delete t where k = 20
+  C waits
+A: commit
+  A: done
+  B: 1 rows [20] 20 affected
+  C: 1 affected
+B?
+C?
+O: select k, v, p from t order by k
+  19 rows [5|0|0 10|1|1 15|0|0 25|0|0 30|1|1 35|0|0 40|1|0 45|0|0 50|101|1 55|0|0 60|1|0 65|0|0 …]
+
+## merge held at a row, beside a read of a row passed #2b34f1ca
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: merge t using s on s.k = t.k when matched then update set v = t.v + 1 when not matched by target then insert (k, g, v, p) values (s.k, s.k, 0, 0); select @@rowcount n
+  B waits
+C: select k, v from t where k = 20
+  C waits
+A: commit
+  A: done
+  B: 1 rows [20] 20 affected
+  C: 1 rows [20|1]
+B?
+C?
+O: select k, v, p from t order by k
+  20 rows [5|0|0 10|1|1 15|0|0 20|1|0 25|0|0 30|1|1 35|0|0 40|1|0 45|0|0 50|101|1 55|0|0 60|1|0 …]
+
+## merge held at a row, beside a read of a row ahead #56dd1f80
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: merge t using s on s.k = t.k when matched then update set v = t.v + 1 when not matched by target then insert (k, g, v, p) values (s.k, s.k, 0, 0); select @@rowcount n
+  B waits
+C: select k, v from t where k = 80
+  C: 1 rows [80|0]
+A: commit
+  A: done
+  B: 1 rows [20] 20 affected
+B?
+C?
+O: select k, v, p from t order by k
+  20 rows [5|0|0 10|1|1 15|0|0 20|1|0 25|0|0 30|1|1 35|0|0 40|1|0 45|0|0 50|101|1 55|0|0 60|1|0 …]
+
+## merge held at a row, beside an update of a row ahead #7a7e4f17
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: merge t using s on s.k = t.k when matched then update set v = t.v + 1 when not matched by target then insert (k, g, v, p) values (s.k, s.k, 0, 0); select @@rowcount n
+  B waits
+C: update t set v = v + 1000 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [20] 20 affected
+B?
+C?
+O: select k, v, p from t order by k
+  20 rows [5|0|0 10|1|1 15|0|0 20|1|0 25|0|0 30|1|1 35|0|0 40|1|0 45|0|0 50|101|1 55|0|0 60|1|0 …]
+
+## an update of a join held at a row, beside a read of a row ahead #e611b86b
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: update t set v = t.v + 1 from t join s on s.k = t.k; select @@rowcount n
+  B waits
+C: select k, v from t where k = 80
+  C: 1 rows [80|0]
+A: commit
+  A: done
+  B: 1 rows [9] 9 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [10|1|1 20|1|0 30|1|1 40|1|0 50|101|1 60|1|0 70|1|1 80|1|0 90|1|1]
+
+## an update of a join held at a row, beside an update of a row ahead #4bd26011
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: update t set v = t.v + 1 from t join s on s.k = t.k; select @@rowcount n
+  B waits
+C: update t set v = v + 1000 where k = 80
+  C: 1 affected
+A: commit
+  A: done
+  B: 1 rows [9] 9 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [10|1|1 20|1|0 30|1|1 40|1|0 50|101|1 60|1|0 70|1|1 80|1001|0 90|1|1]
+
+## an update of a join held at a row, beside an update of a row passed #75d97efd
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: update t set v = t.v + 1 from t join s on s.k = t.k; select @@rowcount n
+  B waits
+C: update t set v = v + 1000 where k = 20
+  C waits
+A: commit
+  A: done
+  B: 1 rows [9] 9 affected
+  C: 1 affected
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [10|1|1 20|1001|0 30|1|1 40|1|0 50|101|1 60|1|0 70|1|1 80|1|0 90|1|1]
+
+## an update of a join held at a row, beside a delete of a row passed #95800573
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: update t set v = t.v + 1 from t join s on s.k = t.k; select @@rowcount n
+  B waits
+C: delete t where k = 20
+  C waits
+A: commit
+  A: done
+  B: 1 rows [9] 9 affected
+  C: 1 affected
+B?
+C?
+O: select k, v, p from t order by k
+  8 rows [10|1|1 30|1|1 40|1|0 50|101|1 60|1|0 70|1|1 80|1|0 90|1|1]
+
+## an update of a join held at a row, beside a read of a row passed #fe0bf3ff
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: update t set v = t.v + 1 from t join s on s.k = t.k; select @@rowcount n
+  B waits
+C: select k, v from t where k = 20
+  C waits
+A: commit
+  A: done
+  B: 1 rows [9] 9 affected
+  C: 1 rows [20|1]
+B?
+C?
+O: select k, v, p from t order by k
+  9 rows [10|1|1 20|1|0 30|1|1 40|1|0 50|101|1 60|1|0 70|1|1 80|1|0 90|1|1]
+
+## an update's locks while it waits #6de67a54
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: begin tran; update t set v = v + 1
+  B waits
+locks
+  A KEY X GRANT t.1 x1
+  A OBJECT IX GRANT t
+  A PAGE IX GRANT t.1 x1
+  B KEY U WAIT t.1 x1
+  B KEY X GRANT t.1 x4
+  B OBJECT IX GRANT t
+  B PAGE IX GRANT t.1 x1
+A: commit
+  A: done
+  B: 9 affected
+B?
+B: commit
+  B: done
+
+## an index's column, every row, beside a read of a row it has passed, few #e3c4b4dd
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: {write}
+  B: Msg 102 state 1: Incorrect syntax near '{'.
+C: select v from t with (index(1)) where k = 30
+  C: 1 rows [0]
+A: rollback
+  A: done
+B?
+C?
+
+## an index's column, every row, beside a read of a row it has passed, many #42305054
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: {write}
+  B: Msg 102 state 1: Incorrect syntax near '{'.
+C: select v from t with (index(1)) where k = 30
+  C: 1 rows [0]
+A: rollback
+  A: done
+B?
+C?
+
+## an index's column, by a key range, beside a read of a row it has passed, few #e3c4b4dd
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: {write}
+  B: Msg 102 state 1: Incorrect syntax near '{'.
+C: select v from t with (index(1)) where k = 30
+  C: 1 rows [0]
+A: rollback
+  A: done
+B?
+C?
+
+## an index's column, by a key range, beside a read of a row it has passed, many #42305054
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: {write}
+  B: Msg 102 state 1: Incorrect syntax near '{'.
+C: select v from t with (index(1)) where k = 30
+  C: 1 rows [0]
+A: rollback
+  A: done
+B?
+C?
+
+## an index's column, by a residual, beside a read of a row it has passed, few #e3c4b4dd
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: {write}
+  B: Msg 102 state 1: Incorrect syntax near '{'.
+C: select v from t with (index(1)) where k = 30
+  C: 1 rows [0]
+A: rollback
+  A: done
+B?
+C?
+
+## an index's column, by a residual, beside a read of a row it has passed, many #42305054
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: {write}
+  B: Msg 102 state 1: Incorrect syntax near '{'.
+C: select v from t with (index(1)) where k = 30
+  C: 1 rows [0]
+A: rollback
+  A: done
+B?
+C?
+
+## an index's column, by its own range, beside a read of a row it has passed, few #e3c4b4dd
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: {write}
+  B: Msg 102 state 1: Incorrect syntax near '{'.
+C: select v from t with (index(1)) where k = 30
+  C: 1 rows [0]
+A: rollback
+  A: done
+B?
+C?
+
+## an index's column, by its own range, beside a read of a row it has passed, many #42305054
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: {write}
+  B: Msg 102 state 1: Incorrect syntax near '{'.
+C: select v from t with (index(1)) where k = 30
+  C: 1 rows [0]
+A: rollback
+  A: done
+B?
+C?
+
+## an index's column to a constant, by its own range, beside a read of a row it has passed, few #e3c4b4dd
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: {write}
+  B: Msg 102 state 1: Incorrect syntax near '{'.
+C: select v from t with (index(1)) where k = 30
+  C: 1 rows [0]
+A: rollback
+  A: done
+B?
+C?
+
+## an index's column to a constant, by its own range, beside a read of a row it has passed, many #42305054
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: {write}
+  B: Msg 102 state 1: Incorrect syntax near '{'.
+C: select v from t with (index(1)) where k = 30
+  C: 1 rows [0]
+A: rollback
+  A: done
+B?
+C?
+
+## an included column, by a key range, beside a read of a row it has passed, few #e3c4b4dd
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: {write}
+  B: Msg 102 state 1: Incorrect syntax near '{'.
+C: select v from t with (index(1)) where k = 30
+  C: 1 rows [0]
+A: rollback
+  A: done
+B?
+C?
+
+## an included column, by a key range, beside a read of a row it has passed, many #42305054
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: {write}
+  B: Msg 102 state 1: Incorrect syntax near '{'.
+C: select v from t with (index(1)) where k = 30
+  C: 1 rows [0]
+A: rollback
+  A: done
+B?
+C?
+
+## a unique index's column, by a key range, beside a read of a row it has passed, few #e3c4b4dd
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: {write}
+  B: Msg 102 state 1: Incorrect syntax near '{'.
+C: select v from t with (index(1)) where k = 30
+  C: 1 rows [0]
+A: rollback
+  A: done
+B?
+C?
+
+## a unique index's column, by a key range, beside a read of a row it has passed, many #42305054
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: {write}
+  B: Msg 102 state 1: Incorrect syntax near '{'.
+C: select v from t with (index(1)) where k = 30
+  C: 1 rows [0]
+A: rollback
+  A: done
+B?
+C?
+
+## the key, by a key range, beside a read of a row it has passed, few #e3c4b4dd
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: {write}
+  B: Msg 102 state 1: Incorrect syntax near '{'.
+C: select v from t with (index(1)) where k = 30
+  C: 1 rows [0]
+A: rollback
+  A: done
+B?
+C?
+
+## the key, by a key range, beside a read of a row it has passed, many #42305054
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: {write}
+  B: Msg 102 state 1: Incorrect syntax near '{'.
+C: select v from t with (index(1)) where k = 30
+  C: 1 rows [0]
+A: rollback
+  A: done
+B?
+C?
+
+## another column, by the index's range, beside a read of a row it has passed, few #e3c4b4dd
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: {write}
+  B: Msg 102 state 1: Incorrect syntax near '{'.
+C: select v from t with (index(1)) where k = 30
+  C: 1 rows [0]
+A: rollback
+  A: done
+B?
+C?
+
+## another column, by the index's range, beside a read of a row it has passed, many #42305054
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: {write}
+  B: Msg 102 state 1: Incorrect syntax near '{'.
+C: select v from t with (index(1)) where k = 30
+  C: 1 rows [0]
+A: rollback
+  A: done
+B?
+C?
+
+## another column, by a subquery, beside a read of a row it has passed, few #e3c4b4dd
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: {write}
+  B: Msg 102 state 1: Incorrect syntax near '{'.
+C: select v from t with (index(1)) where k = 30
+  C: 1 rows [0]
+A: rollback
+  A: done
+B?
+C?
+
+## another column, by a subquery, beside a read of a row it has passed, many #42305054
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: {write}
+  B: Msg 102 state 1: Incorrect syntax near '{'.
+C: select v from t with (index(1)) where k = 30
+  C: 1 rows [0]
+A: rollback
+  A: done
+B?
+C?
+
+## another column from a subquery, beside a read of a row it has passed, few #e3c4b4dd
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: {write}
+  B: Msg 102 state 1: Incorrect syntax near '{'.
+C: select v from t with (index(1)) where k = 30
+  C: 1 rows [0]
+A: rollback
+  A: done
+B?
+C?
+
+## another column from a subquery, beside a read of a row it has passed, many #42305054
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: {write}
+  B: Msg 102 state 1: Incorrect syntax near '{'.
+C: select v from t with (index(1)) where k = 30
+  C: 1 rows [0]
+A: rollback
+  A: done
+B?
+C?
+
+## another column from the same table, beside a read of a row it has passed, few #e3c4b4dd
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: {write}
+  B: Msg 102 state 1: Incorrect syntax near '{'.
+C: select v from t with (index(1)) where k = 30
+  C: 1 rows [0]
+A: rollback
+  A: done
+B?
+C?
+
+## another column from the same table, beside a read of a row it has passed, many #42305054
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: {write}
+  B: Msg 102 state 1: Incorrect syntax near '{'.
+C: select v from t with (index(1)) where k = 30
+  C: 1 rows [0]
+A: rollback
+  A: done
+B?
+C?
+
+## top percent, beside a read of a row it has passed, few #e3c4b4dd
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: {write}
+  B: Msg 102 state 1: Incorrect syntax near '{'.
+C: select v from t with (index(1)) where k = 30
+  C: 1 rows [0]
+A: rollback
+  A: done
+B?
+C?
+
+## top percent, beside a read of a row it has passed, many #42305054
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: {write}
+  B: Msg 102 state 1: Incorrect syntax near '{'.
+C: select v from t with (index(1)) where k = 30
+  C: 1 rows [0]
+A: rollback
+  A: done
+B?
+C?
+
+## a delete by a key range, beside a read of a row it has passed, few #e3c4b4dd
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: {write}
+  B: Msg 102 state 1: Incorrect syntax near '{'.
+C: select v from t with (index(1)) where k = 30
+  C: 1 rows [0]
+A: rollback
+  A: done
+B?
+C?
+
+## a delete by a key range, beside a read of a row it has passed, many #42305054
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: {write}
+  B: Msg 102 state 1: Incorrect syntax near '{'.
+C: select v from t with (index(1)) where k = 30
+  C: 1 rows [0]
+A: rollback
+  A: done
+B?
+C?
+
+## a delete by a subquery, beside a read of a row it has passed, few #e3c4b4dd
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: {write}
+  B: Msg 102 state 1: Incorrect syntax near '{'.
+C: select v from t with (index(1)) where k = 30
+  C: 1 rows [0]
+A: rollback
+  A: done
+B?
+C?
+
+## a delete by a subquery, beside a read of a row it has passed, many #42305054
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: {write}
+  B: Msg 102 state 1: Incorrect syntax near '{'.
+C: select v from t with (index(1)) where k = 30
+  C: 1 rows [0]
+A: rollback
+  A: done
+B?
+C?
+
+## a delete by a subquery on itself, beside a read of a row it has passed, few #e3c4b4dd
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: {write}
+  B: Msg 102 state 1: Incorrect syntax near '{'.
+C: select v from t with (index(1)) where k = 30
+  C: 1 rows [0]
+A: rollback
+  A: done
+B?
+C?
+
+## a delete by a subquery on itself, beside a read of a row it has passed, many #42305054
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: {write}
+  B: Msg 102 state 1: Incorrect syntax near '{'.
+C: select v from t with (index(1)) where k = 30
+  C: 1 rows [0]
+A: rollback
+  A: done
+B?
+C?
+
+## a delete top percent, beside a read of a row it has passed, few #e3c4b4dd
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: {write}
+  B: Msg 102 state 1: Incorrect syntax near '{'.
+C: select v from t with (index(1)) where k = 30
+  C: 1 rows [0]
+A: rollback
+  A: done
+B?
+C?
+
+## a delete top percent, beside a read of a row it has passed, many #42305054
+A: begin tran; update t set v = v + 100 where k = 50
+  A: 1 affected
+B: {write}
+  B: Msg 102 state 1: Incorrect syntax near '{'.
+C: select v from t with (index(1)) where k = 30
+  C: 1 rows [0]
+A: rollback
+  A: done
+B?
+C?
+
+## a TOP that sorts, its locks while it waits for a row #b2f7d25f
+A: begin tran; update t set v = v + 100 where k = 30
+  A: 1 affected
+B: with c as (select top (5) * from t order by g) update c set v = v + 1
+  B waits
+locks
+  A KEY X GRANT t.1 x1
+  A OBJECT IX GRANT t
+  A PAGE IX GRANT t.1 x1
+  B KEY U GRANT t.1 x2
+  B KEY U WAIT t.1 x1
+  B OBJECT IX GRANT t
+  B PAGE IU GRANT t.1 x1
+A: commit
+  A: done
+  B: 5 affected
+B?
+O: select k, v from t order by k
+  9 rows [10|0 20|0 30|100 40|0 50|1 60|1 70|1 80|1 90|1]
+
+## numbered in parts, its locks while it waits for a row #b9ce0c0c
+A: begin tran; update t set v = v + 100 where k = 30
+  A: 1 affected
+B: with c as (select *, row_number() over (partition by p order by k) n from t) update c set v = v + 1 where n <= 2
+  B waits
+locks
+  A KEY X GRANT t.1 x1
+  A OBJECT IX GRANT t
+  A PAGE IX GRANT t.1 x1
+  B KEY U GRANT t.1 x2
+  B KEY U WAIT t.1 x1
+  B OBJECT IX GRANT t
+  B PAGE IU GRANT t.1 x1
+A: commit
+  A: done
+  B: 4 affected
+B?
+O: select k, v from t order by k
+  9 rows [10|1 20|1 30|101 40|1 50|0 60|0 70|0 80|0 90|0]
+
+## a delete of all but the first of each part, its locks while it waits for a row #dcaf6543
+A: begin tran; update t set v = v + 100 where k = 30
+  A: 1 affected
+B: with c as (select *, row_number() over (partition by p order by k) n from t) delete c where n > 1
+  B waits
+locks
+  A KEY X GRANT t.1 x1
+  A OBJECT IX GRANT t
+  A PAGE IX GRANT t.1 x1
+  B KEY U GRANT t.1 x2
+  B KEY U WAIT t.1 x1
+  B OBJECT IX GRANT t
+  B PAGE IU GRANT t.1 x1
+A: commit
+  A: done
+  B: 7 affected
+B?
+O: select k, v from t order by k
+  2 rows [10|0 20|0]
+
+## a TOP by the key, its locks while it waits for a row #bd593f6f
+A: begin tran; update t set v = v + 100 where k = 30
+  A: 1 affected
+B: with c as (select top (5) * from t order by k) update c set v = v + 1
+  B waits
+locks
+  A KEY X GRANT t.1 x1
+  A OBJECT IX GRANT t
+  A PAGE IX GRANT t.1 x1
+  B KEY U WAIT t.1 x1
+  B KEY X GRANT t.1 x2
+  B OBJECT IX GRANT t
+  B PAGE IX GRANT t.1 x1
+A: commit
+  A: done
+  B: 5 affected
+B?
+O: select k, v from t order by k
+  9 rows [10|1 20|1 30|101 40|1 50|1 60|0 70|0 80|0 90|0]
+
+## a TOP in no order, its locks while it waits for a row #8a050b5c
+A: begin tran; update t set v = v + 100 where k = 30
+  A: 1 affected
+B: with c as (select top (5) * from t) update c set v = v + 1
+  B waits
+locks
+  A KEY X GRANT t.1 x1
+  A OBJECT IX GRANT t
+  A PAGE IX GRANT t.1 x1
+  B KEY U WAIT t.1 x1
+  B KEY X GRANT t.1 x2
+  B OBJECT IX GRANT t
+  B PAGE IX GRANT t.1 x1
+A: commit
+  A: done
+  B: 5 affected
+B?
+O: select k, v from t order by k
+  9 rows [10|1 20|1 30|101 40|1 50|1 60|0 70|0 80|0 90|0]
+
+## a TOP over a predicate, its locks while it waits for a row #e6e5d205
+A: begin tran; update t set v = v + 100 where k = 30
+  A: 1 affected
+B: with c as (select top (5) * from t where p = 1 order by k) update c set v = v + 1
+  B waits
+locks
+  A KEY X GRANT t.1 x1
+  A OBJECT IX GRANT t
+  A PAGE IX GRANT t.1 x1
+  B KEY U WAIT t.1 x1
+  B KEY X GRANT t.1 x1
+  B OBJECT IX GRANT t
+  B PAGE IX GRANT t.1 x1
+A: commit
+  A: done
+  B: 5 affected
+B?
+O: select k, v from t order by k
+  9 rows [10|1 20|0 30|101 40|0 50|1 60|0 70|1 80|0 90|1]
+
+## numbered, its locks while it waits for a row #02ecc44b
+A: begin tran; update t set v = v + 100 where k = 30
+  A: 1 affected
+B: with c as (select *, row_number() over (order by k) n from t) update c set v = v + 1 where n <= 5
+  B waits
+locks
+  A KEY X GRANT t.1 x1
+  A OBJECT IX GRANT t
+  A PAGE IX GRANT t.1 x1
+  B KEY U WAIT t.1 x1
+  B KEY X GRANT t.1 x2
+  B OBJECT IX GRANT t
+  B PAGE IX GRANT t.1 x1
+A: commit
+  A: done
+  B: 5 affected
+B?
+O: select k, v from t order by k
+  9 rows [10|1 20|1 30|101 40|1 50|1 60|0 70|0 80|0 90|0]
+
+## a delete through a TOP by the key, its locks while it waits for a row #41f7b12d
+A: begin tran; update t set v = v + 100 where k = 30
+  A: 1 affected
+B: with c as (select top (5) * from t order by k) delete c
+  B waits
+locks
+  A KEY X GRANT t.1 x1
+  A OBJECT IX GRANT t
+  A PAGE IX GRANT t.1 x1
+  B KEY U WAIT t.1 x1
+  B KEY X GRANT t.1 x2
+  B OBJECT IX GRANT t
+  B PAGE IX GRANT t.1 x1
+A: commit
+  A: done
+  B: 5 affected
+B?
+O: select k, v from t order by k
+  4 rows [60|0 70|0 80|0 90|0]
+
+## a TOP by the key, beside another of itself #356b456e
+A: begin tran; with c as (select top (5) * from t order by k) update c set v = v + 1
+  A: 5 affected
+B: with c as (select top (5) * from t order by k) update c set v = v + 1
+  B waits
+A: commit
+  A: done
+  B: 5 affected
+B?
+O: select k, v from t order by k
+  9 rows [10|2 20|2 30|2 40|2 50|2 60|0 70|0 80|0 90|0]
+
+## a TOP in no order, beside another of itself #01f201cf
+A: begin tran; with c as (select top (5) * from t) update c set v = v + 1
+  A: 5 affected
+B: with c as (select top (5) * from t) update c set v = v + 1
+  B waits
+A: commit
+  A: done
+  B: 5 affected
+B?
+O: select k, v from t order by k
+  9 rows [10|2 20|2 30|2 40|2 50|2 60|0 70|0 80|0 90|0]
+
+## a TOP that sorts, beside another of itself #d46d9baa
+A: begin tran; with c as (select top (5) * from t order by g) update c set v = v + 1
+  A: 5 affected
+B: with c as (select top (5) * from t order by g) update c set v = v + 1
+  B waits
+A: commit
+  A: done
+  B: 5 affected
+B?
+O: select k, v from t order by k
+  9 rows [10|0 20|0 30|0 40|0 50|2 60|2 70|2 80|2 90|2]
+
+## a TOP over a predicate, beside another of itself #88bce8ca
+A: begin tran; with c as (select top (5) * from t where p = 1 order by k) update c set v = v + 1
+  A: 5 affected
+B: with c as (select top (5) * from t where p = 1 order by k) update c set v = v + 1
+  B waits
+A: commit
+  A: done
+  B: 5 affected
+B?
+O: select k, v from t order by k
+  9 rows [10|2 20|0 30|2 40|0 50|2 60|0 70|2 80|0 90|2]
+
+## numbered, beside another of itself #c6f41294
+A: begin tran; with c as (select *, row_number() over (order by k) n from t) update c set v = v + 1 where n <= 5
+  A: 5 affected
+B: with c as (select *, row_number() over (order by k) n from t) update c set v = v + 1 where n <= 5
+  B waits
+A: commit
+  A: done
+  B: 5 affected
+B?
+O: select k, v from t order by k
+  9 rows [10|2 20|2 30|2 40|2 50|2 60|0 70|0 80|0 90|0]
+
+## numbered in parts, beside another of itself #b0960437
+A: begin tran; with c as (select *, row_number() over (partition by p order by k) n from t) update c set v = v + 1 where n <= 2
+  A: 4 affected
+B: with c as (select *, row_number() over (partition by p order by k) n from t) update c set v = v + 1 where n <= 2
+  B waits
+A: commit
+  A: done
+  B: 4 affected
+B?
+O: select k, v from t order by k
+  9 rows [10|2 20|2 30|2 40|2 50|0 60|0 70|0 80|0 90|0]
+
+## a delete through a TOP by the key, beside another of itself #047bb3b6
+A: begin tran; with c as (select top (5) * from t order by k) delete c
+  A: 5 affected
+B: with c as (select top (5) * from t order by k) delete c
+  B waits
+A: commit
+  A: done
+  B: 4 affected
+B?
+O: select k, v from t order by k
+  0 rows []
+
+## a delete of all but the first of each part, beside another of itself #f972fef1
+A: begin tran; with c as (select *, row_number() over (partition by p order by k) n from t) delete c where n > 1
+  A: 7 affected
+B: with c as (select *, row_number() over (partition by p order by k) n from t) delete c where n > 1
+  B waits
+A: commit
+  A: done
+  B: 0 affected
+B?
+O: select k, v from t order by k
+  2 rows [10|0 20|0]
+
+## a TOP by the key under READ_COMMITTED_SNAPSHOT, beside another of itself #cf482d3c
+A: begin tran; with c as (select top (5) * from t order by k) update c set v = v + 1
+  A: 5 affected
+B: with c as (select top (5) * from t order by k) update c set v = v + 1
+  B waits
+A: commit
+  A: done
+  B: 5 affected
+B?
+O: select k, v from t order by k
+  9 rows [10|2 20|2 30|2 40|2 50|2 60|0 70|0 80|0 90|0]
+
+## a TOP in no order under READ_COMMITTED_SNAPSHOT, beside another of itself #cd6b27e9
+A: begin tran; with c as (select top (5) * from t) update c set v = v + 1
+  A: 5 affected
+B: with c as (select top (5) * from t) update c set v = v + 1
+  B waits
+A: commit
+  A: done
+  B: 5 affected
+B?
+O: select k, v from t order by k
+  9 rows [10|2 20|2 30|2 40|2 50|2 60|0 70|0 80|0 90|0]
+
+## a TOP that sorts under READ_COMMITTED_SNAPSHOT, beside another of itself #72db4c3d
+A: begin tran; with c as (select top (5) * from t order by g) update c set v = v + 1
+  A: 5 affected
+B: with c as (select top (5) * from t order by g) update c set v = v + 1
+  B waits
+A: commit
+  A: done
+  B: 5 affected
+B?
+O: select k, v from t order by k
+  9 rows [10|0 20|0 30|0 40|0 50|2 60|2 70|2 80|2 90|2]
+
+## a TOP over a predicate under READ_COMMITTED_SNAPSHOT, beside another of itself #7d6edb40
+A: begin tran; with c as (select top (5) * from t where p = 1 order by k) update c set v = v + 1
+  A: 5 affected
+B: with c as (select top (5) * from t where p = 1 order by k) update c set v = v + 1
+  B waits
+A: commit
+  A: done
+  B: 5 affected
+B?
+O: select k, v from t order by k
+  9 rows [10|2 20|0 30|2 40|0 50|2 60|0 70|2 80|0 90|2]
+
+## numbered under READ_COMMITTED_SNAPSHOT, beside another of itself #8ed85fcb
+A: begin tran; with c as (select *, row_number() over (order by k) n from t) update c set v = v + 1 where n <= 5
+  A: 5 affected
+B: with c as (select *, row_number() over (order by k) n from t) update c set v = v + 1 where n <= 5
+  B waits
+A: commit
+  A: done
+  B: 5 affected
+B?
+O: select k, v from t order by k
+  9 rows [10|2 20|2 30|2 40|2 50|2 60|0 70|0 80|0 90|0]
+
+## numbered in parts under READ_COMMITTED_SNAPSHOT, beside another of itself #1a36a693
+A: begin tran; with c as (select *, row_number() over (partition by p order by k) n from t) update c set v = v + 1 where n <= 2
+  A: 4 affected
+B: with c as (select *, row_number() over (partition by p order by k) n from t) update c set v = v + 1 where n <= 2
+  B waits
+A: commit
+  A: done
+  B: 4 affected
+B?
+O: select k, v from t order by k
+  9 rows [10|2 20|2 30|2 40|2 50|0 60|0 70|0 80|0 90|0]
+
+## a delete through a TOP by the key under READ_COMMITTED_SNAPSHOT, beside another of itself #23a9d345
+A: begin tran; with c as (select top (5) * from t order by k) delete c
+  A: 5 affected
+B: with c as (select top (5) * from t order by k) delete c
+  B waits
+A: commit
+  A: done
+  B: 4 affected
+B?
+O: select k, v from t order by k
+  0 rows []
+
+## a delete of all but the first of each part under READ_COMMITTED_SNAPSHOT, beside another of itself #31044709
+A: begin tran; with c as (select *, row_number() over (partition by p order by k) n from t) delete c where n > 1
+  A: 7 affected
+B: with c as (select *, row_number() over (partition by p order by k) n from t) delete c where n > 1
+  B waits
+A: commit
+  A: done
+  B: 0 affected
+B?
+O: select k, v from t order by k
+  2 rows [10|0 20|0]
+

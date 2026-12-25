@@ -1,0 +1,223 @@
+-- what a write held up at a row makes of the rows others change before and behind it, and what it holds of those it has passed
+@write: update of every row = update t set v = v + 1; select @@rowcount n
+@write: update of a key range = update t set v = v + 1 where k between 1 and 100; select @@rowcount n
+@write: update of an index range = update t set p = p + 1 where g between 10 and 1000; select @@rowcount n
+@write: update of a list = update t set v = v + 1 where k in (5, 10, 20, 30, 45, 80, 95); select @@rowcount n
+@write: update top 8 = update top (8) t set v = v + 1; select @@rowcount n
+@write: delete of every row = delete t output deleted.k
+@write: delete of a key range = delete t output deleted.k where k between 1 and 100
+@change: a key ahead moved behind = update t set k = 5, g = 50 where k = 80
+@change: a key ahead moved further = update t set k = 95, g = 950 where k = 80
+@change: a key ahead moved nearer = update t set k = 45, g = 450 where k = 80
+@change: a key ahead deleted = delete t where k = 80
+@change: a key ahead put back = begin tran; delete t where k = 80; insert t values (80, 800, 7, 7); commit
+@change: a new key behind = insert t values (5, 50, 7, 7)
+@change: a new key ahead = insert t values (45, 450, 7, 7)
+@held: changed = update t set v = v + 100, p = p + 100 where k = 30
+@held: deleted = delete t where k = 30
+@held: put back = delete t where k = 30; insert t values (30, 300, 100, 100)
+## {write} held at a row {held}, beside {change}
+S: create table t (k int not null primary key, g int not null, v int not null, p int not null, index ig (g)); insert t select value * 10, value * 100, 0, 0 from generate_series(1, 9); create table s (k int not null primary key); insert s select value * 5 from generate_series(1, 20)
+A: begin tran; {held}
+B: {write}
+C: {change}
+A: commit
+B?
+C?
+O: select k, v, p from t order by k
+
+@forward: a key ahead moved further = update t set k = 95, g = 950 where k = 80
+@forward: a key ahead moved nearer = update t set k = 45, g = 450 where k = 80
+@forward: a key ahead deleted = delete t where k = 80
+@forward: a key ahead put back = begin tran; delete t where k = 80; insert t values (80, 800, 7, 7); commit
+@forward: a new key ahead = insert t values (45, 450, 7, 7)
+## an update of a join held at a row {held}, beside {forward}
+S: create table t (k int not null primary key, g int not null, v int not null, p int not null, index ig (g)); insert t select value * 10, value * 100, 0, 0 from generate_series(1, 9); create table s (k int not null primary key); insert s select value * 5 from generate_series(1, 20)
+A: begin tran; {held}
+B: update t set v = t.v + 1 from t join s on s.k = t.k; select @@rowcount n
+C: {forward}
+A: commit
+B?
+C?
+O: select k, v, p from t order by k
+
+@back: a key ahead moved behind = update t set k = 5, g = 50 where k = 80
+@back: a new key behind = insert t values (5, 50, 7, 7)
+## an update of a join held at a row {held}, beside {back}
+known: a joined write and a MERGE read once every write in flight is over, and hold no row they pass (docs/locking.md, A writer's target read)
+S: create table t (k int not null primary key, g int not null, v int not null, p int not null, index ig (g)); insert t select value * 10, value * 100, 0, 0 from generate_series(1, 9); create table s (k int not null primary key); insert s select value * 5 from generate_series(1, 20)
+A: begin tran; {held}
+B: update t set v = t.v + 1 from t join s on s.k = t.k; select @@rowcount n
+C: {back}
+A: commit
+B?
+C?
+O: select k, v, p from t order by k
+
+@other: a key ahead moved further = update t set k = 95, g = 950 where k = 80
+@other: a key ahead moved nearer = update t set k = 45, g = 450 where k = 80
+@other: a key ahead deleted = delete t where k = 80
+@other: a key ahead put back = begin tran; delete t where k = 80; insert t values (80, 800, 7, 7); commit
+@other: a new key behind = insert t values (5, 50, 7, 7)
+@other: a new key ahead = insert t values (45, 450, 7, 7)
+## a merge held at a row {held}, beside {other}
+S: create table t (k int not null primary key, g int not null, v int not null, p int not null, index ig (g)); insert t select value * 10, value * 100, 0, 0 from generate_series(1, 9); create table s (k int not null primary key); insert s select value * 5 from generate_series(1, 20)
+A: begin tran; {held}
+B: merge t using s on s.k = t.k when matched then update set v = t.v + 1 when not matched by target then insert (k, g, v, p) values (s.k, s.k, 0, 0); select @@rowcount n
+C: {other}
+A: commit
+B?
+C?
+O: select k, v, p from t order by k
+
+## a merge held at a row {held}, beside a key ahead moved behind
+known: a joined write and a MERGE read once every write in flight is over, and hold no row they pass (docs/locking.md, A writer's target read)
+S: create table t (k int not null primary key, g int not null, v int not null, p int not null, index ig (g)); insert t select value * 10, value * 100, 0, 0 from generate_series(1, 9); create table s (k int not null primary key); insert s select value * 5 from generate_series(1, 20)
+A: begin tran; {held}
+B: merge t using s on s.k = t.k when matched then update set v = t.v + 1 when not matched by target then insert (k, g, v, p) values (s.k, s.k, 0, 0); select @@rowcount n
+C: update t set k = 5, g = 50 where k = 80
+A: commit
+B?
+C?
+O: select k, v, p from t order by k
+
+@holds: update of every row = update t set v = v + 1; select @@rowcount n
+@holds: update of a key range = update t set v = v + 1 where k between 1 and 100; select @@rowcount n
+@holds: update of a key range, judged = update t set v = v + 1 where k between 1 and 100 and p = 0; select @@rowcount n
+@holds: update of an index range = update t set p = p + 1 where g between 10 and 1000; select @@rowcount n
+@holds: update of the index's own column = update t set g = g + 1 where g between 10 and 1000; select @@rowcount n
+@holds: update of the key = update t set k = k + 1; select @@rowcount n
+@holds: update of odd rows = update t set v = v + 1 where p = 1; select @@rowcount n
+@holds: delete of every row = delete t output deleted.k
+@holds: delete of odd rows = delete t output deleted.k where p = 1
+@holds: merge = merge t using s on s.k = t.k when matched then update set v = t.v + 1 when not matched by target then insert (k, g, v, p) values (s.k, s.k, 0, 0); select @@rowcount n
+@touch: an update of a row passed = update t set v = v + 1000 where k = 20
+@touch: a delete of a row passed = delete t where k = 20
+@touch: a read of a row passed = select k, v from t where k = 20
+@touch: a read of a row ahead = select k, v from t where k = 80
+@touch: an update of a row ahead = update t set v = v + 1000 where k = 80
+## {holds} held at a row, beside {touch}
+S: create table t (k int not null primary key, g int not null, v int not null, p int not null, index ig (g)); insert t select value * 10, value * 100, 0, value % 2 from generate_series(1, 9); create table s (k int not null primary key); insert s select value * 5 from generate_series(1, 20)
+A: begin tran; update t set v = v + 100 where k = 50
+B: {holds}
+C: {touch}
+A: commit
+B?
+C?
+O: select k, v, p from t order by k
+
+@ahead: a read of a row ahead = select k, v from t where k = 80
+@ahead: an update of a row ahead = update t set v = v + 1000 where k = 80
+## an update of a join held at a row, beside {ahead}
+S: create table t (k int not null primary key, g int not null, v int not null, p int not null, index ig (g)); insert t select value * 10, value * 100, 0, value % 2 from generate_series(1, 9); create table s (k int not null primary key); insert s select value * 5 from generate_series(1, 20)
+A: begin tran; update t set v = v + 100 where k = 50
+B: update t set v = t.v + 1 from t join s on s.k = t.k; select @@rowcount n
+C: {ahead}
+A: commit
+B?
+C?
+O: select k, v, p from t order by k
+
+@passed: an update of a row passed = update t set v = v + 1000 where k = 20
+@passed: a delete of a row passed = delete t where k = 20
+@passed: a read of a row passed = select k, v from t where k = 20
+## an update of a join held at a row, beside {passed}
+known: a joined write and a MERGE read once every write in flight is over, and hold no row they pass (docs/locking.md, A writer's target read)
+S: create table t (k int not null primary key, g int not null, v int not null, p int not null, index ig (g)); insert t select value * 10, value * 100, 0, value % 2 from generate_series(1, 9); create table s (k int not null primary key); insert s select value * 5 from generate_series(1, 20)
+A: begin tran; update t set v = v + 100 where k = 50
+B: update t set v = t.v + 1 from t join s on s.k = t.k; select @@rowcount n
+C: {passed}
+A: commit
+B?
+C?
+O: select k, v, p from t order by k
+
+## an update's locks while it waits
+S: create table t (k int not null primary key, v int not null); insert t select value * 10, 0 from generate_series(1, 9)
+A: begin tran; update t set v = v + 100 where k = 50
+B: begin tran; update t set v = v + 1
+locks
+A: commit
+B?
+B: commit
+
+@spool: an index's column, every row = update t set g = g + 1
+@spool: an index's column, by a key range = update t set g = g + 1 where k between 1 and 100
+@spool: an index's column, by a residual = update t set g = g + 1 where p = 1
+@spool: an index's column, by its own range = update t set g = g + 1 where g between 100 and 900
+@spool: an index's column to a constant, by its own range = update t set g = 5 where g between 100 and 900
+@spool: an included column, by a key range = update t set i = i + 1 where k between 1 and 100
+@spool: a unique index's column, by a key range = update t set u = u + 100000 where k between 1 and 100
+@spool: the key, by a key range = update t set k = k + 1 where k between 1 and 100
+@spool: another column, by the index's range = update t set v = v + 1 where g between 100 and 900
+@spool: another column, by a subquery = update t set v = v + 1 where k in (select k from s)
+@spool: another column from a subquery = update t set v = (select max(k) from s) where k between 1 and 100
+@spool: another column from the same table = update t set v = (select max(v) from t) where k between 1 and 100
+@spool: top percent = update top (50) percent t set v = v + 1 where k between 1 and 100
+@spool: a delete by a key range = delete t where k between 1 and 100
+@spool: a delete by a subquery = delete t where k in (select k from s)
+@spool: a delete by a subquery on itself = delete t where v = (select min(v) from t) and k between 1 and 100
+@spool: a delete top percent = delete top (50) percent t where k between 1 and 100
+@setup: few = generate_series(1, 9)
+@setup: many = generate_series(1, 3000)
+## {spool}, beside a read of a row it has passed, {setup}
+S: create table t (k int not null primary key, g int not null, v int not null, p int not null, i int not null, u int not null unique, index ig (g) include (i)); insert t select value * 10, value * 100, 0, value % 2, 0, value from {setup}; create table s (k int not null primary key); insert s select value * 5 from generate_series(1, 20)
+A: begin tran; update t set v = v + 100 where k = 50
+B: {write}
+C: select v from t with (index(1)) where k = 30
+A: rollback
+B?
+C?
+
+@sorting: a TOP that sorts = with c as (select top (5) * from t order by g) update c set v = v + 1
+@sorting: numbered in parts = with c as (select *, row_number() over (partition by p order by k) n from t) update c set v = v + 1 where n <= 2
+@sorting: a delete of all but the first of each part = with c as (select *, row_number() over (partition by p order by k) n from t) delete c where n > 1
+## {sorting}, its locks while it waits for a row
+S: create table t (k int not null primary key, g int not null, v int not null, p int not null); insert t select value * 10, 100 - value, 0, value % 2 from generate_series(1, 9)
+A: begin tran; update t set v = v + 100 where k = 30
+B: {sorting}
+locks
+A: commit
+B?
+O: select k, v from t order by k
+
+@flowing: a TOP by the key = with c as (select top (5) * from t order by k) update c set v = v + 1
+@flowing: a TOP in no order = with c as (select top (5) * from t) update c set v = v + 1
+@flowing: a TOP over a predicate = with c as (select top (5) * from t where p = 1 order by k) update c set v = v + 1
+@flowing: numbered = with c as (select *, row_number() over (order by k) n from t) update c set v = v + 1 where n <= 5
+@flowing: a delete through a TOP by the key = with c as (select top (5) * from t order by k) delete c
+## {flowing}, its locks while it waits for a row
+known: the rows a body has yielded are held in U until the last is read (docs/locking.md, A writer's target read)
+S: create table t (k int not null primary key, g int not null, v int not null, p int not null); insert t select value * 10, 100 - value, 0, value % 2 from generate_series(1, 9)
+A: begin tran; update t set v = v + 100 where k = 30
+B: {flowing}
+locks
+A: commit
+B?
+O: select k, v from t order by k
+
+@body: a TOP by the key = with c as (select top (5) * from t order by k) update c set v = v + 1
+@body: a TOP in no order = with c as (select top (5) * from t) update c set v = v + 1
+@body: a TOP that sorts = with c as (select top (5) * from t order by g) update c set v = v + 1
+@body: a TOP over a predicate = with c as (select top (5) * from t where p = 1 order by k) update c set v = v + 1
+@body: numbered = with c as (select *, row_number() over (order by k) n from t) update c set v = v + 1 where n <= 5
+@body: numbered in parts = with c as (select *, row_number() over (partition by p order by k) n from t) update c set v = v + 1 where n <= 2
+@body: a delete through a TOP by the key = with c as (select top (5) * from t order by k) delete c
+@body: a delete of all but the first of each part = with c as (select *, row_number() over (partition by p order by k) n from t) delete c where n > 1
+## {body}, beside another of itself
+S: create table t (k int not null primary key, g int not null, v int not null, p int not null); insert t select value * 10, 100 - value, 0, value % 2 from generate_series(1, 9)
+A: begin tran; {body}
+B: {body}
+A: commit
+B?
+O: select k, v from t order by k
+
+## {body} under READ_COMMITTED_SNAPSHOT, beside another of itself
+S: declare @s nvarchar(300) = concat('alter database ', quotename(db_name()), ' set read_committed_snapshot on with rollback immediate'); exec (@s)
+S: create table t (k int not null primary key, g int not null, v int not null, p int not null); insert t select value * 10, 100 - value, 0, value % 2 from generate_series(1, 9)
+A: begin tran; {body}
+B: {body}
+A: commit
+B?
+O: select k, v from t order by k
+S: declare @s nvarchar(300) = concat('alter database ', quotename(db_name()), ' set read_committed_snapshot off with rollback immediate'); exec (@s)
