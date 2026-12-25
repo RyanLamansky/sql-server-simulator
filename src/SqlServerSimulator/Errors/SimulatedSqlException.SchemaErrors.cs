@@ -187,9 +187,12 @@ partial class SimulatedSqlException
         // The body binds as the statement compiles, so its missing object
         // refuses the batch there rather than deferring with the statement
         // (probed 2026-10-19 against SQL Server 2025).
-        static SimulatedSqlException BindingWithBatch(SimulatedSqlException report)
+        SimulatedSqlException BindingWithBatch(SimulatedSqlException report)
         {
             report.BindsWithBatch = true;
+            // Kept, or each query reading ahead to its FROM would bind the
+            // module twice, at every level of a chain of them.
+            report.RaisedByFromInOrder = error.RaisedByFromInOrder;
             return report;
         }
     }

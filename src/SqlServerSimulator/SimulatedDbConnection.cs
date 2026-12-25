@@ -2452,6 +2452,12 @@ public sealed class SimulatedDbConnection : DbConnection
     internal int InlinedBodyDepth;
 
     /// <summary>
+    /// The views and inline functions whose bodies are being bound, outermost
+    /// first: one named again beneath itself is refused (Msg 4429).
+    /// </summary>
+    internal readonly List<Schemas.SchemaObject> BodiesBeingBound = [];
+
+    /// <summary>
     /// The server's installed <c>nested triggers</c> option as the request
     /// running on this session began: real reads it as the batch compiles,
     /// so a <c>RECONFIGURE</c> takes effect from the next request, dynamic

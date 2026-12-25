@@ -41,6 +41,7 @@ partial class Simulation
         InlineTableValuedFunction function,
         Expression?[] arguments,
         MultiPartName writtenName,
+        int columnCount,
         bool[]? readerDemand = null,
         bool browseFlatten = false,
         Selection.TableHintInfo lockHints = default)
@@ -59,7 +60,7 @@ partial class Simulation
 
         // The body binds and runs in the function's own database, one row at a
         // time, since the referencing statement consumes it lazily.
-        var rows = InvokeInlineTvfCore(outerBatch, function, argValues, isDefault, tableArguments, writtenName, readerDemand, browseFlatten, lockHints);
+        var rows = InvokeInlineTvfCore(outerBatch, function, argValues, isDefault, tableArguments, writtenName, columnCount, readerDemand, browseFlatten, lockHints);
         return ReferenceEquals(function.Schema.Database, connection.CurrentDatabase)
             ? rows
             : ModuleDatabaseScope.Enumerate(connection, function.Schema.Database, rows);
@@ -108,6 +109,7 @@ partial class Simulation
         bool[] isDefault,
         HeapTable?[]? tableArguments,
         MultiPartName writtenName,
+        int columnCount,
         bool[]? readerDemand,
         bool browseFlatten,
         Selection.TableHintInfo lockHints)
@@ -172,8 +174,7 @@ partial class Simulation
             PermissionEnforcement.CheckModuleBodyReads(outerBatch, function, function.Schema.Database, bodySelection);
             // The columns the reference's query never reads go uncomputed.
             _ = bodySelection.AcceptDemand(readerDemand);
-            var resultSet = bodySelection.Execute(innerBatch, outerResolver: null);
-            foreach (var rowBytes in resultSet.RowBytes)
+            foreach (var rowBytes in LeadingColumns(bodySelection.Execute(innerBatch, outerResolver: null), columnCount))
                 yield return rowBytes;
         }
         finally
@@ -226,7 +227,9 @@ partial class Simulation
     internal static View FunctionDmlView(BatchContext batch, InlineTableValuedFunction inline, Expression?[] arguments, MultiPartName name)
     {
         var body = ParseInlineTvfCall(batch, inline, arguments, name, bindsOnly: false);
-        return UnstoredDmlView(body, inline.Schema.Database, name.ToString(), body.ColumnNames, isDerivedTable: false);
+        return body.Schema.Length < inline.OutputColumns.Length
+            ? throw SimulatedSqlException.ViewHasMoreColumnNamesThanColumns(name.ToString())
+            : UnstoredDmlView(body, inline.Schema.Database, name.ToString(), Array.ConvertAll(inline.OutputColumns, static column => column.Name), isDerivedTable: false);
     }
 
     /// <summary>
@@ -345,8 +348,64 @@ partial class Simulation
     {
         var (argValues, isDefault, _) = EvaluateFunctionArguments(
             inline, arguments, new RuntimeContext(written => throw SimulatedSqlException.InvalidColumnName(written), batch));
+        for (var i = 0; i < inline.Parameters.Length; i++)
+        {
+            if (isDefault[i] && inline.Parameters[i] is { TableType: null, Default: { } defaultExpr } param)
+                argValues[i] = defaultExpr.Run(new RuntimeContext(_ => throw SimulatedSqlException.MustDeclareScalarVariable(""), batch)).CoerceTo(param.Type);
+        }
+        return ParseInlineTvfBound(batch, inline, argValues, name, inlinesArguments, browseFlatten, bindsOnly, locksForOuter);
+    }
 
+    /// <summary>
+    /// The columns a call of <paramref name="function"/> reads: the names its
+    /// CREATE recorded, over the columns its body binds to by position, as a
+    /// view's are (probed 2026-12-25 against SQL Server 2025) — so a column
+    /// its <c>SELECT *</c> table gained or lost since shifts those past it,
+    /// and a mask one gained reaches the call. The recorded columns come back
+    /// unchanged where the body no longer binds, whose error the call's own
+    /// bind or run raises. Bound once per schema version, since a body bound
+    /// for each call that names it would bind those it names in turn twice a
+    /// level.
+    /// </summary>
+    internal static HeapColumn[] InlineTvfColumns(BatchContext batch, InlineTableValuedFunction function, MultiPartName writtenName)
+    {
+        var version = Volatile.Read(ref batch.Connection.Simulation.SchemaVersion);
+        if (function.BoundColumns is var (boundUnder, bound) && boundUnder == version)
+            return bound;
+        Selection body;
+        try
+        {
+#if DEBUG
+            using var principalIndependent = PlanCacheCaptureAudit.SuspendPrincipalWatch();
+#endif
+            body = ParseInlineTvfBound(batch, function, Array.ConvertAll(function.Parameters, static param => param.TableType is null ? SqlValue.Null(param.Type) : default), writtenName, bindsOnly: true, unvalued: true);
+        }
+        catch (Exception error) when (error is SimulatedSqlException { Number: not 4502, EndedLockWait: false } or NotSupportedException)
+        {
+            // A name missing under this schema version is missing to every
+            // call under it, and a chain of functions over one would look for
+            // it again along every path.
+            if (error is SimulatedSqlException { Number: 207 or 208 or 4104 or 4429 })
+                function.BoundColumns = (version, function.OutputColumns);
+            return function.OutputColumns;
+        }
+        var columns = ReboundColumns(function.OutputColumns, body, writtenName);
+        function.BoundColumns = (version, columns);
+        return columns;
+    }
+
+    /// <summary>
+    /// <see cref="ParseInlineTvfCall"/> with the parameters' values settled,
+    /// or with <paramref name="unvalued"/> their types alone, a table type's
+    /// standing for a table with no rows.
+    /// </summary>
+    private static Selection ParseInlineTvfBound(BatchContext batch, InlineTableValuedFunction inline, SqlValue[] argValues, MultiPartName name, bool inlinesArguments = false, bool browseFlatten = false, bool bindsOnly = true, bool locksForOuter = false, bool unvalued = false)
+    {
         var connection = batch.Connection;
+        if (connection.BodiesBeingBound.Contains(inline))
+            throw SimulatedSqlException.ViewReferencesItself(name.ToString());
+        if (connection.NestingLevel >= SimulatedDbConnection.MaxNestingLevel)
+            throw SimulatedSqlException.MaximumNestingLevelExceeded();
         using var bodyCommand = new SimulatedDbCommand(connection.Simulation, connection);
 #pragma warning disable CA2100 // the function's pre-validated stored body, not external input
         bodyCommand.CommandText = inline.BodyText;
@@ -357,12 +416,11 @@ partial class Simulation
             var param = inline.Parameters[i];
             if (param.TableType is not null)
                 continue;
-            var value = isDefault[i] && param.Default is { } defaultExpr
-                ? defaultExpr.Run(new RuntimeContext(_ => throw SimulatedSqlException.MustDeclareScalarVariable(""), batch)).CoerceTo(param.Type)
-                : argValues[i];
-            value = Parser.Expressions.Cast.ApplyCoercion(value, param.Type, param.DeclaredMaxLength);
+            var value = Parser.Expressions.Cast.ApplyCoercion(argValues[i], param.Type, param.DeclaredMaxLength);
             variables[param.Name] = new VariableSlot(param.Type, declaredMaxLength: param.DeclaredMaxLength, value, parameter: null) { SpelledNumeric = param.SpelledNumeric, XmlSchemaCollection = param.XmlSchemaCollection, XmlDocument = param.XmlDocument };
         }
+        // The body binds in the function's own database.
+        var moduleScope = ModuleDatabaseScope.Enter(connection, inline.Schema.Database, bindsIdentity: false);
         var savedQuotedIdentifiers = connection.QuotedIdentifiers;
         var savedAnsiNulls = connection.AnsiNulls;
         connection.QuotedIdentifiers = inline.UsesQuotedIdentifier;
@@ -375,6 +433,9 @@ partial class Simulation
             SuppressDiagnosticsResolution = true,
             BindsModuleDefinition = true,
             BindsOnly = bindsOnly,
+            // Without a value, a parameter in a TOP or OFFSET is settled from
+            // its type, as at CREATE, rather than refused as a NULL count.
+            CreateTimeBinding = unvalued,
             BoundFor = locksForOuter ? batch : null,
             InheritedLockHints = batch.InheritedLockHints,
             LineOffset = inline.BodyLineOffset,
@@ -382,8 +443,13 @@ partial class Simulation
             InlinesVariableValues = inlinesArguments,
             ModuleSchema = inline.Schema,
         };
+        if (unvalued)
+            SeedTableValuedParameters(innerBatch, batch, inline.Parameters);
         innerBatch.AdoptStatementFreezeFrom(batch);
         innerBatch.InheritCallerTriggerFrame(batch);
+        connection.NestingLevel++;
+        connection.InlinedBodyDepth++;
+        connection.BodiesBeingBound.Add(inline);
         try
         {
             var parser = innerBatch.Parser;
@@ -393,9 +459,13 @@ partial class Simulation
         }
         finally
         {
+            connection.NestingLevel--;
+            connection.InlinedBodyDepth--;
+            connection.BodiesBeingBound.RemoveAt(connection.BodiesBeingBound.Count - 1);
             connection.QuotedIdentifiers = savedQuotedIdentifiers;
             connection.AnsiNulls = savedAnsiNulls;
             innerBatch.ReleaseStatementSchemaLocks();
+            moduleScope.Exit();
         }
     }
 
@@ -411,7 +481,7 @@ partial class Simulation
         {
             return ParseBodyQuery(parser, position: QueryPosition.Inlined);
         }
-        catch (SimulatedSqlException error) when (error.Number is 207 or 208 or 4104)
+        catch (SimulatedSqlException error) when (error.Number is 207 or 208 or 4104 or 4429)
         {
             throw SimulatedSqlException.FollowedByViewBindingFailure(error, writtenName, function.Name);
         }

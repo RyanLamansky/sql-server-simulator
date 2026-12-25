@@ -368,6 +368,15 @@ internal sealed class InlineTableValuedFunction(
     /// reports for its columns.
     /// </summary>
     public byte[]? OutputWireFlags;
+
+    /// <summary>The columns a call reads as the body last bound (<c>Simulation.InlineTvfColumns</c>), and the schema version it bound under; null before any call.</summary>
+    public (long SchemaVersion, HeapColumn[] Columns)? BoundColumns
+    {
+        get => Volatile.Read(ref this.boundColumns) is { } bound ? (bound.Item1, bound.Item2) : null;
+        set => Volatile.Write(ref this.boundColumns, value is { } bound ? Tuple.Create(bound.SchemaVersion, bound.Columns) : null);
+    }
+
+    private Tuple<long, HeapColumn[]>? boundColumns;
 }
 
 /// <summary>

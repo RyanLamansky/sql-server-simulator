@@ -587,9 +587,13 @@ public sealed class ViewTests
         simulation.ExecuteBatches(
             "create table t (a int, b int)",
             "create view v as select * from t",
+            "create view vv as select a from v",
+            "create function f() returns table as return (select * from t)",
             "alter table t drop column b");
-        simulation.AssertSqlError("select * from v", 4502,
-            "View or function 'dbo.v' has more column names specified than columns defined.");
+        foreach (var written in (string[])["v", "dbo.v", "f()", "dbo.f()"])
+            simulation.AssertSqlError($"select * from {written}", 4502, $"View or function '{written.Replace("()", "", StringComparison.Ordinal)}' has more column names specified than columns defined.");
+        var nested = simulation.AssertSqlError("select * from vv", 4502);
+        CollectionAssert.AreEqual((int[])[4502, 4413], nested.Errors.Select(static error => error.Number).ToArray());
     }
 
     [TestMethod]

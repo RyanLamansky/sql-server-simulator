@@ -138,6 +138,8 @@ partial class Simulation
     internal HeapColumn[] BindViewColumns(BatchContext outerBatch, View view, MultiPartName writtenName, out Selection? body, ForSystemTimeClause? systemTime = null, bool browseFlatten = false, bool graphIdentity = false, bool carriesDeferredReads = false, Selection.TableHintInfo lockHints = default, bool isRead = false)
     {
         body = null;
+        if (outerBatch.Connection.BodiesBeingBound.Contains(view))
+            throw SimulatedSqlException.ViewReferencesItself(writtenName.ToString());
         Selection plan;
         // A FOR SYSTEM_TIME on the reference binds with the body, so a table
         // of it carrying its own is refused here (Msg 13590), and a body that
@@ -155,7 +157,7 @@ partial class Simulation
 #endif
             plan = ParseViewBodyPlan(outerBatch, view, bindsOnly: true, inherited, browseFlatten, graphIdentity, carriesDeferredReads, lockHints, isRead && !outerBatch.RunsBoundBody);
         }
-        catch (SimulatedSqlException error) when (error.Number is 207 or 208 or 4104 or 15281 or 13590)
+        catch (SimulatedSqlException error) when (error.Number is 207 or 208 or 4104 or 4429 or 4502 or 15281 or 13590)
         {
             throw SimulatedSqlException.FollowedByViewBindingFailure(error, writtenName, view.Name);
         }
@@ -167,10 +169,21 @@ partial class Simulation
             throw SimulatedSqlException.ForSystemTimeRequiresVersionedTable($"{view.Schema.Database.Name}.{view.Schema.Name}.{view.Name}", state: 1);
 
         body = plan;
-        var recorded = view.OutputColumns;
+        return ReboundColumns(view.OutputColumns, plan, writtenName);
+    }
+
+    /// <summary>
+    /// The columns a reference to a view or inline function reads, whose
+    /// CREATE recorded <paramref name="recorded"/>, over its body as
+    /// <paramref name="plan"/> binds it: the names recorded, over the body's
+    /// columns by position.
+    /// </summary>
+    /// <exception cref="SimulatedSqlException">Msg 4502: the body has fewer columns than names were recorded.</exception>
+    private static HeapColumn[] ReboundColumns(HeapColumn[] recorded, Selection plan, MultiPartName writtenName)
+    {
         var bound = plan.Schema;
         if (bound.Length < recorded.Length)
-            throw SimulatedSqlException.ViewHasMoreColumnNamesThanColumns($"{view.Schema.Name}.{view.Name}");
+            throw SimulatedSqlException.ViewHasMoreColumnNamesThanColumns(writtenName.ToString());
 
         var nullability = plan.ColumnNullability;
         // A column over a masked one masks as the body projects it, which
@@ -180,7 +193,7 @@ partial class Simulation
         for (var i = 0; i < recorded.Length; i++)
         {
             var mask = masks?[i];
-            if (ReferenceEquals(bound[i], recorded[i].Type) && mask is null)
+            if (ReferenceEquals(bound[i], recorded[i].Type) && ReferenceEquals(mask, recorded[i].DerivedMask))
                 continue;
             rebound ??= [.. recorded];
             var nullable = ReferenceEquals(bound[i], recorded[i].Type) ? recorded[i].Nullable : nullability is null || i >= nullability.Length || nullability[i];
@@ -258,6 +271,7 @@ partial class Simulation
         innerBatch.ReadForWriteOf(outerBatch);
         connection.NestingLevel++;
         connection.InlinedBodyDepth++;
+        connection.BodiesBeingBound.Add(view);
         try
         {
             var parser = innerBatch.Parser;
@@ -274,6 +288,7 @@ partial class Simulation
         {
             connection.NestingLevel--;
             connection.InlinedBodyDepth--;
+            connection.BodiesBeingBound.RemoveAt(connection.BodiesBeingBound.Count - 1);
             connection.QuotedIdentifiers = savedQuotedIdentifiers;
             connection.AnsiNulls = savedAnsiNulls;
             // The body's batch is never dispatched, so nothing else releases
@@ -415,20 +430,8 @@ partial class Simulation
                 }
                 yield break;
             }
-            var resultSet = effective.Execute(innerBatch, outerResolver: null);
-            if (resultSet.Schema.Length > columnCount)
-            {
-                // The body grew since CREATE; the reference reads only the
-                // leading columns the view recorded names for.
-                var leading = resultSet.Schema[..columnCount];
-                foreach (var values in resultSet.RowValues)
-                    yield return RowEncoder.EncodeRow(leading, values.AsSpan(0, columnCount));
-            }
-            else
-            {
-                foreach (var rowBytes in resultSet.RowBytes)
-                    yield return rowBytes;
-            }
+            foreach (var rowBytes in LeadingColumns(effective.Execute(innerBatch, outerResolver: null), columnCount))
+                yield return rowBytes;
         }
         finally
         {
@@ -441,6 +444,19 @@ partial class Simulation
             // referencing statement's own release leaves them behind and they
             // outlive the connection entirely.
             innerBatch.ReleaseStatementSchemaLocks();
+        }
+    }
+
+    /// <summary>The rows of a view's or inline function's body, of which a reference reads the <paramref name="columnCount"/> leading columns CREATE recorded names for when the body has grown since.</summary>
+    private static IEnumerable<byte[]> LeadingColumns(SimulatedSqlResultSet body, int columnCount)
+    {
+        return body.Schema.Length > columnCount ? Cut(body, columnCount) : body.RowBytes;
+
+        static IEnumerable<byte[]> Cut(SimulatedSqlResultSet body, int columnCount)
+        {
+            var leading = body.Schema[..columnCount];
+            foreach (var values in body.RowValues)
+                yield return RowEncoder.EncodeRow(leading, values.AsSpan(0, columnCount));
         }
     }
 }

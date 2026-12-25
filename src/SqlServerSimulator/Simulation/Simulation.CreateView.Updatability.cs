@@ -641,7 +641,12 @@ partial class Simulation
     {
         var collation = database.Collation;
         var (baseTable, baseColumnOrdinals, rejection, visibilityCheck, checkOptionCheck, isJoinUpdatable, partitionedBase) = AnalyzeViewUpdatability(collation, body, withCheckOption: false, correlated);
-        var outputColumns = ComputeViewOutputColumns(collation, body, [.. columnNames], name);
+        // An inline function's body may have grown past the names its CREATE
+        // recorded, and a write names the recorded columns alone.
+        var unnamed = Enumerable.Range(columnNames.Length, body.Schema.Length - columnNames.Length).Select(static i => $"\0{i}");
+        var outputColumns = ComputeViewOutputColumns(collation, body, [.. columnNames, .. unnamed], name)[..columnNames.Length];
+        if (baseColumnOrdinals.Length > columnNames.Length)
+            baseColumnOrdinals = baseColumnOrdinals[..columnNames.Length];
         return new View(
             database.Schemas[Database.DefaultSchemaName],
             name,

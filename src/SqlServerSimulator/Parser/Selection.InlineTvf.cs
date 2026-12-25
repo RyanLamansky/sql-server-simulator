@@ -37,7 +37,7 @@ partial class Selection
     /// <param name="function">The function called.</param>
     /// <param name="arguments">The call's arguments, null for a <c>DEFAULT</c>.</param>
     /// <param name="writtenName">The name the call was written with.</param>
-    /// <param name="columns">The columns the call reads, the function's own unless a browse statement flattens it.</param>
+    /// <param name="columns">The columns the call reads, those its body binds to now (<c>Simulation.InlineTvfColumns</c>); null for those its CREATE recorded.</param>
     /// <param name="browseFlatten">
     /// Whether a browse statement flattens the body, which then carries its
     /// base tables' hidden browse columns after the function's own (see
@@ -63,7 +63,7 @@ partial class Selection
             hasOrderBy: false,
             hasTopOrOffsetOrFetch: false,
             rowSource: (outerBatch, outerResolver) =>
-                outerBatch.Connection.Simulation.InvokeInlineTvf(outerBatch, outerResolver, function, arguments, writtenName, self!.ReaderDemand, browseFlatten, lockHints))
+                outerBatch.Connection.Simulation.InvokeInlineTvf(outerBatch, outerResolver, function, arguments, writtenName, columns.Length, self!.ReaderDemand, browseFlatten, lockHints))
         {
             // An identity column reads through the function as an ordinary
             // updatable one (probed 2026-09-26 against SQL Server 2025).

@@ -940,6 +940,14 @@ partial class SimulatedSqlException
         new($"View or function '{viewName}' has more column names specified than columns defined.", 4502, 16, 1);
 
     /// <summary>
+    /// Mimics SQL Server error 4429: a view or inline function whose body,
+    /// as it is read, leads back to it. Defining one is allowed (probed
+    /// 2026-12-25 against SQL Server 2025).
+    /// </summary>
+    internal static SimulatedSqlException ViewReferencesItself(string viewName) =>
+        new($"View or function '{viewName}' contains a self-reference. Views or functions cannot reference themselves directly or indirectly.", 4429, 16, 1) { BindsWithBatch = true };
+
+    /// <summary>
     /// Mimics SQL Server error 8159: a column-rename list has more names than
     /// the rowset it renames produces — a CTE / view body projection or a
     /// table-value-constructor derived table with fewer columns than its

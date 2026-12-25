@@ -1727,9 +1727,20 @@ internal sealed partial class Selection
                                 _ => SimulatedSqlException.SyntaxErrorNear(context),
                             };
                         }
+                        // Ahead of the function's columns, whose table a change
+                        // would otherwise reach between them and its lock.
+                        // Bound where the walk reports what the body refuses
+                        // and where a running statement locks its tables, not
+                        // under every other parse of a body that names it,
+                        // which would double at each level.
+                        if (function is InlineTableValuedFunction expanded
+                            && (context.Batch.IsSkipping || context.Batch.BoundFor is not null || context.Batch is { BindsOnly: false, RunsBoundBody: false }))
+                        {
+                            Simulation.BindInlineTvfBody(context.Batch, expanded, tvfArgs, objectName);
+                        }
                         var outputColumns = function switch
                         {
-                            InlineTableValuedFunction inline => Simulation.InlineTvfColumnsWithCurrentMasks(context, inline),
+                            InlineTableValuedFunction inline => Simulation.InlineTvfColumns(context.Batch, inline, objectName),
                             ClrTableValuedFunction clr => clr.OutputColumns,
                             _ => ((MultiStatementTableValuedFunction)function).OutputColumns,
                         };
@@ -1751,16 +1762,8 @@ internal sealed partial class Selection
                         _ = context.IndexedViewShapeCollector?.TableValuedFunction ??= $"{function.Schema.Name}.{function.Name}";
                         // An inline function's body expands into the query, and
                         // the scalar functions it calls inline with it.
-                        if (function is InlineTableValuedFunction expanded)
-                        {
-                            InlinedScalarCalls.Note(context, expanded);
-                            // Bound where the walk reports what its body
-                            // refuses and where a running statement locks its
-                            // tables, not under every other parse of a body
-                            // that names it, which would double at each level.
-                            if (context.Batch.IsSkipping || context.Batch.BoundFor is not null || context.Batch is { BindsOnly: false, RunsBoundBody: false })
-                                Simulation.BindInlineTvfBody(context.Batch, expanded, tvfArgs, objectName);
-                        }
+                        if (function is InlineTableValuedFunction noted)
+                            InlinedScalarCalls.Note(context, noted);
                         // A browse statement flattens an inline function as it
                         // does a view, its body carrying its tables' hidden
                         // browse columns after the function's own.
@@ -1781,7 +1784,7 @@ internal sealed partial class Selection
                         var lateralPlan = function switch
                         {
                             InlineTableValuedFunction inlineTvf when inlineBrowseBody is not null => Selection.ForInlineTvf(inlineTvf, tvfArgs, objectName, outputColumns, browseFlatten: true, lockHints: context.Batch.InheritedLockHints),
-                            InlineTableValuedFunction inlineTvf => Selection.ForInlineTvf(inlineTvf, tvfArgs, objectName, lockHints: context.Batch.InheritedLockHints).DeferringAs(Simulation.InlineTvfOfferBody(context.Batch, inlineTvf, tvfArgs, objectName)),
+                            InlineTableValuedFunction inlineTvf => Selection.ForInlineTvf(inlineTvf, tvfArgs, objectName, outputColumns, lockHints: context.Batch.InheritedLockHints).DeferringAs(Simulation.InlineTvfOfferBody(context.Batch, inlineTvf, tvfArgs, objectName)),
                             ClrTableValuedFunction clrTvf => Selection.ForClrTvf(context.Batch, clrTvf, tvfArgs),
                             _ => Selection.ForMultiStatementTvf((MultiStatementTableValuedFunction)function, tvfArgs),
                         };
