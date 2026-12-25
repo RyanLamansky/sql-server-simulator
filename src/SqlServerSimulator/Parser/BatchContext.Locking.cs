@@ -1490,12 +1490,12 @@ internal sealed partial class BatchContext
         // every transaction's first delete of a table.
         var images = table.SupersededKeyImages.GetOrAdd(connection.LockOwner, static _ => new(concurrencyLevel: 1, capacity: 0));
         var savepoints = connection.CurrentTransaction?.SavepointsSet ?? 0;
-        if (!images.TryAdd((pageIndex, slotIndex), new SupersededRow(image, resource, savepoints)))
+        if (!images.TryAdd((pageIndex, slotIndex), new SupersededRow(image, table.Heap.UniquifierOf((pageIndex, slotIndex)), resource, savepoints)))
         {
             // The transaction wrote the row before: a rollback brings back the
             // image from before that write, so this one joins it.
             var noted = images[(pageIndex, slotIndex)];
-            images[(pageIndex, slotIndex)] = ReferenceEquals(noted.Lock, resource) ? noted.Then(table, image, savepoints) : new SupersededRow(image, resource, savepoints);
+            images[(pageIndex, slotIndex)] = ReferenceEquals(noted.Lock, resource) ? noted.Then(table, image, savepoints) : new SupersededRow(image, table.Heap.UniquifierOf((pageIndex, slotIndex)), resource, savepoints);
         }
         _ = Interlocked.Increment(ref table.RowsSuperseded);
         if (ReferenceEquals(this.CurrentStatement.CountsRowsSupersededOf, table))
@@ -1598,6 +1598,26 @@ internal sealed partial class BatchContext
                 (found ??= []).Add(image);
         }
         return found is null ? [] : [.. found];
+    }
+
+    /// <summary>
+    /// The uniquifier a cursor lists the row at <paramref name="address"/> by:
+    /// for one another session's transaction is writing, that from before its
+    /// writes, whose place the cursor comes to first and waits for the
+    /// transaction at. By the one a write has given it, uncommitted, the cursor
+    /// passed that place, and missed the row once the write was rolled back.
+    /// </summary>
+    public long UniquifierToListBy(HeapTable table, (int Page, int Slot) address, bool inFlight)
+    {
+        if (inFlight)
+        {
+            foreach (var (owner, images) in table.SupersededKeyImages)
+            {
+                if (!ReferenceEquals(owner, this.Connection.LockOwner) && images.TryGetValue(address, out var superseded))
+                    return superseded.Uniquifier;
+            }
+        }
+        return table.Heap.UniquifierOf(address);
     }
 
     /// <summary>
@@ -2917,7 +2937,7 @@ internal sealed partial class BatchContext
                 // once it is read.
                 if (inPlace && bytes is null && (!StillWalksInKeyOrder(table, ref orderGeneration, ref superseded) || (more && batch.MayComeBack(table, (pageIndex, slotIndex)))))
                 {
-                    foreach (var row in Selection.ReadScan(table, batch, plan, lastRead is null ? null : (lastRead, lastAddress)))
+                    foreach (var row in Selection.ReadScan(table, batch, plan, lastRead is null ? null : (lastRead, lastAddress), reach))
                         yield return row;
                     yield break;
                 }
@@ -2957,7 +2977,7 @@ internal sealed partial class BatchContext
                     {
                         if (inPlace)
                         {
-                            foreach (var row in Selection.ReadScan(table, batch, plan, lastRead is null ? null : (lastRead, lastAddress)))
+                            foreach (var row in Selection.ReadScan(table, batch, plan, lastRead is null ? null : (lastRead, lastAddress), reach))
                                 yield return row;
                             yield break;
                         }
@@ -3005,7 +3025,7 @@ internal sealed partial class BatchContext
                     if ((cameIn || ++walked % 64 == 0 || statement.Suspensions != suspensions || Volatile.Read(ref table.RowsSuperseded) != superseded)
                         && !StillWalksInKeyOrder(table, ref orderGeneration, ref superseded))
                     {
-                        foreach (var row in Selection.ReadScan(table, batch, plan, lastRead is null ? null : (lastRead, lastAddress)))
+                        foreach (var row in Selection.ReadScan(table, batch, plan, lastRead is null ? null : (lastRead, lastAddress), reach))
                             yield return row;
                         yield break;
                     }

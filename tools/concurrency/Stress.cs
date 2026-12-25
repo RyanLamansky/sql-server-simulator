@@ -80,16 +80,25 @@ internal static class Stress
             ("static for select k from {t} order by k", true),
             ("keyset for select k from {t} where k > 0", false),
         ];
+        string[] rekeys =
+        [
+            "update {t} set c = c where k = {k}",
+            "update {t} set c = 2 where k = {k}",
+            "update {t} set c = c where k = {k}; delete {t} where k = {k}",
+            "save tran s; update {t} set c = c where k <= 60; rollback tran s; update {t} set c = 0 where k = {k}",
+        ];
         // A narrow clustered table, one spread over pages a delete can empty,
-        // and a heap.
-        (string Table, string Key, int Width)[] tables = [("narrow", "primary key", 100), ("wide", "primary key", 3000), ("heap", "", 100)];
+        // a heap, and one whose rows share few clustered keys.
+        (string Table, string Key, int Width)[] tables =
+            [("narrow", "primary key", 100), ("wide", "primary key", 3000), ("heap", "", 100), ("shared", ", c int not null default 1, index cx clustered (c)", 1000)];
         foreach (var (table, key, width) in tables)
         {
+            var changes = table == "shared" ? [.. writes, .. rekeys, .. rekeys] : writes;
             run.Setup($"create table {table} (k int not null {key}, v int not null, p char({width}) not null default 'x', index ix (v)); insert {table} (k, v) select value * 10, value * 10 from generate_series(1, {Rows})");
             for (var i = 0; i < 2; i++)
             {
                 run.Start($"writer of {table}", (connection, random) =>
-                    Execute(connection, $"begin tran; {Pick(writes, random).Replace("{t}", table).Replace("{k}", $"{random.Next(1, Rows + 1) * 10}")}; rollback"));
+                    Execute(connection, $"begin tran; {Pick(changes, random).Replace("{t}", table).Replace("{k}", $"{random.Next(1, Rows + 1) * 10}")}; rollback"));
             }
             run.Start($"reader of {table}", (connection, random) =>
             {

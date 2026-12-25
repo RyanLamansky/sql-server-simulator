@@ -525,3 +525,105 @@ A: rollback
 B: close c; deallocate c
   B: done
 
+## a dynamic cursor over rows sharing a clustered key, one given its key anew, which ends in commit #c26ed26c
+A: begin tran; update t set k = k where id = 3
+  A: 1 affected
+B: declare c cursor global dynamic for select id from t; open c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|1] 1 rows [2|1] 1 rows [4|1]
+B?
+B: fetch c; fetch c; fetch c; fetch c
+  B: 1 rows [5|1] 1 rows [6|1] 1 rows [3|1] 0 rows []
+
+## a dynamic cursor over rows sharing a clustered key, one given its key anew, which ends in rollback #72ea7f1b
+A: begin tran; update t set k = k where id = 3
+  A: 1 affected
+B: declare c cursor global dynamic for select id from t; open c; fetch c; fetch c; fetch c
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1|1] 1 rows [2|1] 1 rows [3|1]
+B?
+B: fetch c; fetch c; fetch c; fetch c
+  B: 1 rows [4|1] 1 rows [5|1] 1 rows [6|1] 0 rows []
+
+## a dynamic cursor over rows sharing a clustered key, one given another key, which ends in commit #f9be3467
+A: begin tran; update t set k = 2 where id = 3
+  A: 1 affected
+B: declare c cursor global dynamic for select id from t; open c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1|1] 1 rows [2|1] 1 rows [4|1]
+B?
+B: fetch c; fetch c; fetch c; fetch c
+  B: 1 rows [5|1] 1 rows [6|1] 1 rows [3|1] 0 rows []
+
+## a dynamic cursor over rows sharing a clustered key, one given another key, which ends in rollback #0d766bb5
+A: begin tran; update t set k = 2 where id = 3
+  A: 1 affected
+B: declare c cursor global dynamic for select id from t; open c; fetch c; fetch c; fetch c
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1|1] 1 rows [2|1] 1 rows [3|1]
+B?
+B: fetch c; fetch c; fetch c; fetch c
+  B: 1 rows [4|1] 1 rows [5|1] 1 rows [6|1] 0 rows []
+
+## a dynamic cursor over rows sharing a clustered key, one given the first its key anew, which ends in commit #2a01346e
+A: begin tran; update t set k = k where id = 1
+  A: 1 affected
+B: declare c cursor global dynamic for select id from t; open c; fetch c; fetch c; fetch c
+  B waits
+A: commit
+  A: done
+  B: 1 rows [2|1] 1 rows [3|1] 1 rows [4|1]
+B?
+B: fetch c; fetch c; fetch c; fetch c
+  B: 1 rows [5|1] 1 rows [6|1] 1 rows [1|1] 0 rows []
+
+## a dynamic cursor over rows sharing a clustered key, one given the first its key anew, which ends in rollback #506d1dac
+A: begin tran; update t set k = k where id = 1
+  A: 1 affected
+B: declare c cursor global dynamic for select id from t; open c; fetch c; fetch c; fetch c
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1|1] 1 rows [2|1] 1 rows [3|1]
+B?
+B: fetch c; fetch c; fetch c; fetch c
+  B: 1 rows [4|1] 1 rows [5|1] 1 rows [6|1] 0 rows []
+
+## a read of rows sharing a clustered key, one given its key anew, rolled back #349ab5cc
+A: begin tran; update t set k = k where id = 3
+  A: 1 affected
+B: select id from t
+  B waits
+A: rollback
+  A: done
+  B: 6 rows [1 2 3 4 5 6]
+B?
+
+## a read of rows sharing a clustered key, one given another key, rolled back #9eef6786
+A: begin tran; update t set k = 2 where id = 3
+  A: 1 affected
+B: select id from t
+  B waits
+A: rollback
+  A: done
+  B: 6 rows [1 2 3 4 5 6]
+B?
+
+## a read of rows sharing a clustered key, one given the first its key anew, rolled back #0c98fa2b
+A: begin tran; update t set k = k where id = 1
+  A: 1 affected
+B: select id from t
+  B waits
+A: rollback
+  A: done
+  B: 6 rows [1 2 3 4 5 6]
+B?
+

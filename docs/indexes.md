@@ -954,6 +954,9 @@ Those reads reach the seek as the base-table source's `FromSource.ReadColumns`, 
 Not modeled yet:
 
 - **Real's tipping point.** A range real expects few rows from reads in the index's order there and in the scan's order here.
+- **Rows sharing a clustered key.** Real reads them in the order they came to the key, one whose key was assigned, or that was put back or inserted into freed room, last (probed 2026-12-25 against SQL Server 2025, by a scan, by a seek of the key and through another index).
+  A scan and a seek of the key here go by their addresses, and only a seek through another index puts a re-keyed one last (`Heap.Uniquifiers`).
+  Built once for scans too, it made each go through every row's key and cost a `TOP (1)` of 200,000 rows 7 ms for 0.005 ms, and an insert had to draw a uniquifier as well.
   `LIKE 'SP%'` over `Orders` is one: real's string-summary estimate was 1.6 rows where 13 matched, so it seeked, while `GR%`, also matching 13, was estimated at 16 and scanned.
 - **Equality and `IN` seeks.** These keep the index's order whatever the query reads, so `IN (5, 1)` over a one-page table reads ids 9, 2 here and 2, 9 on real.
   A heap's `SELECT * … WHERE a IN (3, 1)` likewise reads in index order here where real reads by RID.

@@ -41,11 +41,29 @@ public sealed class SeekJournalTests
     {
         var heap = new Heap();
         heap.KeepSeekJournal();
-        var until = heap.KeepSeekJournalAWhile();
+        var asked = false;
+        heap.KeepSeekJournalAWhile(ref asked);
         var before = Write(heap, 5000, 100);
         heap.LetGoOfSeekJournal();
         IsNotNull(heap.SnapshotSeekJournalSince(before, out _));
-        heap.EndSeekJournalWindow(until);
+        heap.EndSeekJournalWindow();
+        IsNull(heap.SnapshotSeekJournalSince(before, out _));
+    }
+
+    /// <summary>One read's end leaves alone what another that asked beside it goes on by.</summary>
+    [TestMethod]
+    public void WindowEnded_StaysForAnotherReadThatAsked()
+    {
+        var heap = new Heap();
+        heap.KeepSeekJournal();
+        var (first, second) = (false, false);
+        heap.KeepSeekJournalAWhile(ref first);
+        heap.KeepSeekJournalAWhile(ref second);
+        var before = Write(heap, 5000, 100);
+        heap.LetGoOfSeekJournal();
+        heap.EndSeekJournalWindow();
+        IsNotNull(heap.SnapshotSeekJournalSince(before, out _));
+        heap.EndSeekJournalWindow();
         IsNull(heap.SnapshotSeekJournalSince(before, out _));
     }
 

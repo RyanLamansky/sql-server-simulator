@@ -707,7 +707,12 @@ internal sealed class UndoLog(LobReclamation? reclamation)
             // not the live (now tombstoned) slot.
             using var latch = this.Heap.EnterLatch();
             if (this.FreeOnCommit)
+            {
                 FreeChainsAtSlot(this.Heap, this.PageIndex, this.SlotIndex, reclamation);
+                // A version of the row keeps its place among those sharing its
+                // key, which a snapshot's cursor finds it by.
+                _ = this.Heap.Uniquifiers?.TryRemove((this.PageIndex, this.SlotIndex), out _);
+            }
             this.Heap.Pages[this.PageIndex].MarkSlotReclaimable(this.SlotIndex);
             this.Heap.MarkPageReclaimable(this.PageIndex);
         }

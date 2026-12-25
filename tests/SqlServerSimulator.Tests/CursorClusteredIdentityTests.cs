@@ -269,4 +269,21 @@ public sealed class CursorClusteredIdentityTests
             16929);
         AreEqual(3621, ex.Errors[^1].Number);
     }
+
+    /// <summary>A snapshot's cursor finds a row another session has deleted since where it stood, one whose key was assigned among them.</summary>
+    [TestMethod]
+    [DataRow("keyset", 3)]
+    [DataRow("keyset", 6)]
+    [DataRow("dynamic", 3)]
+    [DataRow("dynamic", 6)]
+    public void SnapshotCursor_FindsADeletedRowGivenAnotherPlace(string kind, int deleted)
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("alter database current set allow_snapshot_isolation on");
+        _ = sim.ExecuteNonQuery("create table t (k int not null, id int not null); create clustered index cx on t (k); insert t select 1, value from generate_series(1, 8); update t set k = 1 where id in (1, 3, 6)");
+        using var reader = sim.CreateOpenConnection();
+        _ = reader.CreateCommand($"set transaction isolation level snapshot; begin tran; declare c cursor global scroll {kind} for select id from t; open c; declare @i int; fetch c into @i; fetch c into @i; fetch c into @i; fetch c into @i; fetch c into @i; fetch c into @i").ExecuteNonQuery();
+        _ = sim.ExecuteNonQuery($"delete t where id = {deleted}");
+        AreEqual("3 6", reader.CreateCommand("declare @i int, @s varchar(50) = ''; fetch c into @i; while @@fetch_status <> -1 begin set @s += iif(@@fetch_status = 0, concat(' ', @i), ' -'); fetch c into @i end; select ltrim(@s)").ExecuteScalar());
+    }
 }

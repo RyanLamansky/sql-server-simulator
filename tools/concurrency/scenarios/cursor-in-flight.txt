@@ -42,3 +42,22 @@ A: begin tran; update t set v = 0 where id = 6; update t set v = 6 where id = 6
 B: declare c cursor global dynamic for {ored}; open c; fetch c; fetch c
 A: rollback
 B: close c; deallocate c
+
+@assigned: its key anew = update t set k = k where id = 3
+@assigned: another key = update t set k = 2 where id = 3
+@assigned: the first its key anew = update t set k = k where id = 1
+@ends: commit = commit
+@ends: rollback = rollback
+## a dynamic cursor over rows sharing a clustered key, one given {assigned}, which ends in {ends}
+S: create table t (k int not null, id int not null); create clustered index cx on t (k); insert t select 1, value from generate_series(1, 6)
+A: begin tran; {assigned}
+B: declare c cursor global dynamic for select id from t; open c; fetch c; fetch c; fetch c
+A: {ends}
+B?
+B: fetch c; fetch c; fetch c; fetch c
+## a read of rows sharing a clustered key, one given {assigned}, rolled back
+S: create table t (k int not null, id int not null); create clustered index cx on t (k); insert t select 1, value from generate_series(1, 6)
+A: begin tran; {assigned}
+B: select id from t
+A: rollback
+B?

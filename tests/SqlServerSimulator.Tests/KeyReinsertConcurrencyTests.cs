@@ -71,6 +71,65 @@ public sealed class KeyReinsertConcurrencyTests
     }
 
     /// <summary>
+    /// A row given the key others have is met by a read come to the middle of
+    /// them, though it lies ahead of them all and the writes since are too many
+    /// to go by one at a time.
+    /// </summary>
+    [TestMethod]
+    [DataRow("select id, p from t where a between 1 and 300")]
+    [DataRow("select id, p from t where k = 1")]
+    [DataRow("select id, p from t")]
+    public void ReadBesideManyWrites_MeetsARowGivenTheOthersKey(string read)
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("""
+            create table t (k int not null, id int not null, a int not null, b int not null default 0, p char(2000) not null default 'x');
+            create clustered index cx on t (k);
+            create index ia on t (a);
+            insert t (k, id, a) values (2, 1, 1);
+            insert t (k, id, a) select 1, value, value from generate_series(2, 1000);
+            update t set k = 1 where id = 1
+            """);
+        using var reader = sim.CreateOpenConnection();
+        using var command = reader.CreateCommand(read);
+        using var rows = command.ExecuteReader();
+        var ids = new List<int>();
+        while (rows.Read())
+        {
+            ids.Add(rows.GetInt32(0));
+            if (ids.Count == 30)
+                _ = sim.ExecuteNonQuery("declare @i int = 0; while @i < 8 begin update t set b = b + 1 where id > 900; set @i += 1 end");
+        }
+        CollectionAssert.AreEqual(Enumerable.Range(1, read.Contains("300") ? 300 : 1000).ToArray(), ids.Order().ToArray());
+    }
+
+    /// <summary>
+    /// Rows sharing a clustered key are each met once beside a transaction that
+    /// gives some of them their key anew, or another, whatever it does in the
+    /// end.
+    /// </summary>
+    [TestMethod]
+    [DataRow("k = 2", "id = 3", "rollback")]
+    [DataRow("k = k", "id = 3", "rollback")]
+    [DataRow("k = k", "id = 1", "rollback")]
+    [DataRow("k = k", "id = 3", "commit")]
+    [DataRow("k = k", "id between 2 and 5", "commit")]
+    public async Task ReadBesideAKeyBeingAssigned_MeetsEachRowOfItOnce(string set, string of, string end)
+    {
+        foreach (var read in new[] { "select id from t", "select id from t where k = 1", "select id from t with (repeatableread) where a > 0" })
+        {
+            var sim = new Simulation();
+            _ = sim.ExecuteNonQuery("create table t (k int not null, id int not null, a int not null); create clustered index cx on t (k); create index ia on t (a); insert t select 1, value, value from generate_series(1, 6); update t set k = 1 where id = 2");
+            using var writer = sim.CreateOpenConnection();
+            using var reader = sim.CreateOpenConnection();
+            _ = writer.CreateCommand($"begin tran; update t set {set} where {of}").ExecuteNonQuery();
+            var blocked = await sim.StartBlocked(reader, read, TestContext.CancellationToken);
+            _ = writer.CreateCommand(end).ExecuteNonQuery();
+            AreEqual("1 2 3 4 5 6", string.Join(' ', (await blocked).Order()), read);
+        }
+    }
+
+    /// <summary>
     /// A delete undone between a read's finding its rows and putting them in
     /// order leaves the row where it was: met once, there, and not again or not
     /// at all.

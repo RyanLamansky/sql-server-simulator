@@ -735,6 +735,7 @@ Real reads the index as it goes, and all it keeps is its place, so what other se
 - One moved ahead that was returned before is returned a second time at `READ COMMITTED`, which holds no lock on a row it has passed.
 - Nothing at or behind the place is returned, a row that took the key passed last included.
 - Rows sharing a key follow their row locator: the clustered key, or on a heap the address.
+  Rows sharing a clustered key stand in the order they came to it: one whose key was assigned, to the same value too, or that was put back, goes last (probed 2026-12-25).
 - An `OFFSET` counts the rows it skips where they stand as the scan passes them.
 
 An `ORDER BY`'s read (`Selection.KeyOrderScan`) works the same way: it reads ahead in short runs (`HeapSeekCache.RowsPast`), and a run is read again from the scan's place once the heap is written.
@@ -745,6 +746,8 @@ Rows sharing a key stand by their addresses there, so one deleted and inserted a
 A seek or a clustered scan (`Selection.ReadSeek`) lists its rows once, in any order the read has, an `IN` list's or a descending key's too, and compares the heap's generation once a row.
 Once something has been written it merges the list, by place, with what the list lacks (`Selection.SeekRest`): the keys in flight as the rows were listed, and what the seek journal says came in or moved since.
 A row is passed over that stands at or behind the place reached, or whose key was read before its row went elsewhere, and one a writer moved is read in its new place.
+Of the rows sharing a clustered key none it hasn't read counts as behind until it leaves the key, since what comes to a key goes last there.
+Placing them by the uniquifier each is given (`Heap.Uniquifiers`), as a cursor does, cost a read rows instead: a transaction gives one before it commits, and rolled back takes it back, so one row in a hundred reads was looked for where it no longer stood (tried 2026-12-25).
 A row deleted between its being listed and the list's being sorted has no place in it, so it is left out and comes in as those do, by the place it had (`SeekOrder.Placed`): kept at the end, it was lost or read twice once its delete was rolled back.
 The journal keeps 512 writes, or one for every 64 rows of the table where that is more.
 While such a read lists its rows, waits for one or goes on from one to the next within a fifth of a second it keeps more, up to 16 MB of row images or a quarter of the table's bytes (`Heap.KeepSeekJournal`), rollbacks included, which otherwise drop it when they undo more than it keeps.

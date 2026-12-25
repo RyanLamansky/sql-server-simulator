@@ -113,6 +113,7 @@ Collation equality decides a key match (`'b'` → `'B'` keeps a case-insensitive
 
 The uniquifier is `Heap.Uniquifiers`: an UPDATE, MERGE, or ON UPDATE CASCADE that assigns a column of a non-unique clustered key draws the row a fresh value from a per-heap counter (`ClusteredScan.NoteKeyAssignment`), and the undo log restores the old one on rollback — real's rolled-back key update leaves the member whole.
 A row never so updated reads 0, so the member matches on its key, its uniquifier and its address together.
+A row another transaction is writing is listed by the uniquifier it had before (`BatchContext.UniquifierToListBy`), so the cursor waits for it there, as real's does, rather than pass it for one that a rollback then puts back.
 
 A cursor walks a clustered table in its key order — NULLs first under an ascending column, reversed under a descending one — then by uniquifier, and a heap in write order (`CompareCursorRows`), for KEYSET membership and DYNAMIC navigation alike; an ORDER BY's ties fall to the same order, and a join nests each source's.
 So a DYNAMIC cursor meets a row whose key an UPDATE moved ahead of it again, a row moved behind it never, and duplicates of a non-unique key in the order their uniquifiers were drawn — insertion order, with a row an UPDATE moved onto the key after the ones already there.

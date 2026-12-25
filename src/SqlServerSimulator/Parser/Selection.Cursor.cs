@@ -1916,7 +1916,7 @@ internal sealed partial class Selection
                     _ = (scan.InFlight ??= []).Add(scan.Bytes.Count);
                 scan.Bytes.Add(bytes);
                 scan.Rids.Add((page, slot));
-                scan.Uniquifiers.Add(uniquified ? table.Heap.UniquifierOf((page, slot)) : 0);
+                scan.Uniquifiers.Add(uniquified ? batch.UniquifierToListBy(table, (page, slot), inFlight) : 0);
                 if (ordinals is not { } keyOrdinals)
                 {
                     scan.IdentityKeys.Add(null);

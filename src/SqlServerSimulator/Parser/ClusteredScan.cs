@@ -174,6 +174,9 @@ internal static class ClusteredScan
 
         public int Compare(SqlValue[] x, SqlValue[] y) => this.Order.Comparer.Compare(x, y);
 
+        /// <summary>Whether rows of one place stand by their addresses, as on a heap, rather than in the order they came to a clustered key.</summary>
+        public readonly bool TiesByAddress = ClusteredKey(table) is null;
+
         /// <summary>The stored columns that place a row.</summary>
         public int[] Ordinals => this.Order.Ordinals;
     }

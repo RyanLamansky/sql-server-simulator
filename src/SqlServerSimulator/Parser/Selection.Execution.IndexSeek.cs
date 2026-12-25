@@ -3805,7 +3805,7 @@ internal sealed partial class Selection
     /// the rows inserted since, off the heap's seek journal, a key put back
     /// among them wherever its row went.
     /// </summary>
-    private sealed class SeekRest(HeapTable table, BatchContext batch, SeekListing listing, bool waits)
+    private sealed class SeekRest(HeapTable table, BatchContext batch, SeekListing listing, bool waits, (Heap.WalkReach Reach, (int Page, int Slot) To)? walked = null)
     {
         private readonly ClusteredScan.SeekPlaces places = listing.Order.PlacesIn(table);
         private readonly Func<byte[], bool> finds = listing.Finds(table, batch);
@@ -3821,14 +3821,14 @@ internal sealed partial class Selection
         private bool gathered;
         private long superseded;
         private long undone;
-        private long keptUntil;
+        private bool keepsJournal;
         private int listings;
 
         /// <summary>Lets go of the journal it had the heap keep.</summary>
         public void End()
         {
-            if (this.keptUntil != 0)
-                table.Heap.EndSeekJournalWindow(this.keptUntil);
+            if (this.keepsJournal)
+                table.Heap.EndSeekJournalWindow();
         }
 
         /// <summary>Notes a row read, the listings since the last having led to it.</summary>
@@ -3871,7 +3871,7 @@ internal sealed partial class Selection
             }
             if (this.ListsAgain || Volatile.Read(ref table.Heap.MutationGeneration) == this.Known)
                 return;
-            this.keptUntil = table.Heap.KeepSeekJournalAWhile();
+            table.Heap.KeepSeekJournalAWhile(ref this.keepsJournal);
             if (table.Heap.SnapshotSeekJournalSince(this.Known, out var current) is not { } writes)
             {
                 // Listed again time after time without a row read, it reads the
@@ -3922,7 +3922,15 @@ internal sealed partial class Selection
         private int Compare((SqlValue[] Place, (int Page, int Slot) Address) x, (SqlValue[] Place, (int Page, int Slot) Address) y) =>
             this.places.Compare(x.Place, y.Place) is var compared && compared != 0 ? compared : x.Address.CompareTo(y.Address);
 
-        // Whether the seek has yet to come to a row standing so.
+        // Whether the walk of the heap this read goes on from passed the row, one
+        // that came in since behind it having a slot the walk never saw.
+        private bool WasWalked((int Page, int Slot) address) => walked is var (reach, to) && address.CompareTo(to) <= 0 && reach.Covers(address);
+
+        // Whether the seek has yet to come to a row standing so. Of the rows
+        // sharing a clustered key, any it hasn't read counts as such till it has
+        // left the key: real gives a row that comes to a key, or has its key
+        // assigned, the last place there, and the list has them by an order
+        // (Heap.Uniquifiers) that neither an image nor an address tells.
         private bool IsAhead(byte[] image, (int Page, int Slot) address, (byte[] Image, (int Page, int Slot) Address)? last)
         {
             return !this.WasRead(image) && this.IsAhead(this.places.Of(image), address, last);
@@ -3935,7 +3943,7 @@ internal sealed partial class Selection
             if (!ReferenceEquals(this.reached.Image, image))
                 this.reached = (image, this.places.Of(image));
             var compared = this.places.Compare(place, this.reached.Place);
-            return compared > 0 || (compared == 0 && !this.OnePerPlace && address.CompareTo(at) > 0);
+            return compared > 0 || (compared == 0 && !this.OnePerPlace && (this.places.TiesByAddress ? address.CompareTo(at) > 0 : !this.WasWalked(address)));
         }
 
         // The last row read, and its place.
@@ -4148,7 +4156,7 @@ internal sealed partial class Selection
                 // and journaled once that is undone.
                 _ = rows.RemoveAll(address => seen.Contains(address)
                     || heap.ReadLiveRow(address.Page, address.Slot) is not { } image || !this.IsAhead(image, address, last));
-                this.keptUntil = heap.KeepSeekJournalAWhile();
+                heap.KeepSeekJournalAWhile(ref this.keepsJournal);
                 batch.ThrowIfCancelled();
                 return rows;
             }
@@ -4936,13 +4944,13 @@ internal sealed partial class Selection
     /// The rows of a locking scan of <paramref name="table"/> in its clustered
     /// key's order, read as a seek of them all: from
     /// <paramref name="last"/> on, when a walk of the heap in that order gives
-    /// way to it there.
+    /// way to it there, having passed what <paramref name="walked"/> covers.
     /// </summary>
     /// <remarks>Its caller counts the scan.</remarks>
-    internal static IEnumerable<byte[]> ReadScan(HeapTable table, BatchContext batch, DataLockPlan plan, (byte[] Image, (int Page, int Slot) Address)? last = null)
+    internal static IEnumerable<byte[]> ReadScan(HeapTable table, BatchContext batch, DataLockPlan plan, (byte[] Image, (int Page, int Slot) Address)? last = null, Heap.WalkReach? walked = null)
     {
         var listing = SeekListing.OfScan(table);
-        return ReadSeek(table, batch, plan, last is null ? ClusteredScan.Addresses(table) : [], qualifier: null, seeks: 0, listing, last);
+        return ReadSeek(table, batch, plan, last is null ? ClusteredScan.Addresses(table) : [], qualifier: null, seeks: 0, listing, last, walked);
     }
 
     /// <summary>
@@ -4956,7 +4964,7 @@ internal sealed partial class Selection
     /// </summary>
     private static IEnumerable<byte[]> ReadSeek(
         HeapTable table, BatchContext batch, DataLockPlan plan, List<(int Page, int Slot)> listed, RowLockQualifier? qualifier, int seeks, SeekListing listing,
-        (byte[] Image, (int Page, int Slot) Address)? last = null)
+        (byte[] Image, (int Page, int Slot) Address)? last = null, Heap.WalkReach? walked = null)
     {
         // NOLOCK reads whatever stands, and READPAST passes what is locked,
         // neither waiting for a key in flight.
@@ -4975,7 +4983,7 @@ internal sealed partial class Selection
         var ownWrites = new BatchContext.OwnWriteView(batch, table);
         // What it goes by once others write the table; `last` is the last row
         // read in its place, which the read has come to.
-        var rest = last is null ? null : new SeekRest(table, batch, listing, waits) { ListsAgain = true };
+        var rest = last is null ? null : new SeekRest(table, batch, listing, waits, walked is null ? null : (walked, last.Value.Address)) { ListsAgain = true };
         try
         {
             for (var position = 0; ;)

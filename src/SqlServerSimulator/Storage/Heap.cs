@@ -447,10 +447,11 @@ internal sealed class Heap(bool sessionPrivate = false)
     /// </summary>
     internal int SeekJournalCapacity => Math.Max(512, this.RowCount >> 6);
 
-    // How many reads have asked for more of the journal (KeepSeekJournal), the
-    // time until which one asked in passing (KeepSeekJournalAWhile), and the
-    // bytes its events hold.
+    // How many reads have asked for more of the journal (KeepSeekJournal), how
+    // many ask in passing as they go on (KeepSeekJournalAWhile) and until when
+    // one last did, and the bytes its events hold.
     private int seekJournalKeepers;
+    private int seekJournalAskers;
     private long seekJournalKeptUntil;
     private long seekJournalBytes;
     private const int KeptAWhile = 200;
@@ -489,23 +490,28 @@ internal sealed class Heap(bool sessionPrivate = false)
     /// <summary>
     /// <see cref="KeepSeekJournal"/> for a fifth of a second, for a read to ask
     /// again as it goes on: between two rows it may be waiting on its client,
-    /// for good for all it knows, so nothing is left for it to end. Returns the
-    /// time asked for, for <see cref="EndSeekJournalWindow"/>.
+    /// for good for all it knows, so nothing is left for it to end.
+    /// <paramref name="asked"/> says whether it has asked before, and then that
+    /// it has, for <see cref="EndSeekJournalWindow"/>.
     /// </summary>
-    internal long KeepSeekJournalAWhile()
+    internal void KeepSeekJournalAWhile(ref bool asked)
     {
+        if (!asked)
+        {
+            asked = true;
+            _ = Interlocked.Increment(ref this.seekJournalAskers);
+        }
         var now = Environment.TickCount64;
-        var until = Volatile.Read(ref this.seekJournalKeptUntil);
-        if (until - now < KeptAWhile / 2)
-            Volatile.Write(ref this.seekJournalKeptUntil, until = now + KeptAWhile);
-        return until;
+        if (Volatile.Read(ref this.seekJournalKeptUntil) - now < KeptAWhile / 2)
+            Volatile.Write(ref this.seekJournalKeptUntil, now + KeptAWhile);
     }
 
-    /// <summary>Lets go of what a read that has ended asked for until <paramref name="until"/>, unless another has asked since.</summary>
-    internal void EndSeekJournalWindow(long until)
+    /// <summary>Lets go of what a read that has ended asked for, once no other that asked goes on.</summary>
+    internal void EndSeekJournalWindow()
     {
-        if (Interlocked.CompareExchange(ref this.seekJournalKeptUntil, 0, until) != until)
+        if (Interlocked.Decrement(ref this.seekJournalAskers) != 0)
             return;
+        Volatile.Write(ref this.seekJournalKeptUntil, 0);
         using (this.HoldWriters())
             this.TrimSeekJournal();
     }

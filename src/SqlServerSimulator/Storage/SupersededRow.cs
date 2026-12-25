@@ -11,7 +11,7 @@ namespace SqlServerSimulator.Storage;
 /// or 50 waits), or that stood as the transaction set a savepoint, a rollback
 /// to which brings it back. Enumerates them, the first image last.
 /// </summary>
-internal readonly struct SupersededRow(byte[] image, LockResource rowLock, int savepoints)
+internal readonly struct SupersededRow(byte[] image, long uniquifier, LockResource rowLock, int savepoints)
 {
     // How far back along the images between a key is looked for before it is
     // kept again: a row moved to and fro keeps each key once.
@@ -19,6 +19,13 @@ internal readonly struct SupersededRow(byte[] image, LockResource rowLock, int s
 
     /// <summary>The row before the session's first write of it.</summary>
     public readonly byte[] Image = image;
+
+    /// <summary>
+    /// The row's <see cref="Heap.Uniquifiers"/> entry before the session's first
+    /// write of it, and so where it stood among the rows sharing its clustered
+    /// key: ahead of any place a write since has given it.
+    /// </summary>
+    public readonly long Uniquifier = uniquifier;
 
     /// <summary>The row's lock, which the session holds X on.</summary>
     public readonly LockResource Lock = rowLock;
@@ -33,8 +40,8 @@ internal readonly struct SupersededRow(byte[] image, LockResource rowLock, int s
     // chain in the registry.
     private readonly Moved? last;
 
-    private SupersededRow(byte[] image, LockResource rowLock, int savepoints, Moved last)
-        : this(image, rowLock, savepoints) => this.last = last;
+    private SupersededRow(byte[] image, long uniquifier, LockResource rowLock, int savepoints, Moved last)
+        : this(image, uniquifier, rowLock, savepoints) => this.last = last;
 
     /// <summary>The row before the session's last write of it: as it was deleted, for a deleted one.</summary>
     public byte[] Latest => this.last?.Image ?? this.Image;
@@ -51,7 +58,7 @@ internal readonly struct SupersededRow(byte[] image, LockResource rowLock, int s
         // it stood at or for a key the others don't hold.
         if (between is { StoodAtSavepoint: false } && (!table.KeysDiffer(between.Image, image) || this.HoldsKeysOf(table, between)))
             between = between.Earlier;
-        return new(this.Image, this.Lock, savepoints, new Moved(image, between, savepoints != this.savepoints));
+        return new(this.Image, this.Uniquifier, this.Lock, savepoints, new Moved(image, between, savepoints != this.savepoints));
     }
 
     private bool HoldsKeysOf(HeapTable table, Moved candidate)
