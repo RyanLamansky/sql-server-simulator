@@ -293,7 +293,8 @@ partial class Simulation
     {
         foreach (var (page, slot) in listed)
         {
-            if (table.Heap.ReadLiveRow(page, slot) is not { } bytes || !batch.AwaitListedTargetRow(table, page, slot, ref bytes, target))
+            var read = target.Snapshot is { } snapshot ? Storage.VersionStore.RowAt(table, (page, slot), snapshot, batch.Connection.LockOwner) : table.Heap.ReadLiveRow(page, slot);
+            if (read is not { } bytes || !batch.AwaitListedTargetRow(table, page, slot, ref bytes, target))
                 continue;
             target.Rows.Record(bytes, page, slot);
             yield return bytes;

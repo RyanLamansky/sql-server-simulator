@@ -582,9 +582,8 @@ internal static class VersionStore
 
     /// <summary>
     /// Pre-write conflict check for SNAPSHOT-isolation writers. Raises
-    /// Msg 3960 (auto-rollback semantic — caller is responsible for
-    /// calling <see cref="SimulatedDbTransaction.Rollback()"/> after the
-    /// throw) when the live row at <paramref name="rid"/> was committed
+    /// Msg 3960, which rolls the transaction back, or dooms it where a
+    /// <c>CATCH</c> takes it, when the live row at <paramref name="rid"/> was committed
     /// by a different transaction after the SI writer's snapshot. Returns
     /// silently when the row is safe to overwrite. No-op when not under
     /// SI (the caller checks <see cref="SimulatedDbConnection.SessionIsolationLevel"/>
@@ -603,9 +602,6 @@ internal static class VersionStore
         // error's own class rather than rolling it back here.
         if (table.IsMemoryOptimized)
             throw SimulatedSqlException.MemoryOptimizedWriteConflict(delete);
-        // Row was modified by another tx after my snapshot. Probe-confirmed
-        // auto-rollback: the SI tx terminates with @@TRANCOUNT = 0.
-        connection.CurrentTransaction?.EndRollback();
         throw SimulatedSqlException.SnapshotIsolationUpdateConflict($"{Database.DefaultSchemaName}.{table.Name}", batch.DatabaseFor(table).Name, table.HasClusteredIndex());
     }
 
@@ -620,6 +616,13 @@ internal static class VersionStore
         table.IsMemoryOptimized ? batch.Connection.CurrentTransaction?.SnapshotXid ?? batch.RcsiStatementSnapshotXid
         : batch.Connection.SessionIsolationLevel == System.Data.IsolationLevel.Snapshot ? batch.Connection.CurrentTransaction?.SnapshotXid
         : null;
+
+    /// <summary>The row at <paramref name="rid"/> as a snapshot at <paramref name="snapshotXid"/> sees it, or null when it sees none.</summary>
+    internal static byte[]? RowAt(HeapTable table, (int Page, int Slot) rid, long snapshotXid, SessionToken reader)
+    {
+        _ = table.Heap.TryReadSlot(rid.Page, rid.Slot, out var bytes, out var sequence);
+        return ReadSnapshotSlot(table, rid, bytes, sequence, snapshotXid, reader);
+    }
 
     /// <summary>
     /// The version a snapshot at <paramref name="snapshotXid"/> reads at

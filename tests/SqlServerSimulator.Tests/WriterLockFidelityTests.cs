@@ -133,8 +133,7 @@ public sealed class WriterLockFidelityTests
         _ = sim.ExecuteNonQuery("create table s (k int not null primary key); insert s select k from t");
         using var first = sim.CreateOpenConnection();
         using var second = sim.CreateOpenConnection();
-        // Read under the table's own snapshot of itself, the subquery's read
-        // of the target doesn't wait where the write is to.
+        // In U, so that the subqueries reading the target don't wait on it.
         _ = first.CreateCommand("begin tran; select k from t with (updlock) where k = 30").ExecuteNonQuery();
         var held = await sim.StartBlocked(second, write, TestContext.CancellationToken);
         using var reader = sim.CreateOpenConnection();
@@ -173,6 +172,74 @@ public sealed class WriterLockFidelityTests
                 AreEqual(2, command.ExecuteNonQuery());
         });
         AreEqual(1200, sim.ExecuteScalar("select sum(v) from t"));
+    }
+
+    /// <summary>
+    /// A write in a <c>SNAPSHOT</c> transaction reads the rows its snapshot sees:
+    /// one another session has put in since is neither written nor a conflict,
+    /// and one it has changed is a conflict only where the write reaches it
+    /// (probed 2026-12-25 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("update t set v = v + 1", "insert t values (5, 50, 7)", 9)]
+    [DataRow("update t set v = v + 1 where g > 0", "insert t values (5, 50, 7)", 9)]
+    [DataRow("delete t where v = 0", "insert t values (5, 50, 0)", 9)]
+    [DataRow("with c as (select top (1) * from t order by k) update c set v = v + 1", "insert t values (5, 50, 7)", 1)]
+    [DataRow("with c as (select top (2) * from t order by k) delete c", "delete t where k = 80", 2)]
+    [DataRow("with c as (select *, row_number() over (order by k) n from t) update c set v = v + 1 where n = 1", "update t set v = 9 where k = 20", 1)]
+    [DataRow("update top (1) t set v = v + 1", "update t set v = 9 where k = 20", 1)]
+    [DataRow("update t set v = v + 1", "update t set v = 9 where k = 20", -1)]
+    [DataRow("delete t where g > 0", "delete t where k = 20", -1)]
+    [DataRow("update t set v = v + 1 where k between 1 and 100", "insert t values (5, 50, 7)", -1)]
+    public void SnapshotWrite_ReadsItsRowsAsOfTheSnapshot(string write, string change, int written)
+    {
+        var sim = NineRows();
+        _ = sim.ExecuteNonQuery("alter database current set allow_snapshot_isolation on");
+        using var writer = sim.CreateOpenConnection();
+        _ = writer.CreateCommand("set transaction isolation level snapshot; begin tran; select count(*) from t").ExecuteNonQuery();
+        _ = sim.ExecuteNonQuery(change);
+        if (written >= 0)
+        {
+            AreEqual(written, writer.CreateCommand(write).ExecuteNonQuery());
+            _ = writer.CreateCommand("commit").ExecuteNonQuery();
+            return;
+        }
+        AreEqual(3960, ThrowsExactly<SimulatedSqlException>(() => writer.CreateCommand(write).ExecuteNonQuery()).Number);
+        AreEqual(0, writer.CreateCommand("select @@trancount").ExecuteScalar());
+    }
+
+    /// <summary>A change still open is waited for, and is a conflict only if it is committed.</summary>
+    [TestMethod]
+    [DataRow("commit", true)]
+    [DataRow("rollback", true)]
+    [DataRow("commit", false)]
+    [DataRow("rollback", false)]
+    public async Task SnapshotWrite_WaitsForAnOpenChange(string end, bool hasRead)
+    {
+        var sim = NineRows();
+        _ = sim.ExecuteNonQuery("alter database current set allow_snapshot_isolation on");
+        using var writer = sim.CreateOpenConnection();
+        using var other = sim.CreateOpenConnection();
+        _ = writer.CreateCommand($"set transaction isolation level snapshot; begin tran; {(hasRead ? "select count(*) from t" : "")}").ExecuteNonQuery();
+        _ = other.CreateCommand("begin tran; update t set v = 9 where k = 20").ExecuteNonQuery();
+        var held = await sim.StartBlocked(writer, "update t set v = v + 1; select @@rowcount", TestContext.CancellationToken);
+        _ = other.CreateCommand(end).ExecuteNonQuery();
+        if (end == "rollback")
+            AreEqual(9, (await held).Single());
+        else
+            AreEqual(3960, (await ThrowsExactlyAsync<SimulatedSqlException>(() => held)).Number);
+    }
+
+    /// <summary>A <c>CATCH</c> that takes the conflict finds the transaction open, for its own <c>ROLLBACK</c> to end (probed 2026-12-25 against SQL Server 2025).</summary>
+    [TestMethod]
+    public void SnapshotConflict_CaughtLeavesTheTransactionDoomed()
+    {
+        var sim = NineRows();
+        _ = sim.ExecuteNonQuery("alter database current set allow_snapshot_isolation on");
+        using var writer = sim.CreateOpenConnection();
+        _ = writer.CreateCommand("set transaction isolation level snapshot; begin tran; select count(*) from t").ExecuteNonQuery();
+        _ = sim.ExecuteNonQuery("update t set v = 9 where k = 20");
+        AreEqual("3960 -1 1", writer.CreateCommand("declare @s varchar(40); begin try update t set v = v + 1; end try begin catch set @s = concat(error_number(), ' ', xact_state(), ' ', @@trancount); rollback; end catch; select @s").ExecuteScalar());
     }
 
     private static Simulation NineRows()

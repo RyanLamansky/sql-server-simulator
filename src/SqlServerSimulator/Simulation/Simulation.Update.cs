@@ -803,7 +803,7 @@ partial class Simulation
         // The compile walk holds no schema lock, so it doesn't read the
         // target's rows or seek cache at all: another session redefining the
         // table meanwhile left them in a layout the walk decoded wrongly.
-        var target = new TargetRead(table, sourceView is null ? where : null);
+        var target = new TargetRead(table, sourceView is null ? where : null, positionedCursor is null ? TargetSnapshot(context.Batch, table, sourceView is null ? where : null) : null);
         var rows = context.Batch.IsSkipping ? []
             : positionedCursor is { } positioned ? ListedTargetRows(context.Batch, table, PositionedRow(table, positioned, context.Batch), target)
             : IsRowSelective(sourceView) ? []
@@ -866,7 +866,7 @@ partial class Simulation
         LetGoOfReadRows(context.Batch, table, judgedRows, from: affected.Count);
         if (writeOrder == WriteOrder.ReadsFirst)
         {
-            CheckSnapshotConflictOnTombstonedRows(context, table, where, sourceView);
+            CheckSnapshotConflictOnTombstonedRows(context, table, where, sourceView, target);
             return SentAsWritten(output!, UpdateReadRows());
         }
         if (judgedRows is not null)
@@ -881,7 +881,7 @@ partial class Simulation
         // though the live row is tombstoned. Skipped for positioned updates —
         // the cursor already fixed a single live row.
         if (positionedCursor is null)
-            CheckSnapshotConflictOnTombstonedRows(context, table, where, sourceView);
+            CheckSnapshotConflictOnTombstonedRows(context, table, where, sourceView, target);
 
         var committed = CommitUpdate(context, table, affected, output, setOrdinals, sourceView, rowsLocked: true);
         positionedCursor?.Cursor.RefreshOptimisticSnapshot();
@@ -922,7 +922,7 @@ partial class Simulation
         // it (WriteOrder.AsRead): read, locked, written and sent one at a time.
         IEnumerable<byte[]> UpdateAsRead()
         {
-            CheckSnapshotConflictOnTombstonedRows(context, table, where, sourceView);
+            CheckSnapshotConflictOnTombstonedRows(context, table, where, sourceView, target);
             List<(int PageIndex, int SlotIndex, SqlValue[] FullNew, SqlValue[]? FullOld)> row = [];
             try
             {
@@ -1125,6 +1125,19 @@ partial class Simulation
     }
 
     /// <summary>
+    /// What <see cref="TargetRead.Snapshot"/> is for a write of
+    /// <paramref name="table"/> by <paramref name="where"/>, null through a
+    /// view; a transaction that has read nothing yet takes its snapshot here.
+    /// </summary>
+    private static long? TargetSnapshot(BatchContext batch, HeapTable table, BooleanExpression? where)
+    {
+        if (batch.IsSkipping || table.IsMemoryOptimized || !IsLockableTable(table) || batch.WritesPastLocks(table) || !batch.TakesWriteSnapshot(table))
+            return null;
+        var snapshot = Storage.VersionStore.WriterSnapshotXid(batch, table);
+        return snapshot is not null && where is not null && Selection.WhereIsClusteredKeySeek(table, where) ? null : snapshot;
+    }
+
+    /// <summary>
     /// SI writer's pre-flight: walks the version chain dict for entries whose
     /// live heap slot is tombstoned or was changed by another transaction
     /// since the snapshot, decodes each snapshot-visible historical payload,
@@ -1135,9 +1148,13 @@ partial class Simulation
     /// WHERE. No-op for non-SI sessions and for sessions whose snapshot
     /// hasn't been allocated yet.
     /// </summary>
-    private static void CheckSnapshotConflictOnTombstonedRows(ParserContext context, HeapTable table, BooleanExpression? where, View? sourceView)
+    private static void CheckSnapshotConflictOnTombstonedRows(ParserContext context, HeapTable table, BooleanExpression? where, View? sourceView, TargetRead target)
     {
+        // A read of the snapshot meets such a row, and its conflict, itself; a
+        // statement only being compiled meets none.
         var batch = context.Batch;
+        if (target.Snapshot is not null || batch.IsSkipping)
+            return;
         if (Storage.VersionStore.WriterSnapshotXid(batch, table) is not { } sx)
             return;
         foreach (var kv in table.Heap.RowVersions)
@@ -1161,7 +1178,6 @@ partial class Simulation
                 continue;
             if (table.IsMemoryOptimized)
                 throw SimulatedSqlException.MemoryOptimizedWriteConflict(delete: false);
-            batch.Connection.CurrentTransaction?.EndRollback();
             throw SimulatedSqlException.SnapshotIsolationUpdateConflict($"{Database.DefaultSchemaName}.{table.Name}", batch.DatabaseFor(table).Name, table.HasClusteredIndex());
         }
     }

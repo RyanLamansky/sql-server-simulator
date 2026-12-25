@@ -5328,16 +5328,45 @@ internal sealed partial class Selection
     /// there while another session writes it, what others move or insert past
     /// the place reached met in its turn and what lands behind it not at all —
     /// in the locks <paramref name="target"/> says (probed 2026-12-25 against
-    /// SQL Server 2025, 249 cases of a write held up on one row beside changes
-    /// before and behind it).
+    /// SQL Server 2025, a write held up on one row beside changes before and
+    /// behind it), or as of its transaction's snapshot
+    /// (<see cref="TargetRead.Snapshot"/>).
     /// </summary>
     internal static IEnumerable<byte[]> ReadTarget(HeapTable table, BooleanExpression? where, BatchContext batch, TargetRead target)
     {
         var plan = DataLockPlan.ForTargetRead(target, batch.WritesPastLocks(table));
         if (where is not null && TryListMutationSeek(table, where, batch, out var candidates, out var seeks, out var listing))
-            return ReadSeek(table, batch, plan, candidates, qualifier: null, seeks, listing);
+        {
+            return target.Snapshot is { } sought
+                ? AsTheTargetsRows(table, target, MaterializeSnapshotCandidates(table, batch, sought, candidates, seeks, target.Rows), listing.Order)
+                : ReadSeek(table, batch, plan, candidates, qualifier: null, seeks, listing);
+        }
         IndexUsageAccounting.NoteRead(batch, table, null, seek: false);
-        return BatchContext.WrapWithRowConflictChecks(table, batch, plan);
+        if (target.Snapshot is not { } scanned)
+            return BatchContext.WrapWithRowConflictChecks(table, batch, plan);
+        var io = batch.Connection.StatementIo?.Touch(table);
+        _ = io?.ScanCount += 1;
+        return AsTheTargetsRows(table, target, BatchContext.SnapshotRows(table, batch, scanned, io, target.Rows).Select(static row => row.Bytes), new([], thenClustered: true, unplaced: 0));
+    }
+
+    /// <summary>
+    /// A snapshot's <paramref name="rows"/>, which come in the heap's order and
+    /// then the version chains', in the <paramref name="order"/> of the read
+    /// that finds them, each where <paramref name="target"/> looks for the row
+    /// it was handed last.
+    /// </summary>
+    private static IEnumerable<byte[]> AsTheTargetsRows(HeapTable table, TargetRead target, IEnumerable<byte[]> rows, ClusteredScan.SeekOrder order)
+    {
+        var places = order.PlacesIn(table);
+        var found = new List<(SqlValue[] Place, (int Page, int Slot) Address, byte[] Row)>();
+        foreach (var row in rows)
+            found.Add((places.Of(row), target.Rows.Newest, row));
+        foreach (var (_, address, row) in found.OrderBy(static row => row.Place, Comparer<SqlValue[]>.Create(places.Compare)).ThenBy(static row => row.Address))
+        {
+            target.Met = address;
+            target.Rows.Record(row, address.Page, address.Slot);
+            yield return row;
+        }
     }
 
     // The rows SeekMutationTarget finds, and how; false where it finds no seek.
@@ -5728,7 +5757,7 @@ internal sealed partial class Selection
     // The matched equality conjuncts stay in the residual WHERE, so any candidate
     // whose resolved version doesn't actually match the probe is filtered there.
     private static IEnumerable<byte[]> MaterializeSnapshotCandidates(
-        HeapTable table, BatchContext batch, long snapshotXid, List<(int Page, int Slot)> bucketCandidates, int seeks = 1)
+        HeapTable table, BatchContext batch, long snapshotXid, List<(int Page, int Slot)> bucketCandidates, int seeks = 1, RowAddressMap? writeTargetAddresses = null)
     {
         var io = batch.Connection.StatementIo?.Touch(table);
         _ = io?.ScanCount += seeks;
@@ -5737,7 +5766,7 @@ internal sealed partial class Selection
         // A point seek's one candidate needs no set to tell it from the
         // chains' slots.
         var seen = bucketCandidates.Count > 1 ? new HashSet<(int, int)>() : null;
-        var addresses = batch.CurrentStatement.RowAddresses;
+        var addresses = writeTargetAddresses ?? batch.CurrentStatement.RowAddresses;
         // A row another request of the transaction wrote while the statement
         // waited on its client reads as the statement found it.
         var ownWrites = new BatchContext.OwnWriteView(batch, table);

@@ -520,7 +520,9 @@ partial class SimulatedSqlException
     /// matches that auto-rollback behavior. Uncaught it ends the batch
     /// (probed 2026-09-28). The state names the table's organization: 2 for
     /// a table with a clustered index, 6 for a heap (probed 2026-09-28).
+    /// Uncaught it rolls the transaction back; a <c>CATCH</c> finds it open and
+    /// doomed (probed 2026-12-25).
     /// </summary>
     internal static SimulatedSqlException SnapshotIsolationUpdateConflict(string qualifiedTableName, string databaseName, bool clustered) =>
-        new($"Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table '{qualifiedTableName}' directly or indirectly in database '{databaseName}' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.", 3960, 16, clustered ? (byte)2 : (byte)6) { TerminatesBatch = true };
+        new($"Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table '{qualifiedTableName}' directly or indirectly in database '{databaseName}' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.", 3960, 16, clustered ? (byte)2 : (byte)6) { TerminatesBatch = true, AbortsAsUnderXactAbort = true };
 }

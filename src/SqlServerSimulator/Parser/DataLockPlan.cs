@@ -197,8 +197,21 @@ internal readonly struct DataLockPlan(
 /// </summary>
 /// <param name="table">The target.</param>
 /// <param name="where">The statement's <c>WHERE</c>, for how the read waits; null through a view.</param>
-internal sealed class TargetRead(HeapTable table, BooleanExpression? where)
+/// <param name="snapshot">See <see cref="Snapshot"/>.</param>
+internal sealed class TargetRead(HeapTable table, BooleanExpression? where, long? snapshot)
 {
+    /// <summary>
+    /// The snapshot of the <c>SNAPSHOT</c> transaction writing the table, once
+    /// it has one: the rows are read as it sees them, no lock waited for, and
+    /// one the statement keeps that another transaction has changed or deleted
+    /// since is Msg 3960 (probed 2026-12-25 against SQL Server 2025: a row put
+    /// in since is not met, and one changed is nothing to a <c>TOP</c> that ends
+    /// before it). Null for any other write, and for one wholly through a seek
+    /// of the clustered key, which real makes without reading ahead and which a
+    /// row put in its range since ends the same way.
+    /// </summary>
+    public readonly long? Snapshot = snapshot;
+
     private (LockMode Mode, KeyLockGroup? ThroughIndex)? waits;
 
     /// <summary>The row read last, against its address.</summary>

@@ -117,6 +117,10 @@ internal sealed partial class BatchContext
             return reads.PlanOf(site);
         if (this.writtenBody is not { } body || !ReferenceEquals(body.BaseTable, table) || plan.NoLockReader || !Simulation.IsLockableTable(table) || table.IsMemoryOptimized)
             return plan;
+        // A SNAPSHOT transaction's body picks its rows as the snapshot sees them,
+        // the conflict one brings met as it is written (TargetRead.Snapshot).
+        if (!this.WritesPastLocks(table) && Storage.VersionStore.WriterSnapshotXid(this, table) is not null)
+            return plan;
         if (!this.WritesPastLocks(table))
             return plan.SerializableRangeMode is null && plan.Pages is null ? plan.ForWrittenBody(plan.SkipBlockedRows, kept: false) : plan;
         if (!plan.SkipBlockedRows && body.BodyReadsPast)
@@ -1128,6 +1132,11 @@ internal sealed partial class BatchContext
     public bool AwaitListedTargetRow(HeapTable table, int pageIndex, int slotIndex, ref byte[] rowBytes, TargetRead target)
     {
         this.LetGoOfTargetRow(table, target);
+        if (target.Snapshot is not null)
+        {
+            target.Met = (pageIndex, slotIndex);
+            return true;
+        }
         var hold = this.AwaitTargetRowIn(table, pageIndex, slotIndex, ref rowBytes, LockMode.Update);
         if (hold == TargetRowHold.Gone)
             return false;
@@ -1161,6 +1170,7 @@ internal sealed partial class BatchContext
     /// </summary>
     public bool KeepTargetRow(HeapTable table, TargetRead target, LockMode mode, ref byte[] rowBytes, long readAt, RowLockPurpose purpose)
     {
+        target.Lost = false;
         if (!Simulation.IsLockableTable(table))
             return true;
         var (pageIndex, slotIndex) = target.Met;
@@ -1174,6 +1184,11 @@ internal sealed partial class BatchContext
             this.AcquireRowLock(table, pageIndex, slotIndex, LockMode.Update, countForEscalation: false);
         }
         target.Hold = TargetRowHold.None;
+        if (target.Snapshot is not null)
+        {
+            Storage.VersionStore.CheckSnapshotUpdateConflict(this, table, (pageIndex, slotIndex), delete: purpose == RowLockPurpose.Delete);
+            return true;
+        }
         if (Volatile.Read(ref table.Heap.MutationGeneration) == readAt)
             return true;
         if (table.Heap.ReadLiveRow(pageIndex, slotIndex) is not { } current)
@@ -3585,6 +3600,13 @@ internal sealed partial class BatchContext
             return null;
         return snapshotXid;
     }
+
+    /// <summary>
+    /// Whether a write of <paramref name="table"/> is a <c>SNAPSHOT</c>
+    /// transaction's, whose snapshot is then taken if nothing it read has.
+    /// </summary>
+    internal bool TakesWriteSnapshot(HeapTable table) =>
+        this.Connection is { SessionIsolationLevel: System.Data.IsolationLevel.Snapshot, CurrentTransaction: not null } && this.ResolveTableSnapshotXid(table) is not null;
 
     /// <summary>The snapshot an unhinted read of <paramref name="table"/> reads at, by the session's level and the table's database.</summary>
     private long? ResolveTableSnapshotXid(HeapTable table)

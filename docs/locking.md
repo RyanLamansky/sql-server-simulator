@@ -847,7 +847,7 @@ Real waits in U on the target row whichever side it sits, holding S on the partn
 EF Core's ExecuteUpdate / ExecuteDelete emit exactly this shape — `UPDATE [m] SET … FROM [Members] AS [m] INNER JOIN [Teams] AS [t] ON …`, `DELETE TOP(@p) FROM [m] FROM …` — whenever the LINQ query filters through a navigation.
 They once judged the target off whatever image the heap held and took X only in the commit, so eight sessions each running `UPDATE t SET v = t.v + 1 FROM t JOIN …` forty times ended at 70–112 of 320, and eight draining one queue with a joined `DELETE TOP (3)` deleted 467–613 rows of 200.
 
-An `UPDATE` or `DELETE` of one table reads it as a locking `SELECT` does (`Selection.ReadTarget`, `DataLockPlan.Target`), each row where it stands ([above](#a-read-over-an-index-others-are-writing)), and keeps what qualifies as it goes (probed 2026-12-25 against SQL Server 2025, 270 cases of a write held up at one row beside changes to the rows before and behind it; `tools/concurrency` replays them):
+An `UPDATE` or `DELETE` of one table reads it as a locking `SELECT` does (`Selection.ReadTarget`, `DataLockPlan.Target`), each row where it stands ([above](#a-read-over-an-index-others-are-writing)), and keeps what qualifies as it goes (probed 2026-12-25 against SQL Server 2025, a write held up at one row beside changes to the rows before and behind it; `tools/concurrency` replays them):
 
 - A row that lands behind the place reached, inserted or by a key moved, isn't written, and one that lands ahead is, whatever it was before; a heap's walk goes by address, so a row put back behind it is passed by, as real's updates of a heap missed one in three of four runs beside sessions deleting and reinserting keys (measured 2026-12-25).
 - A row in flight is waited for where it stands or stood, the rows before it kept by then, so another session waits on those, and a cycle between two writers going opposite ways is a deadlock, as on real.
@@ -857,7 +857,7 @@ An `UPDATE` or `DELETE` of one table reads it as a locking `SELECT` does (`Selec
 
 It once waited out every write in flight ahead of the walk, read with no lock held, locked the rows once it was done, and ran the statement again when a key had been put back meanwhile, which wrote the rows that had come in behind it and let others change the rows it had passed.
 
-A body that numbers or limits the rows a write goes through (`BatchContext.ReadForWrite`) holds each it reads in U to the statement's end, whatever versions the session reads, as real's does where it sorts; where it doesn't, real has each in X as it comes out (probed 2026-12-25).
+A body that numbers or limits the rows a write goes through (`BatchContext.ReadForWrite`) holds each it reads in U to the statement's end, under `READ_COMMITTED_SNAPSHOT` too, as real's does where it sorts; where it doesn't, real has each in X as it comes out (probed 2026-12-25).
 Read without holding them, sessions updating through a `TOP` lost one increment in a hundred, and through a `ROW_NUMBER()` more than half, each writing from values another was changing (four sessions, measured 2026-12-25).
 
 The joined forms and a `MERGE` still wait ahead; their pieces:
@@ -1046,6 +1046,14 @@ Walking live rows first and deleted slots in a second pass, as the scan once did
 ### Update-conflict detection (Msg 3960)
 `VersionStore.CheckSnapshotUpdateConflict(batch, table, rid)` runs at the top of `CommitUpdate` and `CommitDelete` when the writer's iso is Snapshot.
 Raises **Msg 3960** verbatim (`Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table '<schema>.<table>' directly or indirectly in database '<db>' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.` Cls 16) when the chain at the target Rid shows `LiveXmin > snapshotXid` or another session's write in flight — state 2 for a table with a clustered index, 6 for a heap (probed 2026-09-28 against SQL Server 2025).
+Uncaught, it rolls the transaction back; a `CATCH` finds the transaction open and doomed, `XACT_STATE()` -1 (probed 2026-12-25 against SQL Server 2025).
+
+An `UPDATE` or `DELETE` of one table, through a view, CTE or `TOP` as well, reads its rows as the transaction's snapshot sees them (`TargetRead.Snapshot`) and meets a conflict only on a row it writes (probed 2026-12-25 against SQL Server 2025).
+So a row put in since is no conflict and isn't written, nor is a row changed beyond where a `TOP` ends one, and a change still open is waited for, a conflict only if it commits.
+A write wholly through a range of the clustered key reads what stands, in real too, and a row put into the range since is a conflict.
+Read live, as every write once did, an `UPDATE` failed for any row another session had put in that its `WHERE` passes, and at once for a change that might yet be rolled back.
+A joined write and a `MERGE` still read what stands.
+
 Auto-rolls back the SI transaction before throwing (probe-confirmed `@@TRANCOUNT = 0` in the CATCH block).
 A row another transaction changed so that the live row no longer matches the WHERE — its key moved, or the column the predicate reads — is a conflict too when the version the snapshot sees matches: the writer's pre-flight judges it by that version (`VersionStore.ResolveChangedLiveSlotForSnapshot`), as the next section's does a deleted row (probed 2026-09-28 against SQL Server 2025).
 

@@ -1,0 +1,660 @@
+## every row, after a row put in front #1d1b1c11
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: insert t values (0, 0, 50, 0)
+  B: 1 affected
+A: update t set v = v + 1
+  A: 3 affected
+A: commit
+  A: done
+O: select id, v, p from t order by id
+  4 rows [0|50|0 1|11|0 2|21|0 3|31|0]
+
+## every row, after a row put behind #92e375c1
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: insert t values (9, 9, 1, 0)
+  B: 1 affected
+A: update t set v = v + 1
+  A: 3 affected
+A: commit
+  A: done
+O: select id, v, p from t order by id
+  4 rows [1|11|0 2|21|0 3|31|0 9|1|0]
+
+## an index range, after a row put in front #5589fbd7
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: insert t values (0, 0, 50, 0)
+  B: 1 affected
+A: update t set p = p + 1 where g between 0 and 100
+  A: 3 affected
+A: commit
+  A: done
+O: select id, v, p from t order by id
+  4 rows [0|50|0 1|10|1 2|20|1 3|30|1]
+
+## an index range, after a row put behind #a3302c92
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: insert t values (9, 9, 1, 0)
+  B: 1 affected
+A: update t set p = p + 1 where g between 0 and 100
+  A: 3 affected
+A: commit
+  A: done
+O: select id, v, p from t order by id
+  4 rows [1|10|1 2|20|1 3|30|1 9|1|0]
+
+## a residual, after a row put in front #05c7ef4d
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: insert t values (0, 0, 50, 0)
+  B: 1 affected
+A: update t set p = p + 1 where v >= 0
+  A: 3 affected
+A: commit
+  A: done
+O: select id, v, p from t order by id
+  4 rows [0|50|0 1|10|1 2|20|1 3|30|1]
+
+## a residual, after a row put behind #f31c3b8e
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: insert t values (9, 9, 1, 0)
+  B: 1 affected
+A: update t set p = p + 1 where v >= 0
+  A: 3 affected
+A: commit
+  A: done
+O: select id, v, p from t order by id
+  4 rows [1|10|1 2|20|1 3|30|1 9|1|0]
+
+## a TOP by the key, after a row put in front #a75b0620
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: insert t values (0, 0, 50, 0)
+  B: 1 affected
+A: with c as (select top (1) * from t order by id) update c set v = v + 1
+  A: 1 affected
+A: commit
+  A: done
+O: select id, v, p from t order by id
+  4 rows [0|50|0 1|11|0 2|20|0 3|30|0]
+
+## a TOP by the key, after a row put behind #e1e4c06d
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: insert t values (9, 9, 1, 0)
+  B: 1 affected
+A: with c as (select top (1) * from t order by id) update c set v = v + 1
+  A: 1 affected
+A: commit
+  A: done
+O: select id, v, p from t order by id
+  4 rows [1|11|0 2|20|0 3|30|0 9|1|0]
+
+## a TOP that sorts, after a row put in front #869fdb4f
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: insert t values (0, 0, 50, 0)
+  B: 1 affected
+A: with c as (select top (1) * from t order by v desc) update c set v = v + 1
+  A: 1 affected
+A: commit
+  A: done
+O: select id, v, p from t order by id
+  4 rows [0|50|0 1|10|0 2|20|0 3|31|0]
+
+## a TOP that sorts, after a row put behind #1bef3d29
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: insert t values (9, 9, 1, 0)
+  B: 1 affected
+A: with c as (select top (1) * from t order by v desc) update c set v = v + 1
+  A: 1 affected
+A: commit
+  A: done
+O: select id, v, p from t order by id
+  4 rows [1|10|0 2|20|0 3|31|0 9|1|0]
+
+## numbered, after a row put in front #661e5a7e
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: insert t values (0, 0, 50, 0)
+  B: 1 affected
+A: with c as (select *, row_number() over (order by id) n from t) update c set v = v + 1 where n = 1
+  A: 1 affected
+A: commit
+  A: done
+O: select id, v, p from t order by id
+  4 rows [0|50|0 1|11|0 2|20|0 3|30|0]
+
+## numbered, after a row put behind #cbc1337e
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: insert t values (9, 9, 1, 0)
+  B: 1 affected
+A: with c as (select *, row_number() over (order by id) n from t) update c set v = v + 1 where n = 1
+  A: 1 affected
+A: commit
+  A: done
+O: select id, v, p from t order by id
+  4 rows [1|11|0 2|20|0 3|30|0 9|1|0]
+
+## a plain TOP, after a row put in front #577b1895
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: insert t values (0, 0, 50, 0)
+  B: 1 affected
+A: update top (1) t set v = v + 1
+  A: 1 affected
+A: commit
+  A: done
+O: select id, v, p from t order by id
+  4 rows [0|50|0 1|11|0 2|20|0 3|30|0]
+
+## a plain TOP, after a row put behind #bb684feb
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: insert t values (9, 9, 1, 0)
+  B: 1 affected
+A: update top (1) t set v = v + 1
+  A: 1 affected
+A: commit
+  A: done
+O: select id, v, p from t order by id
+  4 rows [1|11|0 2|20|0 3|30|0 9|1|0]
+
+## a delete of every row, after a row put in front #4997ffd9
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: insert t values (0, 0, 50, 0)
+  B: 1 affected
+A: delete t
+  A: 3 affected
+A: commit
+  A: done
+O: select id, v, p from t order by id
+  1 rows [0|50|0]
+
+## a delete of every row, after a row put behind #eb3afe31
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: insert t values (9, 9, 1, 0)
+  B: 1 affected
+A: delete t
+  A: 3 affected
+A: commit
+  A: done
+O: select id, v, p from t order by id
+  1 rows [9|1|0]
+
+## a delete through a TOP, after a row put in front #932d3db2
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: insert t values (0, 0, 50, 0)
+  B: 1 affected
+A: with c as (select top (1) * from t order by id) delete c
+  A: 1 affected
+A: commit
+  A: done
+O: select id, v, p from t order by id
+  3 rows [0|50|0 2|20|0 3|30|0]
+
+## a delete through a TOP, after a row put behind #60303c8a
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: insert t values (9, 9, 1, 0)
+  B: 1 affected
+A: with c as (select top (1) * from t order by id) delete c
+  A: 1 affected
+A: commit
+  A: done
+O: select id, v, p from t order by id
+  3 rows [2|20|0 3|30|0 9|1|0]
+
+## a TOP by the key, after a row it won't read changed #e032722a
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: update t set v = 21 where id = 2
+  B: 1 affected
+A: with c as (select top (1) * from t order by id) update c set v = v + 1
+  A: 1 affected
+A: commit
+  A: done
+O: select id, v, p from t order by id
+  3 rows [1|11|0 2|21|0 3|30|0]
+
+## a TOP by the key, after a row deleted #09f56870
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: delete t where id = 3
+  B: 1 affected
+A: with c as (select top (1) * from t order by id) update c set v = v + 1
+  A: 1 affected
+A: commit
+  A: done
+O: select id, v, p from t order by id
+  2 rows [1|11|0 2|20|0]
+
+## numbered, after a row it won't read changed #f85e7947
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: update t set v = 21 where id = 2
+  B: 1 affected
+A: with c as (select *, row_number() over (order by id) n from t) update c set v = v + 1 where n = 1
+  A: 1 affected
+A: commit
+  A: done
+O: select id, v, p from t order by id
+  3 rows [1|11|0 2|21|0 3|30|0]
+
+## numbered, after a row deleted #b7c78003
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: delete t where id = 3
+  B: 1 affected
+A: with c as (select *, row_number() over (order by id) n from t) update c set v = v + 1 where n = 1
+  A: 1 affected
+A: commit
+  A: done
+O: select id, v, p from t order by id
+  2 rows [1|11|0 2|20|0]
+
+## a plain TOP, after a row it won't read changed #dfbff87d
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: update t set v = 21 where id = 2
+  B: 1 affected
+A: update top (1) t set v = v + 1
+  A: 1 affected
+A: commit
+  A: done
+O: select id, v, p from t order by id
+  3 rows [1|11|0 2|21|0 3|30|0]
+
+## a plain TOP, after a row deleted #d51a06dd
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: delete t where id = 3
+  B: 1 affected
+A: update top (1) t set v = v + 1
+  A: 1 affected
+A: commit
+  A: done
+O: select id, v, p from t order by id
+  2 rows [1|11|0 2|20|0]
+
+## every row, while a row it writes is changed, rolled back #975a8d53
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: begin tran; update t set v = 11, p = 1, g = 7 where id = 1
+  B: 1 affected
+A: update t set v = v + 1
+  A waits
+B: rollback
+  A: 3 affected
+  B: done
+A?
+A: commit
+  A: done
+O: select id, v, p from t order by id
+  3 rows [1|11|0 2|21|0 3|31|0]
+
+## an index range, while a row it writes is changed, rolled back #62dba433
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: begin tran; update t set v = 11, p = 1, g = 7 where id = 1
+  B: 1 affected
+A: update t set p = p + 1 where g between 0 and 100
+  A waits
+B: rollback
+  A: 3 affected
+  B: done
+A?
+A: commit
+  A: done
+O: select id, v, p from t order by id
+  3 rows [1|10|1 2|20|1 3|30|1]
+
+## a residual, while a row it writes is changed, rolled back #de6b86d3
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: begin tran; update t set v = 11, p = 1, g = 7 where id = 1
+  B: 1 affected
+A: update t set p = p + 1 where v >= 0
+  A waits
+B: rollback
+  A: 3 affected
+  B: done
+A?
+A: commit
+  A: done
+O: select id, v, p from t order by id
+  3 rows [1|10|1 2|20|1 3|30|1]
+
+## a TOP by the key, while a row it writes is changed, rolled back #c6d314bd
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: begin tran; update t set v = 11, p = 1, g = 7 where id = 1
+  B: 1 affected
+A: with c as (select top (1) * from t order by id) update c set v = v + 1
+  A waits
+B: rollback
+  A: 1 affected
+  B: done
+A?
+A: commit
+  A: done
+O: select id, v, p from t order by id
+  3 rows [1|11|0 2|20|0 3|30|0]
+
+## a TOP that sorts, while a row it writes is changed, rolled back #49d8b68b
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: begin tran; update t set v = 11, p = 1, g = 7 where id = 1
+  B: 1 affected
+A: with c as (select top (1) * from t order by v desc) update c set v = v + 1
+  A: 1 affected
+B: rollback
+  B: done
+A?
+A: commit
+  A: done
+O: select id, v, p from t order by id
+  3 rows [1|10|0 2|20|0 3|31|0]
+
+## numbered, while a row it writes is changed, rolled back #a8f4d89c
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: begin tran; update t set v = 11, p = 1, g = 7 where id = 1
+  B: 1 affected
+A: with c as (select *, row_number() over (order by id) n from t) update c set v = v + 1 where n = 1
+  A waits
+B: rollback
+  A: 1 affected
+  B: done
+A?
+A: commit
+  A: done
+O: select id, v, p from t order by id
+  3 rows [1|11|0 2|20|0 3|30|0]
+
+## a plain TOP, while a row it writes is changed, rolled back #f6a51186
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: begin tran; update t set v = 11, p = 1, g = 7 where id = 1
+  B: 1 affected
+A: update top (1) t set v = v + 1
+  A waits
+B: rollback
+  A: 1 affected
+  B: done
+A?
+A: commit
+  A: done
+O: select id, v, p from t order by id
+  3 rows [1|11|0 2|20|0 3|30|0]
+
+## a delete of every row, while a row it writes is changed, rolled back #4ed7fe2f
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: begin tran; update t set v = 11, p = 1, g = 7 where id = 1
+  B: 1 affected
+A: delete t
+  A waits
+B: rollback
+  A: 3 affected
+  B: done
+A?
+A: commit
+  A: done
+O: select id, v, p from t order by id
+  0 rows []
+
+## a delete through a TOP, while a row it writes is changed, rolled back #1d611d38
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: begin tran; update t set v = 11, p = 1, g = 7 where id = 1
+  B: 1 affected
+A: with c as (select top (1) * from t order by id) delete c
+  A waits
+B: rollback
+  A: 1 affected
+  B: done
+A?
+A: commit
+  A: done
+O: select id, v, p from t order by id
+  2 rows [2|20|0 3|30|0]
+
+## every row, a transaction's first statement, while a row it writes is changed, rolled back #8922980a
+B: begin tran; update t set v = 11, p = 1, g = 7 where id = 1
+  B: 1 affected
+A: set transaction isolation level snapshot; begin tran
+  A: done
+A: update t set v = v + 1
+  A waits
+B: rollback
+  A: 3 affected
+  B: done
+A?
+A: select @@trancount t
+  A: 1 rows [1]
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  3 rows [1|11|0 2|21|0 3|31|0]
+
+## an index range, a transaction's first statement, while a row it writes is changed, rolled back #7eb285cf
+B: begin tran; update t set v = 11, p = 1, g = 7 where id = 1
+  B: 1 affected
+A: set transaction isolation level snapshot; begin tran
+  A: done
+A: update t set p = p + 1 where g between 0 and 100
+  A waits
+B: rollback
+  A: 3 affected
+  B: done
+A?
+A: select @@trancount t
+  A: 1 rows [1]
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  3 rows [1|10|1 2|20|1 3|30|1]
+
+## a residual, a transaction's first statement, while a row it writes is changed, rolled back #d553624e
+B: begin tran; update t set v = 11, p = 1, g = 7 where id = 1
+  B: 1 affected
+A: set transaction isolation level snapshot; begin tran
+  A: done
+A: update t set p = p + 1 where v >= 0
+  A waits
+B: rollback
+  A: 3 affected
+  B: done
+A?
+A: select @@trancount t
+  A: 1 rows [1]
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  3 rows [1|10|1 2|20|1 3|30|1]
+
+## a TOP by the key, a transaction's first statement, while a row it writes is changed, rolled back #f3859cf4
+B: begin tran; update t set v = 11, p = 1, g = 7 where id = 1
+  B: 1 affected
+A: set transaction isolation level snapshot; begin tran
+  A: done
+A: with c as (select top (1) * from t order by id) update c set v = v + 1
+  A waits
+B: rollback
+  A: 1 affected
+  B: done
+A?
+A: select @@trancount t
+  A: 1 rows [1]
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  3 rows [1|11|0 2|20|0 3|30|0]
+
+## a TOP that sorts, a transaction's first statement, while a row it writes is changed, rolled back #df812703
+B: begin tran; update t set v = 11, p = 1, g = 7 where id = 1
+  B: 1 affected
+A: set transaction isolation level snapshot; begin tran
+  A: done
+A: with c as (select top (1) * from t order by v desc) update c set v = v + 1
+  A: 1 affected
+B: rollback
+  B: done
+A?
+A: select @@trancount t
+  A: 1 rows [1]
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  3 rows [1|10|0 2|20|0 3|31|0]
+
+## numbered, a transaction's first statement, while a row it writes is changed, rolled back #aeb752ec
+B: begin tran; update t set v = 11, p = 1, g = 7 where id = 1
+  B: 1 affected
+A: set transaction isolation level snapshot; begin tran
+  A: done
+A: with c as (select *, row_number() over (order by id) n from t) update c set v = v + 1 where n = 1
+  A waits
+B: rollback
+  A: 1 affected
+  B: done
+A?
+A: select @@trancount t
+  A: 1 rows [1]
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  3 rows [1|11|0 2|20|0 3|30|0]
+
+## a plain TOP, a transaction's first statement, while a row it writes is changed, rolled back #cd5e9b7f
+B: begin tran; update t set v = 11, p = 1, g = 7 where id = 1
+  B: 1 affected
+A: set transaction isolation level snapshot; begin tran
+  A: done
+A: update top (1) t set v = v + 1
+  A waits
+B: rollback
+  A: 1 affected
+  B: done
+A?
+A: select @@trancount t
+  A: 1 rows [1]
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  3 rows [1|11|0 2|20|0 3|30|0]
+
+## a delete of every row, a transaction's first statement, while a row it writes is changed, rolled back #6fbc4b10
+B: begin tran; update t set v = 11, p = 1, g = 7 where id = 1
+  B: 1 affected
+A: set transaction isolation level snapshot; begin tran
+  A: done
+A: delete t
+  A waits
+B: rollback
+  A: 3 affected
+  B: done
+A?
+A: select @@trancount t
+  A: 1 rows [1]
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  0 rows []
+
+## a delete through a TOP, a transaction's first statement, while a row it writes is changed, rolled back #826fa2de
+B: begin tran; update t set v = 11, p = 1, g = 7 where id = 1
+  B: 1 affected
+A: set transaction isolation level snapshot; begin tran
+  A: done
+A: with c as (select top (1) * from t order by id) delete c
+  A waits
+B: rollback
+  A: 1 affected
+  B: done
+A?
+A: select @@trancount t
+  A: 1 rows [1]
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  2 rows [2|20|0 3|30|0]
+
+## a join, after a row put in front #80d7914e
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: insert t values (0, 0, 50, 0)
+  B: 1 affected
+A: update t set v = t.v + 1 from t join s on s.id = t.id
+  A: 3 affected
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  4 rows [0|50|0 1|11|0 2|21|0 3|31|0]
+
+## a join, after a row put behind #c7a9c642
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: insert t values (9, 9, 1, 0)
+  B: 1 affected
+A: update t set v = t.v + 1 from t join s on s.id = t.id
+  A: 3 affected
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  4 rows [1|11|0 2|21|0 3|31|0 9|1|0]
+
+## a merge, after a row put in front #41cf43cf
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: insert t values (0, 0, 50, 0)
+  B: 1 affected
+A: merge t using s on s.id = t.id when matched then update set v = t.v + 1;
+  A: 3 affected
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  4 rows [0|50|0 1|11|0 2|21|0 3|31|0]
+
+## a merge, after a row put behind #42abd988
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: insert t values (9, 9, 1, 0)
+  B: 1 affected
+A: merge t using s on s.id = t.id when matched then update set v = t.v + 1;
+  A: 3 affected
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  4 rows [1|11|0 2|21|0 3|31|0 9|1|0]
+
+## Msg 3960 in a TRY, rolled back there #cffb80ce
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [2]
+B: update t set v = 21 where id = 2
+  B: 1 affected
+A: begin try update t set v = v + 1; end try begin catch select error_number() e, xact_state() x, @@trancount t; if xact_state() <> 0 rollback; end catch
+  A: 1 rows [3960|-1|1] 0 affected
+A: select @@trancount t, xact_state() x
+  A: 1 rows [0|0]
+
+## Msg 3960 in a TRY, left open #abcae066
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [2]
+B: update t set v = 21 where id = 2
+  B: 1 affected
+A: begin try update t set v = v + 1; end try begin catch select error_number() e, xact_state() x, @@trancount t end catch
+  A: Msg 3998 state 1: Uncommittable transaction is detected at the end of the batch. The transaction is rolled back.
+A: select @@trancount t, xact_state() x
+  A: 1 rows [0|0]
+

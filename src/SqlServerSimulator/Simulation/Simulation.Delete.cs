@@ -249,7 +249,7 @@ partial class Simulation
         // The compile walk holds no schema lock, so it doesn't read the
         // target's rows or seek cache at all: another session redefining the
         // table meanwhile left them in a layout the walk decoded wrongly.
-        var target = new TargetRead(table, sourceView is null ? where : null);
+        var target = new TargetRead(table, sourceView is null ? where : null, positionedCursor is null ? TargetSnapshot(context.Batch, table, sourceView is null ? where : null) : null);
         var rows = context.Batch.IsSkipping ? []
             : positionedCursor is { } positioned ? ListedTargetRows(context.Batch, table, PositionedRow(table, positioned, context.Batch), target)
             : IsRowSelective(sourceView) ? []
@@ -318,7 +318,7 @@ partial class Simulation
         LetGoOfReadRows(context.Batch, table, judgedRows, from: deleted.Count);
         if (writeOrder == WriteOrder.ReadsFirst)
         {
-            CheckSnapshotConflictOnTombstonedRows(context, table, where, sourceView);
+            CheckSnapshotConflictOnTombstonedRows(context, table, where, sourceView, target);
             return SentAsWritten(output!, DeleteReadRows());
         }
         if (judgedRows is not null)
@@ -332,7 +332,7 @@ partial class Simulation
         // in Simulation.Update.cs and the partial-class scope shares it.
         // Skipped for positioned deletes — the cursor fixed a single live row.
         if (positionedCursor is null)
-            CheckSnapshotConflictOnTombstonedRows(context, table, where, sourceView);
+            CheckSnapshotConflictOnTombstonedRows(context, table, where, sourceView, target);
 
         return CommitDelete(context, table, deleted, output, sourceView, rowsLocked: true);
 
@@ -375,7 +375,7 @@ partial class Simulation
         // it (WriteOrder.AsRead): read, locked, deleted and sent one at a time.
         IEnumerable<byte[]> DeleteAsRead()
         {
-            CheckSnapshotConflictOnTombstonedRows(context, table, where, sourceView);
+            CheckSnapshotConflictOnTombstonedRows(context, table, where, sourceView, target);
             List<(int PageIndex, int SlotIndex, SqlValue[]? FullOld)> row = [];
             try
             {

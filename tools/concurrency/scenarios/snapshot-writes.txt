@@ -1,0 +1,79 @@
+-- a write in a SNAPSHOT transaction reads the rows its snapshot sees, and conflicts only on one it writes
+@write: every row = update t set v = v + 1
+@write: an index range = update t set p = p + 1 where g between 0 and 100
+@write: a residual = update t set p = p + 1 where v >= 0
+@write: a TOP by the key = with c as (select top (1) * from t order by id) update c set v = v + 1
+@write: a TOP that sorts = with c as (select top (1) * from t order by v desc) update c set v = v + 1
+@write: numbered = with c as (select *, row_number() over (order by id) n from t) update c set v = v + 1 where n = 1
+@write: a plain TOP = update top (1) t set v = v + 1
+@write: a delete of every row = delete t
+@write: a delete through a TOP = with c as (select top (1) * from t order by id) delete c
+@since: a row put in front = insert t values (0, 0, 50, 0)
+@since: a row put behind = insert t values (9, 9, 1, 0)
+## {write}, after {since}
+S: alter database current set allow_snapshot_isolation on
+S: create table t (id int not null primary key, g int not null, v int not null, p int not null, index ig (g)); insert t values (1, 1, 10, 0), (2, 2, 20, 0), (3, 3, 30, 0); create table s (id int not null primary key); insert s values (0), (1), (2), (3), (9)
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+B: {since}
+A: {write}
+A: commit
+O: select id, v, p from t order by id
+
+@first: a TOP by the key = with c as (select top (1) * from t order by id) update c set v = v + 1
+@first: numbered = with c as (select *, row_number() over (order by id) n from t) update c set v = v + 1 where n = 1
+@first: a plain TOP = update top (1) t set v = v + 1
+@beyond: a row it won't read changed = update t set v = 21 where id = 2
+@beyond: a row deleted = delete t where id = 3
+## {first}, after {beyond}
+S: alter database current set allow_snapshot_isolation on
+S: create table t (id int not null primary key, g int not null, v int not null, p int not null, index ig (g)); insert t values (1, 1, 10, 0), (2, 2, 20, 0), (3, 3, 30, 0); create table s (id int not null primary key); insert s values (0), (1), (2), (3), (9)
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+B: {beyond}
+A: {first}
+A: commit
+O: select id, v, p from t order by id
+
+## {write}, while a row it writes is changed, rolled back
+S: alter database current set allow_snapshot_isolation on
+S: create table t (id int not null primary key, g int not null, v int not null, p int not null, index ig (g)); insert t values (1, 1, 10, 0), (2, 2, 20, 0), (3, 3, 30, 0); create table s (id int not null primary key); insert s values (0), (1), (2), (3), (9)
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+B: begin tran; update t set v = 11, p = 1, g = 7 where id = 1
+A: {write}
+B: rollback
+A?
+A: commit
+O: select id, v, p from t order by id
+
+## {write}, a transaction's first statement, while a row it writes is changed, rolled back
+S: alter database current set allow_snapshot_isolation on
+S: create table t (id int not null primary key, g int not null, v int not null, p int not null, index ig (g)); insert t values (1, 1, 10, 0), (2, 2, 20, 0), (3, 3, 30, 0); create table s (id int not null primary key); insert s values (0), (1), (2), (3), (9)
+B: begin tran; update t set v = 11, p = 1, g = 7 where id = 1
+A: set transaction isolation level snapshot; begin tran
+A: {write}
+B: rollback
+A?
+A: select @@trancount t
+A: if @@trancount > 0 commit
+O: select id, v, p from t order by id
+
+@older: a join = update t set v = t.v + 1 from t join s on s.id = t.id
+@older: a merge = merge t using s on s.id = t.id when matched then update set v = t.v + 1;
+## {older}, after {since}
+known: a joined write and a MERGE read what stands (docs/locking.md, Update-conflict detection)
+S: alter database current set allow_snapshot_isolation on
+S: create table t (id int not null primary key, g int not null, v int not null, p int not null, index ig (g)); insert t values (1, 1, 10, 0), (2, 2, 20, 0), (3, 3, 30, 0); create table s (id int not null primary key); insert s values (0), (1), (2), (3), (9)
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+B: {since}
+A: {older}
+A: if @@trancount > 0 commit
+O: select id, v, p from t order by id
+
+@w: rolled back there = begin try update t set v = v + 1; end try begin catch select error_number() e, xact_state() x, @@trancount t; if xact_state() <> 0 rollback; end catch
+@w: left open = begin try update t set v = v + 1; end try begin catch select error_number() e, xact_state() x, @@trancount t end catch
+## Msg 3960 in a TRY, {w}
+S: alter database current set allow_snapshot_isolation on
+S: create table t (id int not null primary key, v int not null); insert t values (1, 10), (2, 20)
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+B: update t set v = 21 where id = 2
+A: {w}
+A: select @@trancount t, xact_state() x
