@@ -283,7 +283,7 @@ Three places discharge it:
   A plain scan of a clustered table takes it key by key as it reaches each row, the infinity anchor at its end (see [A reader suspended mid-result](#a-reader-suspended-mid-result)).
   One whose clustered key is nullable or descending may read the heap's order instead, where it couldn't tell which keys it has passed, and locks them all before it begins; `scenarios/whole-key.txt` holds real's answers for each shape.
   Reached from `WrapWithRowConflictChecks` (the un-narrowed scan's own iterator), from the ordered-scan path over a nonclustered index, and from a union of an `OR`'s seeks.
-  Idempotent per batch per table, since a source can be re-enumerated many times.
+  Taken once per statement for each table and mode, since a source can be re-enumerated many times (`StatementContext.WholeFences`), and anew for each evaluation of a `WHILE`'s condition, whose plan is parsed once.
 
 They are mutually exclusive **per source**, which `DataLockPlan.Fence` (a `PhantomFenceState` cell the plan's struct copies share) enforces: a source that locked its keys must not then have the whole key space added on top by the scan wrapper, which would re-block the keys the seek deliberately left free.
 The fence itself is *not* short-circuited on the cell: a correlated inner re-plans per outer row and each outer value names keys of its own — which is how a join's inner side, seeked per outer row, locks each outer value's keys.

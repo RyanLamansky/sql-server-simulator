@@ -231,4 +231,32 @@ public sealed class SerializableKeyTests
             _ = sim.AssertSqlError("set lock_timeout 0; insert t (k) values (null)", 1222);
         }
     }
+
+    [TestMethod]
+    [DataRow("begin tran; select top (1) id from t; select count(*) from t")]
+    [DataRow("begin tran; select count(*) from t; commit; begin tran; select count(*) from t")]
+    [DataRow("begin tran; select count(*) from h; commit; begin tran; select count(*) from h")]
+    [DataRow("declare @n int = 3; while @n > 0 begin begin tran; select count(*) from t; if @n > 1 commit; set @n -= 1 end")]
+    public void EveryStatementOfABatch_HoldsWhatItScanned(string reads)
+    {
+        var sim = Rows();
+        _ = sim.ExecuteNonQuery("create table h (id int not null, v int not null); insert h values (1, 1)");
+        using var reader = sim.CreateOpenConnection();
+        _ = reader.CreateCommand($"set transaction isolation level serializable; {reads}").ExecuteNonQuery();
+        _ = sim.AssertSqlError($"set lock_timeout 0; insert {(reads.EndsWith('h') ? 'h' : 't')} values (20, 20)", 1222);
+    }
+
+    /// <summary>A <c>WHILE</c>'s condition is parsed once and locks what it reads at each evaluation, whatever its body ended.</summary>
+    [TestMethod]
+    [DataRow("id int not null primary key")]
+    [DataRow("id int not null primary key clustered (id desc)")]
+    [DataRow("id int not null")]
+    public void LastEvaluationOfACondition_HoldsWhatItScanned(string key)
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery($"create table c ({key}); insert c values (1), (5)");
+        using var reader = sim.CreateOpenConnection();
+        _ = reader.CreateCommand("set transaction isolation level serializable; declare @n int = 2; begin tran; while (select count(*) from c) = 2 and @n > 0 begin commit; begin tran; set @n -= 1 end").ExecuteNonQuery();
+        _ = sim.AssertSqlError("set lock_timeout 0; insert c values (20)", 1222);
+    }
 }

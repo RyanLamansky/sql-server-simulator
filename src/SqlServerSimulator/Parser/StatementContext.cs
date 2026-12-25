@@ -248,6 +248,14 @@ internal sealed class StatementContext
     public Dictionary<Storage.HeapTable, Storage.LockMode>? EscalatedTables;
 
     /// <summary>
+    /// Tables whose whole key space a SERIALIZABLE read of this statement has
+    /// locked, each with the mode, so a source read again and again — a
+    /// correlated subquery's, parsed anew each time — doesn't walk it again
+    /// (<see cref="BatchContext.EnsureSerializableTableLock"/>).
+    /// </summary>
+    public HashSet<(Storage.HeapTable, Storage.LockMode)>? WholeFences;
+
+    /// <summary>
     /// Latched once an <c>IGNORE_DUP_KEY</c> index or constraint has made this
     /// statement skip a duplicate row, so the severity-0 Msg 3604 rides the
     /// info-message stream exactly once however many rows were dropped —
@@ -813,6 +821,7 @@ internal sealed class StatementContext
         this.ChangeTrackingContext = null;
         this.LockTallies = null;
         this.EscalatedTables = null;
+        this.WholeFences = null;
         this.RemoteWrite = null;
         this.RemoteWriteAlias = null;
         this.CountedIndexUses = null;

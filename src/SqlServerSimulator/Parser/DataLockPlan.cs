@@ -192,6 +192,23 @@ internal sealed class PhantomFenceState
     /// </summary>
     public bool Settled;
 
+    // Which run of the source's plan this is the fence of (RenewFor).
+    private int run;
+
+    /// <summary>
+    /// Forgets what an earlier run of the plan locked: a <c>WHILE</c>'s
+    /// condition is parsed once and evaluated again and again, what an
+    /// evaluation held going as it ends or with a transaction its body ends.
+    /// </summary>
+    public void RenewFor(int run)
+    {
+        if (this.run == run)
+            return;
+        this.run = run;
+        this.Settled = this.LocksRows = this.LocksAsScanned = false;
+        this.FencedGroup = null;
+    }
+
     /// <summary>
     /// The lock group whose keys the fence locked — the clustered key's, or a
     /// heap's unique index read through row lookups — else <c>null</c>. The

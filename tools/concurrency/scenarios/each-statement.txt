@@ -1,0 +1,63 @@
+-- a statement's own locks and versions, whatever the batch read before it
+## SERIALIZABLE, TOP (1) and then the whole table in one batch
+S: create table q (id int not null primary key, v int not null); insert q values (1, 0), (2, 0), (3, 0), (4, 0)
+B: set transaction isolation level serializable; begin tran; select top (1) id from q; select count(*) from q
+O: select l.resource_type, l.request_mode, count(*) from sys.dm_tran_locks l where l.request_session_id = {B} and l.resource_type = 'KEY' group by l.resource_type, l.request_mode order by l.request_mode
+A: insert q values (9, 9)
+B: rollback
+A?
+
+## SERIALIZABLE, TOP (1) and then the whole table in two batches
+S: create table q (id int not null primary key, v int not null); insert q values (1, 0), (2, 0), (3, 0), (4, 0)
+B: set transaction isolation level serializable; begin tran; select top (1) id from q
+B: select count(*) from q
+O: select l.resource_type, l.request_mode, count(*) from sys.dm_tran_locks l where l.request_session_id = {B} and l.resource_type = 'KEY' group by l.resource_type, l.request_mode order by l.request_mode
+A: insert q values (9, 9)
+B: rollback
+A?
+
+## SERIALIZABLE in one batch, a transaction each
+S: create table q (id int not null primary key, v int not null); insert q values (1, 0), (2, 0), (3, 0), (4, 0)
+B: set transaction isolation level serializable; begin tran; select count(*) from q; commit; begin tran; select count(*) from q
+O: select l.resource_type, l.request_mode, count(*) from sys.dm_tran_locks l where l.request_session_id = {B} and l.resource_type = 'KEY' group by l.resource_type, l.request_mode order by l.request_mode
+A: insert q values (9, 9)
+B: rollback
+A?
+
+@read: seek = select v from q with (nolock) where id = 2
+@read: scan = select v from q with (nolock) where v = 5
+@read: range = select v from q with (nolock) where id between 2 and 3
+@read: ordered = select v from q with (nolock) order by id
+@read: top ordered = select top (2) v from q with (nolock) order by id
+@read: join = select b.v from q a join q b with (nolock) on b.id = a.id where a.id = 1 or a.id = 3 or a.id = 2
+## NOLOCK {read} under versions
+S: create table q (id int not null primary key, v int not null); insert q values (1, 0), (2, 0), (3, 0), (4, 0); declare @d nvarchar(200) = 'alter database ' + quotename(db_name()) + ' set read_committed_snapshot on with rollback immediate'; exec(@d); set @d = 'alter database ' + quotename(db_name()) + ' set allow_snapshot_isolation on'; exec(@d)
+A: begin tran; update q set v = 5 where id = 2
+B: {read}
+B: set transaction isolation level snapshot; {read}
+A: rollback
+
+@reads: a loop of transactions in a procedure = exec p 3
+@reads: a scan and then a filter = begin tran; select count(*) from q where v = 1; commit; begin tran; select count(*) from q where v = 0
+@reads: a subquery per row = begin tran; select (select count(*) from q b where b.v = a.v) from q a; commit; begin tran; select (select count(*) from q b where b.v = a.v) from q a
+@reads: a UNION of scans = begin tran; select count(*) from q union all select count(*) from q; commit; begin tran; select count(*) from q union all select count(*) from q
+## SERIALIZABLE, {reads}
+S: create table q (id int not null primary key, v int not null); insert q values (1, 0), (2, 0), (3, 0), (4, 0); create table h (id int not null, v int not null); insert h values (1, 0), (2, 0); exec('create procedure p @n int as while @n > 0 begin begin tran; select count(*) from q; if @n > 1 commit; set @n -= 1 end')
+B: set transaction isolation level serializable; {reads}
+O: select l.resource_type, l.request_mode, count(*) from sys.dm_tran_locks l where l.request_session_id = {B} and l.resource_type = 'KEY' group by l.resource_type, l.request_mode order by l.request_mode
+A: insert q values (9, 9)
+B: rollback
+A?
+A: insert h values (9, 9)
+
+@both: S and then U in one statement = begin tran; select (select count(*) from q), (select count(*) from q with (updlock))
+@both: U and then S in one statement = begin tran; select (select count(*) from q with (updlock)), (select count(*) from q)
+@both: a heap twice, a transaction each = begin tran; select count(*) from h; commit; begin tran; select count(*) from h
+## SERIALIZABLE, {both}, what it keeps out
+S: create table q (id int not null primary key, v int not null); insert q values (1, 0), (2, 0), (3, 0), (4, 0); create table h (id int not null, v int not null); insert h values (1, 0), (2, 0); exec('create procedure p @n int as while @n > 0 begin begin tran; select count(*) from q; if @n > 1 commit; set @n -= 1 end')
+B: set transaction isolation level serializable; {both}
+A: insert q values (9, 9)
+C: insert h values (9, 9)
+B: rollback
+A?
+C?

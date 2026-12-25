@@ -662,4 +662,25 @@ public sealed class SnapshotIsolationTests
         AreEqual("1:100,2:100", sim.ExecuteScalar("set transaction isolation level snapshot; begin tran; select string_agg(concat(id, ':', bal), ',') within group (order by id) from acc; commit"));
         _ = writer.CreateCommand("rollback").ExecuteNonQuery();
     }
+
+    /// <summary>A <c>NOLOCK</c> read is dirty whatever versions its session reads, by a key as by a scan (probed 2026-12-25 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("select v from t with (nolock) where id = 2")]
+    [DataRow("select max(v) from t with (nolock) where id between 2 and 3")]
+    [DataRow("select max(v) from t with (nolock)")]
+    [DataRow("select max(b.v) from t a join t b with (nolock) on b.id = a.id where a.id > 1")]
+    public void NoLockRead_ReadsNoVersion(string query)
+    {
+        foreach (var level in (string[])["read committed", "snapshot"])
+        {
+            var sim = new Simulation();
+            sim.ExecuteBatches(
+                "alter database simulated set read_committed_snapshot on; alter database simulated set allow_snapshot_isolation on",
+                "create table t (id int not null primary key, v int not null); insert t values (1, 0), (2, 0), (3, 0)");
+            using var writer = sim.CreateOpenConnection();
+            _ = writer.CreateCommand("begin tran; update t set v = 5 where id = 2").ExecuteNonQuery();
+            AreEqual(5, sim.ExecuteScalar($"set transaction isolation level {level}; {query}"), level);
+            AreEqual(0, sim.ExecuteScalar($"set transaction isolation level {level}; {query.Replace("with (nolock)", "", StringComparison.Ordinal)}"), level);
+        }
+    }
 }

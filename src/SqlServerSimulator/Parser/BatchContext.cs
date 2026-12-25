@@ -1473,6 +1473,13 @@ internal sealed partial class BatchContext
     public bool BindsModuleDefinition;
 
     /// <summary>
+    /// How many times the batch has evaluated an <c>IF</c> or <c>WHILE</c>
+    /// condition, each a statement of its own as its locks go (see
+    /// <see cref="PhantomFenceState.RenewFor"/>).
+    /// </summary>
+    public int ConditionRuns;
+
+    /// <summary>
     /// Set on a body parsed for its shape alone — by its <c>CREATE</c>, or for
     /// its columns and what else it offers the statement referencing it — and
     /// parsed again to run, which takes the locks on the rows it reads (probed

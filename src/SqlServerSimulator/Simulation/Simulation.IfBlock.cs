@@ -233,6 +233,8 @@ partial class Simulation
     private static bool RunCondition(BooleanExpression condition, BatchContext batch, out SimulatedSqlException? reported)
     {
         reported = null;
+        batch.ConditionRuns++;
+        batch.CurrentStatement.WholeFences = null;
         try
         {
             return condition.Run(new RuntimeContext(NoColumnResolver, batch)) == true;

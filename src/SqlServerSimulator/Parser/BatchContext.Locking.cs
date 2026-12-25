@@ -110,6 +110,7 @@ internal sealed partial class BatchContext
     /// <exception cref="SimulatedSqlException">Msg 650: that source's own hint asks for SERIALIZABLE.</exception>
     internal DataLockPlan PlanForRead(HeapTable table, in DataLockPlan plan)
     {
+        plan.Fence?.RenewFor(this.ConditionRuns);
         if (this.readPastBody is not { } body || !ReferenceEquals(body.BaseTable, table) || plan.NoLockReader || (!plan.SkipBlockedRows && body.BodyReadsPast))
             return plan;
         return plan.SerializableRangeMode is null
@@ -2105,15 +2106,6 @@ internal sealed partial class BatchContext
     }
 
     /// <summary>
-    /// Tables this batch has already fenced whole for SERIALIZABLE phantom
-    /// protection. Purely an idempotency guard: the fallback is decided per
-    /// materialization, and a source can be re-enumerated many times (a
-    /// correlated subquery's inner side), so without this the whole key space
-    /// would be walked and re-covered per pass. Null until the batch fences one.
-    /// </summary>
-    private HashSet<HeapTable>? serializableTableFallbacks;
-
-    /// <summary>
     /// Discharges a SERIALIZABLE / <c>HOLDLOCK</c> reader's outstanding
     /// phantom protection for a read whose shape offers no narrower interval
     /// (a whole-table scan, a non-sargable predicate, a predicate on an
@@ -2125,7 +2117,8 @@ internal sealed partial class BatchContext
     /// <para>
     /// A no-op for every other plan, for a source whose fence is already
     /// settled (the keys the seek path locked cover the same obligation more
-    /// narrowly), and for a table this batch already fenced whole.
+    /// narrowly), and for a table the statement already fenced whole in the
+    /// same mode (<see cref="StatementContext.WholeFences"/>).
     /// </para>
     /// </summary>
     public void EnsureSerializableTableLock(HeapTable table, in DataLockPlan plan, bool asScanned = false)
@@ -2133,9 +2126,11 @@ internal sealed partial class BatchContext
         if (plan.SerializableRangeMode is not { } mode || plan.Fence is not { Settled: false } fence)
             return;
         fence.Settled = true;
-        if (!(this.serializableTableFallbacks ??= new(ReferenceEqualityComparer.Instance)).Add(table))
+        var group = KeyLockGroup.RowGroupOf(table);
+        var locksAsScanned = asScanned && group is not null && ClusteredScan.ServesKeyedOrder(table);
+        if (!locksAsScanned && !(this.CurrentStatement.WholeFences ??= []).Add((table, mode)))
             return;
-        if (KeyLockGroup.RowGroupOf(table) is { } group)
+        if (group is not null)
         {
             // A plain scan of the clustered key locks each key as it reaches
             // it and the infinity anchor at its end (probed 2026-10-08 against
@@ -2144,7 +2139,7 @@ internal sealed partial class BatchContext
             // meanwhile); see WrapWithRowConflictChecks. One of a nullable
             // or descending key may read the heap's order instead, where it
             // couldn't tell what it has passed, and locks them all first.
-            if (asScanned && ClusteredScan.ServesKeyedOrder(table))
+            if (locksAsScanned)
             {
                 fence.FencedGroup = group;
                 fence.FencedGeneration = long.MinValue;
@@ -3208,8 +3203,10 @@ internal sealed partial class BatchContext
     /// </summary>
     internal long? ResolveSnapshotXidForRead(HeapTable table, in DataLockPlan plan)
     {
-        // A write's target reads the live rows, whatever the isolation level.
-        if (plan.WriteTargetAddresses is not null)
+        // A write's target reads the live rows, whatever the isolation level,
+        // and so does a NOLOCK read, fixing no snapshot (probed 2026-12-25
+        // against SQL Server 2025, by a key and by a scan alike).
+        if (plan.WriteTargetAddresses is not null || plan.NoLockReader)
             return null;
         var snapshotXid = this.ResolveTableSnapshotXid(table);
         // A locking read reads the latest committed row under its locks. A
