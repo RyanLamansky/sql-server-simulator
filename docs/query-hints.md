@@ -83,7 +83,7 @@ A hint name arrives as a slice of the command text and is looked up through `Tab
 `NOLOCK`, `READPAST`, `READUNCOMMITTED`, `READCOMMITTED`, `READCOMMITTEDLOCK`, `REPEATABLEREAD`, `SERIALIZABLE`, `SNAPSHOT`, `HOLDLOCK`, `UPDLOCK`, `XLOCK`, `TABLOCK`, `TABLOCKX`, `ROWLOCK`, `PAGLOCK`, `NOWAIT`, `KEEPIDENTITY`, `KEEPDEFAULTS`, `NOEXPAND`, `IGNORE_CONSTRAINTS`, `IGNORE_TRIGGERS`, `FORCESEEK`, `FORCESCAN`, `INDEX`, `SPATIAL_WINDOW_MAX_CELLS`, `REMOTE`.
 
 Unknown hint name → **Msg 321** verbatim: `"<name>" is not a recognized table hints option.` (probe-confirmed against SQL Server 2025) — `READONLY`, a table-valued parameter's keyword, among them.
-Real takes a hint written straight after another without the comma (`WITH (INDEX(ix) NOLOCK)`), and a CTE reference takes a `WITH (…)` list and discards it save a `FORCESEEK`, which reaches the body's tables (probed 2026-10-05 and 2026-10-07).
+Real takes a hint written straight after another without the comma (`WITH (INDEX(ix) NOLOCK)`), and a CTE reference takes a `WITH (…)` list, whose `FORCESEEK` and lock hints reach the body's tables (probed 2026-10-07 and 2026-12-25) and whose others are discarded.
 An `INDEX` hint on a catalog view is ignored with the view warning **Msg 4430**, as on a user view read without `NOEXPAND`.
 
 `NOWAIT` zeroes the lock timeout for the table it names, so a conflicting acquisition raises **Msg 1222** rather than waiting — real documents it as "equivalent to specifying `SET LOCK_TIMEOUT 0` for a specific table", and the scoping is per table, not per statement.
@@ -92,6 +92,19 @@ See [`locking.md`](locking.md#hint-surface).
 `NOEXPAND` (`FROM <indexed_view> WITH (NOEXPAND)` — forces the optimizer to use the view's own index instead of expanding it) has no execution effect: the simulator always expands an indexed view, so results are identical.
 It is the one otherwise-discarded hint the parser tracks (`TableHintInfo.NoExpand`), because reading an indexed view through it is one of the operations real's SET-option gate covers — **Msg 1934** under the enclosing statement's verb, where a plain reference to the same view is never gated; see [`grammar.md`](grammar.md#set-option-gates--msg-1934--msg-1935).
 See [`indexes.md`](indexes.md) for indexed views.
+
+### Lock hints on a view
+
+A lock hint on a reference to a view or CTE reaches every table beneath it, through whatever views, inline functions, synonyms, set operations and subqueries lie between (probed 2026-12-25 against SQL Server 2025, for each hint and reference in `scenarios/view-hints.txt`), so `FROM vw WITH (NOLOCK)` reads dirty rows and an `UPDLOCK` keeps the rows it read.
+A `SELECT`, an `INSERT … SELECT`, a joined write's other sources and a MERGE's `USING` all take it.
+The hints join each table's own (`TableHintInfo.Beneath`, from `BatchContext.InheritedLockHints`): a view's or function's body is parsed in a batch of its own, which is handed them, and a CTE's, parsed before any reference to it is seen, is parsed again for a reference whose hints differ from those it was parsed under (`Simulation.CteUnderLockHints`), its other references reading it as they were.
+What one list can't hold together conflicts here too, as **Msg 4138** naming the table, compiling the batch; `READPAST` against a dirty read or `HOLDLOCK` stays Msg 650 as the statement runs.
+
+Divergences:
+
+- real locks the view itself too, an `OBJECT` lock in the hint's intent on every view and function between, which `sys.dm_tran_locks` shows;
+- a scalar function real inlines has its tables read under the hint, where it runs as a call here and reads them without;
+- a hint on a recursive CTE reaches no table — not modeled yet, nor probed.
 
 ### Legacy `(hint)` form disambiguation
 

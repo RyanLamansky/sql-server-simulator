@@ -42,7 +42,8 @@ partial class Simulation
         Expression?[] arguments,
         MultiPartName writtenName,
         bool[]? readerDemand = null,
-        bool browseFlatten = false)
+        bool browseFlatten = false,
+        Selection.TableHintInfo lockHints = default)
     {
         var connection = outerBatch.Connection;
         if (connection.NestingLevel >= SimulatedDbConnection.MaxNestingLevel)
@@ -58,7 +59,7 @@ partial class Simulation
 
         // The body binds and runs in the function's own database, one row at a
         // time, since the referencing statement consumes it lazily.
-        var rows = InvokeInlineTvfCore(outerBatch, function, argValues, isDefault, tableArguments, writtenName, readerDemand, browseFlatten);
+        var rows = InvokeInlineTvfCore(outerBatch, function, argValues, isDefault, tableArguments, writtenName, readerDemand, browseFlatten, lockHints);
         return ReferenceEquals(function.Schema.Database, connection.CurrentDatabase)
             ? rows
             : ModuleDatabaseScope.Enumerate(connection, function.Schema.Database, rows);
@@ -108,7 +109,8 @@ partial class Simulation
         HeapTable?[]? tableArguments,
         MultiPartName writtenName,
         bool[]? readerDemand,
-        bool browseFlatten)
+        bool browseFlatten,
+        Selection.TableHintInfo lockHints)
     {
         var connection = outerBatch.Connection;
         using var bodyCommand = new SimulatedDbCommand(this, connection);
@@ -150,7 +152,7 @@ partial class Simulation
         connection.AnsiNulls = function.UsesAnsiNulls;
         // Body errors attribute to the outer invoking statement (probe-
         // confirmed: real reports the referencing SELECT's line, no procedure).
-        var innerBatch = new BatchContext(bodyCommand, variables, dummyFrame) { SuppressDiagnosticsResolution = true, BindsModuleDefinition = true, ModuleSchema = function.Schema, LineOffset = function.BodyLineOffset };
+        var innerBatch = new BatchContext(bodyCommand, variables, dummyFrame) { SuppressDiagnosticsResolution = true, BindsModuleDefinition = true, ModuleSchema = function.Schema, LineOffset = function.BodyLineOffset, InheritedLockHints = lockHints };
         SeedTableValuedParameters(innerBatch, outerBatch, function.Parameters, tableArguments);
         // Inlined into the referencing statement — same current-time freeze,
         // so a per-row APPLY reads one constant value (matching real).

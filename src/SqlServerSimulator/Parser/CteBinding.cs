@@ -41,6 +41,18 @@ internal sealed class CteBinding(string name, string[] columnNames, Database dat
     /// </summary>
     public string[] ColumnNames = columnNames;
 
+    /// <summary>The first token of the body, and the names its columns were given, for a reference that has it parsed again (<c>Simulation.CteUnderLockHints</c>).</summary>
+    public (ParserContext.Checkpoint Start, string[]? RenameList) Body;
+
+    /// <summary>The lock hints the body was parsed under (<see cref="BatchContext.InheritedLockHints"/>).</summary>
+    public Selection.TableHintInfo LockHints;
+
+    /// <summary>Whether a branch of the body reads the CTE itself.</summary>
+    public bool IsRecursive;
+
+    /// <summary>The binding this one is the body of parsed again for one reference; null for a CTE's own.</summary>
+    public CteBinding? Original;
+
     /// <summary>
     /// The body's parsed plan, or <see langword="null"/> while parsing is
     /// in flight. Set once when the body's <c>Selection</c> resolves.

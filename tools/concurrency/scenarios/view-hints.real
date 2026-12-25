@@ -1,0 +1,2182 @@
+## view NOLOCK, beside an open update #7d47ec41
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from w with (nolock)
+  B: 2 rows [1|5 2|0]
+A: rollback
+  A: done
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## view READUNCOMMITTED, beside an open update #0f25b105
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from w with (readuncommitted)
+  B: 2 rows [1|5 2|0]
+A: rollback
+  A: done
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## view READPAST, beside an open update #440d588a
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from w with (readpast)
+  B: 1 rows [2|0]
+A: rollback
+  A: done
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## view UPDLOCK, beside an open update #9956c57b
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from w with (updlock)
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|0 2|0]
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  1 rows [q|U|2]
+B: if @@trancount > 0 rollback
+  B: done
+
+## view XLOCK, beside an open update #718af867
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from w with (xlock)
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|0 2|0]
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  1 rows [q|X|2]
+B: if @@trancount > 0 rollback
+  B: done
+
+## view HOLDLOCK, beside an open update #6c943956
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from w with (holdlock)
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|0 2|0]
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  1 rows [q|RangeS-S|3]
+B: if @@trancount > 0 rollback
+  B: done
+
+## view REPEATABLEREAD, beside an open update #21e61102
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from w with (repeatableread)
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|0 2|0]
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  1 rows [q|S|2]
+B: if @@trancount > 0 rollback
+  B: done
+
+## view TABLOCK, beside an open update #273c67a5
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from w with (tablock)
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|0 2|0]
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## view TABLOCKX, beside an open update #38b4cf38
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from w with (tablockx)
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|0 2|0]
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## view ROWLOCK, beside an open update #210dfc18
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from w with (rowlock)
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|0 2|0]
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## view NOWAIT, beside an open update #cb4aecc7
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from w with (nowait)
+  B: Msg 1222 state 51: Lock request time out period exceeded.
+A: rollback
+  A: done
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## view READCOMMITTEDLOCK, beside an open update #6a6b5fef
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from w with (readcommittedlock)
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|0 2|0]
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## view over a view NOLOCK, beside an open update #27dd1456
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from ww with (nolock)
+  B: 2 rows [1|5 2|0]
+A: rollback
+  A: done
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## view over a view READUNCOMMITTED, beside an open update #7d6eb418
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from ww with (readuncommitted)
+  B: 2 rows [1|5 2|0]
+A: rollback
+  A: done
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## view over a view READPAST, beside an open update #85658a45
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from ww with (readpast)
+  B: 1 rows [2|0]
+A: rollback
+  A: done
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## view over a view UPDLOCK, beside an open update #e2d8ff99
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from ww with (updlock)
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|0 2|0]
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  1 rows [q|U|2]
+B: if @@trancount > 0 rollback
+  B: done
+
+## view over a view XLOCK, beside an open update #8c8e8d02
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from ww with (xlock)
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|0 2|0]
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  1 rows [q|X|2]
+B: if @@trancount > 0 rollback
+  B: done
+
+## view over a view HOLDLOCK, beside an open update #c986cf6e
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from ww with (holdlock)
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|0 2|0]
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  1 rows [q|RangeS-S|3]
+B: if @@trancount > 0 rollback
+  B: done
+
+## view over a view REPEATABLEREAD, beside an open update #4b282dce
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from ww with (repeatableread)
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|0 2|0]
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  1 rows [q|S|2]
+B: if @@trancount > 0 rollback
+  B: done
+
+## view over a view TABLOCK, beside an open update #90a04c62
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from ww with (tablock)
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|0 2|0]
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## view over a view TABLOCKX, beside an open update #a7c0af57
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from ww with (tablockx)
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|0 2|0]
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## view over a view ROWLOCK, beside an open update #764d2db2
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from ww with (rowlock)
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|0 2|0]
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## view over a view NOWAIT, beside an open update #7d44c643
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from ww with (nowait)
+  B: Msg 1222 state 51: Lock request time out period exceeded.
+A: rollback
+  A: done
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## view over a view READCOMMITTEDLOCK, beside an open update #27510783
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from ww with (readcommittedlock)
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|0 2|0]
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## view over two tables NOLOCK, beside an open update #f6506def
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from wj with (nolock)
+  B: 2 rows [1|5 2|0]
+A: rollback
+  A: done
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## view over two tables READUNCOMMITTED, beside an open update #c7ab526f
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from wj with (readuncommitted)
+  B: 2 rows [1|5 2|0]
+A: rollback
+  A: done
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## view over two tables READPAST, beside an open update #c7158744
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from wj with (readpast)
+  B: 0 rows []
+A: rollback
+  A: done
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## view over two tables UPDLOCK, beside an open update #a7ffa458
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from wj with (updlock)
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|0 2|0]
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  2 rows [q|U|2 r|U|2]
+B: if @@trancount > 0 rollback
+  B: done
+
+## view over two tables XLOCK, beside an open update #1b09c3b2
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from wj with (xlock)
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|0 2|0]
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  2 rows [q|X|2 r|X|2]
+B: if @@trancount > 0 rollback
+  B: done
+
+## view over two tables HOLDLOCK, beside an open update #61c37079
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from wj with (holdlock)
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|0 2|0]
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  2 rows [q|RangeS-S|3 r|S|2]
+B: if @@trancount > 0 rollback
+  B: done
+
+## view over two tables REPEATABLEREAD, beside an open update #f4ea22ad
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from wj with (repeatableread)
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|0 2|0]
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  2 rows [q|S|2 r|S|2]
+B: if @@trancount > 0 rollback
+  B: done
+
+## view over two tables TABLOCK, beside an open update #f65137aa
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from wj with (tablock)
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|0 2|0]
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## view over two tables TABLOCKX, beside an open update #1c4a6e55
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from wj with (tablockx)
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|0 2|0]
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## view over two tables ROWLOCK, beside an open update #8298b2f4
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from wj with (rowlock)
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|0 2|0]
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## view over two tables NOWAIT, beside an open update #d86c365d
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from wj with (nowait)
+  B: Msg 1222 state 51: Lock request time out period exceeded.
+A: rollback
+  A: done
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## view over two tables READCOMMITTEDLOCK, beside an open update #ca71cc32
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from wj with (readcommittedlock)
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|0 2|0]
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## view with a subquery NOLOCK, beside an open update #b540a85d
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from ws with (nolock)
+  B: 2 rows [1|5 2|0]
+A: rollback
+  A: done
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## view with a subquery READUNCOMMITTED, beside an open update #5a9366c6
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from ws with (readuncommitted)
+  B: 2 rows [1|5 2|0]
+A: rollback
+  A: done
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## view with a subquery READPAST, beside an open update #ae837843
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from ws with (readpast)
+  B: 1 rows [2|0]
+A: rollback
+  A: done
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## view with a subquery UPDLOCK, beside an open update #756b06a7
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from ws with (updlock)
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|0 2|0]
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  1 rows [q|U|2]
+B: if @@trancount > 0 rollback
+  B: done
+
+## view with a subquery XLOCK, beside an open update #8f824f43
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from ws with (xlock)
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|0 2|0]
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  1 rows [q|X|2]
+B: if @@trancount > 0 rollback
+  B: done
+
+## view with a subquery HOLDLOCK, beside an open update #3d9ba295
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from ws with (holdlock)
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|0 2|0]
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  1 rows [q|RangeS-S|3]
+B: if @@trancount > 0 rollback
+  B: done
+
+## view with a subquery REPEATABLEREAD, beside an open update #b2271eb2
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from ws with (repeatableread)
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|0 2|0]
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  1 rows [q|S|2]
+B: if @@trancount > 0 rollback
+  B: done
+
+## view with a subquery TABLOCK, beside an open update #3f76cd7e
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from ws with (tablock)
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|0 2|0]
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## view with a subquery TABLOCKX, beside an open update #3aa25fec
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from ws with (tablockx)
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|0 2|0]
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## view with a subquery ROWLOCK, beside an open update #8035842e
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from ws with (rowlock)
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|0 2|0]
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## view with a subquery NOWAIT, beside an open update #3126c666
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from ws with (nowait)
+  B: Msg 1222 state 51: Lock request time out period exceeded.
+A: rollback
+  A: done
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## view with a subquery READCOMMITTEDLOCK, beside an open update #05434840
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from ws with (readcommittedlock)
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|0 2|0]
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## aggregate view NOLOCK, beside an open update #dd8ea56d
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from wa with (nolock)
+  B: 1 rows [2|5]
+A: rollback
+  A: done
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## aggregate view READUNCOMMITTED, beside an open update #4245e092
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from wa with (readuncommitted)
+  B: 1 rows [2|5]
+A: rollback
+  A: done
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## aggregate view READPAST, beside an open update #f7d23730
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from wa with (readpast)
+  B: 1 rows [1|0]
+A: rollback
+  A: done
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## aggregate view UPDLOCK, beside an open update #d9d141ef
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from wa with (updlock)
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [2|0]
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  1 rows [q|U|2]
+B: if @@trancount > 0 rollback
+  B: done
+
+## aggregate view XLOCK, beside an open update #d6593fd1
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from wa with (xlock)
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [2|0]
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  1 rows [q|X|2]
+B: if @@trancount > 0 rollback
+  B: done
+
+## aggregate view HOLDLOCK, beside an open update #4005c642
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from wa with (holdlock)
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [2|0]
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  1 rows [q|RangeS-S|3]
+B: if @@trancount > 0 rollback
+  B: done
+
+## aggregate view REPEATABLEREAD, beside an open update #11385278
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from wa with (repeatableread)
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [2|0]
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  1 rows [q|S|2]
+B: if @@trancount > 0 rollback
+  B: done
+
+## aggregate view TABLOCK, beside an open update #c60e85d9
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from wa with (tablock)
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [2|0]
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## aggregate view TABLOCKX, beside an open update #0e4165ca
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from wa with (tablockx)
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [2|0]
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## aggregate view ROWLOCK, beside an open update #00122705
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from wa with (rowlock)
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [2|0]
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## aggregate view NOWAIT, beside an open update #3ccf51fc
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from wa with (nowait)
+  B: Msg 1222 state 51: Lock request time out period exceeded.
+A: rollback
+  A: done
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## aggregate view READCOMMITTEDLOCK, beside an open update #cfe362e6
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from wa with (readcommittedlock)
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [2|0]
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## view with hints of its own NOLOCK, beside an open update #ca9f0753
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from wh with (nolock)
+  B: Msg 4138 state 1: Conflicting locking hints are specified for table "q". This may be caused by a conflicting hint specified for a view.
+A: rollback
+  A: done
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## view with hints of its own READUNCOMMITTED, beside an open update #45f3bb61
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from wh with (readuncommitted)
+  B: Msg 4138 state 1: Conflicting locking hints are specified for table "q". This may be caused by a conflicting hint specified for a view.
+A: rollback
+  A: done
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## view with hints of its own READPAST, beside an open update #6d7cc2c0
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from wh with (readpast)
+  B: 1 rows [2|0]
+A: rollback
+  A: done
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## view with hints of its own UPDLOCK, beside an open update #65bbe58e
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from wh with (updlock)
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|0 2|0]
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  1 rows [q|U|2]
+B: if @@trancount > 0 rollback
+  B: done
+
+## view with hints of its own XLOCK, beside an open update #01ab124b
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from wh with (xlock)
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|0 2|0]
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  1 rows [q|X|2]
+B: if @@trancount > 0 rollback
+  B: done
+
+## view with hints of its own HOLDLOCK, beside an open update #394fa25f
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from wh with (holdlock)
+  B: Msg 4138 state 1: Conflicting locking hints are specified for table "q". This may be caused by a conflicting hint specified for a view.
+A: rollback
+  A: done
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## view with hints of its own REPEATABLEREAD, beside an open update #3868f0a9
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from wh with (repeatableread)
+  B: Msg 4138 state 1: Conflicting locking hints are specified for table "q". This may be caused by a conflicting hint specified for a view.
+A: rollback
+  A: done
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## view with hints of its own TABLOCK, beside an open update #170081b8
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from wh with (tablock)
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|0 2|0]
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## view with hints of its own TABLOCKX, beside an open update #83fee727
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from wh with (tablockx)
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|0 2|0]
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## view with hints of its own ROWLOCK, beside an open update #1accb7e8
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from wh with (rowlock)
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|0 2|0]
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## view with hints of its own NOWAIT, beside an open update #291adc18
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from wh with (nowait)
+  B: Msg 1222 state 51: Lock request time out period exceeded.
+A: rollback
+  A: done
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## view with hints of its own READCOMMITTEDLOCK, beside an open update #9f08d5f2
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from wh with (readcommittedlock)
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|0 2|0]
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## view over a function NOLOCK, beside an open update #3ba978fc
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from wf with (nolock)
+  B: 2 rows [1|5 2|0]
+A: rollback
+  A: done
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## view over a function READUNCOMMITTED, beside an open update #4232e7f3
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from wf with (readuncommitted)
+  B: 2 rows [1|5 2|0]
+A: rollback
+  A: done
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## view over a function READPAST, beside an open update #0dfedc1a
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from wf with (readpast)
+  B: 1 rows [2|0]
+A: rollback
+  A: done
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## view over a function UPDLOCK, beside an open update #647a79f3
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from wf with (updlock)
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|0 2|0]
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  1 rows [q|U|2]
+B: if @@trancount > 0 rollback
+  B: done
+
+## view over a function XLOCK, beside an open update #052ee2d4
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from wf with (xlock)
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|0 2|0]
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  1 rows [q|X|2]
+B: if @@trancount > 0 rollback
+  B: done
+
+## view over a function HOLDLOCK, beside an open update #57e4b015
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from wf with (holdlock)
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|0 2|0]
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  1 rows [q|RangeS-S|3]
+B: if @@trancount > 0 rollback
+  B: done
+
+## view over a function REPEATABLEREAD, beside an open update #496a7628
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from wf with (repeatableread)
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|0 2|0]
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  1 rows [q|S|2]
+B: if @@trancount > 0 rollback
+  B: done
+
+## view over a function TABLOCK, beside an open update #955d8815
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from wf with (tablock)
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|0 2|0]
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## view over a function TABLOCKX, beside an open update #844e01d2
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from wf with (tablockx)
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|0 2|0]
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## view over a function ROWLOCK, beside an open update #32c6d811
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from wf with (rowlock)
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|0 2|0]
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## view over a function NOWAIT, beside an open update #0c926c59
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from wf with (nowait)
+  B: Msg 1222 state 51: Lock request time out period exceeded.
+A: rollback
+  A: done
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## view over a function READCOMMITTEDLOCK, beside an open update #ba1de544
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from wf with (readcommittedlock)
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|0 2|0]
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## synonym of a view NOLOCK, beside an open update #0e808338
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from sw with (nolock)
+  B: 2 rows [1|5 2|0]
+A: rollback
+  A: done
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## synonym of a view READUNCOMMITTED, beside an open update #96e67dac
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from sw with (readuncommitted)
+  B: 2 rows [1|5 2|0]
+A: rollback
+  A: done
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## synonym of a view READPAST, beside an open update #50cf46bc
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from sw with (readpast)
+  B: 1 rows [2|0]
+A: rollback
+  A: done
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## synonym of a view UPDLOCK, beside an open update #9f943990
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from sw with (updlock)
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|0 2|0]
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  1 rows [q|U|2]
+B: if @@trancount > 0 rollback
+  B: done
+
+## synonym of a view XLOCK, beside an open update #627e3ecb
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from sw with (xlock)
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|0 2|0]
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  1 rows [q|X|2]
+B: if @@trancount > 0 rollback
+  B: done
+
+## synonym of a view HOLDLOCK, beside an open update #026e128c
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from sw with (holdlock)
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|0 2|0]
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  1 rows [q|RangeS-S|3]
+B: if @@trancount > 0 rollback
+  B: done
+
+## synonym of a view REPEATABLEREAD, beside an open update #74d11141
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from sw with (repeatableread)
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|0 2|0]
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  1 rows [q|S|2]
+B: if @@trancount > 0 rollback
+  B: done
+
+## synonym of a view TABLOCK, beside an open update #7510f3ee
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from sw with (tablock)
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|0 2|0]
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## synonym of a view TABLOCKX, beside an open update #8220c944
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from sw with (tablockx)
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|0 2|0]
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## synonym of a view ROWLOCK, beside an open update #ee0270d2
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from sw with (rowlock)
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|0 2|0]
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## synonym of a view NOWAIT, beside an open update #ae091914
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from sw with (nowait)
+  B: Msg 1222 state 51: Lock request time out period exceeded.
+A: rollback
+  A: done
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## synonym of a view READCOMMITTEDLOCK, beside an open update #6800e0e5
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+  A: 2 affected
+B: begin tran; select id, v from sw with (readcommittedlock)
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|0 2|0]
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## cte NOLOCK #0fe0e283
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: begin tran; with n as (select * from q) select id, v from n with (nolock)
+  B: 2 rows [1|5 2|0]
+A: rollback
+  A: done
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## cte READPAST #c2528ba3
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: begin tran; with n as (select * from q) select id, v from n with (readpast)
+  B: 1 rows [2|0]
+A: rollback
+  A: done
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## cte UPDLOCK #771c4868
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: begin tran; with n as (select * from q) select id, v from n with (updlock)
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|0 2|0]
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  1 rows [q|U|2]
+B: if @@trancount > 0 rollback
+  B: done
+
+## cte HOLDLOCK #9e8dd51a
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: begin tran; with n as (select * from q) select id, v from n with (holdlock)
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|0 2|0]
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  1 rows [q|RangeS-S|3]
+B: if @@trancount > 0 rollback
+  B: done
+
+## cte NOWAIT #fbef43a0
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: begin tran; with n as (select * from q) select id, v from n with (nowait)
+  B: Msg 1222 state 51: Lock request time out period exceeded.
+A: rollback
+  A: done
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## cte over a view NOLOCK #545bf5d2
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: begin tran; with n as (select * from w) select id, v from n with (nolock)
+  B: 2 rows [1|5 2|0]
+A: rollback
+  A: done
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## cte over a view READPAST #6817d97d
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: begin tran; with n as (select * from w) select id, v from n with (readpast)
+  B: 1 rows [2|0]
+A: rollback
+  A: done
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## cte over a view UPDLOCK #7b31b708
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: begin tran; with n as (select * from w) select id, v from n with (updlock)
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|0 2|0]
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  1 rows [q|U|2]
+B: if @@trancount > 0 rollback
+  B: done
+
+## cte over a view HOLDLOCK #0525328b
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: begin tran; with n as (select * from w) select id, v from n with (holdlock)
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|0 2|0]
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  1 rows [q|RangeS-S|3]
+B: if @@trancount > 0 rollback
+  B: done
+
+## cte over a view NOWAIT #553350b5
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: begin tran; with n as (select * from w) select id, v from n with (nowait)
+  B: Msg 1222 state 51: Lock request time out period exceeded.
+A: rollback
+  A: done
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## view with a union NOLOCK #2793b665
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: begin tran; select id, v from wu with (nolock)
+  B: 2 rows [1|5 2|0]
+A: rollback
+  A: done
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## view with a union READPAST #955b199d
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: begin tran; select id, v from wu with (readpast)
+  B: 1 rows [2|0]
+A: rollback
+  A: done
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## view with a union UPDLOCK #935fff50
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: begin tran; select id, v from wu with (updlock)
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|0 2|0]
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  1 rows [q|U|2]
+B: if @@trancount > 0 rollback
+  B: done
+
+## view with a union HOLDLOCK #21ce1bed
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: begin tran; select id, v from wu with (holdlock)
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|0 2|0]
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  1 rows [q|S|2]
+B: if @@trancount > 0 rollback
+  B: done
+
+## view with a union NOWAIT #3eea7a29
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: begin tran; select id, v from wu with (nowait)
+  B: Msg 1222 state 51: Lock request time out period exceeded.
+A: rollback
+  A: done
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## insert from a view NOLOCK #6d2c3ad6
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: begin tran; insert x select id, v from w with (nolock)
+  B: 2 affected
+A: rollback
+  A: done
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## insert from a view READPAST #237972bc
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: begin tran; insert x select id, v from w with (readpast)
+  B: 1 affected
+A: rollback
+  A: done
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## insert from a view UPDLOCK #f8af2e48
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: begin tran; insert x select id, v from w with (updlock)
+  B waits
+A: rollback
+  A: done
+  B: 2 affected
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  1 rows [q|U|2]
+B: if @@trancount > 0 rollback
+  B: done
+
+## insert from a view HOLDLOCK #c610b3e3
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: begin tran; insert x select id, v from w with (holdlock)
+  B waits
+A: rollback
+  A: done
+  B: 2 affected
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  1 rows [q|RangeS-S|3]
+B: if @@trancount > 0 rollback
+  B: done
+
+## insert from a view NOWAIT #1d348982
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: begin tran; insert x select id, v from w with (nowait)
+  B: Msg 1222 state 51: Lock request time out period exceeded. The statement has been terminated.
+A: rollback
+  A: done
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## merge from a view NOLOCK #5984cb93
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: begin tran; merge r using w with (nolock) on w.id = r.id when matched then update set v = w.v;
+  B: 2 affected
+A: rollback
+  A: done
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  1 rows [r|X|2]
+B: if @@trancount > 0 rollback
+  B: done
+
+## merge from a view READPAST #8ca96bc6
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: begin tran; merge r using w with (readpast) on w.id = r.id when matched then update set v = w.v;
+  B: 1 affected
+A: rollback
+  A: done
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  1 rows [r|X|1]
+B: if @@trancount > 0 rollback
+  B: done
+
+## merge from a view UPDLOCK #68fe6d79
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: begin tran; merge r using w with (updlock) on w.id = r.id when matched then update set v = w.v;
+  B waits
+A: rollback
+  A: done
+  B: 2 affected
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  2 rows [q|U|2 r|X|2]
+B: if @@trancount > 0 rollback
+  B: done
+
+## merge from a view HOLDLOCK #8291658a
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: begin tran; merge r using w with (holdlock) on w.id = r.id when matched then update set v = w.v;
+  B waits
+A: rollback
+  A: done
+  B: 2 affected
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  2 rows [q|RangeS-S|3 r|X|2]
+B: if @@trancount > 0 rollback
+  B: done
+
+## merge from a view NOWAIT #c55a787b
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: begin tran; merge r using w with (nowait) on w.id = r.id when matched then update set v = w.v;
+  B: Msg 1222 state 51: Lock request time out period exceeded. The statement has been terminated.
+A: rollback
+  A: done
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+  0 rows []
+B: if @@trancount > 0 rollback
+  B: done
+
+## a scalar function's table beneath a hinted view, NOLOCK #d5fedc5c
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: begin tran; select id, v from wx with (nolock)
+  B: 2 rows [1|5 2|5]
+A: rollback
+  A: done
+B?
+B: if @@trancount > 0 rollback
+  B: done
+
+## a scalar function's table beneath a hinted view, READPAST #4fecd11c
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: begin tran; select id, v from wx with (readpast)
+  B: 2 rows [1|0 2|0]
+A: rollback
+  A: done
+B?
+B: if @@trancount > 0 rollback
+  B: done
+
+## a scalar function's table beneath a hinted view, NOWAIT #a5140b7f
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: begin tran; select id, v from wx with (nowait)
+  B: Msg 1222 state 51: Lock request time out period exceeded.
+A: rollback
+  A: done
+B?
+B: if @@trancount > 0 rollback
+  B: done
+
+## a scalar function's table beneath a hinted view, UPDLOCK #84b29053
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: begin tran; select id, v from wx with (updlock)
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|0 2|0]
+B?
+B: if @@trancount > 0 rollback
+  B: done
+
+## a scalar function's table beneath a hinted view, HOLDLOCK #098bd27b
+A: begin tran; update q set v = 5 where id = 1
+  A: 1 affected
+B: begin tran; select id, v from wx with (holdlock)
+  B waits
+A: rollback
+  A: done
+  B: 2 rows [1|0 2|0]
+B?
+B: if @@trancount > 0 rollback
+  B: done
+
+## nolock above nolock #13d311dc
+A: select count(*) from h with (nolock)
+  A: 1 rows [1]
+A: select count(*) from hh with (nolock)
+  A: 1 rows [1]
+A: return; select count(*) from hh with (nolock) /* over nolock: a text of its own, or a plan kept from another scenario answers */
+  A: done
+A: with n as (select * from q with (nolock)) select count(*) from n with (nolock)
+  A: 1 rows [1]
+
+## nolock above updlock #e3f5e276
+A: select count(*) from h with (nolock)
+  A: Msg 4138 state 1: Conflicting locking hints are specified for table "q". This may be caused by a conflicting hint specified for a view.
+A: select count(*) from hh with (nolock)
+  A: Msg 4138 state 1: Conflicting locking hints are specified for table "q". This may be caused by a conflicting hint specified for a view.
+A: return; select count(*) from hh with (nolock) /* over updlock: a text of its own, or a plan kept from another scenario answers */
+  A: Msg 4138 state 1: Conflicting locking hints are specified for table "q". This may be caused by a conflicting hint specified for a view.
+A: with n as (select * from q with (updlock)) select count(*) from n with (nolock)
+  A: Msg 4138 state 1: Conflicting locking hints are specified for table "q". This may be caused by a conflicting hint specified for a view.
+
+## nolock above tablock #fabbaa08
+A: select count(*) from h with (nolock)
+  A: Msg 4138 state 1: Conflicting locking hints are specified for table "q". This may be caused by a conflicting hint specified for a view.
+A: select count(*) from hh with (nolock)
+  A: Msg 4138 state 1: Conflicting locking hints are specified for table "q". This may be caused by a conflicting hint specified for a view.
+A: return; select count(*) from hh with (nolock) /* over tablock: a text of its own, or a plan kept from another scenario answers */
+  A: Msg 4138 state 1: Conflicting locking hints are specified for table "q". This may be caused by a conflicting hint specified for a view.
+A: with n as (select * from q with (tablock)) select count(*) from n with (nolock)
+  A: Msg 4138 state 1: Conflicting locking hints are specified for table "q". This may be caused by a conflicting hint specified for a view.
+
+## nolock above holdlock #f261c46e
+A: select count(*) from h with (nolock)
+  A: Msg 4138 state 1: Conflicting locking hints are specified for table "q". This may be caused by a conflicting hint specified for a view.
+A: select count(*) from hh with (nolock)
+  A: Msg 4138 state 1: Conflicting locking hints are specified for table "q". This may be caused by a conflicting hint specified for a view.
+A: return; select count(*) from hh with (nolock) /* over holdlock: a text of its own, or a plan kept from another scenario answers */
+  A: Msg 4138 state 1: Conflicting locking hints are specified for table "q". This may be caused by a conflicting hint specified for a view.
+A: with n as (select * from q with (holdlock)) select count(*) from n with (nolock)
+  A: Msg 4138 state 1: Conflicting locking hints are specified for table "q". This may be caused by a conflicting hint specified for a view.
+
+## nolock above readpast #7fbc1ff2
+A: select count(*) from h with (nolock)
+  A: Msg 650 state 1: You can only specify the READPAST lock in the READ COMMITTED or REPEATABLE READ isolation levels.
+A: select count(*) from hh with (nolock)
+  A: Msg 650 state 1: You can only specify the READPAST lock in the READ COMMITTED or REPEATABLE READ isolation levels.
+A: return; select count(*) from hh with (nolock) /* over readpast: a text of its own, or a plan kept from another scenario answers */
+  A: done
+A: with n as (select * from q with (readpast)) select count(*) from n with (nolock)
+  A: Msg 650 state 1: You can only specify the READPAST lock in the READ COMMITTED or REPEATABLE READ isolation levels.
+
+## nolock above readcommittedlock #d7a5493e
+A: select count(*) from h with (nolock)
+  A: Msg 4138 state 1: Conflicting locking hints are specified for table "q". This may be caused by a conflicting hint specified for a view.
+A: select count(*) from hh with (nolock)
+  A: Msg 4138 state 1: Conflicting locking hints are specified for table "q". This may be caused by a conflicting hint specified for a view.
+A: return; select count(*) from hh with (nolock) /* over readcommittedlock: a text of its own, or a plan kept from another scenario answers */
+  A: Msg 4138 state 1: Conflicting locking hints are specified for table "q". This may be caused by a conflicting hint specified for a view.
+A: with n as (select * from q with (readcommittedlock)) select count(*) from n with (nolock)
+  A: Msg 4138 state 1: Conflicting locking hints are specified for table "q". This may be caused by a conflicting hint specified for a view.
+
+## updlock above nolock #41bfd77e
+A: select count(*) from h with (updlock)
+  A: Msg 4138 state 1: Conflicting locking hints are specified for table "q". This may be caused by a conflicting hint specified for a view.
+A: select count(*) from hh with (updlock)
+  A: Msg 4138 state 1: Conflicting locking hints are specified for table "q". This may be caused by a conflicting hint specified for a view.
+A: return; select count(*) from hh with (updlock) /* over nolock: a text of its own, or a plan kept from another scenario answers */
+  A: Msg 4138 state 1: Conflicting locking hints are specified for table "q". This may be caused by a conflicting hint specified for a view.
+A: with n as (select * from q with (nolock)) select count(*) from n with (updlock)
+  A: Msg 4138 state 1: Conflicting locking hints are specified for table "q". This may be caused by a conflicting hint specified for a view.
+
+## updlock above updlock #5ee6a7ea
+A: select count(*) from h with (updlock)
+  A: 1 rows [1]
+A: select count(*) from hh with (updlock)
+  A: 1 rows [1]
+A: return; select count(*) from hh with (updlock) /* over updlock: a text of its own, or a plan kept from another scenario answers */
+  A: done
+A: with n as (select * from q with (updlock)) select count(*) from n with (updlock)
+  A: 1 rows [1]
+
+## updlock above tablock #d2fb2deb
+A: select count(*) from h with (updlock)
+  A: 1 rows [1]
+A: select count(*) from hh with (updlock)
+  A: 1 rows [1]
+A: return; select count(*) from hh with (updlock) /* over tablock: a text of its own, or a plan kept from another scenario answers */
+  A: done
+A: with n as (select * from q with (tablock)) select count(*) from n with (updlock)
+  A: 1 rows [1]
+
+## updlock above holdlock #418717f9
+A: select count(*) from h with (updlock)
+  A: 1 rows [1]
+A: select count(*) from hh with (updlock)
+  A: 1 rows [1]
+A: return; select count(*) from hh with (updlock) /* over holdlock: a text of its own, or a plan kept from another scenario answers */
+  A: done
+A: with n as (select * from q with (holdlock)) select count(*) from n with (updlock)
+  A: 1 rows [1]
+
+## updlock above readpast #e0a03d14
+A: select count(*) from h with (updlock)
+  A: 1 rows [1]
+A: select count(*) from hh with (updlock)
+  A: 1 rows [1]
+A: return; select count(*) from hh with (updlock) /* over readpast: a text of its own, or a plan kept from another scenario answers */
+  A: done
+A: with n as (select * from q with (readpast)) select count(*) from n with (updlock)
+  A: 1 rows [1]
+
+## updlock above readcommittedlock #7c6840a4
+A: select count(*) from h with (updlock)
+  A: 1 rows [1]
+A: select count(*) from hh with (updlock)
+  A: 1 rows [1]
+A: return; select count(*) from hh with (updlock) /* over readcommittedlock: a text of its own, or a plan kept from another scenario answers */
+  A: done
+A: with n as (select * from q with (readcommittedlock)) select count(*) from n with (updlock)
+  A: 1 rows [1]
+
+## tablock above nolock #6d72f228
+A: select count(*) from h with (tablock)
+  A: Msg 4138 state 1: Conflicting locking hints are specified for table "q". This may be caused by a conflicting hint specified for a view.
+A: select count(*) from hh with (tablock)
+  A: Msg 4138 state 1: Conflicting locking hints are specified for table "q". This may be caused by a conflicting hint specified for a view.
+A: return; select count(*) from hh with (tablock) /* over nolock: a text of its own, or a plan kept from another scenario answers */
+  A: Msg 4138 state 1: Conflicting locking hints are specified for table "q". This may be caused by a conflicting hint specified for a view.
+A: with n as (select * from q with (nolock)) select count(*) from n with (tablock)
+  A: Msg 4138 state 1: Conflicting locking hints are specified for table "q". This may be caused by a conflicting hint specified for a view.
+
+## tablock above updlock #4442cfc8
+A: select count(*) from h with (tablock)
+  A: 1 rows [1]
+A: select count(*) from hh with (tablock)
+  A: 1 rows [1]
+A: return; select count(*) from hh with (tablock) /* over updlock: a text of its own, or a plan kept from another scenario answers */
+  A: done
+A: with n as (select * from q with (updlock)) select count(*) from n with (tablock)
+  A: 1 rows [1]
+
+## tablock above tablock #a27d8742
+A: select count(*) from h with (tablock)
+  A: 1 rows [1]
+A: select count(*) from hh with (tablock)
+  A: 1 rows [1]
+A: return; select count(*) from hh with (tablock) /* over tablock: a text of its own, or a plan kept from another scenario answers */
+  A: done
+A: with n as (select * from q with (tablock)) select count(*) from n with (tablock)
+  A: 1 rows [1]
+
+## tablock above holdlock #ab2653fb
+A: select count(*) from h with (tablock)
+  A: 1 rows [1]
+A: select count(*) from hh with (tablock)
+  A: 1 rows [1]
+A: return; select count(*) from hh with (tablock) /* over holdlock: a text of its own, or a plan kept from another scenario answers */
+  A: done
+A: with n as (select * from q with (holdlock)) select count(*) from n with (tablock)
+  A: 1 rows [1]
+
+## tablock above readpast #d8e3632c
+A: select count(*) from h with (tablock)
+  A: 1 rows [1]
+A: select count(*) from hh with (tablock)
+  A: 1 rows [1]
+A: return; select count(*) from hh with (tablock) /* over readpast: a text of its own, or a plan kept from another scenario answers */
+  A: done
+A: with n as (select * from q with (readpast)) select count(*) from n with (tablock)
+  A: 1 rows [1]
+
+## tablock above readcommittedlock #c50f0f90
+A: select count(*) from h with (tablock)
+  A: 1 rows [1]
+A: select count(*) from hh with (tablock)
+  A: 1 rows [1]
+A: return; select count(*) from hh with (tablock) /* over readcommittedlock: a text of its own, or a plan kept from another scenario answers */
+  A: done
+A: with n as (select * from q with (readcommittedlock)) select count(*) from n with (tablock)
+  A: 1 rows [1]
+
+## rowlock above nolock #0a8c6c87
+A: select count(*) from h with (rowlock)
+  A: Msg 4138 state 1: Conflicting locking hints are specified for table "q". This may be caused by a conflicting hint specified for a view.
+A: select count(*) from hh with (rowlock)
+  A: Msg 4138 state 1: Conflicting locking hints are specified for table "q". This may be caused by a conflicting hint specified for a view.
+A: return; select count(*) from hh with (rowlock) /* over nolock: a text of its own, or a plan kept from another scenario answers */
+  A: Msg 4138 state 1: Conflicting locking hints are specified for table "q". This may be caused by a conflicting hint specified for a view.
+A: with n as (select * from q with (nolock)) select count(*) from n with (rowlock)
+  A: Msg 4138 state 1: Conflicting locking hints are specified for table "q". This may be caused by a conflicting hint specified for a view.
+
+## rowlock above updlock #5d88e3bf
+A: select count(*) from h with (rowlock)
+  A: 1 rows [1]
+A: select count(*) from hh with (rowlock)
+  A: 1 rows [1]
+A: return; select count(*) from hh with (rowlock) /* over updlock: a text of its own, or a plan kept from another scenario answers */
+  A: done
+A: with n as (select * from q with (updlock)) select count(*) from n with (rowlock)
+  A: 1 rows [1]
+
+## rowlock above tablock #d920314f
+A: select count(*) from h with (rowlock)
+  A: Msg 4138 state 1: Conflicting locking hints are specified for table "q". This may be caused by a conflicting hint specified for a view.
+A: select count(*) from hh with (rowlock)
+  A: Msg 4138 state 1: Conflicting locking hints are specified for table "q". This may be caused by a conflicting hint specified for a view.
+A: return; select count(*) from hh with (rowlock) /* over tablock: a text of its own, or a plan kept from another scenario answers */
+  A: Msg 4138 state 1: Conflicting locking hints are specified for table "q". This may be caused by a conflicting hint specified for a view.
+A: with n as (select * from q with (tablock)) select count(*) from n with (rowlock)
+  A: Msg 4138 state 1: Conflicting locking hints are specified for table "q". This may be caused by a conflicting hint specified for a view.
+
+## rowlock above holdlock #9b297f00
+A: select count(*) from h with (rowlock)
+  A: 1 rows [1]
+A: select count(*) from hh with (rowlock)
+  A: 1 rows [1]
+A: return; select count(*) from hh with (rowlock) /* over holdlock: a text of its own, or a plan kept from another scenario answers */
+  A: done
+A: with n as (select * from q with (holdlock)) select count(*) from n with (rowlock)
+  A: 1 rows [1]
+
+## rowlock above readpast #47526f78
+A: select count(*) from h with (rowlock)
+  A: 1 rows [1]
+A: select count(*) from hh with (rowlock)
+  A: 1 rows [1]
+A: return; select count(*) from hh with (rowlock) /* over readpast: a text of its own, or a plan kept from another scenario answers */
+  A: done
+A: with n as (select * from q with (readpast)) select count(*) from n with (rowlock)
+  A: 1 rows [1]
+
+## rowlock above readcommittedlock #02fed46b
+A: select count(*) from h with (rowlock)
+  A: 1 rows [1]
+A: select count(*) from hh with (rowlock)
+  A: 1 rows [1]
+A: return; select count(*) from hh with (rowlock) /* over readcommittedlock: a text of its own, or a plan kept from another scenario answers */
+  A: done
+A: with n as (select * from q with (readcommittedlock)) select count(*) from n with (rowlock)
+  A: 1 rows [1]
+
+## holdlock above nolock #4de95941
+A: select count(*) from h with (holdlock)
+  A: Msg 4138 state 1: Conflicting locking hints are specified for table "q". This may be caused by a conflicting hint specified for a view.
+A: select count(*) from hh with (holdlock)
+  A: Msg 4138 state 1: Conflicting locking hints are specified for table "q". This may be caused by a conflicting hint specified for a view.
+A: return; select count(*) from hh with (holdlock) /* over nolock: a text of its own, or a plan kept from another scenario answers */
+  A: Msg 4138 state 1: Conflicting locking hints are specified for table "q". This may be caused by a conflicting hint specified for a view.
+A: with n as (select * from q with (nolock)) select count(*) from n with (holdlock)
+  A: Msg 4138 state 1: Conflicting locking hints are specified for table "q". This may be caused by a conflicting hint specified for a view.
+
+## holdlock above updlock #a3eed3e9
+A: select count(*) from h with (holdlock)
+  A: 1 rows [1]
+A: select count(*) from hh with (holdlock)
+  A: 1 rows [1]
+A: return; select count(*) from hh with (holdlock) /* over updlock: a text of its own, or a plan kept from another scenario answers */
+  A: done
+A: with n as (select * from q with (updlock)) select count(*) from n with (holdlock)
+  A: 1 rows [1]
+
+## holdlock above tablock #33052d8d
+A: select count(*) from h with (holdlock)
+  A: 1 rows [1]
+A: select count(*) from hh with (holdlock)
+  A: 1 rows [1]
+A: return; select count(*) from hh with (holdlock) /* over tablock: a text of its own, or a plan kept from another scenario answers */
+  A: done
+A: with n as (select * from q with (tablock)) select count(*) from n with (holdlock)
+  A: 1 rows [1]
+
+## holdlock above holdlock #f0dc469d
+A: select count(*) from h with (holdlock)
+  A: 1 rows [1]
+A: select count(*) from hh with (holdlock)
+  A: 1 rows [1]
+A: return; select count(*) from hh with (holdlock) /* over holdlock: a text of its own, or a plan kept from another scenario answers */
+  A: done
+A: with n as (select * from q with (holdlock)) select count(*) from n with (holdlock)
+  A: 1 rows [1]
+
+## holdlock above readpast #fa167ee2
+A: select count(*) from h with (holdlock)
+  A: Msg 650 state 1: You can only specify the READPAST lock in the READ COMMITTED or REPEATABLE READ isolation levels.
+A: select count(*) from hh with (holdlock)
+  A: Msg 650 state 1: You can only specify the READPAST lock in the READ COMMITTED or REPEATABLE READ isolation levels.
+A: return; select count(*) from hh with (holdlock) /* over readpast: a text of its own, or a plan kept from another scenario answers */
+  A: done
+A: with n as (select * from q with (readpast)) select count(*) from n with (holdlock)
+  A: Msg 650 state 1: You can only specify the READPAST lock in the READ COMMITTED or REPEATABLE READ isolation levels.
+
+## holdlock above readcommittedlock #478fee58
+A: select count(*) from h with (holdlock)
+  A: Msg 4138 state 1: Conflicting locking hints are specified for table "q". This may be caused by a conflicting hint specified for a view.
+A: select count(*) from hh with (holdlock)
+  A: Msg 4138 state 1: Conflicting locking hints are specified for table "q". This may be caused by a conflicting hint specified for a view.
+A: return; select count(*) from hh with (holdlock) /* over readcommittedlock: a text of its own, or a plan kept from another scenario answers */
+  A: Msg 4138 state 1: Conflicting locking hints are specified for table "q". This may be caused by a conflicting hint specified for a view.
+A: with n as (select * from q with (readcommittedlock)) select count(*) from n with (holdlock)
+  A: Msg 4138 state 1: Conflicting locking hints are specified for table "q". This may be caused by a conflicting hint specified for a view.
+
+## readpast above nolock #082e8a21
+A: select count(*) from h with (readpast)
+  A: Msg 650 state 1: You can only specify the READPAST lock in the READ COMMITTED or REPEATABLE READ isolation levels.
+A: select count(*) from hh with (readpast)
+  A: Msg 650 state 1: You can only specify the READPAST lock in the READ COMMITTED or REPEATABLE READ isolation levels.
+A: return; select count(*) from hh with (readpast) /* over nolock: a text of its own, or a plan kept from another scenario answers */
+  A: done
+A: with n as (select * from q with (nolock)) select count(*) from n with (readpast)
+  A: Msg 650 state 1: You can only specify the READPAST lock in the READ COMMITTED or REPEATABLE READ isolation levels.
+
+## readpast above updlock #7ebe6a46
+A: select count(*) from h with (readpast)
+  A: 1 rows [1]
+A: select count(*) from hh with (readpast)
+  A: 1 rows [1]
+A: return; select count(*) from hh with (readpast) /* over updlock: a text of its own, or a plan kept from another scenario answers */
+  A: done
+A: with n as (select * from q with (updlock)) select count(*) from n with (readpast)
+  A: 1 rows [1]
+
+## readpast above tablock #06652683
+A: select count(*) from h with (readpast)
+  A: 1 rows [1]
+A: select count(*) from hh with (readpast)
+  A: 1 rows [1]
+A: return; select count(*) from hh with (readpast) /* over tablock: a text of its own, or a plan kept from another scenario answers */
+  A: done
+A: with n as (select * from q with (tablock)) select count(*) from n with (readpast)
+  A: 1 rows [1]
+
+## readpast above holdlock #129a126b
+A: select count(*) from h with (readpast)
+  A: Msg 650 state 1: You can only specify the READPAST lock in the READ COMMITTED or REPEATABLE READ isolation levels.
+A: select count(*) from hh with (readpast)
+  A: Msg 650 state 1: You can only specify the READPAST lock in the READ COMMITTED or REPEATABLE READ isolation levels.
+A: return; select count(*) from hh with (readpast) /* over holdlock: a text of its own, or a plan kept from another scenario answers */
+  A: done
+A: with n as (select * from q with (holdlock)) select count(*) from n with (readpast)
+  A: Msg 650 state 1: You can only specify the READPAST lock in the READ COMMITTED or REPEATABLE READ isolation levels.
+
+## readpast above readpast #27a49d73
+A: select count(*) from h with (readpast)
+  A: 1 rows [1]
+A: select count(*) from hh with (readpast)
+  A: 1 rows [1]
+A: return; select count(*) from hh with (readpast) /* over readpast: a text of its own, or a plan kept from another scenario answers */
+  A: done
+A: with n as (select * from q with (readpast)) select count(*) from n with (readpast)
+  A: 1 rows [1]
+
+## readpast above readcommittedlock #13f81074
+A: select count(*) from h with (readpast)
+  A: 1 rows [1]
+A: select count(*) from hh with (readpast)
+  A: 1 rows [1]
+A: return; select count(*) from hh with (readpast) /* over readcommittedlock: a text of its own, or a plan kept from another scenario answers */
+  A: done
+A: with n as (select * from q with (readcommittedlock)) select count(*) from n with (readpast)
+  A: 1 rows [1]
+
+## readcommittedlock above nolock #4c6d9968
+A: select count(*) from h with (readcommittedlock)
+  A: Msg 4138 state 1: Conflicting locking hints are specified for table "q". This may be caused by a conflicting hint specified for a view.
+A: select count(*) from hh with (readcommittedlock)
+  A: Msg 4138 state 1: Conflicting locking hints are specified for table "q". This may be caused by a conflicting hint specified for a view.
+A: return; select count(*) from hh with (readcommittedlock) /* over nolock: a text of its own, or a plan kept from another scenario answers */
+  A: Msg 4138 state 1: Conflicting locking hints are specified for table "q". This may be caused by a conflicting hint specified for a view.
+A: with n as (select * from q with (nolock)) select count(*) from n with (readcommittedlock)
+  A: Msg 4138 state 1: Conflicting locking hints are specified for table "q". This may be caused by a conflicting hint specified for a view.
+
+## readcommittedlock above updlock #50a1037a
+A: select count(*) from h with (readcommittedlock)
+  A: 1 rows [1]
+A: select count(*) from hh with (readcommittedlock)
+  A: 1 rows [1]
+A: return; select count(*) from hh with (readcommittedlock) /* over updlock: a text of its own, or a plan kept from another scenario answers */
+  A: done
+A: with n as (select * from q with (updlock)) select count(*) from n with (readcommittedlock)
+  A: 1 rows [1]
+
+## readcommittedlock above tablock #55343d9e
+A: select count(*) from h with (readcommittedlock)
+  A: 1 rows [1]
+A: select count(*) from hh with (readcommittedlock)
+  A: 1 rows [1]
+A: return; select count(*) from hh with (readcommittedlock) /* over tablock: a text of its own, or a plan kept from another scenario answers */
+  A: done
+A: with n as (select * from q with (tablock)) select count(*) from n with (readcommittedlock)
+  A: 1 rows [1]
+
+## readcommittedlock above holdlock #eeaab3da
+A: select count(*) from h with (readcommittedlock)
+  A: Msg 4138 state 1: Conflicting locking hints are specified for table "q". This may be caused by a conflicting hint specified for a view.
+A: select count(*) from hh with (readcommittedlock)
+  A: Msg 4138 state 1: Conflicting locking hints are specified for table "q". This may be caused by a conflicting hint specified for a view.
+A: return; select count(*) from hh with (readcommittedlock) /* over holdlock: a text of its own, or a plan kept from another scenario answers */
+  A: Msg 4138 state 1: Conflicting locking hints are specified for table "q". This may be caused by a conflicting hint specified for a view.
+A: with n as (select * from q with (holdlock)) select count(*) from n with (readcommittedlock)
+  A: Msg 4138 state 1: Conflicting locking hints are specified for table "q". This may be caused by a conflicting hint specified for a view.
+
+## readcommittedlock above readpast #da797849
+A: select count(*) from h with (readcommittedlock)
+  A: 1 rows [1]
+A: select count(*) from hh with (readcommittedlock)
+  A: 1 rows [1]
+A: return; select count(*) from hh with (readcommittedlock) /* over readpast: a text of its own, or a plan kept from another scenario answers */
+  A: done
+A: with n as (select * from q with (readpast)) select count(*) from n with (readcommittedlock)
+  A: 1 rows [1]
+
+## readcommittedlock above readcommittedlock #51e25f2f
+A: select count(*) from h with (readcommittedlock)
+  A: 1 rows [1]
+A: select count(*) from hh with (readcommittedlock)
+  A: 1 rows [1]
+A: return; select count(*) from hh with (readcommittedlock) /* over readcommittedlock: a text of its own, or a plan kept from another scenario answers */
+  A: done
+A: with n as (select * from q with (readcommittedlock)) select count(*) from n with (readcommittedlock)
+  A: 1 rows [1]
+
+## xlock above nolock #96357f68
+A: select count(*) from h with (xlock)
+  A: Msg 4138 state 1: Conflicting locking hints are specified for table "q". This may be caused by a conflicting hint specified for a view.
+A: select count(*) from hh with (xlock)
+  A: Msg 4138 state 1: Conflicting locking hints are specified for table "q". This may be caused by a conflicting hint specified for a view.
+A: return; select count(*) from hh with (xlock) /* over nolock: a text of its own, or a plan kept from another scenario answers */
+  A: Msg 4138 state 1: Conflicting locking hints are specified for table "q". This may be caused by a conflicting hint specified for a view.
+A: with n as (select * from q with (nolock)) select count(*) from n with (xlock)
+  A: Msg 4138 state 1: Conflicting locking hints are specified for table "q". This may be caused by a conflicting hint specified for a view.
+
+## xlock above updlock #2aff4082
+A: select count(*) from h with (xlock)
+  A: Msg 4138 state 1: Conflicting locking hints are specified for table "q". This may be caused by a conflicting hint specified for a view.
+A: select count(*) from hh with (xlock)
+  A: Msg 4138 state 1: Conflicting locking hints are specified for table "q". This may be caused by a conflicting hint specified for a view.
+A: return; select count(*) from hh with (xlock) /* over updlock: a text of its own, or a plan kept from another scenario answers */
+  A: Msg 4138 state 1: Conflicting locking hints are specified for table "q". This may be caused by a conflicting hint specified for a view.
+A: with n as (select * from q with (updlock)) select count(*) from n with (xlock)
+  A: Msg 4138 state 1: Conflicting locking hints are specified for table "q". This may be caused by a conflicting hint specified for a view.
+
+## xlock above tablock #7c3065fa
+A: select count(*) from h with (xlock)
+  A: 1 rows [1]
+A: select count(*) from hh with (xlock)
+  A: 1 rows [1]
+A: return; select count(*) from hh with (xlock) /* over tablock: a text of its own, or a plan kept from another scenario answers */
+  A: done
+A: with n as (select * from q with (tablock)) select count(*) from n with (xlock)
+  A: 1 rows [1]
+
+## xlock above holdlock #83f41c0c
+A: select count(*) from h with (xlock)
+  A: 1 rows [1]
+A: select count(*) from hh with (xlock)
+  A: 1 rows [1]
+A: return; select count(*) from hh with (xlock) /* over holdlock: a text of its own, or a plan kept from another scenario answers */
+  A: done
+A: with n as (select * from q with (holdlock)) select count(*) from n with (xlock)
+  A: 1 rows [1]
+
+## xlock above readpast #0da58b9a
+A: select count(*) from h with (xlock)
+  A: 1 rows [1]
+A: select count(*) from hh with (xlock)
+  A: 1 rows [1]
+A: return; select count(*) from hh with (xlock) /* over readpast: a text of its own, or a plan kept from another scenario answers */
+  A: done
+A: with n as (select * from q with (readpast)) select count(*) from n with (xlock)
+  A: 1 rows [1]
+
+## xlock above readcommittedlock #013701e6
+A: select count(*) from h with (xlock)
+  A: 1 rows [1]
+A: select count(*) from hh with (xlock)
+  A: 1 rows [1]
+A: return; select count(*) from hh with (xlock) /* over readcommittedlock: a text of its own, or a plan kept from another scenario answers */
+  A: done
+A: with n as (select * from q with (readcommittedlock)) select count(*) from n with (xlock)
+  A: 1 rows [1]
+

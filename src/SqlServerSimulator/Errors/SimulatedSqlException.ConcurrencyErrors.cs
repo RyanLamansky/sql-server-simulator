@@ -187,6 +187,14 @@ partial class SimulatedSqlException
         new("Conflicting locking hints specified.", 1047, 15, 1);
 
     /// <summary>
+    /// Msg 4138: the lock hints on a reference to a view or CTE conflict with
+    /// the ones <paramref name="table"/> carries beneath it, where one list
+    /// holding both is Msg 1047 (probed 2026-12-25 against SQL Server 2025).
+    /// </summary>
+    internal static SimulatedSqlException ConflictingLockingHintsUnderView(string table) =>
+        new($"Conflicting locking hints are specified for table \"{table}\". This may be caused by a conflicting hint specified for a view.", 4138, 16, 1) { BindsWithBatch = true };
+
+    /// <summary>
     /// Msg 1065 — raised when <c>WITH (NOLOCK)</c> or <c>WITH (READUNCOMMITTED)</c>
     /// appears on the target of an <c>INSERT</c> / <c>UPDATE</c> /
     /// <c>DELETE</c> / <c>MERGE</c>. Probe-confirmed verbatim wording. Real

@@ -335,6 +335,102 @@ internal sealed partial class Selection
         /// own <c>WITH</c> clause does (Msg 8722).
         /// </summary>
         public string? FirstSemanticHint;
+
+        /// <summary>
+        /// The hints that say how rows are locked, which a reference to a
+        /// view, CTE or function hands every table beneath it, at any depth
+        /// (probed 2026-12-25 against SQL Server 2025); the rest stay with the
+        /// reference.
+        /// </summary>
+        public readonly TableHintInfo LockHints => new()
+        {
+            NoLock = this.NoLock,
+            Serializable = this.Serializable,
+            Repeatable = this.Repeatable,
+            UpdLock = this.UpdLock,
+            XLock = this.XLock,
+            ReadPast = this.ReadPast,
+            NoWait = this.NoWait,
+            TabLock = this.TabLock,
+            ReadCommitted = this.ReadCommitted,
+            ReadCommittedLock = this.ReadCommittedLock,
+            TabLockX = this.TabLockX,
+            Snapshot = this.Snapshot,
+            RowLock = this.RowLock,
+            PagLock = this.PagLock,
+        };
+
+        /// <summary>Whether <see cref="LockHints"/> holds any.</summary>
+        public readonly bool HasLockHints =>
+            this.NoLock || this.LocksRead || this.ReadPast || this.NoWait || this.TabLock || this.ReadCommitted || this.Snapshot || this.RowLock || this.PagLock;
+
+        /// <summary>Whether the <see cref="LockHints"/> of the two are the same.</summary>
+        public readonly bool LocksAs(in TableHintInfo other) =>
+            (this.NoLock, this.Serializable, this.Repeatable, this.UpdLock, this.XLock, this.ReadPast, this.NoWait) == (other.NoLock, other.Serializable, other.Repeatable, other.UpdLock, other.XLock, other.ReadPast, other.NoWait)
+            && (this.TabLock, this.ReadCommitted, this.ReadCommittedLock, this.TabLockX, this.Snapshot, this.RowLock, this.PagLock) == (other.TabLock, other.ReadCommitted, other.ReadCommittedLock, other.TabLockX, other.Snapshot, other.RowLock, other.PagLock);
+
+        /// <summary>These hints with <paramref name="inherited"/>'s, the <see cref="LockHints"/> of the references they are read beneath, beside them.</summary>
+        public readonly TableHintInfo Beneath(in TableHintInfo inherited)
+        {
+            var joined = this;
+            joined.NoLock |= inherited.NoLock;
+            joined.Serializable |= inherited.Serializable;
+            joined.Repeatable |= inherited.Repeatable;
+            joined.UpdLock |= inherited.UpdLock;
+            joined.XLock |= inherited.XLock;
+            joined.ReadPast |= inherited.ReadPast;
+            joined.NoWait |= inherited.NoWait;
+            joined.TabLock |= inherited.TabLock;
+            joined.ReadCommitted |= inherited.ReadCommitted;
+            joined.ReadCommittedLock |= inherited.ReadCommittedLock;
+            joined.TabLockX |= inherited.TabLockX;
+            joined.Snapshot |= inherited.Snapshot;
+            joined.RowLock |= inherited.RowLock;
+            joined.PagLock |= inherited.PagLock;
+            return joined;
+        }
+
+        /// <summary>
+        /// Whether two of these can't stand together: two isolation levels
+        /// (<c>NOLOCK</c> / <c>READUNCOMMITTED</c>, <c>READCOMMITTED</c>,
+        /// <c>READCOMMITTEDLOCK</c>, <c>REPEATABLEREAD</c>, <c>SERIALIZABLE</c> /
+        /// <c>HOLDLOCK</c>, <c>SNAPSHOT</c>), two granularities (<c>ROWLOCK</c>,
+        /// <c>PAGLOCK</c>, <c>TABLOCK</c>, <c>TABLOCKX</c>), <c>UPDLOCK</c> beside
+        /// <c>XLOCK</c>, or a dirty read beside any lock it can't take (the
+        /// whole pair matrix probed 2026-10-05 against SQL Server 2025, and
+        /// 2026-12-25 between a view and the table it reads).
+        /// </summary>
+        public readonly bool HasConflictingLocks
+        {
+            get
+            {
+                var levels = (this.NoLock ? 1 : 0) + (this.ReadCommitted ? 1 : 0) + (this.ReadCommittedLock ? 1 : 0)
+                    + (this.Repeatable ? 1 : 0) + (this.Serializable ? 1 : 0) + (this.Snapshot ? 1 : 0);
+                var granularities = (this.RowLock ? 1 : 0) + (this.PagLock ? 1 : 0) + (this.TabLock ? 1 : 0) + (this.TabLockX ? 1 : 0);
+                return levels > 1
+                    || granularities > 1
+                    || (this.UpdLock && this.XLock)
+                    || (this.NoLock && (this.UpdLock || this.XLock || granularities > 0));
+            }
+        }
+    }
+
+    /// <summary>
+    /// The hints <paramref name="written"/> on a base table with those of the
+    /// view, CTE and function references its text is read through
+    /// (<see cref="BatchContext.InheritedLockHints"/>), which conflict as
+    /// Msg 4138 where one list would as Msg 1047.
+    /// </summary>
+    private static TableHintInfo WithInheritedLockHints(ParserContext context, TableHintInfo written, HeapTable table)
+    {
+        if (!context.Batch.InheritedLockHints.HasLockHints)
+            return written;
+        var hints = written.Beneath(context.Batch.InheritedLockHints);
+        if (hints.HasConflictingLocks)
+            throw SimulatedSqlException.ConflictingLockingHintsUnderView(table.Name);
+        return hints.ReadPast && (hints.NoLock || hints.Serializable) && !context.Batch.IsSkipping
+            ? throw SimulatedSqlException.ReadPastOutsideReadCommitted()
+            : hints;
     }
 
     /// <summary>
@@ -553,13 +649,8 @@ internal sealed partial class Selection
     /// beside <c>FORCESCAN</c>, Msg 10747 a nested <c>FORCESEEK(ix(cols))</c>
     /// beside an <c>INDEX</c> hint, Msg 10750 <c>FORCESCAN</c> beside more
     /// than one index (probed 2026-09-28 against SQL Server 2025).
-    /// Msg 1047 refuses two isolation levels (<c>NOLOCK</c> /
-    /// <c>READUNCOMMITTED</c>, <c>READCOMMITTED</c>, <c>READCOMMITTEDLOCK</c>,
-    /// <c>REPEATABLEREAD</c>, <c>SERIALIZABLE</c> / <c>HOLDLOCK</c>,
-    /// <c>SNAPSHOT</c>), two granularities (<c>ROWLOCK</c>, <c>PAGLOCK</c>,
-    /// <c>TABLOCK</c>, <c>TABLOCKX</c>), <c>UPDLOCK</c> beside <c>XLOCK</c>,
-    /// and a dirty read beside any lock it can't take (the whole pair matrix
-    /// probed 2026-10-05 against SQL Server 2025); <c>READPAST</c> beside a
+    /// Msg 1047 refuses locks that conflict
+    /// (<see cref="TableHintInfo.HasConflictingLocks"/>); <c>READPAST</c> beside a
     /// dirty read or <c>SERIALIZABLE</c> is Msg 650 as the statement runs,
     /// not as the batch compiles (probed 2026-10-16).
     /// </summary>
@@ -571,16 +662,8 @@ internal sealed partial class Selection
             throw SimulatedSqlException.ParameterizedForceSeekWithIndexHint();
         if (info.ForceScan && info.IndexArguments is { Count: > 1 })
             throw SimulatedSqlException.ForceScanWithSeveralIndexes();
-        var levels = (info.NoLock ? 1 : 0) + (info.ReadCommitted ? 1 : 0) + (info.ReadCommittedLock ? 1 : 0)
-            + (info.Repeatable ? 1 : 0) + (info.Serializable ? 1 : 0) + (info.Snapshot ? 1 : 0);
-        var granularities = (info.RowLock ? 1 : 0) + (info.PagLock ? 1 : 0) + (info.TabLock ? 1 : 0) + (info.TabLockX ? 1 : 0);
-        if (levels > 1
-            || granularities > 1
-            || (info.UpdLock && info.XLock)
-            || (info.NoLock && (info.UpdLock || info.XLock || granularities > 0)))
-        {
+        if (info.HasConflictingLocks)
             throw SimulatedSqlException.ConflictingLockingHints();
-        }
         if (info.ReadPast && (info.NoLock || info.Serializable) && !context.Batch.IsSkipping)
             throw SimulatedSqlException.ReadPastOutsideReadCommitted();
     }

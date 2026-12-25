@@ -58,6 +58,7 @@ partial class Simulation
     /// The columns the referencing query reads (see <see cref="Selection.AcceptDemand"/>),
     /// the rest of which the body leaves uncomputed; null when it reads every column.
     /// </param>
+    /// <param name="lockHints">The lock hints of the reference and of those it is itself read through, which join those of the tables the body reads.</param>
     internal IEnumerable<byte[]> InvokeView(
         BatchContext outerBatch,
         View view,
@@ -68,15 +69,35 @@ partial class Simulation
         List<Selection.RowNumberBound>? rowNumberBounds = null,
         bool graphIdentity = false,
         bool carriesDeferredReads = false,
-        bool[]? readerDemand = null)
+        bool[]? readerDemand = null,
+        Selection.TableHintInfo lockHints = default)
     {
         var connection = outerBatch.Connection;
         if (connection.NestingLevel >= SimulatedDbConnection.MaxNestingLevel)
             throw SimulatedSqlException.MaximumNestingLevelExceeded();
-        var rows = InvokeViewCore(outerBatch, view, columnCount, pushedPredicates, systemTime ?? outerBatch.InheritedSystemTime, browseFlatten, rowNumberBounds, graphIdentity, carriesDeferredReads, readerDemand);
+        var rows = InvokeViewCore(outerBatch, view, columnCount, pushedPredicates, systemTime ?? outerBatch.InheritedSystemTime, browseFlatten, rowNumberBounds, graphIdentity, carriesDeferredReads, readerDemand, lockHints);
         return ReferenceEquals(view.Schema.Database, connection.CurrentDatabase)
             ? rows
             : ModuleDatabaseScope.Enumerate(connection, view.Schema.Database, rows);
+    }
+
+    /// <summary>
+    /// Refuses <paramref name="lockHints"/> on a reference to <paramref name="view"/>
+    /// that conflict with a table's own beneath it (Msg 4138), as the batch
+    /// compiles; any other error is the bind's or the run's to report.
+    /// </summary>
+    internal void CheckViewLockHints(BatchContext batch, View view, in Selection.TableHintInfo lockHints)
+    {
+        try
+        {
+#if DEBUG
+            using var principalIndependent = PlanCacheCaptureAudit.SuspendPrincipalWatch();
+#endif
+            _ = ParseViewBodyPlan(batch, view, bindsOnly: true, lockHints: lockHints);
+        }
+        catch (Exception error) when (error is SimulatedSqlException { Number: not 4138 } or NotSupportedException)
+        {
+        }
     }
 
     /// <summary>
@@ -209,7 +230,7 @@ partial class Simulation
     internal Selection ParseViewBodyPlan(BatchContext outerBatch, View view) =>
         view.UnstoredBody ?? ParseViewBodyPlan(outerBatch, view, bindsOnly: false);
 
-    private Selection ParseViewBodyPlan(BatchContext outerBatch, View view, bool bindsOnly, InheritedSystemTime? systemTime = null, bool browseFlatten = false, bool graphIdentity = false, bool carriesDeferredReads = false)
+    private Selection ParseViewBodyPlan(BatchContext outerBatch, View view, bool bindsOnly, InheritedSystemTime? systemTime = null, bool browseFlatten = false, bool graphIdentity = false, bool carriesDeferredReads = false, Selection.TableHintInfo lockHints = default)
     {
         var connection = outerBatch.Connection;
         if (connection.NestingLevel >= SimulatedDbConnection.MaxNestingLevel)
@@ -228,7 +249,7 @@ partial class Simulation
         connection.QuotedIdentifiers = view.UsesQuotedIdentifier;
         var savedAnsiNulls = connection.AnsiNulls;
         connection.AnsiNulls = view.UsesAnsiNulls;
-        var innerBatch = new BatchContext(bodyCommand, variables, new UdfFrame(SqlType.Int32)) { SuppressDiagnosticsResolution = true, BindsModuleDefinition = true, BindsOnly = bindsOnly, InlinedCalls = outerBatch.InlinedCalls, InheritedSystemTime = systemTime, ModuleSchema = view.Schema, LineOffset = view.BodyLineOffset };
+        var innerBatch = new BatchContext(bodyCommand, variables, new UdfFrame(SqlType.Int32)) { SuppressDiagnosticsResolution = true, BindsModuleDefinition = true, BindsOnly = bindsOnly, InlinedCalls = outerBatch.InlinedCalls, InheritedSystemTime = systemTime, ModuleSchema = view.Schema, LineOffset = view.BodyLineOffset, InheritedLockHints = lockHints };
         innerBatch.AdoptStatementFreezeFrom(outerBatch);
         innerBatch.InheritCallerTriggerFrame(outerBatch);
         innerBatch.ReadForWriteOf(outerBatch);
@@ -273,7 +294,8 @@ partial class Simulation
         List<Selection.RowNumberBound>? rowNumberBounds,
         bool graphIdentity,
         bool carriesDeferredReads,
-        bool[]? readerDemand)
+        bool[]? readerDemand,
+        Selection.TableHintInfo lockHints)
     {
         var connection = outerBatch.Connection;
         using var bodyCommand = new SimulatedDbCommand(this, connection);
@@ -299,7 +321,7 @@ partial class Simulation
         connection.AnsiNulls = view.UsesAnsiNulls;
         // Body errors attribute to the outer statement that referenced the view
         // (probe-confirmed: real reports the outer SELECT's line, no procedure).
-        var innerBatch = new BatchContext(bodyCommand, variables, dummyFrame) { SuppressDiagnosticsResolution = true, InheritedSystemTime = systemTime, ModuleSchema = view.Schema };
+        var innerBatch = new BatchContext(bodyCommand, variables, dummyFrame) { SuppressDiagnosticsResolution = true, InheritedSystemTime = systemTime, ModuleSchema = view.Schema, InheritedLockHints = lockHints };
         // The body is part of the referencing statement, not a statement of its
         // own, so its current-time calls read that statement's freeze.
         innerBatch.AdoptStatementFreezeFrom(outerBatch);

@@ -43,7 +43,8 @@ partial class Selection
     /// base tables' hidden browse columns after the function's own (see
     /// <see cref="ParserContext.BrowseFlatten"/>), counted in <paramref name="columns"/>.
     /// </param>
-    internal static Selection ForInlineTvf(InlineTableValuedFunction function, Expression?[] arguments, MultiPartName writtenName, HeapColumn[]? columns = null, bool browseFlatten = false)
+    /// <param name="lockHints">The lock hints of the references the call is read through, for the tables its body reads.</param>
+    internal static Selection ForInlineTvf(InlineTableValuedFunction function, Expression?[] arguments, MultiPartName writtenName, HeapColumn[]? columns = null, bool browseFlatten = false, TableHintInfo lockHints = default)
     {
         columns ??= function.OutputColumns;
         var schema = new SqlType[columns.Length];
@@ -62,7 +63,7 @@ partial class Selection
             hasOrderBy: false,
             hasTopOrOffsetOrFetch: false,
             rowSource: (outerBatch, outerResolver) =>
-                outerBatch.Connection.Simulation.InvokeInlineTvf(outerBatch, outerResolver, function, arguments, writtenName, self!.ReaderDemand, browseFlatten))
+                outerBatch.Connection.Simulation.InvokeInlineTvf(outerBatch, outerResolver, function, arguments, writtenName, self!.ReaderDemand, browseFlatten, lockHints))
         {
             // An identity column reads through the function as an ordinary
             // updatable one (probed 2026-09-26 against SQL Server 2025).

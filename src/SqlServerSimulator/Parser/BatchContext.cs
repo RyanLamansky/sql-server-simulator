@@ -1481,6 +1481,13 @@ internal sealed partial class BatchContext
     public bool BindsOnly;
 
     /// <summary>
+    /// The lock hints of the references to views, CTEs and functions the text
+    /// being parsed is read through, which join every base table's own
+    /// (<see cref="Selection.TableHintInfo.LockHints"/>).
+    /// </summary>
+    public Selection.TableHintInfo InheritedLockHints;
+
+    /// <summary>
     /// Non-null when this batch is executing a trigger body. Holds the
     /// <c>INSERTED</c> / <c>DELETED</c> pseudo-tables (materialized from
     /// the firing DML's affected rows) so the trigger body's bare-name

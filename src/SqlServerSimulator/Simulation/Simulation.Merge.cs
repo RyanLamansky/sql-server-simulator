@@ -1042,6 +1042,7 @@ partial class Simulation
         bool[]? nullability = null;
         Selection? matchBody = null;
         View? matchView = null;
+        Func<Selection.TableHintInfo, Selection>? withHints = null;
         MergeSourceDemand? demand = null;
 
         // CTE binding shadows table / view resolution: `WITH c AS (…) MERGE …
@@ -1053,11 +1054,12 @@ partial class Simulation
         {
             if (cteBinding.Plan is null)
                 throw SimulatedSqlException.RecursiveCteMissingUnionAll(cteBinding.Name);
-            var ctePlan = cteBinding.Plan;
+            var cteAlias = Selection.ConsumeOptionalAlias(context) ?? cteBinding.Name;
+            cteBinding = CteUnderLockHints(context, cteBinding, Selection.ParseOptionalTableHints(context, allowLegacyParenForm: true, commitOnLegacyParen: true));
+            var ctePlan = cteBinding.Plan!;
             Selection.FoldSecurables(context, ctePlan);
             sourceSchema = ctePlan.Schema;
             columnNames = cteBinding.ColumnNames;
-            var cteAlias = Selection.ConsumeOptionalAlias(context) ?? cteBinding.Name;
             materialize = (batch, rows) =>
             {
                 var rs = ctePlan.Execute(batch);
@@ -1113,9 +1115,11 @@ partial class Simulation
                     (masks ??= new DataMask?[viewColumns.Length])[i] = viewMask;
             }
             nullability = Array.ConvertAll(viewColumns, static column => column.Nullable);
-            var viewSelection = Selection.ForView(resolvedView, viewColumns).DeferringAs(viewBody);
+            // Once its hints are read, below.
+            Selection viewSelection = null!;
+            withHints = hints => viewSelection = Selection.ForView(resolvedView, viewColumns, lockHints: hints).DeferringAs(viewBody);
             demand = (read, fixedRead) => HandMergeBody(viewSelection, read, fixedRead);
-            (matchBody, matchView) = (viewSelection, resolvedView);
+            matchView = resolvedView;
             materialize = (batch, rows) =>
             {
                 var rs = viewSelection.Execute(batch);
@@ -1159,7 +1163,13 @@ partial class Simulation
         }
 
         var defaultAlias = Selection.ConsumeOptionalAlias(context) ?? objectName.Leaf;
-        _ = Selection.ParseOptionalTableHints(context, allowLegacyParenForm: true, commitOnLegacyParen: true);
+        var bodyHints = Selection.ParseOptionalTableHints(context, allowLegacyParenForm: true, commitOnLegacyParen: true);
+        if (matchView is not null)
+        {
+            if (bodyHints.HasLockHints && context.Batch.IsSkipping)
+                context.Batch.Connection.Simulation.CheckViewLockHints(context.Batch, matchView, bodyHints.LockHints);
+            matchBody = withHints!(bodyHints.LockHints.Beneath(context.Batch.InheritedLockHints));
+        }
         return (materialize, defaultAlias, columnNames, sourceSchema, masks, Replayable: false, nullability, [MergeMatchSource(defaultAlias, columnNames, sourceSchema, matchBody, view: matchView)], [], demand);
     }
 

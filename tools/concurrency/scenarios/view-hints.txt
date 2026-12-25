@@ -1,0 +1,96 @@
+-- A lock hint on a reference to a view or CTE reaches every table beneath it,
+-- through whatever views, functions and subqueries lie between.
+@from: view = w with ({hint})
+@from: view over a view = ww with ({hint})
+@from: view over two tables = wj with ({hint})
+@from: view with a subquery = ws with ({hint})
+@from: aggregate view = wa with ({hint})
+@from: view with hints of its own = wh with ({hint})
+@from: view over a function = wf with ({hint})
+@from: synonym of a view = sw with ({hint})
+@hint: NOLOCK = nolock
+@hint: READUNCOMMITTED = readuncommitted
+@hint: READPAST = readpast
+@hint: UPDLOCK = updlock
+@hint: XLOCK = xlock
+@hint: HOLDLOCK = holdlock
+@hint: REPEATABLEREAD = repeatableread
+@hint: TABLOCK = tablock
+@hint: TABLOCKX = tablockx
+@hint: ROWLOCK = rowlock
+@hint: NOWAIT = nowait
+@hint: READCOMMITTEDLOCK = readcommittedlock
+
+## {from} {hint}, beside an open update
+S: create table q (id int not null primary key, v int not null); insert q values (1, 0), (2, 0); create table r (id int not null primary key, v int not null); insert r values (1, 0), (2, 0); exec('create view w as select * from q'); exec('create view ww as select * from w'); exec('create view wj as select q.id, q.v, r.v rv from q join r on r.id = q.id'); exec('create view ws as select id, v, (select max(v) from r) m from q'); exec('create view wa as select count(*) id, sum(v) v from q'); exec('create view wh as select * from q with (readcommittedlock)'); exec('create function g() returns table as return (select * from q)'); exec('create view wf as select * from g()'); create synonym sw for w
+A: begin tran; update q set v = 5 where id = 1; update r set v = 5 where id = 2
+B: begin tran; select id, v from {from}
+A: rollback
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+B: if @@trancount > 0 rollback
+
+@q: cte = with n as (select * from q) select id, v from n with ({some})
+@q: cte over a view = with n as (select * from w) select id, v from n with ({some})
+@q: view with a union = select id, v from wu with ({some})
+@q: insert from a view = insert x select id, v from w with ({some})
+@q: merge from a view = merge r using w with ({some}) on w.id = r.id when matched then update set v = w.v;
+@some: NOLOCK = nolock
+@some: READPAST = readpast
+@some: UPDLOCK = updlock
+@some: HOLDLOCK = holdlock
+@some: NOWAIT = nowait
+
+## {q} {some}
+S: create table q (id int not null primary key, v int not null); insert q values (1, 0), (2, 0); create table r (id int not null primary key, v int not null); insert r values (1, 0), (2, 0); create table x (id int, v int); exec('create view w as select * from q'); exec('create view wu as select * from q where id = 1 union all select * from q where id = 2'); exec('create function f() returns int as begin return (select sum(v) from q) end'); exec('create view wx as select id, dbo.f() v from r')
+A: begin tran; update q set v = 5 where id = 1
+B: begin tran; {q}
+A: rollback
+B?
+O: select o.name, l.request_mode, count(*) from sys.dm_tran_locks l join sys.partitions p on p.hobt_id = l.resource_associated_entity_id join sys.objects o on o.object_id = p.object_id where l.request_session_id = {B} and l.resource_type = 'KEY' group by o.name, l.request_mode order by o.name, l.request_mode
+B: if @@trancount > 0 rollback
+
+@reads: NOLOCK = nolock
+@reads: READPAST = readpast
+@reads: NOWAIT = nowait
+@waits: UPDLOCK = updlock
+@waits: HOLDLOCK = holdlock
+
+## a scalar function's table beneath a hinted view, {reads}
+known: a scalar function runs as a call, where real inlines it into the query (docs/query-hints.md, Lock hints on a view)
+S: create table q (id int not null primary key, v int not null); insert q values (1, 0), (2, 0); create table r (id int not null primary key, v int not null); insert r values (1, 0), (2, 0); create table x (id int, v int); exec('create view w as select * from q'); exec('create view wu as select * from q where id = 1 union all select * from q where id = 2'); exec('create function f() returns int as begin return (select sum(v) from q) end'); exec('create view wx as select id, dbo.f() v from r')
+A: begin tran; update q set v = 5 where id = 1
+B: begin tran; select id, v from wx with ({reads})
+A: rollback
+B?
+B: if @@trancount > 0 rollback
+
+## a scalar function's table beneath a hinted view, {waits}
+S: create table q (id int not null primary key, v int not null); insert q values (1, 0), (2, 0); create table r (id int not null primary key, v int not null); insert r values (1, 0), (2, 0); create table x (id int, v int); exec('create view w as select * from q'); exec('create view wu as select * from q where id = 1 union all select * from q where id = 2'); exec('create function f() returns int as begin return (select sum(v) from q) end'); exec('create view wx as select id, dbo.f() v from r')
+A: begin tran; update q set v = 5 where id = 1
+B: begin tran; select id, v from wx with ({waits})
+A: rollback
+B?
+B: if @@trancount > 0 rollback
+
+@above: nolock = nolock
+@above: updlock = updlock
+@above: tablock = tablock
+@above: rowlock = rowlock
+@above: holdlock = holdlock
+@above: readpast = readpast
+@above: readcommittedlock = readcommittedlock
+@above: xlock = xlock
+@beneath: nolock = nolock
+@beneath: updlock = updlock
+@beneath: tablock = tablock
+@beneath: holdlock = holdlock
+@beneath: readpast = readpast
+@beneath: readcommittedlock = readcommittedlock
+
+## {above} above {beneath}
+S: create table q (id int not null primary key, v int not null); insert q values (1, 0); exec('create view h as select * from q with ({beneath})'); exec('create view hh as select * from h')
+A: select count(*) from h with ({above})
+A: select count(*) from hh with ({above})
+A: return; select count(*) from hh with ({above}) /* over {beneath}: a text of its own, or a plan kept from another scenario answers */
+A: with n as (select * from q with ({beneath})) select count(*) from n with ({above})

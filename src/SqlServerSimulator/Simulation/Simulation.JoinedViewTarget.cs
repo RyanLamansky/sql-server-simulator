@@ -30,7 +30,7 @@ partial class Simulation
             return -1;
         for (var s = 0; s < sources.Count; s++)
         {
-            if (ReferenceEquals(sources[s].BackingView, leadingView) || ReferenceEquals(sources[s].Cte?.DmlTarget, leadingView))
+            if (ReferenceEquals(sources[s].BackingView, leadingView) || ReferenceEquals((sources[s].Cte?.Original ?? sources[s].Cte)?.DmlTarget, leadingView))
                 return s;
         }
 

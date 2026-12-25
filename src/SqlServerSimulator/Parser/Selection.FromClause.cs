@@ -1462,9 +1462,9 @@ internal sealed partial class Selection
                     var cteAlias = ConsumeOptionalAlias(context);
                     // A WITH and a name after a CTE reference is the start of
                     // another CTE the statement ran into (Msg 336); a WITH and
-                    // a hint list is taken, the hints reaching no table save a
-                    // FORCESEEK, which reaches the body's (probed 2026-10-05
-                    // and 2026-10-07 against SQL Server 2025).
+                    // a hint list is taken, a FORCESEEK and the lock hints
+                    // reaching the body's tables (probed 2026-10-07 and
+                    // 2026-12-25 against SQL Server 2025).
                     TableHintInfo? cteHints = null;
                     if (context.Token is ReservedKeyword { Keyword: Keyword.With })
                     {
@@ -1487,6 +1487,9 @@ internal sealed partial class Selection
                         cteHints = ParseOptionalTableHints(context, commitOnLegacyParen: true);
                     }
 
+                    cteBinding = Simulation.CteUnderLockHints(context, cteBinding, cteHints ?? default);
+                    var ctePlan = cteBinding.Plan!;
+
                     var cteSource = new FromSource(
                         qualifier: cteAlias ?? cteBinding.Name,
                         columnNames: cteBinding.ColumnNames,
@@ -1495,7 +1498,7 @@ internal sealed partial class Selection
                         storageOrdinals: null,
                         lobStore: null,
                         rows: [],
-                        lateralPlan: cteBinding.Plan,
+                        lateralPlan: ctePlan,
                         lateralIsQueryBody: true,
                         // A CTE is an object with a name of its own, so real's
                         // diagnostics report the CTE rather than the alias the
@@ -1505,8 +1508,8 @@ internal sealed partial class Selection
                         cte: cteBinding)
                     {
                         ForPath = cteForPath,
-                        BrowseBody = context.BrowseFlattenFrom ? cteBinding.Plan : null,
-                        GraphIdentityTable = cteBinding.Plan.GraphIdentityColumnCount > 0 ? cteBinding.Plan.GraphIdentityTable : null,
+                        BrowseBody = context.BrowseFlattenFrom ? ctePlan : null,
+                        GraphIdentityTable = ctePlan.GraphIdentityColumnCount > 0 ? ctePlan.GraphIdentityTable : null,
                         ForcedSeekThrough = cteHints is { ForceSeek: true } ? cteHints : null,
                         ReadsPastLocks = cteHints is { ReadPast: true },
                     };
@@ -1657,8 +1660,11 @@ internal sealed partial class Selection
                         throw SimulatedSqlException.IncorrectSetOptions(context.Batch.CurrentStatement.StatementVerb, noExpandSetOptions);
                     }
                     ValidateViewIndexHints(context, resolvedView, viewHints, objectName.ToString(), objectNameLine);
+                    var bodyLockHints = viewHints.LockHints.Beneath(context.Batch.InheritedLockHints);
+                    if (bodyLockHints.HasLockHints && (context.Batch.IsSkipping || context.Batch.BindsOnly))
+                        context.Batch.Connection.Simulation.CheckViewLockHints(context.Batch, resolvedView, bodyLockHints);
                     var viewSynonym = RecordSecurableRead(context, resolvedView, objectName, viewBody);
-                    var viewPlan = Selection.ForView(resolvedView, viewColumns, systemTime: viewSystemTime, browseFlatten: viewFlattens, graphIdentity: viewGraphIdentity).DeferringAs(viewBody);
+                    var viewPlan = Selection.ForView(resolvedView, viewColumns, systemTime: viewSystemTime, browseFlatten: viewFlattens, graphIdentity: viewGraphIdentity, lockHints: bodyLockHints).DeferringAs(viewBody);
                     viewPlan.OutputKeys = viewBody?.OutputKeys;
                     var viewSource = new FromSource(
                         qualifier: viewAlias ?? resolvedView.Name,
@@ -1770,8 +1776,8 @@ internal sealed partial class Selection
                         }
                         var lateralPlan = function switch
                         {
-                            InlineTableValuedFunction inlineTvf when inlineBrowseBody is not null => Selection.ForInlineTvf(inlineTvf, tvfArgs, objectName, outputColumns, browseFlatten: true),
-                            InlineTableValuedFunction inlineTvf => Selection.ForInlineTvf(inlineTvf, tvfArgs, objectName).DeferringAs(Simulation.InlineTvfOfferBody(context.Batch, inlineTvf, tvfArgs, objectName)),
+                            InlineTableValuedFunction inlineTvf when inlineBrowseBody is not null => Selection.ForInlineTvf(inlineTvf, tvfArgs, objectName, outputColumns, browseFlatten: true, lockHints: context.Batch.InheritedLockHints),
+                            InlineTableValuedFunction inlineTvf => Selection.ForInlineTvf(inlineTvf, tvfArgs, objectName, lockHints: context.Batch.InheritedLockHints).DeferringAs(Simulation.InlineTvfOfferBody(context.Batch, inlineTvf, tvfArgs, objectName)),
                             ClrTableValuedFunction clrTvf => Selection.ForClrTvf(context.Batch, clrTvf, tvfArgs),
                             _ => Selection.ForMultiStatementTvf((MultiStatementTableValuedFunction)function, tvfArgs),
                         };
@@ -1910,6 +1916,7 @@ internal sealed partial class Selection
                 // its CREATE (probed 2026-10-05 against SQL Server 2025).
                 if (!(context.Batch.CreateTimeBinding && !context.Batch.CompilingForRun) && context.DefiningModuleQuery == DefiningModuleQuery.None)
                     ValidateIndexHintArguments(context.Batch.CurrentDatabase.Collation, heapHints, heapTable, IndexHintTableName(objectName, heapTable));
+                heapHints = WithInheritedLockHints(context, heapHints, heapTable);
                 ValidateLockGranularityHints(context, heapHints, heapTable, objectName);
                 ValidateForceSeekColumns(context.Batch.CurrentDatabase.Collation, heapHints, heapTable);
                 // Acquire table-level IS/IX/S/X (based on hints +

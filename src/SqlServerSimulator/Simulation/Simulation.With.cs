@@ -216,6 +216,8 @@ partial class Simulation
             // (no top-level UNION ALL with a valid anchor).
             var binding = new CteBinding(cteName.Value, [], context.CurrentDatabase);
             bindings[cteName.Value] = binding;
+            binding.Body = (context.SaveCheckpoint(), renameList);
+            binding.LockHints = context.Batch.InheritedLockHints;
 
             Selection body;
             using (ParserScope.Enter(ref context.BrowseFlatten, flattensBodies))
@@ -257,6 +259,45 @@ partial class Simulation
                 break;
             context.MoveNextRequired();
         }
+    }
+
+    /// <summary>
+    /// <paramref name="binding"/> as a reference carrying <paramref name="hints"/>
+    /// reads it: with its body parsed again under their lock hints, and those
+    /// the reference is itself read through, which reach the tables it reads
+    /// while the statement's other references read it without them (probed
+    /// 2026-12-25 against SQL Server 2025). A recursive one, whose iterations
+    /// its own binding carries, and one whose bind has errors to report answer
+    /// as they are.
+    /// </summary>
+    internal static CteBinding CteUnderLockHints(ParserContext context, CteBinding binding, in Selection.TableHintInfo hints)
+    {
+        var lockHints = hints.LockHints.Beneath(context.Batch.InheritedLockHints);
+        if (lockHints.LocksAs(binding.LockHints) || binding.Plan is null || binding.IsRecursive || context.Batch.BindErrors is { Count: > 0 })
+            return binding;
+        // The body sees the CTEs ahead of its own.
+        var visible = new Dictionary<string, CteBinding>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (name, sibling) in context.CteBindings!)
+        {
+            if (ReferenceEquals(sibling, binding.Original ?? binding))
+                break;
+            visible[name] = sibling;
+        }
+        var again = new CteBinding(binding.Name, binding.ColumnNames, binding.Database) { Original = binding.Original ?? binding, Body = binding.Body, LockHints = lockHints, TakesReaderDemand = binding.TakesReaderDemand };
+        var reference = context.SaveCheckpoint();
+        using var bindings = ParserScope.Enter(ref context.CteBindings, visible);
+        using var beneath = ParserScope.Enter(ref context.Batch.InheritedLockHints, lockHints);
+        try
+        {
+            context.RestoreCheckpoint(binding.Body.Start);
+            again.Plan = ParseCteBodyRecordingReads(context, again, binding.Body.RenameList);
+            again.ColumnNames = binding.ColumnNames;
+        }
+        finally
+        {
+            context.RestoreCheckpoint(reference);
+        }
+        return again;
     }
 
     /// <summary>
@@ -399,6 +440,8 @@ partial class Simulation
                 combined = Selection.CombineSetOps(combined, branches[i].plan, branches[i].op, namesOwnCollation: false);
             return Selection.KeyConstantBranches(combined);
         }
+
+        binding.IsRecursive = true;
 
         // Recursive CTE — every operator separating branches must be
         // UNION ALL (Msg 252); type equality strict per column (Msg 240);
