@@ -596,4 +596,42 @@ public sealed class ComputedColumnTests
         else
             _ = new Simulation().ExecuteNonQuery(Table + write);
     }
+
+    // One of two computed columns that aren't stored carries the key: neither has a slot in the row to be told by.
+    private static Simulation KeyOverTheSecondComputedColumn(string key)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches($"create table t (a int not null, k1 as (a % 2), k2 as (a * 3), constraint u {key}); insert t values (2), (1), (3)");
+        return simulation;
+    }
+
+    [TestMethod]
+    [DataRow("unique (k2)")]
+    [DataRow("unique clustered (k2)")]
+    [DataRow("unique clustered (k2 desc, a)")]
+    public void KeyOverAComputedColumn_IsReadAndEnforced(string key)
+    {
+        var simulation = KeyOverTheSecondComputedColumn(key);
+        Assert.AreEqual("1,2,3", simulation.ExecuteScalar("select string_agg(a, ',') within group (order by a) from t"));
+        Assert.AreEqual(2, simulation.ExecuteScalar("select a from t where k2 = 6"));
+        Assert.AreEqual(2, simulation.ExecuteScalar("select count(*) from (select k1 from t group by k1) g"));
+        _ = simulation.AssertSqlError("insert t values (2)", 2627);
+    }
+
+    [TestMethod]
+    [DataRow("select col_name(object_id, column_id) from sys.index_columns where object_id = object_id('t')")]
+    [DataRow("select column_name from information_schema.key_column_usage where table_name = 't'")]
+    [DataRow("select column_name from information_schema.constraint_column_usage where table_name = 't'")]
+    [DataRow("select index_col('t', index_id, 1) from sys.indexes where object_id = object_id('t') and name = 'u'")]
+    [DataRow("select col_name(object_id('t'), indexkey_property(object_id('t'), index_id, 1, 'ColumnId')) from sys.indexes where object_id = object_id('t') and name = 'u'")]
+    [DataRow("declare @x table (n sysname, d varchar(300), k varchar(300)); insert @x exec sp_helpindex 't'; select k from @x")]
+    public void KeyOverAComputedColumn_IsNamedByItsOwnColumn(string query) =>
+        Assert.AreEqual("k2", KeyOverTheSecondComputedColumn("unique (k2)").ExecuteScalar(query));
+
+    [TestMethod]
+    [DataRow("constraint u unique (k)")]
+    [DataRow("index u (k)")]
+    [DataRow("index u (a) include (k)")]
+    public void DropColumn_OfAComputedColumnAnIndexHolds_RaisesMsg5074(string index) =>
+        _ = new Simulation().AssertSqlError($"create table t (a int not null, k as (a * 2), {index}); alter table t drop column k", 5074);
 }

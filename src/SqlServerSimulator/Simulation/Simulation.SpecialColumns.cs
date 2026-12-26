@@ -188,8 +188,8 @@ partial class Simulation
             List<HeapColumn> included = [];
             if (identity.Constraint is { } constraint)
             {
-                foreach (var ordinal in constraint.StorageOrdinals)
-                    keys.Add(table.StoredColumns[ordinal]);
+                foreach (var ordinal in constraint.FullOrdinals)
+                    keys.Add(table.Columns[ordinal]);
             }
             else if (identity.Index is { IsUnique: true } index)
             {

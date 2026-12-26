@@ -498,7 +498,7 @@ partial class Selection
             for (var i = 0; i < columnSource.Length && keyColumn < 0; i++)
             {
                 if (columnSource[i] == columnSource[column] && columnOrdinal[i] >= 0
-                    && SourceStorageOrdinal(source, columnOrdinal[i]) == key.StorageOrdinals[k])
+                    && SourceStorageOrdinal(source, columnOrdinal[i]) is >= 0 and var stored && stored == key.StorageOrdinals[k])
                 {
                     keyColumn = i;
                 }

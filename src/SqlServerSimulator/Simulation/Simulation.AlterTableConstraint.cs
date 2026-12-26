@@ -1261,18 +1261,7 @@ partial class Simulation
     /// </summary>
     private static bool IsKeyReferencedByForeignKey(HeapTable table, KeyConstraint key, out string referencingTable, out string referencingFkName)
     {
-        var keyFullOrdinals = new int[key.StorageOrdinals.Length];
-        for (var i = 0; i < key.StorageOrdinals.Length; i++)
-        {
-            for (var f = 0; f < table.Columns.Length; f++)
-            {
-                if (table.StorageOrdinals[f] == key.StorageOrdinals[i])
-                {
-                    keyFullOrdinals[i] = f;
-                    break;
-                }
-            }
-        }
+        var keyFullOrdinals = key.FullOrdinals;
         foreach (var fk in table.IncomingForeignKeys)
         {
             if (fk.ReferencedColumnOrdinals.Length != keyFullOrdinals.Length)

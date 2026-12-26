@@ -1782,7 +1782,7 @@ internal static partial class BuiltInResources
     /// index_column_id — the 1-based key ordinal for a nonclustered index and
     /// the table-column-order rank for a clustered one (probe-confirmed);
     /// column_id = the <c>sys.columns</c> id via
-    /// <see cref="StorageOrdinalToColumnId"/>. HEAP rows (index_id = 0) carry
+    /// <see cref="FullOrdinalToColumnId"/>. HEAP rows (index_id = 0) carry
     /// no statistic and are skipped, matching <see cref="EnumerateSysStats"/>.
     /// </summary>
     private static IEnumerable<SqlValue[]> EnumerateSysStatsColumns(Parser.BatchContext batch, Database database)
@@ -1870,7 +1870,7 @@ internal static partial class BuiltInResources
         }
 
         static int[] ResolveConstraintColumnIds(KeyConstraint key, HeapTable table) =>
-            [.. key.StorageOrdinals.Select(o => StorageOrdinalToColumnId(table, o))];
+            [.. key.FullOrdinals.Select(o => FullOrdinalToColumnId(table, o))];
 
         static int[] IndexKeyColumnIds(Storage.Index index, HeapTable? table) =>
             [.. index.KeyColumns.Select(c => FullOrdinalToColumnId(table, c.ColumnOrdinal))];
@@ -2161,11 +2161,11 @@ internal static partial class BuiltInResources
         SqlValue tableObjectId, SqlValue indexIdValue, KeyConstraint constraint, HeapTable table, bool isClustered,
         SqlValue falseBit, SqlValue trueBit, SqlValue zeroByte)
     {
-        var columnIds = new int[constraint.StorageOrdinals.Length];
+        var columnIds = new int[constraint.FullOrdinals.Length];
         for (var i = 0; i < columnIds.Length; i++)
-            columnIds[i] = StorageOrdinalToColumnId(table, constraint.StorageOrdinals[i]);
+            columnIds[i] = FullOrdinalToColumnId(table, constraint.FullOrdinals[i]);
         var indexColumnIds = KeyIndexColumnIds(columnIds, isClustered);
-        for (var i = 0; i < constraint.StorageOrdinals.Length; i++)
+        for (var i = 0; i < columnIds.Length; i++)
         {
             yield return [
                 tableObjectId,
@@ -2211,15 +2211,6 @@ internal static partial class BuiltInResources
         }
         return result;
     }
-
-    /// <summary>
-    /// Converts a storage ordinal back to the stable <c>column_id</c>
-    /// reported by <c>sys.columns</c>. Delegates to the shared authority in
-    /// <see cref="Parser.Expressions.IndexLookup"/> so the storage-ordinal →
-    /// column_id mapping has one implementation.
-    /// </summary>
-    private static int StorageOrdinalToColumnId(HeapTable table, int storageOrdinal) =>
-        Parser.Expressions.IndexLookup.StorageOrdinalToColumnId(table, storageOrdinal);
 
     /// <summary>
     /// Maps a full-column ordinal (a position in <see cref="HeapTable.Columns"/>,

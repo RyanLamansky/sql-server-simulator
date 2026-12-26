@@ -1084,9 +1084,9 @@ internal sealed partial class Selection
         {
             if (args[0].Id is { } constraintId ? constraint.IndexId != constraintId : !collation.Equals(constraint.Name, indexName))
                 continue;
-            keyColumnNames = new string[constraint.StorageOrdinals.Length];
+            keyColumnNames = new string[constraint.FullOrdinals.Length];
             for (var i = 0; i < keyColumnNames.Length; i++)
-                keyColumnNames[i] = table.Columns[ColumnOrdinalForStorageOrdinal(table, constraint.StorageOrdinals[i])].Name;
+                keyColumnNames[i] = table.Columns[constraint.FullOrdinals[i]].Name;
             break;
         }
         if (keyColumnNames is null)

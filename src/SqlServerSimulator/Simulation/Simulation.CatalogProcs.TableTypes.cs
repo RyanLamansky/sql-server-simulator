@@ -207,10 +207,10 @@ partial class Simulation
             var owner = SqlValue.FromSystemName(type.Schema.Name);
             var typeName = SqlValue.FromSystemName(type.Name);
             var keyName = SqlValue.FromSystemName(key.Name);
-            for (var i = 0; i < key.StorageOrdinals.Length; i++)
+            for (var i = 0; i < key.FullOrdinals.Length; i++)
             {
                 rows.Add([
-                    qualifier, owner, typeName, SqlValue.FromSystemName(type.CatalogShape.StoredColumns[key.StorageOrdinals[i]].Name),
+                    qualifier, owner, typeName, SqlValue.FromSystemName(type.CatalogShape.Columns[key.FullOrdinals[i]].Name),
                     SqlValue.FromInt32(i + 1), keyName,
                 ]);
             }
@@ -316,9 +316,9 @@ partial class Simulation
         var rows = new List<SqlValue[]>();
         foreach (var (type, key) in TableTypeKeys(batch, RowsetText(values[0]), RowsetText(values[1])))
         {
-            var columns = new List<(string Name, int Ordinal)>(key.StorageOrdinals.Length);
-            for (var i = 0; i < key.StorageOrdinals.Length; i++)
-                columns.Add((type.CatalogShape.StoredColumns[key.StorageOrdinals[i]].Name, i + 1));
+            var columns = new List<(string Name, int Ordinal)>(key.FullOrdinals.Length);
+            for (var i = 0; i < key.FullOrdinals.Length; i++)
+                columns.Add((type.CatalogShape.Columns[key.FullOrdinals[i]].Name, i + 1));
             columns.Sort((a, b) => collation.Compare(a.Name, b.Name));
             foreach (var (columnName, ordinal) in columns)
             {

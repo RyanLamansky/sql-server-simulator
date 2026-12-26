@@ -334,8 +334,8 @@ partial class Simulation
         if (replacedConstraint is { } constraint)
         {
             if (!isUnique || filter is not null || resolvedIncludeColumns.Length > 0
-                || resolvedKeyColumns.Length != constraint.StorageOrdinals.Length
-                || resolvedKeyColumns.Where((k, i) => k.StorageOrdinal != constraint.StorageOrdinals[i] || k.IsDescending != constraint.IsDescending(i)).Any())
+                || resolvedKeyColumns.Length != constraint.FullOrdinals.Length
+                || resolvedKeyColumns.Where((k, i) => k.ColumnOrdinal != constraint.FullOrdinals[i] || k.IsDescending != constraint.IsDescending(i)).Any())
             {
                 throw SimulatedSqlException.DropExistingConstraintMismatch(constraint.Name);
             }

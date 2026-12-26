@@ -917,12 +917,12 @@ internal static partial class BuiltInResources
         {
             if (identity.Constraint is { } key)
             {
-                if (key.StorageOrdinals.Length != wanted.Length)
+                if (key.FullOrdinals.Length != wanted.Length)
                     continue;
                 var matched = true;
-                foreach (var storageOrdinal in key.StorageOrdinals)
+                foreach (var ordinal in key.FullOrdinals)
                 {
-                    if (Array.IndexOf(wanted, Parser.Expressions.IndexLookup.StorageOrdinalToFullOrdinal(referenced, storageOrdinal)) < 0)
+                    if (Array.IndexOf(wanted, ordinal) < 0)
                     {
                         matched = false;
                         break;
@@ -1378,9 +1378,6 @@ internal static partial class BuiltInResources
     /// Rows for <c>INFORMATION_SCHEMA.KEY_COLUMN_USAGE</c>: one row per column
     /// participating in a PRIMARY KEY / UNIQUE / FOREIGN KEY constraint, in key
     /// order (<c>ORDINAL_POSITION</c> 1..N). CHECK constraints don't appear.
-    /// PK / UNIQUE key columns resolve through <see cref="StorageOrdinalToColumnId"/>
-    /// (the shared storage-ordinal → column_id authority); FK child columns use
-    /// the full ordinals <see cref="ForeignKey.ChildColumnOrdinals"/> carries.
     /// </summary>
     private static IEnumerable<SqlValue[]> EnumerateInformationSchemaKeyColumnUsage(Parser.BatchContext batch, Database database)
     {
@@ -1405,11 +1402,8 @@ internal static partial class BuiltInResources
                 ];
                 foreach (var key in table.KeyConstraints.OrderBy(k => k.ObjectId))
                 {
-                    for (var i = 0; i < key.StorageOrdinals.Length; i++)
-                    {
-                        var keyColumn = table.StoredColumns[key.StorageOrdinals[i]];
-                        yield return Row(key.Name, keyColumn.Name, i + 1);
-                    }
+                    for (var i = 0; i < key.FullOrdinals.Length; i++)
+                        yield return Row(key.Name, table.Columns[key.FullOrdinals[i]].Name, i + 1);
                 }
                 foreach (var fk in table.OutgoingForeignKeys.OrderBy(f => f.ObjectId))
                 {
@@ -1456,8 +1450,8 @@ internal static partial class BuiltInResources
                 ];
                 foreach (var key in table.KeyConstraints.OrderBy(k => k.ObjectId))
                 {
-                    foreach (var storageOrdinal in key.StorageOrdinals)
-                        yield return Row(key.Name, table.StoredColumns[storageOrdinal].Name);
+                    foreach (var ordinal in key.FullOrdinals)
+                        yield return Row(key.Name, table.Columns[ordinal].Name);
                 }
                 foreach (var fk in table.OutgoingForeignKeys.OrderBy(f => f.ObjectId))
                 {
@@ -1597,9 +1591,6 @@ internal static partial class BuiltInResources
         }
     }
 
-    private static int StorageOrdinalToFullOrdinal(HeapTable table, int storageOrdinal) =>
-        Parser.Expressions.IndexLookup.StorageOrdinalToFullOrdinal(table, storageOrdinal);
-
     /// <summary>
     /// The name of the PRIMARY KEY / UNIQUE constraint on <paramref name="fk"/>'s
     /// referenced table whose column set equals the FK's referenced columns,
@@ -1613,14 +1604,7 @@ internal static partial class BuiltInResources
         var wanted = fk.ReferencedColumnOrdinals.OrderBy(o => o).ToArray();
         foreach (var key in referenced.KeyConstraints)
         {
-            if (key.StorageOrdinals.Length != wanted.Length)
-                continue;
-            // ReferencedColumnOrdinals are full-column ordinals (positions in
-            // HeapTable.Columns), so the key's storage ordinals have to come
-            // back as ordinals too — not column_ids, which stop tracking
-            // position once a column is dropped.
-            var keyFull = key.StorageOrdinals.Select(o => StorageOrdinalToFullOrdinal(referenced, o)).OrderBy(o => o);
-            if (keyFull.SequenceEqual(wanted))
+            if (key.FullOrdinals.Order().SequenceEqual(wanted))
                 return key.Name;
         }
         foreach (var index in referenced.Indexes)

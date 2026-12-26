@@ -5077,7 +5077,7 @@ partial class Simulation
                     ?? throw SimulatedSqlException.ForeignKeyImplicitReferenceWithoutPrimaryKey(
                         pf.ConstraintName ?? AutoForeignKeyName(childTable.Name, pf.ChildColumnNames, pending.IndexOf(pf)),
                         pf.ReferencedTable.ToString());
-                refOrdinals = StorageOrdinalsToFullOrdinals(referencedTable, pk.StorageOrdinals);
+                refOrdinals = [.. pk.FullOrdinals];
             }
             else
             {
@@ -5254,23 +5254,6 @@ partial class Simulation
         return null;
     }
 
-    private static int[] StorageOrdinalsToFullOrdinals(HeapTable table, int[] storageOrdinals)
-    {
-        var result = new int[storageOrdinals.Length];
-        for (var i = 0; i < storageOrdinals.Length; i++)
-        {
-            for (var c = 0; c < table.Columns.Length; c++)
-            {
-                if (table.StorageOrdinals[c] == storageOrdinals[i])
-                {
-                    result[i] = c;
-                    break;
-                }
-            }
-        }
-        return result;
-    }
-
     private static bool ReferencedColumnsFormKey(HeapTable referencedTable, int[] refFullOrdinals)
     {
         foreach (var key in referencedTable.KeyConstraints)
@@ -5279,10 +5262,7 @@ partial class Simulation
             // columns in declared order. Probe-confirmed against SQL Server
             // 2025 — REFERENCES p(y, x) against UNIQUE (x, y) raises Msg 1776,
             // so the earlier set-equality match accepted an FK real rejects.
-            if (key.StorageOrdinals.Length != refFullOrdinals.Length)
-                continue;
-            var keyFull = StorageOrdinalsToFullOrdinals(referencedTable, key.StorageOrdinals);
-            if (SameSequence(keyFull, refFullOrdinals))
+            if (key.FullOrdinals.Length == refFullOrdinals.Length && SameSequence(key.FullOrdinals, refFullOrdinals))
                 return true;
         }
 

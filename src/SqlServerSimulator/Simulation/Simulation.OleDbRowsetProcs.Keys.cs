@@ -277,11 +277,11 @@ partial class Simulation
             {
                 if (item.Table is not { } table || FindPrimaryKey(table) is not { } key)
                     continue;
-                for (var i = 0; i < key.StorageOrdinals.Length; i++)
+                for (var i = 0; i < key.FullOrdinals.Length; i++)
                 {
                     rows.Add([
                         catalog, SqlValue.FromNVarchar(RowsetName, item.Schema), SqlValue.FromNVarchar(RowsetName, item.Name),
-                        SqlValue.FromNVarchar(RowsetName, table.StoredColumns[key.StorageOrdinals[i]].Name), SqlValue.Null(SqlType.UniqueIdentifier),
+                        SqlValue.FromNVarchar(RowsetName, table.Columns[key.FullOrdinals[i]].Name), SqlValue.Null(SqlType.UniqueIdentifier),
                         SqlValue.Null(SqlType.Int32), SqlValue.FromInt32(i + 1), SqlValue.FromNVarchar(RowsetName, key.Name),
                     ]);
                 }

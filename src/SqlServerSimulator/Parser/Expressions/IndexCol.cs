@@ -80,10 +80,7 @@ internal sealed class IndexCol : Expression
 
         // INDEX_COL reports the column's *name*, so this indexes back into
         // Columns and wants the ordinal rather than the stable column_id.
-        var fullOrdinal = IndexLookup.StorageOrdinalToFullOrdinal(table, keyCol.StorageOrdinal);
-        return (uint)fullOrdinal >= (uint)table.Columns.Length
-            ? SqlValue.Null(MetadataNameType(runtime.Batch))
-            : SqlValue.FromNVarchar(MetadataNameType(runtime.Batch), table.Columns[fullOrdinal].Name);
+        return SqlValue.FromNVarchar(MetadataNameType(runtime.Batch), table.Columns[keyCol.Ordinal].Name);
     }
 
     public override SqlType GetSqlType(BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType)

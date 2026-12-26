@@ -1004,9 +1004,9 @@ partial class Simulation
                 var owner = SqlValue.FromSystemName(schema.Name);
                 var tableNameValue = SqlValue.FromSystemName(table.Name);
                 var pkName = SqlValue.FromSystemName(pk.Name);
-                for (var i = 0; i < pk.StorageOrdinals.Length; i++)
+                for (var i = 0; i < pk.FullOrdinals.Length; i++)
                 {
-                    var column = table.StoredColumns[pk.StorageOrdinals[i]];
+                    var column = table.Columns[pk.FullOrdinals[i]];
                     rows.Add([
                         qualifier, owner, tableNameValue,
                         SqlValue.FromSystemName(column.Name),
@@ -1214,9 +1214,9 @@ partial class Simulation
     {
         if (identity.Constraint is { } constraint)
         {
-            var columns = new (string, bool)[constraint.StorageOrdinals.Length];
+            var columns = new (string, bool)[constraint.FullOrdinals.Length];
             for (var i = 0; i < columns.Length; i++)
-                columns[i] = (table.StoredColumns[constraint.StorageOrdinals[i]].Name, constraint.IsDescending(i));
+                columns[i] = (table.Columns[constraint.FullOrdinals[i]].Name, constraint.IsDescending(i));
             return (0, columns);
         }
 

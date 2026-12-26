@@ -90,7 +90,7 @@ internal sealed class IndexKeyProperty : Expression
         {
             8 => upper switch
             {
-                "COLUMNID" => SqlValue.FromInt32(IndexLookup.StorageOrdinalToColumnId(table, keyCol.StorageOrdinal)),
+                "COLUMNID" => SqlValue.FromInt32(table.Columns[keyCol.Ordinal].ColumnId),
                 _ => SqlValue.Null(SqlType.Int32),
             },
             12 => upper switch

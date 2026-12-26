@@ -217,13 +217,8 @@ partial class Selection
                 yield break;
             foreach (var key in table.KeyConstraints)
             {
-                if (key.IsDisabled)
-                    continue;
-                var ordinals = new int[key.StorageOrdinals.Length];
-                for (var k = 0; k < ordinals.Length; k++)
-                    ordinals[k] = Array.IndexOf(table.StorageOrdinals, key.StorageOrdinals[k]);
-                if (Array.IndexOf(ordinals, -1) < 0)
-                    yield return ordinals;
+                if (!key.IsDisabled)
+                    yield return key.FullOrdinals;
             }
             foreach (var index in table.Indexes)
             {

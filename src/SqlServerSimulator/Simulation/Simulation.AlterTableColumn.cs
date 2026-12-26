@@ -1424,7 +1424,7 @@ partial class Simulation
             var keyCounts = kc.Kind == KeyConstraintKind.PrimaryKey ? includePrimaryKey : includeUniqueKeys;
             // The full-text index's key is named as the index it is (probed
             // 2026-10-21 against SQL Server 2025).
-            if ((keyCounts && storageOrdinal >= 0 && Array.IndexOf(kc.StorageOrdinals, storageOrdinal) >= 0) || ReferenceEquals(kc.Partitioning?.Column, col))
+            if ((keyCounts && Array.IndexOf(kc.FullOrdinals, ordinal) >= 0) || ReferenceEquals(kc.Partitioning?.Column, col))
             {
                 var keysFullText = table.FullTextIndex is { } fullText && collation.Equals(kc.Name, fullText.KeyIndexName);
                 blockers.Add((kc.Name, keysFullText ? SimulatedSqlException.AlterColumnBlockerKind.Index : objectKind, 4, kc.ObjectId));
@@ -1442,11 +1442,11 @@ partial class Simulation
             if (includeIndexes && spatial.ColumnOrdinal == ordinal + 1)
                 blockers.Add((spatial.Name, SimulatedSqlException.AlterColumnBlockerKind.Index, 5, spatial.ObjectId));
         }
-        if (includeIndexes && storageOrdinal >= 0)
+        if (includeIndexes)
         {
             foreach (var ix in table.Indexes)
             {
-                if (ix.KeyColumns.Any(k => k.StorageOrdinal == storageOrdinal) || (includedColumnsBlock && Array.IndexOf(ix.IncludedColumns, storageOrdinal) >= 0))
+                if (Array.IndexOf(ix.KeyFullOrdinals, ordinal) >= 0 || (includedColumnsBlock && Array.IndexOf(ix.IncludedColumnOrdinals, ordinal) >= 0))
                     blockers.Add((ix.Name, SimulatedSqlException.AlterColumnBlockerKind.Index, 5, ix.ObjectId));
             }
         }

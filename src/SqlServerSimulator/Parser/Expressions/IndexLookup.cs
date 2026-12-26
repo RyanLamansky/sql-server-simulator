@@ -57,62 +57,26 @@ internal static class IndexLookup
     }
 
     /// <summary>
-    /// Returns the (storage-ordinal, IsDescending) pair for the
+    /// Returns the (column position, IsDescending) pair for the
     /// <paramref name="keyId"/>-th (1-based) key column of the resolved
     /// index, or <c>null</c> if <paramref name="keyId"/> is out of range or
     /// refers to an INCLUDE column. PK / UQ constraints don't track per-
     /// column DESC, so they always report <c>false</c>.
     /// </summary>
-    public static (int StorageOrdinal, bool IsDescending)? GetKeyColumn(KeyConstraint? constraint, Index? index, int keyId)
+    public static (int Ordinal, bool IsDescending)? GetKeyColumn(KeyConstraint? constraint, Index? index, int keyId)
     {
         if (keyId < 1)
             return null;
         if (constraint is not null)
         {
-            return keyId > constraint.StorageOrdinals.Length
+            return keyId > constraint.FullOrdinals.Length
                 ? default((int, bool)?)
-                : (constraint.StorageOrdinals[keyId - 1], constraint.IsDescending(keyId - 1));
+                : (constraint.FullOrdinals[keyId - 1], constraint.IsDescending(keyId - 1));
         }
         return index is null
             ? null
             : keyId > index.KeyColumns.Length
                 ? default((int, bool)?)
-                : (index.KeyColumns[keyId - 1].StorageOrdinal, index.KeyColumns[keyId - 1].IsDescending);
-    }
-
-    /// <summary>
-    /// Returns the stable <c>sys.columns.column_id</c> for the given storage
-    /// ordinal on <paramref name="table"/>. Not the column's position in
-    /// <see cref="HeapTable.Columns"/>: <c>ALTER TABLE DROP COLUMN</c> shifts
-    /// positions and leaves ids alone, so the two diverge after a drop.
-    /// Falls back to <c>storageOrdinal + 1</c> when the storage ordinal isn't
-    /// present, which is the pre-column-id behavior for callers holding a
-    /// stale ordinal.
-    /// </summary>
-    public static int StorageOrdinalToColumnId(HeapTable table, int storageOrdinal)
-    {
-        var fullOrdinal = StorageOrdinalToFullOrdinal(table, storageOrdinal);
-        return (uint)fullOrdinal < (uint)table.Columns.Length
-            ? table.Columns[fullOrdinal].ColumnId
-            : storageOrdinal + 1;
-    }
-
-    /// <summary>
-    /// Returns the position in <see cref="HeapTable.Columns"/> of the column
-    /// stored at <paramref name="storageOrdinal"/>, or <c>-1</c> when the
-    /// storage ordinal isn't present. Distinct from
-    /// <see cref="StorageOrdinalToColumnId"/>: callers indexing back into
-    /// <see cref="HeapTable.Columns"/> want this, callers reporting catalog
-    /// metadata want the column_id, and the two part ways after
-    /// <c>ALTER TABLE DROP COLUMN</c>.
-    /// </summary>
-    public static int StorageOrdinalToFullOrdinal(HeapTable table, int storageOrdinal)
-    {
-        for (var i = 0; i < table.StorageOrdinals.Length; i++)
-        {
-            if (table.StorageOrdinals[i] == storageOrdinal)
-                return i;
-        }
-        return -1;
+                : (index.KeyColumns[keyId - 1].ColumnOrdinal, index.KeyColumns[keyId - 1].IsDescending);
     }
 }

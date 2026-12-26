@@ -367,10 +367,10 @@ partial class Simulation
     // sp_helpindex and sp_helpconstraint both use.
     private static string HelpKeyList(HeapTable table, KeyConstraint constraint, bool markDescending = true)
     {
-        var names = new List<string>(constraint.StorageOrdinals.Length);
-        for (var i = 0; i < constraint.StorageOrdinals.Length; i++)
+        var names = new List<string>(constraint.FullOrdinals.Length);
+        for (var i = 0; i < constraint.FullOrdinals.Length; i++)
         {
-            names.Add(table.StoredColumns[constraint.StorageOrdinals[i]].Name
+            names.Add(table.Columns[constraint.FullOrdinals[i]].Name
                 + (markDescending && constraint.IsDescending(i) ? "(-)" : ""));
         }
 
