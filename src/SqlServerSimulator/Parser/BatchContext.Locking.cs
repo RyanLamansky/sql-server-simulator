@@ -2058,11 +2058,12 @@ internal sealed partial class BatchContext
     /// key's. Cheap when no other session has one pending on the table.
     /// <paramref name="reportedKey"/>, when the tuple is a unique key, is
     /// where the lock DMVs report the wait (<see cref="SessionToken.WaitingOnKey"/>).
+    /// True when it met one, so a caller that has read the key reads it again.
     /// </summary>
-    public void AwaitSupersededKeyHolders(HeapTable table, int[] storageOrdinals, SqlType[] commons, SqlValueKey probe, LockMode mode, bool reportedKey = false)
+    public bool AwaitSupersededKeyHolders(HeapTable table, int[] storageOrdinals, SqlType[] commons, SqlValueKey probe, LockMode mode, bool reportedKey = false)
     {
         if (table.SupersededKeyImages.IsEmptyLockFree())
-            return;
+            return false;
         var connection = this.Connection;
         List<LockResource>? holders = null;
         foreach (var (owner, images) in table.SupersededKeyImages)
@@ -2076,11 +2077,11 @@ internal sealed partial class BatchContext
             }
         }
 
-        if (holders is not null)
-        {
-            foreach (var resource in holders)
-                _ = this.AwaitRowWriters(table, resource, mode, reportedKey ? DescribeUniqueKey(table, storageOrdinals, probe) : null);
-        }
+        if (holders is null)
+            return false;
+        foreach (var resource in holders)
+            _ = this.AwaitRowWriters(table, resource, mode, reportedKey ? DescribeUniqueKey(table, storageOrdinals, probe) : null);
+        return true;
     }
 
     /// <summary>

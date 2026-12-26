@@ -1253,8 +1253,9 @@ partial class Simulation
     /// passing <paramref name="filter"/> — carries <paramref name="probe"/>. A
     /// row another session wrote there since the check waited
     /// (<see cref="AwaitUncommittedKeyWriters"/>) is found too, and may yet go
-    /// with that session's rollback, so what is found counts only once nobody's
-    /// uncommitted write stands on the key.
+    /// with that session's rollback, and one it took away may yet come back, so
+    /// either answer counts only once nobody's uncommitted write stands on the
+    /// key (<see cref="KeyStandsAsRead"/>).
     /// </summary>
     private static bool KeyIsCarried(
         BatchContext batch, HeapTable table, int[] storageOrdinals, SqlType[] commons, SqlValueKey probe, LockMode mode = LockMode.Exclusive,
@@ -1263,14 +1264,10 @@ partial class Simulation
         AwaitUncommittedKeyWriters(batch, table, storageOrdinals, commons, probe, mode);
         for (var reads = 1; ; reads++)
         {
-            var generation = Volatile.Read(ref table.Heap.MutationGeneration);
-            if (!Found())
-                return false;
-            if (reads == MaxTargetWalks
-                || (!MeetsUncommittedKeyWriters(batch, table, storageOrdinals, commons, probe, mode) && Volatile.Read(ref table.Heap.MutationGeneration) == generation))
-            {
-                return true;
-            }
+            var (generation, putBack) = (Volatile.Read(ref table.Heap.MutationGeneration), Volatile.Read(ref table.KeysPutBack));
+            var found = Found();
+            if (reads == MaxTargetWalks || KeyStandsAsRead(batch, table, storageOrdinals, commons, probe, mode, found, generation, putBack))
+                return found;
         }
 
         bool Found()
@@ -1291,8 +1288,22 @@ partial class Simulation
         }
     }
 
-    // AwaitUncommittedKeyWriters, saying whether a live row's writer was met.
-    private static bool MeetsUncommittedKeyWriters(BatchContext batch, HeapTable table, int[] storageOrdinals, SqlType[] commons, SqlValueKey probe, LockMode mode)
+    /// <summary>
+    /// Whether what a read of <paramref name="probe"/> made of it still stands,
+    /// once any uncommitted write of the key has been waited out: rows carried
+    /// it (<paramref name="found"/>) and nothing was written since
+    /// <paramref name="generation"/>, or none did and none was put back since
+    /// <paramref name="putBack"/>, both noted ahead of the read. A key found
+    /// gone asks less, since inserts beside it move the generation all the time.
+    /// </summary>
+    private static bool KeyStandsAsRead(
+        BatchContext batch, HeapTable table, int[] storageOrdinals, SqlType[] commons, SqlValueKey probe, LockMode mode, bool found, long generation, long putBack) =>
+        !MeetsUncommittedKeyWriters(batch, table, storageOrdinals, commons, probe, mode, found)
+        && (found ? Volatile.Read(ref table.Heap.MutationGeneration) == generation : Volatile.Read(ref table.KeysPutBack) == putBack);
+
+    // AwaitUncommittedKeyWriters, saying whether a live row's writer was met; or,
+    // for a key no live row carries, whether that of a row it was taken from was.
+    private static bool MeetsUncommittedKeyWriters(BatchContext batch, HeapTable table, int[] storageOrdinals, SqlType[] commons, SqlValueKey probe, LockMode mode, bool carried = true)
     {
         if (batch.IsSkipping)
             return false;
@@ -1301,8 +1312,8 @@ partial class Simulation
         var reportedKey = IsUniqueKeyTuple(table, storageOrdinals);
         try
         {
-            batch.AwaitSupersededKeyHolders(table, storageOrdinals, commons, probe, mode, reportedKey);
-            return batch.AwaitLiveKeyHolders(table, storageOrdinals, commons, probe, mode, reportedKey);
+            var taken = batch.AwaitSupersededKeyHolders(table, storageOrdinals, commons, probe, mode, reportedKey);
+            return !carried ? taken : batch.AwaitLiveKeyHolders(table, storageOrdinals, commons, probe, mode, reportedKey);
         }
         catch (SimulatedSqlException timeout) when (timeout.Number == 1222 && mode == LockMode.Exclusive)
         {

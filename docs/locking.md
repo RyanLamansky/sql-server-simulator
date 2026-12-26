@@ -711,7 +711,8 @@ Two sources feed the wait (`Simulation.AwaitUncommittedKeyWriters`, called once 
   Keeping only the latest let a key moved from 1 to 50 to 60 be inserted again as 1, and the rollback left two rows with one primary key (probed 2026-12-24 against SQL Server 2025, where the insert waits; `UncommittedKeyMoveTests`).
   An entry retires with the final release of its row X — `LockResource.RowAddress` tells `LockManager.Release` which — so the registry holds only writes still in flight, and a session's own entries are never consulted by its own checks.
 
-A row found under the key counts as a duplicate, or as the parent a foreign key needs, only once nobody's uncommitted write stands on it (`Simulation.KeyIsCarried`): one written there after the check waited is waited out in turn.
+A row found under the key counts as a duplicate, or as the parent a foreign key needs, only once nobody's uncommitted write stands on it (`Simulation.KeyIsCarried`), and a key found gone, only once nobody's uncommitted delete took it: a write begun after the check waited is waited out in turn, and the key read again (`Simulation.KeyStandsAsRead`).
+The rows a parent's delete or key change looks for are read the same way, or a child deleted between the wait and the read goes unmatched, and its rollback leaves it without its parent.
 
 A check whose key has a NULL component scans rather than seeks, and waits on a live row carrying the key the same way; it doesn't consult the delete registry, so a NULL key an uncommitted DELETE took away is free to reuse at once.
 

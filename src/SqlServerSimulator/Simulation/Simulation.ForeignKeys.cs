@@ -420,9 +420,19 @@ partial class Simulation
             if (!TryBuildSeekProbe(parentKeyRows[p], fk.ReferencedColumnOrdinals, commons, out var probe))
                 continue;
             // A child another transaction is writing decides whether the
-            // parent key is still referenced only once that write settles.
+            // parent key is still referenced only once that write settles, one
+            // it began as the rows were read included: a child deleted then
+            // reads as gone, and its rollback would leave it without a parent.
             AwaitUncommittedKeyWriters(batch, fk.ChildTable, childStorageOrdinals, commons, probe, LockMode.Shared);
-            foreach (var (page, slot, bytes) in cache.MatchingRows(fk.ChildTable.Heap, fk.ChildTable.StoredColumns, childStorageOrdinals, commons, probe))
+            List<(int, int, byte[])> matching;
+            for (var reads = 1; ; reads++)
+            {
+                var (generation, putBack) = (Volatile.Read(ref fk.ChildTable.Heap.MutationGeneration), Volatile.Read(ref fk.ChildTable.KeysPutBack));
+                matching = [.. cache.MatchingRows(fk.ChildTable.Heap, fk.ChildTable.StoredColumns, childStorageOrdinals, commons, probe)];
+                if (reads == MaxTargetWalks || KeyStandsAsRead(batch, fk.ChildTable, childStorageOrdinals, commons, probe, LockMode.Shared, matching.Count != 0, generation, putBack))
+                    break;
+            }
+            foreach (var (page, slot, bytes) in matching)
             {
                 if (seen.Add((page, slot)))
                 {
