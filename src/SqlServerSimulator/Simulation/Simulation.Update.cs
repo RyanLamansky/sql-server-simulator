@@ -1841,7 +1841,7 @@ partial class Simulation
                 IndexUsageAccounting.NoteWrite(context.Batch, table, WriteKind.Update, 0, updatedColumnOrdinals);
                 FireAfterUpdateTriggers(context, table, affected, updatedColumnOrdinals);
             }
-            return output is null ? new SimulatedNonQuery(0) : new SimulatedSqlResultSet(output.Schema, output.ColumnNames, Array.Empty<byte[]>(), 0) { ColumnNullability = output.Nullability };
+            return output is null || output.HasTarget ? new SimulatedNonQuery(0) : new SimulatedSqlResultSet(output.Schema, output.ColumnNames, Array.Empty<byte[]>(), 0) { ColumnNullability = output.Nullability };
         }
 
         // SNAPSHOT isolation write-conflict: each affected row must have

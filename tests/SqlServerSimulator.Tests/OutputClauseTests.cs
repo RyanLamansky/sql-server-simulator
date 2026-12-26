@@ -706,4 +706,14 @@ public class OutputClauseTests
     [DataRow("update t set a = 1 output max(inserted.a)", 158)]
     public void Output_SubqueryOrAggregate_IsRefused(string statement, int number)
         => _ = new Simulation().AssertSqlError($"create table t (a int); {statement}", number);
+
+    /// <summary>OUTPUT INTO sends the client no result set, of no rows either.</summary>
+    [TestMethod]
+    [DataRow("update t set k = k output inserted.k into @o where k = 99")]
+    [DataRow("update t set k = t.k output inserted.k into @o from t join u on u.k = t.k where t.k = 99")]
+    [DataRow("delete t output deleted.k into @o where k = 99")]
+    [DataRow("insert t output inserted.k into @o select k from u where k = 99")]
+    [DataRow("merge t using u on u.k = t.k and u.k = 99 when matched then delete output deleted.k into @o;")]
+    public void OutputInto_OfNoRows_SendsNoResultSet(string write)
+        => Assert.AreEqual(5, new Simulation().ExecuteScalar($"create table t (k int); create table u (k int); insert t values (1); insert u values (1); declare @o table (k int); {write} select 5"));
 }
