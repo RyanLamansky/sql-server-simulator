@@ -231,4 +231,18 @@ public sealed class XmlWellFormednessTests
         _ = sim.AssertSqlError("insert r values (1); declare @x nvarchar(max); set @x = (select cast('<a/>' as xml)); insert r values (2)", 257);
         AreEqual(0, sim.ExecuteScalar("select count(*) from r"));
     }
+
+    /// <summary>A text's length costs its conversion no more than each character's share, an escaped one's and a kept line end's among them.</summary>
+    [TestMethod]
+    [Timeout(20000)]
+    [DataRow("x", "x")]
+    [DataRow("&lt;", "&lt;")]
+    [DataRow("&#13;", "&#x0D;")]
+    public void LongText_ConvertsInLinearTime(string written, string kept)
+    {
+        const int Count = 6000000;
+        var read = (string?)new Simulation().ExecuteScalar($"select cast(cast('<a>' + replicate(cast('{written}' as varchar(max)), {Count} / {written.Length}) + '</a>' as xml) as nvarchar(max))");
+        Assert.AreEqual(7 + (Count / written.Length * kept.Length), read!.Length);
+        Assert.IsTrue(read.StartsWith("<a>" + kept + kept, StringComparison.Ordinal) && read.EndsWith(kept + "</a>", StringComparison.Ordinal));
+    }
 }

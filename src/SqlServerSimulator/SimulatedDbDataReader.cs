@@ -27,6 +27,14 @@ public sealed class SimulatedDbDataReader : DbDataReader
     private SimulatedStatementOutcome? pendingOutcome;
     private SimulatedQueryResult? currentResult;
     private RowCursor cursor = EmptyCursor.Instance;
+
+    /// <summary>
+    /// The value <see cref="GetChars"/> or <see cref="GetBytes"/> last read a
+    /// part of, as the client is given it: read on in small parts, an
+    /// <c>xml</c>, vector or spatial value was written out whole for each.
+    /// Good while the reader stands on the row it is of.
+    /// </summary>
+    private (RowCursor Row, int Ordinal, string? Text, byte[]? Bytes)? inParts;
     private int recordsAffected;
     private bool anyRecordsAffected;
     private CompileErrorCount compileError;
@@ -336,12 +344,16 @@ public sealed class SimulatedDbDataReader : DbDataReader
         var v = cursor[ordinal];
         if (v.IsNull)
             throw new SqlNullValueException();
-        var bytes = v.Type switch
+        if (this.inParts is not (var row, var column, _, { } bytes) || !ReferenceEquals(row, this.cursor) || column != ordinal)
         {
-            SpatialSqlType => v.SpatialBytes,
-            HierarchyIdSqlType => v.AsHierarchyIdBytes,
-            _ => v.AsBytes,
-        };
+            bytes = v.Type switch
+            {
+                SpatialSqlType => v.SpatialBytes,
+                HierarchyIdSqlType => v.AsHierarchyIdBytes,
+                _ => v.AsBytes,
+            };
+            this.inParts = (this.cursor, ordinal, null, bytes);
+        }
         if (buffer is null)
             return bytes.Length;
         if (dataOffset is < 0 or > int.MaxValue)
@@ -378,7 +390,11 @@ public sealed class SimulatedDbDataReader : DbDataReader
         var v = cursor[ordinal];
         if (v.IsNull)
             throw new SqlNullValueException();
-        var s = ClientString(v);
+        if (this.inParts is not (var row, var column, { } s, _) || !ReferenceEquals(row, this.cursor) || column != ordinal)
+        {
+            s = ClientString(v);
+            this.inParts = (this.cursor, ordinal, s, null);
+        }
         if (buffer is null)
             return s.Length;
         if (dataOffset is < 0 or > int.MaxValue)
@@ -673,6 +689,7 @@ public sealed class SimulatedDbDataReader : DbDataReader
                 ? SimulatedSqlException.ConnectionBroken()
                 : new InvalidOperationException("Invalid attempt to call Read when reader is closed.");
         }
+        this.inParts = null;
         if (this.cursor.MoveNext())
             return true;
 

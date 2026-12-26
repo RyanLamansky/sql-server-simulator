@@ -656,4 +656,40 @@ public sealed class DataReaderTests
         Assert.IsTrue(reader.Read());
         Assert.AreEqual(-2, Assert.Throws<SimulatedSqlException>(() => reader.NextResult()).Number);
     }
+
+    /// <summary>A long value read in small parts is written out once for them all, and anew for the next row, column and result.</summary>
+    [TestMethod]
+    [Timeout(20000)]
+    public void GetCharsAndGetBytes_ReadLongValuesInParts()
+    {
+        using var reader = new Simulation().ExecuteReader("""
+            create table t (id int, x xml, g geometry); declare @long nvarchar(max) = replicate(cast(N'x' as nvarchar(max)), 1000000);
+            insert t values (1, '<a>' + @long + '</a>', geometry::Point(1, 2, 0)), (2, '<b/>', geometry::Point(3, 4, 0));
+            select x, x, g from t order by id; select cast('<c/>' as xml)
+            """);
+        IsTrue(reader.Read());
+        AreEqual("<a>" + new string('x', 1000000) + "</a>", InParts(0));
+        AreEqual(1000007, reader.GetChars(1, 0, null, 0, 0));
+        AreEqual("POINT (1 2)", InParts(2));
+        var first = new byte[22];
+        AreEqual(22, reader.GetBytes(2, 0, first, 0, 100));
+        IsTrue(reader.Read());
+        AreEqual("<b />", InParts(0));
+        AreEqual("POINT (3 4)", InParts(2));
+        var second = new byte[22];
+        AreEqual(22, reader.GetBytes(2, 0, second, 0, 100));
+        CollectionAssert.AreNotEqual(first, second);
+        IsTrue(reader.NextResult());
+        IsTrue(reader.Read());
+        AreEqual("<c />", InParts(0));
+
+        string InParts(int ordinal)
+        {
+            var text = new System.Text.StringBuilder();
+            var part = new char[100];
+            for (long at = 0; reader.GetChars(ordinal, at, part, 0, part.Length) is > 0 and var read; at += read)
+                _ = text.Append(part, 0, (int)read);
+            return text.ToString();
+        }
+    }
 }

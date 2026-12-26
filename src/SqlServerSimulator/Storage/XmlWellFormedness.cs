@@ -219,15 +219,20 @@ internal static class XmlWellFormedness
                     throw SimulatedSqlException.XmlTooDeep(101);
                 this.CloseStartTag();
                 var referenceLast = this.textAllWhitespace && !this.textHasCarriageReturn;
-                for (var i = 0; i < this.text.Length; i++)
+                var left = this.text.Length;
+                // By its chunks: an index into a long builder walks them each time.
+                foreach (var chunk in this.text.GetChunks())
                 {
-                    var c = this.text[i];
-                    if (c == '\r' || (referenceLast && i == this.text.Length - 1))
-                        AppendCharacterReference(this.output, c);
-                    else if (EscapeMarkup(c) is { } escaped)
-                        _ = this.output.Append(escaped);
-                    else
-                        _ = this.output.Append(c);
+                    foreach (var c in chunk.Span)
+                    {
+                        left--;
+                        if (c == '\r' || (referenceLast && left == 0))
+                            AppendCharacterReference(this.output, c);
+                        else if (EscapeMarkup(c) is { } escaped)
+                            _ = this.output.Append(escaped);
+                        else
+                            _ = this.output.Append(c);
+                    }
                 }
             }
 
