@@ -16,7 +16,7 @@
     <!-- The SqlClient-under-test version for the wire oracle. Tests.Smo
          overrides to SMO's supported range via VersionOverride — a deliberate
          per-oracle divergence, not drift. -->
-    <PackageVersion Include="Microsoft.Data.SqlClient" Version="7.1.1" />
+    <PackageVersion Include="Microsoft.Data.SqlClient" Version="8.0.0" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Proxies" Version="10.0.14" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.14" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.11.0" />
@@ -28,9 +28,11 @@
     <PackageVersion Include="Microsoft.SqlServer.Types" Version="170.1000.7" />
     <PackageVersion Include="MSTest.TestAdapter" Version="4.5.1" />
     <PackageVersion Include="MSTest.TestFramework" Version="4.5.1" />
-    <!-- Transitive only (EF Core, SqlClient): pinned past GHSA-846f-f764-76mx,
-         which flags 9.0.0 through 9.0.20. -->
-    <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="9.0.22" />
+    <!-- Transitive only (EF Core, SqlClient): pinned past GHSA-846f-f764-76mx
+         and to what SqlClient 8 asks for, and past GHSA-jhxf-6qff-p2jg, which
+         flags the 10.0.15 SqlClient 8.0.0 asks for. -->
+    <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
+    <PackageVersion Include="System.Security.Cryptography.Pkcs" Version="10.0.16" />
   </ItemGroup>
 
 </Project>

@@ -296,7 +296,7 @@ public sealed class RequestEndWireTests
         write.CommandText = "begin tran; insert t values (1, 1)";
         _ = write.ExecuteNonQuery();
         using var relay = new Relay(listener.Port, TestContext.CancellationToken);
-        var gone = new SqlConnection($"Server=127.0.0.1,{relay.Port};User ID=sa;Password=anything;TrustServerCertificate=True;Pooling=False;ConnectRetryCount=0");
+        var gone = new SqlConnection($"Server=127.0.0.1,{relay.Port};User ID=sa;Password=anything;TrustServerCertificate=True;Pooling=False;ConnectRetryCount=0;MultiSubnetFailover=False");
         await gone.OpenAsync(TestContext.CancellationToken);
         var spid = gone.ServerProcessId;
         await using var command = new SqlCommand(batch, gone) { CommandTimeout = 0 };

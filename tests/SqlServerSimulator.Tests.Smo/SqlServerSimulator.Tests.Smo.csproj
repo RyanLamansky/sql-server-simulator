@@ -14,7 +14,7 @@
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
-    <!-- SMO 181.x supports the SqlClient 6.1.x line, not the 7.x the wire
+    <!-- SMO 181.x supports the SqlClient 6.1.x line, not the 8.x the wire
          oracle (Tests.SqlClient) uses from Directory.Packages.props. The
          split is deliberate per-oracle pinning, and the reason this project
          stays separate from Tests.SqlClient. -->

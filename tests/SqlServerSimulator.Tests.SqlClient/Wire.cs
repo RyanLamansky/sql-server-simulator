@@ -12,12 +12,18 @@ namespace SqlServerSimulator;
 /// </summary>
 internal static class Wire
 {
+    /// <remarks>
+    /// <c>MultiSubnetFailover</c>, on by default since SqlClient 8.0, gives a
+    /// login a twelfth of its timeout and begins again when it takes longer, so
+    /// one a loaded machine is slow to answer, or a single-user database makes
+    /// wait, is tried several times over.
+    /// </remarks>
     public static string ConnectionString(SimulatedNetworkListener listener, string extra = "") =>
-        $"Server=127.0.0.1,{listener.Port};User ID=sa;Password=anything;TrustServerCertificate=True;Pooling=False;Connect Timeout=15{extra}";
+        $"Server=127.0.0.1,{listener.Port};User ID=sa;Password=anything;TrustServerCertificate=True;Pooling=False;Connect Timeout=15;MultiSubnetFailover=False{extra}";
 
     /// <summary>Pooling enabled with a single physical connection, so a close/reopen reuses it and exercises the reset-connection bit.</summary>
     public static string PooledConnectionString(SimulatedNetworkListener listener) =>
-        $"Server=127.0.0.1,{listener.Port};User ID=sa;Password=anything;TrustServerCertificate=True;Max Pool Size=1;Connect Timeout=15";
+        $"Server=127.0.0.1,{listener.Port};User ID=sa;Password=anything;TrustServerCertificate=True;Max Pool Size=1;Connect Timeout=15;MultiSubnetFailover=False";
 
     public static async Task<SqlConnection> OpenAsync(SimulatedNetworkListener listener, CancellationToken cancellationToken, string extra = "")
     {
