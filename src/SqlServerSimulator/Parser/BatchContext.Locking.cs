@@ -581,6 +581,33 @@ internal sealed partial class BatchContext
     }
 
     /// <summary>
+    /// Takes the table lock a bulk load holds on <paramref name="table"/> to its
+    /// transaction's end: IX, or with <paramref name="whole"/>, its
+    /// <c>TABLOCK</c>, what lets the load alone at the table — BU in a heap
+    /// without an index, which other loads share; Sch-M where a nonclustered
+    /// index is kept up beside a heap or the clustered one is empty; X in a
+    /// clustered table with rows, a heap whose indexes are all disabled, and one
+    /// the transaction has locked already (probed 2026-12-26 against SQL
+    /// Server 2025).
+    /// </summary>
+    public void AcquireBulkLoadLock(HeapTable table, bool whole)
+    {
+        this.CurrentStatement.KeepsRowLocks = true;
+        LockMode? mode = null;
+        if (whole)
+        {
+            var clustered = table.HasClusteredIndex();
+            var indexed = table.KeyConstraints.Exists(static key => !key.IsDisabled) || table.Indexes.Exists(static index => !index.IsDisabled);
+            var locks = this.Connection.Simulation.LockManager;
+            mode = clustered ? table.Heap.RowCount == 0 ? LockMode.SchemaModification : LockMode.Exclusive
+                : indexed ? LockMode.SchemaModification
+                : table.KeyConstraints.Count + table.Indexes.Count != 0 || locks.IsHeldBy(table.TableDataLock, LockMode.IntentExclusive, this.Connection.LockOwner) ? LockMode.Exclusive
+                : LockMode.BulkUpdate;
+        }
+        _ = this.AcquireDataLockCore(table, default, isWrite: true, readsRows: false, mode);
+    }
+
+    /// <summary>
     /// Takes the table lock a view's or inline function's body wants on
     /// <paramref name="table"/> for the statement reading it, or logs it with
     /// the statement's own for a run of its plan: real locks every table a
@@ -596,7 +623,8 @@ internal sealed partial class BatchContext
             _ = this.AcquireDataLockIfApplicable(table, hints, isWrite: false, readsRows);
     }
 
-    private DataLockPlan AcquireDataLockCore(HeapTable table, Selection.TableHintInfo hints, bool isWrite, bool readsRows)
+    // `bulkLoad` is the mode of a bulk load's lock on the whole table.
+    private DataLockPlan AcquireDataLockCore(HeapTable table, Selection.TableHintInfo hints, bool isWrite, bool readsRows, LockMode? bulkLoad = null)
     {
         // A vector index makes its table read-only, which real settles
         // optimizing the writing statement — an un-taken branch included
@@ -707,6 +735,12 @@ internal sealed partial class BatchContext
             && Volatile.Read(ref table.DefinitionXid) > snapshotXid)
         {
             throw SimulatedSqlException.SnapshotTableDefinitionChanged(this.DatabaseFor(table).Name);
+        }
+
+        if (bulkLoad is { } whole)
+        {
+            this.AcquireTransactionLock(table.TableDataLock, whole);
+            return new DataLockPlan(rowMode: LockMode.Exclusive, rowTxScoped: true, skipBlockedRows: false, noLockReader: false);
         }
 
         // TABLOCKX: table-X tx-scoped; no per-row work.
@@ -2328,7 +2362,7 @@ internal sealed partial class BatchContext
     /// </summary>
     private void CountLocksForEscalation(HeapTable table, int added, bool exclusive, bool rowLock = false, bool rowsKeyLocked = false, KeyLockGroup? index = null)
     {
-        if (table.LockEscalation == 1)
+        if (table.LockEscalation == 1 || this.CurrentStatement.KeepsRowLocks)
             return;
         var tallies = this.CurrentStatement.LockTallies ??= new(ReferenceEqualityComparer.Instance);
         // Real counts toward escalation per index: a nonclustered index's key

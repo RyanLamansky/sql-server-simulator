@@ -52,6 +52,15 @@ internal sealed partial class TdsSession
             {
                 await this.DispatchRpcAsync(requests[i], writer, moreRequests, cancellationToken).ConfigureAwait(true);
             }
+            catch (SimulatedSqlException cancelled) when (this.connection.ExecutionCancellationRequested)
+            {
+                // A cursor call, which no command of its own settles; the
+                // session loop acknowledges it, with the Msg 3621 of a
+                // positioned write.
+                this.connection.SettleCancelledExecution();
+                this.connection.AttentionEndedWrite |= Array.Exists([.. cancelled.Errors], static error => error.Number == 3621);
+                return;
+            }
             catch (SimulatedSqlException ex)
             {
                 _ = this.FlushInfoMessages(writer);

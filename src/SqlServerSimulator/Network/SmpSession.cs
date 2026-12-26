@@ -53,6 +53,9 @@ internal sealed class SmpSession(ushort sid, SmpMultiplexer multiplexer, uint pe
     /// </summary>
     public SessionRequest? Request;
 
+    /// <summary>The bulk load this session's client has announced.</summary>
+    public readonly BulkLoadWait Bulk = new();
+
     /// <summary>
     /// Set while this session serves a request — waiting for the execution
     /// gate, running under it, or sending between its statements — when an

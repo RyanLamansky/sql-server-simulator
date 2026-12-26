@@ -50,6 +50,7 @@ internal sealed class BulkOptions
     public string? FieldTerminator;
     public string? RowTerminator;
     public BulkSingleKind Single;
+    public bool TabLock;
 
     private readonly HashSet<string> written = new(StringComparer.Ordinal);
 
@@ -90,7 +91,7 @@ internal sealed class BulkOptions
                     "FIRE_TRIGGERS" => this.FireTriggers = true,
                     "KEEPIDENTITY" => this.KeepIdentity = true,
                     "KEEPNULLS" => this.KeepNulls = true,
-                    _ => true,
+                    _ => this.TabLock = true,
                 };
                 context.MoveNextOptional();
                 return;

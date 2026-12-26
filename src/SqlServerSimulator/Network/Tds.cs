@@ -41,6 +41,7 @@ internal static class Tds
 
     // Packet header status bits.
     public const byte StatusEndOfMessage = 0x01;
+    public const byte StatusIgnore = 0x02;
     public const byte StatusResetConnection = 0x08;
     public const byte StatusResetConnectionSkipTran = 0x10;
 

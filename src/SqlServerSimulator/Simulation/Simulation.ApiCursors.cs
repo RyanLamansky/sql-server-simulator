@@ -124,7 +124,7 @@ partial class Simulation
                 throw SimulatedSqlException.ApiCursorStatementNotSelect().PinLine(1);
             cursor = declareAndOpen(name, $"DECLARE {name} CURSOR GLOBAL {CursorOptionKeywords(scrollopt, ccopt)} FOR {statement}\n;OPEN {name};");
         }
-        catch (SimulatedSqlException failure)
+        catch (SimulatedSqlException failure) when (!connection.ExecutionCancellationRequested)
         {
             _ = connection.Cursors.Remove(name);
             var notOpened = preparing ? SimulatedSqlException.StatementsCouldNotBePrepared() : SimulatedSqlException.ApiCursorNotDeclared();
@@ -217,7 +217,7 @@ partial class Simulation
         {
             fetching.Rows = FetchIntoBuffer(connection, api, direction, offset, nrows, skip);
         }
-        catch (SimulatedSqlException refused)
+        catch (SimulatedSqlException refused) when (!connection.ExecutionCancellationRequested)
         {
             fetching.Error = refused.PinLine(1);
         }
@@ -347,7 +347,7 @@ partial class Simulation
             if (affected > 0)
                 operating.Counts.Add(affected);
         }
-        catch (SimulatedSqlException failure)
+        catch (SimulatedSqlException failure) when (!connection.ExecutionCancellationRequested)
         {
             // A positioned write found its row before it failed.
             operating.Counts.Clear();

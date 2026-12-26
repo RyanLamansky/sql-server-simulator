@@ -23,10 +23,19 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
     private SimulatedDbConnection? connection;
 
     /// <summary>
-    /// The connection's number for the request the non-MARS attention watcher
-    /// guards; replaced only once that watcher has settled.
+    /// The request the non-MARS <see cref="watcher"/> guards. Each has an object
+    /// of its own, so one's attention, however late it is acted on, can't reach
+    /// the next.
     /// </summary>
-    private long watchedRequest;
+    private WatchedRequest? watched;
+
+    /// <summary>
+    /// The read in flight beside the request a non-MARS session runs. The
+    /// client sends nothing but an attention until it has drained the
+    /// response, so the read completing with one is its cancel, and with
+    /// nothing, or an error, that it is gone.
+    /// </summary>
+    private Task<TdsMessage?>? watcher;
 
     /// <summary>
     /// Serializes engine execution across all SMP logical sessions on a MARS
@@ -40,6 +49,9 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
     /// sessions.
     /// </summary>
     private readonly SemaphoreSlim engineExecutionGate = new(1, 1);
+
+    /// <summary>The database the login landed in, which a pooled connection's reset goes back to.</summary>
+    private string? loginDatabase;
 
     private SmpMultiplexer? multiplexer;
     private int marsPacketSize = Tds.DefaultPacketSize;
@@ -255,11 +267,11 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
             }
 
             // One inbound read is always in flight. Between requests it is the
-            // next request; while an engine request executes it doubles as the
-            // attention watcher (see below). It is never cancelled mid-read —
+            // next request; while one runs it is the watcher. It is never cancelled mid-read —
             // it is carried forward across iterations — so packet framing can
             // never be corrupted by a partially-consumed read.
             var pendingRead = transport.ReadMessageAsync(cancellationToken).AsTask();
+            var bulk = new BulkLoadWait();
             while (true)
             {
                 var message = await pendingRead.ConfigureAwait(true);
@@ -268,12 +280,17 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
 
                 // A WRITETEXT BULK waiting for its data takes whatever comes
                 // next, in place of what that message asks.
+                string? resumed = null;
                 if (this.connection!.ParkedBulkText is { } parkedBulkText)
                 {
-                    if (!await this.ResumeBulkTextAsync(parkedBulkText, message, writer, cancellationToken).ConfigureAwait(true))
+                    if (!await this.TakeBulkTextDataAsync(parkedBulkText, message, writer, cancellationToken).ConfigureAwait(true))
                         return;
-                    pendingRead = transport.ReadMessageAsync(cancellationToken).AsTask();
-                    continue;
+                    if (this.connection.ParkedBulkText is null)
+                    {
+                        pendingRead = transport.ReadMessageAsync(cancellationToken).AsTask();
+                        continue;
+                    }
+                    resumed = parkedBulkText.CommandText;
                 }
 
                 if (message.PacketType == Tds.PacketAttention)
@@ -283,109 +300,43 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
                     // naturally. Either way, acknowledge it — SqlClient waits for
                     // the DONE_ATTN before declaring the connection reusable — and
                     // keep the session alive.
+                    bulk.Announced = null;
                     await this.WriteAttentionAcknowledgmentAsync(writer, interrupted: false, cancellationToken).ConfigureAwait(true);
                     await writer.FlushAsync(final: true, cancellationToken).ConfigureAwait(true);
                     pendingRead = transport.ReadMessageAsync(cancellationToken).AsTask();
                     continue;
                 }
 
-                // SqlBulkCopy sends `INSERT BULK …` as a plain SQL batch that puts
-                // the session into bulk-load mode: the server sends no response and
-                // consumes the BulkLoadBCP data packet (type 7) that follows — so
-                // that path is NOT engine-cancellable and must not start a watcher
-                // (the watcher would swallow the bulk-data packet).
-                string? batchText = null;
-                var isBulkInsertBegin = false;
-                if (message.PacketType == Tds.PacketSqlBatch)
-                {
-                    batchText = ExtractBatchText(message.Payload);
-                    isBulkInsertBegin = IsBulkInsertBatch(batchText);
-                }
-
-                // Only SQLBatch / RPC drive the engine and stream a cancellable
-                // response. For those, start reading the next inbound packet
-                // concurrently: in non-MARS TDS the client sends nothing but an
-                // attention until it has drained this response, so a completed
-                // read during execution is the client's cancel. The continuation
-                // fires the connection's cancellation; the engine and the row
-                // streamer observe it at their next safe point.
-                var runsEngine = !isBulkInsertBegin && message.PacketType is Tds.PacketSqlBatch or Tds.PacketRpc;
-                Task<TdsMessage?>? watcher = null;
-                if (runsEngine)
-                {
-                    this.watchedRequest = this.connection!.BeginRequest();
-                    watcher = transport.ReadMessageAsync(cancellationToken).AsTask();
-                    _ = watcher.ContinueWith(
-                        static (read, state) =>
-                        {
-                            if (read.IsCompletedSuccessfully)
-                            {
-                                if (read.Result?.PacketType == Tds.PacketAttention && state is TdsSession { connection: { } target } session)
-                                    target.CancelRequest(session.watchedRequest);
-                            }
-                            else
-                            {
-                                _ = read.Exception;
-                            }
-                        },
-                        this,
-                        CancellationToken.None,
-                        TaskContinuationOptions.ExecuteSynchronously | TaskContinuationOptions.DenyChildAttach,
-                        TaskScheduler.Default);
-                }
-
+                this.WatchClient(transport, cancellationToken);
                 this.AssertOnEngineThread();
-                switch (message.PacketType)
-                {
-                    case Tds.PacketSqlBatch:
-                        if (isBulkInsertBegin)
-                            this.BeginBulkInsert(batchText!, writer);
-                        else
-                            await this.ExecuteBatchAsync(message, writer, cancellationToken).ConfigureAwait(true);
-                        break;
-                    case Tds.PacketRpc:
-                        await this.ExecuteRpcMessageAsync(message, writer, cancellationToken).ConfigureAwait(true);
-                        break;
-                    case Tds.PacketBulkLoad:
-                        this.ExecuteBulkLoad(message, writer);
-                        break;
-                    case Tds.PacketTransactionManager:
-                        this.ExecuteTransactionManagerRequest(message, writer);
-                        break;
-                    default:
-                        writer.WriteErrorOrInfo(
-                            Tds.TokenError, 50000, 1, 16,
-                            $"The SqlServerSimulator network listener does not support TDS request type {message.PacketType}.",
-                            "SIMULATED", "", 1);
-                        writer.WriteDone(Tds.DoneError, 0);
-                        break;
-                }
+                await this.ServeRequestAsync(message, resumed, bulk, writer, cancellationToken).ConfigureAwait(true);
 
-                // A cancelled token is the definitive "watcher saw an attention"
-                // signal: only the watcher's continuation cancels this
-                // connection, and it does so synchronously on watcher completion,
-                // so a cancelled token means the watcher is settled on an
-                // attention (and its read is spent). An attention that arrives
-                // after this check leaves the watcher pending; it is carried
-                // forward and acknowledged on the next iteration's idle branch,
-                // never lost.
-                var attentionConsumed = runsEngine && this.connection!.ExecutionCancellationToken.IsCancellationRequested;
-                if (attentionConsumed && this.connection!.Killed)
+                // Only the watcher and another session's KILL cancel a request,
+                // and the watcher does as it completes. An attention that
+                // arrives after this check leaves it to be carried forward and
+                // acknowledged on the next iteration's idle branch, never lost.
+                var cancelled = this.connection!.ExecutionCancellationRequested;
+                if (cancelled && this.connection.Killed)
                 {
-                    // Another session's KILL ended this one mid-command: its
-                    // error tokens and the DONE that carries the server-error
-                    // bit stand where an attention's acknowledgment would, and
-                    // the connection closes behind them.
+                    // Its error tokens and the DONE that carries the
+                    // server-error bit stand where an attention's
+                    // acknowledgment would, and the connection closes behind
+                    // them.
                     var killed = SimulatedSqlException.SessionKilled();
                     WriteErrors(writer, killed);
                     writer.WriteDoneToken(Tds.TokenDone, ErrorDoneStatus(killed), 0, StatementDoneKind.Batch);
                 }
-                else if (attentionConsumed)
+                else if (cancelled)
                 {
-                    // The engine settled the cancelled batch as it unwound
+                    // With the client gone there is nobody to answer; the
+                    // session's end rolls back what the request left open.
+                    if (await this.watcher!.ConfigureAwait(true) is null)
+                        return;
+                    // The engine settled the cancelled request as it unwound
                     // (SimulatedDbConnection.SettleCancelledExecution); send
                     // what that announces, then the single DONE_ATTN the
                     // client is waiting for.
+                    bulk.Announced = null;
                     await this.WriteAttentionAcknowledgmentAsync(writer, interrupted: true, cancellationToken).ConfigureAwait(true);
                 }
 
@@ -396,13 +347,9 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
                 if (this.connection!.State == System.Data.ConnectionState.Closed)
                     return;
 
-                // Carry the in-flight read forward. When the watcher already
-                // consumed the attention, its read is spent — start a fresh one.
-                // Otherwise the same read is the next request (or still pending,
-                // to be awaited next iteration).
-                pendingRead = watcher is not null && !attentionConsumed
-                    ? watcher
-                    : transport.ReadMessageAsync(cancellationToken).AsTask();
+                // The watcher's read is the next request, or still awaits it,
+                // unless it brought the attention.
+                pendingRead = cancelled ? transport.ReadMessageAsync(cancellationToken).AsTask() : this.watcher!;
             }
         }
         catch (Exception ex) when (ex is IOException or SocketException or ObjectDisposedException or OperationCanceledException or InvalidDataException or AuthenticationException)
@@ -427,6 +374,102 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
             // Dispose (invoked by the listener once this returns); here only the
             // transport stream, a RunAsync-local, needs releasing.
             await transportStream.DisposeAsync().ConfigureAwait(true);
+        }
+    }
+
+    /// <summary>Starts the <see cref="watcher"/> for the request about to run.</summary>
+    private void WatchClient(TdsPacketTransport transport, CancellationToken cancellationToken)
+    {
+        this.watched = new(this.connection!);
+        // Not every request opens a scope of its own: a cursor call's cancel
+        // would otherwise reach the statement before it, whose own cancel would
+        // end the call.
+        this.connection!.BeginExecutionScope();
+        this.watcher = transport.ReadMessageAsync(cancellationToken).AsTask();
+        _ = this.watcher.ContinueWith(
+            static (read, state) =>
+            {
+                _ = read.Exception;
+                if (EndsRequest(read))
+                    ((WatchedRequest)state!).Cancel();
+            },
+            this.watched,
+            CancellationToken.None,
+            TaskContinuationOptions.ExecuteSynchronously | TaskContinuationOptions.DenyChildAttach,
+            TaskScheduler.Default);
+    }
+
+    /// <summary>One request as the connection it runs on numbers it, which a pooled connection's reset replaces.</summary>
+    private sealed class WatchedRequest(SimulatedDbConnection connection)
+    {
+        private volatile Tuple<SimulatedDbConnection, long> target = Tuple.Create(connection, connection.BeginRequest());
+
+        public void MoveTo(SimulatedDbConnection fresh) => this.target = Tuple.Create(fresh, fresh.BeginRequest());
+
+        public void Cancel()
+        {
+            var (connection, number) = this.target;
+            connection.CancelRequest(number);
+        }
+    }
+
+    private static bool EndsRequest(Task<TdsMessage?> read) =>
+        !read.IsCompletedSuccessfully || read.Result is null or { PacketType: Tds.PacketAttention };
+
+    /// <summary>
+    /// Runs one request, <paramref name="resumed"/> the text of the batch it
+    /// brings the data of, counted as a command of the session throughout, so
+    /// a KILL cancels it for this thread to roll back whatever it is doing.
+    /// </summary>
+    private async ValueTask ServeRequestAsync(TdsMessage message, string? resumed, BulkLoadWait bulk, TdsTokenWriter writer, CancellationToken cancellationToken)
+    {
+        try
+        {
+            this.connection!.BeginCommand();
+        }
+        catch (SimulatedSqlException broken)
+        {
+            WriteErrors(writer, AtLineOne(broken));
+            writer.WriteDone(Tds.DoneError, 0);
+            return;
+        }
+        try
+        {
+            // Rows real awaits are the only thing it takes next: anything else
+            // is refused unread.
+            if (resumed is not null)
+            {
+                await this.ExecuteBatchTextAsync(resumed, writer, cancellationToken).ConfigureAwait(true);
+                return;
+            }
+            if (bulk.Announced is not null || message.PacketType == Tds.PacketBulkLoad)
+            {
+                await this.ExecuteBulkLoadAsync(message, bulk, writer, cancellationToken).ConfigureAwait(true);
+                return;
+            }
+            switch (message.PacketType)
+            {
+                case Tds.PacketSqlBatch:
+                    await this.ExecuteBatchAsync(message, bulk, writer, cancellationToken).ConfigureAwait(true);
+                    break;
+                case Tds.PacketRpc:
+                    await this.ExecuteRpcMessageAsync(message, writer, cancellationToken).ConfigureAwait(true);
+                    break;
+                case Tds.PacketTransactionManager:
+                    this.ExecuteTransactionManagerRequest(message, writer);
+                    break;
+                default:
+                    writer.WriteErrorOrInfo(
+                        Tds.TokenError, 50000, 1, 16,
+                        $"The SqlServerSimulator network listener does not support TDS request type {message.PacketType}.",
+                        "SIMULATED", "", 1);
+                    writer.WriteDone(Tds.DoneError, 0);
+                    break;
+            }
+        }
+        finally
+        {
+            this.connection!.EndWireRequest();
         }
     }
 
@@ -564,6 +607,7 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
             return false;
         }
         opened.StartLoginSession(userName, login.Language);
+        this.loginDatabase = opened.Database;
 
         opened.FramesEveryStatement = true;
         opened.AbortTransport = this.CloseGracefully;
@@ -670,7 +714,7 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
     /// client (see <see cref="SendWhatTheClientTakesAsync"/>) — then acknowledges
     /// any attention and sends the rest of the response.
     /// </summary>
-    private async Task ServeMarsRequestAsync(SmpSession session, SessionRequest request, TdsMessage message, string? batchText, bool isBulkInsertBegin, TdsTokenWriter writer, CancellationToken cancellationToken)
+    private async Task ServeMarsRequestAsync(SmpSession session, SessionRequest request, TdsMessage message, TdsTokenWriter writer, CancellationToken cancellationToken)
     {
         bool cancelled;
         if (message.PacketType is Tds.PacketSqlBatch or Tds.PacketRpc or Tds.PacketTransactionManager)
@@ -702,31 +746,7 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
             }
             else
             {
-                switch (message.PacketType)
-                {
-                    case Tds.PacketSqlBatch:
-                        if (isBulkInsertBegin)
-                            this.BeginBulkInsert(batchText!, writer);
-                        else
-                            await this.ExecuteBatchAsync(message, writer, cancellationToken).ConfigureAwait(true);
-                        break;
-                    case Tds.PacketRpc:
-                        await this.ExecuteRpcMessageAsync(message, writer, cancellationToken).ConfigureAwait(true);
-                        break;
-                    case Tds.PacketBulkLoad:
-                        this.ExecuteBulkLoad(message, writer);
-                        break;
-                    case Tds.PacketTransactionManager:
-                        this.ExecuteTransactionManagerRequest(message, writer);
-                        break;
-                    default:
-                        writer.WriteErrorOrInfo(
-                            Tds.TokenError, 50000, 1, 16,
-                            $"The SqlServerSimulator network listener does not support TDS request type {message.PacketType}.",
-                            "SIMULATED", "", 1);
-                        writer.WriteDone(Tds.DoneError, 0);
-                        break;
-                }
+                await this.ServeRequestAsync(message, resumed: null, session.Bulk, writer, cancellationToken).ConfigureAwait(true);
             }
 
             // Read under the lock: the engine settled a cancelled batch (its
@@ -748,7 +768,10 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
         // the DONE_ATTN.
         var attention = Interlocked.Exchange(ref session.AttentionState, 0) == 1;
         if (cancelled || attention)
+        {
+            session.Bulk.Announced = null;
             await this.WriteAttentionAcknowledgmentAsync(writer, interrupted: cancelled, cancellationToken).ConfigureAwait(true);
+        }
 
         await writer.FlushAsync(final: true, cancellationToken).ConfigureAwait(true);
     }
@@ -786,6 +809,7 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
                     // executing case is handled after the switch). Ack only if
                     // this consumes the flag — a post-execution check may already
                     // have consumed it when the attention raced completion.
+                    session.Bulk.Announced = null;
                     if (Interlocked.Exchange(ref session.AttentionState, 0) == 1)
                     {
                         await this.WriteAttentionAcknowledgmentAsync(writer, interrupted: false, cancellationToken).ConfigureAwait(true);
@@ -793,14 +817,6 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
                     }
 
                     continue;
-                }
-
-                string? batchText = null;
-                var isBulkInsertBegin = false;
-                if (message.PacketType == Tds.PacketSqlBatch)
-                {
-                    batchText = ExtractBatchText(message.Payload);
-                    isBulkInsertBegin = IsBulkInsertBatch(batchText);
                 }
 
                 var serving = this.connection!;
@@ -831,7 +847,7 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
                 writer.Request = request;
                 try
                 {
-                    await this.ServeMarsRequestAsync(session, request, message, batchText, isBulkInsertBegin, writer, cancellationToken).ConfigureAwait(true);
+                    await this.ServeMarsRequestAsync(session, request, message, writer, cancellationToken).ConfigureAwait(true);
                 }
                 finally
                 {
@@ -871,7 +887,7 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
         }
     }
 
-    private async ValueTask ExecuteBatchAsync(TdsMessage message, TdsTokenWriter writer, CancellationToken cancellationToken)
+    private async ValueTask ExecuteBatchAsync(TdsMessage message, BulkLoadWait bulk, TdsTokenWriter writer, CancellationToken cancellationToken)
     {
         if (this.ResetRequested(message))
         {
@@ -885,7 +901,11 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
         simulation.NetworkBatchCrashHookForTesting?.Invoke();
         // A query notification request rides the request's ALL_HEADERS.
         this.connection!.PendingQueryNotification = QueryNotificationRequest.FromAllHeaders(message.Payload);
-        await this.ExecuteBatchTextAsync(ExtractBatchText(message.Payload), writer, cancellationToken).ConfigureAwait(true);
+        var text = ExtractBatchText(message.Payload);
+        var announced = IsBulkInsertBatch(text) ? new BulkLoadRequest(readRows: null) : null;
+        await this.ExecuteBatchTextAsync(text, writer, cancellationToken, announced).ConfigureAwait(true);
+        if (announced is { Accepted: true })
+            bulk.Announced = text;
     }
 
     /// <summary>
@@ -904,7 +924,7 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
     /// Runs a SQL batch's text and streams its response, converting an error
     /// that escapes it into the response's closing tokens.
     /// </summary>
-    private async ValueTask ExecuteBatchTextAsync(string batchText, TdsTokenWriter writer, CancellationToken cancellationToken)
+    private async ValueTask ExecuteBatchTextAsync(string batchText, TdsTokenWriter writer, CancellationToken cancellationToken, BulkLoadRequest? bulkLoad = null)
     {
         this.databaseAtMessageStart = this.connection!.Database;
         try
@@ -915,6 +935,7 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
 #pragma warning restore CA2100
             command.YieldsBetweenStatements = this.multiplexer is not null;
             command.StreamsResultRows = true;
+            command.BulkLoad = bulkLoad;
             // A cancelled batch (return value true) leaves the DONE_ATTN
             // acknowledgment to the session loop; nothing more to emit here.
             _ = await this.StreamOutcomesAsync(command, writer, Tds.TokenDone, trailingTokensFollow: false, cancellationToken).ConfigureAwait(true);
@@ -1726,9 +1747,9 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
     /// </summary>
     private bool TryResetConnection(TdsTokenWriter writer)
     {
-        this.ResetConnection();
         try
         {
+            this.ResetConnection();
             simulation.FireLogonTriggers(this.connection!, isPooled: true);
             this.connection!.TransactionEvents = [];
             return true;
@@ -1773,7 +1794,9 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
     private void ReplaceConnectionForReset()
     {
         var previous = this.connection!;
-        var database = previous.Database;
+        // The login's own, whatever USE left the session in (probed 2026-12-26
+        // against SQL Server 2025).
+        var database = this.loginDatabase ?? previous.Database;
         var clientHostName = previous.ClientHostName;
         var clientApplicationName = previous.ClientApplicationName;
         var loginName = previous.Security.OriginalLoginName;
@@ -1788,6 +1811,16 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
         fresh.ClientHostName = clientHostName;
         fresh.ClientApplicationName = clientApplicationName;
         fresh.OriginalDatabaseName = previous.OriginalDatabaseName;
+        previous.HandCommandsTo(fresh);
+        this.connection = fresh;
+        // An attention for the request that brings the reset reaches the
+        // session it runs in, whichever it arrived ahead of.
+        if (this.watcher is { } read)
+        {
+            this.watched!.MoveTo(fresh);
+            if (read.IsCompleted && EndsRequest(read))
+                this.watched.Cancel();
+        }
         this.pendingInfoMessages.Clear();
         if (!string.Equals(fresh.Database, database, StringComparison.Ordinal))
             fresh.ChangeDatabase(database);
@@ -1809,7 +1842,6 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
                 fresh.AdoptRequest(resetting);
         }
         fresh.AbortTransport = this.CloseGracefully;
-        this.connection = fresh;
     }
 
     /// <summary>

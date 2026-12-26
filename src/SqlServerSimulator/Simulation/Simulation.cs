@@ -3692,6 +3692,14 @@ public sealed partial class Simulation
                     ExceptionDispatchInfo.Throw(cutShort);
                 break;
 
+            case ReservedKeyword { Keyword: Keyword.Insert } when context.Command.BulkLoad is { } bulkLoad:
+                if (this.RunInsertBulkStatement(context, bulkLoad) is { } loaded)
+                {
+                    connection.LastStatementRowCount = loaded.RecordsAffected;
+                    yield return loaded;
+                }
+                break;
+
             case ReservedKeyword { Keyword: Keyword.Insert }:
                 outcome = this.RunDmlStatement(context, ParseInsert);
                 RestoreNestedWriteIdentity(batch);

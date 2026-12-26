@@ -783,6 +783,7 @@ A `DENY` binds even a login that also holds `ALTER ANY DATABASE`.
 | `RAISERROR … WITH LOG` | `ALTER TRACE` | **Msg 2778** |
 | `sp_readerrorlog` / `sp_enumerrorlogs` | `VIEW SERVER STATE` or `VIEW ANY ERROR LOG`, or `securityadmin` membership | **Msg 27219** at the wrapper's own line; the extended procedures beneath them, and `sp_cycle_errorlog`, take `EXECUTE` granted in `master` (Msg 229) — see [`catalog-views.md`](catalog-views.md#the-sql-server-error-log) |
 | `BULK INSERT` | `ADMINISTER BULK OPERATIONS` (`bulkadmin`) | **Msg 4834**, ending the batch uncaught; see [`bulk-and-adhoc.md`](bulk-and-adhoc.md) |
+| a bulk load, `SqlBulkCopy`'s too, into its table | `INSERT`, and `ALTER` to keep identity values or pass over the table's constraints or triggers — documented for `BULK INSERT`, unprobed | **Msg 229**; **Msg 1088** |
 | any file a bulk load reads | `CONTROL SERVER` — the Linux server lets no other login reach a file | **Msg 4860** at state 75 |
 | `CREATE` / `ALTER` / `DROP TRIGGER … ON ALL SERVER` | `CONTROL SERVER` | see [DDL statement gates](#ddl-statement-gates) |
 | `CREATE SERVER ROLE` | `CREATE SERVER ROLE` (under `ALTER ANY SERVER ROLE`) | **Msg 15247** |

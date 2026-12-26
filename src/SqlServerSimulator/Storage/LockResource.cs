@@ -87,6 +87,13 @@ internal enum LockMode
     /// never requested.
     /// </summary>
     UpdateIntentExclusive,
+
+    /// <summary>
+    /// Bulk update (BU) — a bulk load under <c>TABLOCK</c> into a heap without
+    /// an index: other such loads go on beside it, and nothing else that locks
+    /// the table does.
+    /// </summary>
+    BulkUpdate,
 }
 
 /// <summary>
@@ -1361,6 +1368,9 @@ internal sealed class LockManager
             // Sch-S is compatible with everything else.
             (LockMode.SchemaStability, _) => true,
             (_, LockMode.SchemaStability) => true,
+            // BU passes only another load's.
+            (LockMode.BulkUpdate, LockMode.BulkUpdate) => true,
+            (LockMode.BulkUpdate, _) or (_, LockMode.BulkUpdate) => false,
             // IU passes the intents and S, not U, SIX or X.
             (LockMode.IntentUpdate, LockMode.IntentShared or LockMode.IntentUpdate or LockMode.IntentExclusive or LockMode.Shared) => true,
             (LockMode.IntentShared or LockMode.IntentUpdate or LockMode.IntentExclusive or LockMode.Shared, LockMode.IntentUpdate) => true,

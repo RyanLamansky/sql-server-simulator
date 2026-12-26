@@ -240,6 +240,9 @@ internal sealed class StatementContext
     /// </summary>
     public Dictionary<object, LockEscalationTally>? LockTallies;
 
+    /// <summary>Set by a bulk load, whose locks real never escalates (probed 2026-12-26 against SQL Server 2025: a load of 12,000 rows kept its table IX).</summary>
+    public bool KeepsRowLocks;
+
     /// <summary>
     /// Tables this statement escalated outside a transaction, with the table
     /// mode taken — inside one the transaction records it, since the lock
@@ -820,6 +823,7 @@ internal sealed class StatementContext
         this.AutocommitTransactionId = 0;
         this.ChangeTrackingContext = null;
         this.LockTallies = null;
+        this.KeepsRowLocks = false;
         this.EscalatedTables = null;
         this.WholeFences = null;
         this.RemoteWrite = null;

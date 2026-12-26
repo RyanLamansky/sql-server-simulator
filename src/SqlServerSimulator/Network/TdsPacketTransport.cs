@@ -33,6 +33,8 @@ internal sealed class TdsPacketTransport(Stream stream)
     /// <summary>
     /// Reads packets until the end-of-message bit, returning the assembled
     /// message, or null when the client disconnected cleanly between messages.
+    /// A message the client gives up on part way — an attention in place of its
+    /// next packet, or the ignore bit on its last — is dropped.
     /// </summary>
     public async ValueTask<TdsMessage?> ReadMessageAsync(CancellationToken cancellationToken)
     {
@@ -63,6 +65,15 @@ internal sealed class TdsPacketTransport(Stream stream)
             var chunk = new byte[length - Tds.HeaderSize];
             await this.stream.ReadExactlyAsync(chunk.AsMemory(), cancellationToken).ConfigureAwait(false);
             this.Counters?.CountRead();
+
+            if (!first && header[0] == Tds.PacketAttention)
+                return new TdsMessage(Tds.PacketAttention, header[1], chunk);
+            if ((header[1] & (Tds.StatusEndOfMessage | Tds.StatusIgnore)) == (Tds.StatusEndOfMessage | Tds.StatusIgnore))
+            {
+                first = true;
+                continuations = null;
+                continue;
+            }
 
             if (first)
             {

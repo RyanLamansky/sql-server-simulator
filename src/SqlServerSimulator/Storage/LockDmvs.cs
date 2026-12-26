@@ -35,6 +35,7 @@ internal static class LockDmvs
         LockMode.SharedIntentExclusive => "SIX",
         LockMode.SharedIntentUpdate => "SIU",
         LockMode.UpdateIntentExclusive => "UIX",
+        LockMode.BulkUpdate => "BU",
         LockMode.Shared => "S",
         LockMode.Update => "U",
         LockMode.Exclusive => "X",

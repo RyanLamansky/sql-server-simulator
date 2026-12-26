@@ -8,48 +8,56 @@ namespace SqlServerSimulator;
 partial class Simulation
 {
     /// <summary>
-    /// Parses the <c>INSERT BULK [schema].[table] (col Type [COLLATE c], …)
-    /// [WITH (opt, …)]</c> preamble SqlClient's <c>SqlBulkCopy</c> sends as a
-    /// SQL batch immediately before the <c>BulkLoadBCP</c> data packet, into a
-    /// <see cref="BulkInsertPlan"/> the network layer feeds back to
-    /// <see cref="ExecuteBulkInsert"/> once the row stream arrives. Only the
-    /// target table, the ordered target-column names, and the semantic
-    /// <c>WITH</c> options (<c>KEEP_NULLS</c> / <c>CHECK_CONSTRAINTS</c> /
-    /// <c>FIRE_TRIGGERS</c>) are extracted — per-column wire types are
-    /// redundant with the table's own column definitions and the remaining
-    /// options (<c>TABLOCK</c>, <c>ORDER</c>, <c>ROWS_PER_BATCH</c>, …) carry
-    /// no modeled effect. <c>KEEP_IDENTITY</c> is expressed by the identity
-    /// column's presence in the column list, not a WITH option (probe-confirmed
-    /// against SQL Server 2025, 2026-07-18).
+    /// Runs the <c>INSERT BULK [schema].[table] (col Type [COLLATE c], …)
+    /// [WITH (opt, …)]</c> a <c>SqlBulkCopy</c> sends as a batch of its own: once
+    /// to announce the load, which only checks it, and again once the
+    /// <c>BulkLoadBCP</c> packet behind it has brought its rows, for which the
+    /// result is returned.
     /// </summary>
-    internal static BulkInsertPlan PrepareBulkInsert(SimulatedDbConnection connection, string commandText)
+    private SimulatedNonQuery? RunInsertBulkStatement(ParserContext context, BulkLoadRequest load)
     {
-        using var command = connection.CreateCommand();
-#pragma warning disable CA2100
-        command.CommandText = commandText;
-#pragma warning restore CA2100
-        var batch = new BatchContext(command);
-        // No dispatch loop runs the batch, which lets a statement's locks go.
-        try
+        var batch = context.Batch;
+        var plan = ParseInsertBulk(context);
+        batch.HasSessionScopedReference = true;
+        if (batch.IsSkipping)
+            return null;
+        if (load.ReadRows is not { } readRows)
         {
-            return ParseBulkInsert(batch);
+            load.Accepted = true;
+            return null;
         }
-        finally
+        batch.Connection.Session.CurrentCommand = "BULK INSERT";
+        var rows = readRows();
+        return new SimulatedNonQuery(RunMutation(context, parser => this.BulkInsertRows(plan, rows, parser)).RecordsAffected);
+    }
+
+    /// <summary>
+    /// Raises what a bulk load by a principal without the right to it does: it wants INSERT, and ALTER to keep the
+    /// identity values it brings or to pass over the table's constraints or
+    /// triggers.
+    /// </summary>
+    private static void RequireBulkLoadPermissions(BatchContext batch, MultiPartName name, BulkInsertPlan plan)
+    {
+        var table = plan.Table;
+        PermissionEnforcement.CheckWhileParsing(batch, "INSERT", name, table);
+        var identity = table.IdentityOrdinal;
+        if (((identity >= 0 && Array.IndexOf(plan.TargetColumns, table.Columns[identity]) >= 0)
+                || (!plan.CheckConstraints && table.CheckConstraints.Count + table.OutgoingForeignKeys.Count != 0)
+                || (!plan.FireTriggers && (HasInsteadOfTrigger(batch, table, TriggerActions.Insert) || HasAfterTrigger(batch, table, TriggerActions.Insert))))
+            && !PermissionEnforcement.HasObjectAlter(batch, batch.DatabaseFor(table), table.ObjectId, table.SchemaId))
         {
-            batch.ReleaseStatementSchemaLocks();
+            throw SimulatedSqlException.AlterTablePermissionDenied(name.ToString());
         }
     }
 
-    private static BulkInsertPlan ParseBulkInsert(BatchContext batch)
+    // Only the target, its columns in order and the options that change what a
+    // load does are read: a column's wire type repeats the table's own, and
+    // KeepIdentity shows in the identity column's place in the list.
+    private static BulkInsertPlan ParseInsertBulk(ParserContext context)
     {
-        var context = batch.Parser;
+        var batch = context.Batch;
         var collation = batch.CurrentDatabase.Collation;
-
-        context.MoveNextRequired();
-        if (context.Token is not ReservedKeyword { Keyword: Keyword.Insert })
-            throw SimulatedSqlException.SyntaxErrorNear(context);
-        context.MoveNextRequired();
-        if (context.Token is not ReservedKeyword { Keyword: Keyword.Bulk })
+        if (context.GetNextRequired() is not ReservedKeyword { Keyword: Keyword.Bulk })
             throw SimulatedSqlException.SyntaxErrorNear(context);
 
         context.MoveNextRequired();
@@ -99,6 +107,7 @@ partial class Simulation
         var keepNulls = false;
         var checkConstraints = false;
         var fireTriggers = false;
+        var tableLock = false;
         context.MoveNextOptional();
         if (context.Token is ReservedKeyword { Keyword: Keyword.With })
         {
@@ -128,21 +137,24 @@ partial class Simulation
                             checkConstraints = true;
                         else if (collation.Equals(option.Value, "FIRE_TRIGGERS"))
                             fireTriggers = true;
+                        else if (collation.Equals(option.Value, "TABLOCK"))
+                            tableLock = true;
                         break;
                 }
             }
+            context.MoveNextOptional();
         }
 
-        RejectHistoryWrite(table, context.Batch, "INSERT");
-        return new BulkInsertPlan(table, [.. targetColumns], keepNulls, checkConstraints, fireTriggers);
+        RejectHistoryWrite(table, batch, "INSERT");
+        var plan = new BulkInsertPlan(table, [.. targetColumns], keepNulls, checkConstraints, fireTriggers, tableLock);
+        RequireBulkLoadPermissions(batch, name, plan);
+        return plan;
     }
 
     /// <summary>
-    /// Writes one <c>SqlBulkCopy</c> batch's decoded rows to the destination
-    /// heap with bulk-load semantics, statement-atomic under the connection's
-    /// active transaction (external-transaction rollback undoes them; an
-    /// auto-commit call commits on success). Row order follows
-    /// <see cref="BulkInsertPlan.TargetColumns"/>. Returns the rows written.
+    /// Writes one batch of a bulk load's decoded rows, in the column order of
+    /// <see cref="BulkInsertPlan.TargetColumns"/>, inside the caller's
+    /// <c>RunMutation</c>, and returns how many.
     /// </summary>
     /// <remarks>
     /// Bulk-load divergences from a normal INSERT, all probed against SQL
@@ -161,24 +173,6 @@ partial class Simulation
     /// client and are populated server-side, exactly as for INSERT.</item>
     /// </list>
     /// </remarks>
-    internal int ExecuteBulkInsert(BulkInsertPlan plan, List<SqlValue[]> rows, SimulatedDbConnection connection)
-    {
-        using var command = connection.CreateCommand();
-#pragma warning disable CA2100
-        command.CommandText = " ";
-#pragma warning restore CA2100
-        var batch = new BatchContext(command);
-        batch.CurrentStatement.UtcNow = DateTime.UtcNow;
-        try
-        {
-            return RunMutation(batch.Parser, context => this.BulkInsertRows(plan, rows, context)).RecordsAffected;
-        }
-        finally
-        {
-            batch.ReleaseStatementSchemaLocks();
-        }
-    }
-
     private SimulatedNonQuery BulkInsertRows(BulkInsertPlan plan, List<SqlValue[]> rows, ParserContext context)
     {
         var batch = context.Batch;
@@ -210,8 +204,11 @@ partial class Simulation
         byte[]? encoded = null;
         var keyGuard = insteadOf || rows.Count == 0 ? null : BeginUniqueKeyGuard(batch, table);
 
+        if (!insteadOf)
+            batch.AcquireBulkLoadLock(table, plan.TableLock);
         foreach (var sourceRow in rows)
         {
+            batch.PollCancellation();
             batch.BumpRowStamp();
             var rowValues = new SqlValue[table.Columns.Length];
             for (var i = 0; i < rowValues.Length; i++)
@@ -336,7 +333,7 @@ partial class Simulation
 /// KeepIdentity is derived from the identity column's presence in
 /// <see cref="TargetColumns"/> rather than carried as a flag.
 /// </summary>
-internal sealed class BulkInsertPlan(HeapTable table, HeapColumn[] targetColumns, bool keepNulls, bool checkConstraints, bool fireTriggers)
+internal sealed class BulkInsertPlan(HeapTable table, HeapColumn[] targetColumns, bool keepNulls, bool checkConstraints, bool fireTriggers, bool tableLock)
 {
     public readonly HeapTable Table = table;
 
@@ -347,4 +344,17 @@ internal sealed class BulkInsertPlan(HeapTable table, HeapColumn[] targetColumns
     public readonly bool CheckConstraints = checkConstraints;
 
     public readonly bool FireTriggers = fireTriggers;
+
+    /// <summary>Whether the load asks for the whole table (<see cref="BatchContext.AcquireBulkLoadLock"/>).</summary>
+    public readonly bool TableLock = tableLock;
+}
+
+/// <summary>What the TDS endpoint asks of the <c>INSERT BULK</c> it has the engine run.</summary>
+internal sealed class BulkLoadRequest(Func<List<SqlValue[]>>? readRows)
+{
+    /// <summary>Decodes the rows the client has sent; null while the load is only announced.</summary>
+    public readonly Func<List<SqlValue[]>>? ReadRows = readRows;
+
+    /// <summary>Set once an announced load has been found in order, for its rows to be sent.</summary>
+    public bool Accepted;
 }

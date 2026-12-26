@@ -41,7 +41,7 @@ internal sealed partial class TdsSession
         testConnection.FramesEveryStatement = true;
         this.connection = testConnection;
         testConnection.TransactionEvents ??= [];
-        this.ExecuteBatchAsync(message, writer, CancellationToken.None).AsTask().GetAwaiter().GetResult();
+        this.ExecuteBatchAsync(message, new BulkLoadWait(), writer, CancellationToken.None).AsTask().GetAwaiter().GetResult();
     }
 
     /// <summary>

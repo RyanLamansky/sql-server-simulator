@@ -1805,6 +1805,24 @@ public sealed class SimulatedDbConnection : DbConnection
         }
     }
 
+    /// <summary>Counts the running commands over to the session a pooled connection's reset puts in this one's place.</summary>
+    internal void HandCommandsTo(SimulatedDbConnection fresh)
+    {
+        for (var left = Interlocked.Exchange(ref this.commandsInFlight, 0); left > 0; left--)
+            fresh.BeginCommand();
+    }
+
+    /// <summary>Counts a wire request out, closing the session where a <see cref="Kill"/> met it outside any command of its own.</summary>
+    internal void EndWireRequest()
+    {
+        this.EndCommand();
+        if (this.SessionEnding)
+        {
+            this.SessionEnding = false;
+            this.Close();
+        }
+    }
+
     internal void EndCommand()
     {
         _ = Interlocked.Decrement(ref this.commandsInFlight);

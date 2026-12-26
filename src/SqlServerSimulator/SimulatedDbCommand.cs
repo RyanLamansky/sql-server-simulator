@@ -55,6 +55,9 @@ public sealed class SimulatedDbCommand : DbCommand
     /// </summary>
     internal bool ReadByReader;
 
+    /// <summary>Set by the TDS endpoint for a client's <c>INSERT BULK</c>, on the batch that announces the load and again on the one that runs it.</summary>
+    internal BulkLoadRequest? BulkLoad;
+
     /// <summary>The in-process request the command's latest execution opened, if any.</summary>
     internal SessionRequest? Request;
 

@@ -237,6 +237,7 @@ internal static class DeadlockReport
         LockMode.SharedIntentUpdate => 9,
         LockMode.SharedIntentExclusive => 10,
         LockMode.UpdateIntentExclusive => 11,
+        LockMode.BulkUpdate => 12,
         LockMode.RangeSharedShared => 13,
         LockMode.RangeSharedUpdate => 14,
         LockMode.RangeInsertNull => 15,

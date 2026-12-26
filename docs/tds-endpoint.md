@@ -116,7 +116,7 @@ Not modeled yet: real's `max worker threads` cap and the `THREADPOOL` wait past 
 - **Database change at the response's end**: a database change no `USE` announced — a mid-batch change detected by comparing the session database against its value at message start (`databaseAtMessageStart`) — goes out as ENVCHANGE type 1 **before the response's final DONE**; the seam fires at every final-DONE site and is idempotent, so it emits at most once per message.
   Ordering is load-bearing: SqlClient's token reader stalls until command timeout on an ENVCHANGE that arrives after the last DONE (probe-confirmed — this froze SSMS on its first `use [master]` once master existed; go-mssqldb tolerates the late position, which is how the original after-the-DONEs ordering shipped unnoticed).
   The login response synthesizes its own 5701.
-- **Reset-connection status bit** (pooled-connection recycle): backing connection disposed and recreated on the same database, acked with the empty ENVCHANGE type 18 before the request's tokens — on a batch, an RPC or a transaction-manager request alike, since a pooled connection's first request after reuse is often SqlClient's `BeginTransaction`.
+- **Reset-connection status bit** (pooled-connection recycle): backing connection disposed and recreated on the login's database, whatever `USE` left the session in (probed 2026-12-26 against SQL Server 2025), acked with the empty ENVCHANGE type 18 before the request's tokens — on a batch, an RPC or a transaction-manager request alike, since a pooled connection's first request after reuse is often SqlClient's `BeginTransaction`.
   The skip-transaction form (`0x10`), which SqlClient sends on a connection enlisted in an ambient transaction, keeps an open transaction: with one open the session carries on unreset — a divergence in the session state the reset would clear — and without one it resets as the plain form does.
   The fresh session keeps its predecessor's `@@SPID`, LOGIN7 client identity and physical-connection record, as real's `sp_reset_connection` does.
   Real's session never stops existing across the reset, so a `KILL` naming the SPID while the backing connection is being swapped waits out the swap (`Simulation.BeginSessionReset`) and kills the successor rather than finding neither connection and raising Msg 6106 against a pooled session its client is merely reusing.
@@ -128,7 +128,7 @@ Not modeled yet: real's `max worker threads` cap and the `THREADPOOL` wait past 
   `CommandDeadlineWireTests` shortens the in-process default per simulation (`Simulation.DefaultCommandTimeout`) so a wire command outlasting it needs no 30-second wait.
 - **Bulk-load (7)**: `SqlBulkCopy` — the `INSERT BULK` SQL batch opens bulk mode and the following BulkLoadBCP data packet streams rows.
   Full flow + options matrix in [Bulk load](#bulk-load-sqlbulkcopy) below.
-  A `WRITETEXT BULK` / `UPDATETEXT BULK` takes the same packet type for its data, a 4-byte length and the bytes: its batch's response ends where the statement waits, and the next message resumes the batch, whatever it is (`TdsSession.ResumeBulkTextAsync`) — the behavior is in [`legacy-lob.md`](legacy-lob.md#the-bulk-forms).
+  A `WRITETEXT BULK` / `UPDATETEXT BULK` takes the same packet type for its data, a 4-byte length and the bytes: its batch's response ends where the statement waits, and the next message resumes the batch, whatever it is (`TdsSession.TakeBulkTextDataAsync`) — the behavior is in [`legacy-lob.md`](legacy-lob.md#the-bulk-forms).
   A bulk-load packet nothing awaits is answered with a bare DONE carrying the error bit, then the connection closes (probed 2026-10-07 against SQL Server 2025).
 
 ### Dynamic-SQL exec scope (DONEINPROC/DONEPROC)
@@ -386,10 +386,11 @@ An error any of them raises ends only the call: the caller's batch goes on and `
    SqlClient 6.x sends `select @@trancount; SET FMTONLY ON select * from [dest] SET FMTONLY OFF exec ..sp_tablecollations_100 N'[dest]'`; SqlClient 7.x wraps a bigger version that reads the ordered column list from `.[sys].[all_columns]` via `sp_executesql`, then `SET FMTONLY ON; EXEC(N'SELECT '+@cols+' FROM [dest]'); SET FMTONLY OFF; EXEC ..sp_tablecollations_100 …`.
    This drove four cross-cutting engine fixes: **FMTONLY is session state** (`SimulatedDbConnection.FmtOnly`) — while ON a SELECT returns metadata-only zero rows and DML is suppressed (probe-confirmed a FMTONLY-wrapped INSERT persists nothing), each suppressed `INSERT` / `UPDATE` / `DELETE` / `MERGE` / `SELECT … INTO` closing with a DONE counting 0 even under `NOCOUNT`, and one with an `OUTPUT` clause with its empty result set (probed 2026-09-28); **leading-empty-segment names** (`..sp_tablecollations_100`, `FROM .[sys].[all_columns]`) drop their omitted db/schema positions in `BatchContext.ParseObjectName` and the FROM-source dispatch; **`sp_tablecollations_100`** is a modeled system proc returning `colid / name / tds_collation binary(5) / collation` per column (the 5-byte TDS collation from `TdsCollationCodec`, NULL for non-string columns); and **bare `SELECT TOP n *`** parses (the count is a single operand via `Expression.ParsePrimary`, so `TOP 1 *` no longer folds into `1 * …`).
 2. **`INSERT BULK` statement** (SQLBatch) — `insert bulk [schema].[table] ([col] Type [COLLATE c], …) [WITH (opt, …)]`.
-   The session parses it into a `BulkInsertPlan` (target table + ordered target columns + options), answers a bare DONE (SqlClient reads it before streaming), and holds the plan.
+   It runs as any batch does, its `BulkLoadRequest` telling the engine it is only announced: the statement is checked, a bare DONE answers it (SqlClient reads it before streaming), and the session keeps its text.
+   Anything but the rows coming next is **Msg 4022**, the request itself unread, and a transaction-manager request ends the session with Msg 4014 (probed 2026-12-26 against SQL Server 2025).
    One `INSERT BULK` per `BatchSize` chunk (BatchSize 2 over 5 rows → three statements), the metadata pre-batch only once.
 3. **BulkLoadBCP data packet** (type 7) — COLMETADATA + ROW tokens + DONE, the same wire encoding results use, decoded by `TdsBulkLoadReader`.
-   The session writes the rows through `Simulation.ExecuteBulkInsert` and answers DONE with the row count.
+   The session runs the `INSERT BULK` again with them, a statement like any other (`Simulation.RunInsertBulkStatement`), so a KILL, a timeout, `XACT_ABORT`, `@@ROWCOUNT` and the transaction are the dispatch loop's; written outside it, a killed load left half its rows and a timed-out one committed them all once whatever it waited for was gone.
    Wire-decode notes: SqlClient sends **FIXEDLENTYPE tokens** (INT4TYPE `0x38`, etc.) with raw un-prefixed values for NOT NULL columns and the nullable variants for nullable columns; **numeric/decimal values carry a fixed sign + 16-byte mantissa** (17 value bytes) behind a length byte that only flags NULL — the precision-implied width the byte reports is ignored.
    **Legacy `text` / `ntext` / `image` destination columns decode**: the COLMETADATA TYPE_INFO is the LONGLEN form (4-byte max size, the 5-byte collation for the string pair, then a two-byte zero-part TableName field SqlClient always sends in a client value stream — no source-table identity), and the ROW value is the in-band text-pointer form (1-byte pointer length, `0` = NULL; else a 16-byte pointer + 8-byte timestamp placeholder — SqlClient fills both with `0xFF` — a 4-byte data length, then the data).
    Cleartext-probed against SqlClient 7.0.2.
@@ -411,9 +412,12 @@ An error any of them raises ends only the call: the caller's batch goes on and `
 | `KeepNulls` off | a NULL supplied for a defaulted column takes the DEFAULT | matches |
 | `KeepNulls` on | NULL stored as NULL; omitted columns still take their DEFAULT | matches |
 | computed / rowversion / period | client never sends them; server computes / stamps | matches (shared INSERT machinery) |
-| external `SqlTransaction` | rollback undoes the bulk rows | matches — `ExecuteBulkInsert` runs under `RunMutation`, so the tx undo log covers it |
+| external `SqlTransaction` | rollback undoes the bulk rows | matches |
 | `BatchSize > 0` | one `INSERT BULK` round per batch, each committing separately | matches |
-| `TableLock` / `ORDER` / `ROWS_PER_BATCH` | storage-organization decorations | accepted and ignored |
+| no `TableLock` | OBJECT IX, never escalated, and each row's X | matches |
+| `TableLock` | the whole table to the transaction's end: BU in a heap without an index, which other loads share; Sch-M where a nonclustered index is kept up beside a heap, or the clustered one is empty; else X (probed 2026-12-26 against SQL Server 2025) | matches (`BatchContext.AcquireBulkLoadLock`, `BULK INSERT`'s `TABLOCK` too), its rows locked one by one below where real locks pages |
+| `ORDER` / `ROWS_PER_BATCH` | storage-organization decorations | accepted and ignored |
+| INSERT permission; ALTER to keep identity values or pass over constraints or triggers | as `BULK INSERT` documents it, unprobed | Msg 229; Msg 1088 |
 
 **Divergences / not modeled:** client-side validations (string truncation, NULL into a DataTable NOT-NULL column) throw in SqlClient before any bytes hit the wire, so the server never sees them.
 ANSI (`varchar`) bulk values decode via CP1252 / UTF-8 (the fUTF8 collation bit) like RPC params — a non-CP1252 ANSI collation would mis-decode.
@@ -682,11 +686,14 @@ Semantics probed against SQL Server 2025.
 
 **Noticing it — carry-forward concurrent read.**
 The batch loop keeps exactly one inbound `ReadMessageAsync` in flight at all times.
-Between requests it *is* the next request; while a SQLBatch / RPC executes it doubles as the attention watcher — in non-MARS TDS the client sends nothing but an attention until it has drained the current response, so a completed read during execution is the cancel.
-A continuation fires `SimulatedDbConnection.CancelExecution()`, which the engine and the row streamer poll.
+Between requests it *is* the next request; while one runs, whatever its kind, it doubles as the watcher (`TdsSession.WatchClient`) — in non-MARS TDS the client sends nothing but an attention until it has drained the current response, so a completed read during execution is the cancel, and one that ends or fails means the client, or the listener, is gone.
+A continuation fires `SimulatedDbConnection.CancelRequest()` for either, which the engine and the row streamer poll; with the client gone the session then ends, rolling back what it had open.
 The in-flight read is **never cancelled** — it is carried across loop iterations (spent read after an attention → fresh read; otherwise it becomes the next request) — so a partially-consumed read can never corrupt packet framing.
 This is why a concurrent read rather than pure safe-point polling is required: `WAITFOR DELAY` blocks the session thread, so a poll can't run while it sleeps; the watcher signals from the reader side and the wait wakes on the token's wait handle.
-Bulk-insert-begin (`INSERT BULK`, whose next packet is the bulk-data type-7, not an attention) is excluded from the watcher.
+An attention can also come inside a message, from a client giving up on what it was sending: `TdsPacketTransport.ReadMessageAsync` drops that message, as it does one whose last packet carries the ignore bit.
+
+Each request opens an execution scope of its own and counts as a command of the session (`SimulatedDbConnection.BeginCommand`), a cursor call that runs no statement included: such a call was otherwise taken for cancelled by the timeout before it, and a `KILL` that met it rolled its transaction back from the killer's thread.
+A pooled connection's reset swaps the backing connection inside the request it comes with, so the watcher is pointed at the new one there; left at the old, that request's timeout was lost.
 
 **Where the engine stops (safe points).**
 `SimulatedDbConnection` owns a per-execution `CancellationTokenSource`, replaced at the top of `CreateResultSetsForCommand` (so a cancel against a prior command on the same connection doesn't bleed forward) and connection-scoped so proc / UDF / dynamic-SQL bodies inherit it.

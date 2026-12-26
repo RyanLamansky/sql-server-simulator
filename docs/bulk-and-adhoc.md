@@ -28,7 +28,7 @@ A bulk load only ever reads its files.
 The whole statement parses before the target resolves, so a syntax error outranks a missing table, which is **Msg 208 at state 160**.
 A partitioned view, or a view over one, is **Msg 4437** — see [`programmable.md`](programmable.md#partitioned-views).
 Options parse as [`BulkOptions`](../src/SqlServerSimulator/Parser/BulkOptions.cs) documents: each at most once (**Msg 4130**), numbers as unsigned integer literals and text as string literals, else Msg 102; `CODEPAGE` is **Msg 16202** (class 15, at compile).
-`TABLOCK`, `ORDER`, `ROWS_PER_BATCH` and `KILOBYTES_PER_BATCH` carry no effect; an `ORDER` column the table lacks is Msg 4817, class 0, and the hint is ignored.
+`TABLOCK` locks the table as [`SqlBulkCopy`'s](tds-endpoint.md#bulk-load-sqlbulkcopy) does; `ORDER`, `ROWS_PER_BATCH` and `KILOBYTES_PER_BATCH` carry no effect; an `ORDER` column the table lacks is Msg 4817, class 0, and the hint is ignored.
 
 At run time: `ADMINISTER BULK OPERATIONS` (**Msg 4834** at state 4, ending the batch uncaught), `DATA_SOURCE`, the file access above, the format file (unless the batch's compile read it — see [Format files](#format-files)), the error file, then `FIRSTROW` past `LASTROW` (**Msg 4880**), `FORMAT = 'CSV'` with a native type (**Msg 5339**) and a `FIELDQUOTE` longer than one character (**Msg 4878**).
 No `INSERT` permission is asked: real's Linux server never gets that far for a login without `CONTROL SERVER`.

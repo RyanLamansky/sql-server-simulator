@@ -230,7 +230,11 @@ partial class Simulation
             targetColumns.Add(column);
         }
         RejectHistoryWrite(table, context.Batch, "INSERT");
-        var plan = new BulkInsertPlan(table, [.. targetColumns], options.KeepNulls, options.CheckConstraints, options.FireTriggers);
+        var plan = new BulkInsertPlan(table, [.. targetColumns], options.KeepNulls, options.CheckConstraints, options.FireTriggers, options.TabLock);
+        if (view is not null)
+            PermissionEnforcement.CheckWhileParsing(batch, "INSERT", name, view);
+        else
+            RequireBulkLoadPermissions(batch, name, plan);
 
         var source = OpenBulkSource(batch, path, data, format, dataFileType, options, fileColumns);
         var reportRowErrors = batch.TryFrameDepth == 0;
