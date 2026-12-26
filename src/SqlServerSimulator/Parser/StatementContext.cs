@@ -108,7 +108,7 @@ internal sealed class StatementContext
     /// owns every write to the heap, and each row it admits is added here as it
     /// goes.
     /// </summary>
-    public Dictionary<object, HashSet<SqlValueKey>>? ComputedUniqueKeys;
+    public Dictionary<object, ComputedKeySet>? ComputedUniqueKeys;
 
     /// <summary>
     /// How many rows the FOR JSON / FOR XML clause that finished last

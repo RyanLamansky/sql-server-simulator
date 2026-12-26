@@ -108,7 +108,7 @@ partial class Simulation
         ApplyIncomingDeleteActions(parentTable, affectedOldValues, context, verb, depth, noActionChecks);
         foreach (var (fk, parentRows, checkVerb) in noActionChecks)
         {
-            if (MatchChildRowsToParents(fk, parentRows, context.Batch).Any())
+            if (AnyChildNames(fk, parentRows, context.Batch))
                 throw BuildParentSideViolation(fk, context, checkVerb);
         }
     }
@@ -394,8 +394,56 @@ partial class Simulation
         return true;
     }
 
+    /// <summary>
+    /// The rows <paramref name="carries"/> says yes to that a read of
+    /// <paramref name="table"/> begun at <paramref name="since"/>
+    /// (<see cref="Heap.JournaledGeneration"/>) may have passed over: those
+    /// another session has deleted or rewritten and not committed, and those
+    /// put back since, each with its image as it carried what was looked for.
+    /// With what the read met they are every row that may turn out to stand,
+    /// which holding each tells, where reading again until nothing had changed
+    /// never ended beside a session deleting and rolling back over and over.
+    /// Null when the journal no longer holds every write since, and the table
+    /// is to be read again.
+    /// </summary>
+    private static List<((int Page, int Slot) Address, byte[] Image)>? RowsPassedOver(BatchContext batch, HeapTable table, long since, Func<byte[], bool> carries)
+    {
+        var rows = new List<((int Page, int Slot) Address, byte[] Image)>();
+        // Ahead of the journal, which then has every one settled by now.
+        if (!table.SupersededKeyImages.IsEmptyLockFree())
+        {
+            foreach (var (owner, images) in table.SupersededKeyImages)
+            {
+                if (ReferenceEquals(owner, batch.Connection.LockOwner))
+                    continue;
+                foreach (var (address, superseded) in images)
+                {
+                    foreach (var image in superseded)
+                    {
+                        if (!carries(image))
+                            continue;
+                        rows.Add((address, image));
+                        break;
+                    }
+                }
+            }
+        }
+        if (Volatile.Read(ref table.Heap.MutationGeneration) == since)
+            return rows;
+        if (table.Heap.SnapshotSeekJournalSince(since, out _) is not { } writes)
+            return null;
+        foreach (var write in writes)
+        {
+            if (write.NewImage is { } image && carries(image))
+                rows.Add(((write.Page, write.Slot), image));
+        }
+        return rows;
+    }
+
     // Matches child rows against a set of parent key tuples, pairing each match
-    // with the index of the parent key it matched. Seeks the child's per-Heap
+    // with the index of the parent key it matched, for a caller that holds each
+    // and then sees whether it stands: `ReadLive` is false for one another
+    // session had taken away as the rows were read. Seeks the child's per-Heap
     // cache on the FK columns per parent key, verifying each candidate against
     // live bytes and de-duplicating by address; the child seek is index-gated by
     // nothing more than "are the columns stored," so it amortizes across
@@ -405,49 +453,84 @@ partial class Simulation
     // Msg 8183 from the inline one; a PERSISTED computed column is allowed and
     // does have a slot). A parent key holding a NULL has no children to match,
     // which a referenced UNIQUE column reaches.
-    private static IEnumerable<(int PageIndex, int SlotIndex, SqlValue[] ChildFull, int ParentIndex)> MatchChildRowsToParents(
+    private static List<(int PageIndex, int SlotIndex, SqlValue[] ChildFull, int ParentIndex, bool ReadLive)> MatchChildRowsToParents(
         ForeignKey fk, List<SqlValue[]> parentKeyRows, BatchContext batch)
     {
-        IndexUsageAccounting.NoteKeyCheck(batch, fk.ChildTable, fk.ChildColumnOrdinals, parentKeyRows.Count);
-        if (!TryMapFkColumnsToStorage(fk.ChildTable, fk.ChildColumnOrdinals, out var childStorageOrdinals, out var commons))
+        var child = fk.ChildTable;
+        IndexUsageAccounting.NoteKeyCheck(batch, child, fk.ChildColumnOrdinals, parentKeyRows.Count);
+        if (!TryMapFkColumnsToStorage(child, fk.ChildColumnOrdinals, out var childStorageOrdinals, out var commons))
             throw new InvalidOperationException($"FOREIGN KEY '{fk.Name}' has a child column that is not physically stored.");
 
-        var cache = HeapSeekCache.For(fk.ChildTable.Heap);
-        var snapshot = SnapshotKeyCheck.For(batch, fk.ChildTable, childStorageOrdinals, commons);
+        var cache = HeapSeekCache.For(child.Heap);
+        var snapshot = SnapshotKeyCheck.For(batch, child, childStorageOrdinals, commons);
         var seen = new HashSet<(int, int)>();
+        var matches = new List<(int PageIndex, int SlotIndex, SqlValue[] ChildFull, int ParentIndex, bool ReadLive)>();
         for (var p = 0; p < parentKeyRows.Count; p++)
         {
             if (!TryBuildSeekProbe(parentKeyRows[p], fk.ReferencedColumnOrdinals, commons, out var probe))
                 continue;
             // A child another transaction is writing decides whether the
-            // parent key is still referenced only once that write settles, one
-            // it began as the rows were read included: a child deleted then
-            // reads as gone, and its rollback would leave it without a parent.
-            AwaitUncommittedKeyWriters(batch, fk.ChildTable, childStorageOrdinals, commons, probe, LockMode.Shared);
-            List<(int, int, byte[])> matching;
+            // parent key is still referenced only once that write settles.
+            AwaitUncommittedKeyWriters(batch, child, childStorageOrdinals, commons, probe, LockMode.Shared);
             for (var reads = 1; ; reads++)
             {
-                var (generation, putBack) = (Volatile.Read(ref fk.ChildTable.Heap.MutationGeneration), Volatile.Read(ref fk.ChildTable.KeysPutBack));
-                matching = [.. cache.MatchingRows(fk.ChildTable.Heap, fk.ChildTable.StoredColumns, childStorageOrdinals, commons, probe)];
-                if (reads == MaxTargetWalks || KeyStandsAsRead(batch, fk.ChildTable, childStorageOrdinals, commons, probe, LockMode.Shared, matching.Count != 0, generation, putBack))
-                    break;
-            }
-            foreach (var (page, slot, bytes) in matching)
-            {
-                if (seen.Add((page, slot)))
+                var since = IsLockableTable(child) ? child.Heap.JournaledGeneration() : Volatile.Read(ref child.Heap.MutationGeneration);
+                foreach (var (page, slot, bytes) in cache.MatchingRows(child.Heap, child.StoredColumns, childStorageOrdinals, commons, probe))
                 {
+                    if (!seen.Add((page, slot)))
+                        continue;
                     snapshot?.Meet((page, slot), bytes);
-                    // Computed columns are evaluated here rather than left as
-                    // the decoder's NULL stand-ins: this snapshot is both the
-                    // base of the rewritten row and the `deleted` / `inserted`
-                    // image a cascade-fired trigger reads.
-                    var childFull = DecodeFullRow(fk.ChildTable, bytes);
-                    EvaluateComputedColumns(fk.ChildTable, childFull, batch);
-                    yield return (page, slot, childFull, p);
+                    Match((page, slot), bytes, p, readLive: true);
                 }
+                if (!IsLockableTable(child))
+                    break;
+                if (RowsPassedOver(batch, child, since, image => HeapSeekCache.TryComputeKey(image, childStorageOrdinals, commons, child.StoredColumns, child.Heap, out var key) && key.Equals(probe)) is { } passed)
+                {
+                    foreach (var (address, image) in passed)
+                    {
+                        if (seen.Add(address))
+                            Match(address, image, p, readLive: false);
+                    }
+                    break;
+                }
+                if (reads == MaxTargetWalks)
+                    break;
             }
             snapshot?.MeetDeparted(probe);
         }
+        return matches;
+
+        // Computed columns are evaluated here rather than left as the decoder's
+        // NULL stand-ins: this snapshot is both the base of the rewritten row
+        // and the `deleted` / `inserted` image a cascade-fired trigger reads.
+        void Match((int Page, int Slot) address, byte[] image, int parent, bool readLive)
+        {
+            var childFull = DecodeFullRow(child, image);
+            EvaluateComputedColumns(child, childFull, batch);
+            matches.Add((address.Page, address.Slot, childFull, parent, readLive));
+        }
+    }
+
+    /// <summary>Whether a committed child row names one of the parents, read no further than the first that does.</summary>
+    private static bool AnyChildNames(ForeignKey fk, List<SqlValue[]> parentKeyRows, BatchContext batch)
+    {
+        IndexUsageAccounting.NoteKeyCheck(batch, fk.ChildTable, fk.ChildColumnOrdinals, parentKeyRows.Count);
+        if (!TryMapFkColumnsToStorage(fk.ChildTable, fk.ChildColumnOrdinals, out var childStorageOrdinals, out var commons))
+            throw new InvalidOperationException($"FOREIGN KEY '{fk.Name}' has a child column that is not physically stored.");
+
+        var snapshot = SnapshotKeyCheck.For(batch, fk.ChildTable, childStorageOrdinals, commons);
+        foreach (var parentKey in parentKeyRows)
+        {
+            if (!TryBuildSeekProbe(parentKey, fk.ReferencedColumnOrdinals, commons, out var probe))
+                continue;
+            if (FindCarrier(batch, fk.ChildTable, childStorageOrdinals, commons, probe, LockMode.Shared) is var (address, bytes))
+            {
+                snapshot?.Meet(address, bytes);
+                return true;
+            }
+            snapshot?.MeetDeparted(probe);
+        }
+        return false;
     }
 
     /// <summary>
@@ -465,11 +548,10 @@ partial class Simulation
         // Read ahead of the rows: with the heap at the same generation once a
         // row is held, nothing has written it since it was matched.
         var generation = Volatile.Read(ref child.Heap.MutationGeneration);
-        List<(int PageIndex, int SlotIndex, SqlValue[] ChildFull, int ParentIndex)> matching = [.. MatchChildRowsToParents(fk, parentKeyRows, batch)];
-        foreach (var (pageIndex, slotIndex, matched, parentIndex) in matching)
+        foreach (var (pageIndex, slotIndex, matched, parentIndex, readLive) in MatchChildRowsToParents(fk, parentKeyRows, batch))
         {
             HoldCascadedRow(batch, child, pageIndex, slotIndex, purpose);
-            if (Volatile.Read(ref child.Heap.MutationGeneration) == generation)
+            if (readLive && Volatile.Read(ref child.Heap.MutationGeneration) == generation)
             {
                 held.Add((pageIndex, slotIndex, matched, parentIndex));
                 continue;
@@ -642,7 +724,7 @@ partial class Simulation
                 oldKeys.Add(oldFull);
             if (fk.UpdateAction == ReferentialAction.NoAction)
             {
-                if (MatchChildRowsToParents(fk, oldKeys, context.Batch).Any())
+                if (AnyChildNames(fk, oldKeys, context.Batch))
                     throw BuildParentSideViolation(fk, context, verb);
                 continue;
             }

@@ -2060,10 +2060,22 @@ internal sealed partial class BatchContext
     /// where the lock DMVs report the wait (<see cref="SessionToken.WaitingOnKey"/>).
     /// True when it met one, so a caller that has read the key reads it again.
     /// </summary>
-    public bool AwaitSupersededKeyHolders(HeapTable table, int[] storageOrdinals, SqlType[] commons, SqlValueKey probe, LockMode mode, bool reportedKey = false)
+    public bool AwaitSupersededKeyHolders(HeapTable table, int[] storageOrdinals, SqlType[] commons, SqlValueKey probe, LockMode mode, bool reportedKey = false) =>
+        !table.SupersededKeyImages.IsEmptyLockFree()
+        && this.AwaitSupersededRows(
+            table,
+            image => HeapSeekCache.TryComputeKey(image, storageOrdinals, commons, table.StoredColumns, table.Heap, out var key) && key.Equals(probe),
+            mode,
+            () => reportedKey ? DescribeUniqueKey(table, storageOrdinals, probe) : null);
+
+    /// <summary>
+    /// <see cref="AwaitSupersededKeyHolders"/> for a key no seek reaches, one
+    /// holding a NULL or a computed column that isn't stored, which
+    /// <paramref name="carried"/> says of an image whether it had. A caller
+    /// tests <see cref="HeapTable.SupersededKeyImages"/> for emptiness first.
+    /// </summary>
+    public bool AwaitSupersededRows(HeapTable table, Func<byte[], bool> carried, LockMode mode, Func<(string Description, int IndexId)?>? reportedKey = null)
     {
-        if (table.SupersededKeyImages.IsEmptyLockFree())
-            return false;
         var connection = this.Connection;
         List<LockResource>? holders = null;
         foreach (var (owner, images) in table.SupersededKeyImages)
@@ -2072,15 +2084,20 @@ internal sealed partial class BatchContext
                 continue;
             foreach (var (_, superseded) in images)
             {
-                if (CarriedKey(table, superseded, storageOrdinals, commons, probe))
+                foreach (var image in superseded)
+                {
+                    if (!carried(image))
+                        continue;
                     (holders ??= []).Add(superseded.Lock);
+                    break;
+                }
             }
         }
 
         if (holders is null)
             return false;
         foreach (var resource in holders)
-            _ = this.AwaitRowWriters(table, resource, mode, reportedKey ? DescribeUniqueKey(table, storageOrdinals, probe) : null);
+            _ = this.AwaitRowWriters(table, resource, mode, reportedKey?.Invoke());
         return true;
     }
 
@@ -2106,13 +2123,7 @@ internal sealed partial class BatchContext
         foreach (var (page, slot, _) in HeapSeekCache.For(table.Heap).MatchingRows(table.Heap, table.StoredColumns, storageOrdinals, commons, probe))
         {
             found = true;
-            // An IGNORE_DUP_KEY check reads its index under U, where another
-            // session's U on the row, its clustered key's, is no obstacle.
-            if (table.RowLocks.TryGetValue((page, slot), out var resource)
-                && (mode != LockMode.Update || this.Connection.Simulation.LockManager.HasIncompatibleHolderOtherThan(resource, LockMode.Shared, this.Connection.LockOwner)))
-            {
-                waited |= this.AwaitRowWriters(table, resource, mode, reportedKey ? DescribeUniqueKey(table, storageOrdinals, probe) : null);
-            }
+            waited |= this.AwaitLiveKeyHolder(table, (page, slot), storageOrdinals, probe, mode, reportedKey);
         }
         if (!found || !keysLocked)
             return waited;
@@ -2123,6 +2134,18 @@ internal sealed partial class BatchContext
         }
         return waited;
     }
+
+    /// <summary>
+    /// <see cref="AwaitLiveKeyHolders"/> for the row at <paramref name="address"/>
+    /// alone, a found one that is to be sure of.
+    /// </summary>
+    public bool AwaitLiveKeyHolder(HeapTable table, (int Page, int Slot) address, int[] storageOrdinals, SqlValueKey probe, LockMode mode, bool reportedKey) =>
+        // An IGNORE_DUP_KEY check reads its index under U, where another
+        // session's U on the row, its clustered key's, is no obstacle.
+        Volatile.Read(ref table.ActiveDataWriters) != 0
+        && table.RowLocks.TryGetValue(address, out var resource)
+        && (mode != LockMode.Update || this.Connection.Simulation.LockManager.HasIncompatibleHolderOtherThan(resource, LockMode.Shared, this.Connection.LockOwner))
+        && this.AwaitRowWriters(table, resource, mode, reportedKey ? DescribeUniqueKey(table, storageOrdinals, probe) : null);
 
     /// <summary>
     /// <see cref="AwaitLiveKeyHolders"/> for one row a uniqueness check's

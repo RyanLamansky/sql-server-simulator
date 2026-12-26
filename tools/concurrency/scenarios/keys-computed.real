@@ -1,0 +1,476 @@
+## constraint: insert of a key delete takes away, then commit #0210a95c
+A: begin tran; delete t where k = 1
+  A: 1 affected
+B: insert t (k, a) values (3, 10)
+  B waits
+waits
+  B LCK_M_X behind A
+A: commit
+  A: done
+  B: 1 affected
+B?
+O: select k, a from t order by k
+  2 rows [2|20 3|10]
+
+## constraint: insert of a key delete takes away, then rollback #147f95da
+A: begin tran; delete t where k = 1
+  A: 1 affected
+B: insert t (k, a) values (3, 10)
+  B waits
+waits
+  B LCK_M_X behind A
+A: rollback
+  A: done
+  B: Msg 2627 state 1: Violation of UNIQUE KEY constraint 'UQ__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (11). The statement has been terminated.
+B?
+O: select k, a from t order by k
+  2 rows [1|10 2|20]
+
+## constraint: insert of a key move takes away, then commit #409ba422
+A: begin tran; update t set a = 50 where k = 1
+  A: 1 affected
+B: insert t (k, a) values (3, 10)
+  B waits
+waits
+  B LCK_M_X behind A
+A: commit
+  A: done
+  B: 1 affected
+B?
+O: select k, a from t order by k
+  3 rows [1|50 2|20 3|10]
+
+## constraint: insert of a key move takes away, then rollback #f5f10f1b
+A: begin tran; update t set a = 50 where k = 1
+  A: 1 affected
+B: insert t (k, a) values (3, 10)
+  B waits
+waits
+  B LCK_M_X behind A
+A: rollback
+  A: done
+  B: Msg 2627 state 1: Violation of UNIQUE KEY constraint 'UQ__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (11). The statement has been terminated.
+B?
+O: select k, a from t order by k
+  2 rows [1|10 2|20]
+
+## index: insert of a key delete takes away, then commit #571db3f1
+A: begin tran; delete t where k = 1
+  A: 1 affected
+B: insert t (k, a) values (3, 10)
+  B waits
+waits
+  B LCK_M_X behind A
+A: commit
+  A: done
+  B: 1 affected
+B?
+O: select k, a from t order by k
+  2 rows [2|20 3|10]
+
+## index: insert of a key delete takes away, then rollback #fb996fb7
+A: begin tran; delete t where k = 1
+  A: 1 affected
+B: insert t (k, a) values (3, 10)
+  B waits
+waits
+  B LCK_M_X behind A
+A: rollback
+  A: done
+  B: Msg 2601 state 1: Cannot insert duplicate key row in object 'dbo.t' with unique index 'u'. The duplicate key value is (11). The statement has been terminated.
+B?
+O: select k, a from t order by k
+  2 rows [1|10 2|20]
+
+## index: insert of a key move takes away, then commit #f0ffd8ed
+A: begin tran; update t set a = 50 where k = 1
+  A: 1 affected
+B: insert t (k, a) values (3, 10)
+  B waits
+waits
+  B LCK_M_X behind A
+A: commit
+  A: done
+  B: 1 affected
+B?
+O: select k, a from t order by k
+  3 rows [1|50 2|20 3|10]
+
+## index: insert of a key move takes away, then rollback #6b5475bf
+A: begin tran; update t set a = 50 where k = 1
+  A: 1 affected
+B: insert t (k, a) values (3, 10)
+  B waits
+waits
+  B LCK_M_X behind A
+A: rollback
+  A: done
+  B: Msg 2601 state 1: Cannot insert duplicate key row in object 'dbo.t' with unique index 'u'. The duplicate key value is (11). The statement has been terminated.
+B?
+O: select k, a from t order by k
+  2 rows [1|10 2|20]
+
+## null: insert of a key delete takes away, then commit #9f0bd0fe
+A: begin tran; delete t where k = 1
+  A: 1 affected
+B: insert t (k, a) values (3, 10)
+  B waits
+waits
+  B LCK_M_X behind A
+A: commit
+  A: done
+  B: 1 affected
+B?
+O: select k, a from t order by k
+  2 rows [2|20 3|10]
+
+## null: insert of a key delete takes away, then rollback #1f86d624
+A: begin tran; delete t where k = 1
+  A: 1 affected
+B: insert t (k, a) values (3, 10)
+  B waits
+waits
+  B LCK_M_X behind A
+A: rollback
+  A: done
+  B: Msg 2627 state 1: Violation of UNIQUE KEY constraint 'UQ__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (10, 5). The statement has been terminated.
+B?
+O: select k, a from t order by k
+  2 rows [1|10 2|20]
+
+## null: insert of a key move takes away, then commit #40465912
+A: begin tran; update t set a = 50 where k = 1
+  A: 1 affected
+B: insert t (k, a) values (3, 10)
+  B waits
+waits
+  B LCK_M_X behind A
+A: commit
+  A: done
+  B: 1 affected
+B?
+O: select k, a from t order by k
+  3 rows [1|50 2|20 3|10]
+
+## null: insert of a key move takes away, then rollback #ee150ab0
+A: begin tran; update t set a = 50 where k = 1
+  A: 1 affected
+B: insert t (k, a) values (3, 10)
+  B waits
+waits
+  B LCK_M_X behind A
+A: rollback
+  A: done
+  B: Msg 2627 state 1: Violation of UNIQUE KEY constraint 'UQ__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (10, 5). The statement has been terminated.
+B?
+O: select k, a from t order by k
+  2 rows [1|10 2|20]
+
+## constraint: update to a key delete takes away, then commit #e4bcb915
+A: begin tran; delete t where k = 1
+  A: 1 affected
+B: update t set a = 10 where k = 2
+  B waits
+waits
+  B LCK_M_X behind A
+A: commit
+  A: done
+  B: 1 affected
+B?
+O: select k, a from t order by k
+  1 rows [2|10]
+
+## constraint: update to a key delete takes away, then rollback #eb31e8c7
+A: begin tran; delete t where k = 1
+  A: 1 affected
+B: update t set a = 10 where k = 2
+  B waits
+waits
+  B LCK_M_X behind A
+A: rollback
+  A: done
+  B: Msg 2627 state 1: Violation of UNIQUE KEY constraint 'UQ__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (11). The statement has been terminated.
+B?
+O: select k, a from t order by k
+  2 rows [1|10 2|20]
+
+## constraint: update to a key move takes away, then commit #0eb4a2bb
+A: begin tran; update t set a = 50 where k = 1
+  A: 1 affected
+B: update t set a = 10 where k = 2
+  B waits
+waits
+  B LCK_M_X behind A
+A: commit
+  A: done
+  B: 1 affected
+B?
+O: select k, a from t order by k
+  2 rows [1|50 2|10]
+
+## constraint: update to a key move takes away, then rollback #ae15cad4
+A: begin tran; update t set a = 50 where k = 1
+  A: 1 affected
+B: update t set a = 10 where k = 2
+  B waits
+waits
+  B LCK_M_X behind A
+A: rollback
+  A: done
+  B: Msg 2627 state 1: Violation of UNIQUE KEY constraint 'UQ__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (11). The statement has been terminated.
+B?
+O: select k, a from t order by k
+  2 rows [1|10 2|20]
+
+## index: update to a key delete takes away, then commit #4c2eb6a0
+A: begin tran; delete t where k = 1
+  A: 1 affected
+B: update t set a = 10 where k = 2
+  B waits
+waits
+  B LCK_M_X behind A
+A: commit
+  A: done
+  B: 1 affected
+B?
+O: select k, a from t order by k
+  1 rows [2|10]
+
+## index: update to a key delete takes away, then rollback #e1c98f78
+A: begin tran; delete t where k = 1
+  A: 1 affected
+B: update t set a = 10 where k = 2
+  B waits
+waits
+  B LCK_M_X behind A
+A: rollback
+  A: done
+  B: Msg 2601 state 1: Cannot insert duplicate key row in object 'dbo.t' with unique index 'u'. The duplicate key value is (11). The statement has been terminated.
+B?
+O: select k, a from t order by k
+  2 rows [1|10 2|20]
+
+## index: update to a key move takes away, then commit #154f8d9e
+A: begin tran; update t set a = 50 where k = 1
+  A: 1 affected
+B: update t set a = 10 where k = 2
+  B waits
+waits
+  B LCK_M_X behind A
+A: commit
+  A: done
+  B: 1 affected
+B?
+O: select k, a from t order by k
+  2 rows [1|50 2|10]
+
+## index: update to a key move takes away, then rollback #7e4c3630
+A: begin tran; update t set a = 50 where k = 1
+  A: 1 affected
+B: update t set a = 10 where k = 2
+  B waits
+waits
+  B LCK_M_X behind A
+A: rollback
+  A: done
+  B: Msg 2601 state 1: Cannot insert duplicate key row in object 'dbo.t' with unique index 'u'. The duplicate key value is (11). The statement has been terminated.
+B?
+O: select k, a from t order by k
+  2 rows [1|10 2|20]
+
+## null: update to a key delete takes away, then commit #dac0b873
+A: begin tran; delete t where k = 1
+  A: 1 affected
+B: update t set a = 10 where k = 2
+  B waits
+waits
+  B LCK_M_X behind A
+A: commit
+  A: done
+  B: 1 affected
+B?
+O: select k, a from t order by k
+  1 rows [2|10]
+
+## null: update to a key delete takes away, then rollback #25faaac5
+A: begin tran; delete t where k = 1
+  A: 1 affected
+B: update t set a = 10 where k = 2
+  B waits
+waits
+  B LCK_M_X behind A
+A: rollback
+  A: done
+  B: Msg 2627 state 1: Violation of UNIQUE KEY constraint 'UQ__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (10, 5). The statement has been terminated.
+B?
+O: select k, a from t order by k
+  2 rows [1|10 2|20]
+
+## null: update to a key move takes away, then commit #658dd617
+A: begin tran; update t set a = 50 where k = 1
+  A: 1 affected
+B: update t set a = 10 where k = 2
+  B waits
+waits
+  B LCK_M_X behind A
+A: commit
+  A: done
+  B: 1 affected
+B?
+O: select k, a from t order by k
+  2 rows [1|50 2|10]
+
+## null: update to a key move takes away, then rollback #b58009c9
+A: begin tran; update t set a = 50 where k = 1
+  A: 1 affected
+B: update t set a = 10 where k = 2
+  B waits
+waits
+  B LCK_M_X behind A
+A: rollback
+  A: done
+  B: Msg 2627 state 1: Violation of UNIQUE KEY constraint 'UQ__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (10, 5). The statement has been terminated.
+B?
+O: select k, a from t order by k
+  2 rows [1|10 2|20]
+
+## constraint: insert of a key another inserts, then commit #f61927bb
+A: begin tran; insert t (k, a) values (1, 10)
+  A: 1 affected
+B: insert t (k, a) values (3, 10)
+  B waits
+waits
+  B LCK_M_X behind A
+A: commit
+  A: done
+  B: Msg 2627 state 1: Violation of UNIQUE KEY constraint 'UQ__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (11). The statement has been terminated.
+B?
+O: select k, a from t order by k
+  2 rows [1|10 2|20]
+
+## constraint: insert of a key another inserts, then rollback #0fa1b30e
+A: begin tran; insert t (k, a) values (1, 10)
+  A: 1 affected
+B: insert t (k, a) values (3, 10)
+  B waits
+waits
+  B LCK_M_X behind A
+A: rollback
+  A: done
+  B: 1 affected
+B?
+O: select k, a from t order by k
+  2 rows [2|20 3|10]
+
+## index: insert of a key another inserts, then commit #4ef71d4a
+A: begin tran; insert t (k, a) values (1, 10)
+  A: 1 affected
+B: insert t (k, a) values (3, 10)
+  B waits
+waits
+  B LCK_M_X behind A
+A: commit
+  A: done
+  B: Msg 2601 state 1: Cannot insert duplicate key row in object 'dbo.t' with unique index 'u'. The duplicate key value is (11). The statement has been terminated.
+B?
+O: select k, a from t order by k
+  2 rows [1|10 2|20]
+
+## index: insert of a key another inserts, then rollback #16fc23fd
+A: begin tran; insert t (k, a) values (1, 10)
+  A: 1 affected
+B: insert t (k, a) values (3, 10)
+  B waits
+waits
+  B LCK_M_X behind A
+A: rollback
+  A: done
+  B: 1 affected
+B?
+O: select k, a from t order by k
+  2 rows [2|20 3|10]
+
+## null: insert of a key another inserts, then commit #8257ed08
+A: begin tran; insert t (k, a) values (1, 10)
+  A: 1 affected
+B: insert t (k, a) values (3, 10)
+  B waits
+waits
+  B LCK_M_X behind A
+A: commit
+  A: done
+  B: Msg 2627 state 1: Violation of UNIQUE KEY constraint 'UQ__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (10, 5). The statement has been terminated.
+B?
+O: select k, a from t order by k
+  2 rows [1|10 2|20]
+
+## null: insert of a key another inserts, then rollback #f8ba1dde
+A: begin tran; insert t (k, a) values (1, 10)
+  A: 1 affected
+B: insert t (k, a) values (3, 10)
+  B waits
+waits
+  B LCK_M_X behind A
+A: rollback
+  A: done
+  B: 1 affected
+B?
+O: select k, a from t order by k
+  2 rows [2|20 3|10]
+
+## null key: insert of a NULL delete takes away, then commit #0222de1a
+A: begin tran; delete t where k = 1
+  A: 1 affected
+B: insert t values (3, null)
+  B waits
+waits
+  B LCK_M_X behind A
+A: commit
+  A: done
+  B: 1 affected
+B?
+O: select k, a from t order by k
+  2 rows [2|20 3|NULL]
+
+## null key: insert of a NULL delete takes away, then rollback #0cb27a9b
+A: begin tran; delete t where k = 1
+  A: 1 affected
+B: insert t values (3, null)
+  B waits
+waits
+  B LCK_M_X behind A
+A: rollback
+  A: done
+  B: Msg 2627 state 1: Violation of UNIQUE KEY constraint 'UQ__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (<NULL>). The statement has been terminated.
+B?
+O: select k, a from t order by k
+  2 rows [1|NULL 2|20]
+
+## null key: insert of a NULL move takes away, then commit #0413c4e2
+A: begin tran; update t set a = 50 where k = 1
+  A: 1 affected
+B: insert t values (3, null)
+  B waits
+waits
+  B LCK_M_X behind A
+A: commit
+  A: done
+  B: 1 affected
+B?
+O: select k, a from t order by k
+  3 rows [1|50 2|20 3|NULL]
+
+## null key: insert of a NULL move takes away, then rollback #06222572
+A: begin tran; update t set a = 50 where k = 1
+  A: 1 affected
+B: insert t values (3, null)
+  B waits
+waits
+  B LCK_M_X behind A
+A: rollback
+  A: done
+  B: Msg 2627 state 1: Violation of UNIQUE KEY constraint 'UQ__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (<NULL>). The statement has been terminated.
+B?
+O: select k, a from t order by k
+  2 rows [1|NULL 2|20]
+

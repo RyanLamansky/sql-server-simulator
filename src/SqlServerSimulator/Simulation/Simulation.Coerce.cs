@@ -1015,14 +1015,14 @@ partial class Simulation
     /// drops the rows the statement is itself rewriting, whose new keys the
     /// caller compares among themselves.
     /// </remarks>
-    private static HashSet<SqlValueKey> BuildComputedKeySet(
+    private static ComputedKeySet BuildComputedKeySet(
         HeapTable table,
         int[] fullOrdinals,
         BooleanExpression? filter,
         BatchContext batch,
         HashSet<(int Page, int Slot)>? excludedAddresses)
     {
-        var keys = new HashSet<SqlValueKey>();
+        var keys = new ComputedKeySet([], Volatile.Read(ref table.KeysPutBack));
         SqlValue[]? buffer = null;
         foreach (var (page, slot, rowBytes) in table.Heap.EnumerateRowsWithAddress())
         {
@@ -1031,26 +1031,81 @@ partial class Simulation
             var full = DecodeFullRowWithComputed(table, rowBytes, batch, ref buffer);
             if (filter is not null && EvaluateIndexFilter(filter, table, full, batch) != true)
                 continue;
-            _ = keys.Add(new SqlValueKey(ReadKeyByFullOrdinals(fullOrdinals, full)));
+            _ = keys.Keys.Add(new SqlValueKey(ReadKeyByFullOrdinals(fullOrdinals, full)));
         }
 
         return keys;
     }
 
     /// <summary>
-    /// The statement-scoped existing-key set for one unique key whose columns
-    /// include a non-persisted computed column, built on first use and then
-    /// extended with each row the statement admits — so the rows a multi-row
-    /// INSERT adds collide with each other exactly as they would with rows
-    /// already on disk.
+    /// Whether a committed row — other than <paramref name="excluded"/>'s, and
+    /// passing <paramref name="filter"/> — carries <paramref name="key"/> in
+    /// the columns at <paramref name="fullOrdinals"/>, one of them computed and
+    /// not stored: <see cref="KeyIsCarried"/> for a key no seek finds, by
+    /// <paramref name="set"/>, which is built when null and again once another
+    /// session's uncommitted write of the key has been waited out (probed
+    /// 2026-12-26 against SQL Server 2025, which waits on it in X as on any).
     /// </summary>
-    private static HashSet<SqlValueKey> ComputedKeySetFor(
-        HeapTable table, object key, int[] fullOrdinals, BooleanExpression? filter, BatchContext batch)
+    private static bool ComputedKeyIsCarried(
+        BatchContext batch, HeapTable table, ref ComputedKeySet? set, int[] fullOrdinals, BooleanExpression? filter, HashSet<(int Page, int Slot)>? excluded, SqlValueKey key)
     {
-        var cache = batch.CurrentStatement.ComputedUniqueKeys ??= new Dictionary<object, HashSet<SqlValueKey>>(ReferenceEqualityComparer.Instance);
-        if (!cache.TryGetValue(key, out var keys))
-            cache[key] = keys = BuildComputedKeySet(table, fullOrdinals, filter, batch, excludedAddresses: null);
-        return keys;
+        SqlValue[]? buffer = null;
+        for (var reads = 1; ; reads++)
+        {
+            if ((!table.SupersededKeyImages.IsEmptyLockFree() && batch.AwaitSupersededRows(table, Carries, LockMode.Exclusive))
+                || (set is not null && Volatile.Read(ref table.KeysPutBack) != set.KeysPutBack))
+            {
+                set = null;
+            }
+            set ??= BuildComputedKeySet(table, fullOrdinals, filter, batch, excluded);
+            if (!set.Keys.Contains(key))
+            {
+                // Taken away as the set was built, it would be missing there.
+                if (reads == MaxTargetWalks || NothingTakenAway(table, set.KeysPutBack, Carries, batch))
+                    return false;
+            }
+            else if (reads == MaxTargetWalks || Stands())
+            {
+                return true;
+            }
+            set = null;
+        }
+
+        bool Carries(byte[] image)
+        {
+            var full = DecodeFullRowWithComputed(table, image, batch, ref buffer);
+            return (filter is null || EvaluateIndexFilter(filter, table, full, batch) == true) && new SqlValueKey(ReadKeyByFullOrdinals(fullOrdinals, full)).Equals(key);
+        }
+
+        // Whether a live row carries the key and nobody is writing it; false
+        // once its writer was waited out, or when the row the set was built
+        // with is gone.
+        bool Stands()
+        {
+            foreach (var (page, slot, image) in table.Heap.EnumerateRowsWithAddress())
+            {
+                if (excluded?.Contains((page, slot)) != true && Carries(image))
+                    return !batch.AwaitKeyHolderAt(table, page, slot);
+            }
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Whether the statement may add a row carrying <paramref name="key"/> in
+    /// one unique key, <paramref name="unique"/>, whose columns include a
+    /// non-persisted computed column. Asked of a statement-scoped set, built on
+    /// first use and then extended with each row the statement admits, so the
+    /// rows a multi-row INSERT adds collide with each other exactly as they
+    /// would with rows already on disk.
+    /// </summary>
+    private static bool AdmitsComputedKey(HeapTable table, object unique, int[] fullOrdinals, BooleanExpression? filter, BatchContext batch, SqlValueKey key)
+    {
+        var cache = batch.CurrentStatement.ComputedUniqueKeys ??= new Dictionary<object, ComputedKeySet>(ReferenceEqualityComparer.Instance);
+        _ = cache.TryGetValue(unique, out var set);
+        var carried = ComputedKeyIsCarried(batch, table, ref set, fullOrdinals, filter, excluded: null, key);
+        cache[unique] = set!;
+        return !carried && set!.Keys.Add(key);
     }
 
     /// <summary>
@@ -1093,8 +1148,7 @@ partial class Simulation
             // the statement's key set — see the unique-index path for why.
             if (!constraint.KeysAreStored)
             {
-                var keys = ComputedKeySetFor(destinationTable, constraint, constraint.FullOrdinals, filter: null, batch);
-                if (!keys.Add(new SqlValueKey(ReadKeyByFullOrdinals(constraint.FullOrdinals, rowValues))))
+                if (!AdmitsComputedKey(destinationTable, constraint, constraint.FullOrdinals, filter: null, batch, new SqlValueKey(ReadKeyByFullOrdinals(constraint.FullOrdinals, rowValues))))
                     checks.Note(destinationTable, constraint, constraint.IgnoreDupKey ? null : KeyConstraintViolationOnComputedKey(destinationTable, constraint, rowValues));
                 continue;
             }
@@ -1134,12 +1188,14 @@ partial class Simulation
     /// <paramref name="constraints"/> a live row already carries
     /// <paramref name="storedRowValues"/>'s key for, in one pass over the
     /// heap. A row carrying it under another session's uncommitted write is
-    /// waited out as the seek path waits, and the scan starts over.
+    /// waited out as the seek path waits, one it was taken from as much, and
+    /// the scan starts over.
     /// </summary>
     private static KeyConstraint? ScanForDuplicateKey(HeapTable table, List<KeyConstraint> constraints, SqlValue[] storedRowValues, BatchContext batch)
     {
-        while (true)
+        for (var reads = 1; ; reads++)
         {
+            var putBack = Volatile.Read(ref table.KeysPutBack);
             var waited = false;
             foreach (var (page, slot, rowBytes) in table.Heap.EnumerateRowsWithAddress())
             {
@@ -1155,7 +1211,7 @@ partial class Simulation
                 if (waited)
                     break;
             }
-            if (!waited)
+            if (!waited && (reads == MaxTargetWalks || NothingTakenAway(table, putBack, image => constraints.Exists(constraint => RowCarriesKey(table, image, constraint.StorageOrdinals, storedRowValues)), batch)))
                 return null;
         }
     }
@@ -1168,8 +1224,9 @@ partial class Simulation
     private static bool ScanFindsKey(HeapTable table, int[] storageOrdinals, SqlValue[] storedRowValues, BooleanExpression? filter, HashSet<(int, int)>? excluded, BatchContext batch)
     {
         SqlValue[]? existingRowValues = null;
-        while (true)
+        for (var reads = 1; ; reads++)
         {
+            var putBack = Volatile.Read(ref table.KeysPutBack);
             var waited = false;
             foreach (var (page, slot, rowBytes) in table.Heap.EnumerateRowsWithAddress())
             {
@@ -1184,10 +1241,19 @@ partial class Simulation
                 waited = true;
                 break;
             }
-            if (!waited)
+            if (!waited && (reads == MaxTargetWalks || NothingTakenAway(table, putBack, Carried, batch)))
                 return false;
         }
+
+        bool Carried(byte[] image) =>
+            RowCarriesKey(table, image, storageOrdinals, storedRowValues)
+            && (filter is null || EvaluateIndexFilter(filter, table, DecodeFullRow(table, image, ref existingRowValues), batch) == true);
     }
+
+    // KeyIsGone for a key the scan looked for, its writers waited out in X.
+    private static bool NothingTakenAway(HeapTable table, long putBack, Func<byte[], bool> carried, BatchContext batch) =>
+        (table.SupersededKeyImages.IsEmptyLockFree() || !batch.AwaitSupersededRows(table, carried, LockMode.Exclusive))
+        && Volatile.Read(ref table.KeysPutBack) == putBack;
 
     // The scan's comparison: SqlValue equality per key column, two NULLs equal.
     private static bool RowCarriesKey(HeapTable table, byte[] rowBytes, int[] storageOrdinals, SqlValue[] storedRowValues)
@@ -1220,7 +1286,7 @@ partial class Simulation
 
     /// <summary>
     /// Drops the key sets this statement built for <paramref name="table"/>'s
-    /// non-persisted computed keys (<see cref="ComputedKeySetFor"/>): they miss
+    /// non-persisted computed keys (<see cref="AdmitsComputedKey"/>): they miss
     /// rows another session wrote since, and a row checked again is already
     /// in them.
     /// </summary>
@@ -1245,80 +1311,103 @@ partial class Simulation
     /// uniqueness check waits in X, as real's second writer of a key requests
     /// X on it, and a foreign key's check in S (probed 2026-10-01).
     /// </summary>
-    private static void AwaitUncommittedKeyWriters(BatchContext batch, HeapTable table, int[] storageOrdinals, SqlType[] commons, SqlValueKey probe, LockMode mode = LockMode.Exclusive) =>
-        _ = MeetsUncommittedKeyWriters(batch, table, storageOrdinals, commons, probe, mode);
+    private static void AwaitUncommittedKeyWriters(BatchContext batch, HeapTable table, int[] storageOrdinals, SqlType[] commons, SqlValueKey probe, LockMode mode = LockMode.Exclusive)
+    {
+        if (batch.IsSkipping)
+            return;
+        // Real waits on the key's lock in the unique index that holds it,
+        // which is where the lock DMVs report the wait.
+        var reportedKey = IsUniqueKeyTuple(table, storageOrdinals);
+        try
+        {
+            _ = batch.AwaitSupersededKeyHolders(table, storageOrdinals, commons, probe, mode, reportedKey);
+            _ = batch.AwaitLiveKeyHolders(table, storageOrdinals, commons, probe, mode, reportedKey);
+        }
+        catch (SimulatedSqlException timeout) when (timeout.Number == 1222 && mode == LockMode.Exclusive)
+        {
+            // Real's uniqueness check reports its timeout at state 47
+            // (probed 2026-10-03 against SQL Server 2025).
+            throw SimulatedSqlException.LockRequestTimeOutExceeded(47);
+        }
+    }
 
     /// <summary>
     /// Whether a committed row — other than <paramref name="excluded"/>'s, and
-    /// passing <paramref name="filter"/> — carries <paramref name="probe"/>. A
-    /// row another session wrote there since the check waited
-    /// (<see cref="AwaitUncommittedKeyWriters"/>) is found too, and may yet go
-    /// with that session's rollback, and one it took away may yet come back, so
-    /// either answer counts only once nobody's uncommitted write stands on the
-    /// key (<see cref="KeyStandsAsRead"/>).
+    /// passing <paramref name="filter"/> — carries <paramref name="probe"/>.
     /// </summary>
     private static bool KeyIsCarried(
+        BatchContext batch, HeapTable table, int[] storageOrdinals, SqlType[] commons, SqlValueKey probe, LockMode mode = LockMode.Exclusive,
+        BooleanExpression? filter = null, HashSet<(int, int)>? excluded = null) =>
+        FindCarrier(batch, table, storageOrdinals, commons, probe, mode, filter, excluded) is not null;
+
+    /// <summary>
+    /// <see cref="KeyIsCarried"/>, answering the row. One another session wrote
+    /// there since the check waited (<see cref="AwaitUncommittedKeyWriters"/>)
+    /// is found too, and may yet go with that session's rollback, and one it
+    /// took away may yet come back, so either answer counts only once nobody's
+    /// uncommitted write stands on it: the row found read again as it was, its
+    /// writer waited out, or none found, no delete of the key in flight
+    /// (<see cref="KeyIsGone"/>). What others write beside the key is no reason
+    /// to read it again.
+    /// </summary>
+    private static ((int Page, int Slot) Address, byte[] Bytes)? FindCarrier(
         BatchContext batch, HeapTable table, int[] storageOrdinals, SqlType[] commons, SqlValueKey probe, LockMode mode = LockMode.Exclusive,
         BooleanExpression? filter = null, HashSet<(int, int)>? excluded = null)
     {
         AwaitUncommittedKeyWriters(batch, table, storageOrdinals, commons, probe, mode);
         for (var reads = 1; ; reads++)
         {
-            var (generation, putBack) = (Volatile.Read(ref table.Heap.MutationGeneration), Volatile.Read(ref table.KeysPutBack));
-            var found = Found();
-            if (reads == MaxTargetWalks || KeyStandsAsRead(batch, table, storageOrdinals, commons, probe, mode, found, generation, putBack))
+            var putBack = Volatile.Read(ref table.KeysPutBack);
+            var found = Find();
+            if (reads == MaxTargetWalks || (found is { } row ? Stands(row.Address, row.Bytes) : KeyIsGone(batch, table, storageOrdinals, commons, probe, mode, putBack)))
                 return found;
         }
 
-        bool Found()
+        ((int Page, int Slot) Address, byte[] Bytes)? Find()
         {
-            var cache = HeapSeekCache.For(table.Heap);
-            if (filter is null && excluded is null)
-                return cache.AnyRowMatches(table.Heap, table.StoredColumns, storageOrdinals, commons, probe);
             SqlValue[]? values = null;
-            foreach (var (page, slot, bytes) in cache.MatchingRows(table.Heap, table.StoredColumns, storageOrdinals, commons, probe))
+            foreach (var (page, slot, bytes) in HeapSeekCache.For(table.Heap).MatchingRows(table.Heap, table.StoredColumns, storageOrdinals, commons, probe))
             {
                 if (excluded?.Contains((page, slot)) != true
                     && (filter is null || EvaluateIndexFilter(filter, table, DecodeFullRow(table, bytes, ref values), batch) == true))
                 {
-                    return true;
+                    return ((page, slot), bytes);
                 }
             }
-            return false;
+            return null;
+        }
+
+        bool Stands((int Page, int Slot) address, byte[] bytes)
+        {
+            try
+            {
+                return (batch.IsSkipping || !batch.AwaitLiveKeyHolder(table, address, storageOrdinals, probe, mode, IsUniqueKeyTuple(table, storageOrdinals)))
+                    && table.Heap.ReadLiveRow(address.Page, address.Slot) is { } now && now.AsSpan().SequenceEqual(bytes);
+            }
+            catch (SimulatedSqlException timeout) when (timeout.Number == 1222 && mode == LockMode.Exclusive)
+            {
+                throw SimulatedSqlException.LockRequestTimeOutExceeded(47);
+            }
         }
     }
 
     /// <summary>
-    /// Whether what a read of <paramref name="probe"/> made of it still stands,
-    /// once any uncommitted write of the key has been waited out: rows carried
-    /// it (<paramref name="found"/>) and nothing was written since
-    /// <paramref name="generation"/>, or none did and none was put back since
-    /// <paramref name="putBack"/>, both noted ahead of the read. A key found
-    /// gone asks less, since inserts beside it move the generation all the time.
+    /// Whether <paramref name="probe"/>, which a read of <paramref name="table"/>
+    /// found on no row, or on all the rows that have it, isn't on one the read
+    /// missed: no other session has taken it off a row and not committed, each
+    /// that had being waited out, and none has been put back since
+    /// <paramref name="putBack"/>, <see cref="HeapTable.KeysPutBack"/> as of
+    /// ahead of the read.
     /// </summary>
-    private static bool KeyStandsAsRead(
-        BatchContext batch, HeapTable table, int[] storageOrdinals, SqlType[] commons, SqlValueKey probe, LockMode mode, bool found, long generation, long putBack) =>
-        !MeetsUncommittedKeyWriters(batch, table, storageOrdinals, commons, probe, mode, found)
-        && (found ? Volatile.Read(ref table.Heap.MutationGeneration) == generation : Volatile.Read(ref table.KeysPutBack) == putBack);
-
-    // AwaitUncommittedKeyWriters, saying whether a live row's writer was met; or,
-    // for a key no live row carries, whether that of a row it was taken from was.
-    private static bool MeetsUncommittedKeyWriters(BatchContext batch, HeapTable table, int[] storageOrdinals, SqlType[] commons, SqlValueKey probe, LockMode mode, bool carried = true)
+    private static bool KeyIsGone(BatchContext batch, HeapTable table, int[] storageOrdinals, SqlType[] commons, SqlValueKey probe, LockMode mode, long putBack)
     {
-        if (batch.IsSkipping)
-            return false;
-        // Real waits on the key's lock in the unique index that holds it,
-        // which is where the lock DMVs report the wait.
-        var reportedKey = IsUniqueKeyTuple(table, storageOrdinals);
         try
         {
-            var taken = batch.AwaitSupersededKeyHolders(table, storageOrdinals, commons, probe, mode, reportedKey);
-            return !carried ? taken : batch.AwaitLiveKeyHolders(table, storageOrdinals, commons, probe, mode, reportedKey);
+            return (batch.IsSkipping || !batch.AwaitSupersededKeyHolders(table, storageOrdinals, commons, probe, mode, IsUniqueKeyTuple(table, storageOrdinals)))
+                && Volatile.Read(ref table.KeysPutBack) == putBack;
         }
         catch (SimulatedSqlException timeout) when (timeout.Number == 1222 && mode == LockMode.Exclusive)
         {
-            // Real's uniqueness check reports its timeout at state 47
-            // (probed 2026-10-03 against SQL Server 2025).
             throw SimulatedSqlException.LockRequestTimeOutExceeded(47);
         }
     }
@@ -1442,9 +1531,7 @@ partial class Simulation
             if (!index.KeysAreStored)
             {
                 var fullOrdinals = index.KeyFullOrdinals;
-                var keys = ComputedKeySetFor(destinationTable, index, fullOrdinals, index.Filter, batch);
-                var candidate = new SqlValueKey(ReadKeyByFullOrdinals(fullOrdinals, rowValues));
-                if (!keys.Add(candidate))
+                if (!AdmitsComputedKey(destinationTable, index, fullOrdinals, index.Filter, batch, new SqlValueKey(ReadKeyByFullOrdinals(fullOrdinals, rowValues))))
                     checks.Note(destinationTable, index, index.IgnoreDupKey ? null : UniqueIndexViolationOnComputedKey(index, qualifiedTableName, rowValues));
                 continue;
             }

@@ -711,10 +711,13 @@ Two sources feed the wait (`Simulation.AwaitUncommittedKeyWriters`, called once 
   Keeping only the latest let a key moved from 1 to 50 to 60 be inserted again as 1, and the rollback left two rows with one primary key (probed 2026-12-24 against SQL Server 2025, where the insert waits; `UncommittedKeyMoveTests`).
   An entry retires with the final release of its row X — `LockResource.RowAddress` tells `LockManager.Release` which — so the registry holds only writes still in flight, and a session's own entries are never consulted by its own checks.
 
-A row found under the key counts as a duplicate, or as the parent a foreign key needs, only once nobody's uncommitted write stands on it (`Simulation.KeyIsCarried`), and a key found gone, only once nobody's uncommitted delete took it: a write begun after the check waited is waited out in turn, and the key read again (`Simulation.KeyStandsAsRead`).
-The rows a parent's delete or key change looks for are read the same way, or a child deleted between the wait and the read goes unmatched, and its rollback leaves it without its parent.
+A row found under the key counts as a duplicate, or as the parent a foreign key needs, only once nobody's uncommitted write stands on it (`Simulation.KeyIsCarried`), and a key found gone, only once nobody's uncommitted delete took it: a write begun after the check waited is waited out in turn, and the key read again (`Simulation.FindCarrier`, `Simulation.KeyIsGone`).
+Only what touches the key counts: asking that the table hadn't changed at all read a busy one 64 times and then took the last read unasked.
+The rows a cascade writes, and the edges a deleted node had, are read once, and every row the read may have passed over is added to them: one another session has deleted or rewritten and not committed, and one put back since the read began, which the journal has (`Simulation.RowsPassedOver`).
+Each is then held, which tells whether it stands.
+Reading again until nothing had changed never ended beside a session deleting and rolling back one row without pause, and after its 64 reads left the row without its parent.
 
-A check whose key has a NULL component scans rather than seeks, and waits on a live row carrying the key the same way; it doesn't consult the delete registry, so a NULL key an uncommitted DELETE took away is free to reuse at once.
+A check whose key has a NULL component scans rather than seeks, and one over a computed column that isn't stored asks a set of the table's keys the statement builds (`Simulation.ComputedKeyIsCarried`); both wait on the same writers as a seek does, a live row's and a deleted one's (probed 2026-12-26 against SQL Server 2025; `tools/concurrency`, `keys-computed`).
 
 A uniqueness check waits in **X**, as real's second writer of a key requests X on it (probed 2026-10-01 against SQL Server 2025: `LCK_M_X` on the first writer's `KEY` for an INSERT and a key-moving UPDATE alike, a NULL in a UNIQUE column included); a foreign key's check waits in S.
 

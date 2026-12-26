@@ -9,6 +9,11 @@
 @update: merge update = merge c using (values (1, 1)) s (id, pid) on c.id = s.id when matched then update set pid = s.pid;
 @action: cascade = cascade
 @action: set null = set null
+@write: insert = insert p values (5)
+@write: delete = delete p where k = 6
+@write: other = insert p values (9)
+@of: five = 5
+@of: six = 6
 @end: commit = commit
 @end: rollback = rollback
 
@@ -178,3 +183,44 @@ A: insert c values (1, 9, 1)
 A: insert c values (2, 9, -1)
 A: update c set id = 1, pid = 9 where id = 1
 O: select id, pid from c order by id
+
+## a foreign key added for a child of {of} as its parent is written: {write}, then {end}
+S: create table p (k int primary key); insert p values (6); create table c (i int primary key, f int); insert c values (1, {of})
+A: begin tran; {write}
+B: alter table c add constraint fk foreign key (f) references p
+waits
+A: {end}
+B?
+O: select f from c where f not in (select k from p)
+O: select is_not_trusted from sys.foreign_keys
+
+## a table made with a foreign key as its parent is written: {write}, then {end}
+S: create table p (k int primary key); insert p values (6)
+A: begin tran; {write}
+B: create table c (i int primary key, f int references p)
+waits
+A: {end}
+B?
+O: select name from sys.tables order by name
+
+## a foreign key added beside a reader of its parent
+S: create table p (k int primary key); insert p values (6); create table c (i int primary key, f int)
+A: begin tran; select k from p with (holdlock)
+B: begin tran; alter table c add constraint fk foreign key (f) references p
+waits
+A: commit
+B?
+C: select k from p
+waits
+B: commit
+C?
+
+## an edge read as its node goes, then {end}
+S: create table n (id int primary key) as node; create table e (v int, constraint ec connection (n to n)) as edge; insert n values (1), (2); insert e ($from_id, $to_id, v) values ((select $node_id from n where id = 1), (select $node_id from n where id = 2), 0)
+A: begin tran; delete e
+B: delete n where id = 1
+waits
+A: {end}
+B?
+O: select id from n order by id
+O: select count(*) from e

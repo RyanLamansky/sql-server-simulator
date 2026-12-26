@@ -476,4 +476,29 @@ public sealed class UncommittedKeyMoveTests
         IsEmpty(wrong);
         AreEqual($"{whole} {landed}", sim.ExecuteScalar("select concat(string_agg(k, ',') within group (order by k), ' ', sum(n)) from t"));
     }
+
+    /// <summary>
+    /// A key no seek finds, over a computed column that isn't stored or with a
+    /// NULL in it, is waited for like any other (probed 2026-12-26 against SQL
+    /// Server 2025): let through, the insert left two rows with one unique key
+    /// once the other transaction rolled back.
+    /// </summary>
+    [TestMethod]
+    [DataRow("a int null, b as a + 1, unique (b)", "delete u where a = 10", "insert u (k, a) values (3, 10)", 2627)]
+    [DataRow("a int null, b as a + 1, index ub unique (b)", "update u set a = 50 where a = 10", "insert u (k, a) values (3, 10)", 2601)]
+    [DataRow("a int null, b as a + 1, unique (b)", "delete u where a = 10", "update u set a = 10 where k = 2", 2627)]
+    [DataRow("a int null, unique (a)", "delete u where a is null", "insert u (k, a) values (3, null)", 2627)]
+    [DataRow("a int null, unique (a)", "update u set a = 50 where a is null", "update u set a = null where k = 2", 2627)]
+    public async Task WriteOfAKeyNoSeekFinds_WaitsAndFindsItTaken(string columns, string takes, string write, int refusal)
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery($"create table u (k int not null primary key, {columns}); insert u (k, a) values (1, {(takes.Contains("null", StringComparison.Ordinal) ? "null" : "10")}), (2, 20)");
+        using var holder = sim.CreateOpenConnection();
+        using var writer = sim.CreateOpenConnection();
+        _ = holder.CreateCommand("begin tran; " + takes).ExecuteNonQuery();
+        var blocked = await sim.StartBlocked(writer, write, TestContext.CancellationToken);
+        _ = holder.CreateCommand("rollback").ExecuteNonQuery();
+        AreEqual(refusal, (await ThrowsExactlyAsync<SimulatedSqlException>(() => blocked)).Number);
+        AreEqual(2, sim.ExecuteScalar("select count(*) from u"));
+    }
 }

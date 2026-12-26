@@ -385,16 +385,41 @@ partial class Simulation
             // An edge another session is deleting or inserting reaches the node
             // or doesn't once that write settles.
             var lockable = IsLockableTable(edge);
+            var reaches = ReachesNode(edge, node.ObjectId, deletedIds);
             if (lockable)
                 context.Batch.AwaitUncommittedDeletes(edge);
-            var reaching = EdgesReaching(edge, node.ObjectId, deletedIds);
+            List<(int PageIndex, int SlotIndex, SqlValue[] Full)> reaching;
+            for (var reads = 1; ; reads++)
+            {
+                var since = lockable ? edge.Heap.JournaledGeneration() : 0;
+                reaching = EdgesReaching(edge, reaches);
+                if (!lockable)
+                    break;
+                if (RowsPassedOver(context.Batch, edge, since, image => reaches(DecodeFullRow(edge, image))) is { } passed)
+                {
+                    var met = new HashSet<(int, int)>(reaching.Select(static row => (row.PageIndex, row.SlotIndex)));
+                    foreach (var (address, image) in passed)
+                    {
+                        if (met.Add(address))
+                            reaching.Add((address.Page, address.Slot, DecodeFullRow(edge, image)));
+                    }
+                    break;
+                }
+                if (reads == MaxTargetWalks)
+                    break;
+            }
             if (!constraint.CascadeOnDelete)
             {
                 foreach (var (pageIndex, slotIndex, _) in reaching)
                 {
-                    if (lockable)
-                        _ = context.Batch.AwaitRowWritersOf(edge, edge.GetOrCreateRowLock(pageIndex, slotIndex));
-                    if (edge.Heap.ReadLiveRow(pageIndex, slotIndex) is not null)
+                    // Held as it is read, or its next delete could be under way by then.
+                    var resource = lockable ? edge.GetOrCreateRowLock(pageIndex, slotIndex) : null;
+                    if (resource is not null)
+                        context.Batch.AcquireStatementLock(resource, LockMode.Shared);
+                    var stands = edge.Heap.ReadLiveRow(pageIndex, slotIndex) is not null;
+                    if (resource is not null)
+                        context.Batch.ReleaseStatementLock(resource, LockMode.Shared);
+                    if (stands)
                         throw SimulatedSqlException.EdgeReferenceConflict("DELETE", constraint.Name, database.Name, QualifiedEdgeName(database, edge));
                 }
                 continue;
@@ -414,25 +439,31 @@ partial class Simulation
         }
     }
 
-    private static List<(int PageIndex, int SlotIndex, SqlValue[] Full)> EdgesReaching(HeapTable edge, int nodeObjectId, HashSet<long> nodeIds)
+    // Whether a row of `edge` goes from or to one of the nodes `nodeIds` of the table `nodeObjectId`.
+    private static Func<SqlValue[], bool> ReachesNode(HeapTable edge, int nodeObjectId, HashSet<long> nodeIds)
     {
         var (fromObjOrdinal, fromOrdinal, toObjOrdinal, toOrdinal) = (
             GraphColumns.OrdinalOf(edge, GraphColumnKind.FromObjId),
             GraphColumns.OrdinalOf(edge, GraphColumnKind.FromId),
             GraphColumns.OrdinalOf(edge, GraphColumnKind.ToObjId),
             GraphColumns.OrdinalOf(edge, GraphColumnKind.ToId));
-        var reaching = new List<(int, int, SqlValue[])>();
-        foreach (var (pageIndex, slotIndex, bytes) in edge.Heap.EnumerateRowsWithAddress())
-        {
-            var full = DecodeFullRow(edge, bytes);
-            if (Reaches(full[fromObjOrdinal], full[fromOrdinal]) || Reaches(full[toObjOrdinal], full[toOrdinal]))
-                reaching.Add((pageIndex, slotIndex, full));
-        }
-        return reaching;
+        return full => Reaches(full[fromObjOrdinal], full[fromOrdinal]) || Reaches(full[toObjOrdinal], full[toOrdinal]);
 
         bool Reaches(SqlValue objectId, SqlValue id) =>
             !objectId.IsNull && !id.IsNull
             && objectId.CoerceTo(SqlType.Int32).AsInt32 == nodeObjectId
             && nodeIds.Contains(id.CoerceTo(SqlType.BigInt).AsInt64);
+    }
+
+    private static List<(int PageIndex, int SlotIndex, SqlValue[] Full)> EdgesReaching(HeapTable edge, Func<SqlValue[], bool> reaches)
+    {
+        var reaching = new List<(int, int, SqlValue[])>();
+        foreach (var (pageIndex, slotIndex, bytes) in edge.Heap.EnumerateRowsWithAddress())
+        {
+            var full = DecodeFullRow(edge, bytes);
+            if (reaches(full))
+                reaching.Add((pageIndex, slotIndex, full));
+        }
+        return reaching;
     }
 }

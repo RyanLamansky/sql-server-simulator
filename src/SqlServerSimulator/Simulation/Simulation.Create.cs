@@ -5037,6 +5037,19 @@ partial class Simulation
                     pf.ConstraintName ?? AutoForeignKeyName(childTable.Name, pf.ChildColumnNames, pending.IndexOf(pf)),
                     pf.ReferencedTable.ToString());
             }
+            // The referenced table is redefined too, so its writers are waited
+            // out and it is held to the transaction's end, by a CREATE TABLE as
+            // by an ALTER (probed 2026-12-26 against SQL Server 2025); another
+            // may answer to the name by then.
+            if (!context.Batch.IsSkipping && !ReferenceEquals(referencedTable, childTable))
+            {
+                context.Batch.AcquireTableRedefinitionLock(referencedTable);
+                while (context.Batch.TryResolveTable(pf.ReferencedTable, out var standing) && !ReferenceEquals(standing, referencedTable))
+                {
+                    referencedTable = standing;
+                    context.Batch.AcquireTableRedefinitionLock(referencedTable);
+                }
+            }
             // A memory-optimized table's foreign key reaches only another
             // memory-optimized table, takes no referential action and no NOT
             // FOR REPLICATION (probed 2026-10-02 against SQL Server 2025).

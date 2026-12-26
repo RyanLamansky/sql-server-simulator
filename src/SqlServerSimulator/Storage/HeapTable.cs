@@ -1066,7 +1066,8 @@ internal sealed class HeapTable : SchemaObject
 
     /// <summary>
     /// Whether two images of a row differ in a key column of any of the table's
-    /// keys and indexes. A key over a computed column that isn't stored, which
+    /// keys and indexes, or in one a foreign key of its refers by, which a
+    /// write of the parent looks rows up by, indexed or not. A key over a computed column that isn't stored, which
     /// no image holds, may differ whenever the images do.
     /// </summary>
     internal bool KeysDiffer(byte[] before, byte[] after)
@@ -1081,24 +1082,33 @@ internal sealed class HeapTable : SchemaObject
             if (AnyDiffers(index.KeyStorageOrdinals))
                 return true;
         }
+        foreach (var foreignKey in this.OutgoingForeignKeys)
+        {
+            foreach (var column in foreignKey.ChildColumnOrdinals)
+            {
+                if (Differs(this.StorageOrdinals[column]))
+                    return true;
+            }
+        }
         return false;
 
         bool AnyDiffers(int[] ordinals)
         {
             foreach (var ordinal in ordinals)
             {
-                if (ordinal < 0)
-                {
-                    if (!before.AsSpan().SequenceEqual(after))
-                        return true;
-                    continue;
-                }
-                var old = RowDecoder.DecodeColumn(this.StoredColumns, before, ordinal, this.Heap);
-                var now = RowDecoder.DecodeColumn(this.StoredColumns, after, ordinal, this.Heap);
-                if (old.IsNull != now.IsNull || (!old.IsNull && !old.IsIdenticalTo(now)))
+                if (Differs(ordinal))
                     return true;
             }
             return false;
+        }
+
+        bool Differs(int ordinal)
+        {
+            if (ordinal < 0)
+                return !before.AsSpan().SequenceEqual(after);
+            var old = RowDecoder.DecodeColumn(this.StoredColumns, before, ordinal, this.Heap);
+            var now = RowDecoder.DecodeColumn(this.StoredColumns, after, ordinal, this.Heap);
+            return old.IsNull != now.IsNull || (!old.IsNull && !old.IsIdenticalTo(now));
         }
     }
 

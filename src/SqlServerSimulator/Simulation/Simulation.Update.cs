@@ -3223,7 +3223,7 @@ partial class Simulation
         HashSet<(int, int)>? affectedAddrs = null;
 
         var affectedKeys = new AffectedKeyIndex?[table.KeyConstraints.Count];
-        var existingComputedKeys = new HashSet<SqlValueKey>?[table.KeyConstraints.Count];
+        var existingComputedKeys = new ComputedKeySet?[table.KeyConstraints.Count];
 
         for (var i = Math.Max(onlyRow, 0); i < (onlyRow < 0 ? affected.Count : onlyRow + 1); i++)
         {
@@ -3242,8 +3242,9 @@ partial class Simulation
                     if (!ComputedKeyMoved(constraint.FullOrdinals, affected[i], table, batch))
                         continue;
                     if ((onlyRow < 0 && ComputedKeySharedByAnotherAffectedRow(affected, i, constraint.FullOrdinals, table, filter: null, batch))
-                        || (existingComputedKeys[c] ??= BuildComputedKeySet(table, constraint.FullOrdinals, filter: null, batch, affectedAddrs ??= AffectedAddresses(affected)))
-                            .Contains(new SqlValueKey(ReadKeyByFullOrdinals(constraint.FullOrdinals, affected[i].FullNew))))
+                        || ComputedKeyIsCarried(
+                            batch, table, ref existingComputedKeys[c], constraint.FullOrdinals, filter: null, affectedAddrs ??= AffectedAddresses(affected),
+                            new SqlValueKey(ReadKeyByFullOrdinals(constraint.FullOrdinals, affected[i].FullNew))))
                     {
                         UpdateKeyViolations.Note(ref violations, table, affected.Count, i, constraint, KeyConstraintViolationOnComputedKey(table, constraint, affected[i].FullNew));
                     }
@@ -3308,7 +3309,7 @@ partial class Simulation
 
         var qualifiedTableName = QualifiedForViolation(table);
         var affectedKeys = new AffectedKeyIndex?[table.Indexes.Count];
-        var existingComputedKeys = new HashSet<SqlValueKey>?[table.Indexes.Count];
+        var existingComputedKeys = new ComputedKeySet?[table.Indexes.Count];
 
         for (var i = Math.Max(onlyRow, 0); i < (onlyRow < 0 ? affected.Count : onlyRow + 1); i++)
         {
@@ -3348,8 +3349,9 @@ partial class Simulation
                 if (!index.KeysAreStored)
                 {
                     if ((onlyRow < 0 && ComputedKeySharedByAnotherAffectedRow(affected, i, index.KeyFullOrdinals, table, index.Filter, batch))
-                        || (existingComputedKeys[x] ??= BuildComputedKeySet(table, index.KeyFullOrdinals, index.Filter, batch, affectedAddrs ??= AffectedAddresses(affected)))
-                            .Contains(new SqlValueKey(ReadKeyByFullOrdinals(index.KeyFullOrdinals, myFull))))
+                        || ComputedKeyIsCarried(
+                            batch, table, ref existingComputedKeys[x], index.KeyFullOrdinals, index.Filter, affectedAddrs ??= AffectedAddresses(affected),
+                            new SqlValueKey(ReadKeyByFullOrdinals(index.KeyFullOrdinals, myFull))))
                     {
                         UpdateKeyViolations.Note(ref violations, table, affected.Count, i, index, UniqueIndexViolationOnComputedKey(index, qualifiedTableName, myFull));
                     }

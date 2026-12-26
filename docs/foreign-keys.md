@@ -64,6 +64,7 @@ Self-referencing FKs are supported (the parent table is already in its schema di
 Ahead of resolving the referenced table, a three-part name naming another database is **Msg 1763** and a permanent table's reference to a temporary one **Msg 1766** (named by the constraint or its first column), each then Msg 1750, and a referenced column list of another length than the referencing one **Msg 8139** alone (probed 2026-10-01 against SQL Server 2025).
 
 The validation runs across the full pending FK list *before* mutating either table's `OutgoingForeignKeys` / `IncomingForeignKeys`.
+The referenced table is redefined too: a `CREATE TABLE` or `ALTER TABLE` making the key takes its Sch-M, waiting out its writers, and holds it to the transaction's end (probed 2026-12-26 against SQL Server 2025).
 A failure unwinds the partial `CREATE TABLE` by removing the new table from its dict.
 
 Messages 1767, 1770, 1773, 1776, 1778, 1753 and 1757 end the batch and roll the transaction back, from `CREATE TABLE` as from `ALTER TABLE … ADD`; caught by `TRY`, they doom it (`XACT_STATE()` -1, `ERROR_NUMBER()` 1750) (probed 2026-09-28 against SQL Server 2025).

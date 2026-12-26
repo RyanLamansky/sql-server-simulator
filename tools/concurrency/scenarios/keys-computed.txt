@@ -1,0 +1,45 @@
+-- Keys no seek reaches: over a computed column that isn't stored, or with a
+-- NULL in them. A check of one waits for the same writers as any other.
+@key: constraint = a int null, b as a + 1, unique (b)
+@key: index = a int null, b as a + 1, index u unique (b)
+@key: null = a int null, b int null default 5, unique (a, b)
+@take: delete = delete t where k = 1
+@take: move = update t set a = 50 where k = 1
+@end: commit = commit
+@end: rollback = rollback
+
+## {key}: insert of a key {take} takes away, then {end}
+S: create table t (k int primary key, {key}); insert t (k, a) values (1, 10), (2, 20)
+A: begin tran; {take}
+B: insert t (k, a) values (3, 10)
+waits
+A: {end}
+B?
+O: select k, a from t order by k
+
+## {key}: update to a key {take} takes away, then {end}
+S: create table t (k int primary key, {key}); insert t (k, a) values (1, 10), (2, 20)
+A: begin tran; {take}
+B: update t set a = 10 where k = 2
+waits
+A: {end}
+B?
+O: select k, a from t order by k
+
+## {key}: insert of a key another inserts, then {end}
+S: create table t (k int primary key, {key}); insert t (k, a) values (2, 20)
+A: begin tran; insert t (k, a) values (1, 10)
+B: insert t (k, a) values (3, 10)
+waits
+A: {end}
+B?
+O: select k, a from t order by k
+
+## null key: insert of a NULL {take} takes away, then {end}
+S: create table t (k int primary key, a int null, unique (a)); insert t values (1, null), (2, 20)
+A: begin tran; {take}
+B: insert t values (3, null)
+waits
+A: {end}
+B?
+O: select k, a from t order by k

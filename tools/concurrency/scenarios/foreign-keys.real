@@ -215,8 +215,8 @@ C: delete p where id = 1
   C waits
 A: commit
   A: done
-  B: 1 affected
   C: Msg 1205 state 51: Transaction (Process ID n) was deadlocked on lock resources with another process and has been chosen as the deadlock victim. Rerun the transaction.
+  B: 1 affected
 B?
 C?
 O: select id from p order by id
@@ -1236,4 +1236,332 @@ A: update c set id = 1, pid = 9 where id = 1
   A: Msg 547 state 0: The UPDATE statement conflicted with the FOREIGN KEY constraint "FK__c__pid". The conflict occurred in database "db", table "dbo.p", column 'id'. The statement has been terminated.
 O: select id, pid from c order by id
   1 rows [1|1]
+
+## a foreign key added for a child of five as its parent is written: insert, then commit #02bcde8f
+A: begin tran; insert p values (5)
+  A: 1 affected
+B: alter table c add constraint fk foreign key (f) references p
+  B waits
+waits
+  B LCK_M_SCH_M behind A
+A: commit
+  A: done
+  B: done
+B?
+O: select f from c where f not in (select k from p)
+  0 rows []
+O: select is_not_trusted from sys.foreign_keys
+  1 rows [False]
+
+## a foreign key added for a child of five as its parent is written: insert, then rollback #758c843b
+A: begin tran; insert p values (5)
+  A: 1 affected
+B: alter table c add constraint fk foreign key (f) references p
+  B waits
+waits
+  B LCK_M_SCH_M behind A
+A: rollback
+  A: done
+  B: Msg 547 state 0: The ALTER TABLE statement conflicted with the FOREIGN KEY constraint "fk". The conflict occurred in database "db", table "dbo.p", column 'k'.
+B?
+O: select f from c where f not in (select k from p)
+  1 rows [5]
+O: select is_not_trusted from sys.foreign_keys
+  0 rows []
+
+## a foreign key added for a child of five as its parent is written: delete, then commit #a687fbaf
+A: begin tran; delete p where k = 6
+  A: 1 affected
+B: alter table c add constraint fk foreign key (f) references p
+  B waits
+waits
+  B LCK_M_SCH_M behind A
+A: commit
+  A: done
+  B: Msg 547 state 0: The ALTER TABLE statement conflicted with the FOREIGN KEY constraint "fk". The conflict occurred in database "db", table "dbo.p", column 'k'.
+B?
+O: select f from c where f not in (select k from p)
+  1 rows [5]
+O: select is_not_trusted from sys.foreign_keys
+  0 rows []
+
+## a foreign key added for a child of five as its parent is written: delete, then rollback #0f2d534f
+A: begin tran; delete p where k = 6
+  A: 1 affected
+B: alter table c add constraint fk foreign key (f) references p
+  B waits
+waits
+  B LCK_M_SCH_M behind A
+A: rollback
+  A: done
+  B: Msg 547 state 0: The ALTER TABLE statement conflicted with the FOREIGN KEY constraint "fk". The conflict occurred in database "db", table "dbo.p", column 'k'.
+B?
+O: select f from c where f not in (select k from p)
+  1 rows [5]
+O: select is_not_trusted from sys.foreign_keys
+  0 rows []
+
+## a foreign key added for a child of five as its parent is written: other, then commit #e3ed78d4
+A: begin tran; insert p values (9)
+  A: 1 affected
+B: alter table c add constraint fk foreign key (f) references p
+  B waits
+waits
+  B LCK_M_SCH_M behind A
+A: commit
+  A: done
+  B: Msg 547 state 0: The ALTER TABLE statement conflicted with the FOREIGN KEY constraint "fk". The conflict occurred in database "db", table "dbo.p", column 'k'.
+B?
+O: select f from c where f not in (select k from p)
+  1 rows [5]
+O: select is_not_trusted from sys.foreign_keys
+  0 rows []
+
+## a foreign key added for a child of five as its parent is written: other, then rollback #35200651
+A: begin tran; insert p values (9)
+  A: 1 affected
+B: alter table c add constraint fk foreign key (f) references p
+  B waits
+waits
+  B LCK_M_SCH_M behind A
+A: rollback
+  A: done
+  B: Msg 547 state 0: The ALTER TABLE statement conflicted with the FOREIGN KEY constraint "fk". The conflict occurred in database "db", table "dbo.p", column 'k'.
+B?
+O: select f from c where f not in (select k from p)
+  1 rows [5]
+O: select is_not_trusted from sys.foreign_keys
+  0 rows []
+
+## a foreign key added for a child of six as its parent is written: insert, then commit #d097a6b7
+A: begin tran; insert p values (5)
+  A: 1 affected
+B: alter table c add constraint fk foreign key (f) references p
+  B waits
+waits
+  B LCK_M_SCH_M behind A
+A: commit
+  A: done
+  B: done
+B?
+O: select f from c where f not in (select k from p)
+  0 rows []
+O: select is_not_trusted from sys.foreign_keys
+  1 rows [False]
+
+## a foreign key added for a child of six as its parent is written: insert, then rollback #a71003de
+A: begin tran; insert p values (5)
+  A: 1 affected
+B: alter table c add constraint fk foreign key (f) references p
+  B waits
+waits
+  B LCK_M_SCH_M behind A
+A: rollback
+  A: done
+  B: done
+B?
+O: select f from c where f not in (select k from p)
+  0 rows []
+O: select is_not_trusted from sys.foreign_keys
+  1 rows [False]
+
+## a foreign key added for a child of six as its parent is written: delete, then commit #2a21f75d
+A: begin tran; delete p where k = 6
+  A: 1 affected
+B: alter table c add constraint fk foreign key (f) references p
+  B waits
+waits
+  B LCK_M_SCH_M behind A
+A: commit
+  A: done
+  B: Msg 547 state 0: The ALTER TABLE statement conflicted with the FOREIGN KEY constraint "fk". The conflict occurred in database "db", table "dbo.p", column 'k'.
+B?
+O: select f from c where f not in (select k from p)
+  1 rows [6]
+O: select is_not_trusted from sys.foreign_keys
+  0 rows []
+
+## a foreign key added for a child of six as its parent is written: delete, then rollback #d1b72e66
+A: begin tran; delete p where k = 6
+  A: 1 affected
+B: alter table c add constraint fk foreign key (f) references p
+  B waits
+waits
+  B LCK_M_SCH_M behind A
+A: rollback
+  A: done
+  B: done
+B?
+O: select f from c where f not in (select k from p)
+  0 rows []
+O: select is_not_trusted from sys.foreign_keys
+  1 rows [False]
+
+## a foreign key added for a child of six as its parent is written: other, then commit #b8167078
+A: begin tran; insert p values (9)
+  A: 1 affected
+B: alter table c add constraint fk foreign key (f) references p
+  B waits
+waits
+  B LCK_M_SCH_M behind A
+A: commit
+  A: done
+  B: done
+B?
+O: select f from c where f not in (select k from p)
+  0 rows []
+O: select is_not_trusted from sys.foreign_keys
+  1 rows [False]
+
+## a foreign key added for a child of six as its parent is written: other, then rollback #114f1034
+A: begin tran; insert p values (9)
+  A: 1 affected
+B: alter table c add constraint fk foreign key (f) references p
+  B waits
+waits
+  B LCK_M_SCH_M behind A
+A: rollback
+  A: done
+  B: done
+B?
+O: select f from c where f not in (select k from p)
+  0 rows []
+O: select is_not_trusted from sys.foreign_keys
+  1 rows [False]
+
+## a table made with a foreign key as its parent is written: insert, then commit #b48c288b
+A: begin tran; insert p values (5)
+  A: 1 affected
+B: create table c (i int primary key, f int references p)
+  B waits
+waits
+  B LCK_M_SCH_M behind A
+A: commit
+  A: done
+  B: done
+B?
+O: select name from sys.tables order by name
+  2 rows [c p]
+
+## a table made with a foreign key as its parent is written: insert, then rollback #74570b62
+A: begin tran; insert p values (5)
+  A: 1 affected
+B: create table c (i int primary key, f int references p)
+  B waits
+waits
+  B LCK_M_SCH_M behind A
+A: rollback
+  A: done
+  B: done
+B?
+O: select name from sys.tables order by name
+  2 rows [c p]
+
+## a table made with a foreign key as its parent is written: delete, then commit #d3597c98
+A: begin tran; delete p where k = 6
+  A: 1 affected
+B: create table c (i int primary key, f int references p)
+  B waits
+waits
+  B LCK_M_SCH_M behind A
+A: commit
+  A: done
+  B: done
+B?
+O: select name from sys.tables order by name
+  2 rows [c p]
+
+## a table made with a foreign key as its parent is written: delete, then rollback #75754073
+A: begin tran; delete p where k = 6
+  A: 1 affected
+B: create table c (i int primary key, f int references p)
+  B waits
+waits
+  B LCK_M_SCH_M behind A
+A: rollback
+  A: done
+  B: done
+B?
+O: select name from sys.tables order by name
+  2 rows [c p]
+
+## a table made with a foreign key as its parent is written: other, then commit #a2b2b3ff
+A: begin tran; insert p values (9)
+  A: 1 affected
+B: create table c (i int primary key, f int references p)
+  B waits
+waits
+  B LCK_M_SCH_M behind A
+A: commit
+  A: done
+  B: done
+B?
+O: select name from sys.tables order by name
+  2 rows [c p]
+
+## a table made with a foreign key as its parent is written: other, then rollback #280ba6e1
+A: begin tran; insert p values (9)
+  A: 1 affected
+B: create table c (i int primary key, f int references p)
+  B waits
+waits
+  B LCK_M_SCH_M behind A
+A: rollback
+  A: done
+  B: done
+B?
+O: select name from sys.tables order by name
+  2 rows [c p]
+
+## a foreign key added beside a reader of its parent #4dc32634
+A: begin tran; select k from p with (holdlock)
+  A: 1 rows [6]
+B: begin tran; alter table c add constraint fk foreign key (f) references p
+  B waits
+waits
+  B LCK_M_SCH_M behind A
+A: commit
+  A: done
+  B: done
+B?
+C: select k from p
+  C waits
+waits
+  C LCK_M_SCH_S behind B
+B: commit
+  B: done
+  C: 1 rows [6]
+C?
+
+## an edge read as its node goes, then commit #b1c57b77
+A: begin tran; delete e
+  A: 1 affected
+B: delete n where id = 1
+  B waits
+waits
+  B LCK_M_S behind A
+A: commit
+  A: done
+  B: 1 affected
+B?
+O: select id from n order by id
+  1 rows [2]
+O: select count(*) from e
+  1 rows [0]
+
+## an edge read as its node goes, then rollback #d2b4afd7
+A: begin tran; delete e
+  A: 1 affected
+B: delete n where id = 1
+  B waits
+waits
+  B LCK_M_S behind A
+A: rollback
+  A: done
+  B: Msg 547 state 0: The DELETE statement conflicted with the EDGE REFERENCE constraint "ec". The conflict occurred in database "db", table "dbo.e". The statement has been terminated.
+B?
+O: select id from n order by id
+  2 rows [1 2]
+O: select count(*) from e
+  1 rows [1]
 

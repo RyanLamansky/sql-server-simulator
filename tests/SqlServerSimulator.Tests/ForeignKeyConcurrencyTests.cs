@@ -189,4 +189,27 @@ public sealed class ForeignKeyConcurrencyTests
             AreEqual(error, (await ThrowsExactlyAsync<SimulatedSqlException>(() => blocked)).Number);
         AreEqual(error == 0 ? 0 : 1, sim.ExecuteScalar("select count(*) from e"));
     }
+
+    /// <summary>
+    /// A foreign key made while the table it refers to is being written waits
+    /// for that write, an ALTER and a CREATE TABLE alike, and is judged by what
+    /// comes of it (probed 2026-12-26 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("alter table c add constraint fk foreign key (f) references p", true)]
+    [DataRow("create table d (f int references p)", false)]
+    public async Task ForeignKeyMadeAsItsParentIsWritten_Waits(string make, bool refused)
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("create table p (k int primary key); create table c (f int); insert c values (5)");
+        using var writer = sim.CreateOpenConnection();
+        using var maker = sim.CreateOpenConnection();
+        _ = writer.CreateCommand("begin tran; insert p values (5)").ExecuteNonQuery();
+        var blocked = await sim.StartBlocked(maker, make, TestContext.CancellationToken);
+        _ = writer.CreateCommand("rollback").ExecuteNonQuery();
+        if (refused)
+            AreEqual(547, (await ThrowsExactlyAsync<SimulatedSqlException>(() => blocked)).Number);
+        else
+            _ = await blocked;
+    }
 }
