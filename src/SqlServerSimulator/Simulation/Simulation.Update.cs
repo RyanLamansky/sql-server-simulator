@@ -825,6 +825,11 @@ partial class Simulation
         var viewRows = MaterializeRowSelectiveViewRows(context, sourceView, positionedCursor is not null);
         // A statement whose client reads its OUTPUT rows as they come writes
         // each as it sends it, in the order real's plan for its shape does.
+        // What the variables the SET list assigns held as the statement began,
+        // where a conflict is judged by the WHERE once the walk has assigned them.
+        var assigned = where is null || target.Snapshot is not null || context.Batch.IsSkipping || Storage.VersionStore.WriterSnapshotXid(context.Batch, table) is null
+            ? []
+            : rawAssignments.Select(static assignment => assignment.Expr).OfType<AssignmentExpression>().Select(assignment => context.Batch.GetVariableSlot(assignment.VariableName)).Distinct().Select(static slot => (Slot: slot, slot.Value)).ToArray();
         var writeOrder = positionedCursor is null && sourceView is null && viewRows is null && !readsNoRow && WritesAsItSends(context.Batch, output)
             ? UpdateWriteOrder(context.Batch, table, setOrdinals, plan.ReadsSubquery ??= ReadsSubquery([where, .. rawAssignments.Select(static assignment => assignment.Expr)]), top)
             : WriteOrder.WholeFirst;
@@ -867,7 +872,7 @@ partial class Simulation
         LetGoOfReadRows(context.Batch, table, judgedRows, from: affected.Count);
         if (writeOrder == WriteOrder.ReadsFirst)
         {
-            CheckSnapshotConflictOnTombstonedRows(context, table, where, sourceView, target);
+            CheckConflicts();
             return SentAsWritten(output!, UpdateReadRows());
         }
         if (judgedRows is not null)
@@ -882,11 +887,27 @@ partial class Simulation
         // though the live row is tombstoned. Skipped for positioned updates —
         // the cursor already fixed a single live row.
         if (positionedCursor is null)
-            CheckSnapshotConflictOnTombstonedRows(context, table, where, sourceView, target);
+            CheckConflicts();
 
         var committed = CommitUpdate(context, table, affected, output, setOrdinals, sourceView, rowsLocked: true);
         positionedCursor?.Cursor.RefreshOptimisticSnapshot();
         return committed;
+
+        void CheckConflicts()
+        {
+            var reached = Array.ConvertAll(assigned, static variable => variable.Slot.Value);
+            foreach (var (slot, value) in assigned)
+                slot.Assign(value);
+            try
+            {
+                CheckSnapshotConflictOnTombstonedRows(context, table, where, sourceView, target);
+            }
+            finally
+            {
+                for (var i = 0; i < assigned.Length; i++)
+                    assigned[i].Slot.Assign(reached[i]);
+            }
+        }
 
         // Judges the row the walk met last and keeps it, judged again should
         // another session have written it first; null for a row the statement
@@ -935,7 +956,7 @@ partial class Simulation
                     {
                         // Asked once the walk has waited for the changes still
                         // open, each of which may be rolled back.
-                        CheckSnapshotConflictOnTombstonedRows(context, table, where, sourceView, target);
+                        CheckConflicts();
                         yield break;
                     }
                     var rowBytes = walk.Current;

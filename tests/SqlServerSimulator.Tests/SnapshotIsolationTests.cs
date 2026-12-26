@@ -663,6 +663,28 @@ public sealed class SnapshotIsolationTests
         _ = writer.CreateCommand("rollback").ExecuteNonQuery();
     }
 
+    /// <summary>
+    /// An UPDATE whose WHERE reads a variable its SET list assigns meets the
+    /// conflicts of the rows the variable named as it began, not of those it
+    /// names once the rows are written.
+    /// </summary>
+    [TestMethod]
+    [DataRow("declare @k int = 1; update acc set @k = @k + 1, bal = 0 output inserted.id where id between @k and @k + 1", true)]
+    [DataRow("declare @k int = 2; update acc set @k = @k - 1, bal = 0 output inserted.id where id = @k", false)]
+    [DataRow("declare @k int = 2; update acc set @k = @k - 1, bal = 0 where id = @k; select id from acc where bal = 0", false)]
+    public void Snapshot_UpdateAssigningAVariableItsWhereReads(string update, bool conflicts)
+    {
+        var sim = TwoAccounts();
+        using var writer = sim.CreateOpenConnection();
+        _ = writer.CreateCommand("set transaction isolation level snapshot; begin tran; select count(*) from acc").ExecuteScalar();
+        _ = sim.ExecuteNonQuery("delete acc where id = 1");
+
+        if (conflicts)
+            AreEqual(3960, ThrowsExactly<SimulatedSqlException>(() => writer.CreateCommand(update).ExecuteScalar()).Number);
+        else
+            AreEqual(2, writer.CreateCommand(update).ExecuteScalar());
+    }
+
     /// <summary>A <c>NOLOCK</c> read is dirty whatever versions its session reads, by a key as by a scan (probed 2026-12-25 against SQL Server 2025).</summary>
     [TestMethod]
     [DataRow("select v from t with (nolock) where id = 2")]

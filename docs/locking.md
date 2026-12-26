@@ -1052,15 +1052,15 @@ Uncaught, it rolls the transaction back; a `CATCH` finds the transaction open an
 An `UPDATE` or `DELETE` of one table, through a view, CTE or `TOP` as well, reads its rows as the transaction's snapshot sees them (`TargetRead.Snapshot`) and meets a conflict only on a row it writes (probed 2026-12-25 against SQL Server 2025).
 So a row put in since is no conflict and isn't written, nor is a row changed beyond where a `TOP` ends one, and a change still open is waited for, a conflict only if it commits.
 A write wholly through a seek of the clustered key, on the table or through a view or CTE with no `WHERE` of its own, and with no `TOP`, reads what stands, in real too, and a row put into the range since is a conflict.
+One through a view that gives the key column another name reads the snapshot here, and finds no conflict in such a row.
 Read live, as every write once did, an `UPDATE` failed for any row another session had put in that its `WHERE` passes, and at once for a change that might yet be rolled back.
 A joined write and a `MERGE` still read what stands.
 
-Auto-rolls back the SI transaction before throwing (probe-confirmed `@@TRANCOUNT = 0` in the CATCH block).
 A row another transaction changed so that the live row no longer matches the WHERE — its key moved, or the column the predicate reads — is a conflict too when the version the snapshot sees matches: the writer's pre-flight judges it by that version (`VersionStore.ResolveChangedLiveSlotForSnapshot`), as the next section's does a deleted row (probed 2026-09-28 against SQL Server 2025).
 
 ### Tombstoned-slot snapshot resolution
-A deleted slot whose pre-delete payload is still visible at the snapshot resolves through `VersionStore.ResolveTombstonedSlotForSnapshot`, at both sites — readers (the slot walk above) and writers (`Simulation.CheckSnapshotConflictOnTombstonedRows`, called at the top of UPDATE / DELETE before the affected-rows mutation loop).
-The writer-side scan decodes each candidate, evaluates the WHERE predicate against it, and raises Msg 3960 + auto-rolls back if WHERE matches a tombstoned-but-visible row.
+A deleted slot whose pre-delete payload is still visible at the snapshot resolves through `VersionStore.ResolveTombstonedSlotForSnapshot`, at both sites — readers (the slot walk above) and writers (`Simulation.CheckSnapshotConflictOnTombstonedRows`, which UPDATE and DELETE call once they have read their rows, and so waited for the changes still open).
+The writer-side scan decodes each candidate, evaluates the WHERE predicate against it, a variable the SET list assigns as it stood when the statement began, and raises Msg 3960 if WHERE matches a tombstoned-but-visible row.
 A chain whose address the heap no longer has — its page trimmed or truncated away — is swept after the slot walk.
 
 ### MVCC observability
