@@ -239,6 +239,7 @@ partial class Simulation
         var deleted = new List<(int PageIndex, int SlotIndex, SqlValue[]? FullOld)>();
         var needsFull = DeleteNeedsOldRows(context.Batch, table, (SchemaObject?)sourceView ?? table, output);
         var filtered = context.Batch.IsSkipping ? null : RowSecurity.For(context.Batch, table)?.Filter;
+        var test = TargetRowTest.For(table, sourceView, where, context.Batch);
 
         if (sourceView is null && where is not null && context.Batch.WritesPastLocks(table) && Selection.WhereIsClusteredKeySeek(table, where))
             context.Batch.WaitForWrittenRows(table);
@@ -447,6 +448,13 @@ partial class Simulation
         bool JudgeRow(int pageIndex, int slotIndex, byte[] rowBytes, out SqlValue[]? fullOld)
         {
             fullOld = null;
+            if (test is { ComesFirst: true })
+            {
+                if (!test.Passes(rowBytes, (pageIndex, slotIndex)))
+                    return false;
+                if (!needsFull)
+                    return true;
+            }
             SqlValue[]? fullValues = null;
             if (where is not null || sourceView is not null || needsFull || filtered is not null)
             {
@@ -469,7 +477,9 @@ partial class Simulation
             if (viewRows is not null && !viewRows.TryGetValue((pageIndex, slotIndex), out viewRow))
                 return false;
 
-            if (where is not null)
+            if (test is { ComesFirst: false } && !test.Passes(rowBytes, (pageIndex, slotIndex)))
+                return false;
+            if (test is null && where is not null)
             {
                 var localValues = fullValues!;
                 SqlValue Resolve(MultiPartName name) => ReadTargetRowColumn(context.Batch, table, sourceView, localValues, viewRow, (pageIndex, slotIndex), name);

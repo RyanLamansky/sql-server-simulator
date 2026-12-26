@@ -649,7 +649,10 @@ partial class Simulation
     /// names — off <paramref name="viewRow"/> for a windowed or row-limited
     /// body, else off the base row, a derived column through the view's
     /// projections (probed 2026-10-06 against SQL Server 2025) — and
-    /// otherwise by the table's, a graph pseudo-column included.
+    /// otherwise by the table's, a graph pseudo-column included. A computed
+    /// column whose expression fails for the row, which
+    /// <see cref="EvaluateComputedColumns"/> leaves NULL, raises its error here,
+    /// where the statement reads it (probed 2026-12-26 against SQL Server 2025).
     /// </summary>
     private static SqlValue ReadTargetRowColumn(BatchContext batch, HeapTable table, View? view, SqlValue[] row, SqlValue[]? viewRow, (int Page, int Slot) address, MultiPartName name)
     {
@@ -662,7 +665,7 @@ partial class Simulation
                     var baseOrd = view.BaseColumnOrdinals[v];
                     return viewRow is not null ? viewRow[v]
                         : baseOrd < 0 ? SingleBaseViewReader(batch, view, table)(row, v, batch)
-                        : row[baseOrd];
+                        : Base(baseOrd);
                 }
             }
             throw RowLocator.IsLocatorName(name)
@@ -672,12 +675,96 @@ partial class Simulation
         for (var k = 0; k < table.Columns.Length; k++)
         {
             if (batch.CurrentDatabase.Collation.Equals(table.Columns[k].Name, name.Leaf))
-                return row[k];
+                return Base(k);
         }
         return RowLocator.IsLocatorName(name) ? ReadTargetRowLocator(batch, table, row, address, name)
             : GraphColumns.FindPseudoColumn(table, name) is var pseudo and >= 0 ? row[pseudo]
             : HeapColumn.FindKeyPseudoColumn(table.Columns, name) is var key and >= 0 ? row[key]
             : throw SimulatedSqlException.InvalidColumnName(name);
+
+        SqlValue Base(int ordinal) => row[ordinal].IsNull && table.Columns[ordinal] is { Computed: not null, IsPersisted: false } ? EvaluateComputedColumn(table, row, ordinal, batch) : row[ordinal];
+    }
+
+    /// <summary>
+    /// The WHERE of an <c>UPDATE</c> or <c>DELETE</c> of one table, asked of row
+    /// after row as its walk meets them: it reads the columns it names off the
+    /// row's bytes and no other, where a scan that decoded every row whole spent
+    /// most of its time on rows it went on to pass over, their off-row values
+    /// read with them. One belongs to one statement's run.
+    /// </summary>
+    private sealed class TargetRowTest
+    {
+        private readonly HeapTable table;
+        private readonly View? view;
+        private readonly BatchContext batch;
+        private readonly BooleanExpression where;
+        private readonly RuntimeContext runtime;
+
+        // The names asked for and the table's column each is, -1 for one that is
+        // none of them (a pseudo-column, a locator, a column a view derives), found by the string a name's node hands in every time.
+        private (string Leaf, int Ordinal)[] names = [];
+
+        private byte[] bytes = [];
+        private (int Page, int Slot) address;
+        private SqlValue[]? decoded;
+
+        /// <summary>
+        /// Whether nothing is asked of a row ahead of this, as a row filter or a
+        /// view's own WHERE is, of the row decoded whole: one it fails is then
+        /// never decoded.
+        /// </summary>
+        public readonly bool ComesFirst;
+
+        private TargetRowTest(HeapTable table, View? view, BooleanExpression where, BatchContext batch)
+        {
+            this.ComesFirst = view?.VisibilityCheck is null && RowSecurity.For(batch, table)?.Filter is null;
+            (this.table, this.view, this.batch, this.where) = (table, view, batch, where);
+            this.runtime = new(this.Read, batch);
+        }
+
+        /// <summary>Null without a WHERE, and for a view or CTE that numbers or limits its rows, whose WHERE reads the rows it yields.</summary>
+        public static TargetRowTest? For(HeapTable table, View? view, BooleanExpression? where, BatchContext batch) =>
+            where is null || batch.IsSkipping || IsRowSelective(view)
+                ? null
+                : new(table, view, where, batch);
+
+        public bool Passes(byte[] bytes, (int Page, int Slot) address)
+        {
+            (this.bytes, this.address, this.decoded) = (bytes, address, null);
+            return this.where.Run(this.runtime) == true;
+        }
+
+        private SqlValue Read(MultiPartName name)
+        {
+            var ordinal = this.Find(name.Leaf);
+            if (ordinal >= 0)
+            {
+                var stored = this.table.StorageOrdinals[ordinal];
+                return stored >= 0
+                    ? RowDecoder.DecodeColumn(this.table.StoredColumns, this.bytes, stored, this.table.Heap)
+                    : EvaluateComputedColumn(this.table, this.decoded ??= DecodeFullRow(this.table, this.bytes), ordinal, this.batch);
+            }
+            var row = DecodeFullRow(this.table, this.bytes);
+            EvaluateComputedColumns(this.table, row, this.batch);
+            return ReadTargetRowColumn(this.batch, this.table, this.view, row, viewRow: null, this.address, name);
+        }
+
+        private int Find(string leaf)
+        {
+            foreach (var (known, at) in this.names)
+            {
+                if (ReferenceEquals(known, leaf))
+                    return at;
+            }
+            var collation = this.batch.CurrentDatabase.Collation;
+            var ordinal = this.view is null
+                ? Array.FindIndex(this.table.Columns, column => collation.Equals(column.Name, leaf))
+                : Array.FindIndex(this.view.OutputColumns, column => collation.Equals(column.Name, leaf)) is >= 0 and var output ? this.view.BaseColumnOrdinals[output] : -1;
+            // A name some expression spells afresh for every row isn't kept.
+            if (this.names.Length < 64)
+                this.names = [.. this.names, (leaf, ordinal)];
+            return ordinal;
+        }
     }
 
     /// <summary>

@@ -823,6 +823,7 @@ partial class Simulation
         else if (positionedCursor is null && Selection.MutationPlanStarts(table, where))
             RunUpdateStartupConstants(context, table, where is null ? [] : [where], assignments);
         var viewRows = MaterializeRowSelectiveViewRows(context, sourceView, positionedCursor is not null);
+        var test = TargetRowTest.For(table, sourceView, where, context.Batch);
         // A statement whose client reads its OUTPUT rows as they come writes
         // each as it sends it, in the order real's plan for its shape does.
         // What the variables the SET list assigns held as the statement began,
@@ -1002,6 +1003,8 @@ partial class Simulation
         // for the new values, and nothing in the SET list runs.
         (SqlValue[] NewValues, SqlValue[]? OldSnapshot)? JudgeRow(int pageIndex, int slotIndex, byte[] rowBytes, bool predicateOnly = false)
         {
+            if (test is { ComesFirst: true } && !test.Passes(rowBytes, (pageIndex, slotIndex)))
+                return null;
             var fullValues = DecodeFullRow(table, rowBytes);
             EvaluateComputedColumns(table, fullValues, context.Batch);
 
@@ -1023,7 +1026,9 @@ partial class Simulation
 
             SqlValue ResolveOriginal(MultiPartName name) => ReadTargetRowColumn(context.Batch, table, sourceView, fullValues, viewRow, (pageIndex, slotIndex), name);
 
-            if (where is not null && where.Run(new RuntimeContext(ResolveOriginal, context.Batch)) != true)
+            if (test is { ComesFirst: false } && !test.Passes(rowBytes, (pageIndex, slotIndex)))
+                return null;
+            if (test is null && where is not null && where.Run(new RuntimeContext(ResolveOriginal, context.Batch)) != true)
                 return null;
             if (predicateOnly)
                 return (fullValues, null);

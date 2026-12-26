@@ -569,4 +569,31 @@ public sealed class ComputedColumnTests
         Assert.AreEqual("Cannot resolve collation conflict between \"Latin1_General_CS_AS\" and \"SQL_Latin1_General_CP1_CI_AS\" in add operator occurring in CREATE TABLE statement column 3.", error.Message);
         Assert.AreEqual(16, error.State);
     }
+
+    /// <summary>
+    /// A write fails for a computed column whose expression fails for a row it
+    /// reads the column of, in its WHERE or its SET list, and for no other row
+    /// (probed 2026-12-26 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("update t set x = 7 where r > 1000", true)]
+    [DataRow("delete t where r > 1000", true)]
+    [DataRow("delete t where k = 2 and r > 1000", true)]
+    [DataRow("with c as (select * from t) delete c where r > 1000", true)]
+    [DataRow("with c as (select * from t where k > 1) delete c where r > 1000", true)]
+    [DataRow("update t set y = r", true)]
+    [DataRow("update t set y = isnull(r, -1) where k = 2", true)]
+    [DataRow("with c as (select k, r, y from t where k > 1) update c set y = r", true)]
+    [DataRow("declare @r int; update t set @r = r where k = 2", true)]
+    [DataRow("update t set x = 7 where k = 1 and r > 1000", false)]
+    [DataRow("update t set x = x where k = 2", false)]
+    [DataRow("delete t where k = 2", false)]
+    public void FailingExpression_FailsTheWriteThatReadsIt(string write, bool fails)
+    {
+        const string Table = "create table t (k int not null primary key, x int not null, y int null, r as 100 / x); insert t (k, x) values (1, 1), (2, 0), (3, 5); ";
+        if (fails)
+            _ = new Simulation().AssertSqlError(Table + write, 8134);
+        else
+            _ = new Simulation().ExecuteNonQuery(Table + write);
+    }
 }
