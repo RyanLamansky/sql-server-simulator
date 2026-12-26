@@ -1,5 +1,6 @@
 #if DEBUG
 using System.Globalization;
+using System.Text.RegularExpressions;
 using SqlServerSimulator.Storage;
 using static Microsoft.VisualStudio.TestTools.UnitTesting.Assert;
 
@@ -20,9 +21,6 @@ public sealed class RaceTests
     private static readonly int From = OneSeed ?? Setting("RACE_FROM") ?? 0;
     private static readonly int Runs = OneSeed is null ? Setting("RACE_RUNS") ?? 200 : 1;
 
-    // How many races a seed runs over its table, which costs more to make than
-    // a race does to run.
-    private const int Rounds = 8;
 
     private static int? Setting(string name) => int.TryParse(Environment.GetEnvironmentVariable(name), CultureInfo.InvariantCulture, out var value) ? value : null;
 
@@ -43,29 +41,33 @@ public sealed class RaceTests
         ];
 
         private readonly SimulatedDbConnection[] sessions;
-        private readonly string shape;
         private readonly Random random;
         private string[]? theme;
 
         /// <summary>The keys, ten apart, so that one moved can land between two others.</summary>
         private readonly int[] keys;
 
+        /// <summary>Puts the rows of an empty table in.</summary>
+        public string Fill => $"insert t (k, g) select value * 10, value * 10 from generate_series(1, {this.keys.Length})";
+
+        public string Shape { get; }
+
         /// <summary>The read this seed is about.</summary>
         public readonly string Read;
 
         public long Landed;
 
-        public World(int seed, int sessions, bool uniqueOnly)
+        public World(int seed, int sessions, bool uniqueOnly, int? rows = null)
         {
             this.random = new Random(seed);
-            this.keys = [.. Enumerable.Range(1, this.random.Next(4) == 0 ? this.random.Next(20, 41) : this.random.Next(3, 14)).Select(static i => i * 10)];
-            this.shape = Shapes[this.random.Next(uniqueOnly ? 3 : Shapes.Length)];
+            this.keys = [.. Enumerable.Range(1, rows ?? (this.random.Next(4) == 0 ? this.random.Next(20, 41) : this.random.Next(3, 14))).Select(static i => i * 10)];
+            this.Shape = Shapes[this.random.Next(uniqueOnly ? 3 : Shapes.Length)];
             this.Read = Reads[this.random.Next(Reads.Length)].Replace("{all}", string.Join(", ", this.keys.Reverse()));
             var simulation = new Simulation();
             this.sessions = [.. Enumerable.Range(0, sessions).Select(_ => simulation.CreateDbConnection())];
             foreach (var session in this.sessions)
                 session.Open();
-            _ = this.Ask(0, $"create table t (k int not null, g int not null, v int not null default 0, {this.shape}); insert t (k, g) select value * 10, value * 10 from generate_series(1, {this.keys.Length})");
+            _ = this.Ask(0, $"create table t (k int not null, g int not null, v int not null default 0, {this.Shape}); {this.Fill}");
             // Now and then the rows lie otherwise than their keys.
             if (this.random.Next(3) == 0 && this.Key() is var key)
                 _ = this.Ask(0, $"delete t where k = {key}; insert t (k, g) values ({key}, {key})");
@@ -80,9 +82,12 @@ public sealed class RaceTests
         public string[] Pick(int count, params string[] options)
         {
             this.theme ??= this.random.Next(2) == 0 ? [options[this.random.Next(options.Length)]] : options;
-            return [.. Enumerable.Range(0, count).Select(_ => this.theme[this.random.Next(this.theme.Length)]
-                .Replace("{k}", this.Key()).Replace("{j}", this.Key()).Replace("{by}", ((this.random.Next(-3, 9) * 10) + 5).ToString(CultureInfo.InvariantCulture)))];
+            return [.. Enumerable.Range(0, count).Select(_ => this.One(this.theme))];
         }
+
+        /// <summary>One of <paramref name="options"/>, filled in as <see cref="Pick"/> does.</summary>
+        public string One(params string[] options) =>
+            options[this.random.Next(options.Length)].Replace("{k}", this.Key()).Replace("{j}", this.Key()).Replace("{by}", ((this.random.Next(-3, 9) * 10) + 5).ToString(CultureInfo.InvariantCulture));
 
         public bool Heads() => this.random.Next(2) == 0;
 
@@ -117,21 +122,21 @@ public sealed class RaceTests
                 {
                     return;
                 }
-                catch (SimulatedSqlException taken) when (taken.Number == 2627)
+                catch (SimulatedSqlException refused) when (refused.Number is 547 or 2601 or 2627)
                 {
-                    // A key moved onto another; the script went on to its end.
+                    // A key moved onto another, or one a child still names.
                 }
             }
         };
 
-        /// <summary>The seed's read, three times over, its answers put in <paramref name="found"/>.</summary>
-        public Action Reader(int session, List<List<int>> found) => () =>
+        /// <summary>The seed's read, or <paramref name="read"/>, three times over, its answers put in <paramref name="found"/>.</summary>
+        public Action Reader(int session, List<List<int>> found, string? read = null) => () =>
         {
             for (var i = 0; i < 3; i++)
             {
                 try
                 {
-                    found.Add(this.Ask(session, this.Read));
+                    found.Add(this.Ask(session, read ?? this.Read));
                 }
                 catch (SimulatedSqlException victim) when (victim.Number == 1205)
                 {
@@ -141,12 +146,12 @@ public sealed class RaceTests
         };
 
         /// <summary>What is wrong with <paramref name="found"/> as reads of every row, each once; null for nothing.</summary>
-        public string? Whole(List<List<int>> found, string[] beside)
+        public string? Whole(List<List<int>> found, string[] beside, string? asked = null)
         {
             foreach (var read in found)
             {
                 if (!read.Order().SequenceEqual(this.keys))
-                    return $"{this.Read} read [{string.Join(' ', read)}] of {this.keys.Length} rows over {this.shape}, beside {string.Join(" | ", beside)}";
+                    return $"{asked ?? this.Read} read [{string.Join(' ', read)}] of {this.keys.Length} rows over {this.Shape}, beside {string.Join(" | ", beside)}";
             }
             return null;
         }
@@ -161,9 +166,11 @@ public sealed class RaceTests
     /// <summary>
     /// Runs <paramref name="round"/> over a world of every seed, which answers
     /// the sessions to race and what to look at once they have; several seeds at
-    /// once, each by itself, the lowest that fails told.
+    /// once, each by itself, the lowest that fails told. A seed runs
+    /// <paramref name="rounds"/> races over its table, which costs more to make
+    /// than a race over a few rows does to run.
     /// </summary>
-    private static void Race(bool uniqueOnly, Func<World, (Action[] Sessions, Func<string?> Wrong)> round)
+    private static void Race(bool uniqueOnly, Func<World, (Action[] Sessions, Func<string?> Wrong)> round, int? rows = null, int rounds = 8)
     {
         var failures = new SortedDictionary<int, string>();
         _ = Parallel.For(From, From + Runs, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(Environment.ProcessorCount / 2, 1) }, (seed, loop) =>
@@ -171,9 +178,9 @@ public sealed class RaceTests
             string? wrong = null;
             try
             {
-                using var world = new World(seed, 3, uniqueOnly);
+                using var world = new World(seed, 3, uniqueOnly, rows);
                 var length = 300;
-                for (var i = 0; i < Rounds && wrong is null; i++)
+                for (var i = 0; i < rounds && wrong is null; i++)
                 {
                     var (sessions, look) = round(world);
                     var outcome = RaceSchedule.Run(unchecked((seed * 397) ^ (i * 7919)), length, sessions);
@@ -230,6 +237,22 @@ public sealed class RaceTests
         return ([world.Script(0, writes[0], writes[1]), world.Script(1, writes[2], writes[3]), world.Reader(2, found)], () => world.Whole(found, writes));
     });
 
+    /// <summary>
+    /// <see cref="KeysPutBack_AreMetOnce"/> with a key at a time moved elsewhere
+    /// and back beside a read by several of three: a row looked at just as it
+    /// moves, or as its move is undone, is one the read comes back to.
+    /// </summary>
+    [TestMethod]
+    public void KeysMovedAndBack_AreMetOnce() => Race(uniqueOnly: true, static world =>
+    {
+        var writes = Array.ConvertAll(
+            world.Pick(4, "update t set k = k + {by} where k = {k}; update t set k = g where k <> g", "update t set k = k + {by} where k = {k}"),
+            write => $"set xact_abort on; begin tran; {write}; {(write.Contains(';') && world.Heads() ? "commit" : "rollback")}");
+        var read = world.One("select k from t where k in (10, 20, 30)", "select k from t where k = 30 or k = 10 or k = 20", "select k from t where k > 0", "select k from t");
+        var found = new List<List<int>>();
+        return ([world.Script(0, writes[0], writes[1]), world.Script(1, writes[2], writes[3]), world.Reader(2, found, read)], () => world.Whole(found, writes, read));
+    }, rows: 3, rounds: 40);
+
     /// <summary>Every row a committed increment says it wrote is one more, whichever way it found it.</summary>
     [TestMethod]
     public void Increments_AllLand() => Race(uniqueOnly: false, static world =>
@@ -260,6 +283,173 @@ public sealed class RaceTests
             return there == world.Landed ? null : $"{world.Landed} increments landed and {there} are there, after {string.Join(" | ", writes)}";
         }
     });
+
+    /// <summary>A SNAPSHOT increment lands or is refused for a conflict, and one that lands is there.</summary>
+    [TestMethod]
+    public void SnapshotIncrements_AllLand() => Race(uniqueOnly: false, static world =>
+    {
+        _ = world.Ask(0, "alter database current set allow_snapshot_isolation on");
+        var writes = world.Pick(
+            3,
+            "update t set v = v + 1", "update t set v = v + 1 where k = {k}", "update t set v = v + 1 where g >= {k}", "update t set v = v + 1 where k between {k} and {j}", "update t set v = v + 1 output inserted.k into #k where k = {k}",
+            "update t set v = v + 1 where k in ({k}, {j})", "update t set v = v + 1, g = g + {by} where g = {k}", "update top (2) t set v = v + 1", "with c as (select * from t) update c set v = v + 1 where k = {k}",
+            "update t set v = v + 1 where v = (select min(v) from t)");
+        var before = Total();
+        var landed = new int[3];
+        var sessions = Enumerable.Range(0, 3).Select(session =>
+        {
+            _ = world.Ask(session, $"drop table if exists #k; create table #k (k int not null); set transaction isolation level {(world.Heads() || world.Heads() ? "snapshot" : "read committed")}");
+            var commits = world.Heads() || world.Heads();
+            var looksFirst = world.Heads() ? "select @n = count(*) from t; " : "";
+            return (Action)(() =>
+            {
+                try
+                {
+                    var written = world.Ask(session, $"declare @n int; begin tran; {looksFirst}{writes[session]}; set @n = @@rowcount; {(commits ? "commit" : "rollback")}; select @n")[0];
+                    landed[session] = commits ? written : 0;
+                }
+                catch (SimulatedSqlException refused) when (refused.Number is 1205 or 2601 or 3960)
+                {
+                    _ = world.Ask(session, "if @@trancount > 0 rollback");
+                }
+            });
+        }).ToArray();
+        return (sessions, () => Total() - before == landed.Sum() ? null : $"{landed.Sum()} increments landed and {Total() - before} are there over {world.Shape}, after {string.Join(" | ", writes)}");
+
+        int Total() => world.Ask(0, "select sum(v) from t")[0];
+    });
+
+    /// <summary>Each row of a queue goes to one of the sessions that take from it, or stays.</summary>
+    [TestMethod]
+    public void QueuedRows_AreTakenOnce() => Race(uniqueOnly: false, static world =>
+    {
+        _ = world.Ask(0, "delete t; insert t (k, g) select value * 10, value * 10 from generate_series(1, 6)");
+        var takes = world.Pick(
+            3,
+            "delete top (1) from t output deleted.k where v = 0", "delete top (2) from t with (readpast) output deleted.k where v = 0", "with c as (select top (1) * from t where v = 0 order by k) delete c output deleted.k",
+            "with c as (select top (1) * from t with (rowlock, readpast) where v = 0 order by g) delete c output deleted.k", "with c as (select top (1) * from t with (updlock, readpast) where v = 0 order by k) update c set v = 1 output inserted.k",
+            "with c as (select *, row_number() over (order by g) n from t where v = 0) update c set v = 1 output inserted.k where n = 1", "update top (1) t set v = 1 output inserted.k where v = 0", "delete top (1) from t output deleted.k where g > 0 and v = 0",
+            "declare @k int; select top (1) @k = k from t with (updlock, holdlock) where v = 0 order by k; update t set v = 1 output inserted.k where k = @k", "update t set v = 1 output inserted.k where k = (select min(k) from t with (updlock, holdlock) where v = 0)");
+        var taken = new List<int>[] { [], [], [] };
+        var sessions = Enumerable.Range(0, 3).Select(session =>
+        {
+            var commits = world.Heads() || world.Heads();
+            return (Action)(() =>
+            {
+                try
+                {
+                    List<int> took = [.. world.Ask(session, $"set xact_abort on; begin tran; {takes[session]}"), .. world.Ask(session, takes[session])];
+                    _ = world.Ask(session, commits ? "commit" : "rollback");
+                    if (commits)
+                        taken[session] = took;
+                }
+                catch (SimulatedSqlException victim) when (victim.Number == 1205)
+                {
+                }
+            });
+        }).ToArray();
+        return (sessions, Astray);
+
+        string? Astray()
+        {
+            int[] all = [.. taken.SelectMany(static took => took), .. world.Ask(0, "select k from t where v = 0")];
+            return all.Order().SequenceEqual([10, 20, 30, 40, 50, 60])
+                ? null
+                : $"taken {string.Join(" and ", taken.Select(static took => $"[{string.Join(' ', took)}]"))}, and with what is left [{string.Join(' ', all.Order())}] over {world.Shape}, by {string.Join(" | ", takes)}";
+        }
+    });
+
+    /// <summary>What a SERIALIZABLE transaction read it reads again, no row gone, changed or come in.</summary>
+    [TestMethod]
+    public void SerializableReads_Repeat() => Race(uniqueOnly: false, static world =>
+    {
+        _ = world.Ask(0, $"delete t; {world.Fill}");
+        var writes = Array.ConvertAll(
+            world.Pick(
+                4,
+                "delete t where k = {k}", "insert t (k, g) values ({k} + 5, {k} + 5)", "insert t (k, g) values ({k} - 5, {k} + 500)", "update t set k = k + {by} where k = {k}", "update t set g = g + {by} where k = {k}", "delete t where g >= {k}",
+                "delete t where k = {k}; insert t (k, g) values ({k}, {k})", "insert t (k, g) select {k} + 1, {k} + 1 where not exists (select 1 from t where k = {k} + 1)"),
+            write => $"set xact_abort on; begin tran; {write}; {(world.Heads() ? "commit" : "rollback")}");
+        var read = world.One(
+            "select k from t", "select k from t where g > {k}", "select k from t where k > {k}", "select k from t where k between {k} and {j}", "select k from t where k = {k}", "select k from t where k = {k} + 5", "select k from t where g = {k}",
+            "select k from t order by k desc", "select top (2) k from t where k > {k} order by k", "select top (2) k from t order by g", "select count(*) from t where k in ({k}, {j})", "select isnull(max(k), 0) from t", "select isnull(min(g), 0) from t where k >= {k}",
+            "select k from t where k <= {k} or g >= {j}");
+        var found = new List<List<int>>();
+        return ([world.Script(0, writes[0], writes[1]), world.Script(1, writes[2], writes[3]), ReadTwice], () =>
+            found is [var first, var second] && !first.SequenceEqual(second) ? $"{read} read [{string.Join(' ', first)}] and then [{string.Join(' ', second)}] over {world.Shape}, beside {string.Join(" | ", writes)}" : null);
+
+        void ReadTwice()
+        {
+            try
+            {
+                found.Add(world.Ask(2, $"set transaction isolation level serializable; begin tran; {read}"));
+                found.Add(world.Ask(2, read));
+                _ = world.Ask(2, "commit");
+            }
+            catch (SimulatedSqlException victim) when (victim.Number == 1205)
+            {
+            }
+        }
+    });
+
+    /// <summary>Of sessions that each add to a key's row or insert it, none fails for another's having come first, and each counts.</summary>
+    [TestMethod]
+    public void Upserts_AllLand() => Race(uniqueOnly: true, static world =>
+    {
+        _ = world.Ask(0, "delete t where k % 20 = 0");
+        var key = world.One("20", "{k}");
+        var writes = world.Pick(
+            3,
+            "merge t with (holdlock) using (select {k} k) s on s.k = t.k when matched then update set v = t.v + 1 when not matched then insert (k, g, v) values (s.k, s.k, 1)",
+            "if exists (select 1 from t with (updlock, holdlock) where k = {k}) update t set v = v + 1 where k = {k} else insert t (k, g, v) values ({k}, {k}, 1)",
+            "update t with (serializable) set v = v + 1 where k = {k}; if @@rowcount = 0 insert t (k, g, v) values ({k}, {k}, 1)",
+            "insert t (k, g, v) select {k}, {k}, 0 where not exists (select 1 from t with (updlock, serializable) where k = {k}); update t set v = v + 1 where k = {k}");
+        // On one key each, and mostly the same.
+        writes = Array.ConvertAll(writes, write => Regex.Replace(write, @"\b\d+0\b", world.Heads() || world.Heads() ? key : world.One("{k}")));
+        var before = Total();
+        var landed = new bool[3];
+        var sessions = Enumerable.Range(0, 3).Select(session =>
+        {
+            var commits = world.Heads() || world.Heads();
+            return (Action)(() =>
+            {
+                try
+                {
+                    _ = world.Ask(session, $"set xact_abort on; begin tran;\n{writes[session]};");
+                    _ = world.Ask(session, commits ? "commit" : "rollback");
+                    landed[session] = commits;
+                }
+                catch (SimulatedSqlException victim) when (victim.Number == 1205)
+                {
+                }
+            });
+        }).ToArray();
+        return (sessions, () => Total() - before == landed.Count(static one => one) ? null : $"{landed.Count(static one => one)} landed and {Total() - before} are there over {world.Shape}, after {string.Join(" | ", writes)}");
+
+        int Total() => world.Ask(0, "select isnull(sum(v), 0) from t")[0];
+    });
+
+    /// <summary>No child is left naming a parent that isn't there, whichever was written first and whatever came of it.</summary>
+    [TestMethod]
+    public void Children_KeepTheirParents() => Race(uniqueOnly: true, static world =>
+    {
+        _ = world.Ask(0, $"""
+            if object_id('p') is null
+                create table p (k int not null primary key);
+            drop table if exists c;
+            create table c (i int not null identity primary key, p int null references p {world.One("", "on delete cascade on update cascade", "on delete set null on update set null")}, v int not null default 0, index ip (p));
+            delete p;
+            insert p select k from t;
+            insert c (p) select k from t
+            """);
+        string[] ofChildren = ["delete c where p = {k}", "insert c (p) values ({k})", "update c set p = {k} where p = {j}", "update c set v = v + 1 where p = {k}", "delete c where p = {k}; insert c (p) values ({k})"];
+        string[] ofParents = ["delete p where k = {k}", "update p set k = k + {by} where k = {k}", "delete p where k = {k}; insert p values ({k})", "insert p values ({k} + 5); insert c (p) values ({k} + 5)", "delete c where p = {k}; delete p where k = {k}"];
+        var writes = Array.ConvertAll(
+            [world.One(ofChildren), world.One(ofChildren), world.One(ofParents), world.One(ofParents), world.One([.. ofChildren, .. ofParents])],
+            write => $"set xact_abort on; begin tran; {write}; {(world.Heads() ? "commit" : "rollback")}");
+        return ([world.Script(0, writes[0], writes[1]), world.Script(1, writes[2], writes[3]), world.Script(2, writes[4])], () =>
+            world.Ask(0, "select p from c where p is not null and not exists (select 1 from p where p.k = c.p)") is { Count: not 0 } orphans ? $"children of [{string.Join(' ', orphans)}], which aren't there, after {string.Join(" | ", writes)}" : null);
+    }, rows: 3);
 
     /// <summary>The same seed gives the same order, and so finds the same failure again.</summary>
     [TestMethod]

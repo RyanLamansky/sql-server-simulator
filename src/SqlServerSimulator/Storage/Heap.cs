@@ -122,11 +122,13 @@ internal sealed class Heap(bool sessionPrivate = false)
     // only the outermost enter and exit move the sequence.
     private int latchDepth;
 
+    /// <summary>Whether the thread holds <see cref="latch"/>.</summary>
+    internal bool IsLatched => this.latch.IsHeldByCurrentThread;
+
     /// <summary>Enters <see cref="latch"/> for a mutation; dispose the scope to leave it.</summary>
     internal LatchScope EnterLatch()
     {
-        if (!this.latch.IsHeldByCurrentThread)
-            RaceSchedule.Point(this);
+        RaceSchedule.Point(this);
         this.latch.Enter();
         RaceSchedule.KeepTurn();
         if (this.latchDepth++ == 0)
@@ -140,8 +142,7 @@ internal sealed class Heap(bool sessionPrivate = false)
             Volatile.Write(ref this.latchSequence, this.latchSequence + 1);
         this.latch.Exit();
         RaceSchedule.LetTurnGo();
-        if (!this.latch.IsHeldByCurrentThread)
-            RaceSchedule.Point(this);
+        RaceSchedule.Point(this);
     }
 
     /// <summary>A held <see cref="latch"/>, released on dispose.</summary>
@@ -627,9 +628,22 @@ internal sealed class Heap(bool sessionPrivate = false)
     /// that finds it as it was has looked at no such row.
     /// <see cref="HeapTable.RowsSuperseded"/> won't do: a write is noted there
     /// ahead of being made, and one noted before the reader read it and made
-    /// after was never told.
+    /// after was never told. It moves ahead of <see cref="MutationGeneration"/>,
+    /// so whoever finds the generation moved finds this moved too; one that
+    /// reads them the other way round asks <see cref="SettledGeneration"/>.
     /// </summary>
     internal long RowsChanged;
+
+    /// <summary>
+    /// <see cref="MutationGeneration"/> with no write under way: past every
+    /// change <see cref="RowsChanged"/> showed the caller, whose writer may
+    /// have been between the two.
+    /// </summary>
+    internal long SettledGeneration()
+    {
+        _ = this.BeginRead();
+        return Volatile.Read(ref this.MutationGeneration);
+    }
 
     /// <summary>
     /// Drops the entire journal and advances <see cref="seekJournalDroppedThroughGen"/>

@@ -3876,7 +3876,7 @@ internal sealed partial class Selection
                     }
                 }
             }
-            if (this.ListsAgain || Volatile.Read(ref table.Heap.MutationGeneration) == this.Known)
+            if (this.ListsAgain || table.Heap.SettledGeneration() == this.Known)
                 return;
             table.Heap.KeepSeekJournalAWhile(ref this.keepsJournal);
             if (table.Heap.SnapshotSeekJournalSince(this.Known, out var current) is not { } writes)

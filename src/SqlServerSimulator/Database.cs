@@ -149,12 +149,14 @@ internal sealed partial class Database
             if (this.SeedComplete)
                 return;
             this.seedingThreadId = Environment.CurrentManagedThreadId;
+            RaceSchedule.KeepTurn();
             try
             {
                 this.pendingSeed!();
             }
             finally
             {
+                RaceSchedule.LetTurnGo();
                 this.seedingThreadId = 0;
             }
             this.pendingSeed = null;

@@ -180,7 +180,7 @@ internal sealed class RaceSchedule
     [Conditional("DEBUG")]
     internal static void Point(Heap heap)
     {
-        if (current is { } session && keeps == 0 && !Parser.HeapSeekCache.IsHeld(heap) && !Parser.ClusteredScan.IsHeld(heap) && !(heap.Owner is { } table && table.RowVersionsGate.IsHeldByCurrentThread))
+        if (current is { } session && keeps == 0 && !heap.IsLatched && !Parser.HeapSeekCache.IsHeld(heap) && !Parser.ClusteredScan.IsHeld(heap) && !(heap.Owner is { } table && table.RowVersionsGate.IsHeldByCurrentThread))
             session.Schedule.HandOver(session);
     }
 

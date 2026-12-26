@@ -411,8 +411,14 @@ partial class Simulation
                 autoCreated: true);
             created.Statistics.AutoDrop = true;
             RaceSchedule.KeepTurn();
-            created.Statistics.Snapshot = BuildStatisticsSnapshot(batch, table, [columnOrdinal], [columnOrdinal], null);
-            RaceSchedule.LetTurnGo();
+            try
+            {
+                created.Statistics.Snapshot = BuildStatisticsSnapshot(batch, table, [columnOrdinal], [columnOrdinal], null);
+            }
+            finally
+            {
+                RaceSchedule.LetTurnGo();
+            }
             // A new list rather than an append, so a reader enumerating the
             // old one meanwhile isn't disturbed.
             table.UserStatistics = [.. table.UserStatistics, created];

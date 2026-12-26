@@ -20,7 +20,20 @@ partial class Simulation
         || XeEvents.Takes(this, XeEventKind.LockDeadlockChain) || this.IsGlobalTraceFlagOn(1204) || this.IsGlobalTraceFlagOn(1222);
 
     /// <summary>Reports <paramref name="cycle"/>, from its victim's thread before its error rolls anything back.</summary>
-    internal void ReportDeadlock(DeadlockCycle cycle) => DeadlockReport.Report(this, cycle);
+    internal void ReportDeadlock(DeadlockCycle cycle)
+    {
+        // It goes through the locks as a hash table holds them, an order no
+        // seed gives.
+        RaceSchedule.KeepTurn();
+        try
+        {
+            DeadlockReport.Report(this, cycle);
+        }
+        finally
+        {
+            RaceSchedule.LetTurnGo();
+        }
+    }
 
     /// <summary>How many blocked-process reports the server has made, which numbers each one's <c>monitorLoop</c>.</summary>
     internal int BlockedProcessReportCount;
