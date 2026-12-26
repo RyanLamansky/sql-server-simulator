@@ -1071,7 +1071,7 @@ internal sealed partial class Selection
         out int candidateCount)
     {
         var listedAt = Volatile.Read(ref table.Heap.MutationGeneration);
-        if (!TryComputeRangeCandidates(source, table, batch, outerResolver, bounds, out var candidates, out var order, judgeCover: true))
+        if (!TryComputeRangeCandidates(source, table, batch, outerResolver, bounds, out var candidates, out var order, judgeCover: true, scanLocks: snapshotXid is null && ScanShowsInLocks(table, plan)))
         {
             seekRows = [];
             candidateCount = -1;
@@ -1302,6 +1302,17 @@ internal sealed partial class Selection
     /// <summary>See <see cref="EqualitySpanGateNumerator"/>.</summary>
     private const int EqualitySpanGateDenominator = 4;
 
+    // Whether a hint has real seek by an index leading on the column.
+    private static bool SeeksByHint(FromSource source, HeapTable table, int ordinal, BatchContext batch) =>
+        source.ForcedAccessPath is { ForceSeek: true }
+        || (NamesIndex(source, out var hints) && HintedIndex(table, hints, source.ReadColumns, batch) is { } index && index.Key[0] == ordinal);
+
+    // Whether a scan of the table in place of a seek would show in more than
+    // its speed: the read holds locks on what it reads, or may have to wait on
+    // a row another session is writing.
+    private static bool ScanShowsInLocks(HeapTable table, DataLockPlan plan) =>
+        !plan.NoLockReader && (plan is not { RowMode: null, SerializableRangeMode: null, Pages: null, RowTxScoped: false } || BatchContext.HasWriters(table));
+
     // Address-only core of the single-column leading range seek, shared by the
     // query path (TrySeekByRange) and the mutation path. Returns true with the
     // in-range (page, slot) candidates (possibly empty — a NULL bound seeks to
@@ -1309,7 +1320,11 @@ internal sealed partial class Selection
     // the interval spans too much of the table to be worth seeking. With
     // judgeCover, a query's seek reads the order of an index covering what it
     // reads, or the scan's when none does (CoveringRangeKey); without judgeSpan,
-    // for a read already begun, no interval is too wide.
+    // for a read already begun, no interval is too wide. Nor is one of the
+    // clustered key, a covering index or one a hint names, where scanLocks says
+    // that a scan would lock rows, or wait on some another session is writing:
+    // real's plan seeks those however wide the range, and never meets a row
+    // outside it (probed 2026-12-26 against SQL Server 2025).
     private static bool TryComputeRangeCandidates(
         FromSource source,
         HeapTable table,
@@ -1319,7 +1334,8 @@ internal sealed partial class Selection
         out List<(int Page, int Slot)> candidates,
         out ClusteredScan.SeekOrder order,
         bool judgeCover = false,
-        bool judgeSpan = true)
+        bool judgeSpan = true,
+        bool scanLocks = false)
     {
         candidates = [];
         order = default;
@@ -1349,7 +1365,7 @@ internal sealed partial class Selection
         var found = cache.RangeScan(
             table.Heap, source.StoredSchema, source.LobStore, ordinal, common,
             hasLower, lowerValue, bound.LowerInclusive, hasUpper, upperValue, bound.UpperInclusive,
-            judgeSpan && rowCount >= RangeSpanGateMinRows ? rowCount / RangeSpanGateDivisor : int.MaxValue,
+            judgeSpan && rowCount >= RangeSpanGateMinRows && !(scanLocks && (clustered || (judgeCover && !asScanned) || SeeksByHint(source, table, ordinal, batch))) ? rowCount / RangeSpanGateDivisor : int.MaxValue,
             asScanned || Array.IndexOf(key, -1) >= 0 ? null : key);
 
         if (found is null)
@@ -4473,8 +4489,11 @@ internal sealed partial class Selection
         // clustered key's prefix or a whole index key, whose equal keys read
         // by the row locator — the clustered key's order, or a heap's
         // addresses, which are its scan's.
+        // One another session is writing is left to the seek where real's plan
+        // seeks too, as a scan waits on rows the seek never meets.
         var gateRows = spanGate is not null && seeks == 1 && (bestClustered || bestLen == chosenKey.Length)
             && table.Heap.RowCount >= RangeSpanGateMinRows
+            && !(BatchContext.HasWriters(table) && (bestClustered || CoveringRangeKey(table, prefix[0], source.ReadColumns) is not null))
                 ? (long)table.Heap.RowCount * EqualitySpanGateNumerator / EqualitySpanGateDenominator
                 : long.MaxValue;
         foreach (var tuple in CartesianProduct(probesPerColumn))
@@ -5534,7 +5553,7 @@ internal sealed partial class Selection
             return true;
         }
 
-        if (TryComputeRangeCandidates(source, table, batch, outerResolver: null, bounds, out candidates, out order))
+        if (TryComputeRangeCandidates(source, table, batch, outerResolver: null, bounds, out candidates, out order, scanLocks: true))
         {
             IndexUsageAccounting.NoteRead(batch, table, FindRangeLeadingKey(table, bounds, out _) is { } rangeKey ? [rangeKey[0]] : null, seek: true);
             listing = new(source, null, null, bounds, order, listedAt);

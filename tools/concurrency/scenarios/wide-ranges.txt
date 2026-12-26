@@ -1,0 +1,31 @@
+-- what a read or write of a wide range, or of a key most rows share, waits for beside writes of rows it doesn't name
+@read: range on the clustered key = select count(v) from t where id > 2000
+@read: ordered = select top (3) id from t where id > 2000 order by id
+@read: aggregate with a filter = select max(v) from t where id > 2000 and w = 1
+@read: both ends = select count(*) from t where id between 1500 and 3900
+@read: index range, covered = select count(*) from t where v > 2000
+@read: index range, hinted, not covered = select sum(w) from t with (index(iv)) where v > 2000
+@read: repeatable read = select count(v) from t with (repeatableread) where id > 2000
+@read: update = update t set w = 2 where id > 2000
+@read: delete = delete t where id > 2000
+@read: join = select count(*) from t join n on n.id = t.id where t.id > 2000
+@read: no key = select count(*) from t where w = 1 and v % 2 = 0
+@gone: deleted = delete t where id <= 1000; delete f where g = 2
+@read: an equality most rows meet, clustered = select sum(v) from f where g = 1
+@read: an equality most rows meet, covered = select count(*) from f where h = 1
+@read: an equality most rows meet, not covered = select sum(v) from f where h = 1
+@read: index range, not covered = select sum(w) from t where v > 2000
+@read: index range, forced, not covered = select sum(w) from t with (forceseek) where v > 2000
+@gone: changed = update t set w = 3 where id <= 1000; update f set v = 3 where g = 2
+## {read} beside rows {gone} out of its range
+S: create table t (id int not null primary key, v int not null, w int not null, index iv (v)); insert t select value, value, 1 from generate_series(1, 4000); alter table t set (lock_escalation = disable); create table n (id int not null primary key); insert n select value from generate_series(1, 4000); create table f (g int not null, id int not null, h int not null, v int not null, primary key (g, id), index ih (h)); insert f select iif(value % 10 = 0, 2, 1), value, iif(value % 10 = 0, 2, 1), value from generate_series(1, 4000); alter table f set (lock_escalation = disable)
+A: begin tran; {gone}
+B: {read}
+A: rollback
+
+## a count of a column never NULL, over an index without it
+known: real counts rows, and reads no table for it (docs/indexes.md, Not modeled yet)
+S: create table t (id int not null primary key, v int not null, w int not null, index iv (v)); insert t select value, value, 1 from generate_series(1, 4000); alter table t set (lock_escalation = disable)
+A: begin tran; delete t where id <= 1000
+B: select count(w) from t where v > 2000
+A: rollback

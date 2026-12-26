@@ -214,7 +214,8 @@ The gate is pure cost policy, and it applies only where the scan is indistinguis
   An `IN` list, or a prefix of a wider nonclustered index, which reads by the rest of its key, keeps its seek.
 - **No error moves** — the scan hands every row to the residual WHERE, so the WHERE must open with the keyed equalities and nothing else, each on a non-nullable column read without a conversion that could fail (`KeyedEqualityColumn`), and it then rejects a row outside the bucket before it asks anything that could raise.
   A table under a row-level security filter keeps its seek, since the filter would run over those rows too.
-- **No lock moves** — a read taking locks of its own (`REPEATABLE READ`, `SERIALIZABLE`, `UPDLOCK` / `XLOCK`, `PAGLOCK`, a joined write's target) keeps its seek, as does a snapshot read, whose scan keeps the version sweep's order, and the UPDATE / DELETE target paths never take the gate.
+- **No lock moves** — a table another session is writing keeps its seek where real's plan seeks too, on the clustered key's prefix or by a covering index.
+  A read taking locks of its own (`REPEATABLE READ`, `SERIALIZABLE`, `UPDLOCK` / `XLOCK`, `PAGLOCK`, a joined write's target) keeps its seek, as does a snapshot read, whose scan keeps the version sweep's order, and the UPDATE / DELETE target paths never take the gate.
   A READ COMMITTED read, which holds no row lock, waits on another session's row the equality rejects once it gives way, as real's scan of the same shape does (probed 2026-10-11 against SQL Server 2025: `SUM(v) … WHERE f = 1` over 2,000 rows, nine in ten at `f = 1`, waited on an uncommitted update of an `f = 2` row; under `REPEATABLE READ` it kept 1,800 key locks, the rows it returned).
 
 `LowCardinalityEqualityTests` pins the rows, their order, the errors and the locks against real's answers; `Tests.Internal/ScanPrefilterTests` guards the trace.
@@ -262,7 +263,10 @@ The gate lives in the address-only core, so the UPDATE / DELETE path takes it to
 
 The floor exists because under it the candidate list is small however wide the interval, so the seek can't lose by enough to matter, and leaving the gate off keeps the access path predictable for small tables.
 The cache entry is already built when the gate declines, which is deliberate: that build is shared with every other seek against the column and is what makes the *next* narrow range on it free.
-The gate is pure cost policy — the bound conjuncts are residual either way, so the rows are identical whichever path runs.
+The bound conjuncts are residual either way, so the rows are identical whichever path runs, but the locks aren't: a scan meets rows outside the range, and waits on one another session is writing.
+Real's plan seeks a range of the clustered key, of a covering index or of an index a hint names however wide it is, and never waits on a row outside it, while its scan for a range no index covers does (probed 2026-12-26 against SQL Server 2025: `tools/concurrency/scenarios/wide-ranges.txt`).
+So those ranges give way to the scan only where that can't show (`ScanShowsInLocks`): in a read that holds no lock on what it reads, of a table no session is writing, or under `NOLOCK` or a snapshot.
+A write that begins once the scan has can still make it wait on a row outside the range.
 
 ### `LIKE` prefix seeks
 
@@ -982,6 +986,7 @@ Not modeled yet:
   A scan and a seek of the key here go by their addresses, and only a seek through another index puts a re-keyed one last (`Heap.Uniquifiers`).
   Built once for scans too, it made each go through every row's key and cost a `TOP (1)` of 200,000 rows 7 ms for 0.005 ms, and an insert had to draw a uniquifier as well.
   `LIKE 'SP%'` over `Orders` is one: real's string-summary estimate was 1.6 rows where 13 matched, so it seeked, while `GR%`, also matching 13, was estimated at 16 and scanned.
+- **A count of a column never NULL.** Real counts rows for `COUNT(w)` over a `NOT NULL` `w`, so an index without `w` covers it (probed 2026-12-26 against SQL Server 2025); here `w` is a column the query reads.
 - **Equality and `IN` seeks.** These keep the index's order whatever the query reads, so `IN (5, 1)` over a one-page table reads ids 9, 2 here and 2, 9 on real.
   A heap's `SELECT * … WHERE a IN (3, 1)` likewise reads in index order here where real reads by RID.
 

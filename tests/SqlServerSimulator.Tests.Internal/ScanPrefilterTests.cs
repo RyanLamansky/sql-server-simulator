@@ -139,16 +139,15 @@ public sealed class ScanPrefilterTests
     }
 
     [TestMethod]
-    public void WideRangeOnMutationTarget_AbandonsSeek()
+    public void WideRangeOnMutationTarget_KeepsSeeking()
     {
-        // The gate lives in the address-only core the DELETE / UPDATE path
-        // shares, so a wide-range mutation keeps its scan too.
+        // A scan would lock the rows outside the range as it judged them.
         using var connection = OpenWide();
         IndexSeekDiagnostics.Sink = [];
         try
         {
             Exec(connection, "delete wide where id >= 1");
-            Contains("RangeSpanTooWide(wide)", IndexSeekDiagnostics.Sink);
+            DoesNotContain("RangeSpanTooWide(wide)", IndexSeekDiagnostics.Sink);
         }
         finally
         {
@@ -157,6 +156,20 @@ public sealed class ScanPrefilterTests
 
         var (_, rows) = Run(connection, "select count(*) from wide");
         AreEqual(0, rows[0]);
+    }
+
+    [TestMethod]
+    public void WideRange_OfATableBeingWritten_KeepsSeeking()
+    {
+        using var connection = OpenWide();
+        Exec(connection, "begin tran; update wide set v = v where id = 1");
+        var (trace, _) = Run(connection, "select count(v) from wide where id > 1");
+        DoesNotContain("RangeSpanTooWide(wide)", trace);
+        (trace, _) = Run(connection, "select count(v) from wide with (nolock) where id > 1");
+        Contains("RangeSpanTooWide(wide)", trace);
+        Exec(connection, "commit");
+        (trace, _) = Run(connection, "select count(v) from wide where id > 1");
+        Contains("RangeSpanTooWide(wide)", trace);
     }
 
     // ---- scan prefilter: a join source no index can seek is still narrowed ----

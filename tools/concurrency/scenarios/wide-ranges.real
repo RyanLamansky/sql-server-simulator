@@ -1,0 +1,270 @@
+## range on the clustered key beside rows deleted out of its range #dd70add9
+A: begin tran; delete t where id <= 1000; delete f where g = 2
+  A: 1400 affected
+B: select count(v) from t where id > 2000
+  B: 1 rows [2000]
+A: rollback
+  A: done
+
+## range on the clustered key beside rows changed out of its range #dbc3cd45
+A: begin tran; update t set w = 3 where id <= 1000; update f set v = 3 where g = 2
+  A: 1400 affected
+B: select count(v) from t where id > 2000
+  B: 1 rows [2000]
+A: rollback
+  A: done
+
+## ordered beside rows deleted out of its range #a1fc2cba
+A: begin tran; delete t where id <= 1000; delete f where g = 2
+  A: 1400 affected
+B: select top (3) id from t where id > 2000 order by id
+  B: 3 rows [2001 2002 2003]
+A: rollback
+  A: done
+
+## ordered beside rows changed out of its range #aa4005a1
+A: begin tran; update t set w = 3 where id <= 1000; update f set v = 3 where g = 2
+  A: 1400 affected
+B: select top (3) id from t where id > 2000 order by id
+  B: 3 rows [2001 2002 2003]
+A: rollback
+  A: done
+
+## aggregate with a filter beside rows deleted out of its range #e89e2cc1
+A: begin tran; delete t where id <= 1000; delete f where g = 2
+  A: 1400 affected
+B: select max(v) from t where id > 2000 and w = 1
+  B: 1 rows [4000]
+A: rollback
+  A: done
+
+## aggregate with a filter beside rows changed out of its range #af2b11fd
+A: begin tran; update t set w = 3 where id <= 1000; update f set v = 3 where g = 2
+  A: 1400 affected
+B: select max(v) from t where id > 2000 and w = 1
+  B: 1 rows [4000]
+A: rollback
+  A: done
+
+## both ends beside rows deleted out of its range #6aaea70f
+A: begin tran; delete t where id <= 1000; delete f where g = 2
+  A: 1400 affected
+B: select count(*) from t where id between 1500 and 3900
+  B: 1 rows [2401]
+A: rollback
+  A: done
+
+## both ends beside rows changed out of its range #72bbf4be
+A: begin tran; update t set w = 3 where id <= 1000; update f set v = 3 where g = 2
+  A: 1400 affected
+B: select count(*) from t where id between 1500 and 3900
+  B: 1 rows [2401]
+A: rollback
+  A: done
+
+## index range, covered beside rows deleted out of its range #34156401
+A: begin tran; delete t where id <= 1000; delete f where g = 2
+  A: 1400 affected
+B: select count(*) from t where v > 2000
+  B: 1 rows [2000]
+A: rollback
+  A: done
+
+## index range, covered beside rows changed out of its range #954b764c
+A: begin tran; update t set w = 3 where id <= 1000; update f set v = 3 where g = 2
+  A: 1400 affected
+B: select count(*) from t where v > 2000
+  B: 1 rows [2000]
+A: rollback
+  A: done
+
+## index range, hinted, not covered beside rows deleted out of its range #3c61a28b
+A: begin tran; delete t where id <= 1000; delete f where g = 2
+  A: 1400 affected
+B: select sum(w) from t with (index(iv)) where v > 2000
+  B: 1 rows [2000]
+A: rollback
+  A: done
+
+## index range, hinted, not covered beside rows changed out of its range #f7a20be4
+A: begin tran; update t set w = 3 where id <= 1000; update f set v = 3 where g = 2
+  A: 1400 affected
+B: select sum(w) from t with (index(iv)) where v > 2000
+  B: 1 rows [2000]
+A: rollback
+  A: done
+
+## repeatable read beside rows deleted out of its range #5cc45658
+A: begin tran; delete t where id <= 1000; delete f where g = 2
+  A: 1400 affected
+B: select count(v) from t with (repeatableread) where id > 2000
+  B: 1 rows [2000]
+A: rollback
+  A: done
+
+## repeatable read beside rows changed out of its range #fc80a31a
+A: begin tran; update t set w = 3 where id <= 1000; update f set v = 3 where g = 2
+  A: 1400 affected
+B: select count(v) from t with (repeatableread) where id > 2000
+  B: 1 rows [2000]
+A: rollback
+  A: done
+
+## update beside rows deleted out of its range #ca4c6984
+A: begin tran; delete t where id <= 1000; delete f where g = 2
+  A: 1400 affected
+B: update t set w = 2 where id > 2000
+  B: 2000 affected
+A: rollback
+  A: done
+
+## update beside rows changed out of its range #f0bdbc28
+A: begin tran; update t set w = 3 where id <= 1000; update f set v = 3 where g = 2
+  A: 1400 affected
+B: update t set w = 2 where id > 2000
+  B: 2000 affected
+A: rollback
+  A: done
+
+## delete beside rows deleted out of its range #d0bebe13
+A: begin tran; delete t where id <= 1000; delete f where g = 2
+  A: 1400 affected
+B: delete t where id > 2000
+  B: 2000 affected
+A: rollback
+  A: done
+
+## delete beside rows changed out of its range #e0f5e09b
+A: begin tran; update t set w = 3 where id <= 1000; update f set v = 3 where g = 2
+  A: 1400 affected
+B: delete t where id > 2000
+  B: 2000 affected
+A: rollback
+  A: done
+
+## join beside rows deleted out of its range #32d779e7
+A: begin tran; delete t where id <= 1000; delete f where g = 2
+  A: 1400 affected
+B: select count(*) from t join n on n.id = t.id where t.id > 2000
+  B: 1 rows [2000]
+A: rollback
+  A: done
+
+## join beside rows changed out of its range #8f234398
+A: begin tran; update t set w = 3 where id <= 1000; update f set v = 3 where g = 2
+  A: 1400 affected
+B: select count(*) from t join n on n.id = t.id where t.id > 2000
+  B: 1 rows [2000]
+A: rollback
+  A: done
+
+## no key beside rows deleted out of its range #d592965c
+A: begin tran; delete t where id <= 1000; delete f where g = 2
+  A: 1400 affected
+B: select count(*) from t where w = 1 and v % 2 = 0
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [2000]
+
+## no key beside rows changed out of its range #911b064c
+A: begin tran; update t set w = 3 where id <= 1000; update f set v = 3 where g = 2
+  A: 1400 affected
+B: select count(*) from t where w = 1 and v % 2 = 0
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [2000]
+
+## an equality most rows meet, clustered beside rows deleted out of its range #bafadc31
+A: begin tran; delete t where id <= 1000; delete f where g = 2
+  A: 1400 affected
+B: select sum(v) from f where g = 1
+  B: 1 rows [7200000]
+A: rollback
+  A: done
+
+## an equality most rows meet, clustered beside rows changed out of its range #29037d27
+A: begin tran; update t set w = 3 where id <= 1000; update f set v = 3 where g = 2
+  A: 1400 affected
+B: select sum(v) from f where g = 1
+  B: 1 rows [7200000]
+A: rollback
+  A: done
+
+## an equality most rows meet, covered beside rows deleted out of its range #59e6f37d
+A: begin tran; delete t where id <= 1000; delete f where g = 2
+  A: 1400 affected
+B: select count(*) from f where h = 1
+  B: 1 rows [3600]
+A: rollback
+  A: done
+
+## an equality most rows meet, covered beside rows changed out of its range #77f8cc14
+A: begin tran; update t set w = 3 where id <= 1000; update f set v = 3 where g = 2
+  A: 1400 affected
+B: select count(*) from f where h = 1
+  B: 1 rows [3600]
+A: rollback
+  A: done
+
+## an equality most rows meet, not covered beside rows deleted out of its range #05eaa59f
+A: begin tran; delete t where id <= 1000; delete f where g = 2
+  A: 1400 affected
+B: select sum(v) from f where h = 1
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [7200000]
+
+## an equality most rows meet, not covered beside rows changed out of its range #de6651c7
+A: begin tran; update t set w = 3 where id <= 1000; update f set v = 3 where g = 2
+  A: 1400 affected
+B: select sum(v) from f where h = 1
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [7200000]
+
+## index range, not covered beside rows deleted out of its range #40a0ae25
+A: begin tran; delete t where id <= 1000; delete f where g = 2
+  A: 1400 affected
+B: select sum(w) from t where v > 2000
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [2000]
+
+## index range, not covered beside rows changed out of its range #c8d9919c
+A: begin tran; update t set w = 3 where id <= 1000; update f set v = 3 where g = 2
+  A: 1400 affected
+B: select sum(w) from t where v > 2000
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [2000]
+
+## index range, forced, not covered beside rows deleted out of its range #19431374
+A: begin tran; delete t where id <= 1000; delete f where g = 2
+  A: 1400 affected
+B: select sum(w) from t with (forceseek) where v > 2000
+  B: 1 rows [2000]
+A: rollback
+  A: done
+
+## index range, forced, not covered beside rows changed out of its range #3bbe1192
+A: begin tran; update t set w = 3 where id <= 1000; update f set v = 3 where g = 2
+  A: 1400 affected
+B: select sum(w) from t with (forceseek) where v > 2000
+  B: 1 rows [2000]
+A: rollback
+  A: done
+
+## a count of a column never NULL, over an index without it #d412ad74
+A: begin tran; delete t where id <= 1000
+  A: 1000 affected
+B: select count(w) from t where v > 2000
+  B: 1 rows [2000]
+A: rollback
+  A: done
+
