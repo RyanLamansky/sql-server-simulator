@@ -1225,4 +1225,60 @@ public sealed class MergeTests
         _ = simulation.AssertSqlError("merge t using (values (1), (1)) s (g) on s.g = t.g when matched then update set v = 1;", 8672);
         _ = simulation.AssertSqlError("merge t using (values (1), (1)) s (g) on s.g = t.g when matched then update set g = t.g + 10;", 8672);
     }
+
+    /// <summary>
+    /// Of the source rows matching one target row, each picks a WHEN MATCHED
+    /// clause of its own, so a row the first declines is the next one's to act
+    /// on; two that act are Msg 8672, unless both delete the row, which goes
+    /// once, by the first (probed 2026-12-26 against SQL Server 2025, over the
+    /// 3,000 random MERGEs of a comparison too).
+    /// </summary>
+    [TestMethod]
+    [DataRow("when matched and s.n = 2 then update set v = 10 + s.n", "1:12 2:0 9:0")]
+    [DataRow("when matched and s.n = 1 then update set v = 10 + s.n", "1:11 2:0 9:0")]
+    [DataRow("when matched and t.v = s.n - 1 then update set v = 10 + s.n", "1:11 2:0 9:0")]
+    [DataRow("when matched and s.n = 2 then update set v = 12 when not matched by source then update set v = -1", "1:12 2:0 9:-1")]
+    [DataRow("when matched and s.n = 2 then delete", "2:0 9:0")]
+    [DataRow("when matched then delete", "9:0")]
+    [DataRow("when matched then delete when not matched then insert values (s.id, s.n)", "3:7 9:0")]
+    [DataRow("when matched and s.n = 99 then delete when not matched then insert values (s.id, s.n)", "1:0 2:0 3:7 9:0")]
+    [DataRow("when matched then update set v = 10 + s.n", null)]
+    [DataRow("when matched and s.n = 1 then update set v = 11 when matched then delete", null)]
+    public void SourceRowsMatchingOne_EachPickAClause(string clauses, string? expected)
+    {
+        foreach (var key in (string[])["", ", primary key (id)", ", index ix (id)"])
+        {
+            var simulation = new Simulation();
+            _ = simulation.ExecuteNonQuery($"create table t (id int not null, v int not null{key}); insert t values (1, 0), (2, 0), (9, 0); create table s (k int identity primary key, id int, n int); insert s values (1, 1), (1, 2), (2, 5), (3, 7)");
+            var merge = $"merge t using s on s.id = t.id {clauses};";
+            if (expected is null)
+                _ = simulation.AssertSqlError(merge, 8672);
+            else
+                AreEqual(expected, simulation.ExecuteScalar(merge + " select string_agg(concat(id, ':', v), ' ') within group (order by id) from t"), key);
+        }
+    }
+
+    /// <summary>What a capped MERGE leaves out raises nothing, and a row deleted is reported for the first source row to match it.</summary>
+    [TestMethod]
+    public void SourceRowsMatchingOne_UnderATopAndInOutput()
+    {
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery("create table t (id int not null primary key, v int not null); insert t values (1, 0), (2, 0); create table s (k int identity primary key, id int, n int); insert s values (1, 1), (1, 2), (2, 5)");
+        AreEqual("1:1 2:0", simulation.ExecuteScalar("merge top (1) t using s on s.id = t.id when matched then update set v = s.n; select string_agg(concat(id, ':', v), ' ') within group (order by id) from t"));
+        AreEqual("1:1 2:5", simulation.ExecuteScalar("declare @o table (id int, n int); merge t using s on s.id = t.id when matched then delete output deleted.id, s.n into @o; select string_agg(concat(id, ':', n), ' ') within group (order by id) from @o"));
+    }
+
+    /// <summary>A write that changes what the ON reads, a rowversion or by way of a subquery or a function, hides no second match from it.</summary>
+    [TestMethod]
+    [DataRow("(select rv, n from t cross join (values (1), (2)) x (n)) s on t.rv = s.rv")]
+    [DataRow("(values (1), (2)) s (n) on t.g = 7 and exists (select 1 from t x where x.id = t.id and x.v = 0)")]
+    [DataRow("(values (1), (2)) s (n) on t.g = 7 and dbo.f(t.id) = 0")]
+    public void RowTheWriteHidesFromTheOn_IsStillMatchedTwice(string source)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches(
+            "create table t (id int not null primary key, g int not null, v int not null, rv rowversion, index ig (g), index ir (rv)); insert t (id, g, v) values (1, 7, 0)",
+            "create function f (@id int) returns int as begin return (select v from t where id = @id) end");
+        _ = simulation.AssertSqlError($"merge t using {source} when matched then update set v = s.n;", 8672);
+    }
 }

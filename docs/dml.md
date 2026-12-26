@@ -523,9 +523,15 @@ A view target is written through its base table when it has one; a view with non
 6. **Phase E — triggers**: INSERT triggers fire once with the combined inserted set, then UPDATE triggers once with both inserted + deleted, then DELETE triggers once with the deleted set.
    Order is probe-confirmed (INSERT → UPDATE → DELETE); each kind fires once total per MERGE, regardless of how many WHEN clauses contributed to that kind.
 
+### A target row matched more than once
+
+Each joined row picks a `WHEN MATCHED` clause of its own, or none, so of two source rows matching one target row the second acts where the first's `AND` condition declines it (`Simulation.PickMatched`).
+Two that act are Msg 8672 when either updates; when both delete, the row goes once, reported for the first (probed 2026-12-26 against SQL Server 2025).
+Only the first source row's clause was once looked at, so `WHEN MATCHED AND s.n = 2` could update nothing.
+
 ### Match strategies
 
-Phase A settles on one of three, all producing the same matched-source list per target row — ascending source index, so first-source-wins, the Msg 8672 multi-match guard and heap-order application read identically whichever ran — or skips the target altogether.
+Phase A settles on one of three, all producing the same matched-source list per target row — ascending source index, so the clause each joined row picks, the Msg 8672 multi-match guard and heap-order application read identically whichever ran — or skips the target altogether.
 The opt-in `JoinDiagnostics` trace records the choice (`Merge:NoTargetRead` / `Merge:TargetSeek` / `Merge:HashMatch(keys=N,residual=M)` / `Merge:Scan`), which is what `MergeMatchStrategyTests` guards.
 
 - **No target read** — the ON is settled non-TRUE while compiling (`ON 1=0`, every EF Core multi-row insert; `ON 0=1 AND …`; `ON NULL = 1`) and no WHEN NOT MATCHED BY SOURCE clause needs the unmatched targets, so nothing can match and every source row goes straight to WHEN NOT MATCHED BY TARGET.

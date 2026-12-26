@@ -479,18 +479,32 @@ partial class Simulation
         var deferredSteps = capped ? new List<MergeStep>() : null;
         void Step(MergeStep step)
         {
-            if (deferredSteps is not null)
+            if (deferredSteps is null)
+                RunStep(step);
+            else if (step.MatchedSources is not { } sources)
                 deferredSteps.Add(step);
             else
-                RunStep(step);
+                deferredSteps.AddRange(sources.Select(si => new MergeStep(si, step.Page, step.Slot, step.TargetValues, [si])));
         }
+        // What a capped statement, whose steps are one a joined row, has done to each target row.
+        Dictionary<(int Page, int Slot), MergeActionKind>? actedOn = null;
         void RunStep(MergeStep step)
         {
             if (step.MatchedSources is { } matchedSources)
             {
-                ApplyMergeMatched(context, destinationTable, sourceView, whenClauses, writeMasks, step.Page, step.Slot, step.TargetValues!, sourceRows, matchedSources, ResolveCombined, pendingUpdates, pendingDeletes);
+                if (PickMatched(whenClauses, step.TargetValues!, sourceRows, matchedSources, context.Batch, ResolveCombined) is not var (clause, by))
+                    return;
+                if (deferredSteps is not null && !(actedOn ??= []).TryAdd((step.Page, step.Slot), clause.Action))
+                {
+                    if (clause.Action == MergeActionKind.Update || actedOn[(step.Page, step.Slot)] == MergeActionKind.Update)
+                        throw SimulatedSqlException.MergeMultiMatch();
+                    return;
+                }
+                ApplyChosenMatchedAction(context, destinationTable, sourceView, clause, writeMasks, step.Page, step.Slot, step.TargetValues!, sourceRows[by], ResolveCombined, pendingUpdates, pendingDeletes);
+                Tag(by);
+                return;
             }
-            else if (step.TargetValues is { } targetValues)
+            if (step.TargetValues is { } targetValues)
             {
                 if (PickClause(whenClauses, WhenClauseKind.NotMatchedBySource, targetValues, sourceValues: null, context.Batch, ResolveCombined) is { } chosen)
                     ApplyChosenMatchedAction(context, destinationTable, sourceView, chosen, writeMasks, step.Page, step.Slot, targetValues, sourceValues: null, ResolveCombined, pendingUpdates, pendingDeletes);
@@ -876,18 +890,26 @@ partial class Simulation
             && !SetsWhatItMatchesBy();
 
         // Whether an update sets a column the ON reads of the target, or one a
-        // computed column it reads may come of: a row written by one source
-        // row's turn would then be out of reach of the seek of the next that
-        // matches it, which is Msg 8672, or in that of one that doesn't.
+        // computed column it reads may come of, or changes a rowversion it
+        // reads, or whatever a subquery or a function in it does: a row written
+        // by one source row's turn would then be out of reach of the seek of
+        // the next that matches it, which is Msg 8672, or in that of one that
+        // doesn't.
         bool SetsWhatItMatchesBy()
         {
+            if (!whenClauses.Exists(static clause => clause.Action == MergeActionKind.Update))
+                return false;
+            var calls = false;
+            onPredicate.Walk(ref calls, static (node, _, ref calls) => !(calls |= node is Parser.Expressions.UserFunctionCall or Parser.Expressions.ClrFunctionCall));
+            if (calls || MayReadTarget(destinationTable, [onPredicate]))
+                return true;
             var collation = context.Batch.CurrentDatabase.Collation;
             var columns = destinationTable.Columns;
             var sets = false;
             onPredicate.VisitOperandExpressions(operand => operand.VisitColumnReferences(name =>
                 sets |= whenClauses.Exists(clause => clause.Action == MergeActionKind.Update && clause.Assignments is not null
                     && (clause.Assignments.Exists(assignment => assignment.Ordinal >= 0 && collation.Equals(columns[assignment.Ordinal].Name, name.Leaf))
-                        || Array.Exists(columns, column => column.Computed is not null && collation.Equals(column.Name, name.Leaf))))));
+                        || Array.Exists(columns, column => (column.Computed is not null || column.Type is RowVersionSqlType) && collation.Equals(column.Name, name.Leaf))))));
             return sets;
         }
 
@@ -921,9 +943,14 @@ partial class Simulation
                                 continue;
                             if (!OnMatches(new RuntimeContext(name => ResolveCombined(prior.Values, sourceValues, name), context.Batch)))
                                 continue;
+                            matched = true;
+                            if (PickClause(whenClauses, WhenClauseKind.Matched, prior.Values, sourceValues, context.Batch, ResolveCombined) is null)
+                                continue;
                             if (prior.Updated)
                                 throw SimulatedSqlException.MergeMultiMatch();
-                            matched = true;
+                            // Held since an earlier source row matched it and declined.
+                            RunStep(new MergeStep(si, page, slot, prior.Values, [si]));
+                            acted[(page, slot)] = (prior.Values, true, si);
                             continue;
                         }
                         var rowBytes = candidateBytes;
@@ -1342,34 +1369,29 @@ partial class Simulation
         return null;
     }
 
-    // Applies the WHEN MATCHED action to one matched target row, given the source
-    // rows it matched (in source-index order, first wins). Picks the first
-    // applicable MATCHED clause, enforces the multiple-source-match guard
-    // (Msg 8672 for UPDATE), and queues the action. Shared by both inverted-seek
-    // apply passes (matched-only and the NOT MATCHED BY SOURCE complement scan).
-    private static void ApplyMergeMatched(
-        ParserContext context,
-        HeapTable destinationTable,
-        View? sourceView,
-        List<WhenClause> whenClauses,
-        MaskingFunction?[]? writeMasks,
-        int pageIndex,
-        int slotIndex,
-        SqlValue[] targetValues,
-        List<SqlValue[]> sourceRows,
-        List<int> matchedSources,
-        Func<SqlValue[]?, SqlValue[]?, MultiPartName, SqlValue> resolveCombined,
-        List<(int Page, int Slot, SqlValue[] OldValues, SqlValue[] NewValues, SqlValue[]? SourceValues)> pendingUpdates,
-        List<(int Page, int Slot, SqlValue[] OldValues, SqlValue[]? SourceValues)> pendingDeletes)
+    /// <summary>
+    /// The WHEN MATCHED clause that acts on a target row, and which of the
+    /// source rows matching it, in source order, it acts for: each joined row
+    /// picks a clause of its own or none, so a row the first of them declines
+    /// is another's to act on. Two that act are Msg 8672 unless both delete the
+    /// row, which goes once, by the first (probed 2026-12-26 against SQL Server
+    /// 2025). Null when none acts.
+    /// </summary>
+    private static (WhenClause Clause, int By)? PickMatched(
+        List<WhenClause> whenClauses, SqlValue[] targetValues, List<SqlValue[]> sourceRows, List<int> matchedSources, BatchContext batch,
+        Func<SqlValue[]?, SqlValue[]?, MultiPartName, SqlValue> resolveCombined)
     {
-        var sourceValues = sourceRows[matchedSources[0]];
-        var chosen = PickClause(whenClauses, WhenClauseKind.Matched, targetValues, sourceValues, context.Batch, resolveCombined);
-        if (chosen is null)
-            return;
-        if (chosen.Action == MergeActionKind.Update && matchedSources.Count > 1)
-            throw SimulatedSqlException.MergeMultiMatch();
-
-        ApplyChosenMatchedAction(context, destinationTable, sourceView, chosen, writeMasks, pageIndex, slotIndex, targetValues, sourceValues, resolveCombined, pendingUpdates, pendingDeletes);
+        (WhenClause Clause, int By)? chosen = null;
+        foreach (var si in matchedSources)
+        {
+            if (PickClause(whenClauses, WhenClauseKind.Matched, targetValues, sourceRows[si], batch, resolveCombined) is not { } clause)
+                continue;
+            if (chosen is not var (first, _))
+                chosen = (clause, si);
+            else if (first.Action == MergeActionKind.Update || clause.Action == MergeActionKind.Update)
+                throw SimulatedSqlException.MergeMultiMatch();
+        }
+        return chosen;
     }
 
     /// <summary>The logical column values of a stored row of <paramref name="table"/>, computed columns included.</summary>
