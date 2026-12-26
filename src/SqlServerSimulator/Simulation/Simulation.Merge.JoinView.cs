@@ -179,7 +179,9 @@ partial class Simulation
     /// session left it — so the match never reads an uncommitted image, and no
     /// other writer changes a row between its match and its write. Rows other
     /// sessions' in-flight deletes and rewrites hid, whose earlier image the
-    /// view showed, are waited out before the read.
+    /// view showed, are waited out before the read. In a <c>SNAPSHOT</c>
+    /// transaction the rows are its snapshot's instead, waited for and held as
+    /// they are written.
     /// </remarks>
     private static void LoadJoinViewMergeRows(BatchContext batch, JoinViewMergePlan plan, HeapTable viewRows)
     {
@@ -188,7 +190,8 @@ partial class Simulation
         var table = plan.Table;
         var addresses = new RowAddressMap();
         var rowMaps = new Dictionary<byte[], byte[]?[]>[path.Length - 1];
-        var sources = SourcesAlongPath(batch, chain, path, 0, original => original.AsWriteTarget(addresses, snapshot: null), rowMaps);
+        var snapshot = TargetSnapshot(batch, table, where: null);
+        var sources = SourcesAlongPath(batch, chain, path, 0, original => original.AsWriteTarget(addresses, snapshot), rowMaps);
 
         // Hoisted scaffolding: one mutable tuple slot and one resolver per
         // level, reused across the walk and the reads of single rows.
@@ -203,7 +206,7 @@ partial class Simulation
         for (var i = 0; i < names.Length; i++)
             names[i] = new MultiPartName(chain.Views[topLevel].OutputColumns[i].Name);
 
-        if (!table.SupersededKeyImages.IsEmptyLockFree())
+        if (snapshot is null && !table.SupersededKeyImages.IsEmptyLockFree())
             _ = AwaitSupersededTargetRows(batch, table, (address, prior) => LoadRowsOf(address, prior, load: false));
 
         // Each row of the written table the join reaches is held in U as the
@@ -221,7 +224,7 @@ partial class Simulation
             (int Page, int Slot)? address = null;
             if (TargetBytesAlongPath(candidate, path, rowMaps) is { } target && addresses.TryGet(target, out var found))
             {
-                if (held.Add(found))
+                if (snapshot is null && held.Add(found))
                 {
                     plan.HeldRows.Add(found);
                     var current = batch.HoldTargetRowForUpdate(table, found.Page, found.Slot);
@@ -312,8 +315,10 @@ partial class Simulation
         var baseDeletes = new List<(int Page, int Slot, SqlValue[] OldValues, SqlValue[]? SourceValues)>(pendingDeletes.Count);
         var touched = new HashSet<(int Page, int Slot)>();
 
-        SqlValue[] ReadBaseRow((int Page, int Slot) address)
+        SqlValue[] ReadBaseRow((int Page, int Slot) address, bool delete)
         {
+            // One gone since the snapshot has no image to read.
+            HoldAgainstSnapshot(batch, table, address, delete);
             var values = DecodeFullRow(table, table.Heap.ReadSlotBytes(address.Page, address.Slot)!);
             EvaluateComputedColumns(table, values, batch);
             return values;
@@ -348,7 +353,7 @@ partial class Simulation
                 throw SimulatedSqlException.MissingIndexEntryInDml(table.IndexIdentities()[0].IndexId, table.ObjectId, batch.DatabaseFor(table).Name);
             if (!touched.Add(address))
                 throw SimulatedSqlException.MergeMultiMatch();
-            var oldValues = ReadBaseRow(address);
+            var oldValues = ReadBaseRow(address, delete: false);
             var newValues = (SqlValue[])oldValues.Clone();
             for (var i = 0; i < plan.Assigned.Length; i++)
             {
@@ -380,7 +385,7 @@ partial class Simulation
                     throw SimulatedSqlException.MergeMultiMatch();
                 continue;
             }
-            baseDeletes.Add((address.Page, address.Slot, ReadBaseRow(address), sourceValues));
+            baseDeletes.Add((address.Page, address.Slot, ReadBaseRow(address, delete: true), sourceValues));
             deleteKept[i] = true;
         }
 

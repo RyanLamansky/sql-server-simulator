@@ -1154,6 +1154,102 @@ A: if @@trancount > 0 commit
 O: select id, v, p from t order by id
   4 rows [1|11|0 2|21|0 3|31|0 9|1|0]
 
+## a merge into a join view, after a row put in front #9b70497f
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: insert t values (0, 0, 50, 0)
+  B: 1 affected
+A: ;with j as (select t.v, t.id, s.id sid from t join s on s.id = t.id) merge j using s on s.id = j.id when matched then update set v = j.v + 1;
+  A: 3 affected
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  4 rows [0|50|0 1|11|0 2|21|0 3|31|0]
+
+## a merge into a join view, after a row put behind #30f38ff6
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: insert t values (9, 9, 1, 0)
+  B: 1 affected
+A: ;with j as (select t.v, t.id, s.id sid from t join s on s.id = t.id) merge j using s on s.id = j.id when matched then update set v = j.v + 1;
+  A: 3 affected
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  4 rows [1|11|0 2|21|0 3|31|0 9|1|0]
+
+## a merge into a TOP, after a row put in front #18f4861e
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: insert t values (0, 0, 50, 0)
+  B: 1 affected
+A: ;with c as (select top (3) * from t order by id) merge c using (values (1), (2), (3)) x (id) on x.id = c.id when matched then update set v = c.v + 1 when not matched then insert values (x.id + 100, 7, 7, 7);
+  A: 3 affected
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  4 rows [0|50|0 1|11|0 2|21|0 3|31|0]
+
+## a merge into a TOP, after a row put behind #67dfdf02
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: insert t values (9, 9, 1, 0)
+  B: 1 affected
+A: ;with c as (select top (3) * from t order by id) merge c using (values (1), (2), (3)) x (id) on x.id = c.id when matched then update set v = c.v + 1 when not matched then insert values (x.id + 100, 7, 7, 7);
+  A: 3 affected
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  4 rows [1|11|0 2|21|0 3|31|0 9|1|0]
+
+## a merge of the first two, after a row put in front #e59a4ad5
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: insert t values (0, 0, 50, 0)
+  B: 1 affected
+A: merge top (2) t using (values (99)) x (id) on x.id = t.id when not matched by source then update set v = t.v + 1;
+  A: 2 affected
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  4 rows [0|50|0 1|11|0 2|21|0 3|30|0]
+
+## a merge of the first two, after a row put behind #c5e6c287
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: insert t values (9, 9, 1, 0)
+  B: 1 affected
+A: merge top (2) t using (values (99)) x (id) on x.id = t.id when not matched by source then update set v = t.v + 1;
+  A: 2 affected
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  4 rows [1|11|0 2|21|0 3|30|0 9|1|0]
+
+## a key's delete sending its row, after a row put in front #33e68219
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: insert t values (0, 0, 50, 0)
+  B: 1 affected
+A: delete t output deleted.id from t join (values (2)) c (id) on c.id = t.id
+  A: 1 rows [2] 1 affected
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  3 rows [0|50|0 1|10|0 3|30|0]
+
+## a key's delete sending its row, after a row put behind #155e72fd
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: insert t values (9, 9, 1, 0)
+  B: 1 affected
+A: delete t output deleted.id from t join (values (2)) c (id) on c.id = t.id
+  A: 1 rows [2] 1 affected
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  3 rows [1|10|0 3|30|0 9|1|0]
+
 ## a join, after the second changed since #9bb7a6fc
 A: set transaction isolation level snapshot; begin tran; select count(*) from t
   A: 1 rows [3]
@@ -2521,6 +2617,294 @@ A: if @@trancount > 0 commit
   A: done
 O: select id, v, p from t order by id
   3 rows [1|11|0 2|21|0 3|31|0]
+
+## a merge into a join view, after the second changed since #c77db4a5
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: update t set v = 99 where id = 2
+  B: 1 affected
+A: begin try ;with j as (select t.v, t.id, s.id sid from t join s on s.id = t.id) merge j using s on s.id = j.id when matched then update set v = j.v + 1; end try begin catch select error_number() e, xact_state() x; rollback; end catch
+  A: 1 rows [3960|-1] 0 affected
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  3 rows [1|10|0 2|99|0 3|30|0]
+
+## a merge into a join view, after the second deleted since #54c3793b
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: delete t where id = 2
+  B: 1 affected
+A: begin try ;with j as (select t.v, t.id, s.id sid from t join s on s.id = t.id) merge j using s on s.id = j.id when matched then update set v = j.v + 1; end try begin catch select error_number() e, xact_state() x; rollback; end catch
+  A: 1 rows [3960|-1] 0 affected
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  2 rows [1|10|0 3|30|0]
+
+## a merge into a join view, after the second moved off since #c7ea7183
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: update t set id = 50 where id = 2
+  B: 1 affected
+A: begin try ;with j as (select t.v, t.id, s.id sid from t join s on s.id = t.id) merge j using s on s.id = j.id when matched then update set v = j.v + 1; end try begin catch select error_number() e, xact_state() x; rollback; end catch
+  A: 1 rows [3960|-1] 0 affected
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  3 rows [1|10|0 3|30|0 50|20|0]
+
+## a merge into a join view, after the second moved in the index since #1c7c7443
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: update t set g = 50 where id = 2
+  B: 1 affected
+A: begin try ;with j as (select t.v, t.id, s.id sid from t join s on s.id = t.id) merge j using s on s.id = j.id when matched then update set v = j.v + 1; end try begin catch select error_number() e, xact_state() x; rollback; end catch
+  A: 1 rows [3960|-1] 0 affected
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  3 rows [1|10|0 2|20|0 3|30|0]
+
+## a merge into a join view, after the first changed since #93b082cf
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: update t set p = 5 where id = 1
+  B: 1 affected
+A: begin try ;with j as (select t.v, t.id, s.id sid from t join s on s.id = t.id) merge j using s on s.id = j.id when matched then update set v = j.v + 1; end try begin catch select error_number() e, xact_state() x; rollback; end catch
+  A: 1 rows [3960|-1] 0 affected
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  3 rows [1|10|5 2|20|0 3|30|0]
+
+## a merge into a join view, after its partner deleted since #9dddd564
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: delete s where id = 2
+  B: 1 affected
+A: begin try ;with j as (select t.v, t.id, s.id sid from t join s on s.id = t.id) merge j using s on s.id = j.id when matched then update set v = j.v + 1; end try begin catch select error_number() e, xact_state() x; rollback; end catch
+  A: 3 affected
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  3 rows [1|11|0 2|21|0 3|31|0]
+
+## a merge into a TOP, after the second changed since #29c45b24
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: update t set v = 99 where id = 2
+  B: 1 affected
+A: begin try ;with c as (select top (3) * from t order by id) merge c using (values (1), (2), (3)) x (id) on x.id = c.id when matched then update set v = c.v + 1 when not matched then insert values (x.id + 100, 7, 7, 7); end try begin catch select error_number() e, xact_state() x; rollback; end catch
+  A: 1 rows [3960|-1] 0 affected
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  3 rows [1|10|0 2|99|0 3|30|0]
+
+## a merge into a TOP, after the second deleted since #baa2aef1
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: delete t where id = 2
+  B: 1 affected
+A: begin try ;with c as (select top (3) * from t order by id) merge c using (values (1), (2), (3)) x (id) on x.id = c.id when matched then update set v = c.v + 1 when not matched then insert values (x.id + 100, 7, 7, 7); end try begin catch select error_number() e, xact_state() x; rollback; end catch
+  A: 1 rows [3960|-1] 0 affected
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  2 rows [1|10|0 3|30|0]
+
+## a merge into a TOP, after the second moved off since #46943cc1
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: update t set id = 50 where id = 2
+  B: 1 affected
+A: begin try ;with c as (select top (3) * from t order by id) merge c using (values (1), (2), (3)) x (id) on x.id = c.id when matched then update set v = c.v + 1 when not matched then insert values (x.id + 100, 7, 7, 7); end try begin catch select error_number() e, xact_state() x; rollback; end catch
+  A: 1 rows [3960|-1] 0 affected
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  3 rows [1|10|0 3|30|0 50|20|0]
+
+## a merge into a TOP, after the second moved in the index since #8a6397bd
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: update t set g = 50 where id = 2
+  B: 1 affected
+A: begin try ;with c as (select top (3) * from t order by id) merge c using (values (1), (2), (3)) x (id) on x.id = c.id when matched then update set v = c.v + 1 when not matched then insert values (x.id + 100, 7, 7, 7); end try begin catch select error_number() e, xact_state() x; rollback; end catch
+  A: 1 rows [3960|-1] 0 affected
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  3 rows [1|10|0 2|20|0 3|30|0]
+
+## a merge into a TOP, after the first changed since #9d116c53
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: update t set p = 5 where id = 1
+  B: 1 affected
+A: begin try ;with c as (select top (3) * from t order by id) merge c using (values (1), (2), (3)) x (id) on x.id = c.id when matched then update set v = c.v + 1 when not matched then insert values (x.id + 100, 7, 7, 7); end try begin catch select error_number() e, xact_state() x; rollback; end catch
+  A: 1 rows [3960|-1] 0 affected
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  3 rows [1|10|5 2|20|0 3|30|0]
+
+## a merge into a TOP, after its partner deleted since #c1a9b268
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: delete s where id = 2
+  B: 1 affected
+A: begin try ;with c as (select top (3) * from t order by id) merge c using (values (1), (2), (3)) x (id) on x.id = c.id when matched then update set v = c.v + 1 when not matched then insert values (x.id + 100, 7, 7, 7); end try begin catch select error_number() e, xact_state() x; rollback; end catch
+  A: 3 affected
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  3 rows [1|11|0 2|21|0 3|31|0]
+
+## a merge of the first two, after the second changed since #dd6b7887
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: update t set v = 99 where id = 2
+  B: 1 affected
+A: begin try merge top (2) t using (values (99)) x (id) on x.id = t.id when not matched by source then update set v = t.v + 1; end try begin catch select error_number() e, xact_state() x; rollback; end catch
+  A: 1 rows [3960|-1] 0 affected
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  3 rows [1|10|0 2|99|0 3|30|0]
+
+## a merge of the first two, after the second deleted since #ca375e9b
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: delete t where id = 2
+  B: 1 affected
+A: begin try merge top (2) t using (values (99)) x (id) on x.id = t.id when not matched by source then update set v = t.v + 1; end try begin catch select error_number() e, xact_state() x; rollback; end catch
+  A: 1 rows [3960|-1] 0 affected
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  2 rows [1|10|0 3|30|0]
+
+## a merge of the first two, after the second moved off since #68cb8fc4
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: update t set id = 50 where id = 2
+  B: 1 affected
+A: begin try merge top (2) t using (values (99)) x (id) on x.id = t.id when not matched by source then update set v = t.v + 1; end try begin catch select error_number() e, xact_state() x; rollback; end catch
+  A: 1 rows [3960|-1] 0 affected
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  3 rows [1|10|0 3|30|0 50|20|0]
+
+## a merge of the first two, after the second moved in the index since #d416f21c
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: update t set g = 50 where id = 2
+  B: 1 affected
+A: begin try merge top (2) t using (values (99)) x (id) on x.id = t.id when not matched by source then update set v = t.v + 1; end try begin catch select error_number() e, xact_state() x; rollback; end catch
+  A: 1 rows [3960|-1] 0 affected
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  3 rows [1|10|0 2|20|0 3|30|0]
+
+## a merge of the first two, after the first changed since #a80828ef
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: update t set p = 5 where id = 1
+  B: 1 affected
+A: begin try merge top (2) t using (values (99)) x (id) on x.id = t.id when not matched by source then update set v = t.v + 1; end try begin catch select error_number() e, xact_state() x; rollback; end catch
+  A: 1 rows [3960|-1] 0 affected
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  3 rows [1|10|5 2|20|0 3|30|0]
+
+## a merge of the first two, after its partner deleted since #d1f5a997
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: delete s where id = 2
+  B: 1 affected
+A: begin try merge top (2) t using (values (99)) x (id) on x.id = t.id when not matched by source then update set v = t.v + 1; end try begin catch select error_number() e, xact_state() x; rollback; end catch
+  A: 2 affected
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  3 rows [1|11|0 2|21|0 3|30|0]
+
+## a key's delete sending its row, after the second changed since #74f81a3f
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: update t set v = 99 where id = 2
+  B: 1 affected
+A: begin try delete t output deleted.id from t join (values (2)) c (id) on c.id = t.id end try begin catch select error_number() e, xact_state() x; rollback; end catch
+  A: 0 rows [] 1 rows [3960|-1] 0 affected
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  3 rows [1|10|0 2|99|0 3|30|0]
+
+## a key's delete sending its row, after the second deleted since #83ff1dc5
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: delete t where id = 2
+  B: 1 affected
+A: begin try delete t output deleted.id from t join (values (2)) c (id) on c.id = t.id end try begin catch select error_number() e, xact_state() x; rollback; end catch
+  A: 0 rows [] 1 rows [3960|-1] 0 affected
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  2 rows [1|10|0 3|30|0]
+
+## a key's delete sending its row, after the second moved off since #cdcdaf43
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: update t set id = 50 where id = 2
+  B: 1 affected
+A: begin try delete t output deleted.id from t join (values (2)) c (id) on c.id = t.id end try begin catch select error_number() e, xact_state() x; rollback; end catch
+  A: 0 rows [] 1 rows [3960|-1] 0 affected
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  3 rows [1|10|0 3|30|0 50|20|0]
+
+## a key's delete sending its row, after the second moved in the index since #61232ea1
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: update t set g = 50 where id = 2
+  B: 1 affected
+A: begin try delete t output deleted.id from t join (values (2)) c (id) on c.id = t.id end try begin catch select error_number() e, xact_state() x; rollback; end catch
+  A: 0 rows [] 1 rows [3960|-1] 0 affected
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  3 rows [1|10|0 2|20|0 3|30|0]
+
+## a key's delete sending its row, after the first changed since #86c17eb5
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: update t set p = 5 where id = 1
+  B: 1 affected
+A: begin try delete t output deleted.id from t join (values (2)) c (id) on c.id = t.id end try begin catch select error_number() e, xact_state() x; rollback; end catch
+  A: 1 rows [2] 1 affected
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  2 rows [1|10|5 3|30|0]
+
+## a key's delete sending its row, after its partner deleted since #c712dfc4
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: delete s where id = 2
+  B: 1 affected
+A: begin try delete t output deleted.id from t join (values (2)) c (id) on c.id = t.id end try begin catch select error_number() e, xact_state() x; rollback; end catch
+  A: 1 rows [2] 1 affected
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  2 rows [1|10|0 3|30|0]
 
 ## a join, while the second changed, committed #0fbb98a6
 A: set transaction isolation level snapshot; begin tran; select count(*) from t
@@ -6117,6 +6501,776 @@ A: if @@trancount > 0 commit
   A: done
 O: select id, v, p from t order by id
   3 rows [1|11|0 2|21|0 3|31|0]
+
+## a merge into a join view, while the second changed, committed #7df3707f
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: begin tran; update t set v = 99 where id = 2
+  B: 1 affected
+A: begin try ;with j as (select t.v, t.id, s.id sid from t join s on s.id = t.id) merge j using s on s.id = j.id when matched then update set v = j.v + 1; end try begin catch select error_number() e, xact_state() x; rollback; end catch
+  A waits
+B: commit
+  A: 1 rows [3960|-1] 0 affected
+  B: done
+A?
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  3 rows [1|10|0 2|99|0 3|30|0]
+
+## a merge into a join view, while the second changed, rolled back #49140289
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: begin tran; update t set v = 99 where id = 2
+  B: 1 affected
+A: begin try ;with j as (select t.v, t.id, s.id sid from t join s on s.id = t.id) merge j using s on s.id = j.id when matched then update set v = j.v + 1; end try begin catch select error_number() e, xact_state() x; rollback; end catch
+  A waits
+B: rollback
+  A: 3 affected
+  B: done
+A?
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  3 rows [1|11|0 2|21|0 3|31|0]
+
+## a merge into a join view, while the second deleted, committed #4318ccab
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: begin tran; delete t where id = 2
+  B: 1 affected
+A: begin try ;with j as (select t.v, t.id, s.id sid from t join s on s.id = t.id) merge j using s on s.id = j.id when matched then update set v = j.v + 1; end try begin catch select error_number() e, xact_state() x; rollback; end catch
+  A waits
+B: commit
+  A: 1 rows [3960|-1] 0 affected
+  B: done
+A?
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  2 rows [1|10|0 3|30|0]
+
+## a merge into a join view, while the second deleted, rolled back #cb825ec6
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: begin tran; delete t where id = 2
+  B: 1 affected
+A: begin try ;with j as (select t.v, t.id, s.id sid from t join s on s.id = t.id) merge j using s on s.id = j.id when matched then update set v = j.v + 1; end try begin catch select error_number() e, xact_state() x; rollback; end catch
+  A waits
+B: rollback
+  A: 3 affected
+  B: done
+A?
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  3 rows [1|11|0 2|21|0 3|31|0]
+
+## a merge into a join view, while the second moved off, committed #61faef16
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: begin tran; update t set id = 50 where id = 2
+  B: 1 affected
+A: begin try ;with j as (select t.v, t.id, s.id sid from t join s on s.id = t.id) merge j using s on s.id = j.id when matched then update set v = j.v + 1; end try begin catch select error_number() e, xact_state() x; rollback; end catch
+  A waits
+B: commit
+  A: 1 rows [3960|-1] 0 affected
+  B: done
+A?
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  3 rows [1|10|0 3|30|0 50|20|0]
+
+## a merge into a join view, while the second moved off, rolled back #fc8d560b
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: begin tran; update t set id = 50 where id = 2
+  B: 1 affected
+A: begin try ;with j as (select t.v, t.id, s.id sid from t join s on s.id = t.id) merge j using s on s.id = j.id when matched then update set v = j.v + 1; end try begin catch select error_number() e, xact_state() x; rollback; end catch
+  A waits
+B: rollback
+  A: 3 affected
+  B: done
+A?
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  3 rows [1|11|0 2|21|0 3|31|0]
+
+## a merge into a join view, while the second moved in the index, committed #c82b2c33
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: begin tran; update t set g = 50 where id = 2
+  B: 1 affected
+A: begin try ;with j as (select t.v, t.id, s.id sid from t join s on s.id = t.id) merge j using s on s.id = j.id when matched then update set v = j.v + 1; end try begin catch select error_number() e, xact_state() x; rollback; end catch
+  A waits
+B: commit
+  A: 1 rows [3960|-1] 0 affected
+  B: done
+A?
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  3 rows [1|10|0 2|20|0 3|30|0]
+
+## a merge into a join view, while the second moved in the index, rolled back #49f5b3a3
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: begin tran; update t set g = 50 where id = 2
+  B: 1 affected
+A: begin try ;with j as (select t.v, t.id, s.id sid from t join s on s.id = t.id) merge j using s on s.id = j.id when matched then update set v = j.v + 1; end try begin catch select error_number() e, xact_state() x; rollback; end catch
+  A waits
+B: rollback
+  A: 3 affected
+  B: done
+A?
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  3 rows [1|11|0 2|21|0 3|31|0]
+
+## a merge into a join view, while the first changed, committed #91855187
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: begin tran; update t set p = 5 where id = 1
+  B: 1 affected
+A: begin try ;with j as (select t.v, t.id, s.id sid from t join s on s.id = t.id) merge j using s on s.id = j.id when matched then update set v = j.v + 1; end try begin catch select error_number() e, xact_state() x; rollback; end catch
+  A waits
+B: commit
+  A: 1 rows [3960|-1] 0 affected
+  B: done
+A?
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  3 rows [1|10|5 2|20|0 3|30|0]
+
+## a merge into a join view, while the first changed, rolled back #596fdf63
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: begin tran; update t set p = 5 where id = 1
+  B: 1 affected
+A: begin try ;with j as (select t.v, t.id, s.id sid from t join s on s.id = t.id) merge j using s on s.id = j.id when matched then update set v = j.v + 1; end try begin catch select error_number() e, xact_state() x; rollback; end catch
+  A waits
+B: rollback
+  A: 3 affected
+  B: done
+A?
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  3 rows [1|11|0 2|21|0 3|31|0]
+
+## a merge into a join view, while its partner deleted, committed #e4cee54c
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: begin tran; delete s where id = 2
+  B: 1 affected
+A: begin try ;with j as (select t.v, t.id, s.id sid from t join s on s.id = t.id) merge j using s on s.id = j.id when matched then update set v = j.v + 1; end try begin catch select error_number() e, xact_state() x; rollback; end catch
+  A: 3 affected
+B: commit
+  B: done
+A?
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  3 rows [1|11|0 2|21|0 3|31|0]
+
+## a merge into a join view, while its partner deleted, rolled back #b2606bbb
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: begin tran; delete s where id = 2
+  B: 1 affected
+A: begin try ;with j as (select t.v, t.id, s.id sid from t join s on s.id = t.id) merge j using s on s.id = j.id when matched then update set v = j.v + 1; end try begin catch select error_number() e, xact_state() x; rollback; end catch
+  A: 3 affected
+B: rollback
+  B: done
+A?
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  3 rows [1|11|0 2|21|0 3|31|0]
+
+## a merge into a TOP, while the second changed, committed #77fb88be
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: begin tran; update t set v = 99 where id = 2
+  B: 1 affected
+A: begin try ;with c as (select top (3) * from t order by id) merge c using (values (1), (2), (3)) x (id) on x.id = c.id when matched then update set v = c.v + 1 when not matched then insert values (x.id + 100, 7, 7, 7); end try begin catch select error_number() e, xact_state() x; rollback; end catch
+  A waits
+B: commit
+  A: 1 rows [3960|-1] 0 affected
+  B: done
+A?
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  3 rows [1|10|0 2|99|0 3|30|0]
+
+## a merge into a TOP, while the second changed, rolled back #5b1e6a1c
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: begin tran; update t set v = 99 where id = 2
+  B: 1 affected
+A: begin try ;with c as (select top (3) * from t order by id) merge c using (values (1), (2), (3)) x (id) on x.id = c.id when matched then update set v = c.v + 1 when not matched then insert values (x.id + 100, 7, 7, 7); end try begin catch select error_number() e, xact_state() x; rollback; end catch
+  A waits
+B: rollback
+  A: 3 affected
+  B: done
+A?
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  3 rows [1|11|0 2|21|0 3|31|0]
+
+## a merge into a TOP, while the second deleted, committed #dce4a334
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: begin tran; delete t where id = 2
+  B: 1 affected
+A: begin try ;with c as (select top (3) * from t order by id) merge c using (values (1), (2), (3)) x (id) on x.id = c.id when matched then update set v = c.v + 1 when not matched then insert values (x.id + 100, 7, 7, 7); end try begin catch select error_number() e, xact_state() x; rollback; end catch
+  A waits
+B: commit
+  A: 1 rows [3960|-1] 0 affected
+  B: done
+A?
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  2 rows [1|10|0 3|30|0]
+
+## a merge into a TOP, while the second deleted, rolled back #6bd9a603
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: begin tran; delete t where id = 2
+  B: 1 affected
+A: begin try ;with c as (select top (3) * from t order by id) merge c using (values (1), (2), (3)) x (id) on x.id = c.id when matched then update set v = c.v + 1 when not matched then insert values (x.id + 100, 7, 7, 7); end try begin catch select error_number() e, xact_state() x; rollback; end catch
+  A waits
+B: rollback
+  A: 3 affected
+  B: done
+A?
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  3 rows [1|11|0 2|21|0 3|31|0]
+
+## a merge into a TOP, while the second moved off, committed #bfb5afde
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: begin tran; update t set id = 50 where id = 2
+  B: 1 affected
+A: begin try ;with c as (select top (3) * from t order by id) merge c using (values (1), (2), (3)) x (id) on x.id = c.id when matched then update set v = c.v + 1 when not matched then insert values (x.id + 100, 7, 7, 7); end try begin catch select error_number() e, xact_state() x; rollback; end catch
+  A waits
+B: commit
+  A: 1 rows [3960|-1] 0 affected
+  B: done
+A?
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  3 rows [1|10|0 3|30|0 50|20|0]
+
+## a merge into a TOP, while the second moved off, rolled back #4e38aef0
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: begin tran; update t set id = 50 where id = 2
+  B: 1 affected
+A: begin try ;with c as (select top (3) * from t order by id) merge c using (values (1), (2), (3)) x (id) on x.id = c.id when matched then update set v = c.v + 1 when not matched then insert values (x.id + 100, 7, 7, 7); end try begin catch select error_number() e, xact_state() x; rollback; end catch
+  A waits
+B: rollback
+  A: 3 affected
+  B: done
+A?
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  3 rows [1|11|0 2|21|0 3|31|0]
+
+## a merge into a TOP, while the second moved in the index, committed #d9e6d7dd
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: begin tran; update t set g = 50 where id = 2
+  B: 1 affected
+A: begin try ;with c as (select top (3) * from t order by id) merge c using (values (1), (2), (3)) x (id) on x.id = c.id when matched then update set v = c.v + 1 when not matched then insert values (x.id + 100, 7, 7, 7); end try begin catch select error_number() e, xact_state() x; rollback; end catch
+  A waits
+B: commit
+  A: 1 rows [3960|-1] 0 affected
+  B: done
+A?
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  3 rows [1|10|0 2|20|0 3|30|0]
+
+## a merge into a TOP, while the second moved in the index, rolled back #b83389cd
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: begin tran; update t set g = 50 where id = 2
+  B: 1 affected
+A: begin try ;with c as (select top (3) * from t order by id) merge c using (values (1), (2), (3)) x (id) on x.id = c.id when matched then update set v = c.v + 1 when not matched then insert values (x.id + 100, 7, 7, 7); end try begin catch select error_number() e, xact_state() x; rollback; end catch
+  A waits
+B: rollback
+  A: 3 affected
+  B: done
+A?
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  3 rows [1|11|0 2|21|0 3|31|0]
+
+## a merge into a TOP, while the first changed, committed #4ad170e5
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: begin tran; update t set p = 5 where id = 1
+  B: 1 affected
+A: begin try ;with c as (select top (3) * from t order by id) merge c using (values (1), (2), (3)) x (id) on x.id = c.id when matched then update set v = c.v + 1 when not matched then insert values (x.id + 100, 7, 7, 7); end try begin catch select error_number() e, xact_state() x; rollback; end catch
+  A waits
+B: commit
+  A: 1 rows [3960|-1] 0 affected
+  B: done
+A?
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  3 rows [1|10|5 2|20|0 3|30|0]
+
+## a merge into a TOP, while the first changed, rolled back #e60986d7
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: begin tran; update t set p = 5 where id = 1
+  B: 1 affected
+A: begin try ;with c as (select top (3) * from t order by id) merge c using (values (1), (2), (3)) x (id) on x.id = c.id when matched then update set v = c.v + 1 when not matched then insert values (x.id + 100, 7, 7, 7); end try begin catch select error_number() e, xact_state() x; rollback; end catch
+  A waits
+B: rollback
+  A: 3 affected
+  B: done
+A?
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  3 rows [1|11|0 2|21|0 3|31|0]
+
+## a merge into a TOP, while its partner deleted, committed #0596650b
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: begin tran; delete s where id = 2
+  B: 1 affected
+A: begin try ;with c as (select top (3) * from t order by id) merge c using (values (1), (2), (3)) x (id) on x.id = c.id when matched then update set v = c.v + 1 when not matched then insert values (x.id + 100, 7, 7, 7); end try begin catch select error_number() e, xact_state() x; rollback; end catch
+  A: 3 affected
+B: commit
+  B: done
+A?
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  3 rows [1|11|0 2|21|0 3|31|0]
+
+## a merge into a TOP, while its partner deleted, rolled back #b782cb36
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: begin tran; delete s where id = 2
+  B: 1 affected
+A: begin try ;with c as (select top (3) * from t order by id) merge c using (values (1), (2), (3)) x (id) on x.id = c.id when matched then update set v = c.v + 1 when not matched then insert values (x.id + 100, 7, 7, 7); end try begin catch select error_number() e, xact_state() x; rollback; end catch
+  A: 3 affected
+B: rollback
+  B: done
+A?
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  3 rows [1|11|0 2|21|0 3|31|0]
+
+## a merge of the first two, while the second changed, committed #a51fd264
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: begin tran; update t set v = 99 where id = 2
+  B: 1 affected
+A: begin try merge top (2) t using (values (99)) x (id) on x.id = t.id when not matched by source then update set v = t.v + 1; end try begin catch select error_number() e, xact_state() x; rollback; end catch
+  A waits
+B: commit
+  A: 1 rows [3960|-1] 0 affected
+  B: done
+A?
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  3 rows [1|10|0 2|99|0 3|30|0]
+
+## a merge of the first two, while the second changed, rolled back #8a382e00
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: begin tran; update t set v = 99 where id = 2
+  B: 1 affected
+A: begin try merge top (2) t using (values (99)) x (id) on x.id = t.id when not matched by source then update set v = t.v + 1; end try begin catch select error_number() e, xact_state() x; rollback; end catch
+  A waits
+B: rollback
+  A: 2 affected
+  B: done
+A?
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  3 rows [1|11|0 2|21|0 3|30|0]
+
+## a merge of the first two, while the second deleted, committed #4e8c4a0c
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: begin tran; delete t where id = 2
+  B: 1 affected
+A: begin try merge top (2) t using (values (99)) x (id) on x.id = t.id when not matched by source then update set v = t.v + 1; end try begin catch select error_number() e, xact_state() x; rollback; end catch
+  A waits
+B: commit
+  A: 1 rows [3960|-1] 0 affected
+  B: done
+A?
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  2 rows [1|10|0 3|30|0]
+
+## a merge of the first two, while the second deleted, rolled back #46b6995b
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: begin tran; delete t where id = 2
+  B: 1 affected
+A: begin try merge top (2) t using (values (99)) x (id) on x.id = t.id when not matched by source then update set v = t.v + 1; end try begin catch select error_number() e, xact_state() x; rollback; end catch
+  A waits
+B: rollback
+  A: 2 affected
+  B: done
+A?
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  3 rows [1|11|0 2|21|0 3|30|0]
+
+## a merge of the first two, while the second moved off, committed #bf3db8ef
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: begin tran; update t set id = 50 where id = 2
+  B: 1 affected
+A: begin try merge top (2) t using (values (99)) x (id) on x.id = t.id when not matched by source then update set v = t.v + 1; end try begin catch select error_number() e, xact_state() x; rollback; end catch
+  A waits
+B: commit
+  A: 1 rows [3960|-1] 0 affected
+  B: done
+A?
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  3 rows [1|10|0 3|30|0 50|20|0]
+
+## a merge of the first two, while the second moved off, rolled back #07e73db2
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: begin tran; update t set id = 50 where id = 2
+  B: 1 affected
+A: begin try merge top (2) t using (values (99)) x (id) on x.id = t.id when not matched by source then update set v = t.v + 1; end try begin catch select error_number() e, xact_state() x; rollback; end catch
+  A waits
+B: rollback
+  A: 2 affected
+  B: done
+A?
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  3 rows [1|11|0 2|21|0 3|30|0]
+
+## a merge of the first two, while the second moved in the index, committed #3b682c78
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: begin tran; update t set g = 50 where id = 2
+  B: 1 affected
+A: begin try merge top (2) t using (values (99)) x (id) on x.id = t.id when not matched by source then update set v = t.v + 1; end try begin catch select error_number() e, xact_state() x; rollback; end catch
+  A waits
+B: commit
+  A: 1 rows [3960|-1] 0 affected
+  B: done
+A?
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  3 rows [1|10|0 2|20|0 3|30|0]
+
+## a merge of the first two, while the second moved in the index, rolled back #a38a1d9e
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: begin tran; update t set g = 50 where id = 2
+  B: 1 affected
+A: begin try merge top (2) t using (values (99)) x (id) on x.id = t.id when not matched by source then update set v = t.v + 1; end try begin catch select error_number() e, xact_state() x; rollback; end catch
+  A waits
+B: rollback
+  A: 2 affected
+  B: done
+A?
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  3 rows [1|11|0 2|21|0 3|30|0]
+
+## a merge of the first two, while the first changed, committed #b8f7dfd2
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: begin tran; update t set p = 5 where id = 1
+  B: 1 affected
+A: begin try merge top (2) t using (values (99)) x (id) on x.id = t.id when not matched by source then update set v = t.v + 1; end try begin catch select error_number() e, xact_state() x; rollback; end catch
+  A waits
+B: commit
+  A: 1 rows [3960|-1] 0 affected
+  B: done
+A?
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  3 rows [1|10|5 2|20|0 3|30|0]
+
+## a merge of the first two, while the first changed, rolled back #b9d7f441
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: begin tran; update t set p = 5 where id = 1
+  B: 1 affected
+A: begin try merge top (2) t using (values (99)) x (id) on x.id = t.id when not matched by source then update set v = t.v + 1; end try begin catch select error_number() e, xact_state() x; rollback; end catch
+  A waits
+B: rollback
+  A: 2 affected
+  B: done
+A?
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  3 rows [1|11|0 2|21|0 3|30|0]
+
+## a merge of the first two, while its partner deleted, committed #95ee9458
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: begin tran; delete s where id = 2
+  B: 1 affected
+A: begin try merge top (2) t using (values (99)) x (id) on x.id = t.id when not matched by source then update set v = t.v + 1; end try begin catch select error_number() e, xact_state() x; rollback; end catch
+  A: 2 affected
+B: commit
+  B: done
+A?
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  3 rows [1|11|0 2|21|0 3|30|0]
+
+## a merge of the first two, while its partner deleted, rolled back #d94d8bb5
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: begin tran; delete s where id = 2
+  B: 1 affected
+A: begin try merge top (2) t using (values (99)) x (id) on x.id = t.id when not matched by source then update set v = t.v + 1; end try begin catch select error_number() e, xact_state() x; rollback; end catch
+  A: 2 affected
+B: rollback
+  B: done
+A?
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  3 rows [1|11|0 2|21|0 3|30|0]
+
+## a key's delete sending its row, while the second changed, committed #d055d570
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: begin tran; update t set v = 99 where id = 2
+  B: 1 affected
+A: begin try delete t output deleted.id from t join (values (2)) c (id) on c.id = t.id end try begin catch select error_number() e, xact_state() x; rollback; end catch
+  A waits
+B: commit
+  A: 0 rows [] 1 rows [3960|-1] 0 affected
+  B: done
+A?
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  3 rows [1|10|0 2|99|0 3|30|0]
+
+## a key's delete sending its row, while the second changed, rolled back #97e38bc3
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: begin tran; update t set v = 99 where id = 2
+  B: 1 affected
+A: begin try delete t output deleted.id from t join (values (2)) c (id) on c.id = t.id end try begin catch select error_number() e, xact_state() x; rollback; end catch
+  A waits
+B: rollback
+  A: 1 rows [2] 1 affected
+  B: done
+A?
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  2 rows [1|10|0 3|30|0]
+
+## a key's delete sending its row, while the second deleted, committed #8ffafc21
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: begin tran; delete t where id = 2
+  B: 1 affected
+A: begin try delete t output deleted.id from t join (values (2)) c (id) on c.id = t.id end try begin catch select error_number() e, xact_state() x; rollback; end catch
+  A waits
+B: commit
+  A: 0 rows [] 1 rows [3960|-1] 0 affected
+  B: done
+A?
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  2 rows [1|10|0 3|30|0]
+
+## a key's delete sending its row, while the second deleted, rolled back #335cc73d
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: begin tran; delete t where id = 2
+  B: 1 affected
+A: begin try delete t output deleted.id from t join (values (2)) c (id) on c.id = t.id end try begin catch select error_number() e, xact_state() x; rollback; end catch
+  A waits
+B: rollback
+  A: 1 rows [2] 1 affected
+  B: done
+A?
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  2 rows [1|10|0 3|30|0]
+
+## a key's delete sending its row, while the second moved off, committed #8eccc124
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: begin tran; update t set id = 50 where id = 2
+  B: 1 affected
+A: begin try delete t output deleted.id from t join (values (2)) c (id) on c.id = t.id end try begin catch select error_number() e, xact_state() x; rollback; end catch
+  A waits
+B: commit
+  A: 0 rows [] 1 rows [3960|-1] 0 affected
+  B: done
+A?
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  3 rows [1|10|0 3|30|0 50|20|0]
+
+## a key's delete sending its row, while the second moved off, rolled back #03412d48
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: begin tran; update t set id = 50 where id = 2
+  B: 1 affected
+A: begin try delete t output deleted.id from t join (values (2)) c (id) on c.id = t.id end try begin catch select error_number() e, xact_state() x; rollback; end catch
+  A waits
+B: rollback
+  A: 1 rows [2] 1 affected
+  B: done
+A?
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  2 rows [1|10|0 3|30|0]
+
+## a key's delete sending its row, while the second moved in the index, committed #98585e50
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: begin tran; update t set g = 50 where id = 2
+  B: 1 affected
+A: begin try delete t output deleted.id from t join (values (2)) c (id) on c.id = t.id end try begin catch select error_number() e, xact_state() x; rollback; end catch
+  A waits
+B: commit
+  A: 0 rows [] 1 rows [3960|-1] 0 affected
+  B: done
+A?
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  3 rows [1|10|0 2|20|0 3|30|0]
+
+## a key's delete sending its row, while the second moved in the index, rolled back #fa8bb869
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: begin tran; update t set g = 50 where id = 2
+  B: 1 affected
+A: begin try delete t output deleted.id from t join (values (2)) c (id) on c.id = t.id end try begin catch select error_number() e, xact_state() x; rollback; end catch
+  A waits
+B: rollback
+  A: 1 rows [2] 1 affected
+  B: done
+A?
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  2 rows [1|10|0 3|30|0]
+
+## a key's delete sending its row, while the first changed, committed #13cdfad7
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: begin tran; update t set p = 5 where id = 1
+  B: 1 affected
+A: begin try delete t output deleted.id from t join (values (2)) c (id) on c.id = t.id end try begin catch select error_number() e, xact_state() x; rollback; end catch
+  A: 1 rows [2] 1 affected
+B: commit
+  B: done
+A?
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  2 rows [1|10|5 3|30|0]
+
+## a key's delete sending its row, while the first changed, rolled back #cd77a817
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: begin tran; update t set p = 5 where id = 1
+  B: 1 affected
+A: begin try delete t output deleted.id from t join (values (2)) c (id) on c.id = t.id end try begin catch select error_number() e, xact_state() x; rollback; end catch
+  A: 1 rows [2] 1 affected
+B: rollback
+  B: done
+A?
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  2 rows [1|10|0 3|30|0]
+
+## a key's delete sending its row, while its partner deleted, committed #2e4515fc
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: begin tran; delete s where id = 2
+  B: 1 affected
+A: begin try delete t output deleted.id from t join (values (2)) c (id) on c.id = t.id end try begin catch select error_number() e, xact_state() x; rollback; end catch
+  A: 1 rows [2] 1 affected
+B: commit
+  B: done
+A?
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  2 rows [1|10|0 3|30|0]
+
+## a key's delete sending its row, while its partner deleted, rolled back #eed05707
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [3]
+B: begin tran; delete s where id = 2
+  B: 1 affected
+A: begin try delete t output deleted.id from t join (values (2)) c (id) on c.id = t.id end try begin catch select error_number() e, xact_state() x; rollback; end catch
+  A: 1 rows [2] 1 affected
+B: rollback
+  B: done
+A?
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v, p from t order by id
+  2 rows [1|10|0 3|30|0]
+
+## a join to one key as the first statement, then a row changed since #fa422d18
+A: set transaction isolation level snapshot; begin tran; update t set v = t.v + 1 from t join (values (1)) c (id) on c.id = t.id
+  A: 1 affected
+B: update t set v = 99 where id = 2
+  B: 1 affected
+A: begin try update t set v = v + 1 where id = 2 end try begin catch select error_number() e; rollback; end catch
+  A: 1 rows [3960] 0 affected
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v from t order by id
+  2 rows [1|10 2|99]
 
 ## Msg 3960 in a TRY, rolled back there #cffb80ce
 A: set transaction isolation level snapshot; begin tran; select count(*) from t

@@ -90,6 +90,10 @@ O: select id, v from t order by id
 @joined: a join of a CTE = ;with c as (select * from t where p < 50) update c set v = c.v + 1 from c join s on s.id = c.id
 @joined: a merge into a CTE = ;with c as (select * from t where p < 50) merge c using s on s.id = c.id when matched then update set v = c.v + 1;
 @joined: a join view = ;with j as (select t.v, t.id, s.id sid from t join s on s.id = t.id) update j set v = v + 1
+@joined: a merge into a join view = ;with j as (select t.v, t.id, s.id sid from t join s on s.id = t.id) merge j using s on s.id = j.id when matched then update set v = j.v + 1;
+@joined: a merge into a TOP = ;with c as (select top (3) * from t order by id) merge c using (values (1), (2), (3)) x (id) on x.id = c.id when matched then update set v = c.v + 1 when not matched then insert values (x.id + 100, 7, 7, 7);
+@joined: a merge of the first two = merge top (2) t using (values (99)) x (id) on x.id = t.id when not matched by source then update set v = t.v + 1;
+@joined: a key's delete sending its row = delete t output deleted.id from t join (values (2)) c (id) on c.id = t.id
 ## {joined}, after {since}
 S: alter database current set allow_snapshot_isolation on
 S: create table t (id int not null primary key, g int not null, v int not null, p int not null, index ig (g)); insert t values (1, 1, 10, 0), (2, 2, 20, 0), (3, 3, 30, 0); create table s (id int not null primary key); insert s values (0), (1), (2), (3), (9)
@@ -127,6 +131,15 @@ B: {settled}
 A?
 A: if @@trancount > 0 commit
 O: select id, v, p from t order by id
+
+## a join to one key as the first statement, then a row changed since
+S: alter database current set allow_snapshot_isolation on
+S: create table t (id int not null primary key, v int not null); insert t values (1, 10), (2, 20)
+A: set transaction isolation level snapshot; begin tran; update t set v = t.v + 1 from t join (values (1)) c (id) on c.id = t.id
+B: update t set v = 99 where id = 2
+A: begin try update t set v = v + 1 where id = 2 end try begin catch select error_number() e; rollback; end catch
+A: if @@trancount > 0 commit
+O: select id, v from t order by id
 
 @w: rolled back there = begin try update t set v = v + 1; end try begin catch select error_number() e, xact_state() x, @@trancount t; if xact_state() <> 0 rollback; end catch
 @w: left open = begin try update t set v = v + 1; end try begin catch select error_number() e, xact_state() x, @@trancount t end catch

@@ -227,7 +227,7 @@ partial class Simulation
         // Which actions INSTEAD OF triggers take is settled while compiling:
         // some but not all of the statement's is Msg 5316.
         var insteadOfTarget = MergeInsteadOfTarget(context.Batch, triggerTarget, whenClauses, destinationName);
-        if (insteadOfTarget is View taking && !ReferenceEquals(taking, triggerTarget))
+        if (!context.Batch.IsSkipping && insteadOfTarget is View taking && !ReferenceEquals(taking, triggerTarget))
             throw new NotSupportedException($"A MERGE into '{destinationName}', whose rows the INSTEAD OF trigger of '{taking.Name}', a view it reads, takes, isn't modeled; name '{taking.Name}' as the target.");
         JoinViewMergePlan? joinWrite = null;
         if (viewRowsTarget is not null && !ReferenceEquals(insteadOfTarget, viewRowsTarget))

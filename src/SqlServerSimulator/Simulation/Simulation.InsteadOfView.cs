@@ -371,7 +371,7 @@ partial class Simulation
         for (var i = levels.Count - 1; i >= 0; i--)
         {
             var level = levels[i];
-            if (IsRowSelective(level))
+            if (!batch.IsSkipping && IsRowSelective(level))
                 throw new NotSupportedException($"A write through '{level.Name}', which numbers or limits the rows of '{triggerView.Name}', a view whose INSTEAD OF trigger takes it, isn't modeled.");
             var profile = (level.UnstoredBody ?? batch.Connection.Simulation.ParseViewBodyPlan(batch, level)).UpdatabilityProfile!;
             built = new InsteadOfLevelView(level.OutputColumns, sourceColumns, profile.Projections, profile.Excluders, i == 0 ? written : level.Name, level.IsDerivedTable, built);

@@ -752,4 +752,48 @@ public sealed class SnapshotIsolationTests
         _ = sim.ExecuteNonQuery("delete t where id = 2");
         AreEqual(3960, ThrowsExactly<SimulatedSqlException>(() => writer.CreateCommand(write).ExecuteNonQuery()).Number);
     }
+
+    /// <summary>A MERGE into a join view, or into the first rows of a table, matches what the snapshot sees too, a row gone since matched and in conflict rather than inserted again.</summary>
+    [TestMethod]
+    [DataRow("with j as (select t.v, t.id, s.id sid from t join s on s.id = t.id) merge j using s on s.id = j.id when matched then update set v = j.v + 1;")]
+    [DataRow("with j as (select t.v, t.id, s.id sid from t join s on s.id = t.id) merge j using s on s.id = j.id and j.v < 50 when matched then update set v = j.v + 1;")]
+    [DataRow("with c as (select top (3) * from t order by id) merge c using s on s.id = c.id when matched then update set v = c.v + 1 when not matched then insert values (s.id + 100, 7);")]
+    public void Snapshot_MergeIntoAView_MatchesWhatTheSnapshotSees(string merge)
+    {
+        foreach (var since in (string[])["delete t where id = 2", "update t set v = 99 where id = 2"])
+        {
+            var sim = new Simulation();
+            _ = sim.ExecuteNonQuery("alter database current set allow_snapshot_isolation on; create table t (id int not null primary key, v int not null); insert t values (1, 10), (2, 20), (3, 30); create table s (id int not null primary key); insert s values (1), (2), (3)");
+            using var writer = sim.CreateOpenConnection();
+            _ = writer.CreateCommand("set transaction isolation level snapshot; begin tran; select count(*) from t").ExecuteScalar();
+            _ = sim.ExecuteNonQuery(since);
+            AreEqual(3960, ThrowsExactly<SimulatedSqlException>(() => writer.CreateCommand(merge).ExecuteNonQuery()).Number, since);
+        }
+    }
+
+    /// <summary>A joined write by one constant key takes its transaction's snapshot when it is the first statement to read, as any other does.</summary>
+    [TestMethod]
+    public void Snapshot_JoinToOneConstantKey_TakesTheSnapshot()
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("alter database current set allow_snapshot_isolation on; create table t (id int not null primary key, v int not null); insert t values (1, 10), (2, 20)");
+        using var writer = sim.CreateOpenConnection();
+        _ = writer.CreateCommand("set transaction isolation level snapshot; begin tran; update t set v = t.v + 1 from t join (values (1)) x (id) on x.id = t.id").ExecuteNonQuery();
+        _ = sim.ExecuteNonQuery("update t set v = 99 where id = 2");
+        AreEqual(3960, ThrowsExactly<SimulatedSqlException>(() => writer.CreateCommand("update t set v = v + 1 where id = 2").ExecuteNonQuery()).Number);
+    }
+
+    /// <summary>The rows a MERGE's TOP takes are the first by the clustered key, under SNAPSHOT as at any level.</summary>
+    [TestMethod]
+    [DataRow("read committed")]
+    [DataRow("snapshot")]
+    public void MergeTop_TakesTheFirstByTheClusteredKey(string level)
+        => AreEqual("1:4 2:3", new Simulation().ExecuteScalar($"""
+            alter database current set allow_snapshot_isolation on;
+            create table t (id int not null, k int not null, index cx clustered (k));
+            insert t values (1, 4), (2, 3), (3, 2), (4, 1);
+            set transaction isolation level {level};
+            merge top (2) t using (values (9)) s (id) on s.id = t.id when not matched by source then delete;
+            select string_agg(concat(id, ':', k), ' ') within group (order by id) from t
+            """));
 }

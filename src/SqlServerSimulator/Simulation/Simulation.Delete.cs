@@ -617,8 +617,11 @@ partial class Simulation
         Selection.SettleSerializableWriteFence(table, where, serializableHint: false, context.Batch, sources[targetIndex].Qualifier);
         // Noted before the target is read, as the plain walk notes it.
         var keysPutBack = Volatile.Read(ref table.KeysPutBack);
-        // Read ahead of the target, over the FROM clause as written.
-        var snapshot = Selection.JoinedWriteIsClusteredKeySeek(table, sources, targetIndex, joins, where) ? null : TargetSnapshot(context.Batch, table, where: null);
+        // Settled ahead of the target's read, over the FROM clause as written,
+        // and taken whether or not it is read by: it is the transaction's.
+        var snapshot = TargetSnapshot(context.Batch, table, where: null);
+        if (Selection.JoinedWriteIsClusteredKeySeek(table, sources, targetIndex, joins, where))
+            snapshot = null;
         var targetAddresses = new RowAddressMap();
         sources[targetIndex] = sources[targetIndex].AsWriteTarget(targetAddresses, snapshot);
         // Settled over the FROM clause as written, ahead of the reordering.
@@ -704,8 +707,7 @@ partial class Simulation
             return SentAsWritten(output!, DeleteReadRows(SendsBeforeDeleting(context.Batch, table)));
         }
         HoldQualifyingRows(context.Batch, table, deleted, judgedRows, walkGeneration, RowLockPurpose.Delete, (i, rowBytes) => RejudgeAt(deleted, i, rowBytes), snapshot: snapshot);
-        if (snapshot is null)
-            RefuseChangedSinceSnapshot(context.Batch, table, (_, image) => Rejudge(image, out var _));
+        RefuseUnmet();
 
         return CommitDelete(context, table, deleted, output, sourceView: null, rowsLocked: true, partners);
 
@@ -718,6 +720,14 @@ partial class Simulation
             rows[i] = (rows[i].PageIndex, rows[i].SlotIndex, fullOld);
             partners?.Note((rows[i].PageIndex, rows[i].SlotIndex), currentTuple);
             return true;
+        }
+
+        // A write that read what stands in a SNAPSHOT transaction, for the rows
+        // it never met.
+        void RefuseUnmet()
+        {
+            if (snapshot is null)
+                RefuseChangedSinceSnapshot(context.Batch, table, (_, image) => Rejudge(image, out var _));
         }
 
         // The OUTPUT rows of a statement that read its join whole: each row
@@ -747,6 +757,7 @@ partial class Simulation
                 yield return ProjectDeleteOutput(row, output!, context.Batch, partners)[0];
                 _ = CommitDelete(context, table, row, output: null, sourceView: null, rowsLocked: true);
             }
+            RefuseUnmet();
         }
 
         // The target row's full image, when something reads it.

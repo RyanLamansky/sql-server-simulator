@@ -332,7 +332,7 @@ partial class Simulation
         // A MERGE in a SNAPSHOT transaction matches the rows its snapshot sees,
         // and is refused only for one it acts on that another transaction has
         // changed since (probed 2026-12-26 against SQL Server 2025).
-        var snapshot = readsTarget && viewRowsTarget is null && joinWrite is null && !IsRowSelective(sourceView) ? TargetSnapshot(context.Batch, destinationTable, where: null) : null;
+        var snapshot = readsTarget && viewRowsTarget is null && joinWrite is null ? TargetSnapshot(context.Batch, destinationTable, where: null) : null;
         var targetSeek = readsTarget && sourceView is null
             ? Selection.TryPrepareMergeTargetSeek(destinationTable, targetAlias, onPredicate, context.Batch, snapshot)
             : null;
@@ -1023,7 +1023,7 @@ partial class Simulation
         // another session is writing it.
         IEnumerable<(int PageIndex, int SlotIndex, byte[] Bytes)> TargetRows() =>
             snapshot is { } at
-                ? BatchContext.SnapshotRows(destinationTable, context.Batch, at, context.Connection.StatementIo?.Touch(destinationTable))
+                ? Selection.SnapshotRowsInKeyOrder(destinationTable, context.Batch, at, context.Connection.StatementIo?.Touch(destinationTable))
                 : ClusteredScan.RowsWithAddress(destinationTable, context.Connection.StatementIo);
         TargetRowHold AwaitTargetRow(int page, int slot, ref byte[] rowBytes) =>
             snapshot is null ? context.Batch.AwaitTargetRow(destinationTable, page, slot, ref rowBytes) : TargetRowHold.None;

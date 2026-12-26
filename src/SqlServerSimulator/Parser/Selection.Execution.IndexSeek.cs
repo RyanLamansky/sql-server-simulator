@@ -5373,6 +5373,17 @@ internal sealed partial class Selection
         }
     }
 
+    /// <summary>The rows a <paramref name="snapshot"/> of <paramref name="table"/> sees, in its clustered key's order as a scan of what stands reads them, or the heap's without one.</summary>
+    internal static IEnumerable<(int Page, int Slot, byte[] Bytes)> SnapshotRowsInKeyOrder(HeapTable table, BatchContext batch, long snapshot, IoTableCounts? io)
+    {
+        var places = new ClusteredScan.SeekOrder([], thenClustered: true, unplaced: 0).PlacesIn(table);
+        return BatchContext.SnapshotRows(table, batch, snapshot, io)
+            .Select(row => (Place: places.Of(row.Bytes), Row: row))
+            .OrderBy(static row => row.Place, Comparer<SqlValue[]>.Create(places.Compare))
+            .ThenBy(static row => (row.Row.Page, row.Row.Slot))
+            .Select(static row => row.Row);
+    }
+
     // The rows SeekMutationTarget finds, and how; false where it finds no seek.
     private static bool TryListMutationSeek(
         HeapTable table, BooleanExpression where, BatchContext batch, [NotNullWhen(true)] out List<(int Page, int Slot)>? candidates, out int seeks, out SeekListing listing)

@@ -1383,8 +1383,11 @@ partial class Simulation
         Selection.SettleSerializableWriteFence(table, where, serializableHint: false, context.Batch, sources[targetIndex].Qualifier);
         // Noted before the target is read, as the plain walk notes it.
         var keysPutBack = Volatile.Read(ref table.KeysPutBack);
-        // Read ahead of the target, over the FROM clause as written.
-        var snapshot = Selection.JoinedWriteIsClusteredKeySeek(table, sources, targetIndex, joins, where) ? null : TargetSnapshot(context.Batch, table, where: null);
+        // Settled ahead of the target's read, over the FROM clause as written,
+        // and taken whether or not it is read by: it is the transaction's.
+        var snapshot = TargetSnapshot(context.Batch, table, where: null);
+        if (Selection.JoinedWriteIsClusteredKeySeek(table, sources, targetIndex, joins, where))
+            snapshot = null;
         var targetAddresses = new RowAddressMap();
         sources[targetIndex] = sources[targetIndex].AsWriteTarget(targetAddresses, snapshot);
         // Settled over the FROM clause as written, ahead of the reordering.
@@ -1474,8 +1477,7 @@ partial class Simulation
             return SentAsWritten(output!, UpdateReadRows());
         }
         HoldQualifyingRows(context.Batch, table, affected, judgedRows, walkGeneration, RowLockPurpose.UpdatePreImage, (i, rowBytes) => RejudgeAt(affected, i, rowBytes), snapshot: snapshot);
-        if (snapshot is null)
-            RefuseChangedSinceSnapshot(context.Batch, table, (_, image) => QualifyingTuple(image) is not null);
+        RefuseUnmet();
 
         return CommitUpdate(context, table, affected, output, setOrdinals, sourceView: null, rowsLocked: true, partners);
 
@@ -1488,6 +1490,14 @@ partial class Simulation
             rows[i] = (rows[i].PageIndex, rows[i].SlotIndex, judged.NewValues, judged.OldSnapshot);
             partners?.Note((rows[i].PageIndex, rows[i].SlotIndex), currentTuple);
             return true;
+        }
+
+        // A write that read what stands in a SNAPSHOT transaction, for the rows
+        // it never met.
+        void RefuseUnmet()
+        {
+            if (snapshot is null)
+                RefuseChangedSinceSnapshot(context.Batch, table, (_, image) => QualifyingTuple(image) is not null);
         }
 
         // The OUTPUT rows of a statement that read its join whole: each row
@@ -1510,6 +1520,7 @@ partial class Simulation
                     continue;
                 yield return OutputRowOf(CommitUpdate(context, table, row, output, setOrdinals, sourceView: null, rowsLocked: true, partners));
             }
+            RefuseUnmet();
         }
 
         // The target row of the current tuple's new values, and its old image

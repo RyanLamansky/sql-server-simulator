@@ -794,6 +794,7 @@ public sealed class InsteadOfTriggerTests
             "create view v2 as select id, a from v1",
             "create trigger v1d on v1 instead of delete as select 1");
         _ = ThrowsExactly<NotSupportedException>(() => sim.ExecuteNonQuery(write));
+        AreEqual(1, sim.ExecuteScalar(write.StartsWith("merge", StringComparison.Ordinal) ? "if 1 = 0 " + write + " select 1" : "select 1"));
         AreEqual(2, sim.ExecuteScalar("select count(*) from t1"));
     }
 }
