@@ -287,7 +287,7 @@ partial class Simulation
         // The table-variable grammar exposes no constraint WITH clause, so no
         // key here can carry IGNORE_DUP_KEY and the check can't ask to skip.
         _ = EnforceRowKeys(destination, fullRowValues, storedValues, batch);
-        _ = destination.Heap.Insert(RowEncoder.EncodeRow(destination.StoredColumns, storedValues, destination.Heap));
+        NoteComputedKeys(batch, destination, fullRowValues, destination.Heap.Insert(RowEncoder.EncodeRow(destination.StoredColumns, storedValues, destination.Heap)));
     }
 
     /// <summary>
@@ -1058,13 +1058,13 @@ partial class Simulation
                 set = null;
             }
             set ??= BuildComputedKeySet(table, fullOrdinals, filter, batch, excluded);
-            if (!set.Keys.TryGetValue(key, out var carrier))
+            if (!set.Keys.TryGetValue(key, out var row))
             {
                 // Taken away as the set was built, it would be missing there.
                 if (reads == MaxTargetWalks || NothingTakenAway(table, set.KeysPutBack, Carries, batch))
                     return false;
             }
-            else if (reads == MaxTargetWalks || carrier is not var (page, slot) || Stands(page, slot))
+            else if (reads == MaxTargetWalks || Stands(row.Page, row.Slot))
             {
                 return true;
             }
@@ -1087,9 +1087,9 @@ partial class Simulation
     /// Whether the statement may add a row carrying <paramref name="key"/> in
     /// one unique key, <paramref name="unique"/>, whose columns include a
     /// non-persisted computed column. Asked of a statement-scoped set, built on
-    /// first use and then extended with each row the statement admits, so the
-    /// rows a multi-row INSERT adds collide with each other exactly as they
-    /// would with rows already on disk.
+    /// first use and then extended with each row the statement puts in
+    /// (<see cref="NoteComputedKeys"/>), so the rows a multi-row INSERT adds
+    /// collide with each other exactly as they would with rows already on disk.
     /// </summary>
     private static bool AdmitsComputedKey(HeapTable table, object unique, int[] fullOrdinals, BooleanExpression? filter, BatchContext batch, SqlValueKey key)
     {
@@ -1097,7 +1097,28 @@ partial class Simulation
         _ = cache.TryGetValue(unique, out var set);
         var carried = ComputedKeyIsCarried(batch, table, ref set, fullOrdinals, filter, excluded: null, key);
         cache[unique] = set!;
-        return !carried && set!.Keys.TryAdd(key, null);
+        return !carried;
+    }
+
+    /// <summary>
+    /// Adds the row put in at <paramref name="address"/> to the sets
+    /// <see cref="AdmitsComputedKey"/> asks. Not sooner: a row one key admits
+    /// another may drop, its key then free for the next.
+    /// </summary>
+    private static void NoteComputedKeys(BatchContext batch, HeapTable table, SqlValue[] rowValues, (int Page, int Slot) address)
+    {
+        if (batch.CurrentStatement.ComputedUniqueKeys is not { Count: not 0 } cache)
+            return;
+        foreach (var constraint in table.KeyConstraints)
+        {
+            if (cache.TryGetValue(constraint, out var set))
+                set.Keys[new SqlValueKey(ReadKeyByFullOrdinals(constraint.FullOrdinals, rowValues))] = address;
+        }
+        foreach (var index in table.Indexes)
+        {
+            if (cache.TryGetValue(index, out var set) && (index.Filter is null || EvaluateIndexFilter(index.Filter, table, rowValues, batch) == true))
+                set.Keys[new SqlValueKey(ReadKeyByFullOrdinals(index.KeyFullOrdinals, rowValues))] = address;
+        }
     }
 
     /// <summary>
@@ -1266,13 +1287,15 @@ partial class Simulation
     /// </summary>
     private static bool InsertCheckedRow(BatchContext batch, HeapTable table, SqlValue[] rowValues, SqlValue[] storedValues, ReadOnlySpan<byte> image, UndoLog? undoLog, UniqueKeyWriteGuard? guard)
     {
-        while (InsertRow(batch, table, image, undoLog, guard: guard, storedValues: storedValues).PageIndex < 0)
+        (int PageIndex, int SlotIndex) address;
+        while ((address = InsertRow(batch, table, image, undoLog, guard: guard, storedValues: storedValues)).PageIndex < 0)
         {
             _ = guard!.Restart();
             ForgetComputedKeySets(batch, table);
             if (EnforceRowKeys(table, rowValues, storedValues, batch) == RowKeyVerdict.SkipDuplicate)
                 return false;
         }
+        NoteComputedKeys(batch, table, rowValues, address);
         return true;
     }
 

@@ -220,6 +220,7 @@ public sealed class ForeignKeyConcurrencyTests
     /// </summary>
     [TestMethod]
     [DataRow("", "delete c with (tablockx) where pid = 1", "delete p where id = 1", 547)]
+    [DataRow("", "delete c with (tablockx) where pid = 1", "delete p from p left join c with (nolock) on c.id < 0 where p.id = 1", 547)]
     [DataRow("on delete cascade", "delete c with (tablockx) where pid = 1", "delete p where id = 1", 0)]
     [DataRow("on delete cascade", "truncate table c", "delete p where id = 1", 0)]
     [DataRow("", "delete p with (tablockx) where id = 2", "insert c values (5, 2)", 0)]

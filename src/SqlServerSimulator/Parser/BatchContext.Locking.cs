@@ -2062,8 +2062,11 @@ internal sealed partial class BatchContext
         if (this.IsSkipping || !Simulation.IsLockableTable(table))
             return;
         var manager = this.Connection.Simulation.LockManager;
-        if (writes ? !manager.IsHeldBy(table.TableDataLock, LockMode.IntentExclusive, this.Connection.LockOwner) : !manager.HoldsAny(table.TableDataLock, this.Connection.LockOwner))
-            this.AcquireStatementLock(table.TableDataLock, writes ? LockMode.IntentExclusive : LockMode.IntentShared);
+        // Once a statement: the same lock may be held in Sch-S alone, by a read
+        // of the table that takes no other, and that waits for no writer.
+        var mode = writes ? LockMode.IntentExclusive : LockMode.IntentShared;
+        if (!manager.IsHeldBy(table.TableDataLock, mode, this.Connection.LockOwner))
+            this.AcquireStatementLock(table.TableDataLock, mode);
     }
 
     /// <summary>

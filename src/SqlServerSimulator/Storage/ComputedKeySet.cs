@@ -8,8 +8,8 @@ namespace SqlServerSimulator.Storage;
 /// </summary>
 internal sealed class ComputedKeySet(long keysPutBack)
 {
-    /// <summary>The keys, each with a row that carries it, or null for one the statement has added since.</summary>
-    public readonly Dictionary<SqlValueKey, (int Page, int Slot)?> Keys = [];
+    /// <summary>The keys, each with a row that carries it, those of the rows the statement has put in since included.</summary>
+    public readonly Dictionary<SqlValueKey, (int Page, int Slot)> Keys = [];
 
     /// <summary><see cref="HeapTable.KeysPutBack"/> as of ahead of the read: a set from before a rollback lacks the keys it restored.</summary>
     public readonly long KeysPutBack = keysPutBack;

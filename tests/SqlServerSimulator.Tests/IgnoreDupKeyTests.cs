@@ -468,4 +468,18 @@ public sealed class IgnoreDupKeyTests
             """);
         IsTrue((bool)simulation.ExecuteScalar("select ignore_dup_key from sys.indexes where name = 'ux'")!);
     }
+
+    /// <summary>The key of a row one index drops is free for a later row, over a computed column as over a stored one.</summary>
+    [TestMethod]
+    [DataRow("")]
+    [DataRow("persisted")]
+    public void RowDroppedByOneIndex_LeavesItsOtherKeyFree(string persisted)
+        => AreEqual("1,3,4", new Simulation().ExecuteScalar($"""
+            create table t (k int not null, a int, b int, c as a + 0 {persisted});
+            create unique index ic on t (c) with (ignore_dup_key = on);
+            create unique index ib on t (b) with (ignore_dup_key = on);
+            insert t (k, a, b) values (1, 1, 1);
+            insert t (k, a, b) values (2, 2, 1), (3, 2, 3), (4, 5, 5), (5, 5, 6);
+            select string_agg(k, ',') within group (order by k) from t
+            """));
 }
