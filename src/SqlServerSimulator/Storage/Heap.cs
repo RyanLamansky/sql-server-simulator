@@ -1912,11 +1912,12 @@ internal sealed class Heap(bool sessionPrivate = false)
     }
 
     /// <summary>
-    /// Snapshots the current free-list (used by <c>TRUNCATE</c>'s undo entry,
-    /// which must restore both <see cref="LobPages"/> and the indices that
-    /// were reusable before the truncate).
+    /// Snapshots the current free-list and the chains waiting to join it (used
+    /// by <c>TRUNCATE</c>'s undo entry, which must restore both
+    /// <see cref="LobPages"/> and what was, or was to be, reusable of them
+    /// before the truncate).
     /// </summary>
-    internal int[] SnapshotFreeLobPages() => [.. this.freeLobPages];
+    internal (int[] Free, (int Head, long Epoch, LobReclamation Reclamation)[] Retired) SnapshotFreeLobPages() => ([.. this.freeLobPages], [.. this.retiredLobChains]);
 
     /// <summary>Clears the free-list — paired with clearing <see cref="LobPages"/> on <c>TRUNCATE</c>.</summary>
     internal void ClearFreeLobPages()
@@ -1929,9 +1930,17 @@ internal sealed class Heap(bool sessionPrivate = false)
 #endif
     }
 
-    /// <summary>Replaces the free-list contents with <paramref name="indices"/> (TRUNCATE rollback).</summary>
-    internal void RestoreFreeLobPages(int[] indices)
+    /// <summary>
+    /// Replaces the free-list and the chains waiting to join it with those of
+    /// <paramref name="kept"/> (TRUNCATE rollback): one given up since names
+    /// pages of the list the truncate began, and would free another's here.
+    /// </summary>
+    internal void RestoreFreeLobPages((int[] Free, (int Head, long Epoch, LobReclamation Reclamation)[] Retired) kept)
     {
+        var indices = kept.Free;
+        this.retiredLobChains.Clear();
+        foreach (var retired in kept.Retired)
+            this.retiredLobChains.Enqueue(retired);
         this.freeLobPages.Clear();
         // ConcurrentStack.PushRange preserves order such that ToArray() round-trips.
         if (indices.Length > 0)

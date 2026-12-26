@@ -239,7 +239,7 @@ internal sealed class UndoLog(LobReclamation? reclamation)
     public void RecordUniquifier(Heap heap, (int Page, int Slot) address, long previous) =>
         this.entries.Add(new UniquifierChange(heap, address, previous));
 
-    public void RecordTruncation(Heap heap, List<HeapPage> oldPages, List<HeapLobPage> oldLobPages, HashSet<(int Page, int Slot)> oldForwardTargets, int[] oldFreeLobPages, (IdentityState State, (Int128? HighWaterMark, Int128? ReseededStart) Position)[] identitySnapshots)
+    public void RecordTruncation(Heap heap, List<HeapPage> oldPages, List<HeapLobPage> oldLobPages, HashSet<(int Page, int Slot)> oldForwardTargets, (int[] Free, (int Head, long Epoch, LobReclamation Reclamation)[] Retired) oldFreeLobPages, (IdentityState State, (Int128? HighWaterMark, Int128? ReseededStart) Position)[] identitySnapshots)
     {
         this.entries.Add(new HeapTruncation(heap, oldPages, oldLobPages, oldForwardTargets, oldFreeLobPages, identitySnapshots));
         this.recordsTruncation = true;
@@ -934,7 +934,7 @@ internal sealed class UndoLog(LobReclamation? reclamation)
     /// the simulator's general "identity bypasses the log" rule, which
     /// applies to INSERT only).
     /// </summary>
-    private sealed class HeapTruncation(Heap heap, List<HeapPage> oldPages, List<HeapLobPage> oldLobPages, HashSet<(int Page, int Slot)> oldForwardTargets, int[] oldFreeLobPages, (IdentityState State, (Int128? HighWaterMark, Int128? ReseededStart) Position)[] identitySnapshots) : UndoEntry
+    private sealed class HeapTruncation(Heap heap, List<HeapPage> oldPages, List<HeapLobPage> oldLobPages, HashSet<(int Page, int Slot)> oldForwardTargets, (int[] Free, (int Head, long Epoch, LobReclamation Reclamation)[] Retired) oldFreeLobPages, (IdentityState State, (Int128? HighWaterMark, Int128? ReseededStart) Position)[] identitySnapshots) : UndoEntry
     {
         public override Heap? AffectedHeap => heap;
 

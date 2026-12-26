@@ -148,7 +148,7 @@ partial class Simulation
         List<HeapPage> oldPages;
         List<HeapLobPage> oldLobPages;
         HashSet<(int Page, int Slot)> oldForwardTargets;
-        int[] oldFreeLobPages;
+        (int[] Free, (int Head, long Epoch, LobReclamation Reclamation)[] Retired) oldFreeLobPages;
         using (table.Heap.EnterLatch())
         {
             oldPages = [.. table.Heap.Pages];

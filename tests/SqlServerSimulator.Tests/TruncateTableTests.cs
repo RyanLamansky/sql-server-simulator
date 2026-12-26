@@ -203,4 +203,25 @@ public sealed class TruncateTableTests
         sim.ExecuteBatches("create schema s", "create table s.p (id int primary key); create table s.c (pid int references s.p(id))");
         sim.AssertSqlError(truncate, 4712, $"Cannot truncate table '{written}' because it is being referenced by a FOREIGN KEY constraint.");
     }
+
+    // What the rows written after the truncate held is given up with them, and not what stands at its place in the table put back.
+    [TestMethod]
+    [DataRow("begin tran; truncate table t; insert t values (7, {q}); rollback")]
+    [DataRow("begin tran; update t set s = {q} where id = 2; truncate table t; insert t values (7, {q}); rollback")]
+    [DataRow("begin tran; truncate table t; insert t values (7, {q}); truncate table t; insert t values (8, {q}); rollback")]
+    [DataRow("begin tran; save tran p; truncate table t; insert t values (7, {q}); rollback tran p; commit")]
+    [DataRow("begin tran; delete t; truncate table t; insert t values (7, {q}); delete t; rollback")]
+    public void RollbackOfATruncate_KeepsLargeValuesApart(string batch)
+    {
+        foreach (var versions in new[] { "off", "on" })
+        {
+            var simulation = new Simulation();
+            simulation.ExecuteBatches(
+                $"alter database current set read_committed_snapshot {versions}",
+                "create table t (id int not null primary key, s nvarchar(max) not null); insert t select value, replicate(cast(nchar(96 + value) as nvarchar(max)), 9000) from generate_series(1, 3)",
+                batch.Replace("{q}", "replicate(cast(N'q' as nvarchar(max)), 9000)", StringComparison.Ordinal),
+                "insert t select value, replicate(cast(nchar(96 + value) as nvarchar(max)), 9000) from generate_series(10, 14)");
+            Assert.AreEqual(8, simulation.ExecuteScalar("select count(*) from t where s = replicate(cast(nchar(96 + id) as nvarchar(max)), 9000)"));
+        }
+    }
 }
