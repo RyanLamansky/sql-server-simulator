@@ -2015,6 +2015,14 @@ partial class Simulation
                     columnName = setTarget[0];
                     rhs = JsonModify.ParseMethod(context, new Reference(new MultiPartName(targetAlias).WithAddedPart(columnName)), columnName);
                 }
+                else if (setTarget.Count == 2 && context.Token is Operator { Character: '(' }
+                    && Collation.Baseline.Equals(columnName, "write") && ClrTypeColumn(context, destinationTable, setTarget[0]) is null)
+                {
+                    // A MAX column's `col.WRITE(expression, offset, length)`,
+                    // as in an UPDATE (probed 2026-12-26 against SQL Server 2025).
+                    columnName = setTarget[0];
+                    rhs = WriteMutator.ParseMethod(context, new Reference(new MultiPartName(targetAlias).WithAddedPart(columnName)), columnName);
+                }
                 else if (setTarget.Count == 2 && sourceView is null
                     && !context.Batch.CurrentDatabase.Collation.Equals(setTarget[0], targetAlias)
                     && Array.Find(destinationTable.Columns, c => context.Batch.CurrentDatabase.Collation.Equals(c.Name, setTarget[0])) is { Type: SpatialSqlType spatialType })

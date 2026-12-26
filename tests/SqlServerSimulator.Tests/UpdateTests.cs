@@ -522,10 +522,13 @@ public sealed class UpdateTests
     [DataRow("varchar(max)", "''", "'X', 0, 0", "X")]
     [DataRow("nvarchar(max)", "N'abcdef'", "N'ZZ', 1, 3", "aZZef")]
     [DataRow("varbinary(max)", "0x01020304", "0xFF, 1, 2", "0x01FF04")]
+    [DataRow("varchar(max)", "'abcdef'", "'X', 1, 9223372036854775807", "aX")]
+    [DataRow("nvarchar(max)", "N'hello'", "N'Z', 5, 9223372036854775807", "helloZ")]
     public void Update_WriteMutator(string type, string initial, string arguments, string expected)
     {
         var read = type == "varbinary(max)" ? "convert(varchar(20), a, 1)" : "a";
         AreEqual(expected, (string?)new Simulation().ExecuteScalar($"create table t (a {type}); insert t values ({initial}); update t set a.write({arguments}); select {read} from t"));
+        AreEqual(expected, (string?)new Simulation().ExecuteScalar($"create table t (a {type}); insert t values ({initial}); merge t using (values (1)) s (n) on 1 = 1 when matched then update set a.write({arguments}); select {read} from t"));
     }
 
     [TestMethod]
@@ -534,7 +537,22 @@ public sealed class UpdateTests
     [DataRow("varchar(max)", "'abc'", "'x', -1, 0", 583)]
     [DataRow("varchar(10)", "'abc'", "'x', 0, 1", 258)]
     public void Update_WriteMutator_Refusals(string type, string initial, string arguments, int number)
-        => _ = new Simulation().AssertSqlError($"create table t (a {type}); insert t values ({initial}); update t set a.write({arguments})", number);
+    {
+        _ = new Simulation().AssertSqlError($"create table t (a {type}); insert t values ({initial}); update t set a.write({arguments})", number);
+        _ = new Simulation().AssertSqlError($"create table t (a {type}); insert t values ({initial}); merge t using (values (1)) s (n) on 1 = 1 when matched then update set a.write({arguments});", number);
+    }
+
+    /// <summary>A MERGE's <c>.WRITE</c> reads its source, beside other assignments; a qualified column takes none (probed 2026-12-26 against SQL Server 2025).</summary>
+    [TestMethod]
+    public void Merge_WriteMutator_ReadsTheSource()
+    {
+        var simulation = new Simulation();
+        AreEqual("srcabc|9", simulation.ExecuteScalar("create table t (id int primary key, v varchar(max), n int); insert t values (1, 'abc', 0); merge t using (values (1, 'src')) s (id, x) on t.id = s.id when matched then update set v.write(s.x, 0, 0), n = 9; select concat(v, '|', n) from t"));
+        _ = simulation.AssertSqlError("merge t using (values (1)) s (id) on t.id = s.id when matched then update set t.v.write('Z', 0, 0);", 102);
+        _ = simulation.ExecuteNonQuery("create view w as select id, v as x from t");
+        AreEqual("Xrcabc", simulation.ExecuteScalar("merge w using (values (1)) s (id) on w.id = s.id when matched then update set x.write('X', 0, 1); select v from t"));
+        AreEqual("XrcabcQ", simulation.ExecuteScalar("with c as (select id, v from t) merge c using (values (1)) s (id) on c.id = s.id when matched then update set v.write('Q', null, null); select v from t"));
+    }
 
     [TestMethod]
     public void Update_TargetTheFromClauseReadsTwice_RaisesMsg8154()

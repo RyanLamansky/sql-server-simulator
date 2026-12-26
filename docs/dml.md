@@ -49,7 +49,8 @@ What stays per verb is where the verbs differ:
   A table variable qualifying a target (`SET @t.a = …`) is the syntax error at its dot.
 - **`SET col.WRITE(expression, @Offset, @Length)`** rewrites part of a `varchar(max)` / `nvarchar(max)` / `varbinary(max)` value (`Parser/Expressions/WriteMutator.cs`, probed 2026-10-01 against SQL Server 2025): the zero-based offset and the length count characters or bytes, a NULL offset appends, a NULL length or one past the end replaces to the end, and a NULL expression cuts the value at the offset.
   A NULL column is Msg 5302, an offset past the end Msg 582, a negative offset or length Msg 583, and a column of any other type Msg 258.
-  Real logs only the bytes it replaces; the simulator writes the whole new value.
+  A length may run far past the end, up to the largest `bigint`, and a `MERGE`'s `UPDATE SET` takes the clause too (probed 2026-12-26 against SQL Server 2025).
+  Real logs only the bytes it replaces; the simulator writes the whole new value, so appending to one over and over costs more with each call: 1,000 appends of 8,000 bytes took 23 s (Release, measured 2026-12-26).
 - **A target the batch hasn't created yet defers the statement's bind**, its SET list's Msg 157 / 4108 included, so the statements before it run (probed 2026-10-01).
   A variable-only entry carries no column name, and `ComputeUpdatedRow` runs the two passes.
 - Identity update → Msg 8102.

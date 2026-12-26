@@ -84,7 +84,7 @@ internal sealed class WriteMutator(Expression column, string columnName, Express
         var keep = (int)start;
         if (truncates || countOf is not { } count)
             return (keep, total);
-        return (keep, (int)Math.Min(total, start + count));
+        return (keep, keep + (int)Math.Min(total - keep, count));
     }
 
     public override SqlType GetSqlType(BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType)
