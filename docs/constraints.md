@@ -208,13 +208,13 @@ Which row of a multi-row `UPDATE` reports is the first in the simulator's row or
 Two conditions decline the seek and fall back to the full scan, which stays the oracle:
 
 - **A NULL key component.**
-  The cache drops NULL keys at build time (they can never satisfy `=`), so its buckets can't express UNIQUE's NULLs-collide rule — a NULL probe has to scan or a second NULL would insert silently.
-  Non-NULL probes are unaffected: an existing NULL row can't collide with them anyway, so its absence from the buckets is free.
+  The cache drops NULL keys at build time (they can never satisfy `=`), so its entries can't express UNIQUE's NULLs-collide rule — a NULL probe has to scan or a second NULL would insert silently.
+  Non-NULL probes are unaffected: an existing NULL row can't collide with them anyway, so its absence from the entry is free.
 - **A key column with no storage slot**, which the seek can't decode.
 
 Size is deliberately *not* a third condition.
-A minimum-heap-size gate was built, measured and dropped: it won nowhere — 500 keyed tables seeded 1 / 3 / 10 / 50 rows each landed within run-to-run noise with and without it, since building a bucket entry over a heap that small is nearly free — and it cost 26% at 200 rows per table and up to 1.9× per insert on a few-hundred-row narrow table, whose rows all still fit inside the single page it exempted.
-The memory argument for it doesn't survive either: a table big enough for its bucket index to matter is past any such threshold by definition, so the gate only ever exempted indexes that were trivially small, while making enforcement allocate *more* (every scan comparison decodes a value — 224 MiB against 177 MiB over a 300-table × 100-row fixture).
+A minimum-heap-size gate was built, measured and dropped: it won nowhere — 500 keyed tables seeded 1 / 3 / 10 / 50 rows each landed within run-to-run noise with and without it, since building an entry over a heap that small is nearly free — and it cost 26% at 200 rows per table and up to 1.9× per insert on a few-hundred-row narrow table, whose rows all still fit inside the single page it exempted.
+The memory argument for it doesn't survive either: a table big enough for its index to matter is past any such threshold by definition, so the gate only ever exempted indexes that were trivially small, while making enforcement allocate *more* (every scan comparison decodes a value — 224 MiB against 177 MiB over a 300-table × 100-row fixture).
 The whole-suite timing can't see the difference in either direction; it sits under the ±3% run-to-run noise.
 
 The check runs outside the heap's latch, since it can wait on another session's uncommitted key, so two sessions writing one new key could each pass it; the write's last look under the latch is what closes that ([`locking.md`](locking.md#writers-racing-to-one-new-key)).
@@ -229,7 +229,7 @@ The first goes through `AffectedKeyIndex` — the affected rows' new key tuples 
 It is built at most once per constraint or index — on that constraint's first moved row, and not at all for a constraint no row moved.
 
 Two details keep the index faithful to the pairwise walk it replaces.
-`SqlValueKey` compares per component through `SqlValue.Equals` and folds two NULLs together — UNIQUE's NULLs-collide rule — and hashes to agree, so unlike the heap-side seek (whose buckets drop NULL keys) this index carries them and a NULL-bearing key still finds its duplicate inside the statement (`Update_TwoMovedRowsOntoTheSameNullKey_Raises`).
+`SqlValueKey` compares per component through `SqlValue.Equals` and folds two NULLs together — UNIQUE's NULLs-collide rule — and hashes to agree, so unlike the heap-side seek (whose entries drop NULL keys) this index carries them and a NULL-bearing key still finds its duplicate inside the statement (`Update_TwoMovedRowsOntoTheSameNullKey_Raises`).
 And a filtered index counts only the affected rows inside its set, which `FilterMembership` decides once per row rather than once per pair as the walk did — so a collision among rows that all sit *outside* the filter is correctly not a violation (`Update_TwoMovedRowsOntoTheSameKeyOutsideFilteredIndex_Succeeds`).
 
 The row-major loop order is unchanged, so which of several simultaneous violations gets reported is the same as the walk's.
@@ -252,7 +252,7 @@ The skip is taken for an **unfiltered** index only: a filter can read columns ou
 Seeking makes it flat — the same load is ~1.2 s (**~40×**), and per-insert cost holds at ~0.005–0.014 ms across 1 000 → 50 000 rows, matching a keyless heap's.
 A bulk UPDATE on 20 000 rows went from 2 163 ms to ~50–75 ms when it leaves the key alone, and from 2 582 ms to ~90–185 ms when it moves the key on every row — the second being the affected-vs-affected comparison, quadratic until `AffectedKeyIndex` replaced the walk.
 Both now grow linearly: the key-moving statement lands at ~165 ms on 50 000 rows, where the quadratic shape predicted ~16 s.
-The price is the seek entry's memory (a bucket per distinct key, rid lists) and journal maintenance on any keyed table — the same structure a point-lookup query would have built anyway — plus, per key-moving UPDATE, one `SqlValueKey` per affected row.
+The price is the seek entry's memory (a key and an address per row) and journal maintenance on any keyed table — the same structure a point-lookup query would have built anyway — plus, per key-moving UPDATE, one `SqlValueKey` per affected row.
 
 Because enforcement now seeks per row, a bulk INSERT into a keyed table replays the mutation journal as it goes and leaves the cache current, so such a table no longer reaches the journal cap that would force a rebuild (`IndexSeekTests.BulkInsertBeyondJournalCap_FallsBackToRebuild` uses a non-unique index for exactly that reason).
 

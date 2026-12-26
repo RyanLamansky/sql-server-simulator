@@ -16,7 +16,7 @@ internal sealed partial class Selection
     /// So the position is all that is kept. The rows past it are read ahead in
     /// runs (<see cref="HeapSeekCache.RowsPast"/>), each good until the heap is
     /// written, and read again from the position then; a run read short costs a
-    /// descent of the sorted keys, so a scan beside steady writers pays for one
+    /// search of the index, so a scan beside steady writers pays for one
     /// per row and still gets on.
     /// </para>
     /// <para>
@@ -27,7 +27,7 @@ internal sealed partial class Selection
     /// </summary>
     private sealed class KeyOrderScan(
         HeapSeekCache cache, HeapTable table, HeapColumn[] schema, Heap? lobStore, int[] ordinals, SqlType[] commons,
-        SqlValueKey? lower, bool lowerInclusive, SqlValueKey? upper, bool upperInclusive, bool pinned, bool descending)
+        SqlValueKey? lower, bool lowerInclusive, SqlValueKey? upper, bool upperInclusive, bool descending)
     {
         private readonly Heap heap = table.Heap;
 
@@ -40,7 +40,7 @@ internal sealed partial class Selection
         private int next;
         private int limit = FirstRun;
 
-        private const int FirstRun = 4;
+        private const int FirstRun = 16;
         private const int LongestRun = 4096;
 
         // The row passed last, null as the scan begins.
@@ -190,7 +190,7 @@ internal sealed partial class Selection
             this.next = 0;
             // One met before may be missing from these rows.
             this.nextInFlight = 0;
-            this.run = cache.RowsPast(this.heap, schema, lobStore, ordinals, commons, lower, lowerInclusive, upper, upperInclusive, pinned, descending,
+            this.run = cache.RowsPast(this.heap, schema, lobStore, ordinals, commons, lower, lowerInclusive, upper, upperInclusive, descending,
                 this.passed, this.passed is not null && this.IsUnique, this.run, this.limit);
             if (own is not null)
                 this.run = this.AsFound(own, this.run);
@@ -466,10 +466,13 @@ internal sealed partial class Selection
         {
             var heap = table.Heap;
             SqlValueKey? last = this.LastRead is { } read ? rowGroup.ReadKey(read) : null;
-            var order = HeapSeekCache.For(heap).OrderedSeek(heap, table.StoredColumns, heap, rowGroup.Ordinals, rowGroup.Commons, last, last is not null, null, false);
+            var run = HeapSeekCache.For(heap).RowsPast(heap, table.StoredColumns, heap, rowGroup.Ordinals, rowGroup.Commons, last, last is not null, null, false, descending: false);
+            var order = new List<(int Page, int Slot)>(run.Count);
+            for (var i = 0; i < run.Count; i++)
+                order.Add(run[i].Address);
             return batch.OwnWritesOf(table) is { } own
                 ? [.. BatchContext.WithOwnWrites(table, own, rowGroup.Ordinals, rowGroup.Commons, [.. order], last, last is not null, null, false)]
-                : [.. order];
+                : order;
         }
     }
 }

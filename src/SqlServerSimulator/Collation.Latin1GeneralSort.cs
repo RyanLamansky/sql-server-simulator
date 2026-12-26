@@ -1101,6 +1101,28 @@ internal abstract partial class Collation
             return tied == 0 || (tied < 0x80 && !this.caseSensitive && this.table.AsciiTiesByLetter);
         }
 
+        // The weights of the first characters, where each weighs by itself, the
+        // padding standing for those past the end.
+        internal override long OrderHead(string text)
+        {
+            const int Weighed = 4;
+            var entries = this.table.Low;
+            var head = 0L;
+            for (var i = 0; i < Weighed; i++)
+            {
+                var weight = this.table.Space.Primary;
+                if (i < text.Length)
+                {
+                    int ch = text[i];
+                    if (ch >= entries.Length || entries[ch].Kind != WeightKind.Weighted || HasMarkAfter(text, i))
+                        return Storage.SqlValue.NoOrderHead;
+                    weight = entries[ch].Primary;
+                }
+                head = (head << 15) | (uint)weight;
+            }
+            return head;
+        }
+
         private static bool HasMarkAfter(string s, int index) => index + 1 < s.Length && s[index + 1] >= FirstMark;
 
         // Above every rank the secondary tables hold.

@@ -907,44 +907,49 @@ public sealed class IndexSeekTests
         }
     }
 
-    // An UPDATE leaving a row's key alone leaves the entry's key order as the
-    // ordered reads before it listed it, so a loop updating each row it reads by
-    // that order goes on cutting from it; one changing the key drops the order,
-    // and the next read walks the sorted keys.
+    // An UPDATE leaving a row's key alone leaves the key order as the scans
+    // before it listed it, so a loop updating a table it scans out of heap
+    // order goes on reading by it; one changing the key has it listed again.
     [TestMethod]
-    [DataRow("update t set v = 1 where id = 1", true, 2)]
-    [DataRow("update t set id = 100 where id = 1", false, 2)]
-    public void UpdateLeavingTheKeyAlone_KeepsTheKeyOrder(string update, bool cuts, int first)
+    [DataRow("update t set v = 1 where id = 1", false, 1)]
+    [DataRow("update t set id = 100 where id = 1", true, 2)]
+    public void UpdateLeavingTheKeyAlone_KeepsTheKeyOrder(string update, bool listsAgain, int first)
     {
         var (trace, rows) = WarmMutateProbe(
-            "create table t (id int not null primary key, v int not null); insert t select value, 0 from generate_series(1, 50)",
-            "select max(id) from (select top (50) id from t order by id) x; select max(id) from (select top (50) id from t order by id) x",
+            "create table t (id int not null primary key, v int not null); insert t select 51 - value, 0 from generate_series(1, 50)",
+            "select max(v) from t",
             update,
-            "select top (1) id from t where v = 0 order by id");
-        AreEqual(cuts, trace.Contains("CacheSlice"));
+            "select id from t");
+        AreEqual(listsAgain, trace.Contains("KeyOrderBuild"));
         AreEqual(first, rows[0]);
     }
 
-    // A bounded ordered read walks the entry's sorted keys until the walks
-    // since the table's last write have visited as many keys as the entry
-    // holds; from then on until a write it cuts its run from the cached key
-    // order instead. Every bound shape answers as the scan of an unindexed copy
-    // does on both paths, before and after a write resets the budget.
+    // Every shape of bound on an ordered read answers as the scan of an
+    // unindexed copy does, locking each row or under READ_COMMITTED_SNAPSHOT,
+    // whose reads cut their rows from one listing of the whole order once they
+    // have copied as many as it holds, till the next write.
     [TestMethod]
-    public void BoundedOrderedReads_CutFromTheKeyOrder_AnswerAsTheWalkDid()
+    [DataRow(false, false)]
+    [DataRow(false, true)]
+    [DataRow(true, false)]
+    [DataRow(true, true)]
+    public void BoundedOrderedReads_AnswerAsTheScanDoes(bool rowVersions, bool nullable)
     {
         var c = new Simulation().CreateDbConnection();
         c.Open();
-        Exec(c, """
-            create table seeked (id int not null primary key, a int not null, b nvarchar(10) null);
+        if (rowVersions)
+            Exec(c, "alter database current set read_committed_snapshot on");
+        var column = nullable ? "null" : "not null";
+        Exec(c, $"""
+            create table seeked (id int not null primary key, a int not null, b nvarchar(10) {column});
             create index ix on seeked (a, b);
-            create table scanned (id int not null primary key, a int not null, b nvarchar(10) null);
+            create table scanned (id int not null primary key, a int not null, b nvarchar(10) {column});
             """);
-        string[] names = ["", "a", "B", "b", "bb", "C", "x"];
+        string?[] names = ["", "a", "B", "b", "bb", "C", "x", .. nullable ? [null] : Array.Empty<string?>()];
         var id = 0;
         for (var a = 0; a < 6; a++)
         {
-            foreach (var name in (string?[])[.. names, null])
+            foreach (var name in names)
             {
                 var b = name is null ? "null" : $"N'{name}'";
                 Exec(c, $"insert seeked values ({id}, {a}, {b}); insert scanned values ({id}, {a}, {b});");
@@ -964,38 +969,29 @@ public sealed class IndexSeekTests
             {
                 var expected = ReadRows(c, $"select id from scanned where {range} order by a, b, id");
                 CollectionAssert.AreEqual(expected, ReadRows(c, $"select id from seeked where {range} order by a, b, id"), $"{range} ({phase})");
+                // By the index's own columns, rows sharing both going by the
+                // clustered key, and backwards last first.
+                CollectionAssert.AreEqual(expected, ReadRows(c, $"select id from seeked where {range} order by a, b"), $"{range} by the index ({phase})");
+                // A column with NULLs is sorted, which leaves the tied as they come.
+                if (nullable)
+                    continue;
+                expected.Reverse();
+                CollectionAssert.AreEqual(expected, ReadRows(c, $"select id from seeked where {range} order by a desc, b desc"), $"{range} backwards ({phase})");
             }
         }
 
-        IndexSeekDiagnostics.Sink = [];
-        try
-        {
-            for (var round = 0; round < 6; round++)
-                Check("before the write");
-            Contains("CacheSlice", IndexSeekDiagnostics.Sink);
-            Exec(c, "insert seeked values (100, 2, N'bc'); insert scanned values (100, 2, N'bc');");
-            IndexSeekDiagnostics.Sink = [];
-            CollectionAssert.AreEqual(
-                ReadRows(c, "select id from scanned where a = 2 and b > N'b' order by a, b, id"),
-                ReadRows(c, "select id from seeked where a = 2 and b > N'b' order by a, b, id"));
-            DoesNotContain("CacheSlice", IndexSeekDiagnostics.Sink);
-            for (var round = 0; round < 6; round++)
-                Check("after the write");
-            Contains("CacheSlice", IndexSeekDiagnostics.Sink);
-        }
-        finally
-        {
-            IndexSeekDiagnostics.Sink = null;
-        }
+        for (var round = 0; round < 6; round++)
+            Check("before the write");
+        Exec(c, "insert seeked values (100, 2, N'bc'); insert scanned values (100, 2, N'bc');");
+        for (var round = 0; round < 6; round++)
+            Check("after the write");
     }
 
     // A key past the Latin1-General table's repertoire weighs within the
     // table's one order — an ideographic space or a fullwidth hyphen as the
     // character it's a wide form of, a combining mark as an accent, a Greek
-    // letter after the table's letters — so the bucket a key is filed under
-    // and the keyed order a binary search cuts both follow the comparison
-    // the bounds are judged by: every read, walked or cut from the keyed
-    // order once bounded reads have flipped the entry onto it, answers as
+    // letter after the table's letters — so the place a key is kept at
+    // follows the comparison the bounds are judged by: every read answers as
     // the scan of an unindexed copy does, whichever spelling came first.
     [TestMethod]
     public void KeysPastTheTable_SeekAsTheScanReads()
@@ -1023,35 +1019,22 @@ public sealed class IndexSeekTests
             "v >= N'10/' and v < N'101'", "v like N'100%'", @"v like N'100\%%' escape '\'", "v >= N'Customer 12' and v < N'Customer 13'",
             "v = N'Customer 12'", "v = N'Customer-12'", "v like N'Customer 12%'", "v like N'Customer-1%'", "v > N'1'", "v < N'Customer'",
         ];
-        IndexSeekDiagnostics.Sink = [];
-        try
+        foreach (var predicate in predicates)
         {
-            for (var round = 0; round < 12; round++)
-            {
-                foreach (var predicate in predicates)
-                {
-                    CollectionAssert.AreEqual(
-                        ReadRows(c, $"select id from scanned where {predicate} order by v, id"),
-                        ReadRows(c, $"select id from seeked where {predicate} order by v, id"),
-                        $"{predicate} (round {round})");
-                }
-            }
-            Contains("CacheSlice", IndexSeekDiagnostics.Sink);
-        }
-        finally
-        {
-            IndexSeekDiagnostics.Sink = null;
+            CollectionAssert.AreEqual(
+                ReadRows(c, $"select id from scanned where {predicate} order by v, id"),
+                ReadRows(c, $"select id from seeked where {predicate} order by v, id"),
+                predicate);
         }
     }
 
-    // Once bounded reads have walked as many keys as an entry holds, a bounded
-    // read cuts its run from the keyed order by binary search, which needs the
-    // keys in one total order. Each of these keys holds a character past the
+    // A search of an index's keys needs them in one total order. Each of these
+    // holds a character past the
     // Latin1-General table — a figure, narrow or ideographic space, a
     // subscript or fullwidth digit, a combining mark — which the table's one
-    // order places, so the cut reads every row the walk does.
+    // order places, so the seek reads every row the scan does.
     [TestMethod]
-    public void BoundedReads_OverKeysPastTheTable_SliceTheRowsTheWalkReads()
+    public void BoundedReads_OverKeysPastTheTable_ReadTheRowsTheScanReads()
     {
         var c = new Simulation().CreateDbConnection();
         c.Open();
@@ -1063,22 +1046,9 @@ public sealed class IndexSeekTests
                 (3, N'.1' + nchar(12288) + N'0''' + nchar(8320)), (4, N' 1 0' + nchar(769) + nchar(65296));
             insert scanned select * from seeked;
             """);
-        IndexSeekDiagnostics.Sink = [];
-        try
-        {
-            for (var round = 0; round < 6; round++)
-            {
-                CollectionAssert.AreEquivalent(
-                    ReadRows(c, "select id from scanned where v >= N''"),
-                    ReadRows(c, "select id from seeked where v >= N''"),
-                    $"round {round}");
-            }
-            Contains("CacheSlice", IndexSeekDiagnostics.Sink);
-        }
-        finally
-        {
-            IndexSeekDiagnostics.Sink = null;
-        }
+        CollectionAssert.AreEquivalent(
+            ReadRows(c, "select id from scanned where v >= N''"),
+            ReadRows(c, "select id from seeked where v >= N''"));
     }
 
     [TestMethod]
@@ -1635,9 +1605,9 @@ public sealed class IndexSeekTests
     }
 
     [TestMethod]
-    public void RangeAfterWarmup_ReplaysDelta_SortedViewStaysCurrent()
+    public void RangeAfterWarmup_ReplaysDelta()
     {
-        // The lazily-built sorted view must be maintained incrementally: a row
+        // The key order must be maintained incrementally: a row
         // inserted after the range warm-up must appear in a later range scan via
         // the journal replay, not a rebuild.
         var (trace, rows) = WarmMutateProbe(
@@ -1947,7 +1917,7 @@ public sealed class IndexSeekTests
     {
         // Alternating `a = 1 AND b > 10` (composite (a, b) entry) and `a = 1`
         // (arity-1 probe) must share one widened cache entry: the narrow probe
-        // reads its arity's lazily-built hash view instead of forcing a rebuild
+        // reads the keys it begins instead of forcing a rebuild
         // back to the (a) prefix per query.
         var (trace, rows) = WarmMutateProbe(
             PrefixRangeT, "select v from t where a = 1 and b > 10", "insert t values (3, 1, 700)", "select v from t where a = 1");
@@ -1958,29 +1928,14 @@ public sealed class IndexSeekTests
     }
 
     [TestMethod]
-    public void PrefixRange_SmallGroup_ReturnsGroupForResidual()
+    public void PrefixRange_StaysWithinItsGroup()
     {
-        // Below the group-size threshold the continuation returns the whole
-        // equality group and the residual WHERE applies the range — walking
-        // the ordered view per key costs more than the residual there.
-        var (trace, rows) = Run(PrefixRangeT, "select v from t where a = 1 and b between 20 and 30");
-        Contains("PrefixRangeGroup", trace);
-        DoesNotContain("PrefixRangeSlice", trace);
-        HasCount(2, rows);
-    }
-
-    [TestMethod]
-    public void PrefixRange_LargeGroup_TakesOrderedSlice()
-    {
-        // A 400-row group exceeds the threshold, so the seek slices the
-        // composite ordered view — only the in-range keys are touched, and the
-        // composite bounds keep the slice inside the pinned group.
+        // The composite bounds keep the seek inside the pinned group.
         var (trace, rows) = Run("""
             create table t (a int not null, b int not null, v int not null, primary key (a, b));
             insert t select 1, value, value * 10 from generate_series(1, 400);
             insert t values (2, 105, 9999)
             """, "select v from t where a = 1 and b between 100 and 110");
-        Contains("PrefixRangeSlice", trace);
         Contains("PrefixRangeSeek(t)", trace);
         HasCount(11, rows);
         Contains(1000, rows);
@@ -1989,18 +1944,17 @@ public sealed class IndexSeekTests
     }
 
     [TestMethod]
-    public void PrefixRange_NarrowHashView_MaintainedByReplay_FindsNewRow()
+    public void PrefixRange_NarrowProbe_FindsRowsTheReplayAdds()
     {
-        // Builds the widened (a, b) entry, then the arity-1 narrow hash view,
-        // then inserts into the probed group: the journal replay must maintain
-        // the narrow view alongside the buckets — the add side is the one
+        // Builds the widened (a, b) entry, probes it by a alone, then inserts
+        // into the probed group: the journal replay's add side is the one
         // maintenance direction the residual WHERE can't repair (a missing
         // candidate is a lost row, not a filtered false-positive).
         var c = new Simulation().CreateDbConnection();
         c.Open();
         Exec(c, PrefixRangeT);
         _ = ReadVal(c, "select v from t where a = 1 and b > 10"); // widens the entry to (a, b)
-        _ = ReadVal(c, "select v from t where a = 1");            // builds the arity-1 narrow view
+        _ = ReadVal(c, "select v from t where a = 1");
         Exec(c, "insert t values (1, 50, 700)");
         IndexSeekDiagnostics.Sink = [];
         try
@@ -2018,10 +1972,10 @@ public sealed class IndexSeekTests
     }
 
     [TestMethod]
-    public void PrefixRange_NarrowHashView_KeyChangeMovesRowAcrossBuckets()
+    public void PrefixRange_NarrowProbe_FollowsAKeyThatMoves()
     {
         // The remove direction: a key-moving UPDATE against the widened entry
-        // must relocate the row across narrow-view buckets via the replay.
+        // must take the row from the one probe's rows to the other's via the replay.
         var c = new Simulation().CreateDbConnection();
         c.Open();
         Exec(c, PrefixRangeT);
@@ -2037,8 +1991,7 @@ public sealed class IndexSeekTests
     [TestMethod]
     public void PrefixRange_AfterWarmup_ReplaysDelta()
     {
-        // The composite ordered view is maintained by the same journal replay as
-        // the hash buckets — a row inserted after warm-up lands in the slice.
+        // A row inserted after warm-up lands in the slice.
         var (trace, rows) = WarmMutateProbe(
             PrefixRangeT, "select v from t where a = 1 and b > 10", "insert t values (1, 25, 250)", "select v from t where a = 1 and b > 10");
         Contains("CacheReplay", trace);

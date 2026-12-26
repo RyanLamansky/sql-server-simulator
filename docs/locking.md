@@ -745,7 +745,7 @@ Real reads the index as it goes, and all it keeps is its place, so what other se
 
 An `ORDER BY`'s read (`Selection.KeyOrderScan`) works the same way: it reads ahead in short runs (`HeapSeekCache.RowsPast`), and a run is read again from the scan's place once the heap is written.
 Keeping the whole order from the scan's start, and correcting it by the writes the seek journal told of, was the road before it; three reviews each found another combination of moves that lost, doubled or misplaced a row.
-A run costs a descent of the sorted keys, so a scan beside steady writers reads one per row and still ends: 100,000 rows beside two sessions inserting without pause took 0.3 s, after 3.3 s to build the order (measured 2026-12-25, Release).
+A run costs a search of the index, so a scan beside steady writers reads one per row and still ends: 100,000 rows beside two sessions inserting without pause took 0.3 s, after 3.3 s to build the order (measured 2026-12-25, Release).
 Rows sharing a key stand by their addresses there, so one deleted and inserted again under the same key comes up a second time, and the scan passes over it by the unique key that names it (`KeyOrderScan.WasRead`), if it was the first row read or one of the 4,096 before the write.
 
 A seek or a clustered scan (`Selection.ReadSeek`) lists its rows once, in any order the read has, an `IN` list's or a descending key's too, and compares the heap's generation once a row.

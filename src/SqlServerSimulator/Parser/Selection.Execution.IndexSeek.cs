@@ -1251,8 +1251,8 @@ internal sealed partial class Selection
     /// <summary>
     /// The share of a table's rows, as a fraction of <see cref="EqualitySpanGateDenominator"/>,
     /// past which an equality seek's bucket stops paying for itself and the
-    /// read scans instead — three quarters. A hash hit is cheaper than the
-    /// range walk's ordered view, and its addresses come back ascending, so
+    /// read scans instead — three quarters. The addresses of one key come back
+    /// ascending, where a range's go by its keys, so
     /// the seek holds level with the sequential scan far longer than a range
     /// does: over 200k rows, a bucket of 50–70% of the table read as fast
     /// seeked as scanned, and one of 80% / 90% / 100% 6–13% / 13–17% / 16–24%
@@ -2070,12 +2070,11 @@ internal sealed partial class Selection
         if (hasUpper)
             upperValue = upperValue.CoerceTo(commons[pinnedLength]);
 
-        // Build the composite GetViewBetween bounds. A keyset cursor (a > @x OR
+        // Build the composite bounds. A keyset cursor (a > @x OR
         // (a = @x AND b > @y) ORDER BY a, b) — only without a pinned prefix or a
         // same-column range fold, the other ways to bound the leading column —
         // contributes one exclusive lexicographic bound: the lower for an
-        // ascending order, the upper for a descending one (OrderedSeek reverses
-        // the ascending in-range list into the descending page). Otherwise the
+        // ascending order, the upper for a descending one. Otherwise the
         // pinned prefix plus the optional single-column range form the bounds.
         SqlValueKey? lowerKey, upperKey;
         bool lowerKeyInclusive, upperKeyInclusive;
@@ -2139,19 +2138,16 @@ internal sealed partial class Selection
             return true;
         }
         var cache = continuedByKey ? HeapSeekCache.ContinuationsFor(table.Heap) : HeapSeekCache.For(table.Heap);
-        var pinnedOnly = pinnedLength > 0 && !hasLower && !hasUpper;
         if (snapshotXid is { } snapshot)
         {
-            var candidates = pinnedOnly
-                ? cache.OrderedGroup(table.Heap, source.StoredSchema, source.LobStore, fullPrefix, commons, lowerKey!.Value)
-                : cache.OrderedSeek(
-                    table.Heap, source.StoredSchema, source.LobStore, fullPrefix, commons,
-                    lowerKey, lowerKeyInclusive, upperKey, upperKeyInclusive);
+            var order = cache.RowsPast(
+                table.Heap, source.StoredSchema, source.LobStore, fullPrefix, commons,
+                lowerKey, lowerKeyInclusive, upperKey, upperKeyInclusive, descending);
             if (!SnapshotOrderHolds(table, generation))
                 return false;
             IndexSeekDiagnostics.Sink?.Add($"OrderedScan({table.Name})");
             skipped = excluders.Count == 0 ? skip : 0;
-            orderedSources = SeekedSource(source, MaterializeOrderedSnapshot(table, batch, snapshot, candidates, descending, skipped), seekOrdinals, orderedSeeks);
+            orderedSources = SeekedSource(source, MaterializeOrderedSnapshot(table, batch, snapshot, order, skipped), seekOrdinals, orderedSeeks);
             return true;
         }
 
@@ -2178,7 +2174,7 @@ internal sealed partial class Selection
         if (plan.RowTxScoped)
             skipped = 0;
         orderedSources = SeekedSource(source, ReadInKeyOrder(table, batch, plan, new KeyOrderScan(cache, table, source.StoredSchema, source.LobStore, fullPrefix, commons,
-            lowerKey, lowerKeyInclusive, upperKey, upperKeyInclusive, pinnedOnly, descending), skipped, qualifier), seekOrdinals, orderedSeeks);
+            lowerKey, lowerKeyInclusive, upperKey, upperKeyInclusive, descending), skipped, qualifier), seekOrdinals, orderedSeeks);
         return true;
     }
 
@@ -2341,7 +2337,7 @@ internal sealed partial class Selection
     // order holds every row the snapshot sees, so a statement waiting on its
     // client reads on from it as it stands.
     private static IEnumerable<byte[]> MaterializeOrderedSnapshot(
-        HeapTable table, BatchContext batch, long snapshotXid, ArraySegment<(int Page, int Slot)> order, bool descending, int skip)
+        HeapTable table, BatchContext batch, long snapshotXid, KeyRun order, int skip)
     {
         var io = batch.Connection.StatementIo?.Touch(table);
         _ = io?.ScanCount += 1;
@@ -2351,7 +2347,7 @@ internal sealed partial class Selection
         var ownWrites = new BatchContext.OwnWriteView(batch, table);
         for (var i = 0; i < order.Count; i++)
         {
-            var (page, slot) = order[descending ? order.Count - 1 - i : i];
+            var (page, slot) = order[i].Address;
             _ = table.Heap.TryReadSlot(page, slot, out var current, out var sequence);
             if ((ownWrites.TryRead(batch, table, (page, slot), out var found) ? found : Storage.VersionStore.ReadSnapshotSlot(table, (page, slot), current, sequence, snapshotXid, reader)) is not { } bytes)
                 continue;
@@ -2367,11 +2363,11 @@ internal sealed partial class Selection
         }
     }
 
-    // Builds a GetViewBetween bound: the pinned prefix with the bound value
+    // Builds a bound of a read in key order: the pinned prefix with the bound value
     // appended (arity prefix+1) when a bound is present; the prefix alone (arity
     // prefix) when not but the prefix is non-empty — under the ragged-arity
     // comparer that sorts equal to every key sharing the prefix, selecting the
-    // whole equality run; null (caller uses Min / Max) when neither prefix nor
+    // whole equality run; null (no bound) when neither prefix nor
     // bound constrains that side.
     private static SqlValueKey? ComposeBound(SqlValue[] prefix, bool hasBound, SqlValue bound)
     {
@@ -4368,7 +4364,6 @@ internal sealed partial class Selection
                     {
                         candidates.AddRange(cache.PrefixRangeSeek(
                             table.Heap, source.StoredSchema, source.LobStore, extendedPrefix, extendedCommons,
-                            new SqlValueKey(tuple),
                             ComposeBound(tuple, hasLower, lowerValue), !hasLower || bound.LowerInclusive,
                             ComposeBound(tuple, hasUpper, upperValue), !hasUpper || bound.UpperInclusive, widenTo));
                     }

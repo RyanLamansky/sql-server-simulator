@@ -356,6 +356,13 @@ internal abstract partial class Collation : IComparer<string>, IEqualityComparer
 
     public abstract int Compare(string? x, string? y);
 
+    /// <summary>
+    /// A number that orders <paramref name="text"/> against another as
+    /// <see cref="Compare"/> does wherever the two numbers differ, or
+    /// <see cref="Storage.SqlValue.NoOrderHead"/>.
+    /// </summary>
+    internal virtual long OrderHead(string text) => Storage.SqlValue.NoOrderHead;
+
     public abstract bool Equals(string? x, string? y);
 
     public abstract int GetHashCode(string obj);

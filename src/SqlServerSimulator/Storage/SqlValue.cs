@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Data.SqlTypes;
 using System.Diagnostics;
 using System.Globalization;
@@ -1211,6 +1212,44 @@ internal readonly partial struct SqlValue : IEquatable<SqlValue>, IComparable<Sq
     /// space (U+0020) is trimmed; other whitespace is significant.
     /// </summary>
     private static string TrimTrailing(string s) => s.TrimEnd(' ');
+
+    /// <summary>An <see cref="OrderHead"/> that says nothing of its value.</summary>
+    internal const long NoOrderHead = long.MinValue;
+
+    /// <summary>
+    /// A number that orders this value against another of its type wherever the
+    /// two numbers differ, so that a search among many values compares whole
+    /// only those it leaves tied; <see cref="NoOrderHead"/> ties with any.
+    /// <paramref name="collation"/> is the type's, for text.
+    /// </summary>
+    internal long OrderHead(Collation? collation)
+    {
+        if (this.IsNull)
+            return NoOrderHead;
+        switch (this.Type.Category)
+        {
+            case SqlTypeCategory.Integer or SqlTypeCategory.DateTime or SqlTypeCategory.Money:
+                return this.primitive;
+            case SqlTypeCategory.Decimal:
+                return this.reference is null ? this.primitive : NoOrderHead;
+            case SqlTypeCategory.String:
+                return collation is null ? NoOrderHead : collation.OrderHead(this.ComparedText);
+            case SqlTypeCategory.Approximate:
+                // A float's bits order as its magnitude does, sign apart.
+                var bits = BitConverter.DoubleToInt64Bits(this.Type == SqlType.Float ? this.AsDouble : this.AsSingle);
+                return bits >= 0 ? bits : long.MinValue - bits;
+            case SqlTypeCategory.UniqueIdentifier:
+                // The last six bytes weigh first, and then the two before them.
+                Span<byte> guid = stackalloc byte[16];
+                _ = this.AsGuid.TryWriteBytes(guid);
+                return (long)((((ulong)BinaryPrimitives.ReadUInt32BigEndian(guid[10..]) << 32) | ((uint)BinaryPrimitives.ReadUInt16BigEndian(guid[14..]) << 16) | BinaryPrimitives.ReadUInt16BigEndian(guid[8..])) ^ (1UL << 63));
+            default:
+                return NoOrderHead;
+        }
+    }
+
+    /// <summary>The text as <see cref="CompareTo"/> gives it to the collation.</summary>
+    internal string ComparedText => TrimTrailing((string)this.reference!);
 
     /// <summary>
     /// Orders two non-NULL same-typed values. NULL handling is the caller's

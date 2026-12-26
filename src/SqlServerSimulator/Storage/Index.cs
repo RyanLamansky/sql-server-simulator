@@ -15,12 +15,12 @@ namespace SqlServerSimulator.Storage;
 /// <c>sys.index_columns</c>. It does, however, accelerate <b>equality seeks</b>
 /// on its leading key column: a single-base-table scan whose WHERE carries a
 /// <c>leadingKeyColumn = &lt;stable value&gt;</c> conjunct narrows to a lazy
-/// per-table hash index instead of a full scan (see
+/// per-table key index instead of a full scan (see
 /// <c>Selection.Execution.IndexSeek.cs</c>) — the path that collapses
 /// correlated <c>EXISTS</c> / <c>IN</c> / scalar subqueries from O(outer ×
 /// inner) toward linear. A range bound on the leading key column
 /// (<c>col &gt; v</c> / <c>col BETWEEN lo AND hi</c>) likewise narrows to a
-/// range seek over an incrementally-maintained ordered view, and an <c>ORDER
+/// range seek of that index, and an <c>ORDER
 /// BY</c> matching a NOT-NULL leading prefix (one or several columns, optionally
 /// after an equality-pinned prefix) streams in key order instead of sorting
 /// (ORDER BY elimination). UNIQUE indexes also
