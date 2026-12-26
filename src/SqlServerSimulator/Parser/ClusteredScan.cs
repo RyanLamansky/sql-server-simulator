@@ -33,6 +33,9 @@ internal static class ClusteredScan
 
     private static readonly ConditionalWeakTable<Heap, SortedOrder> sortedOrders = [];
 
+    /// <summary>Whether the calling thread is reading <paramref name="heap"/> under the lock of its sorted order (see <see cref="RaceSchedule"/>).</summary>
+    internal static bool IsHeld(Heap heap) => sortedOrders.TryGetValue(heap, out var order) && Monitor.IsEntered(order);
+
     /// <summary>
     /// The live row addresses of <paramref name="table"/> in clustered-key
     /// order, or <see langword="null"/> when a scan keeps the heap's order —

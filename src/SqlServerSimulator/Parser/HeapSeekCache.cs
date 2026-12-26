@@ -65,6 +65,10 @@ internal sealed class HeapSeekCache
     // in place, so they are only ever copied out.
     private readonly Lock gate = new();
 
+    /// <summary>Whether the calling thread is reading <paramref name="heap"/> under the lock of a cache of its (see <see cref="RaceSchedule"/>).</summary>
+    internal static bool IsHeld(Heap heap) =>
+        (caches.TryGetValue(heap, out var cache) && cache.gate.IsHeldByCurrentThread) || (continuations.TryGetValue(heap, out var continuation) && continuation.gate.IsHeldByCurrentThread);
+
     // Appends the rows whose key equals `probeKey` to `into`, in the order an
     // index seek reads them, and returns how many it appended. `widenTo` names
     // the full key of the index the seek reads, whose order the candidates

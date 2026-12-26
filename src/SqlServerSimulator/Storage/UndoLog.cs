@@ -432,7 +432,7 @@ internal sealed class UndoLog(LobReclamation? reclamation)
                     heap.JournalUndoneRowWrite(entry.VisibleRow, before, after);
                 else
                     heap.InvalidateSeekJournal();
-                Volatile.Write(ref heap.WritesUndone, heap.WritesUndone + 1);
+                Volatile.Write(ref heap.RowsChanged, heap.RowsChanged + 1);
                 // Counted once the heap's generation has moved: a reader that
                 // finds it counted then brings its seek cache up to the undo,
                 // where one between the two would seek the cache as it was and

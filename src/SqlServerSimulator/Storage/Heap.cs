@@ -125,7 +125,10 @@ internal sealed class Heap(bool sessionPrivate = false)
     /// <summary>Enters <see cref="latch"/> for a mutation; dispose the scope to leave it.</summary>
     internal LatchScope EnterLatch()
     {
+        if (!this.latch.IsHeldByCurrentThread)
+            RaceSchedule.Point(this);
         this.latch.Enter();
+        RaceSchedule.KeepTurn();
         if (this.latchDepth++ == 0)
             _ = Interlocked.Increment(ref this.latchSequence);
         return new(this);
@@ -136,6 +139,9 @@ internal sealed class Heap(bool sessionPrivate = false)
         if (--this.latchDepth == 0)
             Volatile.Write(ref this.latchSequence, this.latchSequence + 1);
         this.latch.Exit();
+        RaceSchedule.LetTurnGo();
+        if (!this.latch.IsHeldByCurrentThread)
+            RaceSchedule.Point(this);
     }
 
     /// <summary>A held <see cref="latch"/>, released on dispose.</summary>
@@ -151,13 +157,18 @@ internal sealed class Heap(bool sessionPrivate = false)
     internal WritersHeld HoldWriters()
     {
         this.latch.Enter();
+        RaceSchedule.KeepTurn();
         return new(this);
     }
 
     /// <summary>A <see cref="HoldWriters"/> in force.</summary>
     internal readonly ref struct WritersHeld(Heap heap)
     {
-        public void Dispose() => heap.latch.Exit();
+        public void Dispose()
+        {
+            heap.latch.Exit();
+            RaceSchedule.LetTurnGo();
+        }
     }
 
     /// <summary>
@@ -610,11 +621,15 @@ internal sealed class Heap(bool sessionPrivate = false)
     }
 
     /// <summary>
-    /// How many row writes a rollback has undone, each counted under the latch
-    /// hold that undid it: a reader whose look at a row shows one finds this
-    /// moved, as it finds <see cref="HeapTable.RowsSuperseded"/> moved by a write.
+    /// How many times a row has been rewritten or deleted, or had such a write
+    /// undone, each counted under the latch hold that did it: a reader whose
+    /// look at a row shows a change since it read this finds it moved, and one
+    /// that finds it as it was has looked at no such row.
+    /// <see cref="HeapTable.RowsSuperseded"/> won't do: a write is noted there
+    /// ahead of being made, and one noted before the reader read it and made
+    /// after was never told.
     /// </summary>
-    internal long WritesUndone;
+    internal long RowsChanged;
 
     /// <summary>
     /// Drops the entire journal and advances <see cref="seekJournalDroppedThroughGen"/>
@@ -1238,6 +1253,7 @@ internal sealed class Heap(bool sessionPrivate = false)
     /// </summary>
     public bool TryReadSlot(int pageIndex, int slotIndex, out byte[]? bytes, out int sequence)
     {
+        RaceSchedule.Point(this);
         bytes = null;
         sequence = this.WriteSequence;
         if ((uint)pageIndex >= (uint)this.Pages.Count)
@@ -1289,6 +1305,7 @@ internal sealed class Heap(bool sessionPrivate = false)
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private SlotRead ReadScanSlotFast(HeapPage page, int pageIndex, int slotIndex, ref int sequence, out byte[] bytes)
     {
+        RaceSchedule.Point(this);
         if ((sequence & 1) == 0 && this.forwardTargetCount == 0 && page.TryReadLiveSlot(slotIndex, out bytes, out var forwarded) && !forwarded)
         {
             Volatile.ReadBarrier();
@@ -1425,6 +1442,7 @@ internal sealed class Heap(bool sessionPrivate = false)
     {
         AssertLive(this.Pages[pageIndex], slotIndex);
         var oldImage = journalEvent && this.SeekJournalActive ? this.ReadSlotBytes(pageIndex, slotIndex) : null;
+        Volatile.Write(ref this.RowsChanged, this.RowsChanged + 1);
         this.MutationGeneration++;
         if (journalEvent)
         {
@@ -1538,6 +1556,7 @@ internal sealed class Heap(bool sessionPrivate = false)
             this.UpdateForwarded(page, pageIndex, slotIndex, newRow, undoLog, reclaimSuperseded);
         else
             this.UpdateDirect(page, pageIndex, slotIndex, newRow, undoLog, reclaimSuperseded);
+        Volatile.Write(ref this.RowsChanged, this.RowsChanged + 1);
         this.MutationGeneration++;
         this.LastModifiedEpoch = Volatile.Read(ref ModificationEpoch);
         if (oldImage is not null)

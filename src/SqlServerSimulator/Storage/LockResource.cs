@@ -476,7 +476,9 @@ internal sealed class LockManager
     /// </summary>
     private LockAcquireOutcome TryAcquireMeasured(LockResource resource, LockMode mode, SessionToken owner, int timeoutMillis, bool sweepAbandoned, out long waitedMilliseconds)
     {
+        RaceSchedule.Point();
         var outcome = this.TryAcquireCore(resource, mode, owner, timeoutMillis, sweepAbandoned, out waitedMilliseconds);
+        RaceSchedule.Point();
         // A wait that ended reports itself to a session taking wait_info —
         // system_health does, keeping a lock wait past thirty seconds. One
         // shorter than the tick clock's granularity measures zero and is
@@ -581,6 +583,7 @@ internal sealed class LockManager
                             victim.ChosenAsDeadlockVictim = true;
                             this.CaptureDeadlock(victim, cycle, resource, mode, waited);
                             Monitor.PulseAll(this.gate);
+                            RaceSchedule.LockReleased();
                         }
                     }
 
@@ -627,7 +630,7 @@ internal sealed class LockManager
                     var slice = remaining == Timeout.Infinite
                         ? CancellationPollMillis
                         : Math.Min(remaining, CancellationPollMillis);
-                    var quiet = !Monitor.Wait(this.gate, slice);
+                    var quiet = !RaceSchedule.Waits(this.gate) && !Monitor.Wait(this.gate, slice);
                     // Every release anywhere wakes every wait, so a wait woken
                     // more often than its slice still reads its cancellation
                     // on each wake, and its periodic work runs on the clock.
@@ -697,6 +700,7 @@ internal sealed class LockManager
                     _ = queue.Remove((owner, mode));
                     // Those queued behind this request may go now.
                     Monitor.PulseAll(this.gate);
+                    RaceSchedule.LockReleased();
                 }
             }
         }
@@ -814,6 +818,7 @@ internal sealed class LockManager
                         if (resource.Definition is { } definition && resource.Holders.Count == 0 && resource.Queue is not { Count: > 0 })
                             definition.Unregister();
                         Monitor.PulseAll(this.gate);
+                        RaceSchedule.LockReleased();
                     }
                     else
                     {

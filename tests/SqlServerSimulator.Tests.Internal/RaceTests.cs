@@ -1,0 +1,279 @@
+#if DEBUG
+using System.Globalization;
+using SqlServerSimulator.Storage;
+using static Microsoft.VisualStudio.TestTools.UnitTesting.Assert;
+
+namespace SqlServerSimulator;
+
+/// <summary>
+/// A few sessions over one small table, run one at a time in an order a seed
+/// gives (<see cref="RaceSchedule"/>), against what holds whatever the order.
+/// A failure names its seed, which finds it again:
+/// <c>RACE_SEED=1234 dotnet test … --filter ThatTest</c>.
+/// <c>RACE_RUNS=100000</c> looks further than a run of the suite does, and
+/// <c>RACE_FROM</c> says from which seed.
+/// </summary>
+[TestClass]
+public sealed class RaceTests
+{
+    private static readonly int? OneSeed = Setting("RACE_SEED");
+    private static readonly int From = OneSeed ?? Setting("RACE_FROM") ?? 0;
+    private static readonly int Runs = OneSeed is null ? Setting("RACE_RUNS") ?? 200 : 1;
+
+    // How many races a seed runs over its table, which costs more to make than
+    // a race does to run.
+    private const int Rounds = 8;
+
+    private static int? Setting(string name) => int.TryParse(Environment.GetEnvironmentVariable(name), CultureInfo.InvariantCulture, out var value) ? value : null;
+
+    /// <summary>
+    /// A seed's table and the sessions over it. How many rows there are, how
+    /// they lie and how far a key moves all come of the seed: a bug may need a
+    /// row at one place of a list and no other.
+    /// </summary>
+    private sealed class World : IDisposable
+    {
+        private static readonly string[] Shapes =
+            ["primary key (k), index ig (g)", "primary key (k desc), index ig (g)", "primary key nonclustered (k), index cu unique clustered (g)", "index cx clustered (g), index ik (k)", "primary key nonclustered (k), index ig (g)"];
+
+        private static readonly string[] Reads =
+        [
+            "select k from t", "select k from t where k > 0", "select k from t where g > 0", "select k from t with (repeatableread)", "select k from t with (repeatableread) where g > 0", "select k from t with (updlock) where g > 0",
+            "select k from t where k in ({all})", "select k from t order by k desc", "select k from t where g >= 1 order by g", "select k from t with (serializable)", "select k from t where k <= 20 or g >= 30",
+        ];
+
+        private readonly SimulatedDbConnection[] sessions;
+        private readonly string shape;
+        private readonly Random random;
+        private string[]? theme;
+
+        /// <summary>The keys, ten apart, so that one moved can land between two others.</summary>
+        private readonly int[] keys;
+
+        /// <summary>The read this seed is about.</summary>
+        public readonly string Read;
+
+        public long Landed;
+
+        public World(int seed, int sessions, bool uniqueOnly)
+        {
+            this.random = new Random(seed);
+            this.keys = [.. Enumerable.Range(1, this.random.Next(4) == 0 ? this.random.Next(20, 41) : this.random.Next(3, 14)).Select(static i => i * 10)];
+            this.shape = Shapes[this.random.Next(uniqueOnly ? 3 : Shapes.Length)];
+            this.Read = Reads[this.random.Next(Reads.Length)].Replace("{all}", string.Join(", ", this.keys.Reverse()));
+            var simulation = new Simulation();
+            this.sessions = [.. Enumerable.Range(0, sessions).Select(_ => simulation.CreateDbConnection())];
+            foreach (var session in this.sessions)
+                session.Open();
+            _ = this.Ask(0, $"create table t (k int not null, g int not null, v int not null default 0, {this.shape}); insert t (k, g) select value * 10, value * 10 from generate_series(1, {this.keys.Length})");
+            // Now and then the rows lie otherwise than their keys.
+            if (this.random.Next(3) == 0 && this.Key() is var key)
+                _ = this.Ask(0, $"delete t where k = {key}; insert t (k, g) values ({key}, {key})");
+        }
+
+        /// <summary>
+        /// <paramref name="count"/> of <paramref name="options"/>, their
+        /// <c>{k}</c> and <c>{j}</c> keys of the table and <c>{by}</c> how far one
+        /// moves: all of one kind for every other seed, since two sessions at the
+        /// same thing meet in ways that seldom come up among many.
+        /// </summary>
+        public string[] Pick(int count, params string[] options)
+        {
+            this.theme ??= this.random.Next(2) == 0 ? [options[this.random.Next(options.Length)]] : options;
+            return [.. Enumerable.Range(0, count).Select(_ => this.theme[this.random.Next(this.theme.Length)]
+                .Replace("{k}", this.Key()).Replace("{j}", this.Key()).Replace("{by}", ((this.random.Next(-3, 9) * 10) + 5).ToString(CultureInfo.InvariantCulture)))];
+        }
+
+        public bool Heads() => this.random.Next(2) == 0;
+
+        private string Key() => this.keys[this.random.Next(this.keys.Length)].ToString(CultureInfo.InvariantCulture);
+
+        /// <summary>What <paramref name="sql"/> answers <paramref name="session"/>: the first column of every row.</summary>
+        public List<int> Ask(int session, string sql)
+        {
+            var values = new List<int>();
+            using var command = this.sessions[session].CreateCommand();
+            command.CommandText = sql;
+            using var reader = command.ExecuteReader();
+            do
+            {
+                while (reader.Read())
+                    values.Add(reader.GetInt32(0));
+            }
+            while (reader.NextResult());
+            return values;
+        }
+
+        /// <summary><paramref name="scripts"/> one after another on <paramref name="session"/>, up to one a deadlock ends.</summary>
+        public Action Script(int session, params string[] scripts) => () =>
+        {
+            foreach (var script in scripts)
+            {
+                try
+                {
+                    _ = this.Ask(session, script);
+                }
+                catch (SimulatedSqlException victim) when (victim.Number == 1205)
+                {
+                    return;
+                }
+                catch (SimulatedSqlException taken) when (taken.Number == 2627)
+                {
+                    // A key moved onto another; the script went on to its end.
+                }
+            }
+        };
+
+        /// <summary>The seed's read, three times over, its answers put in <paramref name="found"/>.</summary>
+        public Action Reader(int session, List<List<int>> found) => () =>
+        {
+            for (var i = 0; i < 3; i++)
+            {
+                try
+                {
+                    found.Add(this.Ask(session, this.Read));
+                }
+                catch (SimulatedSqlException victim) when (victim.Number == 1205)
+                {
+                    return;
+                }
+            }
+        };
+
+        /// <summary>What is wrong with <paramref name="found"/> as reads of every row, each once; null for nothing.</summary>
+        public string? Whole(List<List<int>> found, string[] beside)
+        {
+            foreach (var read in found)
+            {
+                if (!read.Order().SequenceEqual(this.keys))
+                    return $"{this.Read} read [{string.Join(' ', read)}] of {this.keys.Length} rows over {this.shape}, beside {string.Join(" | ", beside)}";
+            }
+            return null;
+        }
+
+        public void Dispose()
+        {
+            foreach (var session in this.sessions)
+                session.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// Runs <paramref name="round"/> over a world of every seed, which answers
+    /// the sessions to race and what to look at once they have; several seeds at
+    /// once, each by itself, the lowest that fails told.
+    /// </summary>
+    private static void Race(bool uniqueOnly, Func<World, (Action[] Sessions, Func<string?> Wrong)> round)
+    {
+        var failures = new SortedDictionary<int, string>();
+        _ = Parallel.For(From, From + Runs, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(Environment.ProcessorCount / 2, 1) }, (seed, loop) =>
+        {
+            string? wrong = null;
+            try
+            {
+                using var world = new World(seed, 3, uniqueOnly);
+                var length = 300;
+                for (var i = 0; i < Rounds && wrong is null; i++)
+                {
+                    var (sessions, look) = round(world);
+                    var outcome = RaceSchedule.Run(unchecked((seed * 397) ^ (i * 7919)), length, sessions);
+                    wrong = outcome.Stalled ? "every session waited for another" : look();
+                    length = outcome.Steps;
+                }
+            }
+#pragma warning disable CA1031 // Whatever it is, it is the seed's failure.
+            catch (Exception error)
+#pragma warning restore CA1031
+            {
+                wrong = error.ToString();
+            }
+            if (wrong is null)
+                return;
+            lock (failures)
+                failures[seed] = wrong;
+            loop.Break();
+        });
+        if (failures.Count != 0)
+            Fail($"RACE_SEED={failures.First().Key}: {failures.First().Value}");
+    }
+
+    /// <summary>Whatever a transaction does, rolled back it leaves every read all the rows, each once.</summary>
+    [TestMethod]
+    public void RolledBackWrites_NeverShow() => Race(uniqueOnly: false, static world =>
+    {
+        var writes = Array.ConvertAll(
+            world.Pick(
+                4,
+                "delete t where k = {k}", "delete t", "delete t where k = {k}; insert t (k, g) values ({k}, {k})", "update t set k = k + {by} where k = {k}", "update t set g = g + {by} where k = {k}", "update t set g = g where k = {k}",
+                "insert t (k, g) values ({k} + 5, {k} + 5)", "save tran s; delete t where k = {k}; rollback tran s; update t set k = k + {by} where k = {j}", "declare @i int = {k}; update t set k = k + 5 where k = @i; update t set k = k + {by} where k = @i + 5"),
+            static write => $"begin tran; {write}; rollback");
+        var found = new List<List<int>>();
+        return ([world.Script(0, writes[0], writes[1]), world.Script(1, writes[2], writes[3]), world.Reader(2, found)], () => world.Whole(found, writes));
+    });
+
+    /// <summary>
+    /// A key that transactions only take away and put back is met once by every
+    /// read of a clustered index that has it alone. A heap has no such place for
+    /// it, and real's reads of one miss it too; among rows sharing a key it comes
+    /// back last, and is read again there.
+    /// </summary>
+    [TestMethod]
+    public void KeysPutBack_AreMetOnce() => Race(uniqueOnly: true, static world =>
+    {
+        var writes = Array.ConvertAll(
+            world.Pick(
+                4,
+                "delete t where k = {k}; insert t (k, g) values ({k}, {k})", "delete t where k in ({k}, {j}); insert t (k, g) select distinct value, value from (values ({k}), ({j})) x (value)", "update t set k = k + {by} where k = {k}; update t set k = g where k <> g",
+                "update t set g = g where k = {k}", "update t set v = v + 1 where g >= {k}", "delete t where k = {k}; save tran s; insert t (k, g) values ({k}, {k}); rollback tran s; insert t (k, g) values ({k}, {k})"),
+            write => $"set xact_abort on; begin tran; {write}; {(world.Heads() ? "commit" : "rollback")}");
+        var found = new List<List<int>>();
+        return ([world.Script(0, writes[0], writes[1]), world.Script(1, writes[2], writes[3]), world.Reader(2, found)], () => world.Whole(found, writes));
+    });
+
+    /// <summary>Every row a committed increment says it wrote is one more, whichever way it found it.</summary>
+    [TestMethod]
+    public void Increments_AllLand() => Race(uniqueOnly: false, static world =>
+    {
+        var writes = world.Pick(
+            3,
+            "update t set v = v + 1", "update t set v = v + 1 where k = {k}", "update t set v = v + 1 where g >= {k}", "update t set v = v + 1 where k in ({k}, {j})", "update t set v = v + 1 where k = {k} or g = {j}", "update top (2) t set v = v + 1",
+            "with c as (select top (2) * from t order by k) update c set v = v + 1", "with c as (select *, row_number() over (order by g desc) n from t) update c set v = v + 1 where n <= 2", "update t set v = t.v + 1 from t join (values ({k}), ({j})) s (k) on s.k = t.g",
+            "merge t using (select {k} k) s on s.k = t.k when matched then update set v = t.v + 1;", "update t set v = v + 1 where v = (select min(v) from t)");
+        var landed = new long[3];
+        var sessions = Enumerable.Range(0, 3).Select(session =>
+        {
+            _ = world.Ask(session, "drop table if exists #n; create table #n (n int not null)");
+            var commits = world.Heads() || world.Heads();
+            var script = world.Script(session, $"declare @n int; begin tran; {writes[session].TrimEnd(';')}; set @n = @@rowcount; {(commits ? "commit" : "rollback")}; insert into #n values (@n)");
+            return (Action)(() =>
+            {
+                script();
+                landed[session] = commits ? world.Ask(session, "select isnull(max(n), 0) from #n")[0] : 0;
+            });
+        }).ToArray();
+        return (sessions, Missing);
+
+        string? Missing()
+        {
+            world.Landed += landed.Sum();
+            var there = world.Ask(0, "select sum(v) from t")[0];
+            return there == world.Landed ? null : $"{world.Landed} increments landed and {there} are there, after {string.Join(" | ", writes)}";
+        }
+    });
+
+    /// <summary>The same seed gives the same order, and so finds the same failure again.</summary>
+    [TestMethod]
+    public void ASeed_RunsTheSameEveryTime()
+    {
+        for (var seed = 0; seed < 40; seed++)
+            AreEqual(Trace(seed), Trace(seed), $"seed {seed}");
+
+        static (int, ulong) Trace(int seed)
+        {
+            using var world = new World(seed, 2, uniqueOnly: false);
+            var outcome = RaceSchedule.Run(seed, 100, world.Script(0, "begin tran; delete t where k = 30; insert t (k, g) values (30, 30); commit"), world.Reader(1, []));
+            return (outcome.Steps, outcome.Trace);
+        }
+    }
+}
+#endif

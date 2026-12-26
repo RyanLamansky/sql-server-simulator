@@ -3829,8 +3829,7 @@ internal sealed partial class Selection
         private readonly OwnWriteReader own = new(table, batch);
         private bool? onePerPlace;
         private bool gathered;
-        private long superseded;
-        private long undone;
+        private long changed;
         private bool keepsJournal;
         private int listings;
 
@@ -3861,10 +3860,8 @@ internal sealed partial class Selection
         /// </remarks>
         public void CatchUp(HashSet<(int, int)> seen, (byte[] Image, (int Page, int Slot) Address)? last)
         {
-            // A row is counted before it is rewritten or deleted, and with its
-            // being put back.
-            this.superseded = Volatile.Read(ref table.RowsSuperseded);
-            this.undone = Volatile.Read(ref table.Heap.WritesUndone);
+            // Ahead of the journal, which then holds every change counted.
+            this.changed = Volatile.Read(ref table.Heap.RowsChanged);
             if (waits && !this.gathered)
             {
                 this.gathered = true;
@@ -4065,8 +4062,7 @@ internal sealed partial class Selection
         }
 
         // Whether a row looked at just now may be another than at the last catch-up.
-        private bool MayHaveMoved =>
-            Volatile.Read(ref table.RowsSuperseded) != this.superseded || Volatile.Read(ref table.Heap.WritesUndone) != this.undone;
+        private bool MayHaveMoved => Volatile.Read(ref table.Heap.RowsChanged) != this.changed;
 
         // How far into the list, sorted as it is, the rows from the one at
         // `position` on come ahead of `next`: to the first that doesn't, or
