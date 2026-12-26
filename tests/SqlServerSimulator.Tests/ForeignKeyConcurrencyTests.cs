@@ -212,4 +212,30 @@ public sealed class ForeignKeyConcurrencyTests
         else
             _ = await blocked;
     }
+
+    /// <summary>
+    /// Rows written under a lock on their whole table, which notes none of them,
+    /// are waited for as well, on either side of the key (probed 2026-12-26
+    /// against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("", "delete c with (tablockx) where pid = 1", "delete p where id = 1", 547)]
+    [DataRow("on delete cascade", "delete c with (tablockx) where pid = 1", "delete p where id = 1", 0)]
+    [DataRow("on delete cascade", "truncate table c", "delete p where id = 1", 0)]
+    [DataRow("", "delete p with (tablockx) where id = 2", "insert c values (5, 2)", 0)]
+    public async Task WriteUnderATableLock_IsWaitedFor(string action, string held, string write, int refusal)
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery($"create table p (id int primary key); create table c (id int primary key, pid int references p {action}, index ip (pid)); insert p values (1), (2); insert c values (1, 1)");
+        using var holder = sim.CreateOpenConnection();
+        using var writer = sim.CreateOpenConnection();
+        _ = holder.CreateCommand("begin tran; " + held).ExecuteNonQuery();
+        var blocked = await sim.StartBlocked(writer, write, TestContext.CancellationToken);
+        _ = holder.CreateCommand("rollback").ExecuteNonQuery();
+        if (refusal == 0)
+            _ = await blocked;
+        else
+            AreEqual(refusal, (await ThrowsExactlyAsync<SimulatedSqlException>(() => blocked)).Number);
+        AreEqual(0, sim.ExecuteScalar("select count(*) from c where pid not in (select id from p)"));
+    }
 }

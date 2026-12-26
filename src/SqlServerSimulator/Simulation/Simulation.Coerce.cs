@@ -1022,7 +1022,7 @@ partial class Simulation
         BatchContext batch,
         HashSet<(int Page, int Slot)>? excludedAddresses)
     {
-        var keys = new ComputedKeySet([], Volatile.Read(ref table.KeysPutBack));
+        var keys = new ComputedKeySet(Volatile.Read(ref table.KeysPutBack));
         SqlValue[]? buffer = null;
         foreach (var (page, slot, rowBytes) in table.Heap.EnumerateRowsWithAddress())
         {
@@ -1031,7 +1031,7 @@ partial class Simulation
             var full = DecodeFullRowWithComputed(table, rowBytes, batch, ref buffer);
             if (filter is not null && EvaluateIndexFilter(filter, table, full, batch) != true)
                 continue;
-            _ = keys.Keys.Add(new SqlValueKey(ReadKeyByFullOrdinals(fullOrdinals, full)));
+            _ = keys.Keys.TryAdd(new SqlValueKey(ReadKeyByFullOrdinals(fullOrdinals, full)), (page, slot));
         }
 
         return keys;
@@ -1058,13 +1058,13 @@ partial class Simulation
                 set = null;
             }
             set ??= BuildComputedKeySet(table, fullOrdinals, filter, batch, excluded);
-            if (!set.Keys.Contains(key))
+            if (!set.Keys.TryGetValue(key, out var carrier))
             {
                 // Taken away as the set was built, it would be missing there.
                 if (reads == MaxTargetWalks || NothingTakenAway(table, set.KeysPutBack, Carries, batch))
                     return false;
             }
-            else if (reads == MaxTargetWalks || Stands())
+            else if (reads == MaxTargetWalks || carrier is not var (page, slot) || Stands(page, slot))
             {
                 return true;
             }
@@ -1077,18 +1077,10 @@ partial class Simulation
             return (filter is null || EvaluateIndexFilter(filter, table, full, batch) == true) && new SqlValueKey(ReadKeyByFullOrdinals(fullOrdinals, full)).Equals(key);
         }
 
-        // Whether a live row carries the key and nobody is writing it; false
-        // once its writer was waited out, or when the row the set was built
-        // with is gone.
-        bool Stands()
-        {
-            foreach (var (page, slot, image) in table.Heap.EnumerateRowsWithAddress())
-            {
-                if (excluded?.Contains((page, slot)) != true && Carries(image))
-                    return !batch.AwaitKeyHolderAt(table, page, slot);
-            }
-            return false;
-        }
+        // Whether the row still carries the key and nobody is writing it; false
+        // once its writer was waited out, or when it doesn't.
+        bool Stands(int page, int slot) =>
+            !batch.AwaitKeyHolderAt(table, page, slot) && table.Heap.ReadLiveRow(page, slot) is { } image && Carries(image);
     }
 
     /// <summary>
@@ -1105,7 +1097,7 @@ partial class Simulation
         _ = cache.TryGetValue(unique, out var set);
         var carried = ComputedKeyIsCarried(batch, table, ref set, fullOrdinals, filter, excluded: null, key);
         cache[unique] = set!;
-        return !carried && set!.Keys.Add(key);
+        return !carried && set!.Keys.TryAdd(key, null);
     }
 
     /// <summary>

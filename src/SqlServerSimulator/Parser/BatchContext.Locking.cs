@@ -2050,6 +2050,23 @@ internal sealed partial class BatchContext
     }
 
     /// <summary>
+    /// The IS a check that reads another table than the statement writes, a
+    /// foreign key's or an edge constraint's, takes on it to the statement's
+    /// end, or the IX one takes that <paramref name="writes"/> the rows it
+    /// finds: a session writing the table under a lock on all of it notes no
+    /// row it takes away, and is waited for here (probed 2026-12-26 against SQL
+    /// Server 2025).
+    /// </summary>
+    public void AcquireCheckedTableIntent(HeapTable table, bool writes = false)
+    {
+        if (this.IsSkipping || !Simulation.IsLockableTable(table))
+            return;
+        var manager = this.Connection.Simulation.LockManager;
+        if (writes ? !manager.IsHeldBy(table.TableDataLock, LockMode.IntentExclusive, this.Connection.LockOwner) : !manager.HoldsAny(table.TableDataLock, this.Connection.LockOwner))
+            this.AcquireStatementLock(table.TableDataLock, writes ? LockMode.IntentExclusive : LockMode.IntentShared);
+    }
+
+    /// <summary>
     /// Waits out every other session's uncommitted delete or rewrite of a row
     /// whose <paramref name="storageOrdinals"/> tuple was
     /// <paramref name="probe"/> (see <see cref="HeapTable.SupersededKeyImages"/>),

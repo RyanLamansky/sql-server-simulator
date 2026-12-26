@@ -24,7 +24,7 @@ internal sealed partial class ScenarioRun(string connectionString, string databa
         declare @sql nvarchar(max) = '';
         select @sql += concat('alter table ', quotename(object_name(parent_object_id)), ' drop constraint ', quotename(name), ';') from sys.foreign_keys;
         select @sql += concat('drop ', case type when 'V' then 'view ' when 'P' then 'procedure ' when 'SN' then 'synonym ' when 'SO' then 'sequence ' else 'function ' end, quotename(name), ';') from sys.objects where type in ('V', 'P', 'FN', 'IF', 'TF', 'SN', 'SO');
-        select @sql += concat('drop table ', quotename(name), ';') from sys.tables;
+        select @sql += isnull((select string_agg(concat('drop table ', quotename(name)), ';') within group (order by is_edge desc) from sys.tables), '');
         exec (@sql);
         """;
 

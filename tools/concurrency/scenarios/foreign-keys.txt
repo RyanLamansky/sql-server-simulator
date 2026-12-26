@@ -14,6 +14,12 @@
 @write: other = insert p values (9)
 @of: five = 5
 @of: six = 6
+@check: parent delete = delete p where id = 1
+@check: parent key = update p set id = 9 where id = 1
+@check: child insert = insert c values (5, 2)
+@check: child update = update c set pid = 2 where id = 3
+@locked: child = delete c with (tablockx) where pid = 1
+@locked: parent = delete p with (tablockx) where id = 2
 @end: commit = commit
 @end: rollback = rollback
 
@@ -218,6 +224,36 @@ C?
 ## an edge read as its node goes, then {end}
 S: create table n (id int primary key) as node; create table e (v int, constraint ec connection (n to n)) as edge; insert n values (1), (2); insert e ($from_id, $to_id, v) values ((select $node_id from n where id = 1), (select $node_id from n where id = 2), 0)
 A: begin tran; delete e
+B: delete n where id = 1
+waits
+A: {end}
+B?
+O: select id from n order by id
+O: select count(*) from e
+
+## {check} beside a table lock on the other side, then {end}
+S: create table p (id int primary key); create table c (id int primary key, pid int null references p, index ip (pid)); insert p values (1), (2), (3); insert c values (1, 1), (3, 3)
+A: begin tran; {locked}
+B: {check}
+waits
+A: {end}
+B?
+O: select id from p order by id
+O: select id, pid from c order by id
+
+## parent delete, on delete {action}, beside a table lock on its children, then {end}
+S: create table p (id int primary key); create table c (id int primary key, pid int null references p on delete {action}, index ip (pid)); insert p values (1), (2); insert c values (1, 1), (3, 2)
+A: begin tran; delete c with (tablockx) where pid = 1
+B: delete p where id = 1
+waits
+A: {end}
+B?
+O: select id from p order by id
+O: select id, pid from c order by id
+
+## a node's delete beside a table lock on its edges, then {end}
+S: create table n (id int primary key) as node; create table e (v int, constraint ec connection (n to n)) as edge; insert n values (1), (2); insert e ($from_id, $to_id, v) values ((select $node_id from n where id = 1), (select $node_id from n where id = 2), 0)
+A: begin tran; delete e with (tablockx)
 B: delete n where id = 1
 waits
 A: {end}

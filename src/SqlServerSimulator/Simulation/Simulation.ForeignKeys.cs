@@ -211,6 +211,7 @@ partial class Simulation
             throw new InvalidOperationException($"FOREIGN KEY '{fk.Name}' has no seekable referenced-column tuple.");
         }
 
+        batch.AcquireCheckedTableIntent(fk.ReferencedTable);
         var exists = KeyIsCarried(batch, fk.ReferencedTable, refStorageOrdinals, commons, probe, LockMode.Shared);
         if (SnapshotKeyCheck.For(batch, fk.ReferencedTable, refStorageOrdinals, commons) is { } snapshot)
         {
@@ -461,6 +462,7 @@ partial class Simulation
         if (!TryMapFkColumnsToStorage(child, fk.ChildColumnOrdinals, out var childStorageOrdinals, out var commons))
             throw new InvalidOperationException($"FOREIGN KEY '{fk.Name}' has a child column that is not physically stored.");
 
+        batch.AcquireCheckedTableIntent(child, writes: true);
         var cache = HeapSeekCache.For(child.Heap);
         var snapshot = SnapshotKeyCheck.For(batch, child, childStorageOrdinals, commons);
         var seen = new HashSet<(int, int)>();
@@ -518,6 +520,7 @@ partial class Simulation
         if (!TryMapFkColumnsToStorage(fk.ChildTable, fk.ChildColumnOrdinals, out var childStorageOrdinals, out var commons))
             throw new InvalidOperationException($"FOREIGN KEY '{fk.Name}' has a child column that is not physically stored.");
 
+        batch.AcquireCheckedTableIntent(fk.ChildTable);
         var snapshot = SnapshotKeyCheck.For(batch, fk.ChildTable, childStorageOrdinals, commons);
         foreach (var parentKey in parentKeyRows)
         {

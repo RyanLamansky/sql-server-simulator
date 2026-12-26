@@ -715,6 +715,7 @@ A row found under the key counts as a duplicate, or as the parent a foreign key 
 Only what touches the key counts: asking that the table hadn't changed at all read a busy one 64 times and then took the last read unasked.
 The rows a cascade writes, and the edges a deleted node had, are read once, and every row the read may have passed over is added to them: one another session has deleted or rewritten and not committed, and one put back since the read began, which the journal has (`Simulation.RowsPassedOver`).
 Each is then held, which tells whether it stands.
+A session writing under a lock on the whole table, escalated or asked for, notes no row it takes away, so every such check first takes the intent lock real's takes on the table it reads, IX where it cascades (`BatchContext.AcquireCheckedTableIntent`).
 Reading again until nothing had changed never ended beside a session deleting and rolling back one row without pause, and after its 64 reads left the row without its parent.
 
 A check whose key has a NULL component scans rather than seeks, and one over a computed column that isn't stored asks a set of the table's keys the statement builds (`Simulation.ComputedKeyIsCarried`); both wait on the same writers as a seek does, a live row's and a deleted one's (probed 2026-12-26 against SQL Server 2025; `tools/concurrency`, `keys-computed`).

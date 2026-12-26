@@ -334,6 +334,7 @@ partial class Simulation
         if (GraphColumns.FindByObjectId(database, objectId) is not { GraphKind: GraphTableKind.Node } node)
             return false;
         var storage = node.StorageOrdinals[GraphColumns.OrdinalOf(node, GraphColumnKind.GraphId)];
+        batch.AcquireCheckedTableIntent(node);
         return KeyIsCarried(batch, node, [storage], [SqlType.BigInt], new SqlValueKey([graphId.CoerceTo(SqlType.BigInt)]), LockMode.Shared);
     }
 
@@ -386,6 +387,7 @@ partial class Simulation
             // or doesn't once that write settles.
             var lockable = IsLockableTable(edge);
             var reaches = ReachesNode(edge, node.ObjectId, deletedIds);
+            context.Batch.AcquireCheckedTableIntent(edge, writes: constraint.CascadeOnDelete);
             if (lockable)
                 context.Batch.AwaitUncommittedDeletes(edge);
             List<(int PageIndex, int SlotIndex, SqlValue[] Full)> reaching;
