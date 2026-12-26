@@ -49,11 +49,14 @@ internal sealed class RaceSchedule
     }
 
     /// <summary>How a schedule went: the points it passed, a hash of who passed each, and whether it ended with every session left waiting for another.</summary>
-    internal readonly struct Outcome(int steps, ulong trace, bool stalled)
+    internal readonly struct Outcome(int steps, ulong trace, bool stalled, List<Exception> errors)
     {
         public readonly int Steps = steps;
         public readonly ulong Trace = trace;
         public readonly bool Stalled = stalled;
+
+        /// <summary>What the bodies of a <see cref="Stalled"/> race threw, one of which may be why it did.</summary>
+        public readonly List<Exception> Errors = errors;
     }
 
     private RaceSchedule(int seed, int length, Action[] bodies)
@@ -91,7 +94,7 @@ internal sealed class RaceSchedule
         if (!schedule.over.Wait(TimeSpan.FromSeconds(30)))
             throw new InvalidOperationException($"Seed {seed} never ended: after {schedule.steps} steps {string.Join(", ", schedule.sessions.Select(static (session, i) => $"session {i} {(session.Ended ? "had ended" : session.Waiting ? "waited for a lock" : "had its turn or awaited it")}"))}.");
         var errors = schedule.sessions.Select(static session => session.Error).OfType<Exception>().ToList();
-        return errors.Count == 0 || schedule.stalled ? new(schedule.steps, schedule.trace, schedule.stalled) : throw new AggregateException(errors);
+        return errors.Count == 0 || schedule.stalled ? new(schedule.steps, schedule.trace, schedule.stalled, errors) : throw new AggregateException(errors);
     }
 
     private void Attend(Session session)

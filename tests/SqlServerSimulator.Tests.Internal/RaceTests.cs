@@ -32,7 +32,8 @@ public sealed class RaceTests
     private sealed class World : IDisposable
     {
         private static readonly string[] Shapes =
-            ["primary key (k), index ig (g)", "primary key (k desc), index ig (g)", "primary key nonclustered (k), index cu unique clustered (g)", "index cx clustered (g), index ik (k)", "primary key nonclustered (k), index ig (g)"];
+            ["primary key (k), index ig (g)", "primary key (k desc), index ig (g)", "primary key nonclustered (k), index cu unique clustered (g)", "index cx clustered (g), index ik (k)", "primary key nonclustered (k), index ig (g)",
+                "primary key (k), index ig (g) include (v)", "primary key (g desc, k)"];
 
         private static readonly string[] Reads =
         [
@@ -184,7 +185,7 @@ public sealed class RaceTests
                 {
                     var (sessions, look) = round(world);
                     var outcome = RaceSchedule.Run(unchecked((seed * 397) ^ (i * 7919)), length, sessions);
-                    wrong = outcome.Stalled ? "every session waited for another" : look();
+                    wrong = outcome.Stalled ? "every session waited for another" + string.Concat(outcome.Errors.Select(static error => "\n" + error)) : look();
                     length = outcome.Steps;
                 }
             }
@@ -368,22 +369,26 @@ public sealed class RaceTests
             world.Pick(
                 4,
                 "delete t where k = {k}", "insert t (k, g) values ({k} + 5, {k} + 5)", "insert t (k, g) values ({k} - 5, {k} + 500)", "update t set k = k + {by} where k = {k}", "update t set g = g + {by} where k = {k}", "delete t where g >= {k}",
-                "delete t where k = {k}; insert t (k, g) values ({k}, {k})", "insert t (k, g) select {k} + 1, {k} + 1 where not exists (select 1 from t where k = {k} + 1)"),
+                "delete t where k = {k}; insert t (k, g) values ({k}, {k})", "insert t (k, g) select {k} + 1, {k} + 1 where not exists (select 1 from t where k = {k} + 1)", "update t set v = 1 - v where k = {k}", "update t set v = 1 - v where g >= {k}"),
             write => $"set xact_abort on; begin tran; {write}; {(world.Heads() ? "commit" : "rollback")}");
+        // Some read by what the writes change alone, turning rows away that may come to pass.
+        var where = world.One("g = {k}", "g > {k}", "g between {k} and {j}", "g in ({k}, {j})", "k > {k}", "k = {k}", "k > {k} and v = 1", "g > {k} and v = 1", "g > {k} and k <> {j}", "g = {k}.0", "g > {k}.5 and v = 0", "g = {k} or k = {j}");
         var read = world.One(
-            "select k from t", "select k from t where g > {k}", "select k from t where k > {k}", "select k from t where k between {k} and {j}", "select k from t where k = {k}", "select k from t where k = {k} + 5", "select k from t where g = {k}",
-            "select k from t order by k desc", "select top (2) k from t where k > {k} order by k", "select top (2) k from t order by g", "select count(*) from t where k in ({k}, {j})", "select isnull(max(k), 0) from t", "select isnull(min(g), 0) from t where k >= {k}",
-            "select k from t where k <= {k} or g >= {j}");
+            "select k from t", "select k from t where k = {k} + 5", "select k from t order by k desc", "select top (2) k from t where k > {k} order by k", "select top (2) k from t order by g", "select count(*) from t where k in ({k}, {j})",
+            "select isnull(max(k), 0) from t", "select isnull(min(g), 0) from t where k >= {k}", $"select k from t where {where}", $"select k from t where {where}", $"select k from t where {where} order by g desc, k desc", $"select k from t with (updlock) where {where}",
+            $"select k from t with (xlock) where {where}", $"update t set v = v output inserted.k where {where}", $"update t set v = v output inserted.k where {where}");
+        // What a write read, a SELECT reads again.
+        var again = read.StartsWith("update", StringComparison.Ordinal) ? $"select k from t where {where}" : read;
         var found = new List<List<int>>();
         return ([world.Script(0, writes[0], writes[1]), world.Script(1, writes[2], writes[3]), ReadTwice], () =>
-            found is [var first, var second] && !first.SequenceEqual(second) ? $"{read} read [{string.Join(' ', first)}] and then [{string.Join(' ', second)}] over {world.Shape}, beside {string.Join(" | ", writes)}" : null);
+            found is [var first, var second] && !first.Order().SequenceEqual(second.Order()) ? $"{read} read [{string.Join(' ', first)}] and then [{string.Join(' ', second)}] over {world.Shape}, beside {string.Join(" | ", writes)}" : null);
 
         void ReadTwice()
         {
             try
             {
                 found.Add(world.Ask(2, $"set transaction isolation level serializable; begin tran; {read}"));
-                found.Add(world.Ask(2, read));
+                found.Add(world.Ask(2, again));
                 _ = world.Ask(2, "commit");
             }
             catch (SimulatedSqlException victim) when (victim.Number == 1205)
@@ -429,6 +434,25 @@ public sealed class RaceTests
         int Total() => world.Ask(0, "select isnull(sum(v), 0) from t")[0];
     });
 
+    /// <summary>No two rows end with one key, whether an index finds it or it takes a scan, over a computed column or with a NULL in it.</summary>
+    [TestMethod]
+    public void Keys_StayUnique() => Race(uniqueOnly: true, static world =>
+    {
+        _ = world.Ask(0, $"""
+            drop table if exists u;
+            create table u (i int not null identity primary key, a int null, b as a + 1, c int not null default 0, {world.One("unique (b)", "index ub unique (b)", "index ub unique (b) where c = 0", "unique (a)", "unique (a, c)", "unique (c, b)")});
+            insert u (a) select k from t
+            """);
+        var writes = Array.ConvertAll(
+            world.Pick(
+                5,
+                "insert u (a) values ({k})", "delete u where a = {k}", "update u set a = {j} where a = {k}", "delete u where a = {k}; insert u (a) values ({k})", "insert u (a) values (null)", "update u set a = null where a = {k}", "delete u where a is null",
+                "update u set a = {k} where a is null", "delete u; insert u (a) values ({k}), (null)"),
+            write => $"set xact_abort on; begin tran; {write}; {(world.Heads() ? "commit" : "rollback")}");
+        return ([world.Script(0, writes[0], writes[1]), world.Script(1, writes[2], writes[3]), world.Script(2, writes[4])], () =>
+            world.Ask(0, "select isnull(a, 0) from u group by a having count(*) > 1") is { Count: not 0 } twice ? $"two rows have [{string.Join(' ', twice)}] after {string.Join(" | ", writes)}" : null);
+    }, rows: 3);
+
     /// <summary>No child is left naming a parent that isn't there, whichever was written first and whatever came of it.</summary>
     [TestMethod]
     public void Children_KeepTheirParents() => Race(uniqueOnly: true, static world =>
@@ -449,6 +473,27 @@ public sealed class RaceTests
             write => $"set xact_abort on; begin tran; {write}; {(world.Heads() ? "commit" : "rollback")}");
         return ([world.Script(0, writes[0], writes[1]), world.Script(1, writes[2], writes[3]), world.Script(2, writes[4])], () =>
             world.Ask(0, "select p from c where p is not null and not exists (select 1 from p where p.k = c.p)") is { Count: not 0 } orphans ? $"children of [{string.Join(' ', orphans)}], which aren't there, after {string.Join(" | ", writes)}" : null);
+    }, rows: 3);
+
+    /// <summary><see cref="Children_KeepTheirParents"/> for the edges of a graph and their nodes.</summary>
+    [TestMethod]
+    public void Edges_KeepTheirNodes() => Race(uniqueOnly: true, static world =>
+    {
+        _ = world.Ask(0, $"""
+            drop table if exists e;
+            if object_id('n') is null
+                create table n (k int not null primary key) as node;
+            create table e (v int not null default 0, constraint ec connection (n to n) {world.One("", "on delete cascade")}) as edge;
+            delete n;
+            insert n (k) select k from t;
+            insert e ($from_id, $to_id, v) select a.$node_id, b.$node_id, a.k from n a join n b on b.k = a.k % 30 + 10
+            """);
+        var writes = Array.ConvertAll(
+            [world.One("delete e where v = {k}", "delete e"), world.One("delete e where v = {k}", "update e set v = v + 1 where v = {k}"), world.One("delete n where k = {k}", "delete n where k <> {k}"), world.One("delete n where k = {k}", "delete e where v = {k}; delete n where k = {k}"),
+                world.One("delete e where v = {k}", "insert e ($from_id, $to_id) select a.$node_id, b.$node_id from n a, n b where a.k = {k} and b.k = {j}")],
+            write => $"set xact_abort on; begin tran; {write}; {(world.Heads() ? "commit" : "rollback")}");
+        return ([world.Script(0, writes[0], writes[1]), world.Script(1, writes[2], writes[3]), world.Script(2, writes[4])], () =>
+            world.Ask(0, "select v from e where not exists (select 1 from n where n.$node_id = e.$from_id) or not exists (select 1 from n where n.$node_id = e.$to_id)") is { Count: not 0 } loose ? $"edges [{string.Join(' ', loose)}] of nodes that aren't there, after {string.Join(" | ", writes)}" : null);
     }, rows: 3);
 
     /// <summary>The same seed gives the same order, and so finds the same failure again.</summary>
