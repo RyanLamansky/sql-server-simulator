@@ -705,19 +705,14 @@ internal abstract class TwoSidedExpression : Expression
 
     /// <summary>
     /// A money operand's value, or an integer operand's once it converts to
-    /// the money result type — which a <c>smallmoney</c> result can refuse:
+    /// the money result type, which can refuse it whatever the result would be:
     /// <c>CAST(1 AS smallmoney) * 300000</c> is Msg 220 naming the integer
-    /// (probed 2026-10-01 against SQL Server 2025).
+    /// (probed 2026-10-01 against SQL Server 2025), and a <c>bigint</c> past
+    /// what a <c>money</c> holds is Msg 8115 under <c>/</c> and <c>%</c> too
+    /// (probed 2026-12-26).
     /// </summary>
-    private static Decimal38 MoneyOrIntegerToDecimal38(SqlValue v, SqlType resultType)
-    {
-        if (SqlType.IsMoneyCategory(v.Type))
-            return v.AsMoneyDecimal38;
-        var integer = SqlValue.AsInt64Widened(v);
-        return resultType == SqlType.SmallMoney && integer is < -214748 or > 214748
-            ? throw SimulatedSqlException.ArithmeticOverflowForDataType("smallmoney", integer.ToString(System.Globalization.CultureInfo.InvariantCulture), state: 3)
-            : Decimal38.FromInt64(integer);
-    }
+    private static Decimal38 MoneyOrIntegerToDecimal38(SqlValue v, SqlType resultType) =>
+        (SqlType.IsMoneyCategory(v.Type) ? v : v.CoerceTo(resultType)).AsMoneyDecimal38;
 
     /// <summary>
     /// Float / real arithmetic, its result type <see cref="SqlType.PromoteForArithmetic"/>'s.
@@ -808,16 +803,14 @@ internal abstract class TwoSidedExpression : Expression
     }
 
     /// <summary>
-    /// Resolves an arithmetic operand to ticks measured from 1900-01-01.
-    /// Integer operands treat the value as a whole-day count
-    /// (multiplied by <see cref="TimeSpan.TicksPerDay"/> with overflow
-    /// checking — bigint × TicksPerDay can exceed <see cref="long"/>);
-    /// legacy date types subtract their base-date ticks; every other operand
-    /// converts to <paramref name="common"/> first.
+    /// Resolves an arithmetic operand to ticks measured from 1900-01-01, any
+    /// but a legacy date converting to <paramref name="common"/> first, an
+    /// integer as a count of days, which overflows where the type has no such
+    /// day: a <c>smalldatetime</c> <c>+ (-1)</c> is Msg 8115 where <c>- 1</c>
+    /// is the day before (probed 2026-12-26 against SQL Server 2025).
     /// </summary>
     private static long TicksFromBase(SqlValue v, SqlType common) =>
-        SqlType.IsIntegerCategory(v.Type) ? checked(SqlValue.AsInt64Widened(v) * TimeSpan.TicksPerDay)
-        : v.Type == SqlType.DateTime ? v.AsDateTime.Ticks - new DateTime(1900, 1, 1).Ticks
+        v.Type == SqlType.DateTime ? v.AsDateTime.Ticks - new DateTime(1900, 1, 1).Ticks
         : v.Type == SqlType.SmallDateTime ? v.AsSmallDateTime.Ticks - new DateTime(1900, 1, 1).Ticks
         : TicksFromBase(v.CoerceTo(common), common);
 

@@ -104,6 +104,8 @@ A comparison reads its operands in the type they unify to, save where that could
 An `IN` list is read from its last element, which shows only where one doesn't convert: `'1.5' IN (1, 1.5)` is true, and `IN (1.5, 1)` raises Msg 245.
 A list holding a constant that doesn't convert raises in real before any element is compared, where the simulator answers if a later one matches (a divergence).
 
+A number added to a `datetime` or `smalldatetime`, or an integer to a money, converts to it first and overflows where it can't, whatever the result would be: `smalldatetime + (-1)` is Msg 8115, `- 1` the day before.
+
 ## Integer ↔ string promotion
 Cross-category `int ↔ string` lands the integer's specific subtype (`tinyint + '3'` stays tinyint; `bigint + '3'` stays bigint).
 String parses through the integer's CAST path: empty/whitespace → 0, `+`/`-` accepted, leading/trailing whitespace trimmed.
