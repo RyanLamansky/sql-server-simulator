@@ -490,4 +490,36 @@ public sealed class SelectIntoTests
             select n = cast(N'x' as nvarchar(10)) collate Latin1_General_BIN2 into #t;
             select n + N'!' collate database_default from #t
             """));
+
+    // The table is made ahead of its rows, and goes with the transaction alone (probed 2026-12-26 against SQL Server 2025).
+    [TestMethod]
+    [DataRow("begin tran; select a into t from s; rollback", null)]
+    [DataRow("begin tran; save tran p; select a into t from s; rollback tran p; commit", null)]
+    [DataRow("begin try; begin tran; select a into t from s; select 1 / 0; end try begin catch rollback; end catch", null)]
+    [DataRow("begin try; select 1 / a as a into t from s; end try begin catch end catch", 0)]
+    [DataRow("begin tran; begin try; select 1 / a as a into t from s; end try begin catch end catch; commit", 0)]
+    [DataRow("begin tran; begin try; select 1 / a as a into t from s; end try begin catch end catch; rollback", null)]
+    [DataRow("set xact_abort on; begin tran; begin try; select 1 / a as a into t from s; end try begin catch rollback; end catch", null)]
+    [DataRow("begin tran; select a into t from s; commit", 3)]
+    public void RolledBackOrFailed_LeavesTheTableRealLeaves(string batch, int? rows)
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches("create table s (a int not null); insert s values (1), (0), (2)", batch);
+        AreEqual(rows is null ? 0 : 1, sim.ExecuteScalar("select count(*) from sys.tables where name = 't'"));
+        if (rows is { } count)
+            AreEqual(count, sim.ExecuteScalar("select count(*) from t"));
+        else
+            _ = sim.ExecuteNonQuery("select a into t from s");
+    }
+
+    [TestMethod]
+    public void DeletedLargeRow_LeavesAFilteredIndexCountable()
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches(
+            "create table t (id int primary key, a int null, pad varchar(max) not null); create unique index ux on t (a) where a is not null",
+            "insert t values (1, 1, replicate(cast('x' as varchar(max)), 9000)), (2, 2, replicate(cast('x' as varchar(max)), 9000)); delete t",
+            "insert t values (3, 3, replicate(cast('x' as varchar(max)), 9000)), (4, null, '')");
+        AreEqual("1:2 2:1", sim.ExecuteScalar("select string_agg(concat(index_id, ':', rows), ' ') within group (order by index_id) from sys.partitions where object_id = object_id('t')"));
+    }
 }

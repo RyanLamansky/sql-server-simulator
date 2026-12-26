@@ -1524,4 +1524,36 @@ public sealed class ForeignKeyTests
         Assert.AreEqual("Warning: Foreign key 'f' on table 'c' referencing table 'p' was disabled as a result of disabling the index 'ux_d'.", string.Join("|", messages));
         Assert.AreEqual("1:1", connection.CreateCommand("select concat(is_disabled, ':', is_not_trusted) from sys.foreign_keys").ExecuteScalar());
     }
+
+    // The check asks what the parent holds once the statement is done (probed 2026-12-26 against SQL Server 2025).
+    [TestMethod]
+    [DataRow("update p set id = id + 1")]
+    [DataRow("update p set id = 5 - id")]
+    [DataRow("merge p t using (values (1), (2), (3), (4)) s (id) on t.id = s.id when matched then update set id = 5 - t.id;")]
+    [DataRow("merge p t using (values (2), (3)) s (id) on 1 = 0 when not matched then insert values (s.id) when not matched by source then delete;")]
+    [DataRow("merge p t using (values (2), (3)) s (id) on 1 = 0 when not matched then insert values (s.id) when not matched by source then delete output $action;")]
+    [DataRow("update p set id = id where id = 2")]
+    public void NoAction_AdmitsAKeyThatMovesToAnotherRow(string statement)
+    {
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery("create table p (id int primary key); insert p values (1), (2), (3), (4); create table c (pid int references p (id)); insert c values (2), (null), (3)");
+        using (var reader = simulation.ExecuteReader(statement))
+        {
+            while (reader.Read())
+            {
+            }
+        }
+        Assert.AreEqual(2, simulation.ExecuteScalar("select count(*) from c join p on p.id = c.pid"));
+        _ = simulation.AssertSqlError("update p set id = id + 10", 547);
+        _ = simulation.AssertSqlError("merge p t using (values (3)) s (id) on 1 = 0 when not matched then insert values (s.id) when not matched by source then delete;", 547);
+    }
+
+    [TestMethod]
+    public void NoAction_OfATableOnItself_AdmitsAShiftOfBothColumns()
+    {
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery("create table t (id int primary key, up int references t (id)); insert t values (1, null), (2, 1), (3, 2); update t set id = id + 1, up = up + 1");
+        Assert.AreEqual("2: 3:2 4:3", simulation.ExecuteScalar("select string_agg(concat(id, ':', up), ' ') within group (order by id) from t"));
+        _ = simulation.AssertSqlError("update t set id = id + 1", 547);
+    }
 }

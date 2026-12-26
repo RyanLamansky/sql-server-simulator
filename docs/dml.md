@@ -421,6 +421,8 @@ Probe-confirmed semantics (SQL Server 2025):
 
 Skip-mode (un-taken IF branch) parses the EXEC clause for cursor advance but `ParseExec` self-suppresses the invocation, so the drain sees no result sets and no rows land.
 
+Not modeled yet: outside a transaction, a table or other object the executed code creates stays when the `INSERT` then fails, where real, for which the whole statement is one transaction, takes it back with the rows (probed 2026-12-26 against SQL Server 2025).
+
 ## `SELECT … INTO target`
 Creates a destination table from the projection's inferred schema, then copies rows in.
 Target routes by `#`-prefix: `#foo` lands in the per-connection `TempTables` dict (same as `CREATE TABLE #foo`); regular names land in the current database's `HeapTables`.
@@ -435,6 +437,7 @@ Probe-confirmed schema-inference rules:
   Destination's `IdentityState` starts fresh with the source's seed+increment and tracks the copied values via `ObserveExplicit`.
 - **Implementation**: `Selection.IntoTarget` + `Selection.DestColumnSchema` (a `HeapColumn[]`) are captured at parse time inside `ParseInner` and propagated through `CombineSetOps` / `ApplyTopLevelOrderBy`.
   `Simulation.SelectInto.cs:ExecuteSelectInto` creates the heap table, runs the Selection, encodes each row through `RowEncoder.EncodeRow`, appends to the dest's heap, and tracks the active transaction's undo log so a `ROLLBACK` unwinds both the table creation (for temp tables) and the row writes.
+  The table is made ahead of its rows and is not the statement's to undo: when the copy fails, a permanent one stays, empty, in a transaction or out of one, and only that transaction's rollback removes it (probed 2026-12-26 against SQL Server 2025).
 - **The copy reads the result set's values, not its bytes.**
   A FROM-bearing `SELECT` projects `SqlValue[]` rows; the copy reads `SimulatedSqlResultSet.RowValues`, taking those projected rows directly, and decodes only for the producers that genuinely emit encoded rows (a set operation, a view body, `OPENJSON`).
   Routing through `RowBytes` would encode each projected row into a page image only to decode it straight back for values the projection had already computed.
@@ -514,6 +517,8 @@ A view target is written through its base table when it has one; a view with non
 3. **Phase B — unmatched sources**: for each source row that didn't match any target, the single WHEN NOT MATCHED BY TARGET clause's AND condition is evaluated; if true, queue an INSERT.
 4. **Phase C — commit**: PK / UNIQUE validation runs on the union of pending inserts + updates via `EnforceKeyConstraintsForUpdate` (inserts use sentinel `(-1, i)` addresses).
    If a violation surfaces, every queued mutation is abandoned and the statement-atomic undo log already captures the no-heap-writes state.
+   The keys of the rows it deletes are free for the others, as are those it moves (probed 2026-12-26 against SQL Server 2025).
+   Real refuses one such statement that this takes: an insert of the source column the ON equates with the key, where the ON also has a condition of the source alone that kept the row from matching (`ON t.id = s.id AND s.n = 2`), is Msg 2627 there, its plan taking the key to be missing.
    Then deletes tombstone, updates rewrite, inserts append, in that order.
 5. **Phase D — OUTPUT**: walk the queued actions in source-row order, each NOT MATCHED BY SOURCE delete after them all; the `MergeOutputProjection` resolves `INSERTED.col` / `DELETED.col` / source-alias / `$action`.
    A statement writing as it sends commits each action as its row goes out instead of phase C's order (`CommitMergeAsSent`), its keys judged one action at a time, which is why an update clause setting a key real sorts the whole set for, a trigger, a history table, an indexed view, a cascade or a key referencing the table itself keeps phase C (`MergeWritesAsSent`).

@@ -4336,17 +4336,13 @@ public sealed partial class Simulation
         }
         if (selection.IntoTarget is not null)
         {
-            // SELECT INTO: creates the destination table and
-            // inserts each projected row. RunMutation gives
-            // the executor access to the active undo log so
-            // transactional CREATE+INSERT can roll back. In
-            // skip mode, ExecuteSelectInto returns SimulatedNonQuery(0)
-            // without touching the heap.
+            // In skip mode it returns SimulatedNonQuery(0) without touching
+            // the heap.
             // The statement's DONE names it as a SELECT INTO, the one a caught
             // failure closes it with too — counting 0 (probed 2026-10-06
             // against SQL Server 2025).
             batch.CurrentStatement.DoneKind = StatementDoneKind.SelectInto;
-            outcome = RunMutation(context, _ => ExecuteSelectInto(selection, batch));
+            outcome = RunSelectInto(context, selection);
             outcome.DoneKind = StatementDoneKind.SelectInto;
             if (!batch.IsSkipping)
             {

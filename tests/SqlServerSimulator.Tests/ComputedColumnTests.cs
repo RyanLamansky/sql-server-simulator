@@ -615,6 +615,9 @@ public sealed class ComputedColumnTests
         Assert.AreEqual("1,2,3", simulation.ExecuteScalar("select string_agg(a, ',') within group (order by a) from t"));
         Assert.AreEqual(2, simulation.ExecuteScalar("select a from t where k2 = 6"));
         Assert.AreEqual(2, simulation.ExecuteScalar("select count(*) from (select k1 from t group by k1) g"));
+        Assert.AreEqual(2, simulation.ExecuteScalar("select a from t with (forceseek) where k2 = 6"));
+        if (key == "unique (k2)")
+            Assert.AreEqual(2, simulation.ExecuteScalar("select a from t with (forceseek (u (k2))) where k2 = 6"));
         _ = simulation.AssertSqlError("insert t values (2)", 2627);
     }
 

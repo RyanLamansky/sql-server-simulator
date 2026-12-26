@@ -26,6 +26,32 @@ partial class Simulation
     }
 
     /// <summary>
+    /// Runs a <c>SELECT … INTO</c>, whose table is made ahead of its rows: a
+    /// permanent one stays, empty, when the copy fails, to be rolled back with
+    /// the transaction if there is one (probed 2026-12-26 against SQL Server
+    /// 2025).
+    /// </summary>
+    private static SimulatedStatementOutcome RunSelectInto(ParserContext context, Selection selection)
+    {
+        (Schema Schema, HeapTable Table)? made = null;
+        try
+        {
+            return RunMutation(context, _ => ExecuteSelectInto(selection, context.Batch, (schema, table) => made = (schema, table)));
+        }
+        catch (SimulatedSqlException) when (made is not null)
+        {
+            // In a transaction the table went with the statement's rows.
+            var (schema, table) = made.Value;
+            if (schema.HeapTables.TryAdd(table.Name, table))
+            {
+                RecordSlotUndo<HeapTable>(context, schema.HeapTables, table.Name, null);
+                context.Connection.Simulation.CatalogRows.Invalidate();
+            }
+            throw;
+        }
+    }
+
+    /// <summary>
     /// Executes a <c>SELECT … INTO target [FROM …]</c> statement: creates
     /// the destination heap table from the parse-time-derived schema (see
     /// <see cref="Selection.DestColumnSchema"/>), then runs the projection
@@ -55,7 +81,7 @@ partial class Simulation
     /// #foo</c>).</item>
     /// </list>
     /// </remarks>
-    private static SimulatedNonQuery ExecuteSelectInto(Selection selection, BatchContext batch)
+    private static SimulatedNonQuery ExecuteSelectInto(Selection selection, BatchContext batch, Action<Schema, HeapTable> madePermanent)
     {
         var targetName = selection.IntoTarget!.Value;
         // Under SET ANSI_PADDING OFF the new columns trim what they store; a
@@ -146,7 +172,12 @@ partial class Simulation
         // The new table joins the catalog views without passing the DDL arm —
         // a permanent one does, since no cached catalog rowset lists a temp table.
         if (schema is not null)
+        {
+            // Rolled back with its rows, as CREATE TABLE's is.
+            RecordSlotUndo<HeapTable>(batch.Parser, schema.HeapTables, leaf, null);
+            madePermanent(schema, destTable);
             batch.Connection.Simulation.CatalogRows.Invalidate();
+        }
         // A local temp created via SELECT INTO inside a module body is dropped
         // when that module exits (probe-confirmed, same as CREATE TABLE #t).
         if (isLocalTemp)
@@ -154,8 +185,7 @@ partial class Simulation
 
         // Temp-table SELECT INTO participates in transactional CREATE undo —
         // probe-confirmed that ROLLBACK undoes both local and global temp-table
-        // CREATEs on real SQL Server, matching the asymmetry already documented
-        // for regular CREATE TABLE which isn't logged.
+        // CREATEs on real SQL Server.
         if ((isLocalTemp || isGlobalTemp) && batch.Connection.CurrentTransaction is { } tx)
         {
             if (isLocalTemp)
@@ -180,7 +210,7 @@ partial class Simulation
         // holds the masked values, and no mask of its own (probed 2026-09-27).
         var masking = DataMasking.Applying(batch, selection.ColumnMasks);
         var rowCount = 0;
-        var undoLog = batch.Connection.CurrentTransaction?.UndoLog;
+        var undoLog = batch.CurrentUndoLog;
         // One encoded-row buffer for the whole copy — Insert copies into the page.
         byte[]? encoded = null;
         foreach (var row in resultSet.RowValues)

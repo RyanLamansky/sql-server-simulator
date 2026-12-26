@@ -874,8 +874,9 @@ partial class Simulation
         }
 
         // Phase C: commit mutations — each as its OUTPUT row goes out, for a
-        // client reading them as they come.
-        if (writesAsSent)
+        // client reading them as they come, unless a key that a foreign key
+        // names goes and comes back, which only the whole of them tells.
+        if (writesAsSent && !(destinationTable.IncomingForeignKeys.Count != 0 && InsertsTakeDeletedKeys(destinationTable, pendingInserts, pendingDeletes)))
             return SentAsWritten(output!, CommitMergeAsSent(context, destinationTable, pendingInserts, pendingUpdates, pendingDeletes, output!, outputOrder!, whenClauses));
         return CommitMerge(context, destinationTable, sourceView, pendingInserts, pendingUpdates, pendingDeletes, output, outputOrder, whenClauses, viewRowsTarget, joinWrite);
 
@@ -1098,6 +1099,23 @@ partial class Simulation
         return UpdateWriteOrder(batch, table, updated, readsSubquery: false, top: null) != WriteOrder.WholeFirst;
     }
 
+    /// <summary>Whether a row the <c>MERGE</c> inserts carries the unique key of one it deletes.</summary>
+    private static bool InsertsTakeDeletedKeys(
+        HeapTable table, List<(SqlValue[] NewValues, SqlValue[]? SourceValues)> inserts, List<(int Page, int Slot, SqlValue[] OldValues, SqlValue[]? SourceValues)> deletes)
+    {
+        if (inserts.Count == 0 || deletes.Count == 0)
+            return false;
+        return table.KeyConstraints.Exists(key => Taken(key.FullOrdinals)) || table.Indexes.Exists(index => index.IsUnique && Taken(index.KeyFullOrdinals));
+
+        bool Taken(int[] ordinals)
+        {
+            var freed = new HashSet<SqlValueKey>(deletes.Count);
+            foreach (var (_, _, oldValues, _) in deletes)
+                _ = freed.Add(new(ReadKeyByFullOrdinals(ordinals, oldValues)));
+            return inserts.Exists(insert => freed.Contains(new(ReadKeyByFullOrdinals(ordinals, insert.NewValues))));
+        }
+    }
+
     /// <summary>
     /// <see cref="CommitMerge"/> for a <c>MERGE</c> writing as it sends
     /// (<see cref="MergeWritesAsSent"/>): each action written, judged and
@@ -1115,7 +1133,9 @@ partial class Simulation
     {
         var writer = new MergeActionWriter(context, table, pendingInserts, pendingUpdates, pendingDeletes, output, whenClauses);
         writer.BeginAll();
-        foreach (var (_, kind, index) in outputOrder.OrderBy(action => action.Key))
+        // Where an insert takes a key a delete frees, the inserts go last.
+        var frees = InsertsTakeDeletedKeys(table, pendingInserts, pendingDeletes);
+        foreach (var (_, kind, index) in outputOrder.OrderBy(action => (frees && action.Kind == MergeActionKind.Insert, action.Key)))
         {
             context.Batch.PollCancellation();
             if (writer.Write(kind, index) is { } row)
@@ -1739,7 +1759,7 @@ partial class Simulation
             if (pseudoAffected.Count > 0)
             {
                 keyGuard = BeginUniqueKeyGuard(context.Batch, destinationTable);
-                EnforceKeysForUpdate(destinationTable, pseudoAffected, context.Batch);
+                EnforceKeysForUpdate(destinationTable, pseudoAffected, context.Batch, leaving: insteadOfDelete ? null : pendingDeletes.ConvertAll(static row => (row.Page, row.Slot)));
             }
         }
 

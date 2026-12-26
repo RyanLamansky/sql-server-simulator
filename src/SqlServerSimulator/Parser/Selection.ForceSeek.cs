@@ -431,7 +431,7 @@ partial class Selection
         {
             (string Name, int Lead, int IndexId, bool Disabled) described = owner switch
             {
-                KeyConstraint key => (key.Name, key.StorageOrdinals is [var first, ..] ? first : -1, key.IndexId, key.IsDisabled),
+                KeyConstraint key => (key.Name, key.StorageOrdinals is [var first, ..] ? first >= 0 ? first : UnstoredLead(key.FullOrdinals[0]) : -1, key.IndexId, key.IsDisabled),
                 // A non-persisted computed key has no storage slot, so it
                 // leads by its stand-in (see ForceSeekProbe.IsSeekColumn).
                 Storage.Index index => (index.Name, index.KeyStorageOrdinals is [var first, ..] ? first >= 0 ? first : UnstoredLead(index.KeyFullOrdinals[0]) : -1, index.IndexId, index.IsDisabled),
@@ -609,9 +609,8 @@ partial class Selection
             foreach (var column in seekColumns)
             {
                 var ordinal = Array.FindIndex(table.Columns, c => batch.CurrentDatabase.Collation.Equals(c.Name, column));
-                var stored = ordinal >= 0 && table.StorageOrdinals is { } map ? map[ordinal] : ordinal;
-                var probe = new ForceSeekProbe(batch, source, sourceIndex, all, [stored]);
-                if (stored < 0 || !conjuncts.Exists(conjunct => conjunct.OffersSeek(probe, negated: false)))
+                var probe = new ForceSeekProbe(batch, source, sourceIndex, all, [ordinal >= 0 && table.StorageOrdinals[ordinal] is >= 0 and var stored ? stored : UnstoredLead(ordinal)]);
+                if (ordinal < 0 || !conjuncts.Exists(conjunct => conjunct.OffersSeek(probe, negated: false)))
                     return false;
             }
             return true;
@@ -645,8 +644,8 @@ partial class Selection
         {
             var (name, isClustered, indexId, ordinals) = owner switch
             {
-                KeyConstraint key => (key.Name, key.IsClustered, key.IndexId, key.StorageOrdinals),
-                Storage.Index index => (index.Name, index.IsClustered, index.IndexId, [.. index.KeyStorageOrdinals, .. index.IncludedColumns]),
+                KeyConstraint key => (key.Name, key.IsClustered, key.IndexId, key.FullOrdinals),
+                Storage.Index index => (index.Name, index.IsClustered, index.IndexId, [.. index.KeyFullOrdinals, .. index.IncludedColumnOrdinals]),
                 _ => ("", false, -1, []),
             };
             if (!NamedByIndexHint(batch, hints, name, indexId))
@@ -659,8 +658,8 @@ partial class Selection
         {
             carried.UnionWith(clustered switch
             {
-                KeyConstraint key => key.StorageOrdinals,
-                Storage.Index index => index.KeyStorageOrdinals,
+                KeyConstraint key => key.FullOrdinals,
+                Storage.Index index => index.KeyFullOrdinals,
                 _ => [],
             });
         }
@@ -669,7 +668,7 @@ partial class Selection
         void Read(MultiPartName name)
         {
             var (index, column) = FindSourceColumn(all, name);
-            if (index == sourceIndex && !carried.Contains(source.StorageOrdinals is { } map ? map[column] : column))
+            if (index == sourceIndex && !carried.Contains(column))
                 covered = false;
         }
         foreach (var conjunct in conjuncts)

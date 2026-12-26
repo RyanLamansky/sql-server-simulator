@@ -885,6 +885,16 @@ partial class Simulation
     }
 
     /// <summary>
+    /// As the above, of a row's image, reading no column but the filter's: that
+    /// of a deleted row may point at large values whose pages are gone.
+    /// </summary>
+    internal static bool? EvaluateIndexFilter(BooleanExpression filter, HeapTable table, byte[] image, BatchContext batch) =>
+        filter.Run(new RuntimeContext(
+            reference => Array.FindIndex(table.Columns, column => batch.CurrentDatabase.Collation.Equals(column.Name, reference.Leaf)) is >= 0 and var ordinal
+                ? RowDecoder.DecodeColumn(table.StoredColumns, image, table.StorageOrdinals[ordinal], table.Heap)
+                : throw SimulatedSqlException.InvalidColumnName(reference), batch));
+
+    /// <summary>
     /// Renders an index-violation key tuple for Msg 2601 the same way
     /// <c>FormatKeyValue</c> does for Msg 2627 (NULL as <c>&lt;NULL&gt;</c>,
     /// strings raw, numerics in invariant culture). Reuses the existing

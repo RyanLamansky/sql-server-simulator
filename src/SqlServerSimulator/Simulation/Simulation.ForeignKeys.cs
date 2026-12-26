@@ -108,7 +108,7 @@ partial class Simulation
         ApplyIncomingDeleteActions(parentTable, affectedOldValues, context, verb, depth, noActionChecks);
         foreach (var (fk, parentRows, checkVerb) in noActionChecks)
         {
-            if (AnyChildNames(fk, parentRows, context.Batch))
+            if (AnyChildNames(fk, checkVerb == "DELETE" ? parentRows : NoLongerHeld(fk, parentRows), context.Batch))
                 throw BuildParentSideViolation(fk, context, checkVerb);
         }
     }
@@ -513,6 +513,23 @@ partial class Simulation
         }
     }
 
+    /// <summary>
+    /// Those of the keys <paramref name="oldRows"/> carried that no row of the
+    /// parent does once the statement has written all of them: one it moved a
+    /// key off may have taken it to another, by a shift or a swap of keys, or a
+    /// <c>MERGE</c> have inserted again what it deleted, and a child naming the
+    /// key then still has its parent (probed 2026-12-26 against SQL Server 2025).
+    /// </summary>
+    private static List<SqlValue[]> NoLongerHeld(ForeignKey fk, List<SqlValue[]> oldRows)
+    {
+        var parent = fk.ReferencedTable;
+        if (!TryMapFkColumnsToStorage(parent, fk.ReferencedColumnOrdinals, out var ordinals, out var commons))
+            return oldRows;
+        var cache = HeapSeekCache.For(parent.Heap);
+        return oldRows.FindAll(row => !TryBuildSeekProbe(row, fk.ReferencedColumnOrdinals, commons, out var probe)
+            || !cache.AnyRowMatches(parent.Heap, parent.StoredColumns, ordinals, commons, probe));
+    }
+
     /// <summary>Whether a committed child row names one of the parents, read no further than the first that does.</summary>
     private static bool AnyChildNames(ForeignKey fk, List<SqlValue[]> parentKeyRows, BatchContext batch)
     {
@@ -727,7 +744,7 @@ partial class Simulation
                 oldKeys.Add(oldFull);
             if (fk.UpdateAction == ReferentialAction.NoAction)
             {
-                if (AnyChildNames(fk, oldKeys, context.Batch))
+                if (AnyChildNames(fk, NoLongerHeld(fk, oldKeys), context.Batch))
                     throw BuildParentSideViolation(fk, context, verb);
                 continue;
             }

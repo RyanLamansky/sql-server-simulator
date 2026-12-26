@@ -1281,4 +1281,30 @@ public sealed class MergeTests
             "create function f (@id int) returns int as begin return (select v from t where id = @id) end");
         _ = simulation.AssertSqlError($"merge t using {source} when matched then update set v = s.n;", 8672);
     }
+
+    // Probed 2026-12-26 against SQL Server 2025, with and without an OUTPUT the client reads as it comes.
+    [TestMethod]
+    [DataRow("using (values (6), (5)) s (id) on 1 = 0 when not matched then insert values (s.id, s.id) when not matched by source then delete", "5:5 6:6")]
+    [DataRow("using (values (9)) s (id) on t.id = s.id when not matched then insert values (s.id, 7) when not matched by source then delete", "9:7")]
+    [DataRow("using (values (5), (9)) s (id) on t.id = s.id when matched then update set u = 7 when not matched then insert values (s.id, 5) when not matched by source then delete", "5:7 9:5")]
+    [DataRow("using (values (5), (6)) s (id) on t.id = s.id when matched and s.id = 5 then delete when matched then update set id = 5", "5:7")]
+    [DataRow("using (values (9), (6)) s (id) on t.id = s.id when matched then delete when not matched then insert values (s.id, 7)", "5:5 9:7")]
+    public void KeyOfARowItDeletes_IsFreeForAnother(string merge, string rows)
+    {
+        foreach (var keys in new[] { "id int primary key, u int unique", "id int primary key nonclustered, u int, index ux unique clustered (u)", "id int unique, u int, k as (u * 2) unique" })
+        {
+            foreach (var output in new[] { "", " output $action" })
+            {
+                var simulation = new Simulation();
+                _ = simulation.ExecuteNonQuery($"create table t ({keys}); insert t (id, u) values (6, 7), (5, 5)");
+                using (var reader = simulation.ExecuteReader($"merge t {merge.Replace("insert values", "insert (id, u) values", StringComparison.Ordinal)}{output};"))
+                {
+                    while (reader.Read())
+                    {
+                    }
+                }
+                AreEqual(rows, simulation.ExecuteScalar("select string_agg(concat(id, ':', u), ' ') within group (order by id) from t"));
+            }
+        }
+    }
 }

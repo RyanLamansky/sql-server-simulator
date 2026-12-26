@@ -290,7 +290,7 @@ internal sealed class StorageLayout
 
         private bool Admits(byte[] image) =>
             this.index?.Filter is not { } filter || this.batch is null
-                || Simulation.EvaluateIndexFilter(filter, this.table, Simulation.DecodeFullRow(this.table, image), this.batch) == true;
+                || Simulation.EvaluateIndexFilter(filter, this.table, image, this.batch) == true;
 
         /// <summary>
         /// The stored columns a nonclustered index's leaf row carries: its key

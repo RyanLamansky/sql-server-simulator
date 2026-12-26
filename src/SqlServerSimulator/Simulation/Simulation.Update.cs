@@ -3196,13 +3196,15 @@ partial class Simulation
     /// say here; real keeps raising for an update. <paramref name="onlyRow"/>,
     /// when set, checks that one row against the heap again — the second
     /// check a <see cref="UniqueKeyWriteGuard"/> refusal asks for, the
-    /// comparison among the affected rows already made.
+    /// comparison among the affected rows already made. The keys of the rows at
+    /// <paramref name="leaving"/>, which the statement is yet to delete, are
+    /// free (probed 2026-12-26 against SQL Server 2025).
     /// </summary>
-    private static void EnforceKeysForUpdate(HeapTable table, List<(int PageIndex, int SlotIndex, SqlValue[] FullNew, SqlValue[]? FullOld)> affected, BatchContext batch, int onlyRow = -1)
+    private static void EnforceKeysForUpdate(HeapTable table, List<(int PageIndex, int SlotIndex, SqlValue[] FullNew, SqlValue[]? FullOld)> affected, BatchContext batch, int onlyRow = -1, List<(int Page, int Slot)>? leaving = null)
     {
         UpdateKeyViolations? violations = null;
-        EnforceKeyConstraintsForUpdate(table, affected, batch, onlyRow, ref violations);
-        EnforceUniqueIndexesForUpdate(table, affected, batch, onlyRow, ref violations);
+        EnforceKeyConstraintsForUpdate(table, affected, batch, onlyRow, leaving, ref violations);
+        EnforceUniqueIndexesForUpdate(table, affected, batch, onlyRow, leaving, ref violations);
         if (violations is not null)
             throw violations.First;
     }
@@ -3256,7 +3258,7 @@ partial class Simulation
     /// <paramref name="onlyRow"/> is <see cref="EnforceKeysForUpdate"/>'s, and
     /// a duplicate is noted in <paramref name="violations"/> rather than raised.
     /// </summary>
-    private static void EnforceKeyConstraintsForUpdate(HeapTable table, List<(int PageIndex, int SlotIndex, SqlValue[] FullNew, SqlValue[]? FullOld)> affected, BatchContext batch, int onlyRow, ref UpdateKeyViolations? violations)
+    private static void EnforceKeyConstraintsForUpdate(HeapTable table, List<(int PageIndex, int SlotIndex, SqlValue[] FullNew, SqlValue[]? FullOld)> affected, BatchContext batch, int onlyRow, List<(int Page, int Slot)>? leaving, ref UpdateKeyViolations? violations)
     {
         if (table.KeysMayExceedLimit)
         {
@@ -3294,7 +3296,7 @@ partial class Simulation
                         continue;
                     if ((onlyRow < 0 && ComputedKeySharedByAnotherAffectedRow(affected, i, constraint.FullOrdinals, table, filter: null, batch))
                         || ComputedKeyIsCarried(
-                            batch, table, ref existingComputedKeys[c], constraint.FullOrdinals, filter: null, affectedAddrs ??= AffectedAddresses(affected),
+                            batch, table, ref existingComputedKeys[c], constraint.FullOrdinals, filter: null, affectedAddrs ??= AffectedAddresses(affected, leaving),
                             new SqlValueKey(ReadKeyByFullOrdinals(constraint.FullOrdinals, affected[i].FullNew))))
                     {
                         UpdateKeyViolations.Note(ref violations, table, affected.Count, i, constraint, KeyConstraintViolationOnComputedKey(table, constraint, affected[i].FullNew));
@@ -3315,14 +3317,14 @@ partial class Simulation
                 {
                     // The rewritten rows' addresses are gathered only once some row carries the key.
                     if (KeyIsCarried(batch, table, constraint.StorageOrdinals, commons, probe)
-                        && KeyIsCarried(batch, table, constraint.StorageOrdinals, commons, probe, excluded: affectedAddrs ??= AffectedAddresses(affected)))
+                        && KeyIsCarried(batch, table, constraint.StorageOrdinals, commons, probe, excluded: affectedAddrs ??= AffectedAddresses(affected, leaving)))
                     {
                         UpdateKeyViolations.Note(ref violations, table, affected.Count, i, constraint, KeyConstraintViolation(table, constraint, myStored));
                     }
                     continue;
                 }
 
-                if (ScanFindsKey(table, constraint.StorageOrdinals, myStored, filter: null, affectedAddrs ??= AffectedAddresses(affected), batch))
+                if (ScanFindsKey(table, constraint.StorageOrdinals, myStored, filter: null, affectedAddrs ??= AffectedAddresses(affected, leaving), batch))
                     UpdateKeyViolations.Note(ref violations, table, affected.Count, i, constraint, KeyConstraintViolation(table, constraint, myStored));
             }
         }
@@ -3337,7 +3339,7 @@ partial class Simulation
     /// are skipped on both sides of the comparison. <paramref name="onlyRow"/>
     /// is <see cref="EnforceKeyConstraintsForUpdate"/>'s.
     /// </summary>
-    private static void EnforceUniqueIndexesForUpdate(HeapTable table, List<(int PageIndex, int SlotIndex, SqlValue[] FullNew, SqlValue[]? FullOld)> affected, BatchContext batch, int onlyRow, ref UpdateKeyViolations? violations)
+    private static void EnforceUniqueIndexesForUpdate(HeapTable table, List<(int PageIndex, int SlotIndex, SqlValue[] FullNew, SqlValue[]? FullOld)> affected, BatchContext batch, int onlyRow, List<(int Page, int Slot)>? leaving, ref UpdateKeyViolations? violations)
     {
         if (table.Indexes.Count == 0)
             return;
@@ -3401,7 +3403,7 @@ partial class Simulation
                 {
                     if ((onlyRow < 0 && ComputedKeySharedByAnotherAffectedRow(affected, i, index.KeyFullOrdinals, table, index.Filter, batch))
                         || ComputedKeyIsCarried(
-                            batch, table, ref existingComputedKeys[x], index.KeyFullOrdinals, index.Filter, affectedAddrs ??= AffectedAddresses(affected),
+                            batch, table, ref existingComputedKeys[x], index.KeyFullOrdinals, index.Filter, affectedAddrs ??= AffectedAddresses(affected, leaving),
                             new SqlValueKey(ReadKeyByFullOrdinals(index.KeyFullOrdinals, myFull))))
                     {
                         UpdateKeyViolations.Note(ref violations, table, affected.Count, i, index, UniqueIndexViolationOnComputedKey(index, qualifiedTableName, myFull));
@@ -3424,14 +3426,14 @@ partial class Simulation
                 if (TryPrepareKeySeek(table, index.KeyStorageOrdinals, myStored, out var commons, out var probe))
                 {
                     if (KeyIsCarried(batch, table, index.KeyStorageOrdinals, commons, probe)
-                        && KeyIsCarried(batch, table, index.KeyStorageOrdinals, commons, probe, filter: index.Filter, excluded: affectedAddrs ??= AffectedAddresses(affected)))
+                        && KeyIsCarried(batch, table, index.KeyStorageOrdinals, commons, probe, filter: index.Filter, excluded: affectedAddrs ??= AffectedAddresses(affected, leaving)))
                     {
                         UpdateKeyViolations.Note(ref violations, table, affected.Count, i, index, UniqueIndexViolation(index, qualifiedTableName, myStored));
                     }
                     continue;
                 }
 
-                if (ScanFindsKey(table, index.KeyStorageOrdinals, myStored, index.Filter, affectedAddrs ??= AffectedAddresses(affected), batch))
+                if (ScanFindsKey(table, index.KeyStorageOrdinals, myStored, index.Filter, affectedAddrs ??= AffectedAddresses(affected, leaving), batch))
                     UpdateKeyViolations.Note(ref violations, table, affected.Count, i, index, UniqueIndexViolation(index, qualifiedTableName, myStored));
             }
         }
@@ -3447,9 +3449,10 @@ partial class Simulation
     }
 
     /// <summary>The affected rows' addresses, which a key's seek or scan sets aside as the rows being rewritten.</summary>
-    private static HashSet<(int, int)> AffectedAddresses(List<(int PageIndex, int SlotIndex, SqlValue[] FullNew, SqlValue[]? FullOld)> affected)
+    private static HashSet<(int, int)> AffectedAddresses(List<(int PageIndex, int SlotIndex, SqlValue[] FullNew, SqlValue[]? FullOld)> affected, List<(int Page, int Slot)>? leaving)
     {
         var addresses = new HashSet<(int, int)>(affected.Count);
+        addresses.UnionWith(leaving ?? []);
         foreach (var (page, slot, _, _) in affected)
             _ = addresses.Add((page, slot));
         return addresses;
