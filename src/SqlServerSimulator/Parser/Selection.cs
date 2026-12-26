@@ -1662,8 +1662,7 @@ internal sealed partial class Selection
                 OffsetExpression = this.OffsetExpression,
                 FetchExpression = this.FetchExpression,
             };
-            copy.Excluders.AddRange(this.Excluders);
-            copy.Excluders.AddRange(extra);
+            copy.Excluders.Add(BooleanExpression.MergedFilter(this.Excluders, extra));
             copy.GroupingSets.AddRange(this.GroupingSets);
             copy.AllGroupingExpressions.AddRange(this.AllGroupingExpressions);
             copy.OrderBy.AddRange(this.OrderBy);

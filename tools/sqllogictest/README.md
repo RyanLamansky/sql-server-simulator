@@ -126,7 +126,7 @@ Any record that diverges at capture is marked in its reference (its divergence c
 The register is a census, not a sample — no emit cap — and it is written by the capture, never by hand.
 A sharded capture writes one part per shard, which `sweep-parallel.sh` concatenates.
 At replay a record that diverges identically tallies `known_divergent_match` and logs nothing; one that changed tallies `known_divergent_changed` and is always logged.
-The random slice's register held five records (three Msg 8134, two Msg 8115), each a divergence real's own plan choice makes irreducible.
+The random slice's register holds two records, one Msg 8134 and one Msg 8115 ([`docs/sqllogictest.md`](../../docs/sqllogictest.md#standing-result)).
 
 **The alignment guard.**
 Replay re-parses each script and checks every record against its reference entry: line, kind, SQL hash and skipped state.
@@ -141,7 +141,7 @@ Per-script state folds into the global counters under one lock when the script e
 ## Timing
 
 Measured in the 16-core dev container (2026-08-03); measure locally rather than trusting these.
-The full `random/` slice took 424 s as a 16-shard differential capture and 34 s as a `--parallel 16` replay, and the replay reconciled exactly with the capture: every class tally identical, the five register records all `known_divergent_match`, `findings.jsonl` empty.
+The full `random/` slice took 424 s as a 16-shard differential capture and 34 s as a `--parallel 16` replay, and the replay reconciled exactly with the capture: every class tally identical, the register's records all `known_divergent_match`, `findings.jsonl` empty.
 The `index/` slice (213 non-empty scripts, 2,114,262 records) took 619 s as a 16-shard differential capture and 83–92 s as a `--parallel 16` replay (2026-09-27), again reconciling exactly; its records scan tables of up to 10,000 rows rather than a handful, so it replays at under a third of `random/`'s records per second (about 24,000 against 83,000 measured the same day) and would more than double the routine replay, which is why it isn't in the default list.
 The `evidence/` slice (12 scripts, 494 records) took 3 s as a 12-shard capture and under a second as a replay (2026-09-27).
 Server GC beat workstation GC for replay at `--parallel 16` (3.3 s against 4.2 s on the pilot list), so `replay.sh` exports `DOTNET_gcServer=1`; the csproj pins workstation GC for the differential sweep, where each single-threaded shard process wants one heap.

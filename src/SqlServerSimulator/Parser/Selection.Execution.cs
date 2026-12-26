@@ -1064,7 +1064,12 @@ internal sealed partial class Selection
         }
         RefuseClauseAggregates(context.Batch, whereAggregates, static () => SimulatedSqlException.AggregateInWhereClause());
         predicate.BindCarryingTypeChecks(context.Batch, resolveColumnType);
-        return BooleanExpression.SimplifyForFilter(predicate, context);
+        predicate = BooleanExpression.OrderedForFilter(BooleanExpression.SimplifyForFilter(predicate, context), context.Batch, resolveColumnType);
+        if (matchSources is null || matchJoins is null)
+            return predicate;
+        List<BooleanExpression> filter = [predicate];
+        OrderForSeeks(matchSources, matchJoins, filter, binding: true);
+        return filter[0];
     }
 
     /// <summary>
@@ -1961,10 +1966,14 @@ internal sealed partial class Selection
         // Placed after the projection so a select-list error keeps reporting
         // first, and driven off the non-recording resolver because the
         // read-column sink walks these clauses structurally just below.
-        foreach (var excluder in fromClause.Excluders)
+        for (var i = 0; i < fromClause.Excluders.Count; i++)
         {
+            var excluder = fromClause.Excluders[i];
             Reference.MarkBoundColumns(excluder, sources, parseBatch.Parser.EnclosingScopes);
             excluder.BindCarryingTypeChecks(parseBatch, resolveColumnType);
+            fromClause.Excluders[i] = sources is [{ LateralPlan.HasTopOrOffsetOrFetch: true }]
+                ? BooleanExpression.OrderedOverResult(excluder, having: false, parseBatch, resolveColumnType)
+                : BooleanExpression.OrderedForFilter(excluder, parseBatch, resolveColumnType);
         }
         foreach (var join in joins)
         {
@@ -1974,12 +1983,18 @@ internal sealed partial class Selection
             {
                 Reference.MarkBoundColumns(on, sources, parseBatch.Parser.EnclosingScopes);
                 on.BindCarryingTypeChecks(parseBatch, resolveColumnType);
+                if (join.Kind == JoinKind.Inner)
+                    join.OnPredicate = BooleanExpression.OrderedForFilter(on, parseBatch, resolveColumnType);
                 continue;
             }
             var onScope = sources[join.ScopeStart..join.ScopeEnd];
+            SqlType resolveOnType(MultiPartName name) => ResolveColumnTypeAcrossSources(onScope, name, scope.OuterTypeResolver);
             Reference.MarkBoundColumns(on, onScope, parseBatch.Parser.EnclosingScopes);
-            on.BindCarryingTypeChecks(parseBatch, name => ResolveColumnTypeAcrossSources(onScope, name, scope.OuterTypeResolver));
+            on.BindCarryingTypeChecks(parseBatch, resolveOnType);
+            if (join.Kind == JoinKind.Inner)
+                join.OnPredicate = BooleanExpression.OrderedForFilter(on, parseBatch, resolveOnType);
         }
+        OrderForSeeks(sources, joins, fromClause.Excluders, binding: true);
         // A grouping term names a collation too, and real numbers those slots
         // from 2 — the grouped projection it builds carries one column ahead of
         // the keys (probe-confirmed: a lone `GROUP BY concat(a, b)` reports
@@ -1994,6 +2009,7 @@ internal sealed partial class Selection
         {
             Reference.MarkBoundColumns(havingPredicate, sources, parseBatch.Parser.EnclosingScopes);
             havingPredicate.BindCarryingTypeChecks(parseBatch, resolveColumnType);
+            fromClause.Having = BooleanExpression.OrderedOverResult(havingPredicate, having: true, parseBatch, resolveColumnType);
         }
 
         if (recordsReads)

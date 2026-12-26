@@ -440,9 +440,10 @@ public sealed class ScanPrefilterTests
     public void WideEquality_GivesWayToTheScan()
     {
         using var connection = OpenFlags();
-        foreach (var column in new[] { "f", "e" })
+        // A test that costs more is evaluated after the equality, wherever it is written.
+        foreach (var (column, where) in new[] { ("f", "f = 1"), ("e", "e = 1"), ("f", "10 / id > -1 and f = 1") })
         {
-            var (trace, rows) = Run(connection, $"select count(*) from flags where {column} = 1");
+            var (trace, rows) = Run(connection, $"select count(*) from flags where {where}");
             Contains("EqualitySpanTooWide(flags)", trace);
             Contains("Scan(flags)", trace);
             DoesNotContain("Seek(flags)", trace);
@@ -461,7 +462,6 @@ public sealed class ScanPrefilterTests
     }
 
     [TestMethod]
-    [DataRow("select count(*) from flags where 10 / id > -1 and f = 1")]
     [DataRow("select count(*) from flags where b >= 0 and f = 1")]
     [DataRow("select count(*) from flags where b = 3 and f = 1")]
     [DataRow("select count(*) from flags where g = 1")]
@@ -513,7 +513,7 @@ public sealed class ScanPrefilterTests
 
     [TestMethod]
     [DataRow("where o.cust = 1")]
-    [DataRow("where o.cust = 1 and 10 / o.v > 0 and o.d between '2024-01-01' and '2024-01-21'")]
+    [DataRow("where o.cust = 1 and o.v <> o.id and o.d between '2024-01-01' and '2024-01-21'")]
     [DataRow("where o.id < 100 and o.d between '2024-01-01' and '2024-01-21'")]
     public void SeekedSource_NotFiltered(string where)
     {

@@ -896,7 +896,9 @@ internal enum JoinKind
 internal sealed class JoinSpec(JoinKind kind, BooleanExpression? onPredicate)
 {
     public readonly JoinKind Kind = kind;
-    public readonly BooleanExpression? OnPredicate = onPredicate;
+
+    /// <summary>The ON, which binding it replaces by the one an inner join evaluates (<see cref="BooleanExpression.OrderedForFilter"/>).</summary>
+    public BooleanExpression? OnPredicate = onPredicate;
 
     /// <summary>
     /// Whether this join is a comma in the FROM list rather than a written

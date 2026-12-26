@@ -73,20 +73,14 @@ partial class Selection
         FromSource source,
         List<BooleanExpression> conjuncts,
         FromSource[] planSources,
+        JoinSpec[] joins,
         BatchContext batch,
         Func<MultiPartName, SqlValue>? outerResolver)
     {
         if (source.BackingTable is null || source.LateralPlan is not null || source.IsPlaceholder)
             return null;
 
-        List<BooleanExpression>? pushed = null;
-        foreach (var conjunct in conjuncts)
-        {
-            if (IsSourceLocalSargable(source, conjunct, planSources))
-                (pushed ??= []).Add(conjunct);
-        }
-
-        if (pushed is null)
+        if (SourceLocalConjuncts(source, conjuncts, planSources, joins) is not { } pushed)
             return null;
 
         IndexSeekDiagnostics.Sink?.Add($"ScanPrefilter({source.BackingTable.Name},{pushed.Count})");
@@ -259,20 +253,14 @@ partial class Selection
         FromSource source,
         List<BooleanExpression> conjuncts,
         FromSource[] planSources,
+        JoinSpec[] joins,
         BatchContext batch,
         Func<MultiPartName, SqlValue>? outerResolver)
     {
         if (source.MaterializedRows is null || source.VolatileRefresh is not null || source.Qualifier is null)
             return null;
 
-        List<BooleanExpression>? pushed = null;
-        foreach (var conjunct in conjuncts)
-        {
-            if (IsSourceLocalSargable(source, conjunct, planSources))
-                (pushed ??= []).Add(conjunct);
-        }
-
-        if (pushed is null)
+        if (SourceLocalConjuncts(source, conjuncts, planSources, joins) is not { } pushed)
             return null;
 
         var kept = TryNarrowByEqualityIndex(source, pushed, batch, outerResolver) ?? [.. PrefilteredRows(source, [.. pushed], batch, outerResolver)];
@@ -471,6 +459,62 @@ partial class Selection
         }
         index.KeyType = keyType;
         index.Buckets = buckets;
+    }
+
+    /// <summary>
+    /// The conjuncts <see cref="PrefilteredRows"/> asks of
+    /// <paramref name="source"/>'s rows, or null for none: the sargable ones,
+    /// and ahead of each those before it that read this source alone and may
+    /// raise, as a <c>CAST(v AS int)</c> before a LIKE does. A row one of these
+    /// raises on is kept, whatever the sargable ones would answer, for the
+    /// WHERE to raise on.
+    /// </summary>
+    /// <remarks>
+    /// A row an outer join NULL-extends when a filter drops its partners is
+    /// asked of by these too, which, unlike the sargable ones, may be TRUE of
+    /// NULLs; a source that is so extended goes without them.
+    /// </remarks>
+    private static List<BooleanExpression>? SourceLocalConjuncts(FromSource source, List<BooleanExpression> conjuncts, FromSource[] planSources, JoinSpec[] joins)
+    {
+        List<BooleanExpression>? pushed = null, raising = null;
+        var index = Array.IndexOf(planSources, source);
+        foreach (var conjunct in conjuncts)
+        {
+            if (IsSourceLocalSargable(source, conjunct, planSources))
+            {
+                pushed ??= [];
+                if (raising is not null)
+                {
+                    pushed.AddRange(raising);
+                    raising = null;
+                }
+                pushed.Add(conjunct);
+            }
+            else if (conjunct.MayRaise && index >= 0 && !IsNullExtended(joins, index)
+                && SourcesReadByMovableConjunct(conjunct, planSources) is [var read] && read == index)
+            {
+                (raising ??= []).Add(conjunct);
+            }
+        }
+
+        return pushed;
+    }
+
+    /// <summary>Whether some outer join answers NULLs for the source at <paramref name="index"/> where it has no matching row.</summary>
+    private static bool IsNullExtended(JoinSpec[] joins, int index)
+    {
+        for (var level = 0; level < joins.Length; level++)
+        {
+            switch (joins[level].Kind)
+            {
+                case JoinKind.Full:
+                case JoinKind.Left or JoinKind.OuterApply when index > level && index <= level + joins[level].GroupCount:
+                case JoinKind.Right when index <= level:
+                    return true;
+            }
+        }
+
+        return false;
     }
 
     // Whether a top-level conjunct compares a bare column of THIS source against

@@ -26,7 +26,7 @@ internal enum RangeComparison
 /// A specific type of expression used in WHERE clauses and similar branching scenarios.
 /// </summary>
 [DebuggerDisplay("{DebugDisplay(),nq}")]
-internal abstract class BooleanExpression : ExpressionNode
+internal abstract partial class BooleanExpression : ExpressionNode
 {
     private protected BooleanExpression()
     {
@@ -1542,8 +1542,33 @@ internal abstract class BooleanExpression : ExpressionNode
             return equalities.Length == 1 ? equalities[0] : new OrExpression(equalities);
         }
 
-        return null;
+        // What follows is UNKNOWN of a NULL as well, IS NULL and its negation's
+        // negation apart.
+        if (predicate is IsNullExpression)
+        {
+            return predicate.TryGetNullTest(out var tested, out var isNotNull) && isNotNull && rebind(tested) is { } operand
+                ? new IsNullExpression(operand, negated: true)
+                : null;
+        }
+
+        // A NULL escape character is none, so one a column gives stays out.
+        if (predicate is LikeExpression { Escape: var escape } like)
+        {
+            return escape?.ReadsAnyColumn() != true && rebind(like.Left) is { } matched && rebind(like.Right) is { } pattern
+                && (escape is null ? null : rebind(escape)) is var reboundEscape && (escape is null || reboundEscape is Value)
+                ? new LikeExpression(matched, pattern, reboundEscape, like.Negated)
+                : null;
+        }
+
+        return predicate is NotExpression or InExpression or BetweenExpression
+            && predicate.TryGetComplement(out var positive) && positive is not IsNullExpression
+            && TryRebindOperands(positive, rebind) is { } rebound
+            ? new NotExpression(rebound)
+            : null;
     }
+
+    /// <summary>Whether this is a LIKE or the negation of one, which reads its operands' text.</summary>
+    internal bool MatchesPattern => this is LikeExpression or NotExpression { Inner: LikeExpression };
 
     /// <summary>
     /// Flattens a top-level <c>OR</c> chain into its individual disjunct terms,
@@ -1848,18 +1873,22 @@ internal abstract class BooleanExpression : ExpressionNode
     /// <c>p1 AND p2 AND … AND pN</c> chain collapses to one node, so
     /// evaluation loops instead of recursing per term): <c>false AND x =
     /// false</c> regardless of <c>x</c>; <c>true AND x = x</c>; <c>NULL AND
-    /// NULL = NULL</c>. Short-circuits on the first <c>false</c> operand —
-    /// later operands aren't evaluated. SQL Server doesn't guarantee
-    /// evaluation order, but it permits short-circuit; the simulator commits
-    /// to it (left-to-right) for predictability.
+    /// NULL = NULL</c>. Evaluates its operands in their order up to the first
+    /// <c>false</c> one, and in a <paramref name="filter"/>, which only asks
+    /// for TRUE, up to the first that isn't <c>true</c>: that is real's too
+    /// (<see cref="OrderedForFilter"/>).
     /// </summary>
-    private sealed class AndExpression(BooleanExpression[] operands) : BooleanExpression
+    private sealed class AndExpression(BooleanExpression[] operands, bool filter = false) : BooleanExpression
     {
+        public readonly BooleanExpression[] Operands = operands;
+
+        internal override bool SeekReorders { get; } = filter && Array.Exists(operands, static test => ExcludedValues(test) != 0) && Array.Exists(operands, static test => test.MayRaise);
+
         internal override FoldRole ConstantFoldRole => FoldRole.Conjunction;
 
-        internal override bool ParallelSafe => AllParallelSafe(operands);
+        internal override bool ParallelSafe => AllParallelSafe(this.Operands);
 
-        internal override bool IsWrittenConstant => AllWrittenConstant(operands);
+        internal override bool IsWrittenConstant => AllWrittenConstant(this.Operands);
 
         // One conjunct that can't be TRUE is enough: AND is TRUE only when
         // every operand is.
@@ -1867,7 +1896,7 @@ internal abstract class BooleanExpression : ExpressionNode
         {
             get
             {
-                foreach (var operand in operands)
+                foreach (var operand in this.Operands)
                 {
                     if (operand.IsNeverTrue)
                         return true;
@@ -1882,7 +1911,7 @@ internal abstract class BooleanExpression : ExpressionNode
         {
             get
             {
-                foreach (var operand in operands)
+                foreach (var operand in this.Operands)
                 {
                     if (!operand.IsNeverFalse)
                         return false;
@@ -1894,69 +1923,80 @@ internal abstract class BooleanExpression : ExpressionNode
         public override bool? Run(RuntimeContext runtime)
         {
             var result = (bool?)true;
-            foreach (var operand in operands)
+            foreach (var operand in this.Operands)
             {
                 var value = operand.Run(runtime);
-                if (value == false)
+                if (value == false || (filter && value is null))
                     return false;
                 result = result == true && value == true ? true : null;
             }
             return result;
         }
 
-        internal override string DebugDisplay() => string.Join(" AND ", operands.Select(o => o.DebugDisplay()));
+        internal override string DebugDisplay() => string.Join(" AND ", this.Operands.Select(o => o.DebugDisplay()));
 
-        internal override void Describe(NodeShape shape) => shape.Children(operands);
+        internal override void Describe(NodeShape shape) => shape.Children(this.Operands);
 
         internal override void VisitOperandExpressions(Action<Expression> visitor)
         {
-            foreach (var operand in operands)
+            foreach (var operand in this.Operands)
                 operand.VisitOperandExpressions(visitor);
         }
 
         internal override void VisitSurvivingOperandExpressions(Action<Expression> visitor)
         {
-            foreach (var operand in operands)
+            foreach (var operand in this.Operands)
                 operand.VisitSurvivingOperandExpressions(visitor);
         }
 
         internal override BooleanExpression SettleFoldedNullComparisons(ParserContext context) =>
-            new AndExpression(SettleOperands(operands, context));
+            new AndExpression(SettleOperands(this.Operands, context));
 
         internal override void Bind(BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType)
         {
-            foreach (var operand in operands)
+            foreach (var operand in this.Operands)
                 operand.BindCarryingTypeChecks(batch, resolveColumnType);
         }
 
         internal override void CollectConjuncts(List<BooleanExpression> sink)
         {
-            foreach (var operand in operands)
+            foreach (var operand in this.Operands)
                 operand.CollectConjuncts(sink);
+        }
+
+        private protected override void SplitForFilter(List<BooleanExpression> sink, bool negated)
+        {
+            if (negated)
+            {
+                base.SplitForFilter(sink, negated);
+                return;
+            }
+            foreach (var operand in this.Operands)
+                operand.SplitForFilter(sink, negated: false);
         }
 
         private protected override bool SeeksOn(Selection.ForceSeekProbe probe, bool negated) =>
             negated
-                ? Array.TrueForAll(operands, operand => operand.OffersSeek(probe, negated))
-                : Array.Exists(operands, operand => operand.OffersSeek(probe, negated));
+                ? Array.TrueForAll(this.Operands, operand => operand.OffersSeek(probe, negated))
+                : Array.Exists(this.Operands, operand => operand.OffersSeek(probe, negated));
 
-        internal override bool IsFilteredIndexShape => Array.TrueForAll(operands, operand => operand.IsFilteredIndexShape);
+        internal override bool IsFilteredIndexShape => Array.TrueForAll(this.Operands, operand => operand.IsFilteredIndexShape);
 
-        internal override bool FilterComparesToNullLiteral => Array.Exists(operands, operand => operand.FilterComparesToNullLiteral);
+        internal override bool FilterComparesToNullLiteral => Array.Exists(this.Operands, operand => operand.FilterComparesToNullLiteral);
 
         internal override void VisitFilterComparisons(Action<MultiPartName, Expression> visitor)
         {
-            foreach (var operand in operands)
+            foreach (var operand in this.Operands)
                 operand.VisitFilterComparisons(visitor);
         }
 
         private protected override bool TryAppendFilterDefinition(StringBuilder sb, BatchContext batch)
         {
-            for (var i = 0; i < operands.Length; i++)
+            for (var i = 0; i < this.Operands.Length; i++)
             {
                 if (i > 0)
                     _ = sb.Append(" AND ");
-                if (!operands[i].TryAppendFilterDefinition(sb, batch))
+                if (!this.Operands[i].TryAppendFilterDefinition(sb, batch))
                     return false;
             }
             return true;
@@ -1971,11 +2011,13 @@ internal abstract class BooleanExpression : ExpressionNode
     /// </summary>
     private sealed class OrExpression(BooleanExpression[] operands) : BooleanExpression
     {
+        public readonly BooleanExpression[] Operands = operands;
+
         internal override FoldRole ConstantFoldRole => FoldRole.Junction;
 
-        internal override bool ParallelSafe => AllParallelSafe(operands);
+        internal override bool ParallelSafe => AllParallelSafe(this.Operands);
 
-        internal override bool IsWrittenConstant => AllWrittenConstant(operands);
+        internal override bool IsWrittenConstant => AllWrittenConstant(this.Operands);
 
         // The mirror of AND's pair: OR is TRUE as soon as any operand is (so it
         // takes every operand declining TRUE to keep the chain off it), and
@@ -1986,7 +2028,7 @@ internal abstract class BooleanExpression : ExpressionNode
         {
             get
             {
-                foreach (var operand in operands)
+                foreach (var operand in this.Operands)
                 {
                     if (!operand.IsNeverTrue)
                         return false;
@@ -1999,7 +2041,7 @@ internal abstract class BooleanExpression : ExpressionNode
         {
             get
             {
-                foreach (var operand in operands)
+                foreach (var operand in this.Operands)
                 {
                     if (operand.IsNeverFalse)
                         return true;
@@ -2011,7 +2053,7 @@ internal abstract class BooleanExpression : ExpressionNode
         public override bool? Run(RuntimeContext runtime)
         {
             var result = (bool?)false;
-            foreach (var operand in operands)
+            foreach (var operand in this.Operands)
             {
                 var value = operand.Run(runtime);
                 if (value == true)
@@ -2022,40 +2064,51 @@ internal abstract class BooleanExpression : ExpressionNode
         }
 
         internal override BooleanExpression SettleFoldedNullComparisons(ParserContext context) =>
-            new OrExpression(SettleOperands(operands, context));
+            new OrExpression(SettleOperands(this.Operands, context));
 
-        internal override string DebugDisplay() => string.Join(" OR ", operands.Select(o => o.DebugDisplay()));
+        internal override string DebugDisplay() => string.Join(" OR ", this.Operands.Select(o => o.DebugDisplay()));
 
-        internal override void Describe(NodeShape shape) => shape.Children(operands);
+        internal override void Describe(NodeShape shape) => shape.Children(this.Operands);
 
         internal override void VisitOperandExpressions(Action<Expression> visitor)
         {
-            foreach (var operand in operands)
+            foreach (var operand in this.Operands)
                 operand.VisitOperandExpressions(visitor);
         }
 
         internal override void VisitSurvivingOperandExpressions(Action<Expression> visitor)
         {
-            foreach (var operand in operands)
+            foreach (var operand in this.Operands)
                 operand.VisitSurvivingOperandExpressions(visitor);
         }
 
         internal override void Bind(BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType)
         {
-            foreach (var operand in operands)
+            foreach (var operand in this.Operands)
                 operand.BindCarryingTypeChecks(batch, resolveColumnType);
+        }
+
+        private protected override void SplitForFilter(List<BooleanExpression> sink, bool negated)
+        {
+            if (!negated)
+            {
+                base.SplitForFilter(sink, negated);
+                return;
+            }
+            foreach (var operand in this.Operands)
+                operand.SplitForFilter(sink, negated: true);
         }
 
         internal override void CollectDisjuncts(List<BooleanExpression> sink)
         {
-            foreach (var operand in operands)
+            foreach (var operand in this.Operands)
                 operand.CollectDisjuncts(sink);
         }
 
         private protected override bool SeeksOn(Selection.ForceSeekProbe probe, bool negated) =>
             negated
-                ? Array.Exists(operands, operand => operand.OffersSeek(probe, negated))
-                : Array.TrueForAll(operands, operand => operand.OffersSeek(probe, negated));
+                ? Array.Exists(this.Operands, operand => operand.OffersSeek(probe, negated))
+                : Array.TrueForAll(this.Operands, operand => operand.OffersSeek(probe, negated));
 
         // Flatten the OR chain into leaf equality pairs. Succeeds only when
         // EVERY operand is itself an equality family — a single equality
@@ -2066,7 +2119,7 @@ internal abstract class BooleanExpression : ExpressionNode
         internal override bool TryGetEqualityFamily([NotNullWhen(true)] out List<(Expression Left, Expression Right)>? pairs)
         {
             var sink = new List<(Expression Left, Expression Right)>();
-            foreach (var operand in operands)
+            foreach (var operand in this.Operands)
             {
                 if (operand.TryGetEqualityOperands(out var le, out var re))
                 {
@@ -2104,6 +2157,9 @@ internal abstract class BooleanExpression : ExpressionNode
         private protected override bool SeeksOn(Selection.ForceSeekProbe probe, bool negated) => probe.IsSeekColumn(source);
 
         internal override bool IsWrittenConstant => source.IsWrittenConstant;
+
+        private protected override void SplitForFilter(List<BooleanExpression> sink, bool negate) =>
+            sink.Add(negate ? new IsNullExpression(source, !negated) : this);
 
         public override bool? Run(RuntimeContext runtime) =>
             source.Run(runtime).IsNull ^ negated;
@@ -2215,16 +2271,33 @@ internal abstract class BooleanExpression : ExpressionNode
     /// </summary>
     private sealed class InExpression(Expression source, Expression[] candidates, bool negated, bool selfReferenced) : BooleanExpression
     {
+        public readonly Expression Source = source;
+        public readonly Expression[] Candidates = candidates;
+        public readonly bool Negated = negated;
+
         internal override FoldRole ConstantFoldRole => FoldRole.Comparison;
 
         internal override bool TryGetComplement([NotNullWhen(true)] out BooleanExpression? complement)
         {
-            complement = negated ? new InExpression(source, candidates, negated: false, selfReferenced) : null;
-            return negated;
+            complement = this.Negated ? new InExpression(this.Source, this.Candidates, negated: false, selfReferenced) : null;
+            return this.Negated;
+        }
+
+        // A NOT IN is a <> for each element, from the last; over constants
+        // nothing tells them apart.
+        private protected override void SplitForFilter(List<BooleanExpression> sink, bool negated)
+        {
+            if (this.Negated == negated || Array.TrueForAll(this.Candidates, IsRuntimeConstant) || RunsABody(this.Source))
+            {
+                sink.Add(negated ? new InExpression(this.Source, this.Candidates, !this.Negated, selfReferenced) : this);
+                return;
+            }
+            for (var i = this.Candidates.Length - 1; i >= 0; i--)
+                sink.Add(new InequalityExpression(this.Source, this.Candidates[i]));
         }
 
         private protected override bool SeeksOn(Selection.ForceSeekProbe probe, bool negated) =>
-            probe.IsSeekColumn(source) && Array.TrueForAll(candidates, probe.IsValueSide);
+            probe.IsSeekColumn(this.Source) && Array.TrueForAll(this.Candidates, probe.IsValueSide);
 
         // Which operands read no column, settled on first use; see
         // ComparisonType for why a comparison cares.
@@ -2233,7 +2306,7 @@ internal abstract class BooleanExpression : ExpressionNode
 
         internal override bool ParallelSafe => this.OperandExpressionsParallelSafe;
 
-        internal override bool IsWrittenConstant => source.IsWrittenConstant && AllWrittenConstant(candidates);
+        internal override bool IsWrittenConstant => this.Source.IsWrittenConstant && AllWrittenConstant(this.Candidates);
 
         // A NULL constant among the elements contributes an UNKNOWN equality to
         // the chain the list stands for, so a list that matches nothing reads
@@ -2241,121 +2314,121 @@ internal abstract class BooleanExpression : ExpressionNode
         // `x NOT IN (…, NULL, …)` is FALSE or UNKNOWN. Probe-confirmed on both
         // halves — real answers no rows for `WHERE x NOT IN (<bad>, NULL)` and
         // for the `NOT x IN (…)` spelling, and raises the operand's own error
-        // for the un-negated `WHERE x IN (<bad>, NULL)`.
+        // for the un-this.Negated `WHERE x IN (<bad>, NULL)`.
         // The list's own left operand written again reads the same way (see
         // AnySelfReference), so it answers both properties too. Real settles
-        // `x NOT IN (x / 0, x)` so in either element order, and the un-negated
+        // `x NOT IN (x / 0, x)` so in either element order, and the un-this.Negated
         // list by reading it, from its end.
-        internal override bool IsNeverTrue => negated && (AnyNullConstant(candidates) || selfReferenced);
+        internal override bool IsNeverTrue => this.Negated && (AnyNullConstant(this.Candidates) || selfReferenced);
 
-        internal override bool IsNeverFalse => !negated && (AnyNullConstant(candidates) || selfReferenced);
+        internal override bool IsNeverFalse => !this.Negated && (AnyNullConstant(this.Candidates) || selfReferenced);
 
         internal override BooleanExpression SettleFoldedNullComparisons(ParserContext context) =>
-            ConstantFolding.FoldsToNull(source, context) || AllFoldToNull(candidates, context)
+            ConstantFolding.FoldsToNull(this.Source, context) || AllFoldToNull(this.Candidates, context)
                 ? FoldToUnknown(this)
                 : this;
 
         public override bool? Run(RuntimeContext runtime)
         {
-            var src = source.Run(runtime);
+            var src = this.Source.Run(runtime);
             if (src.IsNull)
                 return null;
             var sawNull = false;
-            var sourceIsConstant = this.sourceIsConstant ??= IsRuntimeConstant(source);
-            var candidatesAreConstant = this.candidatesAreConstant ??= Array.ConvertAll(candidates, IsRuntimeConstant);
+            var sourceIsConstant = this.sourceIsConstant ??= IsRuntimeConstant(this.Source);
+            var candidatesAreConstant = this.candidatesAreConstant ??= Array.ConvertAll(this.Candidates, IsRuntimeConstant);
             // Real compares with the last of the list first, which shows where
             // an element raises: '1.5' IN (1, 1.5) is true, and IN (1.5, 1)
             // doesn't convert (probed 2026-12-26 against SQL Server 2025).
-            for (var i = candidates.Length - 1; i >= 0; i--)
+            for (var i = this.Candidates.Length - 1; i >= 0; i--)
             {
-                var c = candidates[i].Run(runtime);
+                var c = this.Candidates[i].Run(runtime);
                 if (c.IsNull)
                 {
                     sawNull = true;
                     continue;
                 }
                 if (CompareValuesPromoted(src, c, "equal to", static (l, r) => l.Equals(r), leftIsConstant: sourceIsConstant, rightIsConstant: candidatesAreConstant[i]) == true)
-                    return !negated;
+                    return !this.Negated;
             }
-            return sawNull ? null : negated;
+            return sawNull ? null : this.Negated;
         }
 
         internal override void Bind(BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType)
         {
-            var sourceType = source.GetSqlType(batch, resolveColumnType);
-            var candidateTypes = new SqlType[candidates.Length];
-            for (var i = 0; i < candidates.Length; i++)
-                candidateTypes[i] = candidates[i].GetSqlType(batch, resolveColumnType);
+            var sourceType = this.Source.GetSqlType(batch, resolveColumnType);
+            var candidateTypes = new SqlType[this.Candidates.Length];
+            for (var i = 0; i < this.Candidates.Length; i++)
+                candidateTypes[i] = this.Candidates[i].GetSqlType(batch, resolveColumnType);
             // Real reports the last candidate that can't be compared, so the
             // list is checked from its end (probed 2026-09-25 against SQL
             // Server 2025: `d IN (NEWID(), 1)` names tinyint).
-            for (var i = candidates.Length - 1; i >= 0; i--)
-                RequireComparable(source, sourceType, candidates[i], candidateTypes[i], batch, "equal to");
+            for (var i = this.Candidates.Length - 1; i >= 0; i--)
+                RequireComparable(this.Source, sourceType, this.Candidates[i], candidateTypes[i], batch, "equal to");
         }
 
         internal override string DebugDisplay()
         {
-            var keyword = negated ? "NOT IN" : "IN";
-            return $"{source.DebugDisplay()} {keyword} ({string.Join(", ", candidates.Select(c => c.DebugDisplay()))})";
+            var keyword = this.Negated ? "NOT IN" : "IN";
+            return $"{this.Source.DebugDisplay()} {keyword} ({string.Join(", ", this.Candidates.Select(c => c.DebugDisplay()))})";
         }
 
-        internal override void Describe(NodeShape shape) => shape.Local(negated).Child(source).Children(candidates);
+        internal override void Describe(NodeShape shape) => shape.Local(this.Negated).Child(this.Source).Children(this.Candidates);
 
         internal override void VisitOperandExpressions(Action<Expression> visitor)
         {
-            visitor(source);
-            foreach (var candidate in candidates)
+            visitor(this.Source);
+            foreach (var candidate in this.Candidates)
                 visitor(candidate);
         }
 
-        internal override bool IsFilteredIndexShape => !negated && IsFilterColumn(source) && Array.TrueForAll(candidates, IsFilterConstant);
+        internal override bool IsFilteredIndexShape => !this.Negated && IsFilterColumn(this.Source) && Array.TrueForAll(this.Candidates, IsFilterConstant);
 
-        internal override bool FilterComparesToNullLiteral => !negated && IsFilterColumn(source) && Array.Exists(candidates, IsNullLiteral);
+        internal override bool FilterComparesToNullLiteral => !this.Negated && IsFilterColumn(this.Source) && Array.Exists(this.Candidates, IsNullLiteral);
 
         internal override void VisitFilterComparisons(Action<MultiPartName, Expression> visitor)
         {
-            foreach (var candidate in candidates)
-                VisitFilterComparison(source, candidate, visitor);
+            foreach (var candidate in this.Candidates)
+                VisitFilterComparison(this.Source, candidate, visitor);
         }
 
         private protected override bool TryAppendFilterDefinition(StringBuilder sb, BatchContext batch)
         {
             // NOT IN isn't part of the filtered-index grammar (real SQL Server
             // rejects it), so only the positive form renders.
-            if (negated || candidates.Length == 0 || !TryAppendFilterOperand(sb, source, batch))
+            if (this.Negated || this.Candidates.Length == 0 || !TryAppendFilterOperand(sb, this.Source, batch))
                 return false;
             // A one-candidate list is stored as the equality it is.
-            if (candidates.Length == 1)
+            if (this.Candidates.Length == 1)
             {
                 _ = sb.Append('=');
-                return TryAppendFilterOperand(sb, candidates[0], batch);
+                return TryAppendFilterOperand(sb, this.Candidates[0], batch);
             }
             _ = sb.Append(" IN (");
-            for (var i = 0; i < candidates.Length; i++)
+            for (var i = 0; i < this.Candidates.Length; i++)
             {
                 if (i > 0)
                     _ = sb.Append(", ");
-                if (!TryAppendFilterOperand(sb, candidates[i], batch))
+                if (!TryAppendFilterOperand(sb, this.Candidates[i], batch))
                     return false;
             }
             _ = sb.Append(')');
             return true;
         }
 
-        // `source IN (c1, c2, ...)` is logically `source=c1 OR source=c2 OR ...`,
+        // `this.Source IN (c1, c2, ...)` is logically `this.Source=c1 OR this.Source=c2 OR ...`,
         // so for the equality-seek path it decomposes into one pair per candidate
         // against the shared LHS. NOT IN doesn't decompose into positive
         // equalities (it's an AND-of-inequalities) and falls through to scan.
         internal override bool TryGetEqualityFamily([NotNullWhen(true)] out List<(Expression Left, Expression Right)>? pairs)
         {
-            if (negated)
+            if (this.Negated)
             {
                 pairs = null;
                 return false;
             }
-            pairs = new List<(Expression Left, Expression Right)>(candidates.Length);
-            foreach (var candidate in candidates)
-                pairs.Add((source, candidate));
+            pairs = new List<(Expression Left, Expression Right)>(this.Candidates.Length);
+            foreach (var candidate in this.Candidates)
+                pairs.Add((this.Source, candidate));
             return true;
         }
     }
@@ -2433,102 +2506,118 @@ internal abstract class BooleanExpression : ExpressionNode
     /// </summary>
     private sealed class BetweenExpression(Expression value, Expression lower, Expression upper, bool negated) : BooleanExpression
     {
+        public readonly Expression Subject = value, Lower = lower, Upper = upper;
+        public readonly bool Negated = negated;
+
         internal override FoldRole ConstantFoldRole => FoldRole.Comparison;
 
         internal override bool TryGetComplement([NotNullWhen(true)] out BooleanExpression? complement)
         {
-            complement = negated ? new BetweenExpression(value, lower, upper, negated: false) : null;
-            return negated;
+            complement = this.Negated ? new BetweenExpression(this.Subject, this.Lower, this.Upper, negated: false) : null;
+            return this.Negated;
         }
 
         internal override bool ParallelSafe => this.OperandExpressionsParallelSafe;
 
+        // The two comparisons it stands for, where one has more to it than a
+        // constant to read.
+        private protected override void SplitForFilter(List<BooleanExpression> sink, bool negate)
+        {
+            if (this.Negated != negate || (IsRuntimeConstant(this.Lower) && IsRuntimeConstant(this.Upper)) || RunsABody(this.Subject))
+            {
+                sink.Add(negate ? new BetweenExpression(this.Subject, this.Lower, this.Upper, !this.Negated) : this);
+                return;
+            }
+            sink.Add(new GreaterThanOrEqualExpression(this.Subject, this.Lower));
+            sink.Add(new LessThanOrEqualExpression(this.Subject, this.Upper));
+        }
+
         // `v BETWEEN lo AND hi` is `lo <= v AND v <= hi`, so a column on
         // either bound seeks too (`1 BETWEEN a AND b` seeks on `a`).
         private protected override bool SeeksOn(Selection.ForceSeekProbe probe, bool negated) =>
-            (probe.IsSeekColumn(value) && probe.IsValueSide(lower) && probe.IsValueSide(upper))
-            || (probe.IsValueSide(value) && (probe.IsColumnAgainstValue(lower, value) || probe.IsColumnAgainstValue(upper, value)));
+            (probe.IsSeekColumn(this.Subject) && probe.IsValueSide(this.Lower) && probe.IsValueSide(this.Upper))
+            || (probe.IsValueSide(this.Subject) && (probe.IsColumnAgainstValue(this.Lower, this.Subject) || probe.IsColumnAgainstValue(this.Upper, this.Subject)));
 
         private readonly StringCoercionMemo subjectPromotion = new(), lowerPromotion = new(), upperPromotion = new();
 
         internal override bool IsWrittenConstant =>
-            value.IsWrittenConstant && lower.IsWrittenConstant && upper.IsWrittenConstant;
+            this.Subject.IsWrittenConstant && this.Lower.IsWrittenConstant && this.Upper.IsWrittenConstant;
 
         // A NULL-constant bound makes its half of the range UNKNOWN, so the
-        // whole range is UNKNOWN or FALSE — never TRUE. The negated form can be
+        // whole range is UNKNOWN or FALSE — never TRUE. The this.Negated form can be
         // TRUE (real answers 'T' for `2 NOT BETWEEN NULL AND 1`), so it declines.
         internal override bool IsNeverTrue =>
-            !negated && (Expression.IsNullConstant(lower) || Expression.IsNullConstant(upper));
+            !this.Negated && (Expression.IsNullConstant(this.Lower) || Expression.IsNullConstant(this.Upper));
 
         // The same UNKNOWN-or-FALSE range read through the negation: TRUE or
-        // UNKNOWN, never FALSE. That is what makes the doubly-negated
+        // UNKNOWN, never FALSE. That is what makes the doubly-this.Negated
         // `NOT x NOT BETWEEN NULL AND <bad>` never TRUE, which real settles
         // without evaluating the bound (probe-confirmed, both bound positions).
         internal override bool IsNeverFalse =>
-            negated && (Expression.IsNullConstant(lower) || Expression.IsNullConstant(upper));
+            this.Negated && (Expression.IsNullConstant(this.Lower) || Expression.IsNullConstant(this.Upper));
 
         public override bool? Run(RuntimeContext runtime)
         {
-            var v = value.Run(runtime);
+            var v = this.Subject.Run(runtime);
             var ge = CompareValuesPromoted(
-                v, lower.Run(runtime), "greater than or equal to", static (l, r) => l.CompareTo(r) >= 0,
+                v, this.Lower.Run(runtime), "greater than or equal to", static (l, r) => l.CompareTo(r) >= 0,
                 this.subjectPromotion, this.lowerPromotion);
-            // Real evaluates the range as the `value >= lower AND value <= upper`
-            // it desugars to, left to right, and stops once the lower half
+            // Real evaluates the range as the `this.Subject >= this.Lower AND this.Subject <= this.Upper`
+            // it desugars to, left to right, and stops once the this.Lower half
             // answers false — so `b BETWEEN 99999 AND b / 0` answers no rows
             // where `b BETWEEN 0 AND b / 0` is Msg 8134 (probe-confirmed, and
-            // the same under NOT). An UNKNOWN lower half still needs the upper:
+            // the same under NOT). An UNKNOWN this.Lower half still needs the upper:
             // UNKNOWN AND FALSE is FALSE, which is what makes
             // `CHECK (x BETWEEN NULL AND 5)` reject x = 10 rather than pass it.
             var inRange = ge == false
                 ? false
                 : CompareValuesPromoted(
-                    v, upper.Run(runtime), "less than or equal to", static (l, r) => l.CompareTo(r) <= 0,
+                    v, this.Upper.Run(runtime), "less than or equal to", static (l, r) => l.CompareTo(r) <= 0,
                     this.subjectPromotion, this.upperPromotion) switch
                 {
                     false => false,
                     true => ge,
                     _ => null,
                 };
-            return negated
+            return this.Negated
                 ? inRange switch { true => false, false => true, _ => null }
                 : inRange;
         }
 
         internal override BooleanExpression SettleFoldedNullComparisons(ParserContext context) =>
-            ConstantFolding.FoldsToNull(value, context)
-                || (ConstantFolding.FoldsToNull(lower, context) && ConstantFolding.FoldsToNull(upper, context))
+            ConstantFolding.FoldsToNull(this.Subject, context)
+                || (ConstantFolding.FoldsToNull(this.Lower, context) && ConstantFolding.FoldsToNull(this.Upper, context))
                 ? FoldToUnknown(this)
                 : this;
 
         internal override string DebugDisplay() =>
-            $"{value.DebugDisplay()} {(negated ? "NOT BETWEEN" : "BETWEEN")} {lower.DebugDisplay()} AND {upper.DebugDisplay()}";
+            $"{this.Subject.DebugDisplay()} {(this.Negated ? "NOT BETWEEN" : "BETWEEN")} {this.Lower.DebugDisplay()} AND {this.Upper.DebugDisplay()}";
 
-        internal override void Describe(NodeShape shape) => shape.Local(negated).Child(value).Child(lower).Child(upper);
+        internal override void Describe(NodeShape shape) => shape.Local(this.Negated).Child(this.Subject).Child(this.Lower).Child(this.Upper);
 
         internal override void VisitOperandExpressions(Action<Expression> visitor)
         {
-            visitor(value);
-            visitor(lower);
-            visitor(upper);
+            visitor(this.Subject);
+            visitor(this.Lower);
+            visitor(this.Upper);
         }
 
         internal override void Bind(BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType)
         {
-            // Same order Run compares in, so the lower bound's conflict is the
+            // Same order Run compares in, so the this.Lower bound's conflict is the
             // one reported (probe-confirmed: real names "greater than or equal
             // to" for a BETWEEN whose every operand conflicts).
-            var valueType = value.GetSqlType(batch, resolveColumnType);
-            RequireComparable(value, valueType, lower, lower.GetSqlType(batch, resolveColumnType), batch, "greater than or equal to");
-            RequireComparable(value, valueType, upper, upper.GetSqlType(batch, resolveColumnType), batch, "less than or equal to");
+            var valueType = this.Subject.GetSqlType(batch, resolveColumnType);
+            RequireComparable(this.Subject, valueType, this.Lower, this.Lower.GetSqlType(batch, resolveColumnType), batch, "greater than or equal to");
+            RequireComparable(this.Subject, valueType, this.Upper, this.Upper.GetSqlType(batch, resolveColumnType), batch, "less than or equal to");
         }
 
         internal override bool TryGetBetweenOperands([NotNullWhen(true)] out Expression? v, [NotNullWhen(true)] out Expression? lo, [NotNullWhen(true)] out Expression? hi)
         {
             // NOT BETWEEN is the non-contiguous complement (two open ranges), not
             // a single seekable range, so only the positive form exposes bounds.
-            (v, lo, hi) = (value, lower, upper);
-            return !negated;
+            (v, lo, hi) = (this.Subject, this.Lower, this.Upper);
+            return !this.Negated;
         }
     }
 
@@ -3133,27 +3222,31 @@ internal abstract class BooleanExpression : ExpressionNode
     /// </summary>
     private sealed class NotExpression(BooleanExpression inner) : BooleanExpression
     {
+        public readonly BooleanExpression Inner = inner;
+
         internal override bool ImpliedThroughEquality => false;
 
         internal override FoldRole ConstantFoldRole => FoldRole.Junction;
 
         internal override bool TryGetComplement([NotNullWhen(true)] out BooleanExpression? complement)
         {
-            complement = inner;
+            complement = this.Inner;
             return true;
         }
 
-        private protected override bool SeeksOn(Selection.ForceSeekProbe probe, bool negated) => inner.OffersSeek(probe, !negated);
+        private protected override void SplitForFilter(List<BooleanExpression> sink, bool negated) => this.Inner.SplitForFilter(sink, !negated);
 
-        internal override bool IsWrittenConstant => inner.IsWrittenConstant;
+        private protected override bool SeeksOn(Selection.ForceSeekProbe probe, bool negated) => this.Inner.OffersSeek(probe, !negated);
+
+        internal override bool IsWrittenConstant => this.Inner.IsWrittenConstant;
 
         // Three-valued NOT swaps the two verdicts and leaves UNKNOWN alone, so
         // each side reads the other's off the operand.
-        internal override bool IsNeverTrue => inner.IsNeverFalse;
+        internal override bool IsNeverTrue => this.Inner.IsNeverFalse;
 
-        internal override bool IsNeverFalse => inner.IsNeverTrue;
+        internal override bool IsNeverFalse => this.Inner.IsNeverTrue;
 
-        public override bool? Run(RuntimeContext runtime) => inner.Run(runtime) switch
+        public override bool? Run(RuntimeContext runtime) => this.Inner.Run(runtime) switch
         {
             true => false,
             false => true,
@@ -3161,23 +3254,23 @@ internal abstract class BooleanExpression : ExpressionNode
         };
 
         internal override BooleanExpression SettleFoldedNullComparisons(ParserContext context) =>
-            new NotExpression(inner.SettleFoldedNullComparisons(context));
+            new NotExpression(this.Inner.SettleFoldedNullComparisons(context));
 
-        internal override string DebugDisplay() => $"NOT {inner.DebugDisplay()}";
+        internal override string DebugDisplay() => $"NOT {this.Inner.DebugDisplay()}";
 
-        internal override void Describe(NodeShape shape) => shape.Child(inner);
+        internal override void Describe(NodeShape shape) => shape.Child(this.Inner);
 
-        internal override bool ParallelSafe => inner.ParallelSafe;
+        internal override bool ParallelSafe => this.Inner.ParallelSafe;
 
-        internal override void VisitOperandExpressions(Action<Expression> visitor) => inner.VisitOperandExpressions(visitor);
+        internal override void VisitOperandExpressions(Action<Expression> visitor) => this.Inner.VisitOperandExpressions(visitor);
 
         // A fold under a NOT still took its operands out of the tree — real
         // reports nothing for the ungrouped `b` in
         // `HAVING NOT (1 = 0 AND b > 1)`.
         internal override void VisitSurvivingOperandExpressions(Action<Expression> visitor) =>
-            inner.VisitSurvivingOperandExpressions(visitor);
+            this.Inner.VisitSurvivingOperandExpressions(visitor);
 
-        internal override void Bind(BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType) => inner.Bind(batch, resolveColumnType);
+        internal override void Bind(BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType) => this.Inner.Bind(batch, resolveColumnType);
     }
 
     /// <summary>
@@ -3194,21 +3287,21 @@ internal abstract class BooleanExpression : ExpressionNode
 
         internal override bool ParallelSafe => this.OperandExpressionsParallelSafe;
 
-        protected readonly Expression left, right;
+        public readonly Expression Left, Right;
         private readonly StringCoercionMemo leftPromotion = new(), rightPromotion = new();
         private readonly TypePairMemo comparisonType = new();
 
         private protected CompareExpression(Expression left, Expression right)
         {
-            this.left = left;
-            this.right = right;
+            this.Left = left;
+            this.Right = right;
         }
 
         // Every comparison operator, `<>` included, seeks — a NOT over one
         // flips the operator and seeks the same.
-        private protected override bool SeeksOn(Selection.ForceSeekProbe probe, bool negated) => probe.IsColumnAgainstValue(this.left, this.right);
+        private protected override bool SeeksOn(Selection.ForceSeekProbe probe, bool negated) => probe.IsColumnAgainstValue(this.Left, this.Right);
 
-        internal override void Describe(NodeShape shape) => shape.Child(this.left).Child(this.right);
+        internal override void Describe(NodeShape shape) => shape.Child(this.Left).Child(this.Right);
 
         /// <summary>
         /// Evaluates both sides, applies SQL Server type promotion to a common
@@ -3224,14 +3317,14 @@ internal abstract class BooleanExpression : ExpressionNode
         /// </summary>
         protected bool? ComparePromoted(RuntimeContext runtime, Func<SqlValue, SqlValue, bool> compare) =>
             CompareValuesPromoted(
-                this.left.Run(runtime),
-                this.right.Run(runtime),
+                this.Left.Run(runtime),
+                this.Right.Run(runtime),
                 this.OperatorName,
                 compare,
                 this.leftPromotion,
                 this.rightPromotion,
-                this.leftIsConstant ??= IsRuntimeConstant(this.left),
-                this.rightIsConstant ??= IsRuntimeConstant(this.right),
+                this.leftIsConstant ??= IsRuntimeConstant(this.Left),
+                this.rightIsConstant ??= IsRuntimeConstant(this.Right),
                 this.comparisonType);
 
         private bool? leftIsConstant, rightIsConstant;
@@ -3244,43 +3337,43 @@ internal abstract class BooleanExpression : ExpressionNode
         /// </summary>
         protected abstract string OperatorName { get; }
 
-        internal override bool IsWrittenConstant => this.left.IsWrittenConstant && this.right.IsWrittenConstant;
+        internal override bool IsWrittenConstant => this.Left.IsWrittenConstant && this.Right.IsWrittenConstant;
 
         internal override BooleanExpression SettleFoldedNullComparisons(ParserContext context) =>
-            ConstantFolding.FoldsToNull(this.left, context) || ConstantFolding.FoldsToNull(this.right, context)
+            ConstantFolding.FoldsToNull(this.Left, context) || ConstantFolding.FoldsToNull(this.Right, context)
                 ? FoldToUnknown(this)
                 : this;
 
         internal override void VisitOperandExpressions(Action<Expression> visitor)
         {
-            visitor(this.left);
-            visitor(this.right);
+            visitor(this.Left);
+            visitor(this.Right);
         }
 
         internal override void Bind(BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType) =>
-            BindComparison(this.left, this.right, batch, resolveColumnType, this.OperatorName);
+            BindComparison(this.Left, this.Right, batch, resolveColumnType, this.OperatorName);
 
         // The space-free operator token this comparison renders into a filtered-
         // index definition (=, <>, >, >=, <, <=), or null for shapes with no
         // canonical filter rendering (LIKE) — those bail the whole render.
         protected virtual string? FilterOperator => null;
 
-        internal override bool IsFilteredIndexShape => this.FilterOperator is not null && IsFilterColumn(this.left) && IsFilterConstant(this.right);
+        internal override bool IsFilteredIndexShape => this.FilterOperator is not null && IsFilterColumn(this.Left) && IsFilterConstant(this.Right);
 
-        internal override bool FilterComparesToNullLiteral => this.FilterOperator is not null && IsFilterColumn(this.left) && IsNullLiteral(this.right);
+        internal override bool FilterComparesToNullLiteral => this.FilterOperator is not null && IsFilterColumn(this.Left) && IsNullLiteral(this.Right);
 
         internal override void VisitFilterComparisons(Action<MultiPartName, Expression> visitor)
         {
             if (this.FilterOperator is not null)
-                VisitFilterComparison(this.left, this.right, visitor);
+                VisitFilterComparison(this.Left, this.Right, visitor);
         }
 
         private protected override bool TryAppendFilterDefinition(StringBuilder sb, BatchContext batch)
         {
-            if (this.FilterOperator is not { } op || !TryAppendFilterOperand(sb, this.left, batch))
+            if (this.FilterOperator is not { } op || !TryAppendFilterOperand(sb, this.Left, batch))
                 return false;
             _ = sb.Append(op);
-            return TryAppendFilterOperand(sb, this.right, batch);
+            return TryAppendFilterOperand(sb, this.Right, batch);
         }
     }
 
@@ -3459,7 +3552,7 @@ internal abstract class BooleanExpression : ExpressionNode
         public override bool? Run(RuntimeContext runtime) =>
             ComparePromoted(runtime, static (l, r) => l.Equals(r));
 
-        internal override string DebugDisplay() => $"{left.DebugDisplay()} = {right.DebugDisplay()}";
+        internal override string DebugDisplay() => $"{this.Left.DebugDisplay()} = {this.Right.DebugDisplay()}";
 
         protected override string OperatorName => "equal to";
 
@@ -3469,8 +3562,8 @@ internal abstract class BooleanExpression : ExpressionNode
 
         internal override bool TryGetEqualityOperands([NotNullWhen(true)] out Expression? l, [NotNullWhen(true)] out Expression? r)
         {
-            l = left;
-            r = right;
+            l = this.Left;
+            r = this.Right;
             return true;
         }
     }
@@ -3486,8 +3579,8 @@ internal abstract class BooleanExpression : ExpressionNode
     {
         public override bool? Run(RuntimeContext runtime)
         {
-            var l = this.left.Run(runtime);
-            var r = this.right.Run(runtime);
+            var l = this.Left.Run(runtime);
+            var r = this.Right.Run(runtime);
             if (l.IsNull || r.IsNull)
                 return (l.IsNull && r.IsNull) != negated;
             return negated
@@ -3497,9 +3590,9 @@ internal abstract class BooleanExpression : ExpressionNode
 
         internal override BooleanExpression SettleFoldedNullComparisons(ParserContext context) => this;
 
-        internal override void Describe(NodeShape shape) => shape.Local(negated).Child(this.left).Child(this.right);
+        internal override void Describe(NodeShape shape) => shape.Local(negated).Child(this.Left).Child(this.Right);
 
-        internal override string DebugDisplay() => $"{left.DebugDisplay()} {(negated ? "<>" : "=")} {right.DebugDisplay()}";
+        internal override string DebugDisplay() => $"{this.Left.DebugDisplay()} {(negated ? "<>" : "=")} {this.Right.DebugDisplay()}";
 
         protected override string OperatorName => negated ? "not equal to" : "equal to";
     }
@@ -3509,18 +3602,18 @@ internal abstract class BooleanExpression : ExpressionNode
         internal override bool ImpliedThroughEquality => false;
 
         /// <summary>The two sides, for <see cref="TryRebindOperands"/>.</summary>
-        internal (Expression Left, Expression Right) Operands => (this.left, this.right);
+        internal (Expression Left, Expression Right) Operands => (this.Left, this.Right);
 
         internal override bool TryGetComplement([NotNullWhen(true)] out BooleanExpression? complement)
         {
-            complement = new EqualityExpression(left, right);
+            complement = new EqualityExpression(this.Left, this.Right);
             return true;
         }
 
         public override bool? Run(RuntimeContext runtime) =>
             ComparePromoted(runtime, static (l, r) => !l.Equals(r));
 
-        internal override string DebugDisplay() => $"{left.DebugDisplay()} <> {right.DebugDisplay()}";
+        internal override string DebugDisplay() => $"{this.Left.DebugDisplay()} <> {this.Right.DebugDisplay()}";
 
         protected override string OperatorName => "not equal to";
 
@@ -3532,7 +3625,7 @@ internal abstract class BooleanExpression : ExpressionNode
         public override bool? Run(RuntimeContext runtime) =>
             ComparePromoted(runtime, static (l, r) => l.CompareTo(r) > 0);
 
-        internal override string DebugDisplay() => $"{left.DebugDisplay()} > {right.DebugDisplay()}";
+        internal override string DebugDisplay() => $"{this.Left.DebugDisplay()} > {this.Right.DebugDisplay()}";
 
         protected override string OperatorName => "greater than";
 
@@ -3540,7 +3633,7 @@ internal abstract class BooleanExpression : ExpressionNode
 
         internal override bool TryGetRangeOperands([NotNullWhen(true)] out Expression? l, out RangeComparison op, [NotNullWhen(true)] out Expression? r)
         {
-            (l, op, r) = (left, RangeComparison.Greater, right);
+            (l, op, r) = (this.Left, RangeComparison.Greater, this.Right);
             return true;
         }
     }
@@ -3550,7 +3643,7 @@ internal abstract class BooleanExpression : ExpressionNode
         public override bool? Run(RuntimeContext runtime) =>
             ComparePromoted(runtime, static (l, r) => l.CompareTo(r) >= 0);
 
-        internal override string DebugDisplay() => $"{left.DebugDisplay()} >= {right.DebugDisplay()}";
+        internal override string DebugDisplay() => $"{this.Left.DebugDisplay()} >= {this.Right.DebugDisplay()}";
 
         protected override string OperatorName => "greater than or equal to";
 
@@ -3558,7 +3651,7 @@ internal abstract class BooleanExpression : ExpressionNode
 
         internal override bool TryGetRangeOperands([NotNullWhen(true)] out Expression? l, out RangeComparison op, [NotNullWhen(true)] out Expression? r)
         {
-            (l, op, r) = (left, RangeComparison.GreaterOrEqual, right);
+            (l, op, r) = (this.Left, RangeComparison.GreaterOrEqual, this.Right);
             return true;
         }
     }
@@ -3568,7 +3661,7 @@ internal abstract class BooleanExpression : ExpressionNode
         public override bool? Run(RuntimeContext runtime) =>
             ComparePromoted(runtime, static (l, r) => l.CompareTo(r) < 0);
 
-        internal override string DebugDisplay() => $"{left.DebugDisplay()} < {right.DebugDisplay()}";
+        internal override string DebugDisplay() => $"{this.Left.DebugDisplay()} < {this.Right.DebugDisplay()}";
 
         protected override string OperatorName => "less than";
 
@@ -3576,7 +3669,7 @@ internal abstract class BooleanExpression : ExpressionNode
 
         internal override bool TryGetRangeOperands([NotNullWhen(true)] out Expression? l, out RangeComparison op, [NotNullWhen(true)] out Expression? r)
         {
-            (l, op, r) = (left, RangeComparison.Less, right);
+            (l, op, r) = (this.Left, RangeComparison.Less, this.Right);
             return true;
         }
     }
@@ -3586,7 +3679,7 @@ internal abstract class BooleanExpression : ExpressionNode
         public override bool? Run(RuntimeContext runtime) =>
             ComparePromoted(runtime, static (l, r) => l.CompareTo(r) <= 0);
 
-        internal override string DebugDisplay() => $"{left.DebugDisplay()} <= {right.DebugDisplay()}";
+        internal override string DebugDisplay() => $"{this.Left.DebugDisplay()} <= {this.Right.DebugDisplay()}";
 
         protected override string OperatorName => "less than or equal to";
 
@@ -3594,7 +3687,7 @@ internal abstract class BooleanExpression : ExpressionNode
 
         internal override bool TryGetRangeOperands([NotNullWhen(true)] out Expression? l, out RangeComparison op, [NotNullWhen(true)] out Expression? r)
         {
-            (l, op, r) = (left, RangeComparison.LessOrEqual, right);
+            (l, op, r) = (this.Left, RangeComparison.LessOrEqual, this.Right);
             return true;
         }
     }
@@ -3616,30 +3709,30 @@ internal abstract class BooleanExpression : ExpressionNode
         internal override FoldRole ConstantFoldRole => FoldRole.None;
 
         private readonly LikeMatcher.Cache patterns = new(forPatIndex: false);
-        private readonly Expression? escape = escape;
-        private readonly bool negated = negated;
+        public readonly Expression? Escape = escape;
+        public readonly bool Negated = negated;
 
         // A pattern seeks on its literal prefix, so one that leads with `%` or
         // `_` has none to seek on; a pattern read from a variable or column is
         // settled at run time, which real's plan leaves to a dynamic seek.
         private protected override bool SeeksOn(Selection.ForceSeekProbe probe, bool negated) =>
-            probe.IsSeekColumn(this.left) && probe.ReadsAsString(this.left) && probe.IsValueSide(this.right) && !probe.ConvertsColumn(this.left, this.right)
-            && (this.right is not Value { Constant: { IsNull: false, Type.Category: SqlTypeCategory.String } pattern }
+            probe.IsSeekColumn(this.Left) && probe.ReadsAsString(this.Left) && probe.IsValueSide(this.Right) && !probe.ConvertsColumn(this.Left, this.Right)
+            && (this.Right is not Value { Constant: { IsNull: false, Type.Category: SqlTypeCategory.String } pattern }
                 || pattern.AsString is not ['%' or '_', ..]);
 
         internal override bool TryGetLikeOperands([NotNullWhen(true)] out Expression? subject, [NotNullWhen(true)] out Expression? pattern, out Expression? escape, out bool negated)
         {
-            subject = this.left;
-            pattern = this.right;
-            escape = this.escape;
-            negated = this.negated;
+            subject = this.Left;
+            pattern = this.Right;
+            escape = this.Escape;
+            negated = this.Negated;
             return true;
         }
 
         public override bool? Run(RuntimeContext runtime)
         {
-            var l = left.Run(runtime);
-            var r = right.Run(runtime);
+            var l = this.Left.Run(runtime);
+            var r = this.Right.Run(runtime);
             if (l.IsNull || r.IsNull)
                 return null;
 
@@ -3647,7 +3740,7 @@ internal abstract class BooleanExpression : ExpressionNode
             // and all (probed 2026-10-19 against SQL Server 2025: 0x61 matches
             // 0x61 alone, 0x6125 — 'a%' — matches neither 0x61 nor 0x6162).
             if (l.Type is ImageSqlType || r.Type is ImageSqlType)
-                return l.AsBytes.AsSpan().SequenceEqual(r.AsBytes) ^ this.negated;
+                return l.AsBytes.AsSpan().SequenceEqual(r.AsBytes) ^ this.Negated;
 
             // A non-string operand is implicitly converted to varchar, matching
             // real SQL Server (probe-confirmed: int / decimal / float / date /
@@ -3661,13 +3754,13 @@ internal abstract class BooleanExpression : ExpressionNode
                 r = r.CoerceTo(SqlType.Varchar);
 
             char? escapeChar = null;
-            if (this.escape is not null)
+            if (this.Escape is not null)
             {
                 // A NULL escape escapes nothing, and any other type converts
                 // to varchar(1) with that conversion's own overflow errors
                 // (probed 2026-09-25 against SQL Server 2025: ESCAPE 1 is '1',
                 // ESCAPE 1.5 is Msg 8115).
-                var e = this.escape.Run(runtime);
+                var e = this.Escape.Run(runtime);
                 if (!e.IsNull)
                 {
                     if (e.Type.Category != SqlTypeCategory.String)
@@ -3699,7 +3792,7 @@ internal abstract class BooleanExpression : ExpressionNode
             var slack = !SqlType.IsNationalStringCategory(l.Type) && !SqlType.IsNationalStringCategory(r.Type);
             var matched = this.patterns.Get(Expressions.StringScalars.TextUnder(r, resolved.Collation), escapeChar, resolved.Collation)
                 .IsMatch(Expressions.StringScalars.TextUnder(l, resolved.Collation), slack);
-            return matched ^ this.negated;
+            return matched ^ this.Negated;
         }
 
         /// <summary>
@@ -3722,20 +3815,20 @@ internal abstract class BooleanExpression : ExpressionNode
             Expressions.VectorArguments.RejectVector(type, "like", argumentIndex, 6);
         }
 
-        internal override string DebugDisplay() => this.escape is null
-            ? $"{left.DebugDisplay()} {(this.negated ? "NOT LIKE" : "LIKE")} {right.DebugDisplay()}"
-            : $"{left.DebugDisplay()} {(this.negated ? "NOT LIKE" : "LIKE")} {right.DebugDisplay()} ESCAPE {this.escape.DebugDisplay()}";
+        internal override string DebugDisplay() => this.Escape is null
+            ? $"{this.Left.DebugDisplay()} {(this.Negated ? "NOT LIKE" : "LIKE")} {this.Right.DebugDisplay()}"
+            : $"{this.Left.DebugDisplay()} {(this.Negated ? "NOT LIKE" : "LIKE")} {this.Right.DebugDisplay()} ESCAPE {this.Escape.DebugDisplay()}";
 
-        internal override void Describe(NodeShape shape) => shape.Local(this.negated).Child(this.left).Child(this.right).Child(this.escape);
+        internal override void Describe(NodeShape shape) => shape.Local(this.Negated).Child(this.Left).Child(this.Right).Child(this.Escape);
 
         protected override string OperatorName => "like";
 
         internal override void VisitOperandExpressions(Action<Expression> visitor)
         {
-            visitor(this.left);
-            visitor(this.right);
-            if (this.escape is not null)
-                visitor(this.escape);
+            visitor(this.Left);
+            visitor(this.Right);
+            if (this.Escape is not null)
+                visitor(this.Escape);
         }
 
         internal override void Bind(BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType)
@@ -3743,9 +3836,9 @@ internal abstract class BooleanExpression : ExpressionNode
             // LIKE matches strings rather than comparing the two types, so the
             // comparison grid doesn't apply — `textcol LIKE 'a%'` is legal
             // where `textcol = 'a'` is not; only the collations must resolve.
-            var leftType = left.GetSqlType(batch, resolveColumnType);
-            var rightType = right.GetSqlType(batch, resolveColumnType);
-            if (UndeclaredParameterDeduction.NoteLike(left, leftType, right, rightType))
+            var leftType = this.Left.GetSqlType(batch, resolveColumnType);
+            var rightType = this.Right.GetSqlType(batch, resolveColumnType);
+            if (UndeclaredParameterDeduction.NoteLike(this.Left, leftType, this.Right, rightType))
                 return;
             RejectUncomparableLikeArgument(leftType, 1);
             RejectUncomparableLikeArgument(rightType, 2);
@@ -3756,8 +3849,8 @@ internal abstract class BooleanExpression : ExpressionNode
             if ((leftType is ImageSqlType && SqlType.IsStringCategory(rightType)) || (rightType is ImageSqlType && SqlType.IsStringCategory(leftType)))
                 throw SimulatedSqlException.InvalidArgumentDataType(rightType.SqlServerName, 2, "like");
             RequireResolvableCollation(leftType, rightType, "like");
-            if (this.escape is not null)
-                RejectUncomparableLikeArgument(this.escape.GetSqlType(batch, resolveColumnType), 3);
+            if (this.Escape is not null)
+                RejectUncomparableLikeArgument(this.Escape.GetSqlType(batch, resolveColumnType), 3);
         }
     }
 }

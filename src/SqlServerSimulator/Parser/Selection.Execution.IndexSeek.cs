@@ -2866,7 +2866,7 @@ internal sealed partial class Selection
         bool[]? filtered = null;
         for (var i = 0; i < sources.Length; i++)
         {
-            if (TryNarrowMaterializedSource(sources[i], conjuncts, sources, batch, outerResolver) is { } kept)
+            if (TryNarrowMaterializedSource(sources[i], conjuncts, sources, joins, batch, outerResolver) is { } kept)
             {
                 narrowed ??= (FromSource[])sources.Clone();
                 if (seekedCandidates is null)
@@ -2886,7 +2886,7 @@ internal sealed partial class Selection
                 [sources[i]], NoJoins, excluders, batch, outerResolver, planSources: sources, out var candidates, out var keyed);
             if (ReferenceEquals(seeked[0], sources[i]))
             {
-                if (TryPrefilterJoinSource(sources[i], conjuncts, sources, batch, outerResolver) is { } prefiltered)
+                if (TryPrefilterJoinSource(sources[i], conjuncts, sources, joins, batch, outerResolver) is { } prefiltered)
                 {
                     narrowed ??= (FromSource[])sources.Clone();
                     narrowed[i] = prefiltered;
@@ -3147,7 +3147,7 @@ internal sealed partial class Selection
             var seeked = MaybeApplyIndexSeek(
                 [sources[i]], NoJoins, narrowing, batch, outerResolver: null, planSources: sources, out var candidates, out _);
             var replacement = ReferenceEquals(seeked[0], sources[i])
-                ? TryPrefilterJoinSource(sources[i], conjuncts, sources, batch, outerResolver: null)
+                ? TryPrefilterJoinSource(sources[i], conjuncts, sources, joins, batch, outerResolver: null)
                 : seeked[0];
             if (replacement is null)
                 continue;

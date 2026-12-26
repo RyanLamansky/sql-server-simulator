@@ -220,6 +220,7 @@ partial class Simulation
         // argument or an unknown column reports while compiling the way real
         // does rather than once a candidate row pairs up.
         onPredicate.Bind(context.Batch, resolveTypeBoth);
+        onPredicate = BooleanExpression.OrderedForFilter(onPredicate, context.Batch, resolveTypeBoth);
 
         // WHEN clauses.
         var whenClauses = ParseMergeWhenClauses(context, destinationTable, sourceView, destinationName.ToString(), targetAlias, defaultTargetName, sourceAlias, sourceColumnNames, sourceSchema);

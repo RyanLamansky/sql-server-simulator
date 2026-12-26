@@ -127,7 +127,7 @@ partial class Simulation
             {
                 using var scope = EnterTargetScope(context, targetName, table, sourceView);
                 using var notingReads = ParserScope.Enter(ref context.TargetReads, targetReads = []);
-                where = Selection.ParseAndBindPredicate(context, Selection.TargetColumnTypeResolver(context.CurrentDatabase, targetName, table, sourceView));
+                where = Selection.OrderedForSeeks(Selection.ParseAndBindPredicate(context, Selection.TargetColumnTypeResolver(context.CurrentDatabase, targetName, table, sourceView)), table);
             }
         }
         Selection.ParseOptionalDmlOptionClause(context);

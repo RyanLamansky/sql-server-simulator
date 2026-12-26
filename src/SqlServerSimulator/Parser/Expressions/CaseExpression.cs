@@ -41,6 +41,11 @@ namespace SqlServerSimulator.Parser.Expressions;
 internal sealed class CaseExpression : Expression
 {
     private readonly Expression? input;
+
+    public bool IsSimple => this.input is not null;
+
+    public int BranchCount => this.thens.Length;
+
     private readonly BooleanExpression[]? searchedWhens;
     private readonly Expression[]? compareValues;
     private readonly Expression[] thens;
@@ -553,7 +558,7 @@ internal sealed class CaseExpression : Expression
 
         var parsed = new CaseExpression(
             input,
-            input is null ? [.. searchedWhensList!] : null,
+            input is null ? Array.ConvertAll([.. searchedWhensList!], BooleanExpression.AsWrittenCondition) : null,
             input is not null ? [.. compareValuesList!] : null,
             [.. thens],
             elseBranch,

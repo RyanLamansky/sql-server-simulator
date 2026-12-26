@@ -105,11 +105,18 @@ partial class Selection
                     excluder.CollectConjuncts(conjuncts);
             }
 
+            // A conjunct that may raise doesn't pass one that stays behind,
+            // which keeps rows from it.
             List<BooleanExpression>? templates = null;
+            var leavesOne = false;
             foreach (var conjunct in conjuncts)
             {
+                if (leavesOne && conjunct.MayRaise)
+                    continue;
                 if (TryTemplateConjunct(conjunct, sources, i, batch) is { } template)
                     (templates ??= []).Add(template);
+                else
+                    leavesOne = true;
             }
 
             if (templates is null || push(templates) is not { } pushed)
@@ -158,7 +165,7 @@ partial class Selection
                 if (source != index)
                     return null;
                 namesTheSource = true;
-                return new ProjectionSlot(column);
+                return new ProjectionSlot(column, sources[index].Columns[column].Type);
             }
 
             if (!operand.IsRowIndependent)
@@ -209,7 +216,7 @@ partial class Selection
                     if (ordinal < 0)
                         return null;
                     namesAColumn = true;
-                    return new ProjectionSlot(ordinal);
+                    return new ProjectionSlot(ordinal, type: null);
                 }
                 if (!operand.IsRowIndependent)
                     return null;
@@ -270,20 +277,15 @@ partial class Selection
     /// WHERE. Declines (null) when no template survives — a slot whose output
     /// column is an expression rather than a plain column projection can't be
     /// written as a filter over the body's row.
-    /// <para>
-    /// The appended conjuncts go <em>after</em> the body's own, so the body's
-    /// WHERE still decides first for every row it excluded before.
-    /// </para>
     /// </summary>
     private static Selection? BuildPushedProjection(ProjectionPushdown shape, List<BooleanExpression> templates)
     {
-        var bound = RebindTemplates(templates, ordinal => BodyColumnReference(shape.Expressions, ordinal));
+        var bound = RebindTemplates(templates, ordinal => BodyColumnReference(shape.Expressions, ordinal), shape.Schema);
         if (bound is null)
             return null;
 
-        var excluders = new List<BooleanExpression>(shape.Excluders.Count + bound.Count);
-        excluders.AddRange(shape.Excluders);
-        excluders.AddRange(bound);
+        List<BooleanExpression> excluders = [BooleanExpression.MergedFilter(shape.Excluders, bound)];
+        OrderForSeeks(shape.Sources, shape.Joins, excluders, binding: false);
         // The plan the closure belongs to, for recognizing a row-address run
         // of it (see ExecuteWithRowAddresses); assigned once the plan exists.
         Selection? self = null;
@@ -324,26 +326,130 @@ partial class Selection
     /// Rebinds every template that can be rebound, dropping the rest; null when
     /// none survives. <paramref name="slotColumn"/> answers what the body reads
     /// at an output ordinal — a column, or a grouped body's grouping expression
-    /// — or null, which declines that template.
+    /// — or null, which declines that template. One that may raise is dropped
+    /// too once another before it is, which would have kept rows from it.
     /// </summary>
+    /// <remarks>
+    /// A template weighs what it does in the query it comes from, and as much
+    /// more as what the body evaluates in place of its columns: with
+    /// <c>x / d</c> for <c>q</c>, <c>q &gt; 1</c> comes after the body's own
+    /// <c>d &lt;&gt; 0</c>, which it would raise ahead of.
+    /// </remarks>
     private static List<BooleanExpression>? RebindTemplates(
-        List<BooleanExpression> templates, Func<int, Expression?> slotColumn)
+        List<BooleanExpression> templates, Func<int, Expression?> slotColumn, SqlType[] schema)
     {
         List<BooleanExpression>? bound = null;
+        var dropsOne = false;
         foreach (var template in templates)
         {
-            var rebound = RebindTemplate(template, operand => operand switch
+            var substituted = new List<Expression>();
+            // A union's branch may have a column of another type than the union
+            // gives it, which is the one the enclosing query compares and reads
+            // the text of. Comparing it with constants of that type comes to the
+            // same where nothing is lost on the way, and leaves an index to seek.
+            var compared = ComparedSlot(template);
+            var staysAsItIs = compared is { Type: { } to } && WidensExactly(schema[compared.Ordinal], to);
+            Expression? Column(int ordinal, SqlType? type)
             {
-                ProjectionSlot slot => slotColumn(slot.Ordinal),
-                SlotExpression slotted => slotted.Bind(slotColumn),
-                Value constant => constant,
+                if (slotColumn(ordinal) is not { } column)
+                    return null;
+                if (type is not null && !staysAsItIs && !HoldsAlike(schema[ordinal], type))
+                    column = new ConvertedColumn(column, type);
+                if (column is not Reference)
+                    substituted.Add(column);
+                return column;
+            }
+
+            var rebound = dropsOne && template.MayRaise ? null : RebindTemplate(template, operand => operand switch
+            {
+                ProjectionSlot slot => Column(slot.Ordinal, slot.Type),
+                SlotExpression slotted => slotted.Bind(Column),
+                Value constant => staysAsItIs ? ComparedAs(constant, compared!.Type!) : constant,
                 _ => null,
             });
-            if (rebound is not null)
-                (bound ??= []).Add(rebound);
+            if (rebound is null)
+            {
+                dropsOne = true;
+                continue;
+            }
+            rebound.WeighMore(substituted);
+            (bound ??= []).Add(rebound);
         }
 
         return bound;
+    }
+
+    /// <summary>The one column a template compares with constants, itself and not its text, or null.</summary>
+    private static ProjectionSlot? ComparedSlot(BooleanExpression template)
+    {
+        if (template.MatchesPattern)
+            return null;
+        ProjectionSlot? compared = null;
+        var alone = true;
+        _ = RebindTemplate(template, operand =>
+        {
+            if (operand is ProjectionSlot slot && (compared is null || compared.Ordinal == slot.Ordinal))
+                compared = slot;
+            else
+                alone &= operand is Value;
+            return operand;
+        });
+        return alone ? compared : null;
+    }
+
+    /// <summary>
+    /// <paramref name="constant"/> in the type a column of
+    /// <paramref name="type"/> compares with it in, or null where it can't be
+    /// converted, which is for the enclosing query to report.
+    /// </summary>
+    private static Value? ComparedAs(Value constant, SqlType type)
+    {
+        var value = constant.Constant;
+        if (value.IsNull || value.Type == type)
+            return constant;
+        try
+        {
+            return Value.NonLiteral(value.CoerceTo(BooleanExpression.ComparisonType(type, value.Type, rightIsConstant: true)));
+        }
+        catch (Exception e) when (e is SimulatedSqlException or NotSupportedException)
+        {
+            return null;
+        }
+    }
+
+    // Whether the values of one type are those of another to whatever reads them.
+    private static bool HoldsAlike(SqlType from, SqlType to) =>
+        from == to
+        || (from.Collation == to.Collation && ((from is VarcharSqlType && to is VarcharSqlType) || (from is NVarcharSqlType && to is NVarcharSqlType)));
+
+    // Whether each value of one type converts to another without losing or
+    // gaining anything a comparison would see.
+    private static bool WidensExactly(SqlType from, SqlType to) =>
+        HoldsAlike(from, to)
+        || (from.PairClass, to.PairClass) switch
+        {
+            (TypePairClass.AnsiString, TypePairClass.AnsiString) or (TypePairClass.UnicodeString, TypePairClass.UnicodeString) => from.Collation == to.Collation,
+            (TypePairClass.AnsiString, TypePairClass.UnicodeString) => from.Collation?.ForUnicodeStorage() == to.Collation,
+            (TypePairClass.Integer, TypePairClass.Integer) or (TypePairClass.Approximate, TypePairClass.Approximate) => true,
+            (TypePairClass.Integer, TypePairClass.ExactNumeric) => to.Category == SqlTypeCategory.Decimal,
+            (TypePairClass.ExactNumeric, TypePairClass.ExactNumeric) => from is DecimalSqlType { scale: var scale } && to is DecimalSqlType { scale: var toScale } && scale <= toScale,
+            (TypePairClass.Date, TypePairClass.LegacyDateTime) => to == SqlType.DateTime,
+            (TypePairClass.Date, TypePairClass.DateTime2) => true,
+            // A datetime converts to this what it does to the constant's type.
+            (TypePairClass.LegacyDateTime, TypePairClass.DateTime2) => to is DateTime2SqlType { precision: 7 },
+            _ => false,
+        };
+
+    /// <summary>A body's column in the type an enclosing set operation gives it.</summary>
+    private sealed class ConvertedColumn(Expression column, SqlType type) : Expression
+    {
+        public override SqlValue Run(RuntimeContext runtime) => column.Run(runtime).CoerceTo(type);
+
+        public override SqlType GetSqlType(BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType) => type;
+
+        internal override string DebugDisplay() => column.DebugDisplay();
+
+        internal override void Describe(NodeShape shape) => shape.Local(type).Child(column);
     }
 
     /// <summary>
@@ -356,9 +462,9 @@ partial class Selection
     /// </summary>
     private static BooleanExpression? RebindTemplate(
         BooleanExpression template, Func<Expression, Expression?> rebind) =>
-        template is KeySetMembership membership
+        (template is KeySetMembership membership
             ? membership.TryRebind(rebind)
-            : BooleanExpression.TryRebindOperands(template, rebind);
+            : BooleanExpression.TryRebindOperands(template, rebind))?.WeighedAs(template);
 
     /// <summary>
     /// Records the pushdown shape of a <b>GROUP BY</b> body — a grouped
@@ -426,11 +532,13 @@ partial class Selection
     {
         var bound = RebindTemplates(
             templates,
-            ordinal => ordinal >= 0 && ordinal < shape.GroupingColumns.Length ? shape.GroupingColumns[ordinal] : null);
+            ordinal => ordinal >= 0 && ordinal < shape.GroupingColumns.Length ? shape.GroupingColumns[ordinal] : null,
+            shape.Schema);
         if (bound is null)
             return null;
 
         var from = shape.From.WithExtraExcluders(bound);
+        OrderForSeeks(shape.Sources, shape.Joins, from.Excluders, binding: false);
         return new Selection(
             shape.Schema,
             shape.ColumnNames,
@@ -587,7 +695,10 @@ partial class Selection
                 }
 
                 var (_, bodyOrdinal) = FindSourceColumn(sources, body.ReferencedName);
-                if (push([new KeySetMembership(new ProjectionSlot(bodyOrdinal), common, keys)]) is not { } reduced)
+                var membership = new KeySetMembership(new ProjectionSlot(bodyOrdinal, sources[i].Columns[bodyOrdinal].Type), common, keys);
+                // Real's join comes after the body's own filter.
+                membership.WeighLast();
+                if (push([membership]) is not { } reduced)
                     continue;
                 rewritten ??= (FromSource[])sources.Clone();
                 rewritten[i] = sources[i].WithPushedPlan(reduced);
@@ -785,9 +896,12 @@ partial class Selection
     /// Replaced by the body's own projection expression before the predicate is
     /// ever evaluated; reaching <see cref="Run"/> would mean a rebind escaped.
     /// </summary>
-    private sealed class ProjectionSlot(int ordinal) : Expression
+    private sealed class ProjectionSlot(int ordinal, SqlType? type) : Expression
     {
         public readonly int Ordinal = ordinal;
+
+        /// <summary>The column's type in the query that wrote the conjunct, or null where the body's stands.</summary>
+        public readonly SqlType? Type = type;
 
         public override SqlValue Run(RuntimeContext runtime) =>
             throw new NotSupportedException("A pushed-predicate projection slot must be rebound before it runs.");
@@ -828,23 +942,25 @@ partial class Selection
     /// </summary>
     /// <remarks>
     /// Only an expression that is NULL whenever a column it reads is NULL
-    /// qualifies — columns, literals, arithmetic, unary minus and the
-    /// conversions — since the residual invariant rests on the rebuilt
-    /// predicate reading UNKNOWN over a NULL-extended row, as the plain shapes
-    /// do.
+    /// qualifies — columns, literals, arithmetic, unary minus, the conversions
+    /// and the functions that answer NULL for a NULL argument — since the
+    /// residual invariant rests on the rebuilt predicate reading UNKNOWN over a
+    /// NULL-extended row, as the plain shapes do.
     /// </remarks>
     private sealed class SlotExpression : Expression
     {
         private readonly Expression written;
         private readonly MultiPartName[] names;
         private readonly int[] ordinals;
+        private readonly SqlType[] columnTypes;
         private readonly SqlType type;
 
         /// <summary>The body's expressions each name reads, in <see cref="names"/>' order; null on a template.</summary>
         private readonly Expression[]? bound;
 
-        private SlotExpression(Expression written, MultiPartName[] names, int[] ordinals, SqlType type, Expression[]? bound)
+        private SlotExpression(Expression written, MultiPartName[] names, int[] ordinals, SqlType[] columnTypes, SqlType type, Expression[]? bound)
         {
+            this.columnTypes = columnTypes;
             this.written = written;
             this.names = names;
             this.ordinals = ordinals;
@@ -878,6 +994,10 @@ partial class Selection
                         }
                         return false;
                     case Value or Parenthesized or Expressions.Negate or Add or Subtract or Multiply or Divide or Modulus or Cast or ConvertExpression:
+                    case AbsoluteValue or BitwiseNot or Ceiling or Floor or Sign or DateAdd or DateDiff or DatePart:
+                    // ROUND(x, n, NULL) isn't NULL.
+                    case Round when shape.ChildNodes is [_, _] or [_, _, null]:
+                    case CharIndex or Left or LeftTrim or Length or Lower or Replace or Reverse or Right or RightTrim or Substring or Trim or Upper:
                         return state.Qualifies;
                     default:
                         state.Qualifies = false;
@@ -897,7 +1017,7 @@ partial class Selection
             {
                 return null;
             }
-            return new SlotExpression(operand, [.. names], [.. ordinals], type, bound: null);
+            return new SlotExpression(operand, [.. names], [.. ordinals], [.. ordinals.Select(ordinal => columns[ordinal].Type)], type, bound: null);
         }
 
         private static int IndexOfName(List<MultiPartName> names, MultiPartName name)
@@ -914,16 +1034,16 @@ partial class Selection
         /// This template over a body whose column at each ordinal
         /// <paramref name="slotColumn"/> answers; null when one of them doesn't.
         /// </summary>
-        public SlotExpression? Bind(Func<int, Expression?> slotColumn)
+        public SlotExpression? Bind(Func<int, SqlType?, Expression?> slotColumn)
         {
             var bound = new Expression[this.ordinals.Length];
             for (var i = 0; i < bound.Length; i++)
             {
-                if (slotColumn(this.ordinals[i]) is not { } column)
+                if (slotColumn(this.ordinals[i], this.columnTypes[i]) is not { } column)
                     return null;
                 bound[i] = column;
             }
-            return new SlotExpression(this.written, this.names, this.ordinals, this.type, bound);
+            return new SlotExpression(this.written, this.names, this.ordinals, this.columnTypes, this.type, bound);
         }
 
         public override SqlValue Run(RuntimeContext runtime)

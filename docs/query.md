@@ -9,7 +9,7 @@
   Reachable in any boolean context (WHERE / HAVING / ON / CASE-WHEN / CHECK); bare SELECT-list use raises Msg 156 in real SQL Server because `IS` isn't a value operator.
 - `[NOT] BETWEEN` desugars to `value >= lower AND value <= upper` (inclusive on both ends, probe-confirmed).
   Reversed bounds (low > high) collapse to a definite false; NULL in any operand position propagates through three-valued AND.
-  `value` is evaluated once per row by `BetweenExpression.Run` (the desugaring is per-row semantics, not duplicated evaluation), and the desugared halves are evaluated **left to right with the AND's own short-circuit**: a lower half that answers false settles the range, so `b BETWEEN 99999 AND b / 0` answers rows where `b BETWEEN 0 AND b / 0` is Msg 8134, and the same holds under `NOT` (probe-confirmed).
+  `BetweenExpression.Run` evaluates `value` once per row, then the lower half and, unless that is false, the upper one; a filter with a bound that isn't a constant evaluates the two comparisons in [its own order](#the-order-a-filters-tests-run-in).
   An UNKNOWN lower half still evaluates the upper one — UNKNOWN AND FALSE is FALSE, which is what makes `CHECK (x BETWEEN NULL AND 5)` reject `x = 10`.
   BETWEEN binds tighter than the surrounding AND/OR, so `value between a and b and other` parses as `(value between a and b) AND (other)`; bounds may be arbitrary value expressions (Expression.Parse stops at the trailing AND keyword).
 - Quantified comparison (`Parser/BooleanExpression.cs` — `QuantifiedComparisonExpression`): all six operators (`=`, `<>`, `<`, `<=`, `>`, `>=`) plus T-SQL synonyms (`!=` → `<>`, `!<` → `>=`, `!>` → `<=`) fold at parse time into a `ComparisonOp` enum.
@@ -113,7 +113,7 @@ With carried columns, the same view (whose six columns read four columns it does
   Not modeled yet.
 - **A filter inside a query run per enclosing row** stays above a `DISTINCT` or set-operation body past its leftmost source, over a plain column or an expression of one alike (see the [pushdown](joins.md#where-pushdown-into-a-view--derived-table-body)), where real answers such a filter on a column.
   Not modeled yet.
-- The written-order `WHERE` (`WHERE x > -100 AND k <> 3`, which real answers by testing the cheap conjunct first over a base table too) and a `HAVING` on grouping columns (which real applies beneath the grouping, again over a base table too) are the query-wide orderings of [the backlog](backlog.md), not this section's.
+- A `HAVING` on grouping columns, which real applies beneath the grouping, over a base table too (`GROUP BY k, 10 / (k - 3) HAVING k <> 3` answers there), is [the backlog](backlog.md)'s, not this section's.
 - **Settled — don't re-pitch: the shapes whose answer follows real's plan.**
   A guard on the preserved side of an outer join over a computed column of the NULL-supplied side (`CASE WHEN b.k % 1000 = 3 THEN 0 ELSE d.x END … FROM b LEFT JOIN v d ON b.k = d.k`) raised in 20 of the 28 plan and layout combinations probed and answered in the rest, a filter on the other side of an inner join answered in 26 of 28 (a loop join over a heap raised), and a `TOP (n) … WHERE k % 1000 <> 3 ORDER BY x` raises over 20,000 rows where the same query over four answers — real computes the sort key ahead of the filter there even over a base table (probed 2026-10-17 against SQL Server 2025).
   The simulator evaluates the column at its reader in all three and answers.
@@ -154,7 +154,7 @@ A predicate real evaluates once per execution rather than folding — `@v = 1`, 
 
 The **range's implicit `AND` absorbs the same way**: `value BETWEEN lower AND upper` is `value >= lower AND value <= upper`, so a half that folds to a written-constant FALSE settles the range whatever the other half would have done.
 `WHERE 84 BETWEEN <bad> AND 61` answers no rows (the `84 <= 61` half is FALSE), the `NOT` spelling answers every row, `CHECK (84 BETWEEN x / 0 AND 61)` rejects with Msg 547 rather than raising, and `HAVING 84 BETWEEN b AND 61` reports nothing for the ungrouped `b` — all probe-confirmed.
-It takes a *constant* half: `WHERE 84 BETWEEN <bad> AND 99` still raises, and so does `WHERE col BETWEEN col / 0 AND 1`, where real's own answer (no rows) comes from a plan-dependent evaluation order rather than a fold.
+It takes a *constant* half: `WHERE 84 BETWEEN <bad> AND 99` still raises.
 
 **A simple `CASE` whose comparisons no arm can win runs its ELSE alone**, dropping the input and the compare values with the comparisons they fed.
 Real settles it two ways, both probed: the input folds to NULL (`CASE CAST(NULL AS int) WHEN <bad> THEN …`, and `CASE NULLIF(1, 1) WHEN …` / `CASE CAST(NULL AS int) / 17 WHEN …` alike, since real folds the input first), or every compare value does (`CASE <bad> WHEN CAST(NULL AS int) THEN … WHEN NULL THEN …`, where the input itself then never runs).
@@ -239,17 +239,53 @@ The folded node keeps its **equality** shape readable to the seek planners, so `
 
 ### Not folded yet
 
-- **Real's own evaluation ordering**, which is a per-row short-circuit over a conjunct order the plan chose.
-  `WHERE a / 0 = 1 AND a = 999` answers no rows on real (it evaluates the cheap comparison first and never reaches the division) while the simulator raises Msg 8134.
-  The choice is a *cost* one and it reverses with the data rather than with anything a compile-time rule could settle: `WHERE nullable_col IS NULL AND <bad> BETWEEN …` answers no rows over rows where the cheap conjunct is FALSE and raises as soon as one row satisfies it (probe-confirmed both ways over the same statement).
-  The same freedom moves the two *operands* of one comparison and the two halves of one range: `WHERE <overflowing expression> <= 18 / CAST(NULL AS int)` raises on real, while `DISTINCT`, a `GROUP BY`, a `TOP 2` or a join on that one statement each flip it to no rows — real's arithmetic-NULL comparison fold reaches a WHERE only under the plan that isn't trivial, which is why the simulator applies it in a HAVING alone (above).
-  An **empty constant interval** is the same story: `WHERE <bad> BETWEEN 41 AND 5` raises Msg 8134 on real, `SELECT DISTINCT` of the same statement answers no rows, and `HAVING b BETWEEN 41 AND 5` still reports Msg 8121 for the ungrouped `b`.
-  These are cost choices, not semantic ones, and they reverse per plan.
-  **Settled — don't re-pitch:** real doesn't guarantee its own answer here, since a plan or cost-model choice flips it.
+- **A comparison with a NULL that arithmetic produced, and an empty constant interval, in a `WHERE`.** `WHERE <bad> <= 18 / CAST(NULL AS int)` and `WHERE <bad> BETWEEN 41 AND 5` raise on real as they do here, but answer no rows once the statement has a `DISTINCT`, a `GROUP BY`, a `TOP 2` or a join, where the simulator still raises.
+  The simplest plans skip the simplification that settles them.
 - **`NULL <op> ANY | ALL (SELECT …)`.** Real runs the subquery for row existence but drops its projection, so `NULL <> ALL (SELECT a * 2000000000 FROM t)` answers no rows where the simulator raises Msg 8115.
   Folding it isn't available — the answer over an *empty* subquery is TRUE, not UNKNOWN — so this needs an existence-only execution path.
-- **Real's runtime want-TRUE cutoff in a `CASE WHEN` / `IIF` condition.** There real evaluates left to right and stops as soon as the answer can't be TRUE, which is order-sensitive rather than a fold: `CASE WHEN 5 BETWEEN NULL AND 1 / 0 …` answers `F` while `CASE WHEN 5 BETWEEN 1 / 0 AND NULL …` raises.
-  Applying the compile-time never-TRUE rule at those sites would answer for the second shape too — the over-permissive direction — so the condition sites keep evaluating as written.
+- **A constant element of an `IN` list equal to a constant left side**: `5 IN (5, x / 0)` answers on real.
+
+## The order a filter's tests run in
+
+Real evaluates the tests a filter joins with `AND` from the cheapest on, whatever order they are written in, and stops at the first that isn't TRUE.
+It shows wherever a test can raise: `WHERE x / y > 1 AND y <> 0` answers, while `WHERE v LIKE '[0-9]%' AND CAST(v AS int) > 5` raises Msg 245, since the conversion costs less than the `LIKE` meant to guard it.
+`TRY_CAST` and `CASE` are the guards that work.
+`BooleanExpression.OrderedForFilter` sorts by real's costs, all of this probed 2026-12-26 against SQL Server 2025: a hundred and seventy-five expressions, each written before and after a conversion that raises, inside zero to eleven calls to `ABS`.
+
+**What a test costs** is the sum over its expression, beyond the comparison itself:
+
+- A column, a constant, a variable and anything computed from those last two cost nothing, and neither does comparing two exact numbers of different types.
+- An operator or a function costs one for each operand, and a conversion, written or not, one: `ABS(y) = 9`, `CAST(y AS int) = 9` and `v = N'q'` cost 1, `y + 1 = 9` costs 2 and `y + 1.5 = 9` costs 3.
+  A few functions have more operands than are written (`YEAR` 2, `CHARINDEX`, `LEFT` and `ROUND` 3).
+- `LIKE` costs 4 and `NOT LIKE` 5; an `OR` or an `IN` list 4 for two tests and 3 for each more; a searched `CASE` 6 for each `WHEN`, and `COALESCE` 5 for each argument past the first.
+- `CONCAT`, `DATALENGTH`, `FORMAT`, `ISDATE`, `HASHBYTES`, `NEWID` and a function that isn't inlined cost more than anything written of the others, and a subquery more than those.
+
+Tests that cost the same run as written, but for a `CASE`, `IIF` or `NULLIF`, which comes before an `OR` of its cost.
+
+**A `<>` over a table real seeks costs 4**, what an `OR` does, since real reads it there as the two ranges it leaves.
+So `WHERE id = 7 AND y <> 0 AND x / y > 1` raises Msg 8134 for a `y` of 0 where `id` is the key, `y > 0` guards the division, and so does `y <> 0` where nothing is sought.
+It held for every shape of statement and size of table probed, a derived table's, a subquery's, an `UPDATE`'s and a `DELETE`'s included.
+`Selection.OrderForSeeks` applies it to a table the filter pins by the first column of its clustered index, or by a whole unique one.
+
+**What counts as one test**: `NOT (a OR b)` is two, and so is a `BETWEEN`; a `NOT IN` is a `<>` for each element, the last first among equals.
+An `OR`'s arms run as written, and an `IN` list from its end.
+
+**Where it applies**: a `WHERE` in any statement, an inner join's `ON` and a `MERGE`'s.
+A derived table's, a view's or a CTE's own tests are sorted together with those of the query reading it, whose come first among equals.
+A `CASE` or `IIF` condition, an `IF`, a `CHECK` and a `WHEN MATCHED AND` run as written; a `CASE` condition stops at an UNKNOWN too.
+A **`HAVING`**, or a filter over a `TOP`, runs first the tests that compute something, as written, and then those that only compare columns, aggregates and constants, so that `HAVING SUM(x) = 9 AND SUM(x) / MIN(y) = 1` divides in every group; a `HAVING` runs those that read no aggregate ahead of both.
+
+### Divergences
+
+- **A seek runs first here as on real, but the index is the simulator's choice**, so a test the two answer from different indexes may move.
+- **A `<>` over a range open at one end, or over an index that covers the read but isn't unique**, costs nothing here.
+  Real seeks for both, except for a range that takes in nearly every row (`id > 0`), which it scans for and which only the rows tell.
+- **When real reads an index and looks the rest of each row up**, the tests it can make of the index alone run before the others, whatever each costs; here cost alone decides.
+- **A columnstore scan** picks another order on real.
+- **An outer join's `ON`** runs as written here, where real reached a raising test of the preserved side alone whatever stood before it.
+- **Costs that depend on more than the expression**: `ISNULL` over a `NOT NULL` column and a function real inlines cost real what is left of them, and `CHOOSE` over a constant index what it chose.
+- **A test of a column a derived table computes** (`y + 0 AS y`) stays above the body here, and holds back those after it that may raise, where real evaluates all of them there by cost.
+- **A filter on one side of a join runs on real before the rows meet**, and so raises for a row that would have joined nothing; here it raises for a row that joins.
 
 ## Derived-table column-alias list
 

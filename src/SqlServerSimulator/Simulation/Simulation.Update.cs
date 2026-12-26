@@ -695,7 +695,7 @@ partial class Simulation
             else
             {
                 using var scope = EnterTargetScope(context, targetName, table, sourceView);
-                where = Selection.ParseAndBindPredicate(context, targetTypeResolver);
+                where = Selection.OrderedForSeeks(Selection.ParseAndBindPredicate(context, targetTypeResolver), table);
             }
         }
         Selection.ParseOptionalDmlOptionClause(context);
@@ -2475,7 +2475,14 @@ partial class Simulation
     private static void BindJoinPredicates(BatchContext batch, FromSource[] sources, JoinSpec[] joins)
     {
         foreach (var join in joins)
-            join.OnPredicate?.Bind(batch, Selection.ColumnTypeResolverFor(join.ScopeEnd < 0 ? sources : sources[join.ScopeStart..join.ScopeEnd]));
+        {
+            if (join.OnPredicate is not { } on)
+                continue;
+            var resolveColumnType = Selection.ColumnTypeResolverFor(join.ScopeEnd < 0 ? sources : sources[join.ScopeStart..join.ScopeEnd]);
+            on.Bind(batch, resolveColumnType);
+            if (join.Kind == JoinKind.Inner)
+                join.OnPredicate = BooleanExpression.OrderedForFilter(on, batch, resolveColumnType);
+        }
     }
 
     /// <summary>

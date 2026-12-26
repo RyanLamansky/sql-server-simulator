@@ -79,6 +79,7 @@ internal sealed class Iif : Expression
         // An UNKNOWN condition takes the false arm, as at run time.
         if (ConstantFolding.TryFoldPredicate(this.condition, context, out var folded))
             this.settledArm = folded == true ? this.trueValue : this.falseValue;
+        this.condition = BooleanExpression.AsWrittenCondition(this.condition);
     }
 
     internal override bool ParallelSafe => this.condition.ParallelSafe && this.trueValue.ParallelSafe && this.falseValue.ParallelSafe;
