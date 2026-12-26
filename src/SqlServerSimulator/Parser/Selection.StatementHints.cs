@@ -683,6 +683,7 @@ partial class Selection
                 continue;
             ValidateIndexHintArguments(collation, hints, table, written);
             ValidateForceSeekColumns(collation, hints, table);
+            source.OptionHints = hints;
             if (hints.ForceSeek || hints.IndexArguments is { Count: > 1 } || (hints.ForceScan && hints.IndexArguments is { Count: > 0 }))
             {
                 source.ForcedAccessPath = hints;

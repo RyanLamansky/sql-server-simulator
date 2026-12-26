@@ -158,6 +158,9 @@ internal sealed class FromSource(
     /// </summary>
     public Selection.TableHintInfo? WrittenHints;
 
+    /// <summary>What an <c>OPTION (TABLE HINT …)</c> says of the source, which stands in for its <see cref="WrittenHints"/>.</summary>
+    public Selection.TableHintInfo? OptionHints;
+
     /// <summary>
     /// A <c>FORCESEEK</c> written on a view or CTE reference, which real
     /// carries to every table the body reads, so each must seek on some

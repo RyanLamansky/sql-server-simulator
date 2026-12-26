@@ -111,7 +111,7 @@ partial class Selection
     // Whether a table hint names what the source is read by.
     private static bool NamesIndex(FromSource source, out TableHintInfo hints)
     {
-        hints = source.ForcedAccessPath ?? source.WrittenHints ?? default;
+        hints = source.ForcedAccessPath ?? source.OptionHints ?? source.WrittenHints ?? default;
         return hints.IndexArguments is { Count: > 0 };
     }
 

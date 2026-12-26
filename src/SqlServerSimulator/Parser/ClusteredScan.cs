@@ -168,7 +168,7 @@ internal static class ClusteredScan
             while (leading < indexOrdinals.Length && indexOrdinals[leading] >= 0)
                 leading++;
             var (clustered, descending) = thenClustered && ClusteredKey(table) is { } key ? key : ([], []);
-            return ([.. indexOrdinals.AsSpan(0, leading), .. clustered], new([.. new bool[leading], .. descending]));
+            return ([.. indexOrdinals.AsSpan(0, leading), .. clustered], new([.. DirectionsOf(table, indexOrdinals).AsSpan(0, leading), .. descending]));
         }
 
         /// <summary>The columns of <paramref name="image"/> that place it.</summary>
@@ -201,6 +201,95 @@ internal static class ClusteredScan
     }
 
     /// <summary>
+    /// Whether the key over <paramref name="indexOrdinals"/> runs down every
+    /// column from <paramref name="pinned"/> on, so that a seek's rows are
+    /// turned by runs of one key (<see cref="TurnDescending"/>), given their keys.
+    /// </summary>
+    public static bool TurnsByRuns(HeapTable table, int[] indexOrdinals, int pinned) =>
+        pinned < indexOrdinals.Length && Array.IndexOf(indexOrdinals, -1) < 0 && Array.IndexOf(DirectionsOf(table, indexOrdinals), false, pinned) < 0;
+
+    private static bool SharesKey(SqlValueKey x, SqlValueKey y, int columns)
+    {
+        for (var i = 0; i < columns; i++)
+        {
+            var (a, b) = (x.ComponentAt(i), y.ComponentAt(i));
+            if (a.IsNull != b.IsNull || (!a.IsNull && a.CompareTo(b) != 0))
+                return false;
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// Which columns the key or index of <paramref name="table"/> over the
+    /// stored columns of <paramref name="ordinals"/> runs down: the one whose
+    /// own array that is, for one of several over the same columns.
+    /// </summary>
+    private static bool[] DirectionsOf(HeapTable table, int[] ordinals)
+    {
+        bool[]? alike = null;
+        foreach (var key in table.KeyConstraints)
+        {
+            var own = ReferenceEquals(key.StorageOrdinals, ordinals);
+            if (!own && (alike is not null || !key.StorageOrdinals.AsSpan().SequenceEqual(ordinals)))
+                continue;
+            alike = new bool[ordinals.Length];
+            for (var i = 0; i < alike.Length; i++)
+                alike[i] = key.IsDescending(i);
+            if (own)
+                return alike;
+        }
+        foreach (var index in table.Indexes)
+        {
+            var own = ReferenceEquals(index.KeyStorageOrdinals, ordinals);
+            if (!own && (alike is not null || !index.KeyStorageOrdinals.AsSpan().SequenceEqual(ordinals)))
+                continue;
+            alike = new bool[ordinals.Length];
+            for (var i = 0; i < alike.Length; i++)
+                alike[i] = index.KeyColumns[i].IsDescending;
+            if (own)
+                return alike;
+        }
+        return alike ?? new bool[ordinals.Length];
+    }
+
+    /// <summary>
+    /// Turns a seek's <paramref name="candidates"/>, listed up the key
+    /// <paramref name="indexOrdinals"/>, where that runs down some column from
+    /// <paramref name="pinned"/> on, the ones before it having one value: real's
+    /// seek reads such a key its own way, so <c>DELETE TOP (3) … WHERE id &lt; 1269</c>
+    /// over a clustered <c>(id DESC)</c> takes 1268, 1267 and 1266 (probed
+    /// 2026-12-26 against SQL Server 2025).
+    /// </summary>
+    /// <remarks>
+    /// Given their <paramref name="keys"/> (<see cref="TurnsByRuns"/>), the
+    /// rows are taken backwards but for those sharing a key, which stay as
+    /// they were; without, or where those stand by more than their addresses,
+    /// they are sorted, which reads each. <paramref name="sorted"/> says they
+    /// have been, for the clustered key they are located by.
+    /// </remarks>
+    /// <returns>The order they are in, <paramref name="order"/> where that stands.</returns>
+    public static SeekOrder TurnDescending(
+        HeapTable table, int[] indexOrdinals, bool thenClustered, int pinned, SeekOrder order, List<(int Page, int Slot)> candidates, List<SqlValueKey>? keys, bool sorted)
+    {
+        if (sorted || candidates.Count < 2 || pinned == indexOrdinals.Length || Array.IndexOf(DirectionsOf(table, indexOrdinals), true, pinned) < 0)
+            return order;
+        if (keys?.Count == candidates.Count && keys[0].ComponentCount >= indexOrdinals.Length && (thenClustered || table.Heap.Uniquifiers?.IsEmptyLockFree() != false))
+        {
+            candidates.Reverse();
+            for (var end = keys.Count; end > 0;)
+            {
+                var start = end - 1;
+                while (start > 0 && SharesKey(keys[start - 1], keys[start], indexOrdinals.Length))
+                    start--;
+                candidates.Reverse(candidates.Count - end, end - start);
+                end = start;
+            }
+            return order;
+        }
+        return new(indexOrdinals, thenClustered, Sort(table, order, candidates));
+    }
+
+    /// <summary>
     /// Puts a seek's <paramref name="candidates"/> over <paramref name="table"/>
     /// in the order real's nonclustered index reads them: by the index's key
     /// <paramref name="indexOrdinals"/>, then by its row locator, which on a
@@ -220,10 +309,11 @@ internal static class ClusteredScan
     /// the comparison there.
     /// </remarks>
     /// <returns>How many rows, gone since the seek listed them, are left at the end.</returns>
-    public static int OrderSeekCandidates(HeapTable table, int[] indexOrdinals, List<(int Page, int Slot)> candidates) =>
-        candidates.Count >= 2 && ClusteredKey(table) is var (ordinals, descending) && !HeapFollowsKey(table, ordinals, descending, candidates.Count)
-            ? SortSeekCandidates(table, new(table, indexOrdinals, thenClustered: true), candidates)
-            : 0;
+    public static int OrderSeekCandidates(HeapTable table, int[] indexOrdinals, List<(int Page, int Slot)> candidates, out bool sorted)
+    {
+        sorted = candidates.Count >= 2 && ClusteredKey(table) is var (ordinals, descending) && !HeapFollowsKey(table, ordinals, descending, candidates.Count);
+        return sorted ? SortSeekCandidates(table, new(table, indexOrdinals, thenClustered: true), candidates) : 0;
+    }
 
     /// <summary>
     /// Puts a seek's <paramref name="candidates"/> over <paramref name="table"/>

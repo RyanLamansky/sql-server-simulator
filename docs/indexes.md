@@ -267,6 +267,9 @@ The bound conjuncts are residual either way, so the rows are identical whichever
 Real's plan seeks a range of the clustered key, of a covering index or of an index a hint names however wide it is, and never waits on a row outside it, while its scan for a range no index covers does (probed 2026-12-26 against SQL Server 2025: `tools/concurrency/scenarios/wide-ranges.txt`).
 So those ranges give way to the scan only where that can't show (`ScanShowsInLocks`): in a read that holds no lock on what it reads, of a table no session is writing, or under `NOLOCK` or a snapshot.
 A write that begins once the scan has can still make it wait on a row outside the range.
+`FORCESCAN` and `INDEX(0)` have a read that takes locks scan the table however narrow its range, and wait on whatever another session holds there, as real's plan does.
+
+A seek of a key that runs down some column reads it down (`ClusteredScan.TurnDescending`), which shows in the rows a `TOP` or `SET ROWCOUNT` without an ORDER BY takes: `DELETE TOP (3) … WHERE id < 1269` over a clustered `(id DESC)` takes 1268, 1267 and 1266 (probed 2026-12-26 against SQL Server 2025).
 
 ### `LIKE` prefix seeks
 
@@ -986,6 +989,8 @@ Not modeled yet:
   A scan and a seek of the key here go by their addresses, and only a seek through another index puts a re-keyed one last (`Heap.Uniquifiers`).
   Built once for scans too, it made each go through every row's key and cost a `TOP (1)` of 200,000 rows 7 ms for 0.005 ms, and an insert had to draw a uniquifier as well.
   `LIKE 'SP%'` over `Orders` is one: real's string-summary estimate was 1.6 rows where 13 matched, so it seeked, while `GR%`, also matching 13, was estimated at 16 and scanned.
+- **A hint naming an index the WHERE doesn't seek.** Real scans that index, and waits on its entries of rows another session deleted; here the read seeks the table by its WHERE (probed 2026-12-26 against SQL Server 2025).
+- **`FORCESCAN` and `INDEX(0)` in a join or under `SERIALIZABLE`.** Real scans the table there too, and waits on any row held in it (probed 2026-12-26 against SQL Server 2025); here a joined table's narrow range and a `SERIALIZABLE` read keep their seek.
 - **A count of a column never NULL.** Real counts rows for `COUNT(w)` over a `NOT NULL` `w`, so an index without `w` covers it (probed 2026-12-26 against SQL Server 2025); here `w` is a column the query reads.
 - **Equality and `IN` seeks.** These keep the index's order whatever the query reads, so `IN (5, 1)` over a one-page table reads ids 9, 2 here and 2, 9 on real.
   A heap's `SELECT * … WHERE a IN (3, 1)` likewise reads in index order here where real reads by RID.

@@ -204,6 +204,16 @@ internal sealed partial class Selection
             SettleSerializablePhantomFence(table, plan, batch, keyFence);
         }
 
+        // A hint that has real scan the table has the read meet its every row,
+        // and wait on those another session is writing.
+        var scansByHint = planSources is null && outerResolver is null && plan is { NoLockReader: false, SerializableRangeMode: null } && ScansByHint(source)
+            && batch.ResolveSnapshotXidForRead(table, plan) is null;
+        if (scansByHint && !plan.RowTxScoped)
+        {
+            IndexSeekDiagnostics.Sink?.Add($"Scan({table.Name})");
+            return default;
+        }
+
         // The seek narrows the row source, then routes each candidate through
         // the SAME per-row lock / conflict pipeline the full scan uses — so it
         // touches (and locks) only the seeked rows, matching a real index seek.
@@ -222,7 +232,7 @@ internal sealed partial class Selection
                 IndexSeekDiagnostics.Sink?.Add($"Scan({table.Name})");
                 return default;
             }
-            if (RowLockQualifier.For(source, conjuncts, outerResolver) is null)
+            if (scansByHint || RowLockQualifier.For(source, conjuncts, outerResolver) is null)
                 return QualifiedScan(table, plan, batch, scanFences, qualifier);
         }
 
@@ -1071,7 +1081,7 @@ internal sealed partial class Selection
         out int candidateCount)
     {
         var listedAt = Volatile.Read(ref table.Heap.MutationGeneration);
-        if (!TryComputeRangeCandidates(source, table, batch, outerResolver, bounds, out var candidates, out var order, judgeCover: true, scanLocks: snapshotXid is null && ScanShowsInLocks(table, plan)))
+        if (!TryComputeRangeCandidates(source, table, batch, outerResolver, bounds, out var candidates, out var order, judgeCover: true, scanLocks: snapshotXid is null && ScanShowsInLocks(table, plan) && !ScansByHint(source)))
         {
             seekRows = [];
             candidateCount = -1;
@@ -1302,6 +1312,16 @@ internal sealed partial class Selection
     /// <summary>See <see cref="EqualitySpanGateNumerator"/>.</summary>
     private const int EqualitySpanGateDenominator = 4;
 
+    // The index over the same columns as `key` that a hint names, which may run
+    // the other way, or `key` itself.
+    private static int[] HintedTwin(FromSource source, HeapTable table, int[] key, BatchContext batch) =>
+        NamesIndex(source, out var hints) && HintedIndex(table, hints, source.ReadColumns, batch) is { } index && index.Key.AsSpan().SequenceEqual(key) ? index.Key : key;
+
+    // Whether a hint has real scan the table: FORCESCAN alone, or INDEX(0).
+    private static bool ScansByHint(FromSource source) =>
+        (source.ForcedAccessPath ?? source.OptionHints ?? source.WrittenHints) is { ForceSeek: false } hints
+        && (hints.IndexArguments is not { Count: > 0 } ? hints.ForceScan : hints.IndexArguments is [{ Name: null, Id: 0 }]);
+
     // Whether a hint has real seek by an index leading on the column.
     private static bool SeeksByHint(FromSource source, HeapTable table, int ordinal, BatchContext batch) =>
         source.ForcedAccessPath is { ForceSeek: true }
@@ -1352,6 +1372,9 @@ internal sealed partial class Selection
                 asScanned = true;
         }
 
+        if (!clustered && !asScanned)
+            key = HintedTwin(source, table, key, batch);
+
         var bound = bounds[ordinal];
         switch (EvaluateRangeBounds(bound, source.StoredSchema[ordinal].Type, batch, outerResolver,
             out var common, out var hasLower, out var lowerValue, out var hasUpper, out var upperValue))
@@ -1362,11 +1385,13 @@ internal sealed partial class Selection
 
         var rowCount = table.Heap.RowCount;
         var cache = HeapSeekCache.For(table.Heap);
+        var keys = !asScanned && ClusteredScan.TurnsByRuns(table, key, pinned: 0) ? new List<SqlValueKey>() : null;
         var found = cache.RangeScan(
             table.Heap, source.StoredSchema, source.LobStore, ordinal, common,
             hasLower, lowerValue, bound.LowerInclusive, hasUpper, upperValue, bound.UpperInclusive,
             judgeSpan && rowCount >= RangeSpanGateMinRows && !(scanLocks && (clustered || (judgeCover && !asScanned) || SeeksByHint(source, table, ordinal, batch))) ? rowCount / RangeSpanGateDivisor : int.MaxValue,
-            asScanned || Array.IndexOf(key, -1) >= 0 ? null : key);
+            asScanned || Array.IndexOf(key, -1) >= 0 ? null : key,
+            keys);
 
         if (found is null)
         {
@@ -1374,13 +1399,16 @@ internal sealed partial class Selection
             return false;
         }
 
+        var sorted = false;
         var unplaced = asScanned ? ClusteredScan.OrderAsScanned(table, found)
             : clustered ? 0
-            : ClusteredScan.OrderSeekCandidates(table, key, found);
+            : ClusteredScan.OrderSeekCandidates(table, key, found, out sorted);
         candidates = found;
         order = new(asScanned ? [] : key, thenClustered: asScanned || !clustered, unplaced);
         if (!asScanned && !SqlType.KeepsKeyOrder(source.StoredSchema[ordinal].Type, common))
             order = new(key, thenClustered: !clustered, ClusteredScan.Sort(table, order, found));
+        else if (!asScanned)
+            order = ClusteredScan.TurnDescending(table, key, thenClustered: !clustered, pinned: 0, order, found, keys, sorted);
         return true;
     }
 
@@ -4441,7 +4469,11 @@ internal sealed partial class Selection
 
         // The chosen key in full: the seek lists its rows in that key's order.
         var chosenKey = bestKeyOrdinals ?? bestIndex!.KeyStorageOrdinals;
+        if (!bestClustered)
+            chosenKey = HintedTwin(source, table, chosenKey, batch);
         var widenTo = Array.IndexOf(chosenKey, -1) < 0 ? chosenKey : null;
+        var oneProbe = Array.TrueForAll(probesPerColumn, static probes => probes.Length == 1);
+        var keys = oneProbe && ClusteredScan.TurnsByRuns(table, chosenKey, pinned: bestLen) ? new List<SqlValueKey>() : null;
         var cache = HeapSeekCache.For(table.Heap);
         if (bestContinues)
         {
@@ -4468,7 +4500,7 @@ internal sealed partial class Selection
                         candidates.AddRange(cache.PrefixRangeSeek(
                             table.Heap, source.StoredSchema, source.LobStore, extendedPrefix, extendedCommons,
                             ComposeBound(tuple, hasLower, lowerValue), !hasLower || bound.LowerInclusive,
-                            ComposeBound(tuple, hasUpper, upperValue), !hasUpper || bound.UpperInclusive, widenTo));
+                            ComposeBound(tuple, hasUpper, upperValue), !hasUpper || bound.UpperInclusive, widenTo, keys));
                     }
 
                     order = OrderByLocator(candidates);
@@ -4493,12 +4525,12 @@ internal sealed partial class Selection
         // seeks too, as a scan waits on rows the seek never meets.
         var gateRows = spanGate is not null && seeks == 1 && (bestClustered || bestLen == chosenKey.Length)
             && table.Heap.RowCount >= RangeSpanGateMinRows
-            && !(BatchContext.HasWriters(table) && (bestClustered || CoveringRangeKey(table, prefix[0], source.ReadColumns) is not null))
+            && !(BatchContext.HasWriters(table) && !ScansByHint(source) && (bestClustered || CoveringRangeKey(table, prefix[0], source.ReadColumns) is not null))
                 ? (long)table.Heap.RowCount * EqualitySpanGateNumerator / EqualitySpanGateDenominator
                 : long.MaxValue;
         foreach (var tuple in CartesianProduct(probesPerColumn))
         {
-            var found = cache.Seek(table.Heap, source.StoredSchema, source.LobStore, prefix, commons, new SqlValueKey(tuple), candidates, widenTo);
+            var found = cache.Seek(table.Heap, source.StoredSchema, source.LobStore, prefix, commons, new SqlValueKey(tuple), candidates, widenTo, keys);
             if (found > gateRows && GivesWay())
             {
                 IndexSeekDiagnostics.Sink?.Add($"EqualitySpanTooWide({table.Name})");
@@ -4548,13 +4580,14 @@ internal sealed partial class Selection
         // serves; any other reads its equal keys by the clustered key.
         ClusteredScan.SeekOrder OrderByLocator(List<(int Page, int Slot)> seeked)
         {
-            ClusteredScan.SeekOrder reads = new(chosenKey, thenClustered: !bestClustered, bestClustered ? 0 : ClusteredScan.OrderSeekCandidates(table, chosenKey, seeked));
+            var sorted = false;
+            ClusteredScan.SeekOrder reads = new(chosenKey, thenClustered: !bestClustered, bestClustered ? 0 : ClusteredScan.OrderSeekCandidates(table, chosenKey, seeked, out sorted));
             for (var i = 0; i < bestLen; i++)
             {
                 if (!SqlType.KeepsKeyOrder(source.StoredSchema[prefix[i]].Type, commons[i]))
                     return new(chosenKey, thenClustered: !bestClustered, ClusteredScan.Sort(table, reads, seeked));
             }
-            return reads;
+            return ClusteredScan.TurnDescending(table, chosenKey, thenClustered: !bestClustered, pinned: oneProbe ? bestLen : 0, reads, seeked, keys, sorted);
         }
 
         // Resolves (and memoizes) the probe components for one column, but only

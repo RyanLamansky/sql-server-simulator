@@ -268,3 +268,206 @@ B: select count(w) from t where v > 2000
 A: rollback
   A: done
 
+## a wide range of the clustered key read forcescan, beside rows deleted out of it #46bf9dfe
+A: begin tran; delete t where id <= 10
+  A: 10 affected
+B: select sum(w) from t with (forcescan) where id > 2000
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [2000]
+
+## a wide range of the clustered key read forcescan, beside rows changed out of it #8abce85a
+A: begin tran; update t set w = 3 where id <= 10
+  A: 10 affected
+B: select sum(w) from t with (forcescan) where id > 2000
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [2000]
+
+## a wide range of the clustered key read the table, beside rows deleted out of it #67ee5925
+A: begin tran; delete t where id <= 10
+  A: 10 affected
+B: select sum(w) from t with (index(0)) where id > 2000
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [2000]
+
+## a wide range of the clustered key read the table, beside rows changed out of it #8dfc3b3c
+A: begin tran; update t set w = 3 where id <= 10
+  A: 10 affected
+B: select sum(w) from t with (index(0)) where id > 2000
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [2000]
+
+## a wide range of the clustered key read the clustered index, beside rows deleted out of it #2ae43a3d
+A: begin tran; delete t where id <= 10
+  A: 10 affected
+B: select sum(w) from t with (index(1)) where id > 2000
+  B: 1 rows [2000]
+A: rollback
+  A: done
+
+## a wide range of the clustered key read the clustered index, beside rows changed out of it #a32ea185
+A: begin tran; update t set w = 3 where id <= 10
+  A: 10 affected
+B: select sum(w) from t with (index(1)) where id > 2000
+  B: 1 rows [2000]
+A: rollback
+  A: done
+
+## a narrow range of the clustered key read forcescan, beside rows deleted out of it #f8d92ad5
+A: begin tran; delete t where id <= 10
+  A: 10 affected
+B: select sum(w) from t with (forcescan) where id between 2000 and 2010
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [11]
+
+## a narrow range of the clustered key read forcescan, beside rows changed out of it #22c9097e
+A: begin tran; update t set w = 3 where id <= 10
+  A: 10 affected
+B: select sum(w) from t with (forcescan) where id between 2000 and 2010
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [11]
+
+## a narrow range of the clustered key read the table, beside rows deleted out of it #c2fb9d90
+A: begin tran; delete t where id <= 10
+  A: 10 affected
+B: select sum(w) from t with (index(0)) where id between 2000 and 2010
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [11]
+
+## a narrow range of the clustered key read the table, beside rows changed out of it #0fa04f36
+A: begin tran; update t set w = 3 where id <= 10
+  A: 10 affected
+B: select sum(w) from t with (index(0)) where id between 2000 and 2010
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [11]
+
+## a narrow range of the clustered key read the clustered index, beside rows deleted out of it #0b7f6698
+A: begin tran; delete t where id <= 10
+  A: 10 affected
+B: select sum(w) from t with (index(1)) where id between 2000 and 2010
+  B: 1 rows [11]
+A: rollback
+  A: done
+
+## a narrow range of the clustered key read the clustered index, beside rows changed out of it #b6385a74
+A: begin tran; update t set w = 3 where id <= 10
+  A: 10 affected
+B: select sum(w) from t with (index(1)) where id between 2000 and 2010
+  B: 1 rows [11]
+A: rollback
+  A: done
+
+## a wide range of the clustered key read by another index's hint, beside rows deleted out of it #6e0b6feb
+A: begin tran; delete t where id <= 10
+  A: 10 affected
+B: select sum(w) from t with (index(iv)) where id > 2000
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [2000]
+
+## a narrow range of the clustered key read by another index's hint, beside rows deleted out of it #18df28dd
+A: begin tran; delete t where id <= 10
+  A: 10 affected
+B: select sum(w) from t with (index(iv)) where id between 2000 and 2010
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [11]
+
+## a hinted scan beside rows held out of its range, join #95d9915a
+A: begin tran; update t set w = 3 where id <= 10
+  A: 10 affected
+B: select sum(t.v) from t with (forcescan) join n on n.id = t.id where t.id > 2000
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [6001000]
+
+## a hinted scan beside rows held out of its range, exists #203a7aa5
+A: begin tran; update t set w = 3 where id <= 10
+  A: 10 affected
+B: select 1 where exists (select * from t with (forcescan) where id > 2000 and v = -1)
+  B waits
+A: rollback
+  A: done
+  B: 0 rows []
+
+## a hinted scan beside rows held out of its range, scalar #e7b8a76f
+A: begin tran; update t set w = 3 where id <= 10
+  A: 10 affected
+B: select (select sum(v) from t with (forcescan) where id > 2000)
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [6001000]
+
+## a hinted scan beside rows held out of its range, apply #ea54ead0
+A: begin tran; update t set w = 3 where id <= 10
+  A: 10 affected
+B: select sum(x.v) from (values (2000)) y (a) cross apply (select v from t with (forcescan) where id > y.a) x
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [6001000]
+
+## a hinted scan beside rows held out of its range, option forcescan #85ad4da9
+A: begin tran; update t set w = 3 where id <= 10
+  A: 10 affected
+B: select sum(v) from t where id > 2000 option (table hint(t, forcescan))
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [6001000]
+
+## a hinted scan beside rows held out of its range, option index 0 #2fb7232d
+A: begin tran; update t set w = 3 where id <= 10
+  A: 10 affected
+B: select sum(v) from t where id between 2000 and 2010 option (table hint(t, index(0)))
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [22055]
+
+## a hinted scan beside rows held out of its range, repeatable read #5123207c
+A: begin tran; update t set w = 3 where id <= 10
+  A: 10 affected
+B: select sum(v) from t with (forcescan, repeatableread) where id > 2000
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [6001000]
+
+## a hinted scan beside rows held out of its range, join, narrow #deb144d7
+A: begin tran; update t set w = 3 where id <= 10
+  A: 10 affected
+B: select sum(t.v) from t with (forcescan) join n on n.id = t.id where t.id between 2000 and 2010
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [22055]
+
+## a hinted scan beside rows held out of its range, serializable #c79a05fd
+A: begin tran; update t set w = 3 where id <= 10
+  A: 10 affected
+B: select sum(v) from t with (forcescan, serializable) where id > 2000
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [6001000]
+

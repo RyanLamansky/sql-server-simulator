@@ -29,3 +29,47 @@ S: create table t (id int not null primary key, v int not null, w int not null, 
 A: begin tran; delete t where id <= 1000
 B: select count(w) from t where v > 2000
 A: rollback
+
+@scan: forcescan = with (forcescan)
+@scan: the table = with (index(0))
+@scan: the clustered index = with (index(1))
+@out: deleted = delete t where id <= 10
+@out: changed = update t set w = 3 where id <= 10
+@span: wide = id > 2000
+@span: narrow = id between 2000 and 2010
+## a {span} range of the clustered key read {scan}, beside rows {out} out of it
+S: create table t (id int not null primary key, v int not null, w int not null, index iv (v)); insert t select value, value, 1 from generate_series(1, 4000); alter table t set (lock_escalation = disable)
+A: begin tran; {out}
+B: select sum(w) from t {scan} where {span}
+A: rollback
+
+@extent: wide = id > 2000
+@extent: narrow = id between 2000 and 2010
+## a {extent} range of the clustered key read by another index's hint, beside rows deleted out of it
+known: real scans the index named, whose entries of deleted rows are locked (docs/indexes.md, Not modeled yet)
+S: create table t (id int not null primary key, v int not null, w int not null, index iv (v)); insert t select value, value, 1 from generate_series(1, 4000); alter table t set (lock_escalation = disable)
+A: begin tran; delete t where id <= 10
+B: select sum(w) from t with (index(iv)) where {extent}
+A: rollback
+
+@reads: join = select sum(t.v) from t with (forcescan) join n on n.id = t.id where t.id > 2000
+@reads: exists = select 1 where exists (select * from t with (forcescan) where id > 2000 and v = -1)
+@reads: scalar = select (select sum(v) from t with (forcescan) where id > 2000)
+@reads: apply = select sum(x.v) from (values (2000)) y (a) cross apply (select v from t with (forcescan) where id > y.a) x
+@reads: option forcescan = select sum(v) from t where id > 2000 option (table hint(t, forcescan))
+@reads: option index 0 = select sum(v) from t where id between 2000 and 2010 option (table hint(t, index(0)))
+@reads: repeatable read = select sum(v) from t with (forcescan, repeatableread) where id > 2000
+## a hinted scan beside rows held out of its range, {reads}
+S: create table t (id int not null primary key, v int not null, w int not null); insert t select value, value, 1 from generate_series(1, 4000); alter table t set (lock_escalation = disable); create table n (id int not null primary key); insert n select value from generate_series(1, 4000)
+A: begin tran; update t set w = 3 where id <= 10
+B: {reads}
+A: rollback
+
+@unlike: join, narrow = select sum(t.v) from t with (forcescan) join n on n.id = t.id where t.id between 2000 and 2010
+@unlike: serializable = select sum(v) from t with (forcescan, serializable) where id > 2000
+## a hinted scan beside rows held out of its range, {unlike}
+known: the hint scans a table read alone, and gives a join's or a SERIALIZABLE read's narrow range its seek (docs/indexes.md, Not modeled yet)
+S: create table t (id int not null primary key, v int not null, w int not null); insert t select value, value, 1 from generate_series(1, 4000); alter table t set (lock_escalation = disable); create table n (id int not null primary key); insert n select value from generate_series(1, 4000)
+A: begin tran; update t set w = 3 where id <= 10
+B: {unlike}
+A: rollback

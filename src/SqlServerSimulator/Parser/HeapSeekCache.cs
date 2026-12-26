@@ -83,7 +83,7 @@ internal sealed class HeapSeekCache
     // Appends the rows whose key equals `probeKey` to `into`, in the order an
     // index seek reads them, and returns how many it appended. `widenTo` names
     // the full key of the index the seek reads, whose order the candidates
-    // follow (see ResolveEntry).
+    // follow (see ResolveEntry), and `keys`, when given, receives each row's.
     public int Seek(
         Heap heap,
         HeapColumn[] schema,
@@ -92,12 +92,13 @@ internal sealed class HeapSeekCache
         SqlType[] commons,
         SqlValueKey probeKey,
         List<(int Page, int Slot)> into,
-        int[]? widenTo = null)
+        int[]? widenTo = null,
+        List<SqlValueKey>? keys = null)
     {
         lock (this.gate)
         {
             var before = into.Count;
-            this.ResolveEntry(heap, schema, lobStore, ordinals, commons, widenTo: widenTo).AppendEqualityCandidates(probeKey, into);
+            this.ResolveEntry(heap, schema, lobStore, ordinals, commons, widenTo: widenTo).AppendEqualityCandidates(probeKey, into, keys);
             return into.Count - before;
         }
     }
@@ -109,16 +110,17 @@ internal sealed class HeapSeekCache
     // enumerate it after the lock is released — or null once the in-range rid
     // count passes <paramref name="candidateCap"/>, which is the caller's
     // "this range is too wide to be worth seeking" signal and stops the walk
-    // there rather than building a list it will throw away.
+    // there rather than building a list it will throw away. `keys`, when given,
+    // receives each row's.
     public List<(int Page, int Slot)>? RangeScan(
         Heap heap, HeapColumn[] schema, Heap? lobStore, int ordinal, SqlType common,
         bool hasLower, SqlValue lower, bool lowerInclusive, bool hasUpper, SqlValue upper, bool upperInclusive,
-        int candidateCap, int[]? widenTo = null)
+        int candidateCap, int[]? widenTo = null, List<SqlValueKey>? keys = null)
     {
         lock (this.gate)
         {
             return this.ResolveEntry(heap, schema, lobStore, [ordinal], [common], widenTo: widenTo).Between(
-                hasLower ? new SqlValueKey([lower]) : null, lowerInclusive, hasUpper ? new SqlValueKey([upper]) : null, upperInclusive, candidateCap);
+                hasLower ? new SqlValueKey([lower]) : null, lowerInclusive, hasUpper ? new SqlValueKey([upper]) : null, upperInclusive, candidateCap, keys);
         }
     }
 
@@ -126,10 +128,10 @@ internal sealed class HeapSeekCache
     // that both begin with the pinned prefix.
     public List<(int Page, int Slot)> PrefixRangeSeek(
         Heap heap, HeapColumn[] schema, Heap? lobStore, int[] ordinals, SqlType[] commons,
-        SqlValueKey? lower, bool lowerInclusive, SqlValueKey? upper, bool upperInclusive, int[]? widenTo = null)
+        SqlValueKey? lower, bool lowerInclusive, SqlValueKey? upper, bool upperInclusive, int[]? widenTo = null, List<SqlValueKey>? keys = null)
     {
         lock (this.gate)
-            return this.ResolveEntry(heap, schema, lobStore, ordinals, commons, widenTo: widenTo).Between(lower, lowerInclusive, upper, upperInclusive)!;
+            return this.ResolveEntry(heap, schema, lobStore, ordinals, commons, widenTo: widenTo).Between(lower, lowerInclusive, upper, upperInclusive, keys: keys)!;
     }
 
     /// <summary>
@@ -705,10 +707,10 @@ internal sealed class HeapSeekCache
         /// rest of the key and then ascending: the row-locator order an index
         /// reads equal keys in (probed 2026-10-10 against SQL Server 2025).
         /// </summary>
-        public void AppendEqualityCandidates(SqlValueKey probeKey, List<(int Page, int Slot)> into)
+        public void AppendEqualityCandidates(SqlValueKey probeKey, List<(int Page, int Slot)> into, List<SqlValueKey>? keys = null)
         {
             if (this.TryFindEqual(probeKey, out var start, out var end))
-                _ = start.CopyTo(end, into);
+                _ = start.CopyTo(end, into, keys);
         }
 
         // The candidates above in an array of their own.
@@ -858,8 +860,8 @@ internal sealed class HeapSeekCache
             return start.IsBefore(end, this.Directions);
         }
 
-        /// <summary>The addresses between the bounds in ascending key order, or null when they are more than <paramref name="cap"/>.</summary>
-        public List<(int Page, int Slot)>? Between(SqlValueKey? lower, bool lowerInclusive, SqlValueKey? upper, bool upperInclusive, int cap = int.MaxValue)
+        /// <summary>The addresses between the bounds in ascending key order, their keys put in <paramref name="keys"/>, or null when they are more than <paramref name="cap"/>.</summary>
+        public List<(int Page, int Slot)>? Between(SqlValueKey? lower, bool lowerInclusive, SqlValueKey? upper, bool upperInclusive, int cap = int.MaxValue, List<SqlValueKey>? keys = null)
         {
             if (!this.TryBound(lower, lowerInclusive, upper, upperInclusive, out var start, out var end))
                 return [];
@@ -867,7 +869,7 @@ internal sealed class HeapSeekCache
             if (count > cap)
                 return null;
             var found = new List<(int Page, int Slot)>(count);
-            _ = start.CopyTo(end, found);
+            _ = start.CopyTo(end, found, keys);
             return found;
         }
 
