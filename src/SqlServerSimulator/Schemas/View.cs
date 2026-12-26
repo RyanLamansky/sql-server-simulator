@@ -129,6 +129,9 @@ internal sealed class View(
     /// </summary>
     public HeapTable[] ReferencedBaseTables = [];
 
+    /// <summary>Whether the body of an indexed view groups its rows, so that taking one from a base table can change another's values rather than only take rows out.</summary>
+    public bool GroupsRows;
+
     /// <summary>
     /// The <c>(index_id, type, name, index)</c> rows this indexed view projects
     /// into <c>sys.indexes</c> — the view analog of

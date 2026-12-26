@@ -275,7 +275,7 @@ partial class Simulation
         var viewRows = MaterializeRowSelectiveViewRows(context, sourceView, positionedCursor is not null);
         // A statement whose client reads its OUTPUT rows as they come deletes
         // each as it sends it, in the order real's plan for its shape does.
-        var writeOrder = positionedCursor is null && sourceView is null && viewRows is null && !readsNoRow && WritesAsItSends(context.Batch, output)
+        var writeOrder = positionedCursor is null && sourceView is null && viewRows is null && !readsNoRow && WritesAsItSends(context.Batch, output, table)
             ? DeleteWriteOrder(context.Batch, table, plan.ReadsSubquery ??= ReadsSubquery([where]), top)
             : WriteOrder.WholeFirst;
         var keep = writeOrder == WriteOrder.ReadsFirst ? LockMode.Update : WalkHold(table, [], plan.MayReadTarget ??= MayReadTarget(table, [where]), top);
@@ -697,7 +697,7 @@ partial class Simulation
         ApplyDmlTopCap(top, deleted, context.Batch);
         // A statement whose client reads its OUTPUT rows as they come deletes
         // each as it sends it, the join read whole first.
-        var writeOrder = WritesAsItSends(context.Batch, output)
+        var writeOrder = WritesAsItSends(context.Batch, output, table)
             ? JoinedWriteOrder(DeleteWriteOrder(context.Batch, table, plan.ReadsSubquery ??= ReadsSubquery([where]), top), sources, targetIndex, table)
             : WriteOrder.WholeFirst;
         if (writeOrder != WriteOrder.WholeFirst)
@@ -925,6 +925,7 @@ partial class Simulation
     internal static void DeleteRowAt(ParserContext context, HeapTable table, int pageIndex, int slotIndex, SqlValue[]? fullOld, UndoLog? undoLog, bool rowLocked = false)
     {
         table.OwningDatabase?.RejectWriteWhenReadOnly();
+        NoteIndexedViewWrite(context.Batch, table, deletes: true);
         table.ChangeTracking?.RecordRow(context.Batch, table, fullOld ?? DecodeFullRow(table, table.Heap.ReadSlotBytes(pageIndex, slotIndex)!), ChangeTrackingOperation.Delete);
         var lockable = IsLockableTable(table);
         var versionKept = false;

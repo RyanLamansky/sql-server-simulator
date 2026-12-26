@@ -354,6 +354,7 @@ partial class Simulation
             if (!touched.Add(address))
                 throw SimulatedSqlException.MergeMultiMatch();
             var oldValues = ReadBaseRow(address, delete: false);
+            RowSecurity.EnforceBlock(batch, table, BlockOperation.BeforeUpdate, oldValues);
             var newValues = (SqlValue[])oldValues.Clone();
             for (var i = 0; i < plan.Assigned.Length; i++)
             {
@@ -369,6 +370,7 @@ partial class Simulation
             EnforceCheckConstraints(table, newValues, batch, "UPDATE", reportedVerb: "MERGE", deferFunctionChecks: true);
             if (plan.ChecksOption && !PathRowRemainsVisible(batch, plan.Chain, plan.Path, table, newValues))
                 throw SimulatedSqlException.ViewCheckOptionViolation();
+            RowSecurity.EnforceBlock(batch, table, BlockOperation.AfterUpdate, newValues);
             baseUpdates.Add((address.Page, address.Slot, oldValues, newValues, sourceValues));
             MapBack(newView, newValues);
         }
@@ -385,7 +387,9 @@ partial class Simulation
                     throw SimulatedSqlException.MergeMultiMatch();
                 continue;
             }
-            baseDeletes.Add((address.Page, address.Slot, ReadBaseRow(address, delete: true), sourceValues));
+            var deletedValues = ReadBaseRow(address, delete: true);
+            RowSecurity.EnforceBlock(batch, table, BlockOperation.BeforeDelete, deletedValues);
+            baseDeletes.Add((address.Page, address.Slot, deletedValues, sourceValues));
             deleteKept[i] = true;
         }
 

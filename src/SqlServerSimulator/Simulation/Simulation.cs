@@ -1731,8 +1731,10 @@ public sealed partial class Simulation
     /// <see cref="SimulatedSqlResultSet.WritesAsItSends"/>, and
     /// <see cref="RunMutation"/> sends them.
     /// </summary>
-    private static bool WritesAsItSends(BatchContext batch, OutputProjection? output) =>
+    private static bool WritesAsItSends(BatchContext batch, OutputProjection? output, HeapTable table) =>
         output is { HasTarget: false }
+        && table.DependentIndexedViews.Count == 0
+        && !output.LogsUnderIndexedView(batch)
         && !batch.CurrentStatement.RunsNestedWrite
         && StreamsWrittenRows(batch)
         && batch.CurrentStatement.RemoteWrite is null;
@@ -5778,6 +5780,8 @@ public sealed partial class Simulation
         var savedStatementVersionEntries = context.Batch.CurrentStatementVersionEntries;
         context.Batch.CurrentUndoLog = log;
         context.Batch.CurrentTableVarUndoLog = tableVarLog;
+        var savedViewWrites = context.Batch.IndexedViewWrites;
+        context.Batch.IndexedViewWrites = null;
         context.Batch.CurrentStatementVersionEntries = enclosingTriggerLog is null
             ? statementVersionEntries
             : context.Connection.TriggerStatementVersionEntries;
@@ -5786,6 +5790,7 @@ public sealed partial class Simulation
         try
         {
             var outcome = RunMutationBodyUntilSettled();
+            EnforceNotedIndexedViews(context.Batch);
             if (outcome is SimulatedSqlResultSet { WritesAsItSends: true } writing)
             {
                 var sent = SendAsWritten(context.Batch, writing, scope);
@@ -5818,6 +5823,7 @@ public sealed partial class Simulation
                 scope.Rewind();
             context.Batch.CurrentUndoLog = savedLog;
             context.Batch.CurrentTableVarUndoLog = savedTableVarLog;
+            context.Batch.IndexedViewWrites = savedViewWrites;
             context.Batch.CurrentStatementVersionEntries = savedStatementVersionEntries;
         }
 
@@ -5848,6 +5854,7 @@ public sealed partial class Simulation
                 if (!context.Batch.TargetKeyReinserted || attempt == MaxTargetWalks || enclosingTriggerLog is not null || context.Batch.IsSkipping)
                     return outcome;
                 scope.RewindStatement();
+                context.Batch.IndexedViewWrites = null;
                 context.RestoreCheckpoint(start);
             }
         }

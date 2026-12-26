@@ -192,38 +192,69 @@ partial class Simulation
     /// UPDATE has applied its heap writes, so the re-evaluation sees the new
     /// base rows; a violation propagates and <c>RunMutation</c>'s undo log
     /// rolls the statement back (statement atomicity). Zero-cost when the
-    /// table has no dependent indexed views. DELETE never triggers this — a
-    /// valid indexed view is an inner-join / aggregate projection, so removing
-    /// base rows can only remove or reduce view rows, never create a new
-    /// duplicate key (verified against SQL Server 2025, 2026-07-17).
+    /// table has no dependent indexed views. Deletes alone, <paramref name="onlyDeletes"/>,
+    /// take rows out of a view and can only duplicate a key that holds a value
+    /// computed over them, a group's count (probed 2026-12-26 against SQL
+    /// Server 2025).
     /// </summary>
-    internal void EnforceIndexedViews(HeapTable mutatedTable, BatchContext batch)
+    internal void EnforceIndexedViews(HeapTable mutatedTable, BatchContext batch, bool onlyDeletes = false)
     {
+        bool IsJudged(View view, StoredIndex index) =>
+            index is { IsUnique: true, IsDisabled: false }
+            && (!onlyDeletes || (view.GroupsRows && Array.Exists(index.KeyColumns, column => !ViewColumnPassesThrough(view, column.StorageOrdinal))));
+
         if (mutatedTable.DependentIndexedViews.Count == 0)
             return;
         foreach (var view in mutatedTable.DependentIndexedViews)
         {
-            var hasUnique = false;
-            foreach (var index in view.Indexes)
-            {
-                if (index is { IsUnique: true, IsDisabled: false })
-                {
-                    hasUnique = true;
-                    break;
-                }
-            }
-            if (!hasUnique)
+            if (!view.Indexes.Exists(index => IsJudged(view, index)))
                 continue;
 
             var (schema, rows) = this.MaterializeViewForEnforcement(batch, view);
             var qualifiedViewName = $"{view.Schema.Name}.{view.Name}";
             foreach (var index in view.Indexes)
             {
-                if (!index.IsUnique || index.IsDisabled)
+                if (!IsJudged(view, index))
                     continue;
                 if (FindFirstDuplicateViewKey(index, schema, rows) is { } dupKey)
                     throw SimulatedSqlException.ViolationOfUniqueIndex(index.Name, qualifiedViewName, FormatIndexKeyValues(dupKey));
             }
+        }
+    }
+
+    /// <summary>Notes a write of <paramref name="table"/> whose indexed views the statement is to judge once it is done (<see cref="BatchContext.IndexedViewWrites"/>).</summary>
+    private static void NoteIndexedViewWrite(BatchContext batch, HeapTable table, bool deletes)
+    {
+        if (table.DependentIndexedViews.Count == 0)
+            return;
+        var writes = batch.IndexedViewWrites ??= new(ReferenceEqualityComparer.Instance);
+        writes[table] = deletes && writes.GetValueOrDefault(table, true);
+    }
+
+    /// <summary>Judges the indexed views over what the statement has noted so far (<see cref="NoteIndexedViewWrite"/>).</summary>
+    internal static void EnforceNotedIndexedViews(BatchContext batch)
+    {
+        if (batch.IndexedViewWrites is not { } writes)
+            return;
+        batch.IndexedViewWrites = null;
+        foreach (var (table, onlyDeletes) in writes)
+            batch.Connection.Simulation.EnforceIndexedViews(table, batch, onlyDeletes);
+    }
+
+    /// <summary>
+    /// Msg 1505 for the first of <paramref name="indexes"/>, unique ones of
+    /// <paramref name="view"/> about to be enabled again, that the rows
+    /// written while it was disabled leave a duplicate key in.
+    /// </summary>
+    private void RequireUniqueViewKeys(BatchContext batch, View view, List<StoredIndex> indexes)
+    {
+        if (!indexes.Exists(static index => index is { IsUnique: true, IsDisabled: true }))
+            return;
+        var (schema, rows) = this.MaterializeViewForEnforcement(batch, view);
+        foreach (var index in indexes)
+        {
+            if (index is { IsUnique: true, IsDisabled: true } && FindFirstDuplicateViewKey(index, schema, rows) is { } duplicate)
+                throw SimulatedSqlException.DuplicateKeyOnCreate($"{view.Schema.Name}.{view.Name}", index.Name, FormatIndexKeyValues(duplicate));
         }
     }
 
@@ -235,27 +266,14 @@ partial class Simulation
     /// </summary>
     private static SqlValue[]? FindFirstDuplicateViewKey(StoredIndex index, SqlType[] schema, List<byte[]> rows)
     {
-        var seen = new List<SqlValue[]>();
+        var seen = new HashSet<SqlValueKey>();
         foreach (var rowBytes in rows)
         {
             var key = new SqlValue[index.KeyColumns.Length];
             for (var k = 0; k < key.Length; k++)
                 key[k] = RowDecoder.DecodeColumn(schema, rowBytes, index.KeyColumns[k].StorageOrdinal);
-            foreach (var prior in seen)
-            {
-                var match = true;
-                for (var k = 0; k < key.Length; k++)
-                {
-                    if (!prior[k].Equals(key[k]))
-                    {
-                        match = false;
-                        break;
-                    }
-                }
-                if (match)
-                    return key;
-            }
-            seen.Add(key);
+            if (!seen.Add(new SqlValueKey(key)))
+                return key;
         }
         return null;
     }
@@ -332,6 +350,7 @@ partial class Simulation
         var visited = new HashSet<View>();
         this.CollectViewBaseTables(outerBatch, view, tables, visited);
         view.ReferencedBaseTables = [.. tables];
+        view.GroupsRows = this.AnalyzeIndexedViewShape(outerBatch, view).HasGroupBy;
         foreach (var table in tables)
         {
             if (!table.DependentIndexedViews.Contains(view))

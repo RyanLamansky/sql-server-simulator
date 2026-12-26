@@ -120,6 +120,7 @@ partial class Simulation
             }
         }
 
+        RejectHistoryWrite(table, context.Batch, "INSERT");
         return new BulkInsertPlan(table, [.. targetColumns], keepNulls, checkConstraints, fireTriggers);
     }
 

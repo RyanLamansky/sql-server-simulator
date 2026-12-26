@@ -516,6 +516,7 @@ partial class Simulation
         }
         else if (form == AlterIndexForm.Rebuild)
         {
+            context.Connection.Simulation.RequireUniqueViewKeys(context.Batch, view, targets);
             foreach (var index in targets)
                 index.IsDisabled = false;
         }

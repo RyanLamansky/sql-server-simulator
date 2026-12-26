@@ -229,6 +229,7 @@ partial class Simulation
             targetSlot[i] = targetColumns.Count;
             targetColumns.Add(column);
         }
+        RejectHistoryWrite(table, context.Batch, "INSERT");
         var plan = new BulkInsertPlan(table, [.. targetColumns], options.KeepNulls, options.CheckConstraints, options.FireTriggers);
 
         var source = OpenBulkSource(batch, path, data, format, dataFileType, options, fileColumns);

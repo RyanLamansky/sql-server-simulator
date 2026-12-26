@@ -1131,7 +1131,7 @@ partial class Simulation
         var schema = new SqlType[items.Count];
         for (var i = 0; i < items.Count; i++)
             schema[i] = items[i].Expression.GetSqlType(batch, QueueColumnType);
-        into?.RequireAssignable(items.ConvertAll(static item => item.Expression), schema);
+        into?.RequireAssignable(items.ConvertAll(static item => item.Expression), schema, context.Batch);
         if (batch.IsSkipping)
             return NoBrokerCount;
 

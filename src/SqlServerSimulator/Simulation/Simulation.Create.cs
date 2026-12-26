@@ -491,8 +491,7 @@ partial class Simulation
                 throw SimulatedSqlException.TemporalTableRequiresPrimaryKey($"{schema!.Database.Name}.{schema.Name}.{tableName.Leaf}");
             if (options.HistoryTable is { } hn)
             {
-                if (!context.Batch.TryResolveCreateSchema(hn, out historySchema))
-                    throw SimulatedSqlException.SpecifiedSchemaNameDoesNotExist(hn.ImmediateQualifier ?? Database.DefaultSchemaName);
+                historySchema = HistorySchemaNamed(context, schema!.Database, hn);
                 // Naming the table being created reads as a history table with
                 // a period of its own.
                 if (ReferenceEquals(historySchema, schema) && context.Batch.CurrentDatabase.Collation.Equals(hn.Leaf, tableName.Leaf))
@@ -1078,6 +1077,22 @@ partial class Simulation
     }
 
     /// <summary>
+    /// The schema a history table's name puts it in, in
+    /// <paramref name="database"/>, its versioned table's, whichever the
+    /// session is in (probed 2026-12-26 against SQL Server 2025).
+    /// </summary>
+    private static Schema HistorySchemaNamed(ParserContext context, Database database, MultiPartName name)
+    {
+        if (name.Count != 2 || ReferenceEquals(database, context.CurrentDatabase))
+        {
+            return context.Batch.TryResolveCreateSchema(name, out var resolved)
+                ? resolved
+                : throw SimulatedSqlException.SpecifiedSchemaNameDoesNotExist(name.ImmediateQualifier ?? Database.DefaultSchemaName);
+        }
+        return database.Schemas.TryGetValue(name.ImmediateQualifier!, out var named) ? named : throw SimulatedSqlException.SpecifiedSchemaNameDoesNotExist(name.ImmediateQualifier!);
+    }
+
+    /// <summary>
     /// Rejects a candidate history table that's already spoken for — serving
     /// as another base's sibling, or a system-versioned base itself (Msg
     /// 13514). Checked before the column-shape comparison and identically
@@ -1123,6 +1138,8 @@ partial class Simulation
             throw SimulatedSqlException.HistoryTableHasConstraints(qualifiedHistory);
         if (history.Columns.Any(c => c.Identity is not null))
             throw SimulatedSqlException.HistoryTableHasIdentityColumn(qualifiedHistory);
+        if (TriggersAttachedTo(context.Batch, history).Length != 0)
+            throw SimulatedSqlException.HistoryTableHasTriggers(qualifiedHistory);
         // A computed column and a ROWGUIDCOL are refused ahead of the column
         // count (probed 2026-10-04 against SQL Server 2025).
         if (history.Columns.Any(c => c.Computed is not null))

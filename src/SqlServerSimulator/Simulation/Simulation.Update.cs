@@ -831,7 +831,7 @@ partial class Simulation
         var assigned = where is null || target.Snapshot is not null || context.Batch.IsSkipping || Storage.VersionStore.WriterSnapshotXid(context.Batch, table) is null
             ? []
             : rawAssignments.Select(static assignment => assignment.Expr).OfType<AssignmentExpression>().Select(assignment => context.Batch.GetVariableSlot(assignment.VariableName)).Distinct().Select(static slot => (Slot: slot, slot.Value)).ToArray();
-        var writeOrder = positionedCursor is null && sourceView is null && viewRows is null && !readsNoRow && WritesAsItSends(context.Batch, output)
+        var writeOrder = positionedCursor is null && sourceView is null && viewRows is null && !readsNoRow && WritesAsItSends(context.Batch, output, table)
             ? UpdateWriteOrder(context.Batch, table, setOrdinals, plan.ReadsSubquery ??= ReadsSubquery([where, .. rawAssignments.Select(static assignment => assignment.Expr)]), top)
             : WriteOrder.WholeFirst;
         var keep = writeOrder == WriteOrder.ReadsFirst ? LockMode.Update
@@ -1469,7 +1469,7 @@ partial class Simulation
         int[] setOrdinals = [.. SetColumnOrdinals(assignments)];
         // A statement whose client reads its OUTPUT rows as they come writes
         // each as it sends it, the join read whole first.
-        var writeOrder = WritesAsItSends(context.Batch, output)
+        var writeOrder = WritesAsItSends(context.Batch, output, table)
             ? JoinedWriteOrder(UpdateWriteOrder(context.Batch, table, setOrdinals, plan.ReadsSubquery ??= ReadsSubquery([where, .. assignments.Select(static assignment => assignment.Expr)]), top), sources, targetIndex, table)
             : WriteOrder.WholeFirst;
         if (writeOrder != WriteOrder.WholeFirst)

@@ -621,9 +621,13 @@ The hook is zero-cost (`DependentIndexedViews.Count == 0` guard) for the overwhe
 `CREATE INDEX` on a view re-parses the body three times — the qualifying-battery shape scan, the create-time duplicate-key materialization, and this dependency collection — each in a child `BatchContext` that executes outside the dispatch loop.
 Each therefore **releases its own statement schema locks** (`ReleaseStatementSchemaLocks` in the `finally`) rather than relying on the loop's release: without that, the Sch-S the body took on each base table outlives the statement and the connection, and the next connection's Sch-M on that table — a `DROP TABLE` / `ALTER TABLE` — waits forever.
 
-The hook is wired on the INSERT, UPDATE and MERGE paths; a disabled view index enforces nothing.
+An INSERT, an UPDATE, a MERGE and a bulk load judge the views over the table they write.
+A row written beside the statement's own — by an `OUTPUT … INTO`, a delete or a foreign key's cascade — has its table noted (`NoteIndexedViewWrite`), and the views over what was noted are judged once the statement has written every row (`EnforceNotedIndexedViews`), ahead of its triggers, one of which could commit a duplicate or take it away; such a statement writes its rows before it sends any to its client.
+A trigger on a table a cascade reaches runs with the cascade, before the views are judged, where real judges them first.
+A disabled view index enforces nothing, and rebuilding one the rows have meanwhile come to duplicate is Msg 1505 (probed 2026-12-26 against SQL Server 2025).
 
-**DELETE is deliberately not enforced** (verified): a view the qualifying battery admits is an inner-join / aggregate projection, so removing base rows can only remove or reduce view rows — never create a new duplicate key.
+**A delete can duplicate a key** that holds an aggregate: over a view grouping rows with a unique index on `COUNT_BIG(*)`, deleting a row of a group of two leaves two groups of one, and is Msg 2601 (probed 2026-12-26 against SQL Server 2025).
+A delete takes other keys only away, so no view that doesn't group its rows is judged for one: judging a join's made each single-row delete from a 20,000-row table cost 40 ms (Release, measured 2026-12-26).
 
 `FROM <view> WITH (NOEXPAND)` is accepted over a view with an enabled unique clustered index; results are identical since the simulator always expands.
 Over any other view or a table it is **Msg 8171** (state 2, at the line of the object's name in a batch and a module alike), on a write's target state 1; an `INDEX` hint naming no index of the view is Msg 308, and one without `NOEXPAND` sends the warning **Msg 4430** (`Selection.ValidateViewIndexHints`; probed 2026-10-04 against SQL Server 2025).

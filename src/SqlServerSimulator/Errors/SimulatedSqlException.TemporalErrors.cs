@@ -49,6 +49,10 @@ partial class SimulatedSqlException
     internal static SimulatedSqlException TemporalTableAlreadyInUse(string qualifiedTableName) =>
         new($"Temporal table '{qualifiedTableName}' is already in use.", 13566, 16, 1) { TerminatesBatch = true };
 
+    /// <summary>Mimics SQL Server error 13522: an adopted history table with a trigger of its own.</summary>
+    internal static SimulatedSqlException HistoryTableHasTriggers(string qualifiedHistoryName) =>
+        new($"Setting SYSTEM_VERSIONING to ON failed because history table '{qualifiedHistoryName}' has triggers defined. Consider dropping all triggers and trying again.", 13522, 16, 1);
+
     /// <summary>Mimics SQL Server error 13519: an adopted history table with a computed column, refused ahead of the column count.</summary>
     internal static SimulatedSqlException HistoryTableHasComputedColumn(string qualifiedHistoryName) =>
         new($"Setting SYSTEM_VERSIONING to ON failed because history table '{qualifiedHistoryName}' has computed column specification. Consider dropping all computed column specifications and trying again.", 13519, 16, 1) { TerminatesBatch = true };

@@ -281,7 +281,7 @@ partial class Simulation
             refusals.Add(error);
         }
         view?.ThrowRefusals();
-        outputTarget?.RequireAssignable(expressions, schema);
+        outputTarget?.RequireAssignable(expressions, schema, context.Batch);
 
         var projection = NoteClientOutput(context.Batch, new OutputProjection([.. expressions], [.. names], schema, table, source: null, context.Batch, outputTarget, view: view, logged: logged)
         {
@@ -390,6 +390,7 @@ partial class Simulation
                 ? SimulatedSqlException.OutputIntoViewTarget(targetName.ToString())
                 : SimulatedSqlException.InvalidObjectName(targetName);
         }
+        RejectHistoryWrite(targetTable, context.Batch, "INSERT");
         RejectRestrictedOutputIntoTarget(context.Batch, targetTable, targetName.ToString());
         // A table variable the batch declares is found again by name in each
         // batch that runs the statement (see OutputTarget), so naming one leaves
@@ -422,7 +423,7 @@ partial class Simulation
                 }
                 if (matched < 0)
                     throw SimulatedSqlException.InvalidColumnName(new MultiPartName(columnNameTok.Value));
-                if (targetTable.Columns[matched].Computed is not null)
+                if (targetTable.Columns[matched] is { Computed: not null, IsColumnSet: false })
                     throw SimulatedSqlException.ColumnCannotBeModified(targetTable.Columns[matched].Name);
                 ordinals.Add(matched);
                 context.MoveNextRequired();
@@ -454,11 +455,14 @@ partial class Simulation
             // and is Msg 8101 (probe-confirmed matrix against SQL Server 2025 —
             // a target of identity + N plain columns accepts exactly N).
             // A computed column takes no value either (probed 2026-10-01).
+            // A column set stands for the sparse columns.
+            var hasColumnSet = Array.Exists(targetTable.Columns, static column => column.IsColumnSet);
             var fillable = new List<int>(targetTable.Columns.Length);
             var computed = 0;
             for (var i = 0; i < targetTable.Columns.Length; i++)
             {
-                if (targetTable.Columns[i].Computed is not null)
+                // Nor does a hidden period column, or a graph table's own (probed 2026-12-26).
+                if (targetTable.Columns[i] is { Computed: not null, IsColumnSet: false } or { IsHidden: true } or { GraphKind: not GraphColumnKind.None } || (hasColumnSet && targetTable.Columns[i].IsSparse))
                     computed++;
                 else if (targetTable.Columns[i].Identity is null)
                     fillable.Add(i);
@@ -549,10 +553,23 @@ partial class Simulation
         /// rule as the statement compiles — an <c>int</c> into a <c>date</c>
         /// is Msg 206 (probed 2026-10-01 against SQL Server 2025).
         /// </summary>
-        public void RequireAssignable(List<Expression> expressions, SqlType[] schema)
+        /// <remarks>
+        /// A period column takes no value, and a rowversion none but NULL,
+        /// which generates it (probed 2026-12-26 against SQL Server 2025).
+        /// </remarks>
+        public void RequireAssignable(List<Expression> expressions, SqlType[] schema, BatchContext batch)
         {
             for (var i = 0; i < schema.Length && i < this.ProjectionToTargetOrdinal.Length; i++)
             {
+                var column = this.targetColumns[this.ProjectionToTargetOrdinal[i]];
+                if (column.GeneratedAs != GeneratedAlwaysAsRow.None && this.table is { } versioned)
+                    throw SimulatedSqlException.CannotInsertExplicitGeneratedAlways(QualifyTableName(versioned, batch.DatabaseFor(versioned)));
+                if (column.Type == SqlType.RowVersion)
+                {
+                    if (!IsConstantNull(expressions[i], batch))
+                        throw SimulatedSqlException.CannotInsertExplicitTimestamp();
+                    continue;
+                }
                 if (schema[i] is { } type && !IsMergeActionRef(expressions[i]))
                     AssignmentRules.RequireAssignable(expressions[i], type, this.targetColumns[this.ProjectionToTargetOrdinal[i]].Type);
             }
@@ -576,6 +593,9 @@ partial class Simulation
             if (checkedName is { } name && this.table is { } written && !PermissionEnforcement.Bypasses(batch.Connection, batch.DatabaseFor(written)))
                 PermissionEnforcement.CheckReference(batch, "INSERT", name, written);
         }
+
+        /// <summary>Whether what it writes feeds an indexed view, to be judged once the statement has written every row.</summary>
+        public bool FeedsIndexedView(BatchContext batch) => this.TargetIn(batch).DependentIndexedViews.Count != 0;
 
         /// <summary>The table this target writes in <paramref name="batch"/>.</summary>
         private HeapTable TargetIn(BatchContext batch) =>
@@ -622,9 +642,9 @@ partial class Simulation
             }
             for (var i = 0; i < targetValues.Length; i++)
             {
-                if (covered[i])
-                    continue;
                 var column = target.Columns[i];
+                if (covered[i] && column.Type != SqlType.RowVersion)
+                    continue;
                 // An uncovered identity column generates its own value, as it
                 // does for a direct INSERT that omits it — the positional map
                 // skips identity columns entirely, and a column list may too.
@@ -636,8 +656,15 @@ partial class Simulation
                         ? CoerceForInsert(defaultExpression.Run(new RuntimeContext(NoColumnResolver, batch)), column)
                         : SqlValue.Null(column.Type);
             }
+            if (Array.FindIndex(target.Columns, static column => column.IsColumnSet) is >= 0 and var columnSet && covered[columnSet])
+                Parser.Expressions.ColumnSetValue.Write(target, target.Columns[columnSet], targetValues, targetValues[columnSet]);
+            if (target.GraphKind != GraphTableKind.None)
+                SettleGraphColumns(target, targetValues, [.. target.Columns.Where((_, i) => covered[i])], batch);
+            StampInsertedPeriod(target, targetValues, batch);
             EvaluateComputedColumns(target, targetValues, batch);
             EnforceNotNull(target, targetValues);
+            RowSecurity.EnforceBlock(batch, target, Schemas.BlockOperation.AfterInsert, targetValues);
+            NoteIndexedViewWrite(batch, target, deletes: false);
             var undoLog = target.IsTableVariable ? batch.CurrentTableVarUndoLog : batch.CurrentUndoLog;
             var storedValues = ProjectStoredValues(target, targetValues);
             // A guard per row, so a key set the statement cached for a
@@ -767,7 +794,7 @@ partial class Simulation
             refusals.Add(error);
         }
         view?.ThrowRefusals();
-        outputTarget?.RequireAssignable(expressions, schema);
+        outputTarget?.RequireAssignable(expressions, schema, context.Batch);
 
         var projection = NoteClientOutput(context.Batch, new OutputProjection(expressions, [.. columnNames], schema, destinationTable, sourceColumnNames, context.Batch, outputTarget, view: view, logged: logged)
         {
@@ -971,6 +998,10 @@ partial class Simulation
             }));
 
         /// <summary>Checks the <c>INSERT</c> permission on this clause's <c>INTO</c> target, or that of the clause it follows (<see cref="OutputTarget.CheckInsert"/>).</summary>
+        public bool LogsUnderIndexedView(BatchContext batch) => logged?.FeedsIndexedView(batch) == true;
+
+        private bool FeedsIndexedView(BatchContext batch) => outputTarget?.FeedsIndexedView(batch) == true;
+
         public void CheckIntoTarget(BatchContext batch)
         {
             logged?.CheckIntoTarget(batch);

@@ -710,7 +710,7 @@ partial class Simulation
         try
         {
             context.Batch.Connection.Simulation.FireTriggers(
-                context.Batch, childTable, action, insertedRows, deletedRows, affected, updatedColumnOrdinals);
+                context.Batch, childTable, action, insertedRows, deletedRows, affected, updatedColumnOrdinals, cascaded: true);
         }
         finally
         {

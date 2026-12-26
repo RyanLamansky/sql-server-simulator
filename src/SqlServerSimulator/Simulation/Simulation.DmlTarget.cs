@@ -75,15 +75,22 @@ partial class Simulation
         if (remote is not null)
             return DmlTarget.ForRemote(name, remote);
         var target = ResolveDmlTarget(context, name, remoteKind);
-        // A linked history table takes no UPDATE, DELETE or MERGE, refused as
-        // the batch compiles (probed 2026-10-04 against SQL Server 2025).
-        if (target.Table is { IsHistoryTable: true } history && target.View is null)
-        {
-            throw SimulatedSqlException.CannotWriteTemporalHistoryTable(
-                remoteKind switch { RemoteWriteKind.Update => "UPDATE", RemoteWriteKind.Delete => "DELETE", _ => "MERGE" },
-                QualifyTableName(history, context.Batch.DatabaseFor(history)));
-        }
+        if (target.Table is { } table)
+            RejectHistoryWrite(table, context.Batch, remoteKind switch { RemoteWriteKind.Update => "UPDATE", RemoteWriteKind.Delete => "DELETE", _ => "MERGE" });
         return target;
+    }
+
+    /// <summary>
+    /// Refuses to write a linked history table, by its own name, an alias, a
+    /// view or a CTE, as the batch compiles (probed 2026-10-04 and 2026-12-26
+    /// against SQL Server 2025).
+    /// </summary>
+    private static void RejectHistoryWrite(HeapTable table, BatchContext batch, string verb)
+    {
+        if (!table.IsHistoryTable)
+            return;
+        var name = QualifyTableName(table, batch.DatabaseFor(table));
+        throw verb == "INSERT" ? SimulatedSqlException.CannotInsertIntoTemporalHistoryTable(name) : SimulatedSqlException.CannotWriteTemporalHistoryTable(verb, name);
     }
 
     /// <summary>
@@ -213,6 +220,7 @@ partial class Simulation
         // the batch (probed 2026-10-02 against SQL Server 2025).
         if (verb == "MERGE")
             RejectOnMemoryOptimized(table, "The operation 'MERGE'", 94);
+        RejectHistoryWrite(table, batch, verb);
         RejectDisabledClusteredIndex(table);
         RejectIncorrectSetOptionsForWrite(table, batch, verb);
         if (checkFilegroup)
@@ -415,6 +423,7 @@ partial class Simulation
         var table = target.BackingTable
             ?? throw new NotSupportedException("A joined UPDATE / DELETE whose target is an APPLY's derived table, a table value constructor or a rowset function isn't modeled, nor one whose OUTPUT clause bound a table its alias names.");
         FunctionBodyShape.NoteTableWrite(context.Batch, verb, table);
+        RejectHistoryWrite(table, context.Batch, verb);
         RejectIncorrectSetOptionsForWrite(table, context.Batch, verb);
         return table;
     }

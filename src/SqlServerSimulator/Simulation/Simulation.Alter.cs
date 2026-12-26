@@ -2420,7 +2420,7 @@ partial class Simulation
         {
             if (options.HistoryTable is not { } requested)
                 throw SimulatedSqlException.SystemVersioningAlreadyOn(QualifyTableName(baseTable, context.CurrentDatabase));
-            if (!context.Batch.TryResolveTable(requested, out var requestedHistory))
+            if (!HistorySchemaNamed(context, context.Batch.DatabaseFor(baseTable), requested).HeapTables.TryGetValue(requested.Leaf, out var requestedHistory))
                 throw SimulatedSqlException.TemporalTableAlreadyHasHistoryTable(QualifyTableName(baseTable, context.CurrentDatabase));
             if (!ReferenceEquals(requestedHistory, currentHistory))
             {
@@ -2435,7 +2435,7 @@ partial class Simulation
         }
 
         HeapTable resolvedHistory;
-        if (options.HistoryTable is { } historyName && context.Batch.TryResolveTable(historyName, out var existingHistory))
+        if (options.HistoryTable is { } historyName && HistorySchemaNamed(context, context.Batch.DatabaseFor(baseTable), historyName).HeapTables.TryGetValue(historyName.Leaf, out var existingHistory))
         {
             RejectUnusableHistoryTable(context, existingHistory);
             ValidateHistoryTableShape(context, baseTable, existingHistory);
@@ -2474,13 +2474,10 @@ partial class Simulation
     /// </summary>
     private static Schema HistoryDestinationSchema(ParserContext context, HeapTable baseTable, MultiPartName? historyName)
     {
+        var database = context.Batch.DatabaseFor(baseTable);
         if (historyName is { } name && name.Count >= 2)
-        {
-            return context.Batch.TryResolveSchema(name, out var named)
-                ? named
-                : throw SimulatedSqlException.SpecifiedSchemaNameDoesNotExist(name.ImmediateQualifier!);
-        }
-        foreach (var (_, schema) in context.CurrentDatabase.Schemas)
+            return HistorySchemaNamed(context, database, name);
+        foreach (var (_, schema) in database.Schemas)
         {
             if (schema.SchemaId == baseTable.SchemaId)
                 return schema;

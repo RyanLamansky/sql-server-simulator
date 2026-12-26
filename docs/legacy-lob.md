@@ -207,3 +207,5 @@ Msg 7133 is what forces the classic initialization dance: a cell that has never 
   An `UPDATE` / `DELETE`, joined or not, and every read path do.
 - **`READTEXT` / `WRITETEXT` / `UPDATETEXT` through a view** is Msg 208: the statement's name resolves tables, `#temp` ones included, and no view.
 - `SUBSTRING` over a `binary` / `varbinary` value under `SET ANSI_PADDING OFF` isn't distinguished; the simulator always reads the padded form.
+- **`text in row`.**
+  Real creates a history table with the option on, and a text pointer into such a table needs a user transaction (Msg 7101), within which `WRITETEXT` changes the history row (probed 2026-12-26 against SQL Server 2025); here it needs none.

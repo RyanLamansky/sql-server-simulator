@@ -45,8 +45,14 @@ partial class Simulation
         List<SqlValue[]>? insertedRows,
         List<SqlValue[]>? deletedRows,
         int affectedRowCount,
-        IReadOnlyList<int>? updatedColumnOrdinals = null)
+        IReadOnlyList<int>? updatedColumnOrdinals = null,
+        bool cascaded = false)
     {
+        // Real keeps indexed views up in the plan, ahead of any trigger, which
+        // may commit (probed 2026-12-26 against SQL Server 2025). A cascade's
+        // may run before another branch of it has.
+        if (!cascaded)
+            EnforceNotedIndexedViews(outerBatch);
         // Find matching AFTER triggers across all schemas of the target's own
         // database, which is the session's only until a three-part name names
         // another; the order they fire in is settled below.
@@ -236,6 +242,7 @@ partial class Simulation
         int affectedRowCount,
         List<int>? updatedColumnOrdinals = null)
     {
+        EnforceNotedIndexedViews(outerBatch);
         Trigger? matched = null;
         var targetDatabase = outerBatch.DatabaseFor(parent);
         foreach (var trigger in TriggersAttachedTo(outerBatch, parent))

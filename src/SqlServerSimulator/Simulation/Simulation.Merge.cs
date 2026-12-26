@@ -242,6 +242,7 @@ partial class Simulation
             joinWrite = PlanJoinViewMerge(
                 context.Batch, viewRowsTarget, destinationTable, whenClauses,
                 context.Batch.CurrentDatabase.Collation.Equals(targetAlias, defaultTargetName) ? destinationName : new MultiPartName(targetAlias));
+            RejectHistoryWrite(joinWrite.Table, context.Batch, "MERGE");
         }
 
         // OUTPUT. Through a join view INSERTED may name only the columns that
@@ -2315,7 +2316,7 @@ partial class Simulation
             outputTarget = null;
         }
         view?.ThrowRefusals();
-        outputTarget?.RequireAssignable(expressions, schema);
+        outputTarget?.RequireAssignable(expressions, schema, context.Batch);
 
         bool ColumnIsNullable(MultiPartName name)
         {

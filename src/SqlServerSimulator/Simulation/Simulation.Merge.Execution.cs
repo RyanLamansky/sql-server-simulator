@@ -325,7 +325,7 @@ partial class Simulation
         // A statement whose client reads its OUTPUT rows as they come writes
         // each action as it sends it, its matched rows held in U meanwhile.
         var writesAsSent = sourceView is null && viewRowsTarget is null && joinWrite is null
-            && WritesAsItSends(context.Batch, output) && MergeWritesAsSent(context.Batch, destinationTable, whenClauses);
+            && WritesAsItSends(context.Batch, output, destinationTable) && MergeWritesAsSent(context.Batch, destinationTable, whenClauses);
         var hasNotMatchedBySource = whenClauses.Any(c => c.Kind == WhenClauseKind.NotMatchedBySource);
         var readsTarget = hasNotMatchedBySource
             || !(onPredicate.IsNeverTrue || (ConstantFolding.TryFoldPredicate(onPredicate, context, out var onConstant) && onConstant != true));
