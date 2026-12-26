@@ -1050,7 +1050,7 @@ internal static class PermissionEnforcement
         List<SimulatedSqlException>? denied = null;
         foreach (var ordinal in target.OrdinalsToCheck())
         {
-            if (!PermissionChecker.IsColumnGranted(database, closure, permission, securable.ObjectId, securable.SchemaId, ordinal, server, securable))
+            if (!PermissionChecker.IsColumnGranted(database, closure, permission, securable.ObjectId, securable.SchemaId, PermissionChecker.ColumnIdAt(securable, ordinal), server, securable))
                 (denied ??= []).Add(SimulatedSqlException.ColumnPermissionDenied(permission.CanonicalName, target.Columns[ordinal - 1].Name, securable.Name, database.Name, SchemaNameFor(database, securable.SchemaId)));
         }
         return denied is null ? null : ReadFirstInCatch(SimulatedSqlException.Aggregate(denied));
@@ -1704,9 +1704,16 @@ internal static class PermissionChecker
     }
 
     /// <summary>
+    /// The <c>minor_id</c> a permission on a column is kept under: a table's
+    /// column keeps its id whatever others are dropped, and any other object's
+    /// is its position.
+    /// </summary>
+    internal static int ColumnIdAt(Schemas.SchemaObject? securable, int ordinal) =>
+        securable is Storage.HeapTable table ? table.Columns[ordinal - 1].ColumnId : ordinal;
+
+    /// <summary>
     /// Whether the effective principal may read / write column
-    /// <paramref name="columnOrdinal"/> (1-based, matching
-    /// <c>sys.columns.column_id</c>) of the object. A column-level row decides
+    /// <paramref name="columnId"/> (<see cref="ColumnIdAt"/>) of the object. A column-level row decides
     /// for its own grantee ahead of that grantee's object-level row — a column
     /// <c>GRANT</c> admits the column under the same principal's table
     /// <c>DENY</c>, and a column <c>REVOKE</c> (the <c>R</c> row a column
@@ -1715,18 +1722,18 @@ internal static class PermissionChecker
     /// database <c>DENY</c>, another principal's <c>DENY</c> and the deny roles
     /// still bind (probed 2026-10-04 against SQL Server 2025).
     /// </summary>
-    internal static bool IsColumnGranted(Database database, int principalId, Permission permission, int objectId, int schemaId, int columnOrdinal, ServerLoginRights server = default, Schemas.SchemaObject? securable = null) =>
-        IsColumnGranted(database, BuildClosure(database, principalId), permission, objectId, schemaId, columnOrdinal, server, securable);
+    internal static bool IsColumnGranted(Database database, int principalId, Permission permission, int objectId, int schemaId, int columnId, ServerLoginRights server = default, Schemas.SchemaObject? securable = null) =>
+        IsColumnGranted(database, BuildClosure(database, principalId), permission, objectId, schemaId, columnId, server, securable);
 
     /// <summary><see cref="IsColumnGranted(Database, int, Permission, int, int, int, ServerLoginRights, Schemas.SchemaObject)"/> over a closure the caller built once for several columns.</summary>
-    internal static bool IsColumnGranted(Database database, HashSet<int> closure, Permission permission, int objectId, int schemaId, int columnOrdinal, ServerLoginRights server = default, Schemas.SchemaObject? securable = null)
+    internal static bool IsColumnGranted(Database database, HashSet<int> closure, Permission permission, int objectId, int schemaId, int columnId, ServerLoginRights server = default, Schemas.SchemaObject? securable = null)
     {
         if (permission == Permission.Other)
             return false;
 
         if (OwnsSecurable(database, closure, ClassObject, objectId, schemaId, securable))
             return true;
-        var satisfiers = BuildSatisfiers(database, permission.CanonicalName, ClassObject, objectId, schemaId, columnOrdinal);
+        var satisfiers = BuildSatisfiers(database, permission.CanonicalName, ClassObject, objectId, schemaId, columnId);
 
         foreach (var s in satisfiers)
         {
@@ -1735,7 +1742,7 @@ internal static class PermissionChecker
                 if (row.State != PermissionState.Deny || !Matches(row, s) || !closure.Contains(row.GranteePrincipalId))
                     continue;
                 if (row.Class == ClassObject && row.MinorId == 0
-                    && HasColumnRow(database, row.GranteePrincipalId, objectId, columnOrdinal, satisfiers, grant: true))
+                    && HasColumnRow(database, row.GranteePrincipalId, objectId, columnId, satisfiers, grant: true))
                 {
                     continue;
                 }
@@ -1754,7 +1761,7 @@ internal static class PermissionChecker
                 {
                     continue;
                 }
-                if (row.MinorId == 0 && HasColumnRow(database, row.GranteePrincipalId, objectId, columnOrdinal, satisfiers, grant: false))
+                if (row.MinorId == 0 && HasColumnRow(database, row.GranteePrincipalId, objectId, columnId, satisfiers, grant: false))
                     continue;
                 return true;
             }

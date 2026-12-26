@@ -527,21 +527,20 @@ partial class Simulation
                 throw SimulatedSqlException.FullTextTypeColumnRequired();
             if (!isDocument && spec.TypeColumnName is not null)
                 throw SimulatedSqlException.FullTextTypeColumnNotAllowed();
-            if (columns.Exists(c => c.ColumnId == ordinal) || existing.Exists(c => c.ColumnId == ordinal))
+            if (columns.Exists(c => c.ColumnId == column.ColumnId) || existing.Exists(c => c.ColumnId == column.ColumnId))
                 throw SimulatedSqlException.FullTextDuplicateColumn(column.Name);
             if (spec.StatisticalSemantics)
                 throw SimulatedSqlException.SemanticDatabaseNotRegistered();
             // A type column names a document's extension: a character column
             // of at most 260 characters (Msg 7671), its own name missing at the
             // next state up (probed 2026-10-05 against SQL Server 2025).
-            int? typeColumnId = spec.TypeColumnName is null ? null : ResolveColumnOrdinalForFullText(collation, table, spec.TypeColumnName, (byte)(missingState + 1));
-            if (typeColumnId is int typeOrdinal
-                && table.Columns[typeOrdinal - 1] is var typeColumn
-                && (!SqlType.IsCollatedString(typeColumn.Type) || typeColumn.MaxLength is not (> 0 and <= 260)))
+            int? typeColumn = spec.TypeColumnName is null ? null : ResolveColumnOrdinalForFullText(collation, table, spec.TypeColumnName, (byte)(missingState + 1));
+            var typed = typeColumn is int typeOrdinal ? table.Columns[typeOrdinal - 1] : null;
+            if (typed is not null && (!SqlType.IsCollatedString(typed.Type) || typed.MaxLength is not (> 0 and <= 260)))
             {
-                throw SimulatedSqlException.FullTextTypeColumnInvalid(typeColumn.Name);
+                throw SimulatedSqlException.FullTextTypeColumnInvalid(typed.Name);
             }
-            columns.Add(new FullTextIndexColumn(ordinal, spec.LanguageId, typeColumnId));
+            columns.Add(new FullTextIndexColumn(column.ColumnId, spec.LanguageId, typed?.ColumnId));
         }
         return columns;
     }

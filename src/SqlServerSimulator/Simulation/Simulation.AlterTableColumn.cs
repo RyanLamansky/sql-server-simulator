@@ -811,7 +811,7 @@ partial class Simulation
             var col = table.Columns[ordinal];
             // A full-text-indexed column refuses the drop on its own
             // (probed 2026-10-05 against SQL Server 2025).
-            if (table.FullTextIndex?.Columns.Exists(column => column.ColumnId == ordinal + 1) == true)
+            if (table.FullTextIndex?.Columns.Exists(column => column.ColumnId == col.ColumnId) == true)
                 throw SimulatedSqlException.FullTextColumnDropped(col.Name);
             var blockers = CollectColumnBlockers(context.Batch.CurrentDatabase, table, ordinal, col, includeCheckAndDefault: true, includeIndexes: true, includeStatistics: true, includeFilterIndexes: true);
             if (blockers.Count > 0)
@@ -869,23 +869,28 @@ partial class Simulation
         }
 
         // Remap surviving constraint/index/FK ordinals in place.
+        // Non-persisted computed columns carry storage ordinal -1
+        // (no row-storage slot) — pass those through unmapped.
         foreach (var kc in table.KeyConstraints)
         {
             for (var i = 0; i < kc.StorageOrdinals.Length; i++)
-                kc.StorageOrdinals[i] = oldStorageToNew[kc.StorageOrdinals[i]];
+            {
+                if (kc.StorageOrdinals[i] >= 0)
+                    kc.StorageOrdinals[i] = oldStorageToNew[kc.StorageOrdinals[i]];
+                kc.FullOrdinals[i] = oldFullToNew[kc.FullOrdinals[i]];
+            }
         }
         foreach (var ix in table.Indexes)
         {
-            // Non-persisted computed columns carry storage ordinal -1
-            // (no row-storage slot) — pass those through unmapped.
             for (var i = 0; i < ix.KeyColumns.Length; i++)
             {
                 var keyCol = ix.KeyColumns[i];
                 var storageOrdinal = keyCol.StorageOrdinal < 0 ? keyCol.StorageOrdinal : oldStorageToNew[keyCol.StorageOrdinal];
                 ix.KeyColumns[i] = new IndexKeyColumn(storageOrdinal, oldFullToNew[keyCol.ColumnOrdinal], keyCol.IsDescending);
-                // The projected copy the seek path reads moves in lockstep — it
-                // is the same ordinal, materialized once at construction.
+                // The projected copies move in lockstep — they are the same
+                // ordinals, materialized once at construction.
                 ix.KeyStorageOrdinals[i] = storageOrdinal;
+                ix.KeyFullOrdinals[i] = oldFullToNew[keyCol.ColumnOrdinal];
             }
             for (var i = 0; i < ix.IncludedColumns.Length; i++)
             {
@@ -894,6 +899,24 @@ partial class Simulation
                 ix.IncludedColumnOrdinals[i] = oldFullToNew[ix.IncludedColumnOrdinals[i]];
             }
         }
+        foreach (var ix in table.Indexes)
+        {
+            for (var i = 0; i < ix.ColumnstoreOrder.Length; i++)
+                ix.ColumnstoreOrder[i] = oldFullToNew[ix.ColumnstoreOrder[i]];
+        }
+        foreach (var view in HeapTableSnapshot.ViewsOver(table, table.OwningDatabase))
+        {
+            for (var i = 0; i < view.BaseColumnOrdinals.Length; i++)
+            {
+                if (view.BaseColumnOrdinals[i] >= 0)
+                    view.BaseColumnOrdinals[i] = oldFullToNew[view.BaseColumnOrdinals[i]];
+            }
+        }
+        foreach (var xmlIndex in table.XmlIndexes)
+            xmlIndex.ColumnOrdinal = oldFullToNew[xmlIndex.ColumnOrdinal];
+        // Its position counts from 1.
+        foreach (var spatialIndex in table.SpatialIndexes)
+            spatialIndex.ColumnOrdinal = oldFullToNew[spatialIndex.ColumnOrdinal - 1] + 1;
         foreach (var jsonIndex in table.JsonIndexes)
             jsonIndex.ColumnOrdinal = oldFullToNew[jsonIndex.ColumnOrdinal];
         foreach (var vectorIndex in table.VectorIndexes)
@@ -925,6 +948,7 @@ partial class Simulation
         }
         table.Columns = newColumns;
         table.RecomputeStorageProjections();
+        KeyLockGroup.FollowMovedColumns(table);
         if (table.PeriodColumns is { } period && oldFullToNew[period.StartOrdinal] >= 0 && oldFullToNew[period.EndOrdinal] >= 0)
             table.PeriodColumns = (oldFullToNew[period.StartOrdinal], oldFullToNew[period.EndOrdinal]);
     }
@@ -1393,7 +1417,7 @@ partial class Simulation
         if (ReferenceEquals(table.Partitioning?.Column, col))
             blockers.Add((table.Name, objectKind, 4, int.MinValue));
         // So does a full-text index's TYPE COLUMN (probed 2026-10-05).
-        if (table.FullTextIndex?.Columns.Exists(column => column.TypeColumnId == ordinal + 1) == true)
+        if (table.FullTextIndex?.Columns.Exists(column => column.TypeColumnId == col.ColumnId) == true)
             blockers.Add((table.Name, objectKind, 4, int.MinValue));
         foreach (var kc in table.KeyConstraints)
         {
@@ -1408,6 +1432,11 @@ partial class Simulation
         }
         // A spatial index depends on its column whatever the change (probed
         // 2026-10-05 against SQL Server 2025).
+        foreach (var xmlIndex in table.XmlIndexes)
+        {
+            if (includeIndexes && xmlIndex.IsPrimary && xmlIndex.ColumnOrdinal == ordinal)
+                blockers.Add((xmlIndex.Name, SimulatedSqlException.AlterColumnBlockerKind.Index, 5, int.MaxValue));
+        }
         foreach (var spatial in table.SpatialIndexes)
         {
             if (includeIndexes && spatial.ColumnOrdinal == ordinal + 1)
@@ -1966,6 +1995,7 @@ partial class Simulation
             for (var i = 0; i < index.IncludedColumns.Length; i++)
                 index.IncludedColumns[i] = index.IncludedColumnOrdinals[i] == columnOrdinal ? columnSlot : Map(index.IncludedColumns[i]);
         }
+        KeyLockGroup.FollowMovedColumns(table);
     }
 
     private static HeapColumn? FindRowGuidColumn(HeapTable table)

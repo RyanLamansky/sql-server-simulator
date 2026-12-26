@@ -870,8 +870,8 @@ partial class Simulation
     }
 
     /// <summary>
-    /// Resolves a column name to its 1-based ordinal (<c>sys.columns.column_id</c>,
-    /// the <c>minor_id</c> a column-level grant stores) on the securable object;
+    /// Resolves a column name to its <c>sys.columns.column_id</c>, the
+    /// <c>minor_id</c> a column-level grant stores, on the securable object;
     /// raises Msg 4615 when the object has no such column. Tables and views are
     /// supported (the only column-bearing securables the grant grammar reaches).
     /// </summary>
@@ -888,7 +888,7 @@ partial class Simulation
             for (var i = 0; i < columns.Length; i++)
             {
                 if (BuiltInToken.Comparer.Equals(columns[i].Name, columnName))
-                    return i + 1;
+                    return PermissionChecker.ColumnIdAt(securableObject, i + 1);
             }
         }
         throw SimulatedSqlException.GrantInvalidColumnName(columnName);

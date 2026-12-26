@@ -422,6 +422,9 @@ Real orders them by kind — the DEFAULT, computed columns, CHECKs, schema-bound
 ### Storage rewrite
 
 DROP COLUMN walks every surviving `KeyConstraint` / `Index` / `ForeignKey` (outgoing + incoming) and in-place remaps their storage / full ordinals through an `oldStorageToNew[]` / `oldFullToNew[]` map.
+Whatever else names a column by its position moves with them: views' base columns, XML, spatial, JSON and vector indexes, a columnstore's ORDER list, and the cached key-lock groups.
+Rolling the drop back puts the positions back (`HeapTableSnapshot`), a foreign key's found again by column id, since the table at its other end may have dropped columns of its own and committed meanwhile.
+What outlives a statement holds a column's id instead (`HeapTable.OrdinalOfColumn`, `PermissionChecker.ColumnIdAt`), which stays with it: permissions, masks and full-text indexes.
 The mutation patterns:
 
 - `KeyConstraint.StorageOrdinals[i]` — array element reassignment

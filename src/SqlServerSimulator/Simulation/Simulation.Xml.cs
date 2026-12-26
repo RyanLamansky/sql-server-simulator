@@ -794,7 +794,7 @@ internal sealed class XmlIndex(
 
     /// <summary>0-based column ordinal that the index targets. Translated
     /// to 1-based <c>column_id</c> on the catalog-view surface.</summary>
-    public readonly int ColumnOrdinal = columnOrdinal;
+    public int ColumnOrdinal = columnOrdinal;
 
     public readonly bool IsPrimary = isPrimary;
 

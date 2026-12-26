@@ -46,9 +46,20 @@ internal sealed class HeapTableSnapshot
     private readonly (ForeignKey Key, string Name, bool IsNotTrusted, bool IsDisabled)[] foreignKeyState;
     private readonly Index[] indexes;
     private readonly (string Name, bool IgnoreDupKey, bool IsDisabled, StorageOptions Options, int CompressionDelay, bool ColumnstoreArchive)[] indexState;
+    private readonly (IndexKeyColumn[] Live, IndexKeyColumn[] Kept)[] indexKeyColumns;
+
+    // The column positions a dropped column moves in place, of every key, index
+    // and view over the table: each array and what it held.
+    private readonly (int[] Live, int[] Kept)[] ordinals;
+
+    // The columns of each foreign key by their ids: the other table may have
+    // dropped some of its own meanwhile, for good.
+    private readonly (ForeignKey Key, int[] ChildIds, int[] ReferencedIds)[] foreignKeyColumns;
     private readonly UserStatistic[] userStatistics;
     private readonly XmlIndex[] xmlIndexes;
+    private readonly int[] xmlOrdinals;
     private readonly SpatialIndex[] spatialIndexes;
+    private readonly int[] spatialOrdinals;
     private readonly JsonIndex[] jsonIndexes;
     private readonly (string Name, int ColumnOrdinal, bool IsDisabled)[] jsonIndexState;
     private readonly VectorIndex[] vectorIndexes;
@@ -92,9 +103,23 @@ internal sealed class HeapTableSnapshot
             .Select(key => (key, key.Name, key.IsNotTrusted, key.IsDisabled))];
         this.indexes = [.. table.Indexes];
         this.indexState = Array.ConvertAll(this.indexes, index => (index.Name, index.IgnoreDupKey, index.IsDisabled, StorageOptions.Of(index), index.CompressionDelay, index.ColumnstoreArchive));
+        this.indexKeyColumns = Array.ConvertAll(this.indexes, static index => (index.KeyColumns, (IndexKeyColumn[])index.KeyColumns.Clone()));
+        List<int[]> positions = [];
+        foreach (var key in this.keyConstraints)
+            positions.AddRange([key.StorageOrdinals, key.FullOrdinals]);
+        foreach (var index in this.indexes)
+            positions.AddRange([index.KeyStorageOrdinals, index.KeyFullOrdinals, index.IncludedColumns, index.IncludedColumnOrdinals, index.ColumnstoreOrder]);
+        foreach (var view in ViewsOver(table, database))
+            positions.Add(view.BaseColumnOrdinals);
+        this.foreignKeyColumns = Array.ConvertAll(this.foreignKeyState, static state => (state.Key,
+            Array.ConvertAll(state.Key.ChildColumnOrdinals, ordinal => state.Key.ChildTable.Columns[ordinal].ColumnId),
+            Array.ConvertAll(state.Key.ReferencedColumnOrdinals, ordinal => state.Key.ReferencedTable.Columns[ordinal].ColumnId)));
+        this.ordinals = [.. positions.Select(static live => (live, (int[])live.Clone()))];
         this.userStatistics = [.. table.UserStatistics];
         this.xmlIndexes = [.. table.XmlIndexes];
+        this.xmlOrdinals = Array.ConvertAll(this.xmlIndexes, static index => index.ColumnOrdinal);
         this.spatialIndexes = [.. table.SpatialIndexes];
+        this.spatialOrdinals = Array.ConvertAll(this.spatialIndexes, static index => index.ColumnOrdinal);
         this.jsonIndexes = [.. table.JsonIndexes];
         this.jsonIndexState = [.. table.JsonIndexes.Select(static index => (index.Name, index.ColumnOrdinal, index.IsDisabled))];
         this.vectorIndexes = [.. table.VectorIndexes];
@@ -190,9 +215,23 @@ internal sealed class HeapTableSnapshot
             (index.Name, index.IgnoreDupKey, index.IsDisabled, var options, index.CompressionDelay, index.ColumnstoreArchive) = this.indexState[i];
             options.RestoreTo(index);
         }
+        foreach (var (live, kept) in this.indexKeyColumns)
+            kept.CopyTo(live, 0);
+        foreach (var (live, kept) in this.ordinals)
+            kept.CopyTo(live, 0);
+        foreach (var (key, childIds, referencedIds) in this.foreignKeyColumns)
+        {
+            Find(key.ChildColumnOrdinals, key.ChildTable, childIds);
+            Find(key.ReferencedColumnOrdinals, key.ReferencedTable, referencedIds);
+        }
+        KeyLockGroup.FollowMovedColumns(table);
         table.UserStatistics = [.. this.userStatistics];
         Refill(table.XmlIndexes, this.xmlIndexes);
+        for (var i = 0; i < this.xmlIndexes.Length; i++)
+            this.xmlIndexes[i].ColumnOrdinal = this.xmlOrdinals[i];
         Refill(table.SpatialIndexes, this.spatialIndexes);
+        for (var i = 0; i < this.spatialIndexes.Length; i++)
+            this.spatialIndexes[i].ColumnOrdinal = this.spatialOrdinals[i];
         Refill(table.JsonIndexes, this.jsonIndexes);
         for (var i = 0; i < this.jsonIndexes.Length; i++)
             (this.jsonIndexes[i].Name, this.jsonIndexes[i].ColumnOrdinal, this.jsonIndexes[i].IsDisabled) = this.jsonIndexState[i];
@@ -207,6 +246,19 @@ internal sealed class HeapTableSnapshot
         table.PageCompressed = this.pageCompressed;
         // What the storage views lay out follows the options put back.
         _ = Interlocked.Increment(ref table.LayoutVersion);
+    }
+
+    /// <summary>The views of <paramref name="database"/> whose columns map onto <paramref name="table"/>'s.</summary>
+    internal static IEnumerable<Schemas.View> ViewsOver(HeapTable table, Database? database) =>
+        database is null ? [] : database.Schemas.EnumerateValues().SelectMany(schema => schema.Views.EnumerateValues()).Where(view => ReferenceEquals(view.BaseTable, table));
+
+    private static void Find(int[] ordinals, HeapTable table, int[] ids)
+    {
+        for (var i = 0; i < ordinals.Length; i++)
+        {
+            if (table.OrdinalOfColumn(ids[i]) is >= 0 and var ordinal)
+                ordinals[i] = ordinal;
+        }
     }
 
     /// <summary>

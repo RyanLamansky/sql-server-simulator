@@ -300,10 +300,11 @@ internal sealed class Permissions : Expression
             int held = 0, grantable = 0;
             for (var ordinal = 1; ordinal <= columns.Length; ordinal++)
             {
-                if (!PermissionChecker.IsColumnGranted(database, closure, permission, objectId, schemaId, ordinal, server, target))
+                var columnId = PermissionChecker.ColumnIdAt(target, ordinal);
+                if (!PermissionChecker.IsColumnGranted(database, closure, permission, objectId, schemaId, columnId, server, target))
                     continue;
                 held++;
-                if (control || PermissionChecker.IsGrantable(database, closure, permission.CanonicalName, PermissionChecker.ClassObject, objectId, schemaId, ordinal))
+                if (control || PermissionChecker.IsGrantable(database, closure, permission.CanonicalName, PermissionChecker.ClassObject, objectId, schemaId, columnId))
                     grantable++;
             }
             var heldBits = (held == columns.Length && held > 0 ? all : 0) | (held > 0 ? any : 0);
@@ -322,12 +323,13 @@ internal sealed class Permissions : Expression
         var (objectId, schemaId) = (target.ObjectId, target.SchemaId);
         var control = PermissionChecker.IsGrantedInClosure(database, closure, Permission.Control, PermissionChecker.ClassObject, objectId, schemaId, server, target);
         var bitmap = 0;
+        var columnId = PermissionChecker.ColumnIdAt(target, ordinal);
         foreach (var (permission, bit) in (ReadOnlySpan<(Permission, int)>)[(Permission.Select, 1), (Permission.Update, 2), (Permission.References, 4)])
         {
-            if (!PermissionChecker.IsColumnGranted(database, closure, permission, objectId, schemaId, ordinal, server, target))
+            if (!PermissionChecker.IsColumnGranted(database, closure, permission, objectId, schemaId, columnId, server, target))
                 continue;
             bitmap |= bit;
-            if (control || PermissionChecker.IsGrantable(database, closure, permission.CanonicalName, PermissionChecker.ClassObject, objectId, schemaId, ordinal))
+            if (control || PermissionChecker.IsGrantable(database, closure, permission.CanonicalName, PermissionChecker.ClassObject, objectId, schemaId, columnId))
                 bitmap |= bit << 16;
         }
         if ((bitmap & 1) != 0)
@@ -540,6 +542,7 @@ internal sealed class HasPermsByName : Expression
             return SqlValue.Null(SqlType.Int32);
 
         var columns = securableClass == PermissionChecker.ClassObject ? ColumnsOf(database, majorId) : null;
+        var securableObject = columns is null ? null : ObjectProperty.FindObject(database, majorId);
         var enumPermission = Permission.Resolve(permission);
         // A column sub-securable answers for that column, 0 for one the object
         // lacks; the object itself answers a column-grantable permission only
@@ -550,13 +553,13 @@ internal sealed class HasPermsByName : Expression
             if (columns is null)
                 return SqlValue.Null(SqlType.Int32);
             var ordinal = Array.FindIndex(columns, c => BuiltInToken.Comparer.Equals(c.Name, column)) + 1;
-            return SqlValue.FromInt32(ordinal > 0 && PermissionChecker.IsColumnGranted(database, principalId, enumPermission, majorId, schemaId, ordinal, server) ? 1 : 0);
+            return SqlValue.FromInt32(ordinal > 0 && PermissionChecker.IsColumnGranted(database, principalId, enumPermission, majorId, schemaId, PermissionChecker.ColumnIdAt(securableObject, ordinal), server) ? 1 : 0);
         }
         if (columns is not null && enumPermission is Permission.Select or Permission.Update or Permission.References or Permission.Unmask)
         {
             for (var ordinal = 1; ordinal <= columns.Length; ordinal++)
             {
-                if (!PermissionChecker.IsColumnGranted(database, principalId, enumPermission, majorId, schemaId, ordinal, server))
+                if (!PermissionChecker.IsColumnGranted(database, principalId, enumPermission, majorId, schemaId, PermissionChecker.ColumnIdAt(securableObject, ordinal), server))
                     return SqlValue.FromInt32(0);
             }
             return SqlValue.FromInt32(1);

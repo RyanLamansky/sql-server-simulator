@@ -1228,4 +1228,118 @@ public sealed class AlterTableColumnTests
     [DataRow("varbinary(50)")]
     public void XmlColumn_BecomesAStringOrBinary(string to)
         => AreEqual(1, new Simulation().ExecuteScalar($"create table t (c xml); alter table t alter column c {to}; select count(*) from sys.columns where object_id = object_id('t') and type_name(system_type_id) <> 'xml'"));
+
+    // Keys, an index with an included column and a foreign key, each past the column z that goes.
+    private const string PastADroppedColumn = """
+        create table t (z int null, id int not null primary key, a int not null, d as (a * 2) unique, s varchar(9) not null);
+        create index ix on t (a) include (s);
+        create table child (id int not null primary key, t_id int not null references t (id));
+        insert t (z, id, a, s) values (0, 1, 3, 'c'), (0, 2, 2, 'b'), (0, 3, 1, 'a');
+        insert child values (1, 3)
+        """;
+
+    [TestMethod]
+    [DataRow("alter table t drop column z")]
+    [DataRow("begin tran; alter table t drop column z; rollback")]
+    [DataRow("begin tran; alter table t drop column z; rollback; alter table t drop column z")]
+    [DataRow("alter table t drop column z; alter table t alter column d add persisted")]
+    [DataRow("begin tran; alter table t drop column z; alter table t alter column d add persisted; rollback")]
+    public void DropColumn_KeysAndIndexesFollowTheirColumns(string change)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches(PastADroppedColumn, "set transaction isolation level serializable; begin tran; select a from t where a = 2; commit", change);
+
+        AreEqual("The duplicate key value is (3).", simulation.AssertSqlError("insert t (id, a, s) values (3, 9, 'x')", 2627).Errors[0].Message.Split(". ")[^1]);
+        AreEqual("The duplicate key value is (4).", simulation.AssertSqlError("insert t (id, a, s) values (9, 2, 'x')", 2627).Errors[0].Message.Split(". ")[^1]);
+        _ = simulation.AssertSqlError("insert child values (2, 0)", 547);
+        _ = simulation.AssertSqlError("delete t where id = 3", 547);
+        AreEqual(2, simulation.ExecuteNonQuery("insert t (id, a, s) values (4, 4, 'd'); insert child values (2, 4)"));
+        AreEqual("b", simulation.ExecuteScalar("select s from t where a = 2"));
+        AreEqual("a:id,ix:a,ix:s", simulation.ExecuteScalar("""
+            select string_agg(n, ',') within group (order by n) from (
+                select concat(case when i.is_primary_key = 1 then 'a' else i.name end, ':', col_name(c.object_id, c.column_id)) n
+                from sys.indexes i join sys.index_columns c on c.object_id = i.object_id and c.index_id = i.index_id
+                where i.object_id = object_id('t') and (i.is_primary_key = 1 or i.name = 'ix')) x
+            """));
+
+        // A SERIALIZABLE reader of a range of ix holds off the row that would come into it.
+        using var reader = simulation.CreateOpenConnection();
+        _ = reader.CreateCommand("set transaction isolation level serializable; begin tran; select a from t where a between 2 and 3 order by a").ExecuteScalar();
+        _ = simulation.AssertSqlError("set lock_timeout 0; update t set a = 2 where id = 3", 1222);
+    }
+
+    [TestMethod]
+    public void DropColumn_BackupKeepsTheKeysColumns()
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches("create database d", $"use d; {PastADroppedColumn}", "use d; alter table t drop column z", "backup database d to disk = 'd.bak'; restore database e from disk = 'd.bak' with move 'd' to 'e.mdf', move 'd_log' to 'e.ldf'");
+        AreEqual("The duplicate key value is (3).", simulation.AssertSqlError("insert e.dbo.t (id, a, s) values (3, 9, 'x')", 2627).Errors[0].Message.Split(". ")[^1]);
+    }
+
+    // The other table may change, and commit, while one waits to roll back; the key between them follows both.
+    [TestMethod]
+    [DataRow("alter table c add q int", "alter table p drop column z")]
+    [DataRow("alter table p add q int", "alter table c drop column z")]
+    [DataRow("alter table c drop constraint fk", "alter table p drop column z")]
+    [DataRow("alter table c drop column z", "alter table p drop column z")]
+    public void DropColumn_BesideARollbackOfTheOtherTable_KeepsTheForeignKeysColumns(string rolledBack, string committed)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches("""
+            create table p (z int null, id int not null primary key, v int null);
+            create table c (z int null, pid int not null constraint fk references p (id), w int null);
+            insert p (id, v) values (1, 100), (2, 200); insert c (pid, w) values (1, 200)
+            """);
+        using var first = simulation.CreateOpenConnection();
+        _ = first.CreateCommand($"begin tran; {rolledBack}").ExecuteNonQuery();
+        simulation.ExecuteBatches(committed);
+        _ = first.CreateCommand("rollback").ExecuteNonQuery();
+
+        _ = simulation.AssertSqlError("insert c (pid, w) values (200, 1)", 547);
+        _ = simulation.AssertSqlError("delete p where id = 1", 547);
+        AreEqual(2, simulation.ExecuteNonQuery("insert c (pid, w) values (2, 7); delete c where pid = 2"));
+        AreEqual("pid:id", simulation.ExecuteScalar("select concat(col_name(parent_object_id, parent_column_id), ':', col_name(referenced_object_id, referenced_column_id)) from sys.foreign_key_columns"));
+    }
+
+    // A permission on a column, and a mask lifted from one, are the column's and not its place's.
+    [TestMethod]
+    [DataRow("alter table t drop column z", "grant select on t (pub) to u; grant unmask on t (pub) to u")]
+    [DataRow("select 1", "alter table t drop column z; grant select on t (pub) to u; grant unmask on t (pub) to u")]
+    public void DropColumn_PermissionsStayWithTheirColumns(string afterGrant, string grant)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches(
+            "create table t (z int, pub int masked with (function = 'default()'), secret int masked with (function = 'default()')); insert t values (0, 7, 42); create user u without login",
+            grant, afterGrant);
+        AreEqual(7, simulation.ExecuteScalar("execute as user = 'u'; select pub from t"));
+        _ = simulation.AssertSqlError("execute as user = 'u'; select secret from t", 230);
+        AreEqual("10", simulation.ExecuteScalar("execute as user = 'u'; select concat(has_perms_by_name('t', 'object', 'select', 'pub', 'column'), has_perms_by_name('t', 'object', 'select', 'secret', 'column'))"));
+        AreEqual("pub", simulation.ExecuteScalar("select max(col_name(major_id, minor_id)) from sys.database_permissions where minor_id <> 0"));
+    }
+
+    [TestMethod]
+    [DataRow("alter table t drop column z")]
+    [DataRow("begin tran; alter table t drop column z; rollback")]
+    public void DropColumn_OtherIndexesAndViewsFollowTheirColumns(string change)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches(
+            "create table t (z int, id int not null constraint pk primary key, x xml, v nvarchar(50), y xml, b int, w nvarchar(50))",
+            "create primary xml index xi on t (x); create fulltext catalog f as default; create fulltext index on t (v) key index pk",
+            "create table s (z int, a int, b int, index cs clustered columnstore order (b))",
+            "create view vw as select id, b, w from t",
+            "insert t (id, x, v, y, b, w) values (1, '<a/>', 'apple', '<b/>', 5, 'pear')",
+            change, change.Replace("table t", "table s", StringComparison.Ordinal));
+
+        AreEqual("x", simulation.ExecuteScalar("select col_name(c.object_id, c.column_id) from sys.indexes i join sys.index_columns c on c.object_id = i.object_id and c.index_id = i.index_id where i.name = 'xi'"));
+        AreEqual("b", simulation.ExecuteScalar("select col_name(c.object_id, c.column_id) from sys.index_columns c where c.object_id = object_id('s') and c.column_store_order_ordinal = 1"));
+        AreEqual(1, simulation.ExecuteScalar("select count(*) from t where contains(v, 'apple')"));
+        AreEqual("v", simulation.ExecuteScalar("select col_name(object_id, column_id) from sys.fulltext_index_columns"));
+        AreEqual(1, simulation.ExecuteNonQuery("update vw set b = 6, w = 'plum'"));
+        AreEqual("6 plum", simulation.ExecuteScalar("select concat(b, ' ', w) from t"));
+        _ = simulation.AssertSqlError("alter table t drop column x", 5074);
+        _ = simulation.AssertSqlError("alter table t drop column v", 7614);
+        simulation.ExecuteBatches("alter table t drop column y");
+        AreEqual(1, simulation.ExecuteScalar("select count(*) from t where contains(v, 'apple')"));
+    }
 }

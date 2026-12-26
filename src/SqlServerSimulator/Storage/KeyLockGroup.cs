@@ -49,10 +49,10 @@ internal sealed class KeyLockGroup
     /// already name — the row locator real appends, which is what makes each
     /// entry of a duplicated value an anchor of its own.
     /// </summary>
-    public readonly int[] Ordinals;
+    public int[] Ordinals;
 
     /// <summary>Per ordinal, the stored column type an anchor component is held in.</summary>
-    public readonly SqlType[] Commons;
+    public SqlType[] Commons;
 
     /// <summary>Whether the key is the table's clustered key.</summary>
     public readonly bool IsRowGroup;
@@ -71,7 +71,7 @@ internal sealed class KeyLockGroup
 
     // Storage ordinals a nonclustered index row carries (key, INCLUDE columns
     // and the clustered key), for the update filter; null for the row group.
-    private readonly bool[]? carried;
+    private bool[]? carried;
 
     // Where real's index row carries a non-unique clustered index's
     // uniquifier, which the anchor tuple leaves out (see KeyLockHash).
@@ -223,6 +223,20 @@ internal sealed class KeyLockGroup
                 return index.IsDisabled ? null : index;
         }
         return null;
+    }
+
+    /// <summary>
+    /// Points <paramref name="table"/>'s groups at their columns again, once
+    /// those have moved in its rows. The anchors, which go by the keys' values,
+    /// stand as they are, with whatever locks this transaction holds on them.
+    /// </summary>
+    public static void FollowMovedColumns(HeapTable table)
+    {
+        foreach (var (owner, group) in table.KeyLockGroups)
+        {
+            if (Create(table, owner) is { } moved)
+                (group.Ordinals, group.Commons, group.carried) = (moved.Ordinals, moved.Commons, moved.carried);
+        }
     }
 
     private static KeyLockGroup? Create(HeapTable table, object owner)

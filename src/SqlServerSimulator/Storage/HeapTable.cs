@@ -125,6 +125,9 @@ internal sealed class HeapTable : SchemaObject
         this.AssignColumnIds();
     }
 
+    /// <summary>The position of the column with this id, -1 when none has it: the id stays with a column whatever others are dropped, its position doesn't.</summary>
+    public int OrdinalOfColumn(int columnId) => Array.FindIndex(this.Columns, column => column.ColumnId == columnId);
+
     /// <summary>
     /// Seeds <see cref="HeapColumn.ColumnId"/> for every column that doesn't
     /// already carry one and raises <see cref="MaxColumnIdUsed"/> to cover the

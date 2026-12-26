@@ -37,7 +37,7 @@ internal sealed class SpatialIndex(
     public readonly int IndexId = indexId;
 
     /// <summary>1-based column ordinal (matches real SQL Server's <c>column_id</c>).</summary>
-    public readonly int ColumnOrdinal = columnOrdinal;
+    public int ColumnOrdinal = columnOrdinal;
 
     /// <summary>
     /// Discriminator that picks geography-vs-geometry tessellation. Real SQL
