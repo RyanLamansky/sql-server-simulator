@@ -22,6 +22,10 @@ public sealed class RaceTests
     private static readonly int Runs = OneSeed is null ? Setting("RACE_RUNS") ?? 200 : 1;
 
 
+    // The seeds looked at at once by all the rules together, a core's worth of
+    // work each, their sessions taking turns.
+    private static readonly SemaphoreSlim Slots = new(Environment.ProcessorCount);
+
     private static int? Setting(string name) => int.TryParse(Environment.GetEnvironmentVariable(name), CultureInfo.InvariantCulture, out var value) ? value : null;
 
     /// <summary>
@@ -174,7 +178,36 @@ public sealed class RaceTests
     private static void Race(bool uniqueOnly, Func<World, (Action[] Sessions, Func<string?> Wrong)> round, int? rows = null, int rounds = 8)
     {
         var failures = new SortedDictionary<int, string>();
-        _ = Parallel.For(From, From + Runs, new ParallelOptions { MaxDegreeOfParallelism = Math.Max(Environment.ProcessorCount / 2, 1) }, (seed, loop) =>
+        var next = From - 1;
+        var last = From + Runs;
+        // On threads of their own, which spend their time waiting for a race's:
+        // taken from the pool, those of every rule at once left none for the
+        // asynchronous tests beside them.
+        var threads = Enumerable.Range(0, Math.Min(Runs, Math.Max(Environment.ProcessorCount / 2, 1))).Select(_ => new Thread(Work) { IsBackground = true }).ToArray();
+        foreach (var thread in threads)
+            thread.Start();
+        foreach (var thread in threads)
+            thread.Join();
+        if (failures.Count != 0)
+            Fail($"RACE_SEED={failures.First().Key}: {failures.First().Value}");
+
+        void Work()
+        {
+            for (int seed; (seed = Interlocked.Increment(ref next)) < Volatile.Read(ref last);)
+            {
+                Slots.Wait();
+                try
+                {
+                    Look(seed);
+                }
+                finally
+                {
+                    _ = Slots.Release();
+                }
+            }
+        }
+
+        void Look(int seed)
         {
             string? wrong = null;
             try
@@ -199,10 +232,10 @@ public sealed class RaceTests
                 return;
             lock (failures)
                 failures[seed] = wrong;
-            loop.Break();
-        });
-        if (failures.Count != 0)
-            Fail($"RACE_SEED={failures.First().Key}: {failures.First().Value}");
+            // The lowest is the one told, so those below it are still looked at.
+            for (var seen = Volatile.Read(ref last); seed < seen; seen = Volatile.Read(ref last))
+                _ = Interlocked.CompareExchange(ref last, seed, seen);
+        }
     }
 
     /// <summary>Whatever a transaction does, rolled back it leaves every read all the rows, each once.</summary>
