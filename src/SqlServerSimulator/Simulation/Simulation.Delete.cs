@@ -356,6 +356,7 @@ partial class Simulation
                 if (!JudgeRow(page, slot, rowBytes, out fullOld))
                 {
                     context.Batch.LetGoOfKeptRow(table, (page, slot), keep);
+                    target.KeptChanged = false;
                     return null;
                 }
             }

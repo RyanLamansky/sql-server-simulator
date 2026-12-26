@@ -4985,13 +4985,15 @@ internal sealed partial class Selection
     /// The rows of a locking scan of <paramref name="table"/> in its clustered
     /// key's order, read as a seek of them all: from
     /// <paramref name="last"/> on, when a walk of the heap in that order gives
-    /// way to it there, having passed what <paramref name="walked"/> covers.
+    /// way to it there, having passed what <paramref name="walked"/> covers and
+    /// kept the rows <paramref name="kept"/>, wherever they stand since.
     /// </summary>
     /// <remarks>Its caller counts the scan.</remarks>
-    internal static IEnumerable<byte[]> ReadScan(HeapTable table, BatchContext batch, DataLockPlan plan, (byte[] Image, (int Page, int Slot) Address)? last = null, Heap.WalkReach? walked = null)
+    internal static IEnumerable<byte[]> ReadScan(
+        HeapTable table, BatchContext batch, DataLockPlan plan, (byte[] Image, (int Page, int Slot) Address)? last = null, Heap.WalkReach? walked = null, List<(int Page, int Slot)>? kept = null)
     {
         var listing = SeekListing.OfScan(table);
-        return ReadSeek(table, batch, plan, last is null ? ClusteredScan.Addresses(table) : [], qualifier: null, seeks: 0, listing, last, walked);
+        return ReadSeek(table, batch, plan, last is null ? ClusteredScan.Addresses(table) : [], qualifier: null, seeks: 0, listing, last, walked, kept);
     }
 
     /// <summary>
@@ -5005,7 +5007,7 @@ internal sealed partial class Selection
     /// </summary>
     private static IEnumerable<byte[]> ReadSeek(
         HeapTable table, BatchContext batch, DataLockPlan plan, List<(int Page, int Slot)> listed, RowLockQualifier? qualifier, int seeks, SeekListing listing,
-        (byte[] Image, (int Page, int Slot) Address)? last = null, Heap.WalkReach? walked = null)
+        (byte[] Image, (int Page, int Slot) Address)? last = null, Heap.WalkReach? walked = null, List<(int Page, int Slot)>? kept = null)
     {
         // NOLOCK reads whatever stands, and READPAST passes what is locked,
         // neither waiting for a key in flight.
@@ -5020,7 +5022,7 @@ internal sealed partial class Selection
         LockResource? rejected = null;
         var runtime = qualifying ? QualifierRuntime(qualifier!, tuple, batch) : default;
         listed = listing.Order.Placed(listed);
-        var seen = listed.Count > LookBackDedupCap ? new HashSet<(int, int)>(listed.Count) : null;
+        var seen = kept is not null ? [.. kept] : listed.Count > LookBackDedupCap ? new HashSet<(int, int)>(listed.Count) : null;
         var addresses = plan.WriteTargetAddresses ?? batch.CurrentStatement.RowAddresses;
         var heap = table.Heap;
         var ownWrites = new BatchContext.OwnWriteView(batch, table);

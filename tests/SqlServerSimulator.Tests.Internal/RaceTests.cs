@@ -352,6 +352,44 @@ public sealed class RaceTests
         }
     });
 
+    /// <summary>
+    /// A write of the whole table meets a row that moves ahead of it once,
+    /// though it moves, and stays there, between the read of the row and the
+    /// lock the write takes on it.
+    /// </summary>
+    [TestMethod]
+    public void Writes_MeetAMovedRowOnce() => Race(uniqueOnly: false, static world =>
+    {
+        _ = world.Ask(0, "delete t; insert t (k, g) select value * 10, value * 10 from generate_series(1, 3)");
+        var moves = world.Pick(2, "update t set g = g + {by} where k = {k}", "update t set g = g + 25 where k = {k}", "update t set g = -g where k = {k}", "update t set k = k + {by} where k = {k}");
+        var write = world.One(
+            "update t set v = v + 1", "update t set v = v + 1 where v >= 0", "update t set v = v + 1 output inserted.k into #k", "update top (9) t set v = v + 1",
+            "delete t", "delete t where v >= 0", "delete t output deleted.k into #k", "delete top (9) t",
+            "update t set v = t.v + 1 from t join (values (0)) s (z) on t.v >= s.z", "delete t from t join (values (0)) s (z) on t.v >= s.z", "with c as (select * from t) update c set v = c.v + 1 from c join (values (0)) s (z) on c.v >= s.z",
+            "merge t using (values (0)) s (z) on t.v >= s.z when matched then update set v = t.v + 1;", "merge t using (values (0)) s (z) on t.v >= s.z when matched then delete;", "merge t using (values (-9)) s (z) on t.v = s.z when not matched by source then update set v = t.v + 1;");
+        _ = world.Ask(2, "drop table if exists #k; create table #k (k int not null)");
+        var written = 0;
+        return ([UnlessRefused(() => world.Ask(0, $"{moves[0]}; select 0")), UnlessRefused(() => world.Ask(1, $"{moves[1]}; select 0")), UnlessRefused(() => written = world.Ask(2, $"{write.TrimEnd(';')}; select @@rowcount")[0])], Miscounted);
+
+        string? Miscounted()
+        {
+            var there = world.Ask(0, "select 3 - count(*) + isnull(sum(v), 0) from t")[0];
+            return there == written ? null : $"{written} rows written and {there} are over {world.Shape}, by {write}, beside {string.Join(" | ", moves)}";
+        }
+
+        // A deadlock's victim, or a move to a key taken, writes nothing.
+        static Action UnlessRefused(Action act) => () =>
+        {
+            try
+            {
+                act();
+            }
+            catch (SimulatedSqlException refused) when (refused.Number is 1205 or 2601 or 2627)
+            {
+            }
+        };
+    }, rows: 3, rounds: 40);
+
     /// <summary>A SNAPSHOT increment lands or is refused for a conflict, and one that lands is there.</summary>
     [TestMethod]
     public void SnapshotIncrements_AllLand() => Race(uniqueOnly: false, static world =>

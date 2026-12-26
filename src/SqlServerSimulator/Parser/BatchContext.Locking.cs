@@ -1170,7 +1170,7 @@ internal sealed partial class BatchContext
     /// </summary>
     public bool KeepTargetRow(HeapTable table, TargetRead target, LockMode mode, ref byte[] rowBytes, long readAt, RowLockPurpose purpose)
     {
-        target.Lost = false;
+        target.Lost = target.KeptChanged = false;
         if (!Simulation.IsLockableTable(table))
             return true;
         var (pageIndex, slotIndex) = target.Met;
@@ -1200,6 +1200,7 @@ internal sealed partial class BatchContext
         if (current.AsSpan().SequenceEqual(rowBytes))
             return true;
         rowBytes = current;
+        target.KeptChanged = true;
         return false;
     }
 
@@ -3108,6 +3109,7 @@ internal sealed partial class BatchContext
             var statement = batch.CurrentStatement;
             var suspensions = statement.Suspensions;
             byte[]? lastRead = null;
+            List<(int Page, int Slot)>? keptChanged = null;
             // Where the heap ended as the walk began: a row past there came in
             // since, as any may have that took the room of rows deleted before.
             var end = (Page: heap.Pages.Count - 1, Slot: heap.Pages.Count == 0 ? 0 : heap.Pages[^1].SlotCount);
@@ -3159,7 +3161,7 @@ internal sealed partial class BatchContext
                 // once it is read.
                 if (inPlace && bytes is null && (!StillWalksInKeyOrder(table, ref orderGeneration, ref changed) || (more && batch.MayComeBack(table, (pageIndex, slotIndex)))))
                 {
-                    foreach (var row in Selection.ReadScan(table, batch, plan, lastRead is null ? null : (lastRead, lastAddress), reach))
+                    foreach (var row in Selection.ReadScan(table, batch, plan, lastRead is null ? null : (lastRead, lastAddress), reach, keptChanged))
                         yield return row;
                     yield break;
                 }
@@ -3180,7 +3182,7 @@ internal sealed partial class BatchContext
                         continue;
                     io?.Enter(pageIndex, ref lastPage);
                     addresses?.Record(found, pageIndex, slotIndex);
-                    lastRead = found;
+                    (lastRead, lastAddress) = (found, (pageIndex, slotIndex));
                     yield return found;
                     continue;
                 }
@@ -3199,7 +3201,7 @@ internal sealed partial class BatchContext
                     {
                         if (inPlace)
                         {
-                            foreach (var row in Selection.ReadScan(table, batch, plan, lastRead is null ? null : (lastRead, lastAddress), reach))
+                            foreach (var row in Selection.ReadScan(table, batch, plan, lastRead is null ? null : (lastRead, lastAddress), reach, keptChanged))
                                 yield return row;
                             yield break;
                         }
@@ -3247,7 +3249,7 @@ internal sealed partial class BatchContext
                     if ((cameIn || ++walked % 64 == 0 || statement.Suspensions != suspensions || Volatile.Read(ref heap.RowsChanged) != changed)
                         && !StillWalksInKeyOrder(table, ref orderGeneration, ref changed))
                     {
-                        foreach (var row in Selection.ReadScan(table, batch, plan, lastRead is null ? null : (lastRead, lastAddress), reach))
+                        foreach (var row in Selection.ReadScan(table, batch, plan, lastRead is null ? null : (lastRead, lastAddress), reach, keptChanged))
                             yield return row;
                         yield break;
                     }
@@ -3260,12 +3262,19 @@ internal sealed partial class BatchContext
                     target.Lost = false;
                     if (!inPlace)
                         continue;
-                    foreach (var row in Selection.ReadScan(table, batch, plan, lastRead is null ? null : (lastRead, lastAddress), reach))
+                    foreach (var row in Selection.ReadScan(table, batch, plan, lastRead is null ? null : (lastRead, lastAddress), reach, keptChanged))
                         yield return row;
                     yield break;
                 }
                 if (inPlace)
+                {
                     lastAddress = (pageIndex, slotIndex);
+                    if (plan.Target is { KeptChanged: true } keeper)
+                    {
+                        keeper.KeptChanged = false;
+                        (keptChanged ??= []).Add(lastAddress);
+                    }
+                }
                 lastRead = bytes;
             }
         }

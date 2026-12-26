@@ -925,7 +925,10 @@ partial class Simulation
             {
                 judged = target.Lost ? null : JudgeRow(page, slot, rowBytes);
                 if (judged is null && !target.Lost)
+                {
                     context.Batch.LetGoOfKeptRow(table, (page, slot), keep);
+                    target.KeptChanged = false;
+                }
             }
             return judged is var (newValues, oldSnapshot) ? (page, slot, newValues, oldSnapshot) : null;
         }

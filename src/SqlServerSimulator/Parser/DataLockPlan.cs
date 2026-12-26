@@ -237,6 +237,13 @@ internal sealed class TargetRead(HeapTable table, BooleanExpression? where, long
     public bool Lost;
 
     /// <summary>
+    /// Set by the statement on the row it was handed: another session changed it
+    /// before its lock was had, and the statement keeps it as it stands since,
+    /// so the read isn't to meet it again in the place that gave it.
+    /// </summary>
+    public bool KeptChanged;
+
+    /// <summary>
     /// The lock a row another session is writing is waited for in — U, or X for
     /// a write wholly through a seek of the clustered key
     /// (<see cref="Selection.WhereIsClusteredKeySeek"/>) — and the nonclustered
