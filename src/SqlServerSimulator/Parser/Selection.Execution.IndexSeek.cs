@@ -1422,7 +1422,8 @@ internal sealed partial class Selection
     }
 
     // Evaluates a column's collected range bound(s) against the column type,
-    // unifying their promoted type with the column's and coercing both to it.
+    // unifying their promoted type with the column's and coercing both to it, or
+    // leaving out the upper where one type would change what a comparison says.
     // Decline → no usable range (promotion / collation failure — fall back);
     // Null → a NULL bound makes every comparison UNKNOWN, so the range matches
     // nothing (a valid empty seek); Value → the present bound value(s) are
@@ -1455,7 +1456,22 @@ internal sealed partial class Selection
             {
                 case BoundEval.Decline: return BoundEval.Decline;
                 case BoundEval.Null: return BoundEval.Null;
-                default: unified = unified is null ? upperCommon : SqlType.Promote(unified, upperCommon); break;
+            }
+            // One type reads both bounds where it keeps what either comparison
+            // reads. A bigint column's comparison to a float doesn't tell all of
+            // its values apart, which one to another bigint does, and a binary
+            // one's int isn't its money, so the range is then open above and the
+            // WHERE has the upper bound to itself.
+            var both = unified is null ? upperCommon : SqlType.Promote(unified, upperCommon);
+            if (unified is null || ReferenceEquals(unified, upperCommon)
+                || (SqlType.KeepsKeyOrder(columnType, unified) && SqlType.KeepsKeyOrder(columnType, upperCommon)
+                    && SqlType.KeepsKeyOrder(unified, both) && SqlType.KeepsKeyOrder(upperCommon, both)))
+            {
+                unified = both;
+            }
+            else
+            {
+                hasUpper = false;
             }
         }
 
@@ -4734,11 +4750,10 @@ internal sealed partial class Selection
     // compares with the column under its own promotion, so values the column
     // compares with as two kinds of type — a varbinary column's `0x01`
     // padded byte for byte and its `2` converted to int (probed 2026-10-25
-    // against SQL Server 2025) — leave the column to the scan; numeric types
-    // compare by value whichever one wins, so those stay one probe type. The
+    // against SQL Server 2025) — or in several of which one doesn't tell all of
+    // its values apart leave the column to the scan. The
     // value side is row-invariant (IsStableValueSide), so this runs once per
-    // column per inner execution. Duplicates aren't deduplicated; the cache
-    // lookup is a hash hit and duplicate keys just probe the same bucket.
+    // column per inner execution. Duplicates aren't deduplicated.
     // The resolver of a probe evaluated with no enclosing scope: a name reads NULL.
     private static readonly Func<MultiPartName, SqlValue> NullForEveryName = static _ => SqlValue.Null(SqlType.Int32);
 
@@ -4746,8 +4761,8 @@ internal sealed partial class Selection
     // under the value's collation, not the one the column's index is sorted by.
     private static bool ComparesAsVariant(SqlType column, SqlType value) => value is SqlVariantSqlType && column is not SqlVariantSqlType;
 
-    // Whether a column compared as `a` and as `b` compares alike, so one probe
-    // type stands for both: numeric types compare by value, and any other two
+    // Whether a column compared as `a` and as `b` compares by one rule, so one
+    // probe type may stand for both: any two numeric types, and any other two
     // only when they're the same kind of type.
     private static bool ComparesAlike(SqlType a, SqlType b) =>
         a.Category == b.Category
@@ -4773,6 +4788,7 @@ internal sealed partial class Selection
         var raw = new SqlValue[valueSides.Length];
         var kept = 0;
         SqlType? common = null;
+        var (loose, mixed) = (false, false);
 
         foreach (var valueSide in valueSides)
         {
@@ -4814,6 +4830,7 @@ internal sealed partial class Selection
 
             if (common is not null && !ComparesAlike(common, promoted))
                 return null;
+            mixed |= common is not null && !ReferenceEquals(common, promoted);
             try
             {
                 common = common is null ? promoted : SqlType.Promote(common, promoted);
@@ -4823,7 +4840,21 @@ internal sealed partial class Selection
                 return null;
             }
 
-            raw[kept++] = value;
+            // Read as its own comparison reads it, and in the common type from
+            // there: a real column's `0.1` is a real, which isn't the float 0.1.
+            try
+            {
+                raw[kept] = value.CoerceTo(promoted);
+            }
+            catch (Exception ex) when (ex is NotSupportedException or SimulatedSqlException)
+            {
+                return null;
+            }
+            // One that tells the column's values apart otherwise than they are
+            // finds rows no other type does: an int column's 16777217 is the
+            // real 16777216, and isn't the float.
+            loose |= !SqlType.KeepsKeyOrder(columnType, promoted);
+            kept++;
         }
 
         if (common is null || kept == 0)
@@ -4831,6 +4862,8 @@ internal sealed partial class Selection
             complete = !unusable;
             return null;
         }
+        if (loose && mixed)
+            return null;
 
         var probes = kept == raw.Length ? raw : raw[..kept];
         for (var i = 0; i < kept; i++)

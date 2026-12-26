@@ -464,8 +464,8 @@ internal readonly partial struct SqlValue
         VarbinarySqlType or BinarySqlType => FromDateTime(DecodeLegacyDateTimeFromBytes(this.AsBytes)),
         _ when SqlType.IsIntegerCategory(this.Type) => CoerceIntegerDaysToDateTime(AsInt64Widened(this)),
         DecimalSqlType => CoerceFractionalDaysToDateTime(FractionalDaysOrOverflow(this.AsDecimal38, SqlType.DateTime)),
-        _ when this.Type == SqlType.Float => CoerceFractionalDaysToDateTime(BinaryFloatToDecimal.FromDouble(this.AsDouble)),
-        _ when this.Type == SqlType.Real => CoerceFractionalDaysToDateTime(BinaryFloatToDecimal.FromSingle(this.AsSingle)),
+        _ when this.Type == SqlType.Float => CoerceFractionalDaysToDateTime(FractionalDaysOrOverflow(this.AsDouble, SqlType.DateTime)),
+        _ when this.Type == SqlType.Real => CoerceFractionalDaysToDateTime(FractionalDaysOrOverflow(this.AsSingle, SqlType.DateTime)),
         _ when SqlType.IsMoneyCategory(this.Type) => CoerceFractionalDaysToDateTime(this.AsMoney),
         _ => throw new NotSupportedException($"No coercion implemented from {this.Type} to {SqlType.DateTime}."),
     };
@@ -481,8 +481,8 @@ internal readonly partial struct SqlValue
         VarbinarySqlType or BinarySqlType => FromSmallDateTime(DecodeSmallDateTimeFromBytes(this.AsBytes, fromRowVersion: false)),
         _ when SqlType.IsIntegerCategory(this.Type) => CoerceIntegerDaysToSmallDateTime(AsInt64Widened(this)),
         DecimalSqlType => CoerceFractionalDaysToSmallDateTime(FractionalDaysOrOverflow(this.AsDecimal38, SqlType.SmallDateTime)),
-        _ when this.Type == SqlType.Float => CoerceFractionalDaysToSmallDateTime(BinaryFloatToDecimal.FromDouble(this.AsDouble)),
-        _ when this.Type == SqlType.Real => CoerceFractionalDaysToSmallDateTime(BinaryFloatToDecimal.FromSingle(this.AsSingle)),
+        _ when this.Type == SqlType.Float => CoerceFractionalDaysToSmallDateTime(FractionalDaysOrOverflow(this.AsDouble, SqlType.SmallDateTime)),
+        _ when this.Type == SqlType.Real => CoerceFractionalDaysToSmallDateTime(FractionalDaysOrOverflow(this.AsSingle, SqlType.SmallDateTime)),
         _ when SqlType.IsMoneyCategory(this.Type) => CoerceFractionalDaysToSmallDateTime(this.AsMoney),
         _ => throw new NotSupportedException($"No coercion implemented from {this.Type} to {SqlType.SmallDateTime}."),
     };
@@ -1971,6 +1971,13 @@ internal readonly partial struct SqlValue
         Decimal38.TryToDotNetDecimal(value, out var days)
             ? days
             : throw SimulatedSqlException.ArithmeticOverflow(target.ToString()!);
+
+    // The same of a float, a billion days being far outside every date too.
+    private static decimal FractionalDaysOrOverflow(double value, SqlType target) =>
+        Math.Abs(value) < 1e9 ? BinaryFloatToDecimal.FromDouble(value) : throw SimulatedSqlException.ArithmeticOverflow(target.ToString()!);
+
+    private static decimal FractionalDaysOrOverflow(float value, SqlType target) =>
+        Math.Abs(value) < 1e9f ? BinaryFloatToDecimal.FromSingle(value) : throw SimulatedSqlException.ArithmeticOverflow(target.ToString()!);
 
     /// <summary>
     /// Parses a string into a <c>decimal</c> / <c>numeric</c> using SQL
