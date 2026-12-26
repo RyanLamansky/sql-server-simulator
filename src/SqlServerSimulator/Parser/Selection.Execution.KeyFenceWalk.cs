@@ -40,10 +40,15 @@ partial class Selection
     /// a descending walk — once the heap has changed, which is what keeps the
     /// fence free of the phantoms it exists against.
     /// </para>
+    /// <para>
+    /// A row the read's WHERE rejects keeps its locks, unlike one a read at a
+    /// lower level rejects: changed so that it passes, it would be a phantom
+    /// (probed 2026-12-26 against SQL Server 2025).
+    /// </para>
     /// </remarks>
     private static IEnumerable<byte[]> WalkKeyFence(
         HeapTable table, BatchContext batch, DataLockPlan plan, KeyLockGroup group, SqlType[] commons,
-        List<KeyFenceInterval> intervals, bool descending, RowLockQualifier? qualifier)
+        List<KeyFenceInterval> intervals, bool descending)
     {
         var mode = plan.SerializableRangeMode!.Value;
         var heap = table.Heap;
@@ -60,19 +65,6 @@ partial class Selection
         _ = io?.ScanCount += intervals.Count == 1 && intervals[0].UniquePoint ? 0 : intervals.Count;
         var lastPage = -1;
         var addresses = batch.CurrentStatement.RowAddresses;
-        var tuple = new byte[]?[1];
-        LockResource? rejected = null;
-        var qualifying = qualifier is not null && plan.RowMode is not null;
-        RuntimeContext runtime = default;
-        if (qualifying)
-        {
-            FromSource[] one = [qualifier!.Source];
-            var memo = new SourceColumnMemo();
-            var outer = qualifier!.OuterResolver;
-            SqlValue resolve(MultiPartName name) => ResolveAcrossTuple(one, tuple, name, batch, outer, memo);
-            runtime = new RuntimeContext(resolve, batch);
-        }
-
         var seen = new HashSet<(int, int)>();
         var pending = new Stack<((int Page, int Slot) Address, SqlValueKey? Key)>();
         var ownWrites = new BatchContext.OwnWriteView(batch, table);
@@ -198,11 +190,6 @@ partial class Selection
                         if (PushBefore(next, Arrivals(interval, last, atBound, below: reached)))
                             continue;
                     }
-                    if (!point && prior is not null && key is { } locked && Volatile.Read(ref heap.MutationGeneration) != generation && gathered?.Equals(locked) != true)
-                    {
-                        gathered = locked;
-                        _ = PushArrivals(batch.RowsSharingLockedKey(table, group, commons, locked, mode));
-                    }
                     byte[]? bytes = null;
                     if (prior is not null)
                     {
@@ -242,6 +229,12 @@ partial class Selection
                         _ = seen.Remove((page, slot));
                         continue;
                     }
+                    // The row stands under the key, so that is the key locked.
+                    if (!point && key is { } locked && Volatile.Read(ref heap.MutationGeneration) != generation && gathered?.Equals(locked) != true)
+                    {
+                        gathered = locked;
+                        _ = PushArrivals(batch.RowsSharingLockedKey(table, group, commons, locked, mode));
+                    }
                     if (key is not null)
                     {
                         last = key;
@@ -249,20 +242,10 @@ partial class Selection
                     }
                     io?.Enter(page, ref lastPage);
                     addresses?.Record(bytes, page, slot);
-                    if (qualifying)
-                    {
-                        tuple[0] = bytes;
-                        if (!Qualifies(qualifier!.Conjuncts, runtime))
-                        {
-                            batch.ReleaseRejectedRow(table, page, slot, plan.RowMode!.Value, ref rejected);
-                            continue;
-                        }
-                    }
                     yield return bytes;
                 }
             }
         }
-        tuple[0] = null;
 
         // Waits out each delete another session has in flight of a key inside
         // `interval`; whether there was one.

@@ -198,9 +198,8 @@ internal sealed partial class Selection
                 IndexSeekDiagnostics.Sink?.Add($"Seek({table.Name})");
                 if (planSources is not null)
                     seekedCandidates = CountFencedRows(table, keyFence);
-                var walkQualifier = plan.RowTxScoped ? RowLockQualifier.For(source, conjuncts, outerResolver, where) : null;
                 return new SeekOutcome(RowSecurity.FilterRows(table,
-                    WalkKeyFence(table, batch, plan, keyFence.Group, keyFence.Commons, keyFence.Intervals, descending: false, walkQualifier), batch));
+                    WalkKeyFence(table, batch, plan, keyFence.Group, keyFence.Commons, keyFence.Intervals, descending: false), batch));
             }
             SettleSerializablePhantomFence(table, plan, batch, keyFence);
         }
@@ -510,7 +509,7 @@ internal sealed partial class Selection
             batch.AwaitUncommittedDeletes(table);
             plan.Fence!.Settled = true;
             return new SeekOutcome(RowSecurity.FilterRows(table,
-                WalkKeyFence(table, batch, plan, scanned, scanned.Commons, [KeyFenceInterval.Everything], descending: false, qualifier), batch), seeks: false);
+                WalkKeyFence(table, batch, plan, scanned, scanned.Commons, [KeyFenceInterval.Everything], descending: false), batch), seeks: false);
         }
         if (scanFences)
             batch.EnsureSerializableTableLock(table, plan);
@@ -2136,8 +2135,7 @@ internal sealed partial class Selection
             plan.Fence!.Settled = true;
             skipped = 0;
             IndexSeekDiagnostics.Sink?.Add($"OrderedScan({table.Name})");
-            orderedSources = SeekedSource(source, WalkKeyFence(table, batch, plan, rowGroup, walkCommons, walked, descending,
-                plan.RowTxScoped ? RowLockQualifier.For(source, conjuncts, outerResolver, where: true) : null), seekOrdinals, orderedSeeks);
+            orderedSources = SeekedSource(source, WalkKeyFence(table, batch, plan, rowGroup, walkCommons, walked, descending), seekOrdinals, orderedSeeks);
             return true;
         }
         var cache = continuedByKey ? HeapSeekCache.ContinuationsFor(table.Heap) : HeapSeekCache.For(table.Heap);
@@ -4877,7 +4875,9 @@ internal sealed partial class Selection
         _ = io?.ScanCount += seeks;
         var lastPage = -1;
         // Hoisted per-row scaffolding for the qualifier, as the prefilter's.
-        var qualifying = qualifier is not null && plan.RowMode is not null;
+        // A SERIALIZABLE read keeps the rows its WHERE rejects too, since one
+        // changed so that it passes would be a phantom.
+        var qualifying = qualifier is not null && plan.RowMode is not null && plan.SerializableRangeMode is null;
         var tuple = qualifying ? new byte[]?[1] : [];
         LockResource? rejected = null;
         var runtime = qualifying ? QualifierRuntime(qualifier!, tuple, batch) : default;
@@ -5007,7 +5007,9 @@ internal sealed partial class Selection
         var io = batch.Connection.StatementIo?.Touch(table);
         _ = io?.ScanCount += seeks;
         var lastPage = -1;
-        var qualifying = qualifier is not null && plan.RowMode is not null;
+        // A SERIALIZABLE read keeps the rows its WHERE rejects too, since one
+        // changed so that it passes would be a phantom.
+        var qualifying = qualifier is not null && plan.RowMode is not null && plan.SerializableRangeMode is null;
         var tuple = qualifying ? new byte[]?[1] : [];
         LockResource? rejected = null;
         var runtime = qualifying ? QualifierRuntime(qualifier!, tuple, batch) : default;
@@ -5292,7 +5294,7 @@ internal sealed partial class Selection
         var bounds = CollectRangeBounds(source, conjuncts, correlated);
         if (ComputeKeyFence(source, table, batch, outerResolver, equalities, bounds) is not { } fence)
             return false;
-        batch.AcquireKeyFence(table, fence.Group, fence.Commons, fence.Intervals, mode, KeyFenceKind.Write, lookupRows: false);
+        batch.AcquireKeyFence(table, fence.Group, fence.Commons, fence.Intervals, mode, KeyFenceKind.Write, lookupRows: true);
         return true;
     }
 

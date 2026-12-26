@@ -17,7 +17,7 @@ User-visible behaviors:
   A read whose shape offers no narrower interval locks every key of the clustered index plus the infinity anchor, and a heap scan takes table-S — see [Key-range locks](#key-range-locks).
 - A SERIALIZABLE reader carrying `UPDLOCK` / `XLOCK` takes the same keys in `RangeS-U` / `RangeX-X`, the modes real reports there.
 - `SET TRANSACTION ISOLATION LEVEL REPEATABLE READ` / `WITH (REPEATABLEREAD)` acquires row-S tx-scoped on each row it returns; concurrent INSERTs of *new* rows still succeed (RR doesn't prevent phantoms).
-- A tx-scoped row lock (RR, `UPDLOCK`, `XLOCK`) taken on a row the read's sargable predicate rejects is released again, as real's is, so the transaction keeps only the rows it returns.
+- A tx-scoped row lock (RR, `UPDLOCK`, `XLOCK`) taken on a row the read's sargable predicate rejects is released again, as real's is, so the transaction keeps only the rows it returns; under `SERIALIZABLE` it is kept, as real's is too, since the row changed so that it passes would be a phantom (probed 2026-12-26 against SQL Server 2025; `tools/concurrency`, `range-rejects`).
 - `SET TRANSACTION ISOLATION LEVEL READ UNCOMMITTED` makes every read behave like `WITH (NOLOCK)` (dirty reads).
 - A transaction's `CREATE`, `ALTER`, `DROP` or rename of an object holds the object and its name to the transaction's end, so another session's call, `OBJECT_ID`, catalog read or change of the same name waits for it — see [Definition changes across transactions](#definition-changes-across-transactions).
 - A statement taking past real's escalation point on one table trades its row and key locks for a table S or X — see [Escalation](#escalation).

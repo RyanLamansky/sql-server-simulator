@@ -738,8 +738,11 @@ partial class Selection
 
         public void Reject()
         {
-            foreach (var (page, slot) in this.taken)
-                this.batch.ReleaseRejectedRow(this.table, page, slot, this.plan.RowMode!.Value, ref this.rejected);
+            if (this.plan.SerializableRangeMode is null)
+            {
+                foreach (var (page, slot) in this.taken)
+                    this.batch.ReleaseRejectedRow(this.table, page, slot, this.plan.RowMode!.Value, ref this.rejected);
+            }
             this.taken.Clear();
         }
 

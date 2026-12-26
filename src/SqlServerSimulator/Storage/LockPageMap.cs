@@ -389,12 +389,21 @@ internal sealed class LockPageMap(BatchContext batch, HeapTable table)
                     (true, true) => 0,
                     (true, false) => -1,
                     (false, true) => 1,
-                    _ => a.CompareTo(b),
+                    _ => InCommon(a, b),
                 };
                 if (c != 0)
                     return i < this.descending.Length && this.descending[i] ? -c : c;
             }
             return 0;
+        }
+
+        // A range lock's bound is of the type its predicate compared the column in.
+        private static int InCommon(SqlValue a, SqlValue b)
+        {
+            if (a.Type.Equals(b.Type))
+                return a.CompareTo(b);
+            var common = SqlType.Promote(a.Type, b.Type);
+            return a.CoerceTo(common).CompareTo(b.CoerceTo(common));
         }
     }
 

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using SqlServerSimulator.ExtendedEvents;
 using SqlServerSimulator.Storage;
 
@@ -28,6 +29,12 @@ partial class Simulation
         try
         {
             DeadlockReport.Report(this, cycle);
+        }
+#pragma warning disable CA1031 // The victim must be told it is one and let its locks go, whatever became of the report.
+        catch (Exception error)
+#pragma warning restore CA1031
+        {
+            Debug.Fail("A deadlock's report failed.", error.ToString());
         }
         finally
         {

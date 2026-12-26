@@ -2478,8 +2478,9 @@ internal sealed partial class BatchContext
     /// predicate promoted the key columns to. A clustered key's anchors are
     /// also tested against another session's lock on the anchored row, which
     /// real meets as the key lock itself; <paramref name="lookupRows"/> takes
-    /// the row S real's lookup from a nonclustered index takes on each row it
-    /// reads. Past the escalation threshold the whole read escalates instead.
+    /// the row lock real's lookup from a nonclustered index takes on each row it
+    /// reads, S or a writer's U, which keeps a row the statement then rejects
+    /// from being changed so that it wouldn't. Past the escalation threshold the whole read escalates instead.
     /// </para>
     /// <para>
     /// The keys are listed and then locked one by one, so one written between
@@ -2679,7 +2680,7 @@ internal sealed partial class BatchContext
             }
 
             for (var i = 0; i < anchors.Count; i++)
-                requests.Add((anchors[i].Key, mode, anchors[i].Rids, lookupRows && !group.IsRowGroup && i < anchors.Count - 1));
+                requests.Add((anchors[i].Key, mode, anchors[i].Rids, lookupRows && (kind == KeyFenceKind.Write || !group.IsRowGroup) && i < anchors.Count - 1));
         }
 
         var acquired = 0;
@@ -2691,7 +2692,14 @@ internal sealed partial class BatchContext
             if (lookup && (taken || !again))
             {
                 foreach (var (page, slot) in rids)
-                    this.AcquireRowLockTxScoped(table, page, slot, LockMode.Shared);
+                {
+                    // A writer's stand for the keys it has locked already, or
+                    // for those it will hold in X as it writes them.
+                    if (kind == KeyFenceKind.Write)
+                        this.AcquireRowLock(table, page, slot, LockMode.Update, countForEscalation: false);
+                    else
+                        this.AcquireRowLockTxScoped(table, page, slot, LockMode.Shared);
+                }
             }
         }
 
@@ -3419,11 +3427,6 @@ internal sealed partial class BatchContext
                             continue;
                         }
                         _ = followed.Pop();
-                        if (gathered?.Equals(reached) != true)
-                        {
-                            gathered = reached;
-                            _ = PushArrivals(followed, batch.RowsSharingLockedKey(table, scanned, scanned.Commons, reached, plan.SerializableRangeMode!.Value), seen);
-                        }
                     }
                     if (!noted && table.Heap.ReadLiveRow(pageIndex, slotIndex) is { } read)
                         bytes = batch.SettleReadCommitted(table, pageIndex, slotIndex, plan, read, sequence);
@@ -3463,6 +3466,12 @@ internal sealed partial class BatchContext
                         PlaceKey(clusteredOrder, orderKeys, (pageIndex, slotIndex), carried);
                         continue;
                     }
+                }
+                // The row stands under the key, so that is the key locked.
+                if (scanned is not null && key is { } locked && Volatile.Read(ref table.Heap.MutationGeneration) != orderGeneration && gathered?.Equals(locked) != true)
+                {
+                    gathered = locked;
+                    _ = PushArrivals(followed, batch.RowsSharingLockedKey(table, scanned, scanned.Commons, locked, plan.SerializableRangeMode!.Value), seen);
                 }
                 io?.Enter(pageIndex, ref lastPage);
                 addresses?.Record(bytes, pageIndex, slotIndex);

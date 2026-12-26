@@ -155,7 +155,7 @@ internal sealed class RowSecurity
         if (For(batch, table) is not { Filter: { } filter })
             return rows;
         var runner = SecurityPredicateRunner.For(batch, filter);
-        if (!plan.RowTxScoped || plan.RowMode is not { } mode)
+        if (!plan.RowTxScoped || plan.RowMode is not { } mode || plan.SerializableRangeMode is not null)
             return runner.FilterStored(rows);
         var addresses = batch.CurrentStatement.RowAddresses ??= new();
         return ReleasingRejected();

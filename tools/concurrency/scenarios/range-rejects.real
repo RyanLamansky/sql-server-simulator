@@ -1,0 +1,480 @@
+## clustered, serializable: select turns away a row another session changes #26828238
+A: set transaction isolation level serializable; begin tran; select k from t where g = 40 and k > 20
+  A: 0 rows []
+B: update t set g = 40 where v = 3
+  B waits
+waits
+  B LCK_M_X behind A
+A: select k from t where g = 40 and k > 20
+  A: 0 rows []
+A: commit
+  A: done
+  B: 1 affected
+B?
+
+## clustered, serializable: updlock turns away a row another session changes #417471d8
+A: set transaction isolation level serializable; begin tran; select k from t with (updlock) where g = 40 and k > 20
+  A: 0 rows []
+B: update t set g = 40 where v = 3
+  B waits
+waits
+  B LCK_M_U behind A
+A: select k from t where g = 40 and k > 20
+  A: 0 rows []
+A: commit
+  A: done
+  B: 1 affected
+B?
+
+## clustered, serializable: xlock turns away a row another session changes #4ad87b37
+A: set transaction isolation level serializable; begin tran; select k from t with (xlock) where g = 40 and k > 20
+  A: 0 rows []
+B: update t set g = 40 where v = 3
+  B waits
+waits
+  B LCK_M_U behind A
+A: select k from t where g = 40 and k > 20
+  A: 0 rows []
+A: commit
+  A: done
+  B: 1 affected
+B?
+
+## clustered, serializable: update turns away a row another session changes #c0a67424
+A: set transaction isolation level serializable; begin tran; update t set w = 1 output inserted.k where g = 40 and k > 20
+  A: 0 rows [] 0 affected
+B: update t set g = 40 where v = 3
+  B waits
+waits
+  B LCK_M_U behind A
+A: select k from t where g = 40 and k > 20
+  A: 0 rows []
+A: commit
+  A: done
+  B: 1 affected
+B?
+
+## clustered, serializable: delete turns away a row another session changes #ada13eca
+A: set transaction isolation level serializable; begin tran; delete t output deleted.k where g = 40 and k > 20
+  A: 0 rows [] 0 affected
+B: update t set g = 40 where v = 3
+  B waits
+waits
+  B LCK_M_U behind A
+A: select k from t where g = 40 and k > 20
+  A: 0 rows []
+A: commit
+  A: done
+  B: 1 affected
+B?
+
+## clustered, serializable: point turns away a row another session changes #54c1c43c
+A: set transaction isolation level serializable; begin tran; select k from t with (updlock) where g = 40 and k = 30
+  A: 0 rows []
+B: update t set g = 40 where v = 3
+  B waits
+waits
+  B LCK_M_U behind A
+A: select k from t where g = 40 and k > 20
+  A: 0 rows []
+A: commit
+  A: done
+  B: 1 affected
+B?
+
+## clustered, repeatable: select turns away a row another session changes #9ca0ac37
+A: set transaction isolation level repeatable read; begin tran; select k from t where g = 40 and k > 20
+  A: 0 rows []
+B: update t set g = 40 where v = 3
+  B: 1 affected
+waits
+  none
+A: select k from t where g = 40 and k > 20
+  A: 1 rows [30]
+A: commit
+  A: done
+B?
+
+## clustered, repeatable: updlock turns away a row another session changes #72f36525
+A: set transaction isolation level repeatable read; begin tran; select k from t with (updlock) where g = 40 and k > 20
+  A: 0 rows []
+B: update t set g = 40 where v = 3
+  B: 1 affected
+waits
+  none
+A: select k from t where g = 40 and k > 20
+  A: 1 rows [30]
+A: commit
+  A: done
+B?
+
+## clustered, repeatable: xlock turns away a row another session changes #1d96f26d
+A: set transaction isolation level repeatable read; begin tran; select k from t with (xlock) where g = 40 and k > 20
+  A: 0 rows []
+B: update t set g = 40 where v = 3
+  B: 1 affected
+waits
+  none
+A: select k from t where g = 40 and k > 20
+  A: 1 rows [30]
+A: commit
+  A: done
+B?
+
+## clustered, repeatable: update turns away a row another session changes #8d86551d
+A: set transaction isolation level repeatable read; begin tran; update t set w = 1 output inserted.k where g = 40 and k > 20
+  A: 0 rows [] 0 affected
+B: update t set g = 40 where v = 3
+  B: 1 affected
+waits
+  none
+A: select k from t where g = 40 and k > 20
+  A: 1 rows [30]
+A: commit
+  A: done
+B?
+
+## clustered, repeatable: delete turns away a row another session changes #a12eb978
+A: set transaction isolation level repeatable read; begin tran; delete t output deleted.k where g = 40 and k > 20
+  A: 0 rows [] 0 affected
+B: update t set g = 40 where v = 3
+  B: 1 affected
+waits
+  none
+A: select k from t where g = 40 and k > 20
+  A: 1 rows [30]
+A: commit
+  A: done
+B?
+
+## clustered, repeatable: point turns away a row another session changes #22f06a6a
+A: set transaction isolation level repeatable read; begin tran; select k from t with (updlock) where g = 40 and k = 30
+  A: 0 rows []
+B: update t set g = 40 where v = 3
+  B: 1 affected
+waits
+  none
+A: select k from t where g = 40 and k > 20
+  A: 1 rows [30]
+A: commit
+  A: done
+B?
+
+## clustered, committed: select turns away a row another session changes #e2362787
+A: set transaction isolation level read committed; begin tran; select k from t where g = 40 and k > 20
+  A: 0 rows []
+B: update t set g = 40 where v = 3
+  B: 1 affected
+waits
+  none
+A: select k from t where g = 40 and k > 20
+  A: 1 rows [30]
+A: commit
+  A: done
+B?
+
+## clustered, committed: updlock turns away a row another session changes #056fca21
+A: set transaction isolation level read committed; begin tran; select k from t with (updlock) where g = 40 and k > 20
+  A: 0 rows []
+B: update t set g = 40 where v = 3
+  B: 1 affected
+waits
+  none
+A: select k from t where g = 40 and k > 20
+  A: 1 rows [30]
+A: commit
+  A: done
+B?
+
+## clustered, committed: xlock turns away a row another session changes #3ce622ce
+A: set transaction isolation level read committed; begin tran; select k from t with (xlock) where g = 40 and k > 20
+  A: 0 rows []
+B: update t set g = 40 where v = 3
+  B: 1 affected
+waits
+  none
+A: select k from t where g = 40 and k > 20
+  A: 1 rows [30]
+A: commit
+  A: done
+B?
+
+## clustered, committed: update turns away a row another session changes #e843699a
+A: set transaction isolation level read committed; begin tran; update t set w = 1 output inserted.k where g = 40 and k > 20
+  A: 0 rows [] 0 affected
+B: update t set g = 40 where v = 3
+  B: 1 affected
+waits
+  none
+A: select k from t where g = 40 and k > 20
+  A: 1 rows [30]
+A: commit
+  A: done
+B?
+
+## clustered, committed: delete turns away a row another session changes #0d2411c1
+A: set transaction isolation level read committed; begin tran; delete t output deleted.k where g = 40 and k > 20
+  A: 0 rows [] 0 affected
+B: update t set g = 40 where v = 3
+  B: 1 affected
+waits
+  none
+A: select k from t where g = 40 and k > 20
+  A: 1 rows [30]
+A: commit
+  A: done
+B?
+
+## clustered, committed: point turns away a row another session changes #d8c86c08
+A: set transaction isolation level read committed; begin tran; select k from t with (updlock) where g = 40 and k = 30
+  A: 0 rows []
+B: update t set g = 40 where v = 3
+  B: 1 affected
+waits
+  none
+A: select k from t where g = 40 and k > 20
+  A: 1 rows [30]
+A: commit
+  A: done
+B?
+
+## index, serializable: select turns away a row another session changes #0ac34476
+A: set transaction isolation level serializable; begin tran; select k from t where g = 40 and k > 20
+  A: 0 rows []
+B: update t set g = 40 where v = 3
+  B waits
+waits
+  B LCK_M_X behind A
+A: select k from t where g = 40 and k > 20
+  A: 0 rows []
+A: commit
+  A: done
+  B: 1 affected
+B?
+
+## index, serializable: updlock turns away a row another session changes #4a4553c5
+A: set transaction isolation level serializable; begin tran; select k from t with (updlock) where g = 40 and k > 20
+  A: 0 rows []
+B: update t set g = 40 where v = 3
+  B waits
+waits
+  B LCK_M_X behind A
+A: select k from t where g = 40 and k > 20
+  A: 0 rows []
+A: commit
+  A: done
+  B: 1 affected
+B?
+
+## index, serializable: xlock turns away a row another session changes #7e82d0e2
+A: set transaction isolation level serializable; begin tran; select k from t with (xlock) where g = 40 and k > 20
+  A: 0 rows []
+B: update t set g = 40 where v = 3
+  B waits
+waits
+  B LCK_M_X behind A
+A: select k from t where g = 40 and k > 20
+  A: 0 rows []
+A: commit
+  A: done
+  B: 1 affected
+B?
+
+## index, serializable: update turns away a row another session changes #3ecdcd40
+A: set transaction isolation level serializable; begin tran; update t set w = 1 output inserted.k where g = 40 and k > 20
+  A: 0 rows [] 0 affected
+B: update t set g = 40 where v = 3
+  B waits
+waits
+  B LCK_M_X behind A
+A: select k from t where g = 40 and k > 20
+  A: 0 rows []
+A: commit
+  A: done
+  B: 1 affected
+B?
+
+## index, serializable: delete turns away a row another session changes #88ddb15c
+A: set transaction isolation level serializable; begin tran; delete t output deleted.k where g = 40 and k > 20
+  A: 0 rows [] 0 affected
+B: update t set g = 40 where v = 3
+  B waits
+waits
+  B LCK_M_X behind A
+A: select k from t where g = 40 and k > 20
+  A: 0 rows []
+A: commit
+  A: done
+  B: 1 affected
+B?
+
+## index, serializable: point turns away a row another session changes #4aa9805f
+A: set transaction isolation level serializable; begin tran; select k from t with (updlock) where g = 40 and k = 30
+  A: 0 rows []
+B: update t set g = 40 where v = 3
+  B waits
+waits
+  B LCK_M_X behind A
+A: select k from t where g = 40 and k > 20
+  A: 0 rows []
+A: commit
+  A: done
+  B: 1 affected
+B?
+
+## index, repeatable: select turns away a row another session changes #747b0050
+A: set transaction isolation level repeatable read; begin tran; select k from t where g = 40 and k > 20
+  A: 0 rows []
+B: update t set g = 40 where v = 3
+  B: 1 affected
+waits
+  none
+A: select k from t where g = 40 and k > 20
+  A: 1 rows [30]
+A: commit
+  A: done
+B?
+
+## index, repeatable: updlock turns away a row another session changes #0551e425
+A: set transaction isolation level repeatable read; begin tran; select k from t with (updlock) where g = 40 and k > 20
+  A: 0 rows []
+B: update t set g = 40 where v = 3
+  B: 1 affected
+waits
+  none
+A: select k from t where g = 40 and k > 20
+  A: 1 rows [30]
+A: commit
+  A: done
+B?
+
+## index, repeatable: xlock turns away a row another session changes #90e84ed4
+A: set transaction isolation level repeatable read; begin tran; select k from t with (xlock) where g = 40 and k > 20
+  A: 0 rows []
+B: update t set g = 40 where v = 3
+  B: 1 affected
+waits
+  none
+A: select k from t where g = 40 and k > 20
+  A: 1 rows [30]
+A: commit
+  A: done
+B?
+
+## index, repeatable: update turns away a row another session changes #06e81808
+A: set transaction isolation level repeatable read; begin tran; update t set w = 1 output inserted.k where g = 40 and k > 20
+  A: 0 rows [] 0 affected
+B: update t set g = 40 where v = 3
+  B: 1 affected
+waits
+  none
+A: select k from t where g = 40 and k > 20
+  A: 1 rows [30]
+A: commit
+  A: done
+B?
+
+## index, repeatable: delete turns away a row another session changes #a57febd1
+A: set transaction isolation level repeatable read; begin tran; delete t output deleted.k where g = 40 and k > 20
+  A: 0 rows [] 0 affected
+B: update t set g = 40 where v = 3
+  B: 1 affected
+waits
+  none
+A: select k from t where g = 40 and k > 20
+  A: 1 rows [30]
+A: commit
+  A: done
+B?
+
+## index, repeatable: point turns away a row another session changes #956e17e8
+A: set transaction isolation level repeatable read; begin tran; select k from t with (updlock) where g = 40 and k = 30
+  A: 0 rows []
+B: update t set g = 40 where v = 3
+  B: 1 affected
+waits
+  none
+A: select k from t where g = 40 and k > 20
+  A: 1 rows [30]
+A: commit
+  A: done
+B?
+
+## index, committed: select turns away a row another session changes #86d0cde0
+A: set transaction isolation level read committed; begin tran; select k from t where g = 40 and k > 20
+  A: 0 rows []
+B: update t set g = 40 where v = 3
+  B: 1 affected
+waits
+  none
+A: select k from t where g = 40 and k > 20
+  A: 1 rows [30]
+A: commit
+  A: done
+B?
+
+## index, committed: updlock turns away a row another session changes #d9334919
+A: set transaction isolation level read committed; begin tran; select k from t with (updlock) where g = 40 and k > 20
+  A: 0 rows []
+B: update t set g = 40 where v = 3
+  B: 1 affected
+waits
+  none
+A: select k from t where g = 40 and k > 20
+  A: 1 rows [30]
+A: commit
+  A: done
+B?
+
+## index, committed: xlock turns away a row another session changes #d61db71c
+A: set transaction isolation level read committed; begin tran; select k from t with (xlock) where g = 40 and k > 20
+  A: 0 rows []
+B: update t set g = 40 where v = 3
+  B: 1 affected
+waits
+  none
+A: select k from t where g = 40 and k > 20
+  A: 1 rows [30]
+A: commit
+  A: done
+B?
+
+## index, committed: update turns away a row another session changes #ab315295
+A: set transaction isolation level read committed; begin tran; update t set w = 1 output inserted.k where g = 40 and k > 20
+  A: 0 rows [] 0 affected
+B: update t set g = 40 where v = 3
+  B: 1 affected
+waits
+  none
+A: select k from t where g = 40 and k > 20
+  A: 1 rows [30]
+A: commit
+  A: done
+B?
+
+## index, committed: delete turns away a row another session changes #38ab89b5
+A: set transaction isolation level read committed; begin tran; delete t output deleted.k where g = 40 and k > 20
+  A: 0 rows [] 0 affected
+B: update t set g = 40 where v = 3
+  B: 1 affected
+waits
+  none
+A: select k from t where g = 40 and k > 20
+  A: 1 rows [30]
+A: commit
+  A: done
+B?
+
+## index, committed: point turns away a row another session changes #cb3cc4be
+A: set transaction isolation level read committed; begin tran; select k from t with (updlock) where g = 40 and k = 30
+  A: 0 rows []
+B: update t set g = 40 where v = 3
+  B: 1 affected
+waits
+  none
+A: select k from t where g = 40 and k > 20
+  A: 1 rows [30]
+A: commit
+  A: done
+B?
+

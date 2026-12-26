@@ -1,0 +1,22 @@
+-- What a statement keeps of the rows its own predicate turned away: under
+-- SERIALIZABLE, another session making one of them qualify is a phantom.
+@table: clustered = primary key (k)
+@table: index = primary key (v), index ik (k)
+@level: serializable = serializable
+@level: repeatable = repeatable read
+@level: committed = read committed
+@read: select = select k from t where g = 40 and k > 20
+@read: updlock = select k from t with (updlock) where g = 40 and k > 20
+@read: xlock = select k from t with (xlock) where g = 40 and k > 20
+@read: update = update t set w = 1 output inserted.k where g = 40 and k > 20
+@read: delete = delete t output deleted.k where g = 40 and k > 20
+@read: point = select k from t with (updlock) where g = 40 and k = 30
+
+## {table}, {level}: {read} turns away a row another session changes
+S: create table t (k int not null, g int not null, v int not null, w int not null default 0, {table}); insert t (k, g, v) select value * 10, 20, value from generate_series(1, 6)
+A: set transaction isolation level {level}; begin tran; {read}
+B: update t set g = 40 where v = 3
+waits
+A: select k from t where g = 40 and k > 20
+A: commit
+B?

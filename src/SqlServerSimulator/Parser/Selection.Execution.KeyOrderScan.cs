@@ -337,7 +337,9 @@ internal sealed partial class Selection
         var heap = table.Heap;
         var ownWrites = new BatchContext.OwnWriteView(batch, table);
         var session = batch.Connection.LockOwner;
-        var qualifying = qualifier is not null && plan.RowMode is not null;
+        // A SERIALIZABLE read keeps the rows its WHERE rejects too, since one
+        // changed so that it passes would be a phantom.
+        var qualifying = qualifier is not null && plan.RowMode is not null && plan.SerializableRangeMode is null;
         var tuple = qualifying ? new byte[]?[1] : [];
         LockResource? rejected = null;
         var runtime = qualifying ? QualifierRuntime(qualifier!, tuple, batch) : default;

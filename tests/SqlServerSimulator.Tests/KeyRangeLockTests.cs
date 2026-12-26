@@ -848,4 +848,50 @@ public sealed class KeyRangeLockTests
         else
             await AssertProceeds(writer, write);
     }
+
+    /// <summary>
+    /// A SERIALIZABLE statement keeps the rows its WHERE turned away locked,
+    /// read through an index that lacks the column it turned them away by, and
+    /// one at a lower level lets them go (probed 2026-12-26 against SQL Server
+    /// 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("select k from t with (updlock) where g = 40 and k > 20", "serializable", true)]
+    [DataRow("select k from t with (xlock) where g = 40 and k = 30", "serializable", true)]
+    [DataRow("update t set w = 1 where g = 40 and k > 20", "serializable", true)]
+    [DataRow("delete t where g = 40 and k > 20", "serializable", true)]
+    [DataRow("select k from t with (updlock) where g = 40 and k > 20", "repeatable read", false)]
+    [DataRow("update t set w = 1 where g = 40 and k > 20", "repeatable read", false)]
+    public void RejectedRows_StayLockedUnderSerializable(string statement, string level, bool kept)
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("create table t (v int not null primary key, k int not null, g int not null, w int not null default 0, index ik (k)); insert t (v, k, g) select value, value * 10, 20 from generate_series(1, 6)");
+        using var reader = sim.CreateOpenConnection();
+        _ = reader.CreateCommand($"set transaction isolation level {level}; begin tran; {statement}").ExecuteScalar();
+        const string Change = "set lock_timeout 0; update t set g = 40 where v = 3";
+        if (kept)
+            _ = sim.AssertSqlError(Change, 1222);
+        else
+            _ = sim.ExecuteNonQuery(Change);
+    }
+
+    /// <summary>
+    /// The victim of a deadlock over ranges read by a value of another type
+    /// than the column's hears it is one, and lets the other session go on.
+    /// </summary>
+    [TestMethod]
+    public async Task Deadlock_OverADifferentlyTypedRange_NamesItsVictim()
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("create table t (k int not null primary key nonclustered, g int not null, index ig (g)); insert t values (10, 10), (20, 20)");
+        using var first = sim.CreateOpenConnection();
+        using var second = sim.CreateOpenConnection();
+        _ = first.CreateCommand("set transaction isolation level serializable; begin tran; select k from t where g = 10.0").ExecuteScalar();
+        _ = second.CreateCommand("set transaction isolation level serializable; begin tran; select k from t where g = cast(20 as bigint)").ExecuteScalar();
+        IsGreaterThan(0, (int)sim.ExecuteScalar("select count(*) from sys.dm_tran_locks where resource_type = 'KEY'")!);
+        var waiting = await sim.StartBlocked(first, "insert t values (25, 20)", TestContext.CancellationToken);
+        AreEqual(1205, ThrowsExactly<SimulatedSqlException>(() => second.CreateCommand("insert t values (15, 10)").ExecuteNonQuery()).Number);
+        _ = await waiting;
+        AreEqual(1, first.CreateCommand("select @@trancount").ExecuteScalar());
+    }
 }
