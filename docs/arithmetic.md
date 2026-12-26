@@ -88,6 +88,7 @@ Legal pairs take their result from the precedence chart (`SqlType.Precedence`, t
 - `CAST('2024-01-01' AS datetime) - 1.5` is `2023-12-30 12:00`: a `datetime` / `smalldatetime` meeting a number, string, bit or binary under `+` / `-` converts the partner to itself and combines day counts, so `1.5 - <2024-01-01>` lands in 1776, and the partner rounds to the result's own grid first (`smalldatetime + 0.0003` adds nothing, `+ 0.0004` a minute).
 - A binary or `timestamp` meeting a number takes that number's type — including a `decimal`, read as the `numeric` byte form (`decimal(5,2) + 0x0502000196000000` is `decimal(6,2)` 3.00) — and a string does the same; `bit` does too against a `decimal`, so `bit * decimal(5,2)` is the decimal(5,2) pair's `decimal(11,4)` where `tinyint * decimal(5,2)` is `decimal(9,2)`.
 - Two binaries (a `timestamp` included) concatenate under `+`; a `timestamp` counts 40 toward the result's declared length (`varbinary(4) + timestamp` is `varbinary(44)`) though its value is 8 bytes.
+- `date` unifies with `datetime` / `smalldatetime` to the partner, so a `COALESCE` or a `UNION` over a date before 1753 (1900) raises Msg 242, but a comparison of the two never does, in whatever form, by an index, a scan or a join: `d = @datetime` over a column holding `0001-01-01` answers (`SqlType.PromoteToCompare`, `DateComparisonTests`; probed 2026-12-26 against SQL Server 2025).
 - `time` unifies with `datetime` / `smalldatetime` / `datetime2` / `datetimeoffset` to the partner, at the larger fractional precision.
 
 Oracle: `TypePairLegalityTests`.

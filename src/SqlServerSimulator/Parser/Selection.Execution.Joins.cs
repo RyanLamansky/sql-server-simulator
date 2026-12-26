@@ -796,7 +796,7 @@ internal sealed partial class Selection
 
         try
         {
-            common = SqlType.Promote(left, right);
+            common = SqlType.PromoteToCompare(left, right);
         }
         catch (Exception ex) when (ex is NotSupportedException or SimulatedSqlException)
         {

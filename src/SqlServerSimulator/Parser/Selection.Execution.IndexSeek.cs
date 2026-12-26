@@ -1214,7 +1214,7 @@ internal sealed partial class Selection
         {
             if (stored.Type == probe.Type)
                 return stored.CompareTo(probe);
-            var common = SqlType.Promote(stored.Type, probe.Type);
+            var common = SqlType.PromoteToCompare(stored.Type, probe.Type);
             return stored.CoerceTo(common).CompareTo(probe.CoerceTo(common));
         }
         catch (Exception e) when (e is SimulatedSqlException or InvalidOperationException or InvalidCastException or NotSupportedException)
@@ -1709,7 +1709,7 @@ internal sealed partial class Selection
 
         try
         {
-            common = SqlType.Promote(columnType, evaluated.Type);
+            common = SqlType.PromoteToCompare(columnType, evaluated.Type);
             value = evaluated.CoerceTo(common);
         }
         catch (Exception ex) when (ex is NotSupportedException or SimulatedSqlException)
@@ -4820,7 +4820,7 @@ internal sealed partial class Selection
             SqlType promoted;
             try
             {
-                promoted = SqlType.Promote(columnType, value.Type);
+                promoted = SqlType.PromoteToCompare(columnType, value.Type);
             }
             catch (Exception ex) when (ex is NotSupportedException or SimulatedSqlException)
             {

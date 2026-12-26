@@ -2277,7 +2277,7 @@ internal sealed partial class Selection
             }
             else
             {
-                var common = SqlType.Promote(lk.Type, rk.Type);
+                var common = SqlType.PromoteToCompare(lk.Type, rk.Type);
                 c = lk.CoerceTo(common).CompareTo(rk.CoerceTo(common));
             }
             if (c != 0)

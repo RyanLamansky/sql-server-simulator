@@ -442,7 +442,7 @@ internal sealed partial class Selection
             return 1;
         if (lk.Type == rk.Type)
             return lk.CompareTo(rk);
-        var common = SqlType.Promote(lk.Type, rk.Type);
+        var common = SqlType.PromoteToCompare(lk.Type, rk.Type);
         return lk.CoerceTo(common).CompareTo(rk.CoerceTo(common));
     }
 
@@ -456,7 +456,7 @@ internal sealed partial class Selection
     {
         if (a.Type == b.Type)
             return a.CompareTo(b);
-        var common = SqlType.Promote(a.Type, b.Type);
+        var common = SqlType.PromoteToCompare(a.Type, b.Type);
         return a.CoerceTo(common).CompareTo(b.CoerceTo(common));
     }
 

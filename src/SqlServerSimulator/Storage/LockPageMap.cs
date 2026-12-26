@@ -402,7 +402,7 @@ internal sealed class LockPageMap(BatchContext batch, HeapTable table)
         {
             if (a.Type.Equals(b.Type))
                 return a.CompareTo(b);
-            var common = SqlType.Promote(a.Type, b.Type);
+            var common = SqlType.PromoteToCompare(a.Type, b.Type);
             return a.CoerceTo(common).CompareTo(b.CoerceTo(common));
         }
     }

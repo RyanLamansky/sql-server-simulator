@@ -4,7 +4,7 @@ namespace SqlServerSimulator.Storage;
 
 /// <summary>
 /// Type-promotion rules: <see cref="Promote"/> for joint-envelope unification
-/// (CASE / COALESCE / set ops / comparison common type) and
+/// (CASE / COALESCE / set ops), <see cref="PromoteToCompare"/> for the type a comparison reads its operands in, and
 /// <see cref="PromoteForArithmetic"/> for the per-operator precision/scale
 /// formulas SQL Server applies to <c>+</c> / <c>-</c> / <c>*</c> / <c>/</c> /
 /// <c>%</c>. The two paths must agree on result type for non-decimal pairs;
@@ -40,6 +40,18 @@ internal abstract partial class SqlType
             throw error;
         return PromoteUnifiable(a, b);
     }
+
+    /// <summary>
+    /// The type a comparison reads two operands in: the one they unify to, save
+    /// that a <c>date</c> beside a <c>datetime</c> or <c>smalldatetime</c> is
+    /// compared, not converted, so one before 1753 is before them all, where a
+    /// <c>COALESCE</c> or a <c>UNION</c> of the two raises Msg 242 (probed
+    /// 2026-12-26 against SQL Server 2025).
+    /// </summary>
+    public static SqlType PromoteToCompare(SqlType a, SqlType b) =>
+        (a, b) is (DateSqlType, DateTimeSqlType or SmallDateTimeSqlType) or (DateTimeSqlType or SmallDateTimeSqlType, DateSqlType)
+            ? GetDateTime2(7)
+            : Promote(a, b);
 
     /// <summary>
     /// <see cref="Promote"/> for operands whose diagnostic

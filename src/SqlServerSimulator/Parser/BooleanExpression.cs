@@ -2808,7 +2808,7 @@ internal abstract class BooleanExpression : ExpressionNode
             if (this.Values.Length == 0 || !QualifiesForHashing(sourceType, this.ColumnType))
                 return;
 
-            this.Promoted = SqlType.Promote(sourceType, this.ColumnType);
+            this.Promoted = SqlType.PromoteToCompare(sourceType, this.ColumnType);
             this.Hashed = BuildProbeSet(this.Values, this.Promoted);
             if (this.Hashed is not null)
                 this.HashedFor = sourceType;
@@ -3067,7 +3067,7 @@ internal abstract class BooleanExpression : ExpressionNode
                 }
                 if (this.probeDeclined || this.Type is not { } type || !InnerColumnValues.QualifiesForHashing(lhsType, type))
                     return null;
-                var promoted = SqlType.Promote(lhsType, type);
+                var promoted = SqlType.PromoteToCompare(lhsType, type);
                 var nonNull = new List<SqlValue>(this.Values.Length);
                 foreach (var value in this.Values)
                 {
@@ -3402,7 +3402,7 @@ internal abstract class BooleanExpression : ExpressionNode
     /// </summary>
     internal static SqlType ComparisonType(SqlType left, SqlType right, bool leftIsConstant = false, bool rightIsConstant = false)
     {
-        var common = SqlType.Promote(left, right);
+        var common = SqlType.PromoteToCompare(left, right);
         return (common == SqlType.TinyInt || common == SqlType.SmallInt)
             && ((WidensSmallInteger(left) && rightIsConstant) || (WidensSmallInteger(right) && leftIsConstant))
             ? SqlType.Int32
