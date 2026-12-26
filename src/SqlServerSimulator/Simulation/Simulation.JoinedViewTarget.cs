@@ -160,7 +160,8 @@ partial class Simulation
         var targetReads = Selection.TargetColumnReads(sources, joins, targetIndex, reads);
 
         var walkGeneration = Volatile.Read(ref table.Heap.MutationGeneration);
-        var target = MaterializeViewTarget(batch, view, table, sources, targetIndex, targetReads);
+        var snapshot = TargetSnapshot(batch, table, where: null);
+        var target = MaterializeViewTarget(batch, view, table, sources, targetIndex, targetReads, ref snapshot);
         sources = Selection.PrepareMutationJoinSources(sources, joins, where, targetIndex, batch);
 
         var seen = new HashSet<(int Page, int Slot)>();
@@ -198,7 +199,7 @@ partial class Simulation
                 if (target.ImageAt(address) is not { } baseImage)
                     continue;
                 var rowBytes = baseImage;
-                if (!batch.AwaitTargetRowWriters(table, address.Page, address.Slot, ref rowBytes))
+                if (snapshot is null && !batch.AwaitTargetRowWriters(table, address.Page, address.Slot, ref rowBytes))
                     continue;
                 var judged = ReferenceEquals(rowBytes, baseImage) || rowBytes.AsSpan().SequenceEqual(baseImage)
                     ? JudgeTuple(baseImage)
@@ -221,7 +222,7 @@ partial class Simulation
                 affected[i] = (affected[i].PageIndex, affected[i].SlotIndex, judged.NewValues, judged.OldSnapshot);
                 partners?.Note((affected[i].PageIndex, affected[i].SlotIndex), currentTuple);
                 return true;
-            });
+            }, snapshot: snapshot);
         }
 
         return CommitUpdate(context, table, affected, output, [.. SetColumnOrdinals(assignments)], rowsLocked: true, partners: partners);
@@ -327,7 +328,8 @@ partial class Simulation
         var targetReads = Selection.TargetColumnReads(sources, joins, targetIndex, reads);
 
         var walkGeneration = Volatile.Read(ref table.Heap.MutationGeneration);
-        var target = MaterializeViewTarget(batch, view, table, sources, targetIndex, targetReads);
+        var snapshot = TargetSnapshot(batch, table, where: null);
+        var target = MaterializeViewTarget(batch, view, table, sources, targetIndex, targetReads, ref snapshot);
         sources = Selection.PrepareMutationJoinSources(sources, joins, where, targetIndex, batch);
 
         var seen = new HashSet<(int Page, int Slot)>();
@@ -362,7 +364,7 @@ partial class Simulation
                 if (target.ImageAt(address) is not { } baseImage)
                     continue;
                 var rowBytes = baseImage;
-                if (!batch.AwaitTargetRowWriters(table, address.Page, address.Slot, ref rowBytes))
+                if (snapshot is null && !batch.AwaitTargetRowWriters(table, address.Page, address.Slot, ref rowBytes))
                     continue;
                 if (!ReferenceEquals(rowBytes, baseImage) && !rowBytes.AsSpan().SequenceEqual(baseImage) && !Qualifies(address, rowBytes))
                 {
@@ -383,7 +385,7 @@ partial class Simulation
                 deleted[i] = (page, slot, FullImage(rowBytes));
                 partners?.Note((page, slot), currentTuple);
                 return true;
-            });
+            }, snapshot: snapshot);
         }
 
         return CommitDelete(context, table, deleted, output, rowsLocked: true, partners: partners);
@@ -785,11 +787,18 @@ partial class Simulation
     /// hold — and those their in-flight deletes and rewrites hid, whose prior
     /// image the view shows — are waited out in U first, the same outcome as
     /// real's wait at the row's turn, moved earlier within the statement. Under
-    /// <c>READPAST</c> none is waited for, the body's read passing them.
+    /// <c>READPAST</c> none is waited for, the body's read passing them, nor in
+    /// a <c>SNAPSHOT</c> transaction, whose <paramref name="snapshot"/> the body
+    /// reads at and each row's image is taken at; it becomes null for a
+    /// correlated target, whose rows are read as the join asks for them.
     /// </remarks>
-    private static ViewTargetRows MaterializeViewTarget(BatchContext batch, View view, HeapTable table, FromSource[] sources, int targetIndex, bool[]? targetReads)
+    private static ViewTargetRows MaterializeViewTarget(BatchContext batch, View view, HeapTable table, FromSource[] sources, int targetIndex, bool[]? targetReads, ref long? snapshot)
     {
-        if (!table.SupersededKeyImages.IsEmptyLockFree())
+        var source = sources[targetIndex];
+        var target = new ViewTargetRows(batch, view, table, source);
+        if (target.Correlated)
+            snapshot = null;
+        if (snapshot is null && !table.SupersededKeyImages.IsEmptyLockFree())
         {
             _ = AwaitSupersededTargetRows(batch, table, (_, prior) =>
             {
@@ -798,7 +807,7 @@ partial class Simulation
                 return view.VisibilityCheck?.Invoke(priorValues, batch) != false;
             });
         }
-        if (!batch.WritesPastLocks(table) && (Volatile.Read(ref table.ActiveDataWriters) != 0 || Volatile.Read(ref table.ActiveUpdateLocks) != 0))
+        if (snapshot is null && !batch.WritesPastLocks(table) && (Volatile.Read(ref table.ActiveDataWriters) != 0 || Volatile.Read(ref table.ActiveUpdateLocks) != 0))
         {
             foreach (var (page, slot, bytes) in table.Heap.EnumerateRowsWithAddress())
             {
@@ -807,8 +816,6 @@ partial class Simulation
             }
         }
 
-        var source = sources[targetIndex];
-        var target = new ViewTargetRows(batch, view, table, source);
         if (target.Correlated)
         {
             batch.CurrentStatement.RowAddresses ??= new();
@@ -829,7 +836,7 @@ partial class Simulation
         target.Computes = computes;
         foreach (var (row, address) in bodyRows)
         {
-            if (address is not { } at || table.Heap.ReadLiveRow(at.Page, at.Slot) is not { } image)
+            if (address is not { } at || ImageAt(at, snapshot) is not { } image)
                 continue;
             target.Rows[at] = row;
             target.Images[at] = image;
@@ -844,6 +851,14 @@ partial class Simulation
         materialized.DeferredColumns = deferred;
         sources[targetIndex] = materialized;
         return target;
+
+        byte[]? ImageAt((int Page, int Slot) at, long? snapshot)
+        {
+            if (snapshot is not { } seen)
+                return table.Heap.ReadLiveRow(at.Page, at.Slot);
+            _ = table.Heap.TryReadSlot(at.Page, at.Slot, out var current, out var sequence);
+            return VersionStore.ReadSnapshotSlot(table, at, current, sequence, seen, batch.Connection.LockOwner);
+        }
     }
 
     /// <summary>Whether a view row's direct columns read as <paramref name="baseValues"/> does, an <c>xml</c> or <c>json</c> one's text included, which no comparison takes.</summary>

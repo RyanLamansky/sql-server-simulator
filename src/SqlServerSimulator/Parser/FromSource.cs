@@ -762,13 +762,14 @@ internal sealed class FromSource(
     /// the live rows without locks under <see cref="DataLockPlan.ForWriteTarget"/>,
     /// recording each row it yields in <paramref name="addresses"/>. Every
     /// other field is preserved, so the target narrows, seeks and joins as
-    /// any base-table source does.
+    /// any base-table source does. Read at <paramref name="snapshot"/> when
+    /// there is one.
     /// </summary>
-    public FromSource AsWriteTarget(RowAddressMap addresses)
+    public FromSource AsWriteTarget(RowAddressMap addresses, long? snapshot)
     {
-        var plan = DataLockPlan.ForWriteTarget(addresses);
+        var plan = DataLockPlan.ForWriteTarget(addresses, snapshot);
         return new(this.Qualifier, this.ColumnNames, this.Columns, this.StoredSchema,
-            this.StorageOrdinals, this.LobStore, new WriteTargetScanRows(this.BackingTable!, addresses),
+            this.StorageOrdinals, this.LobStore, new WriteTargetScanRows(this.BackingTable!, addresses, snapshot),
             lateralPlan: this.LateralPlan, backingTable: this.BackingTable, backingView: this.BackingView,
             heapPlan: plan, materializeOnce: this.MaterializeOnce, isPlaceholder: this.IsPlaceholder,
             backingCatalogView: this.BackingCatalogView, backingCatalogDatabase: this.BackingCatalogDatabase,
@@ -1003,14 +1004,14 @@ internal sealed class UnlockedScanRows(HeapTable table) : PerExecutionRows
 /// Which target row the walk meets first matters only to the order the write
 /// applies its rows in, which real takes from its plan.
 /// </remarks>
-internal sealed class WriteTargetScanRows(HeapTable table, RowAddressMap addresses) : PerExecutionRows
+internal sealed class WriteTargetScanRows(HeapTable table, RowAddressMap addresses, long? snapshot) : PerExecutionRows
 {
     public override IEnumerable<byte[]> For(BatchContext batch)
     {
         var counts = batch.Connection.StatementIo?.Touch(table);
         _ = counts?.ScanCount += 1;
         var lastPage = -1;
-        foreach (var (page, slot, bytes) in RowSecurity.FilterAddressedRows(table, table.Heap.EnumerateRowsWithAddress(), batch))
+        foreach (var (page, slot, bytes) in RowSecurity.FilterAddressedRows(table, snapshot is { } at ? BatchContext.SnapshotRows(table, batch, at) : table.Heap.EnumerateRowsWithAddress(), batch))
         {
             counts?.Enter(page, ref lastPage);
             addresses.Record(bytes, page, slot);

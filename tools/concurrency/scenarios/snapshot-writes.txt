@@ -71,15 +71,60 @@ A: {top}
 A: commit
 O: select id, v from t order by id
 
-@older: a join = update t set v = t.v + 1 from t join s on s.id = t.id
-@older: a merge = merge t using s on s.id = t.id when matched then update set v = t.v + 1;
-## {older}, after {since}
-known: a joined write and a MERGE read what stands (docs/locking.md, Update-conflict detection)
+@joined: a join = update t set v = t.v + 1 from t join s on s.id = t.id
+@joined: a merge = merge t using s on s.id = t.id when matched then update set v = t.v + 1;
+@joined: a join by the index = update t set v = t.v + 1 from s join t on t.g = s.id
+@joined: a join of constants = update t set v = t.v + 1 from t join (values (2), (9), (0)) c (id) on c.id = t.id
+@joined: a join by one key = update t set v = t.v + 1 from t join (values (2)) c (id) on c.id = t.id
+@joined: a delete of a join = delete t from t join s on s.id = t.id where t.v > 10
+@joined: a delete by EXISTS = delete t where exists (select 1 from s where s.id = t.id and s.id > 1)
+@joined: an outer join = update t set v = t.v + 1 from t left join s on s.id = t.id and s.id = 2
+@joined: a merge by the index = merge t using s on s.id = t.g when matched then update set v = t.v + 1;
+@joined: a merge that inserts = merge t using s on s.id = t.id when matched then update set v = t.v + 1 when not matched then insert values (s.id + 100, 7, 7, 7);
+@joined: a merge by source = merge t using (values (1)) c (id) on c.id = t.id when matched then update set v = t.v + 1 when not matched by source then update set p = 1;
+@joined: a merge of one key = merge t using (values (2)) c (id) on c.id = t.id when matched then update set v = t.v + 1;
+@joined: a merge that deletes = merge t using s on s.id = t.id when matched and t.id > 1 then delete;
+@joined: a join sending its rows = update t set v = t.v + 1 output inserted.id from t join s on s.id = t.id
+@joined: a delete sending its rows = delete t output deleted.id from t join s on s.id = t.id where t.v > 10
+@joined: a merge sending its rows = merge t using s on s.id = t.id when matched then update set v = t.v + 1 output inserted.id;
+@joined: a join of a CTE = ;with c as (select * from t where p < 50) update c set v = c.v + 1 from c join s on s.id = c.id
+@joined: a merge into a CTE = ;with c as (select * from t where p < 50) merge c using s on s.id = c.id when matched then update set v = c.v + 1;
+@joined: a join view = ;with j as (select t.v, t.id, s.id sid from t join s on s.id = t.id) update j set v = v + 1
+## {joined}, after {since}
 S: alter database current set allow_snapshot_isolation on
 S: create table t (id int not null primary key, g int not null, v int not null, p int not null, index ig (g)); insert t values (1, 1, 10, 0), (2, 2, 20, 0), (3, 3, 30, 0); create table s (id int not null primary key); insert s values (0), (1), (2), (3), (9)
 A: set transaction isolation level snapshot; begin tran; select count(*) from t
 B: {since}
-A: {older}
+A: {joined}
+A: if @@trancount > 0 commit
+O: select id, v, p from t order by id
+
+@touch: the second changed = update t set v = 99 where id = 2
+@touch: the second deleted = delete t where id = 2
+@touch: the second moved off = update t set id = 50 where id = 2
+@touch: the second moved in the index = update t set g = 50 where id = 2
+@touch: the first changed = update t set p = 5 where id = 1
+@touch: its partner deleted = delete s where id = 2
+@settled: committed = commit
+@settled: rolled back = rollback
+-- the state of the error is the plan's to say, so it is caught (docs/locking.md, Known MVCC limitations)
+## {joined}, after {touch} since
+S: alter database current set allow_snapshot_isolation on
+S: create table t (id int not null primary key, g int not null, v int not null, p int not null, index ig (g)); insert t values (1, 1, 10, 0), (2, 2, 20, 0), (3, 3, 30, 0); create table s (id int not null primary key); insert s values (0), (1), (2), (3), (9)
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+B: {touch}
+A: begin try {joined} end try begin catch select error_number() e, xact_state() x; rollback; end catch
+A: if @@trancount > 0 commit
+O: select id, v, p from t order by id
+
+## {joined}, while {touch}, {settled}
+S: alter database current set allow_snapshot_isolation on
+S: create table t (id int not null primary key, g int not null, v int not null, p int not null, index ig (g)); insert t values (1, 1, 10, 0), (2, 2, 20, 0), (3, 3, 30, 0); create table s (id int not null primary key); insert s values (0), (1), (2), (3), (9)
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+B: begin tran; {touch}
+A: begin try {joined} end try begin catch select error_number() e, xact_state() x; rollback; end catch
+B: {settled}
+A?
 A: if @@trancount > 0 commit
 O: select id, v, p from t order by id
 

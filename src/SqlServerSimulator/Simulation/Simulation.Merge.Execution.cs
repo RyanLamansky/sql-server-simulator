@@ -329,8 +329,12 @@ partial class Simulation
         var hasNotMatchedBySource = whenClauses.Any(c => c.Kind == WhenClauseKind.NotMatchedBySource);
         var readsTarget = hasNotMatchedBySource
             || !(onPredicate.IsNeverTrue || (ConstantFolding.TryFoldPredicate(onPredicate, context, out var onConstant) && onConstant != true));
+        // A MERGE in a SNAPSHOT transaction matches the rows its snapshot sees,
+        // and is refused only for one it acts on that another transaction has
+        // changed since (probed 2026-12-26 against SQL Server 2025).
+        var snapshot = readsTarget && viewRowsTarget is null && joinWrite is null && !IsRowSelective(sourceView) ? TargetSnapshot(context.Batch, destinationTable, where: null) : null;
         var targetSeek = readsTarget && sourceView is null
-            ? Selection.TryPrepareMergeTargetSeek(destinationTable, targetAlias, onPredicate, context.Batch)
+            ? Selection.TryPrepareMergeTargetSeek(destinationTable, targetAlias, onPredicate, context.Batch, snapshot)
             : null;
         var capped = top is not null || context.Connection.RowCountLimit > 0;
         var streamsBySource = targetSeek is not null && StreamsBySourceRow();
@@ -582,7 +586,7 @@ partial class Simulation
         var statement = context.Batch.CurrentStatement;
         (statement.CountsRowsSupersededOf, statement.RowsSuperseded) = (destinationTable, 0);
         var superseded = Volatile.Read(ref destinationTable.RowsSuperseded);
-        if (readsTarget && !destinationTable.SupersededKeyImages.IsEmptyLockFree())
+        if (readsTarget && snapshot is null && !destinationTable.SupersededKeyImages.IsEmptyLockFree())
         {
             _ = AwaitSupersededTargetRows(
                 context.Batch,
@@ -632,6 +636,7 @@ partial class Simulation
             // only, so the full ON is re-run per candidate (residual filter — a
             // term like … AND t.active = 1, or a stale cache entry, is dropped).
             var matchedByTarget = new Dictionary<(int Page, int Slot), List<int>>();
+            var seen = snapshot is null ? null : new Dictionary<(int Page, int Slot), byte[]>();
             for (var si = 0; si < sourceRows.Count; si++)
             {
                 var sourceValues = sourceRows[si];
@@ -641,7 +646,7 @@ partial class Simulation
                     // BatchContext.AwaitTargetRow), so a row another session
                     // is writing matches as that write leaves it.
                     var rowBytes = candidateBytes;
-                    var hold = context.Batch.AwaitTargetRow(destinationTable, page, slot, ref rowBytes);
+                    var hold = AwaitTargetRow(page, slot, ref rowBytes);
                     while (hold != TargetRowHold.Gone)
                     {
                         var candidateValues = DecodeFullRow(destinationTable, rowBytes);
@@ -658,6 +663,7 @@ partial class Simulation
                         sourceMatched[si] = true;
                         if (!matchedByTarget.TryGetValue((page, slot), out var sources))
                             matchedByTarget[(page, slot)] = sources = [];
+                        _ = seen?.TryAdd((page, slot), rowBytes);
                         sources.Add(si);
                         break;
                     }
@@ -670,7 +676,7 @@ partial class Simulation
                 // their precomputed source list, unmatched rows fall to WHEN NOT
                 // MATCHED BY SOURCE. Heap-order interleaving matches the scan path's
                 // discovery order, but with no per-target source loop.
-                foreach (var (pageIndex, slotIndex, scannedBytes) in ClusteredScan.RowsWithAddress(destinationTable, context.Connection.StatementIo))
+                foreach (var (pageIndex, slotIndex, scannedBytes) in TargetRows())
                 {
                     context.Batch.PollCancellation();
                     // A matched row holds its X already; an unmatched one takes
@@ -683,7 +689,7 @@ partial class Simulation
                         continue;
                     if (!matched)
                     {
-                        var hold = context.Batch.AwaitTargetRow(destinationTable, pageIndex, slotIndex, ref rowBytes);
+                        var hold = AwaitTargetRow(pageIndex, slotIndex, ref rowBytes);
                         if (hold != TargetRowHold.Gone)
                             _ = HoldMatchedRow(pageIndex, slotIndex, ref hold, ref rowBytes);
                         if (hold == TargetRowHold.Gone)
@@ -703,7 +709,7 @@ partial class Simulation
                 // the scan path's.
                 foreach (var address in matchedByTarget.Keys.OrderBy(a => a.Page).ThenBy(a => a.Slot))
                 {
-                    var targetValues = DecodeFullRow(destinationTable, destinationTable.Heap.ReadSlotBytes(address.Page, address.Slot)!);
+                    var targetValues = DecodeFullRow(destinationTable, seen is null ? destinationTable.Heap.ReadSlotBytes(address.Page, address.Slot)! : seen[address]);
                     EvaluateComputedColumns(destinationTable, targetValues, context.Batch);
                     var matchedSources = matchedByTarget[address];
                     Step(new MergeStep(matchedSources[0], address.Page, address.Slot, targetValues, matchedSources));
@@ -729,14 +735,14 @@ partial class Simulation
             // source row may fire before a target row asks.
             MergeSourceHash? sourceHash = null;
 
-            foreach (var (pageIndex, slotIndex, scannedBytes) in ClusteredScan.RowsWithAddress(destinationTable, context.Connection.StatementIo))
+            foreach (var (pageIndex, slotIndex, scannedBytes) in TargetRows())
             {
                 context.Batch.PollCancellation();
                 // Matched under the U a writer reads its target with (see
                 // BatchContext.AwaitTargetRow); a row an action may write takes
                 // its X, and is matched again when it changed first.
                 var rowBytes = scannedBytes;
-                var hold = context.Batch.AwaitTargetRow(destinationTable, pageIndex, slotIndex, ref rowBytes);
+                var hold = AwaitTargetRow(pageIndex, slotIndex, ref rowBytes);
                 while (hold != TargetRowHold.Gone && !MatchTargetRow(pageIndex, slotIndex, ref hold, ref rowBytes))
                     context.Batch.PollCancellation();
             }
@@ -829,9 +835,9 @@ partial class Simulation
         // missed falls to NOT MATCHED and inserts a key that stands.
         if (readsTarget)
         {
-            if (!destinationTable.SupersededKeyImages.IsEmptyLockFree())
+            if (snapshot is null && !destinationTable.SupersededKeyImages.IsEmptyLockFree())
                 _ = AwaitSupersededTargetRows(context.Batch, destinationTable, (_, prior) => hasNotMatchedBySource || PriorImageMatches(prior));
-            if (Volatile.Read(ref destinationTable.KeysPutBack) != keysPutBack && !context.Batch.WritesPastLocks(destinationTable))
+            if (snapshot is null && Volatile.Read(ref destinationTable.KeysPutBack) != keysPutBack && !context.Batch.WritesPastLocks(destinationTable))
             {
                 context.Batch.TargetKeyReinserted = true;
                 if (context.Batch.TargetWalkMayRunAgain)
@@ -884,6 +890,7 @@ partial class Simulation
         bool StreamsBySourceRow() =>
             !hasNotMatchedBySource
             && !capped
+            && snapshot is null
             && sourceView is null && viewRowsTarget is null && joinWrite is null
             && (writesAsSent || output is null)
             && !whenClauses.Exists(static clause => clause.Action == MergeActionKind.Delete)
@@ -1012,6 +1019,15 @@ partial class Simulation
             writer.Finish();
         }
 
+        // The target's rows as the match reads them, and each waited for where
+        // another session is writing it.
+        IEnumerable<(int PageIndex, int SlotIndex, byte[] Bytes)> TargetRows() =>
+            snapshot is { } at
+                ? BatchContext.SnapshotRows(destinationTable, context.Batch, at, context.Connection.StatementIo?.Touch(destinationTable))
+                : ClusteredScan.RowsWithAddress(destinationTable, context.Connection.StatementIo);
+        TargetRowHold AwaitTargetRow(int page, int slot, ref byte[] rowBytes) =>
+            snapshot is null ? context.Batch.AwaitTargetRow(destinationTable, page, slot, ref rowBytes) : TargetRowHold.None;
+
         // Reads a streamed source's next row into sourceRows.
         bool PullSource()
         {
@@ -1027,6 +1043,9 @@ partial class Simulation
         // rowBytes then the row as it stands, hold Gone when it was deleted.
         bool HoldMatchedRow(int page, int slot, ref TargetRowHold hold, ref byte[] rowBytes)
         {
+            // Of the rows a snapshot sees, those acted on are held as they are written.
+            if (snapshot is not null)
+                return true;
             if (!writesAsSent)
                 return context.Batch.HoldQualifyingTargetRow(destinationTable, page, slot, ref hold, ref rowBytes, walkGeneration);
             if ((hold & TargetRowHold.Update) != 0 || !IsLockableTable(destinationTable))
@@ -1175,16 +1194,16 @@ partial class Simulation
 
         /// <summary>
         /// Judges every queued action ahead of the first write, as a statement
-        /// whose actions were all computed first does: a write conflict under
-        /// <c>SNAPSHOT</c>, a read-only database.
+        /// whose actions were all computed first does: a read-only database. In a
+        /// <c>SNAPSHOT</c> transaction each is judged as it is due, the rows
+        /// before one in conflict sent (probed 2026-12-26 against SQL Server
+        /// 2025).
         /// </summary>
         public void BeginAll()
         {
             var batch = this.context.Batch;
-            foreach (var (page, slot, _, _, _) in this.pendingUpdates)
-                VersionStore.CheckSnapshotUpdateConflict(batch, this.table, (page, slot));
-            foreach (var (page, slot, _, _) in this.pendingDeletes)
-                VersionStore.CheckSnapshotUpdateConflict(batch, this.table, (page, slot), delete: true);
+            if (VersionStore.WriterSnapshotXid(batch, this.table) is not null)
+                return;
             if (this.pendingInserts.Count + this.pendingUpdates.Count + this.pendingDeletes.Count > 0)
                 this.table.OwningDatabase?.RejectWriteWhenReadOnly();
             if (this.pendingInserts.Count + this.pendingUpdates.Count > 0)
@@ -1202,10 +1221,10 @@ partial class Simulation
                 switch (kind)
                 {
                     case MergeActionKind.Update:
-                        VersionStore.CheckSnapshotUpdateConflict(batch, this.table, (this.pendingUpdates[index].Page, this.pendingUpdates[index].Slot));
+                        HoldAgainstSnapshot(batch, this.table, (this.pendingUpdates[index].Page, this.pendingUpdates[index].Slot), delete: false);
                         break;
                     case MergeActionKind.Delete:
-                        VersionStore.CheckSnapshotUpdateConflict(batch, this.table, (this.pendingDeletes[index].Page, this.pendingDeletes[index].Slot), delete: true);
+                        HoldAgainstSnapshot(batch, this.table, (this.pendingDeletes[index].Page, this.pendingDeletes[index].Slot), delete: true);
                         break;
                 }
                 this.table.OwningDatabase?.RejectWriteWhenReadOnly();
@@ -1368,6 +1387,19 @@ partial class Simulation
             return clause;
         }
         return null;
+    }
+
+    /// <summary>
+    /// Msg 3960 for a row a <c>SNAPSHOT</c> transaction's MERGE acts on that
+    /// another has changed since the snapshot, one still changing it waited out
+    /// first. Nothing at any other level.
+    /// </summary>
+    private static void HoldAgainstSnapshot(BatchContext batch, HeapTable table, (int Page, int Slot) address, bool delete)
+    {
+        if (VersionStore.WriterSnapshotXid(batch, table) is null)
+            return;
+        batch.AcquireRowLockTxScoped(table, address.Page, address.Slot, LockMode.Exclusive, delete ? RowLockPurpose.Delete : RowLockPurpose.UpdatePreImage);
+        VersionStore.CheckSnapshotUpdateConflict(batch, table, address, delete);
     }
 
     /// <summary>
@@ -1677,9 +1709,9 @@ partial class Simulation
         // judge it: a row another transaction changed since the snapshot is
         // Msg 3960.
         foreach (var (page, slot, _, _, _) in pendingUpdates)
-            VersionStore.CheckSnapshotUpdateConflict(context.Batch, destinationTable, (page, slot));
+            HoldAgainstSnapshot(context.Batch, destinationTable, (page, slot), delete: false);
         foreach (var (page, slot, _, _) in pendingDeletes)
-            VersionStore.CheckSnapshotUpdateConflict(context.Batch, destinationTable, (page, slot), delete: true);
+            HoldAgainstSnapshot(context.Batch, destinationTable, (page, slot), delete: true);
 
         // The guard's second check, for a write another session raced, reads
         // the same list the check below does: the updates first, then the inserts.

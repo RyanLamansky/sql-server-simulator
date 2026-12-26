@@ -3658,7 +3658,10 @@ internal sealed partial class BatchContext
     {
         // A write's target reads the live rows, whatever the isolation level,
         // and so does a NOLOCK read, fixing no snapshot (probed 2026-12-25
-        // against SQL Server 2025, by a key and by a scan alike).
+        // against SQL Server 2025, by a key and by a scan alike), save where the
+        // write has said otherwise.
+        if (plan.WriteTargetSnapshot is { } written)
+            return written;
         if (plan.WriteTargetAddresses is not null || plan.NoLockReader)
             return null;
         var snapshotXid = this.ResolveTableSnapshotXid(table);

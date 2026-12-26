@@ -152,7 +152,8 @@ partial class Simulation
         // bind needs was resolved by the caller.
         if (batch.IsSkipping)
             return CommitUpdate(context, table, affected, output, [.. SetColumnOrdinals(assignments)], rowsLocked: true);
-        if (positionedCursor is null && !table.SupersededKeyImages.IsEmptyLockFree())
+        var snapshot = positionedCursor is null ? TargetSnapshot(batch, table, where: null) : null;
+        if (positionedCursor is null && snapshot is null && !table.SupersededKeyImages.IsEmptyLockFree())
             _ = AwaitSupersededTargetRows(batch, table, (_, prior) => QualifyingTuple(prior) is not null);
 
         // The target source records each row's heap address as it reads it; a
@@ -160,7 +161,7 @@ partial class Simulation
         // rows, computed here, after the waits above.
         var targetAddresses = new RowAddressMap();
         var rowMaps = new Dictionary<byte[], byte[]?[]>[path.Length - 1];
-        sources = SourcesAlongPath(batch, chain, path, 0, original => original.AsWriteTarget(targetAddresses), rowMaps, targetReads);
+        sources = SourcesAlongPath(batch, chain, path, 0, original => original.AsWriteTarget(targetAddresses, snapshot), rowMaps, targetReads);
         // A target among the chain's own sources narrows, seeks and reorders
         // as a joined UPDATE's does, by the filters every level and the
         // statement apply, rebound onto the join's sources.
@@ -195,7 +196,7 @@ partial class Simulation
             // Judged as another session's write leaves it, as a joined
             // UPDATE's are.
             var rowBytes = targetBytes;
-            if (!batch.AwaitTargetRowWriters(table, address.Page, address.Slot, ref rowBytes))
+            if (snapshot is null && !batch.AwaitTargetRowWriters(table, address.Page, address.Slot, ref rowBytes))
                 continue;
             var judged = ReferenceEquals(rowBytes, targetBytes) || rowBytes.AsSpan().SequenceEqual(targetBytes)
                 ? JudgeTuple(targetBytes)
@@ -215,7 +216,7 @@ partial class Simulation
             affected[i] = (affected[i].PageIndex, affected[i].SlotIndex, judged.NewValues, judged.OldSnapshot);
             partners?.Note((affected[i].PageIndex, affected[i].SlotIndex), tuple);
             return true;
-        });
+        }, snapshot: snapshot);
 
         var committed = CommitUpdate(context, table, affected, output, [.. SetColumnOrdinals(assignments)], rowsLocked: true, partners: partners);
         positionedCursor?.Cursor.RefreshOptimisticSnapshot();

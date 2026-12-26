@@ -327,7 +327,9 @@ public sealed class RaceTests
             3,
             "update t set v = v + 1", "update t set v = v + 1 where k = {k}", "update t set v = v + 1 where g >= {k}", "update t set v = v + 1 where k between {k} and {j}", "update t set v = v + 1 output inserted.k into #k where k = {k}",
             "update t set v = v + 1 where k in ({k}, {j})", "update t set v = v + 1, g = g + {by} where g = {k}", "update top (2) t set v = v + 1", "with c as (select * from t) update c set v = v + 1 where k = {k}",
-            "update t set v = v + 1 where v = (select min(v) from t)");
+            "update t set v = v + 1 where v = (select min(v) from t)", "update t set v = t.v + 1 from t join (values ({k}), ({j})) s (k) on s.k = t.g", "update t set v = t.v + 1 from t join (values ({k})) s (k) on s.k = t.k",
+            "with c as (select * from t where g > 0) update c set v = c.v + 1 from c join (values ({k}), ({j})) s (k) on s.k = c.k", "merge t using (values ({k}), ({j} + 1)) s (k) on s.k = t.k when matched then update set v = t.v + 1;",
+            "merge t using (values ({k})) s (k) on s.k = t.g when matched then update set v = t.v + 1, g = t.g + {by};");
         var before = Total();
         var landed = new int[3];
         var sessions = Enumerable.Range(0, 3).Select(session =>
@@ -339,7 +341,7 @@ public sealed class RaceTests
             {
                 try
                 {
-                    var written = world.Ask(session, $"declare @n int; begin tran; {looksFirst}{writes[session]}; set @n = @@rowcount; {(commits ? "commit" : "rollback")}; select @n")[0];
+                    var written = world.Ask(session, $"declare @n int; begin tran; {looksFirst}{writes[session].TrimEnd(';')}; set @n = @@rowcount; {(commits ? "commit" : "rollback")}; select @n")[0];
                     landed[session] = commits ? written : 0;
                 }
                 catch (SimulatedSqlException refused) when (refused.Number is 1205 or 2601 or 3960)

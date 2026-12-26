@@ -188,7 +188,7 @@ partial class Simulation
         var table = plan.Table;
         var addresses = new RowAddressMap();
         var rowMaps = new Dictionary<byte[], byte[]?[]>[path.Length - 1];
-        var sources = SourcesAlongPath(batch, chain, path, 0, original => original.AsWriteTarget(addresses), rowMaps);
+        var sources = SourcesAlongPath(batch, chain, path, 0, original => original.AsWriteTarget(addresses, snapshot: null), rowMaps);
 
         // Hoisted scaffolding: one mutable tuple slot and one resolver per
         // level, reused across the walk and the reads of single rows.

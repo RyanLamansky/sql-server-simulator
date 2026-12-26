@@ -23,7 +23,7 @@ internal readonly struct DataLockPlan(
     PagePosition? pages = null,
     bool heldByStatement = false,
     CursorReadSite? site = null,
-    TargetRead? target = null)
+    TargetRead? target = null, long? writeTargetSnapshot = null)
 {
     /// <summary>
     /// Lock mode to acquire per touched row, or <c>null</c> when no row-
@@ -105,6 +105,9 @@ internal readonly struct DataLockPlan(
     /// </summary>
     public readonly RowAddressMap? WriteTargetAddresses = writeTargetAddresses;
 
+    /// <summary>The snapshot a joined <c>UPDATE</c> or <c>DELETE</c> in a <c>SNAPSHOT</c> transaction reads its target at, beside <see cref="WriteTargetAddresses"/>; null for one that reads what stands.</summary>
+    public readonly long? WriteTargetSnapshot = writeTargetSnapshot;
+
     /// <summary>
     /// For a <c>PAGLOCK</c> read, the page lock it takes on each page its rows
     /// are on and the page it last locked; null for every other read
@@ -132,7 +135,7 @@ internal readonly struct DataLockPlan(
 
     /// <summary>This plan with <see cref="LockingRead"/> and <see cref="SnapshotConflictCheck"/> set as given.</summary>
     public DataLockPlan WithVersioningRule(bool lockingRead, bool snapshotConflictCheck) =>
-        new(this.RowMode, this.RowTxScoped, this.SkipBlockedRows, this.NoLockReader, this.SerializableRangeMode, this.Fence, lockingRead, snapshotConflictCheck, this.WriteTargetAddresses, this.Pages);
+        new(this.RowMode, this.RowTxScoped, this.SkipBlockedRows, this.NoLockReader, this.SerializableRangeMode, this.Fence, lockingRead, snapshotConflictCheck, this.WriteTargetAddresses, this.Pages, writeTargetSnapshot: this.WriteTargetSnapshot);
 
     /// <summary>
     /// Whether the row locks go with the statement rather than its
@@ -167,10 +170,12 @@ internal readonly struct DataLockPlan(
     /// recorded in <paramref name="addresses"/>, with no lock taken and no
     /// snapshot consulted — the write waits in U on each row it judges
     /// qualifying and X-locks the rows it keeps, as the single-table walk
-    /// does, so a seek narrowing the read never changes its lock footprint.
+    /// does, so a seek narrowing the read never changes its lock footprint. Or
+    /// its rows as <paramref name="snapshot"/> sees them, for a write that is
+    /// then refused for one of them another transaction has changed since.
     /// </summary>
-    public static DataLockPlan ForWriteTarget(RowAddressMap addresses) =>
-        new(rowMode: null, rowTxScoped: false, skipBlockedRows: false, noLockReader: true, writeTargetAddresses: addresses);
+    public static DataLockPlan ForWriteTarget(RowAddressMap addresses, long? snapshot) =>
+        new(rowMode: null, rowTxScoped: false, skipBlockedRows: false, noLockReader: true, writeTargetAddresses: addresses, writeTargetSnapshot: snapshot);
 
     /// <summary>
     /// Plan for sources where data locks don't apply (table variables,

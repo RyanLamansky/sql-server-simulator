@@ -617,8 +617,10 @@ partial class Simulation
         Selection.SettleSerializableWriteFence(table, where, serializableHint: false, context.Batch, sources[targetIndex].Qualifier);
         // Noted before the target is read, as the plain walk notes it.
         var keysPutBack = Volatile.Read(ref table.KeysPutBack);
+        // Read ahead of the target, over the FROM clause as written.
+        var snapshot = Selection.JoinedWriteIsClusteredKeySeek(table, sources, targetIndex, joins, where) ? null : TargetSnapshot(context.Batch, table, where: null);
         var targetAddresses = new RowAddressMap();
-        sources[targetIndex] = sources[targetIndex].AsWriteTarget(targetAddresses);
+        sources[targetIndex] = sources[targetIndex].AsWriteTarget(targetAddresses, snapshot);
         // Settled over the FROM clause as written, ahead of the reordering.
         if (context.Batch.WritesPastLocks(table) && Selection.JoinedWriteIsClusteredKeySeek(table, sources, targetIndex, joins, where))
             context.Batch.WaitForWrittenRows(table);
@@ -638,7 +640,7 @@ partial class Simulation
         SqlValue resolveAcrossTuple(MultiPartName name) => ResolveAcrossMutationTuple(sources, currentTuple, name, context.Batch, memo);
         var runtime = new RuntimeContext(resolveAcrossTuple, context.Batch);
 
-        if (!table.SupersededKeyImages.IsEmptyLockFree())
+        if (snapshot is null && !table.SupersededKeyImages.IsEmptyLockFree())
             _ = AwaitSupersededTargetRows(context.Batch, table, (_, prior) => Rejudge(prior, out var _), targetWait);
         // Locking each row it reaches, a READPAST walk stops where TOP does, so
         // that the rows past it stay free.
@@ -663,7 +665,7 @@ partial class Simulation
             // Judged as another session's write leaves it, as the joined
             // UPDATE's are.
             var rowBytes = targetBytes;
-            if (!context.Batch.AwaitTargetRowWriters(table, addr.Page, addr.Slot, ref rowBytes, targetWait))
+            if (snapshot is null && !context.Batch.AwaitTargetRowWriters(table, addr.Page, addr.Slot, ref rowBytes, targetWait))
                 continue;
             SqlValue[]? fullOld;
             if (ReferenceEquals(rowBytes, targetBytes) || rowBytes.AsSpan().SequenceEqual(targetBytes))
@@ -683,9 +685,9 @@ partial class Simulation
         // A target row whose key another session deleted and put back
         // elsewhere during the walk was never paired: the statement runs
         // again, as the plain walk's does.
-        if (!table.SupersededKeyImages.IsEmptyLockFree())
+        if (snapshot is null && !table.SupersededKeyImages.IsEmptyLockFree())
             _ = AwaitSupersededTargetRows(context.Batch, table, (_, prior) => Rejudge(prior, out var _), targetWait);
-        if (Volatile.Read(ref table.KeysPutBack) != keysPutBack && !context.Batch.WritesPastLocks(table))
+        if (snapshot is null && Volatile.Read(ref table.KeysPutBack) != keysPutBack && !context.Batch.WritesPastLocks(table))
             context.Batch.TargetKeyReinserted = true;
 
         ApplyDmlTopCap(top, deleted, context.Batch);
@@ -701,7 +703,9 @@ partial class Simulation
                 HoldReadRows(context.Batch, table, judgedRows);
             return SentAsWritten(output!, DeleteReadRows(SendsBeforeDeleting(context.Batch, table)));
         }
-        HoldQualifyingRows(context.Batch, table, deleted, judgedRows, walkGeneration, RowLockPurpose.Delete, (i, rowBytes) => RejudgeAt(deleted, i, rowBytes));
+        HoldQualifyingRows(context.Batch, table, deleted, judgedRows, walkGeneration, RowLockPurpose.Delete, (i, rowBytes) => RejudgeAt(deleted, i, rowBytes), snapshot: snapshot);
+        if (snapshot is null)
+            RefuseChangedSinceSnapshot(context.Batch, table, (_, image) => Rejudge(image, out var _));
 
         return CommitDelete(context, table, deleted, output, sourceView: null, rowsLocked: true, partners);
 
@@ -731,7 +735,7 @@ partial class Simulation
                 row.Add(deleted[i]);
                 read.Clear();
                 read.Add(judgedRows[i]);
-                HoldQualifyingRows(context.Batch, table, row, read, walkGeneration, RowLockPurpose.Delete, rejudge);
+                HoldQualifyingRows(context.Batch, table, row, read, walkGeneration, RowLockPurpose.Delete, rejudge, snapshot: snapshot);
                 if (row.Count == 0)
                     continue;
                 if (!sendsBeforeDeleting)

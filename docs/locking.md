@@ -1058,7 +1058,8 @@ So a row put in since is no conflict and isn't written, nor is a row changed bey
 A write wholly through a seek of the clustered key, on the table or through a view or CTE with no `WHERE` of its own, and with no `TOP`, reads what stands, in real too, and a row put into the range since is a conflict.
 One through a view that gives the key column another name reads the snapshot here, and finds no conflict in such a row.
 Read live, as every write once did, an `UPDATE` failed for any row another session had put in that its `WHERE` passes, and at once for a change that might yet be rolled back.
-A joined write and a `MERGE` still read what stands.
+A joined write and a `MERGE` read their target the same way, by a scan or a seek, on the table, through a CTE or a join view (`FromSource.AsWriteTarget`; probed 2026-12-26 against SQL Server 2025 over 433 cases, `tools/concurrency`, `snapshot-writes`), each row kept then held in X and refused if it changed since (`HoldQualifyingRows`, `HoldAgainstSnapshot`).
+One whose partners fold to one row of constants, joined to the whole clustered key, reads what stands, as the single-table form of it does, and looks through the versions for rows gone or moved since (`RefuseChangedSinceSnapshot`).
 
 A row another transaction changed so that the live row no longer matches the WHERE — its key moved, or the column the predicate reads — is a conflict too when the version the snapshot sees matches: the writer's pre-flight judges it by that version (`VersionStore.ResolveChangedLiveSlotForSnapshot`), as the next section's does a deleted row (probed 2026-09-28 against SQL Server 2025).
 

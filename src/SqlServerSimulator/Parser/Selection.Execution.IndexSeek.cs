@@ -307,7 +307,7 @@ internal sealed partial class Selection
             IndexSeekDiagnostics.Sink?.Add($"UnionSeekCandidates({table.Name},{unionCandidates.Count})");
             seekedCandidates = unionCandidates.Count;
             return new SeekOutcome(RowSecurity.FilterRows(table, snapshotXid is { } unionSx
-                ? MaterializeSnapshotCandidates(table, batch, unionSx, unionCandidates)
+                ? MaterializeSnapshotCandidates(table, batch, unionSx, unionCandidates, writeTargetAddresses: plan.WriteTargetAddresses)
                 : MaterializeWithLockChecks(table, batch, plan, unionCandidates, qualifier), batch));
         }
 
@@ -1080,7 +1080,7 @@ internal sealed partial class Selection
 
         candidateCount = candidates.Count;
         seekRows = snapshotXid is { } sx
-            ? MaterializeSnapshotCandidates(table, batch, sx, candidates)
+            ? MaterializeSnapshotCandidates(table, batch, sx, candidates, writeTargetAddresses: plan.WriteTargetAddresses)
             : ReadSeek(table, batch, plan, candidates, qualifier, seeks: 1, new SeekListing(source, outerResolver, equalities: null, bounds, order, listedAt));
         if (snapshotXid is null && (plan is { RowTxScoped: true, RowMode: not null } or { Pages.Held: true })
             && RangeSeekBounds(source, table, batch, outerResolver, bounds) is var (group, lower, lowerInclusive, upper, upperInclusive))
@@ -3728,7 +3728,7 @@ internal sealed partial class Selection
 
         candidateCount = candidates.Count;
         seekRows = snapshotXid is { } sx
-            ? MaterializeSnapshotCandidates(table, batch, sx, candidates, seeks)
+            ? MaterializeSnapshotCandidates(table, batch, sx, candidates, seeks, plan.WriteTargetAddresses)
             : ReadSeek(table, batch, plan, candidates, qualifier, seeks, new SeekListing(source, outerResolver, equalities, bounds, order, listedAt));
         return true;
     }
@@ -5645,7 +5645,7 @@ internal sealed partial class Selection
     /// (<c>… AND t.active = 1</c>) and a stale cache entry are both filtered there.
     /// </summary>
     internal static Func<Func<MultiPartName, SqlValue>, IEnumerable<(int Page, int Slot, byte[] Bytes)>>? TryPrepareMergeTargetSeek(
-        HeapTable table, string? targetQualifier, BooleanExpression on, BatchContext batch)
+        HeapTable table, string? targetQualifier, BooleanExpression on, BatchContext batch, long? snapshot)
     {
         var source = BuildBaseTableSeekSource(table, targetQualifier);
 
@@ -5670,8 +5670,15 @@ internal sealed partial class Selection
 
         IEnumerable<(int Page, int Slot, byte[] Bytes)> Seek(Func<MultiPartName, SqlValue> outerResolver) =>
             TryComputeEqualityCandidates(source, table, batch, outerResolver, equalities, bounds, out var candidates, out _, out _, out var seeks, out _, out _)
-                ? MaterializeMutationCandidates(table, candidates, batch, seeks)
+                ? snapshot is { } at ? AtSnapshot(at, candidates, seeks) : MaterializeMutationCandidates(table, candidates, batch, seeks)
                 : [];
+
+        IEnumerable<(int Page, int Slot, byte[] Bytes)> AtSnapshot(long at, List<(int Page, int Slot)> candidates, int seeks)
+        {
+            var addresses = new RowAddressMap(newestOnly: true);
+            foreach (var bytes in MaterializeSnapshotCandidates(table, batch, at, candidates, seeks, addresses))
+                yield return (addresses.Newest.Page, addresses.Newest.Slot, bytes);
+        }
     }
 
     // True when some key / index's leading column carries a recorded equality —

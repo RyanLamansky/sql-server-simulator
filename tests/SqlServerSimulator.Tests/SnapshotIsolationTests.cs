@@ -705,4 +705,51 @@ public sealed class SnapshotIsolationTests
             AreEqual(0, sim.ExecuteScalar($"set transaction isolation level {level}; {query.Replace("with (nolock)", "", StringComparison.Ordinal)}"), level);
         }
     }
+
+    /// <summary>
+    /// A joined write or MERGE in a SNAPSHOT transaction writes the rows its
+    /// snapshot sees, a row put in since being none of them, and is refused only
+    /// for one of those that another transaction has changed, moved or deleted
+    /// since (probed 2026-12-26 against SQL Server 2025). It failed for any row
+    /// put in that joined, as EF Core's ExecuteUpdate and ExecuteDelete can.
+    /// </summary>
+    [TestMethod]
+    [DataRow("update t set v = t.v + 1 from t join s on s.id = t.id")]
+    [DataRow("update t set v = t.v + 1 from s join t on t.g = s.id")]
+    [DataRow("delete t from t join s on s.id = t.id where t.id < 9 or t.id > 0")]
+    [DataRow("merge t using s on s.id = t.id when matched then update set v = t.v + 1;")]
+    [DataRow("merge t using s on s.id = t.g when matched then delete;")]
+    [DataRow("merge t using (values (99)) x (id) on x.id = t.id when not matched by source then update set v = t.v + 1;")]
+    [DataRow("with c as (select * from t where v < 50) update c set v = c.v + 1 from c join s on s.id = c.id")]
+    [DataRow("with j as (select t.id, t.v, s.id sid from t join s on s.id = t.id) update j set v = v + 1")]
+    [DataRow("update t set v = t.v + 1 from t join (values (1), (2), (3), (9)) x (id) on x.id = t.id")]
+    public void Snapshot_JoinedWriteAndMerge_WriteWhatTheSnapshotSees(string write)
+    {
+        foreach (var (since, conflicts) in ((string, bool)[])[("insert t values (9, 9, 1)", false), ("update t set v = v where id = 2", true), ("delete t where id = 2", true), ("update t set id = 50, g = 50 where id = 2", true)])
+        {
+            var sim = new Simulation();
+            _ = sim.ExecuteNonQuery("alter database current set allow_snapshot_isolation on; create table t (id int not null primary key, g int not null, v int not null, index ig (g)); insert t values (1, 1, 10), (2, 2, 20), (3, 3, 30); create table s (id int not null primary key); insert s values (1), (2), (3), (9)");
+            using var writer = sim.CreateOpenConnection();
+            _ = writer.CreateCommand("set transaction isolation level snapshot; begin tran; select count(*) from t").ExecuteScalar();
+            _ = sim.ExecuteNonQuery(since);
+            if (conflicts)
+                AreEqual(3960, ThrowsExactly<SimulatedSqlException>(() => writer.CreateCommand(write).ExecuteNonQuery()).Number, since);
+            else
+                AreEqual(3, writer.CreateCommand(write).ExecuteNonQuery(), since);
+        }
+    }
+
+    /// <summary>A joined write of one key by a constant meets a row gone from it since, too.</summary>
+    [TestMethod]
+    [DataRow("update t set v = t.v + 1 from t join (values (2)) x (id) on x.id = t.id")]
+    [DataRow("delete t from t join (values (2)) x (id) on x.id = t.id")]
+    public void Snapshot_JoinToOneConstantKey_MeetsARowGoneSince(string write)
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("alter database current set allow_snapshot_isolation on; create table t (id int not null primary key, v int not null); insert t values (1, 10), (2, 20)");
+        using var writer = sim.CreateOpenConnection();
+        _ = writer.CreateCommand("set transaction isolation level snapshot; begin tran; select count(*) from t").ExecuteScalar();
+        _ = sim.ExecuteNonQuery("delete t where id = 2");
+        AreEqual(3960, ThrowsExactly<SimulatedSqlException>(() => writer.CreateCommand(write).ExecuteNonQuery()).Number);
+    }
 }

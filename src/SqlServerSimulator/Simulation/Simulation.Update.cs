@@ -1184,12 +1184,30 @@ partial class Simulation
     /// </summary>
     private static void CheckSnapshotConflictOnTombstonedRows(ParserContext context, HeapTable table, BooleanExpression? where, View? sourceView, TargetRead target)
     {
-        // A read of the snapshot meets such a row, and its conflict, itself; a
-        // statement only being compiled meets none.
+        // A read of the snapshot meets such a row, and its conflict, itself.
         var batch = context.Batch;
-        if (target.Snapshot is not null || batch.IsSkipping)
+        if (target.Snapshot is not null)
             return;
-        if (Storage.VersionStore.WriterSnapshotXid(batch, table) is not { } sx)
+        RefuseChangedSinceSnapshot(batch, table, (address, image) =>
+        {
+            var fullValues = DecodeFullRow(table, image);
+            EvaluateComputedColumns(table, fullValues, batch);
+            if (sourceView?.VisibilityCheck is { } vis && !vis(fullValues, batch))
+                return false;
+            SqlValue Resolve(MultiPartName name) => ReadTargetRowColumn(batch, table, sourceView, fullValues, viewRow: null, address, name);
+            return where is null || where.Run(new RuntimeContext(Resolve, batch)) == true;
+        });
+    }
+
+    /// <summary>
+    /// Msg 3960 for a row another transaction has deleted or changed since the
+    /// writing transaction's snapshot whose image there
+    /// <paramref name="qualifies"/>, for a write that reads what stands and so
+    /// may never meet it. A statement only being compiled meets none.
+    /// </summary>
+    private static void RefuseChangedSinceSnapshot(BatchContext batch, HeapTable table, Func<(int PageIndex, int SlotIndex), byte[], bool> qualifies)
+    {
+        if (batch.IsSkipping || Storage.VersionStore.WriterSnapshotXid(batch, table) is not { } sx)
             return;
         foreach (var kv in table.Heap.RowVersions)
         {
@@ -1201,14 +1219,7 @@ partial class Simulation
             var hist = table.Heap.IsSlotTombstoned(kv.Key.PageIndex, kv.Key.SlotIndex)
                 ? Storage.VersionStore.ResolveTombstonedSlotForSnapshot(kv.Value, sx, batch.Connection.LockOwner)
                 : Storage.VersionStore.ResolveChangedLiveSlotForSnapshot(kv.Value, sx, batch.Connection.LockOwner);
-            if (hist is null)
-                continue;
-            var fullValues = DecodeFullRow(table, hist);
-            EvaluateComputedColumns(table, fullValues, batch);
-            if (sourceView?.VisibilityCheck is { } vis && !vis(fullValues, batch))
-                continue;
-            SqlValue Resolve(MultiPartName name) => ReadTargetRowColumn(batch, table, sourceView, fullValues, viewRow: null, (kv.Key.PageIndex, kv.Key.SlotIndex), name);
-            if (where is not null && where.Run(new RuntimeContext(Resolve, batch)) != true)
+            if (hist is null || !qualifies(kv.Key, hist))
                 continue;
             if (table.IsMemoryOptimized)
                 throw SimulatedSqlException.MemoryOptimizedWriteConflict(delete: false);
@@ -1372,8 +1383,10 @@ partial class Simulation
         Selection.SettleSerializableWriteFence(table, where, serializableHint: false, context.Batch, sources[targetIndex].Qualifier);
         // Noted before the target is read, as the plain walk notes it.
         var keysPutBack = Volatile.Read(ref table.KeysPutBack);
+        // Read ahead of the target, over the FROM clause as written.
+        var snapshot = Selection.JoinedWriteIsClusteredKeySeek(table, sources, targetIndex, joins, where) ? null : TargetSnapshot(context.Batch, table, where: null);
         var targetAddresses = new RowAddressMap();
-        sources[targetIndex] = sources[targetIndex].AsWriteTarget(targetAddresses);
+        sources[targetIndex] = sources[targetIndex].AsWriteTarget(targetAddresses, snapshot);
         // Settled over the FROM clause as written, ahead of the reordering.
         if (context.Batch.WritesPastLocks(table) && !WritesNonclusteredIndex(table, [.. SetColumnOrdinals(assignments)])
             && Selection.JoinedWriteIsClusteredKeySeek(table, sources, targetIndex, joins, where))
@@ -1398,7 +1411,7 @@ partial class Simulation
         Func<MultiPartName, SqlValue> resolveTuple = resolveAcrossTuple;
         var runtime = new RuntimeContext(resolveTuple, context.Batch);
 
-        if (!table.SupersededKeyImages.IsEmptyLockFree())
+        if (snapshot is null && !table.SupersededKeyImages.IsEmptyLockFree())
             _ = AwaitSupersededTargetRows(context.Batch, table, (_, prior) => QualifyingTuple(prior) is not null, targetWait);
         // Locking each row it reaches, a READPAST walk stops where TOP does, so
         // that the rows past it stay free.
@@ -1423,7 +1436,7 @@ partial class Simulation
             // Judged as another session's write leaves it: the walk waits out,
             // in U or X, a row that session holds, and judges it again.
             var rowBytes = targetBytes;
-            if (!context.Batch.AwaitTargetRowWriters(table, addr.Page, addr.Slot, ref rowBytes, targetWait))
+            if (snapshot is null && !context.Batch.AwaitTargetRowWriters(table, addr.Page, addr.Slot, ref rowBytes, targetWait))
                 continue;
             var judged = ReferenceEquals(rowBytes, targetBytes) || rowBytes.AsSpan().SequenceEqual(targetBytes)
                 ? JudgeTuple(targetBytes)
@@ -1441,9 +1454,9 @@ partial class Simulation
         // A target row whose key another session deleted and put back
         // elsewhere during the walk was never paired: the statement runs
         // again, as the plain walk's does.
-        if (!table.SupersededKeyImages.IsEmptyLockFree())
+        if (snapshot is null && !table.SupersededKeyImages.IsEmptyLockFree())
             _ = AwaitSupersededTargetRows(context.Batch, table, (_, prior) => QualifyingTuple(prior) is not null, targetWait);
-        if (Volatile.Read(ref table.KeysPutBack) != keysPutBack && !context.Batch.WritesPastLocks(table))
+        if (snapshot is null && Volatile.Read(ref table.KeysPutBack) != keysPutBack && !context.Batch.WritesPastLocks(table))
             context.Batch.TargetKeyReinserted = true;
 
         ApplyDmlTopCap(top, affected, context.Batch);
@@ -1460,7 +1473,9 @@ partial class Simulation
                 HoldReadRows(context.Batch, table, judgedRows);
             return SentAsWritten(output!, UpdateReadRows());
         }
-        HoldQualifyingRows(context.Batch, table, affected, judgedRows, walkGeneration, RowLockPurpose.UpdatePreImage, (i, rowBytes) => RejudgeAt(affected, i, rowBytes));
+        HoldQualifyingRows(context.Batch, table, affected, judgedRows, walkGeneration, RowLockPurpose.UpdatePreImage, (i, rowBytes) => RejudgeAt(affected, i, rowBytes), snapshot: snapshot);
+        if (snapshot is null)
+            RefuseChangedSinceSnapshot(context.Batch, table, (_, image) => QualifyingTuple(image) is not null);
 
         return CommitUpdate(context, table, affected, output, setOrdinals, sourceView: null, rowsLocked: true, partners);
 
@@ -1490,7 +1505,7 @@ partial class Simulation
                 row.Add(affected[i]);
                 read.Clear();
                 read.Add(judgedRows[i]);
-                HoldQualifyingRows(context.Batch, table, row, read, walkGeneration, RowLockPurpose.UpdatePreImage, rejudge);
+                HoldQualifyingRows(context.Batch, table, row, read, walkGeneration, RowLockPurpose.UpdatePreImage, rejudge, snapshot: snapshot);
                 if (row.Count == 0)
                     continue;
                 yield return OutputRowOf(CommitUpdate(context, table, row, output, setOrdinals, sourceView: null, rowsLocked: true, partners));
@@ -1698,7 +1713,10 @@ partial class Simulation
     /// it still qualifies; one that doesn't, or is gone, is dropped.
     /// <paramref name="judged"/> runs beside <paramref name="rows"/>: each
     /// row's address and the image it was judged on — past the end of
-    /// <paramref name="rows"/> for a row TOP dropped.
+    /// <paramref name="rows"/> for a row TOP dropped. Rows read at
+    /// <paramref name="snapshot"/> are judged by nothing else: one another
+    /// transaction has changed since, waited for if it is still open, is Msg
+    /// 3960.
     /// </summary>
     private static void HoldQualifyingRows<TRow>(
         BatchContext batch,
@@ -1708,8 +1726,19 @@ partial class Simulation
         long walkGeneration,
         RowLockPurpose purpose,
         Func<int, byte[], bool> rejudge,
-        TargetRowHold held = TargetRowHold.None)
+        TargetRowHold held = TargetRowHold.None,
+        long? snapshot = null)
     {
+        if (snapshot is not null)
+        {
+            for (var i = 0; i < rows.Count; i++)
+            {
+                var (pageIndex, slotIndex, _) = judged[i];
+                batch.AcquireRowLockTxScoped(table, pageIndex, slotIndex, LockMode.Exclusive, purpose);
+                Storage.VersionStore.CheckSnapshotUpdateConflict(batch, table, (pageIndex, slotIndex), delete: purpose == RowLockPurpose.Delete);
+            }
+            return;
+        }
         var kept = 0;
         // Its walk holds each in U already.
         var readsPast = batch.WritesPastLocks(table);

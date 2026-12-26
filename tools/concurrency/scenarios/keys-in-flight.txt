@@ -251,7 +251,6 @@ A: rollback tran x; commit
 O: select k, s from t order by k
 
 ## a deleted row that never held the value
-known: a write waits on a deleted row only when a value it held passes the write's WHERE (docs/locking.md, A writer's target read)
 S: create table t (k int primary key, s char(1)); insert t values (1, 'a'), (2, 'z')
 A: begin tran; update t set s = 'c' where k = 1; save tran x; delete t where k = 1
 B: delete t where s = 'b'
