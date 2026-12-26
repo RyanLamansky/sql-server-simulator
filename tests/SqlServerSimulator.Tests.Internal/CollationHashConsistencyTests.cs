@@ -77,6 +77,53 @@ public sealed class CollationHashConsistencyTests
     }
 
     /// <summary>
+    /// Text of characters that weigh by themselves is compared and hashed
+    /// without the weight cursors, which has to come out as they have it,
+    /// whatever stands beside such characters and wherever two strings part.
+    /// </summary>
+    [TestMethod]
+    [DataRow("SQL_Latin1_General_CP1_CI_AS")]
+    [DataRow("SQL_Latin1_General_CP1_CS_AS")]
+    [DataRow("SQL_Latin1_General_CP1_CI_AI")]
+    [DataRow("SQL_Latin1_General_CP850_CI_AS")]
+    [DataRow("SQL_Latin1_General_CP437_CS_AS")]
+    [DataRow("Latin1_General_CI_AS")]
+    [DataRow("Latin1_General_CS_AI")]
+    [DataRow("Latin1_General_100_CI_AI")]
+    [DataRow("Latin1_General_100_CS_AS")]
+    public void PlainText_ComparesAndHashesAsTheCursorsHaveIt(string name)
+    {
+        // Few characters, so that pairs share beginnings and tie: letters in
+        // both cases and accented, spaces of two kinds, what weighs last or
+        // nothing, a ligature, and marks and characters past the table.
+        const string Repertoire = "aAbBzZ019 _.\u00A0-'\u00AD\0\u001Fà\u00C0çéßæÆœþ\u0301\u030C\u0E48\u0378ａ中\uD83D\uDE00\u2013";
+        // The library registers the code pages as its first simulation is made.
+        _ = new Simulation();
+        var unicode = Collation.Get(name);
+        var random = new Random(20261226);
+        foreach (var collation in (Collation[])[unicode, unicode.ForVarcharStorage()])
+        {
+            if (collation is not Collation.Latin1GeneralTableCollation table)
+                continue;
+            for (var round = 0; round < 60_000; round++)
+            {
+                // Most often of the plain ones, which end the list's first part.
+                var among = round % 3 == 0 ? Repertoire.Length : 12;
+                var x = Text(among, random.Next(6));
+                var y = random.Next(2) == 0 ? Text(among, random.Next(6)) : x[..random.Next(x.Length + 1)] + Text(among, random.Next(3));
+                AreEqual(table.CompareLevels(x, y), collation.Compare(x, y), $"{Escape(x)} vs {Escape(y)}");
+                AreEqual(table.WeightRunHash(x), collation.GetHashCode(x), Escape(x));
+            }
+        }
+
+        string Text(int among, int length) => string.Create(length, among, (span, among) =>
+        {
+            foreach (ref var ch in span)
+                ch = Repertoire[random.Next(among)];
+        });
+    }
+
+    /// <summary>
     /// A character past the table weighs as the table spelling ICU calls it
     /// equal to, so equality across the boundary is the table's own and
     /// transitive: an ideographic space is a space, which the table holds

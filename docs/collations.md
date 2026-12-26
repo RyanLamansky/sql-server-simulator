@@ -409,6 +409,7 @@ So a grouped `MAX` over tied spellings can report another one than real's; a par
 
 Implementation: this is the engine's hottest string path (it backs `Baseline`), so `Compare` / `GetHashCode` stream each operand's weights through a `WeightCursor` `ref struct` — one element per `MoveNext`, weightless characters skipped and ligatures expanded inline — rather than materializing weight lists, and each table holds U+0000–U+024F in a flat array ahead of a frozen dictionary for the rest.
 A comparison walks the cursors at the primary level, dropping to a further walk only on a tie; the common case resolves in one pass with **zero allocation**.
+Two texts whose letters part among characters that each weigh by themselves, as most do, are settled from the table without the cursors (`TryComparePlain`, `TryHashPlain`): a sort of 50,000 `nvarchar` values that all begin alike went from 245 to 70 ms, a join of as many from 37 to 25 ms (measured 2026-12-26, Release).
 A character past the table resolves once per body (`OutsiderOf`) and its spelling is read in its place, and no character below U+0300 is a mark, so a letter costs the walk one comparison past its own lookup.
 Placing such a character inside the walk is what keeps the walk one pass, where choosing between the table and `CompareInfo` for the whole pair needed a scan of both operands for the repertoire first: sorting 200,000 short random names took 41% less time without that scan, and sorting names sharing a long prefix 6% more (Release, measured 2026-10-24).
 

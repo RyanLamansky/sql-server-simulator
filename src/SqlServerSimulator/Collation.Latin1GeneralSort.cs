@@ -703,7 +703,7 @@ internal abstract partial class Collation
                 ? y is null
                 : y is not null && (string.Equals(x, y, StringComparison.Ordinal) || this.CompareWeights(x, y) == 0);
 
-        public override int GetHashCode(string obj) => this.WeightRunHash(obj);
+        public override int GetHashCode(string obj) => this.TryHashPlain(obj, out var plain) ? plain : this.WeightRunHash(obj);
 
         // Hash the primary weight run, a separator, then (where the name weighs
         // accents) the secondary run — mirrors the order Compare consults them,
@@ -713,7 +713,7 @@ internal abstract partial class Collation
         // Compare applies ignores it (the _100_ table's narrow no-break space
         // weighs as one). Streamed through the cursor so no weight lists are
         // materialized.
-        private int WeightRunHash(string s)
+        internal int WeightRunHash(string s)
         {
             var hash = new HashCode();
             var space = this.table.Space.Primary;
@@ -748,6 +748,34 @@ internal abstract partial class Collation
                 }
             }
             return hash.ToHashCode();
+        }
+
+        // WeightRunHash of a string whose characters each weigh by themselves,
+        // read off the table without the cursors.
+        private bool TryHashPlain(string s, out int hashed)
+        {
+            hashed = 0;
+            var entries = this.table.Low;
+            var space = this.table.Space.Primary;
+            var hash = new HashCode();
+            var kept = 0;
+            for (var i = 0; i < s.Length; i++)
+            {
+                int ch = s[i];
+                if (ch >= entries.Length || entries[ch].Kind != WeightKind.Weighted)
+                    return false;
+                if (entries[ch].Primary == space)
+                    continue;
+                for (; kept < i; kept++)
+                    hash.Add(space);
+                hash.Add(entries[ch].Primary);
+                kept++;
+            }
+            hash.Add(-1);
+            for (var i = 0; this.accentSensitive && i < kept; i++)
+                hash.Add(entries[s[i]].Secondary * MarkSpan);
+            hashed = hash.ToHashCode();
+            return true;
         }
 
         /// <summary>
@@ -994,7 +1022,10 @@ internal abstract partial class Collation
         // the letters and 'aB' < 'Ab' on the first case difference, lowercase
         // first, and a ligature carries the case of its letters ('Æ' = 'AE',
         // probed 2026-10-02 against SQL Server 2025).
-        private int CompareWeights(string x, string y)
+        private int CompareWeights(string x, string y) => this.TryComparePlain(x, y, out var plain) ? plain : this.CompareLevels(x, y);
+
+        /// <summary>The comparison as the cursors make it, which <see cref="Compare"/>'s shorter way for plain text answers as.</summary>
+        internal int CompareLevels(string x, string y)
         {
             var primary = this.CompareLevel(x, y, Level.Primary);
             if (primary != 0)
@@ -1023,6 +1054,54 @@ internal abstract partial class Collation
             // the minimal-weight characters.
             return this.table.LegacySortOrder ? this.CompareLevel(x, y, Level.Tertiary) : this.MinimalWeightTiebreak(x, y);
         }
+
+        // CompareWeights for two strings whose letters part, or run out, among
+        // characters each weighing by itself, as nearly every pair a sort or a
+        // seek compares does, without the cursors. What both begin with weighs
+        // the same at every level, so it is skipped, and only a mark past it
+        // could change how its last character weighs. False where it can't
+        // tell: such a mark, a character weighing otherwise, or letters that
+        // all tie with an accent or a case to weigh.
+        private bool TryComparePlain(string x, string y, out int compared)
+        {
+            compared = 0;
+            var entries = this.table.Low;
+            var shared = Math.Min(x.Length, y.Length);
+            var index = x.AsSpan().CommonPrefixLength(y);
+            var tied = 0;
+            for (; index < shared; index++)
+            {
+                int a = x[index], b = y[index];
+                if (a >= entries.Length || b >= entries.Length || entries[a].Kind != WeightKind.Weighted || entries[b].Kind != WeightKind.Weighted)
+                    return false;
+                var (first, second) = (entries[a].Primary, entries[b].Primary);
+                if (first != second)
+                {
+                    compared = first < second ? -1 : 1;
+                    return !HasMarkAfter(x, index) && !HasMarkAfter(y, index);
+                }
+                tied |= a | b;
+            }
+
+            // The padding real applies, as CompareLevel has it.
+            var longer = x.Length > y.Length ? x : y;
+            for (; index < longer.Length; index++)
+            {
+                int rest = longer[index];
+                if (rest >= entries.Length || entries[rest].Kind != WeightKind.Weighted)
+                    return false;
+                var order = entries[rest].Primary.CompareTo(this.table.Space.Primary);
+                if (order != 0)
+                {
+                    compared = (order < 0) == ReferenceEquals(longer, x) ? -1 : 1;
+                    return !HasMarkAfter(longer, index);
+                }
+                tied |= rest;
+            }
+            return tied == 0 || (tied < 0x80 && !this.caseSensitive && this.table.AsciiTiesByLetter);
+        }
+
+        private static bool HasMarkAfter(string s, int index) => index + 1 < s.Length && s[index + 1] >= FirstMark;
 
         // Above every rank the secondary tables hold.
         private const int LigatureAccent = int.MaxValue;
@@ -1385,7 +1464,8 @@ internal abstract partial class Collation
         {
             private const int LowLimit = 0x250;
 
-            private readonly WeightEntry[] low;
+            /// <summary>The entries below U+0250, by character.</summary>
+            public readonly WeightEntry[] Low;
 
             private readonly FrozenDictionary<char, WeightEntry> high;
 
@@ -1395,16 +1475,19 @@ internal abstract partial class Collation
 
             public readonly WeightEntry Space;
 
+            /// <summary>Whether two ASCII characters that are one letter weigh one accent, so that only their case tells them apart.</summary>
+            public readonly bool AsciiTiesByLetter;
+
             public readonly char[] Repertoire;
 
             private WeightTable(Dictionary<char, WeightEntry> entries, FrozenDictionary<char, string> expansions, bool legacySortOrder)
             {
-                this.low = new WeightEntry[LowLimit];
+                this.Low = new WeightEntry[LowLimit];
                 var high = new Dictionary<char, WeightEntry>();
                 foreach (var (ch, entry) in entries)
                 {
                     if (ch < LowLimit)
-                        this.low[ch] = entry;
+                        this.Low[ch] = entry;
                     else
                         high[ch] = entry;
                 }
@@ -1413,10 +1496,20 @@ internal abstract partial class Collation
                 this.LegacySortOrder = legacySortOrder;
                 this.Space = entries[' '];
                 this.Repertoire = [.. entries.Keys];
+                this.AsciiTiesByLetter = true;
+                var ascii = this.Low.AsSpan(0, 0x80);
+                foreach (var one in ascii)
+                {
+                    foreach (var other in ascii)
+                    {
+                        if (one.Kind == WeightKind.Weighted && other.Kind == WeightKind.Weighted && one.Primary == other.Primary)
+                            this.AsciiTiesByLetter &= one.Secondary == other.Secondary;
+                    }
+                }
             }
 
             public WeightEntry Lookup(char ch) =>
-                ch < LowLimit ? this.low[ch] : this.high.GetValueOrDefault(ch);
+                ch < LowLimit ? this.Low[ch] : this.high.GetValueOrDefault(ch);
 
             /// <summary>Whether every character of <paramref name="s"/> is in the table's repertoire.</summary>
             public bool Covers(ReadOnlySpan<char> s)
