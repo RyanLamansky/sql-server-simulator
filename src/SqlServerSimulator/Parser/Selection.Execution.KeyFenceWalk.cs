@@ -136,6 +136,8 @@ partial class Selection
             // it starts from (`atBound`), which counts inside when inclusive.
             SqlValueKey? last = null;
             var atBound = true;
+            // The key whose rows were last asked for once it was locked.
+            SqlValueKey? gathered = null;
             for (var position = 0; ; position++)
             {
                 if (position < keys.Count)
@@ -195,6 +197,11 @@ partial class Selection
                     {
                         if (PushBefore(next, Arrivals(interval, last, atBound, below: reached)))
                             continue;
+                    }
+                    if (!point && prior is not null && key is { } locked && Volatile.Read(ref heap.MutationGeneration) != generation && gathered?.Equals(locked) != true)
+                    {
+                        gathered = locked;
+                        _ = PushArrivals(batch.RowsSharingLockedKey(table, group, commons, locked, mode));
                     }
                     byte[]? bytes = null;
                     if (prior is not null)

@@ -2531,6 +2531,15 @@ internal sealed partial class BatchContext
         }
     }
 
+    /// <summary>
+    /// The rows under <paramref name="key"/>, which the session has locked, for
+    /// a walk that listed its keys ahead of locking them: one may have come in
+    /// under a key the walk had listed, which is in no gap between two, and the
+    /// key's lock keeps out only those that come later.
+    /// </summary>
+    internal List<(SqlValueKey? Key, (int Page, int Slot)[] Rids)> RowsSharingLockedKey(HeapTable table, KeyLockGroup group, SqlType[] commons, SqlValueKey key, LockMode mode) =>
+        this.WithoutOwnWrites(table, this.SettledKeysBetween(table, group, commons, key, true, key, true, mode));
+
     // Waits on a key from `lower` up to `last`, the end of the index when null,
     // that another session's open transaction deleted or moved its row off;
     // whether there was one, so that the keys, listed as of `generation`, are
@@ -3320,6 +3329,8 @@ internal sealed partial class BatchContext
         // since it read its order, as real's scan meets them in the index.
         var scanned = batch.ScanFencedGroup(table, plan, orderKeys.Count == clusteredOrder.Count);
         SqlValueKey? lastKey = null;
+        // The key a locking scan last asked for the rows of once it held it.
+        SqlValueKey? gathered = null;
         // The keys ahead are read again after a wait on the client, which
         // the statement's suspensions count.
         var statement = batch.CurrentStatement;
@@ -3385,6 +3396,11 @@ internal sealed partial class BatchContext
                             continue;
                         }
                         _ = followed.Pop();
+                        if (gathered?.Equals(reached) != true)
+                        {
+                            gathered = reached;
+                            _ = PushArrivals(followed, batch.RowsSharingLockedKey(table, scanned, scanned.Commons, reached, plan.SerializableRangeMode!.Value), seen);
+                        }
                     }
                     if (!noted && table.Heap.ReadLiveRow(pageIndex, slotIndex) is { } read)
                         bytes = batch.SettleReadCommitted(table, pageIndex, slotIndex, plan, read, sequence);

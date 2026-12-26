@@ -534,6 +534,31 @@ public sealed class StreamedResultTests
         _ = writer.CreateCommand("rollback").ExecuteNonQuery();
     }
 
+    /// <summary>
+    /// A row that comes in under a key a suspended <c>SERIALIZABLE</c> read has
+    /// yet to lock, which another row has already, is read with that one, and so
+    /// is no phantom when the transaction reads again.
+    /// </summary>
+    [TestMethod]
+    [DataRow("select * from big")]
+    [DataRow("select * from big where k > 0")]
+    [DataRow("select * from big where k > 0 order by k desc")]
+    public void Serializable_RowSharingAKeyAhead_IsReadWithIt(string query)
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery($"create table big (k int not null, v char(2000) not null, index cx clustered (k)); insert big select value * 2, 'x' from generate_series(1, {Rows})");
+        using var reader = sim.CreateOpenConnection();
+        using var transaction = reader.BeginTransaction(IsolationLevel.Serializable);
+        using (var rows = ReadTwo(reader, query, transaction))
+        {
+            _ = sim.ExecuteNonQuery($"insert big values ({Rows}, 'y')");
+            AreEqual(Rows + 1, ReadRest(rows));
+        }
+        using var again = reader.CreateCommand("select count(*) from big");
+        again.Transaction = transaction;
+        AreEqual(Rows + 1, again.ExecuteScalar());
+    }
+
     /// <summary>A result that fits the window has gone out whole, its statement over before the reader reads it.</summary>
     [TestMethod]
     public void SmallResult_HoldsNothing()
