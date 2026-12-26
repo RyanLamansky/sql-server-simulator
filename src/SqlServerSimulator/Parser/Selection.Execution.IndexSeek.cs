@@ -1470,7 +1470,7 @@ internal sealed partial class Selection
             // one's int isn't its money, so the range is then open above and the
             // WHERE has the upper bound to itself.
             var both = unified is null ? upperCommon : SqlType.Promote(unified, upperCommon);
-            if (unified is null || ReferenceEquals(unified, upperCommon)
+            if (unified is null || ReadsAlike(unified, upperCommon)
                 || (SqlType.KeepsKeyOrder(columnType, unified) && SqlType.KeepsKeyOrder(columnType, upperCommon)
                     && SqlType.KeepsKeyOrder(unified, both) && SqlType.KeepsKeyOrder(upperCommon, both)))
             {
@@ -2075,9 +2075,18 @@ internal sealed partial class Selection
         }
         // A bound comparing the column in a type that doesn't keep its order
         // can't place the walk, which is ordered by the column itself; the
-        // WHERE applies it.
+        // WHERE applies it. Where the bounds leave few rows, seeking them by
+        // that type and sorting them beats walking the index for them.
         if (!SqlType.KeepsKeyOrder(orderColumnType, commons[pinnedLength]))
         {
+            if (pinnedLength == 0 && (hasLower || hasUpper) && !continuedByKey
+                && HeapSeekCache.For(table.Heap).RangeScan(
+                    table.Heap, source.StoredSchema, source.LobStore, fullPrefix[0], commons[0],
+                    hasLower, lowerValue, lowerInclusive, hasUpper, upperValue, upperInclusive,
+                    table.Heap.RowCount >= RangeSpanGateMinRows ? table.Heap.RowCount / RangeSpanGateDivisor : int.MaxValue) is not null)
+            {
+                return false;
+            }
             commons[pinnedLength] = orderColumnType;
             hasLower = hasUpper = false;
         }
@@ -4761,6 +4770,11 @@ internal sealed partial class Selection
     // under the value's collation, not the one the column's index is sorted by.
     private static bool ComparesAsVariant(SqlType column, SqlType value) => value is SqlVariantSqlType && column is not SqlVariantSqlType;
 
+    // Whether two types read any value alike, as a parameter's nvarchar(10) and
+    // nvarchar(12) do.
+    private static bool ReadsAlike(SqlType a, SqlType b) =>
+        ReferenceEquals(a, b) || (a.Category == SqlTypeCategory.String && b.Category == SqlTypeCategory.String && ReferenceEquals(a.Collation, b.Collation));
+
     // Whether a column compared as `a` and as `b` compares by one rule, so one
     // probe type may stand for both: any two numeric types, and any other two
     // only when they're the same kind of type.
@@ -4830,7 +4844,7 @@ internal sealed partial class Selection
 
             if (common is not null && !ComparesAlike(common, promoted))
                 return null;
-            mixed |= common is not null && !ReferenceEquals(common, promoted);
+            mixed |= common is not null && !ReadsAlike(common, promoted);
             try
             {
                 common = common is null ? promoted : SqlType.Promote(common, promoted);

@@ -1089,6 +1089,28 @@ public sealed class IndexSeekTests
         }
     }
 
+    // An nvarchar value orders a varchar column of a SQL_ collation otherwise
+    // than the index does. Its seeks take their rows from an entry in that
+    // order, whatever the values' lengths, and a narrow range is sought and
+    // sorted rather than the whole index walked.
+    [TestMethod]
+    [DataRow("v = @a", "")]
+    [DataRow("v in (@a, @longer)", "")]
+    [DataRow("v > @a and v < @longer", "RangeSeek(t)")]
+    [DataRow("v > @a and v < @longer order by v", "RangeSeek(t)")]
+    [DataRow("v between @a and @b order by v desc", "RangeSeek(t)")]
+    public void VarcharColumn_ByNvarcharValues_Seeks(string where, string also)
+    {
+        var (trace, rows) = Run(
+            "create table t (id int not null primary key, v varchar(8) not null, index i (v)); insert t select value, concat('v', value + 10000) from generate_series(1, 2000)",
+            $"declare @a nvarchar(8) = N'v10010', @b nvarchar(8) = N'v10015', @longer nvarchar(12) = N'v10015'; select v from t where {where}");
+        Contains("Seek(t)", trace);
+        if (also.Length != 0)
+            Contains(also, trace);
+        DoesNotContain("Scan(t)", trace);
+        IsNotEmpty(rows);
+    }
+
     // Past the most entries a column keeps, the one read longest ago makes way,
     // and a seek that wants it again has it built.
     [TestMethod]
