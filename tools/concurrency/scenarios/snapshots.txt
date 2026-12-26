@@ -1,0 +1,127 @@
+-- what begins a SNAPSHOT transaction's snapshot, what its writes conflict with, and what it sees of its own
+@first: a select = select count(*) from s
+@first: a select of nothing = select 1
+@first: an insert = insert t values (3, 30)
+@first: an insert that finds no row = insert t select id, v from t where id > 90
+@first: an update = update s set id = id where id = 1
+@first: an update that finds none = update t set v = 0 where id = 99
+@first: a delete = delete s where id = 1
+@first: a table variable's insert = declare @x table (a int); insert @x values (1)
+@first: a merge = merge s using (values (7)) x (id) on x.id = s.id when not matched then insert values (x.id);
+## the snapshot begins with {first}
+S: alter database current set allow_snapshot_isolation on
+S: create table t (id int not null primary key, v int not null); insert t values (1, 10), (2, 20); create table s (id int not null primary key); insert s values (1)
+A: set transaction isolation level snapshot; begin tran; {first}
+B: update t set v = 11 where id = 1; insert t values (5, 50)
+A: select id, v from t order by id
+A: rollback
+
+@key: a primary key = id int not null primary key, v int not null
+@key: a unique column = id int not null unique, v int not null
+@key: a nonclustered key = id int not null primary key nonclustered, v int not null, index iv clustered (v)
+@gone: deleted = delete t where id = 1
+@gone: moved off = update t set id = 9 where id = 1
+@gone: deleted and put back = delete t where id = 1; insert t values (1, 12)
+@take: an insert = insert t values (1, 100)
+@take: an update = update t set id = 1 where id = 2
+@take: a merge = merge t using (values (1)) x (id) on t.v = -1 when not matched then insert values (1, 100);
+## {take} of a key {gone} since, over {key}
+S: alter database current set allow_snapshot_isolation on
+S: create table t ({key}); insert t values (1, 10), (2, 20)
+A: set transaction isolation level snapshot; begin tran; select id, v from t order by id
+B: {gone}
+A: {take}
+A: select id, v from t order by id
+A: select @@trancount
+A: if @@trancount > 0 commit
+O: select id, v from t order by id
+
+@inserted: an insert = insert t values (5, 1)
+@inserted: an update = update t set id = 5 where id = 2
+## {inserted} of a key inserted since
+S: alter database current set allow_snapshot_isolation on
+S: create table t (id int not null primary key, v int not null); insert t values (1, 10), (2, 20)
+A: set transaction isolation level snapshot; begin tran; select id, v from t order by id
+B: insert t values (5, 50)
+A: {inserted}
+A: select @@trancount
+
+@level: read committed = read committed
+@level: repeatable read = repeatable read
+@write: an update = update t set v = v + 100 where id = 1
+@write: a delete = delete t where id = 1
+@write: a key moved = update t set id = 7 where id = 1
+@again: an update = update t set v = v + 1000 where id in (1, 7)
+@again: a read = select count(*) from t
+## {write} at {level} of a row changed since, then {again} back at snapshot
+S: alter database current set allow_snapshot_isolation on
+S: create table t (id int not null primary key, v int not null); insert t values (1, 10), (2, 20)
+A: set transaction isolation level snapshot; begin tran; select id, v from t order by id
+B: update t set v = 11 where id = 1
+A: set transaction isolation level {level}; {write}
+A: set transaction isolation level snapshot; select id, v from t order by id
+A: select id, v from t where id in (1, 7)
+A: {again}
+A: if @@trancount > 0 commit
+O: select id, v from t order by id
+
+@undo: once = rollback tran p
+@undo: twice = rollback tran p; update t set v = 3 where id = 1; rollback tran p
+## a savepoint gone back to {undo}
+S: create table t (id int not null primary key, v int not null); insert t values (1, 10)
+A: begin tran; update t set v = 1 where id = 1; save tran p; update t set v = 2 where id = 1; {undo}; select v, @@trancount from t
+A: commit
+O: select v from t
+
+## the snapshot begins with a create table
+S: alter database current set allow_snapshot_isolation on
+S: create table t (id int not null primary key, v int not null); insert t values (1, 10), (2, 20)
+A: set transaction isolation level snapshot; begin tran; create table #x (a int)
+B: update t set v = 11 where id = 1; insert t values (5, 50)
+A: select id, v from t order by id
+A: rollback
+known: only a statement on a table's rows begins the snapshot here (docs/locking.md, not modeled yet)
+
+@index: a filtered unique index = index ux unique (v) where v > 0
+@index: a computed column = k as (v * 2), index ux unique (k)
+@index: a filter the row left = index ux unique (v) where g = 0
+@left: deleted = delete t where id = 1
+@left: changed = update t set v = 99 where id = 1
+@left: out of the filter = update t set g = 1 where id = 1
+## an insert of a key {left} since, over {index}
+S: alter database current set allow_snapshot_isolation on
+S: create table t (id int not null primary key, v int not null, g int not null default 0, {index}); insert t (id, v) values (1, 10), (2, 20)
+A: set transaction isolation level snapshot; begin tran; select id, v from t order by id
+B: {left}
+A: insert t (id, v) values (3, 10)
+A: select @@trancount
+A: if @@trancount > 0 commit
+O: select id, v from t order by id
+
+@passed: inserted and deleted = insert t values (5, 50); delete t where id = 5
+@passed: moved through = update t set id = 5 where id = 2; update t set id = 6 where id = 5
+## an insert of a key {passed} since the snapshot
+S: alter database current set allow_snapshot_isolation on
+S: create table t (id int not null primary key, v int not null); insert t values (1, 10), (2, 20)
+A: set transaction isolation level snapshot; begin tran; select id, v from t order by id
+B: {passed}
+A: insert t values (5, 1)
+A: select @@trancount
+
+@change: deleted = delete p where id = 1
+@change: moved = update p set id = 9 where id = 1
+## a child of a parent {change} since the snapshot
+S: alter database current set allow_snapshot_isolation on
+S: create table p (id int not null primary key); insert p values (1), (2); create table c (id int not null primary key, pid int references p (id))
+A: set transaction isolation level snapshot; begin tran; select id from p order by id
+B: {change}
+A: insert c values (1, 1)
+A: select @@trancount
+
+## a truncate that times out
+S: create table t (id int not null primary key, v int not null); insert t values (1, 10); create table u (id int)
+A: begin tran; update t set v = 11 where id = 1
+B: set lock_timeout 0; begin tran; insert u values (1); truncate table t
+B: select @@trancount, (select count(*) from u)
+B: if @@trancount > 0 rollback
+A: rollback

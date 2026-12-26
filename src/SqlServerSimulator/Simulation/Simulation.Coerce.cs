@@ -1038,6 +1038,25 @@ partial class Simulation
     }
 
     /// <summary>
+    /// Msg 3960 for a unique key no row carries that one did when a
+    /// <c>SNAPSHOT</c> transaction's snapshot was taken, or since: the
+    /// transaction still sees that row there, so the key isn't free to it
+    /// (probed 2026-12-26 against SQL Server 2025). What has left its row is
+    /// gathered once for the transaction and again as others' changes commit,
+    /// by the key's own column array, <paramref name="key"/>.
+    /// </summary>
+    private static void RefuseKeyLeftSinceSnapshot(
+        BatchContext batch, HeapTable table, int[] key, int[] storageOrdinals, SqlType[] commons, SqlValueKey probe, Func<byte[], BatchContext, SqlValueKey?>? readKey)
+    {
+        if (table.Heap.RowVersions.IsEmptyLockFree() || VersionStore.WriterSnapshotXid(batch, table) is null || batch.Connection.CurrentTransaction is not { } transaction)
+            return;
+        var checks = transaction.SnapshotKeyChecks ??= [];
+        if (!checks.TryGetValue((table, key), out var check))
+            checks[(table, key)] = check = SnapshotKeyCheck.For(batch, table, storageOrdinals, commons, readKey);
+        check?.MeetDeparted(probe, batch, takesKey: true);
+    }
+
+    /// <summary>
     /// Whether a committed row — other than <paramref name="excluded"/>'s, and
     /// passing <paramref name="filter"/> — carries <paramref name="key"/> in
     /// the columns at <paramref name="fullOrdinals"/>, one of them computed and
@@ -1062,7 +1081,14 @@ partial class Simulation
             {
                 // Taken away as the set was built, it would be missing there.
                 if (reads == MaxTargetWalks || NothingTakenAway(table, set.KeysPutBack, Carries, batch))
+                {
+                    RefuseKeyLeftSinceSnapshot(batch, table, fullOrdinals, [], [], key, (image, by) =>
+                    {
+                        var full = DecodeFullRowWithComputed(table, image, by, ref buffer);
+                        return filter is null || EvaluateIndexFilter(filter, table, full, by) == true ? new SqlValueKey(ReadKeyByFullOrdinals(fullOrdinals, full)) : null;
+                    });
                     return false;
+                }
             }
             else if (reads == MaxTargetWalks || Stands(row.Page, row.Slot))
             {
@@ -1352,8 +1378,15 @@ partial class Simulation
     /// </summary>
     private static bool KeyIsCarried(
         BatchContext batch, HeapTable table, int[] storageOrdinals, SqlType[] commons, SqlValueKey probe, LockMode mode = LockMode.Exclusive,
-        BooleanExpression? filter = null, HashSet<(int, int)>? excluded = null) =>
-        FindCarrier(batch, table, storageOrdinals, commons, probe, mode, filter, excluded) is not null;
+        BooleanExpression? filter = null, HashSet<(int, int)>? excluded = null)
+    {
+        if (FindCarrier(batch, table, storageOrdinals, commons, probe, mode, filter, excluded) is not null)
+            return true;
+        RefuseKeyLeftSinceSnapshot(batch, table, storageOrdinals, storageOrdinals, commons, probe, filter is null ? null : (image, by) =>
+            EvaluateIndexFilter(filter, table, image, by) == true
+                && HeapSeekCache.TryComputeKey(image, storageOrdinals, commons, table.StoredColumns, table.Heap, out var key) ? key : null);
+        return false;
+    }
 
     /// <summary>
     /// <see cref="KeyIsCarried"/>, answering the row. One another session wrote

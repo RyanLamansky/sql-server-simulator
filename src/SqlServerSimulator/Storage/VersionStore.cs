@@ -322,18 +322,18 @@ internal static class VersionStore
 
     private static void Finalize(PendingVersionEntry entry, long commitXid)
     {
-        var newChain = entry.Heap.RowVersions.GetOrAdd(entry.NewRid, static _ => new RowVersionChain());
-        // The capture entered the table, and its in-flight chain kept it
-        // there, unless a TRUNCATE in the same transaction set the chains
-        // aside and a sweep let the table go meanwhile.
-        if (entry.Table.OwningDatabase is { } owner)
-            NoteVersioned(owner, entry.Table);
+        // A TRUNCATE in the same transaction set the chain aside with the row:
+        // whatever is at its address since is another row's.
+        if (!entry.Heap.RowVersions.TryGetValue(entry.NewRid, out var newChain) || !ReferenceEquals(newChain, entry.Chain))
+            return;
         // The pre-write history entry was attached at capture time; commit
         // stamps its Xmax with the real commit Xid and the chain's LiveXmin
         // before the in-flight marks clear.
         if (entry.Kind != VersionWriteKind.Insert && newChain.Head is { Xmax: PendingXmax } pendingHead)
             pendingHead.Xmax = commitXid;
         newChain.LiveXmin = commitXid;
+        if (entry.Kind != VersionWriteKind.Insert)
+            Volatile.Write(ref entry.Table.VersionsSuperseded, entry.Table.VersionsSuperseded + 1);
         switch (entry.Kind)
         {
             case VersionWriteKind.Update:
@@ -364,8 +364,10 @@ internal static class VersionStore
     /// history at the same chain — preserving that is required for SI
     /// readers whose snapshot pre-dates this tx).
     /// </summary>
-    internal static void DiscardPendingEntries(List<PendingVersionEntry> entries, List<PendingVersionEntry>? kept = null)
+    internal static void DiscardPendingEntries(List<PendingVersionEntry> entries, Simulation simulation, List<PendingVersionEntry>? kept = null)
     {
+        if (entries.Count == 0)
+            return;
         // A rollback to a savepoint undoes only the writes after it: a row the
         // transaction also wrote before the savepoint stays in flight, its
         // in-flight mark kept, or a snapshot would read the transaction's
@@ -377,20 +379,30 @@ internal static class VersionStore
             foreach (var entry in kept)
                 _ = stillPending.Add((entry.Table, entry.NewRid));
         }
+        // Drawn once the heap has its rows back, so a read that begins from
+        // here on lists them, and one before it holds the chains by its stamp.
+        long discardedAt;
+        lock (simulation.CommitGate)
+        {
+            discardedAt = simulation.NextTransactionCommitId;
+            simulation.PublishTransactionCommitId(discardedAt);
+        }
         foreach (var entry in entries)
         {
             lock (entry.Table.RowVersionsGate)
-                Discard(entry, stillPending);
+                Discard(entry, stillPending, discardedAt);
         }
         entries.Clear();
     }
 
-    private static void Discard(PendingVersionEntry entry, HashSet<(HeapTable, (int, int))>? stillPending)
+    private static void Discard(PendingVersionEntry entry, HashSet<(HeapTable, (int, int))>? stillPending, long discardedAt)
     {
         if (!entry.Heap.RowVersions.TryGetValue(entry.NewRid, out var chain) || !ReferenceEquals(chain, entry.Chain))
             return;
         if (stillPending is null || !stillPending.Contains((entry.Table, entry.NewRid)))
         {
+            // Ahead of the mark, which is what keeps a sweep off the chain.
+            chain.RetainUntil = discardedAt;
             chain.WriterSession = null;
             chain.PendingEntries = null;
         }
@@ -434,8 +446,8 @@ internal static class VersionStore
     /// transaction needs that version anymore. When no SI tx is in flight,
     /// the cutoff is <see cref="Simulation.CurrentTransactionCommitId"/>, so
     /// every finalized HV becomes collectible. Chains that lose their only
-    /// HV AND aren't marked deleted-live AND have no in-flight writer AND
-    /// whose live row every active snapshot sees are dropped from the dict
+    /// HV AND have no in-flight writer AND whose live row, or its deletion,
+    /// every active snapshot sees are dropped from the dict
     /// entirely; chains that retain at least one
     /// fully-visible-to-no-active-snapshot HV stay (later GC passes may
     /// shorten them further). Skips chains with non-null
@@ -464,8 +476,9 @@ internal static class VersionStore
                     chain.Head = TrimHistory(chain.Head, cutoff, ref dropped);
                     // A chain with no history left still hides its row from a
                     // snapshot older than the row's commit — a row inserted
-                    // since — so it stays until every snapshot sees the row.
-                    if (chain.Head is null && !chain.IsDeletedLive && chain.LiveXmin <= cutoff)
+                    // since — so it stays until every snapshot sees the row, or
+                    // sees it gone.
+                    if (chain.Head is null && Math.Max(chain.LiveXmin, chain.RetainUntil) <= cutoff)
                         _ = table.Heap.RowVersions.TryRemove(kv.Key, out _);
                 }
                 // Only a writer adds a chain, under the gate, so a table found
@@ -589,20 +602,23 @@ internal static class VersionStore
     /// SI (the caller checks <see cref="SimulatedDbConnection.SessionIsolationLevel"/>
     /// before calling).
     /// </summary>
-    internal static void CheckSnapshotUpdateConflict(BatchContext batch, HeapTable table, (int Page, int Slot) rid, bool delete = false)
+    internal static void CheckSnapshotUpdateConflict(BatchContext batch, HeapTable table, (int Page, int Slot) rid, bool delete = false, bool takesKey = false)
     {
         var connection = batch.Connection;
         if (WriterSnapshotXid(batch, table) is not { } sx)
             return;
         if (!table.Heap.RowVersions.TryGetValue(rid, out var chain))
             return;
-        if (chain.LiveXmin <= sx && (chain.WriterSession is null || ReferenceEquals(chain.WriterSession, connection.LockOwner)))
+        // A row the transaction has written is its own, even one it wrote at
+        // another isolation level over a change made since its snapshot (probed
+        // 2026-12-26 against SQL Server 2025).
+        if (chain.WriterSession is { } writer ? ReferenceEquals(writer, connection.LockOwner) : chain.LiveXmin <= sx)
             return;
         // A memory-optimized row's conflict dooms the transaction through the
         // error's own class rather than rolling it back here.
         if (table.IsMemoryOptimized)
             throw SimulatedSqlException.MemoryOptimizedWriteConflict(delete);
-        throw SimulatedSqlException.SnapshotIsolationUpdateConflict($"{Database.DefaultSchemaName}.{table.Name}", batch.DatabaseFor(table).Name, table.HasClusteredIndex());
+        throw SimulatedSqlException.SnapshotIsolationUpdateConflict($"{Database.DefaultSchemaName}.{table.Name}", batch.DatabaseFor(table).Name, takesKey ? (byte)3 : table.HasClusteredIndex() ? (byte)2 : (byte)6);
     }
 
     /// <summary>
@@ -660,11 +676,9 @@ internal static class VersionStore
     {
         if (!table.Heap.RowVersions.TryGetValue(rid, out var chain))
             return livePayload;
-        if (chain.WriterSession is { } writer && !ReferenceEquals(writer, reader))
-        {
-            // Live row is uncommitted; walk history.
-            return WalkHistory(chain.Head, snapshotXid);
-        }
+        // Live row is uncommitted: the reader's own, or walk history.
+        if (chain.WriterSession is { } writer)
+            return ReferenceEquals(writer, reader) ? livePayload : WalkHistory(chain.Head, snapshotXid);
         return chain.IsDeletedLive
             ? chain.LiveXmin <= snapshotXid ? null : WalkHistory(chain.Head, snapshotXid)
             : chain.LiveXmin <= snapshotXid ? livePayload : WalkHistory(chain.Head, snapshotXid);
@@ -687,8 +701,8 @@ internal static class VersionStore
         // sees the row iff it pre-dates the delete (LiveXmin = delete
         // commit Xid). Walking history finds the entry with Xmax = delete
         // Xid in both cases.
-        return chain.WriterSession is { } writer && !ReferenceEquals(writer, reader)
-            ? WalkHistory(chain.Head, snapshotXid)
+        return chain.WriterSession is { } writer
+            ? ReferenceEquals(writer, reader) ? null : WalkHistory(chain.Head, snapshotXid)
             : chain.IsDeletedLive && chain.LiveXmin > snapshotXid
                 ? WalkHistory(chain.Head, snapshotXid)
                 : null;

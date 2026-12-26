@@ -1203,6 +1203,13 @@ internal sealed class HeapTable : SchemaObject
     internal readonly Lock RowVersionsGate = new();
 
     /// <summary>
+    /// How many rows transactions have committed a delete or an update of with
+    /// their versions kept, counted as each is stamped: while it stands, no
+    /// key has left a row since (<c>Simulation.SnapshotKeyCheck</c>).
+    /// </summary>
+    internal long VersionsSuperseded;
+
+    /// <summary>
     /// The database whose <see cref="Database.VersionedTables"/> holds this
     /// table while its heap holds a version chain; null otherwise. Written
     /// under <see cref="RowVersionsGate"/>.
@@ -1524,6 +1531,14 @@ internal sealed class RowVersionChain
     /// tracking existed) have no chain entry at all.
     /// </summary>
     internal bool IsDeletedLive;
+
+    /// <summary>
+    /// The commit stamp drawn as a rollback last took a write off the row, 0
+    /// for none. A read that had begun listed the live rows while the row was
+    /// away, and finds it by the chain alone, so the chain stays until every
+    /// snapshot running then has gone.
+    /// </summary>
+    internal long RetainUntil;
 
     /// <summary>
     /// Head of the history linked list — newest historical version

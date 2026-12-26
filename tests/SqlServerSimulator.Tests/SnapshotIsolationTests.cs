@@ -796,4 +796,80 @@ public sealed class SnapshotIsolationTests
             merge top (2) t using (values (9)) s (id) on s.id = t.id when not matched by source then delete;
             select string_agg(concat(id, ':', k), ' ') within group (order by id) from t
             """));
+
+    // A row another session had taken away as a seek listed the live ones, and put back by its rollback, is met all the same.
+    [TestMethod]
+    [DataRow("read committed", "delete t where id = 300", "id between 1 and 400")]
+    [DataRow("read committed", "update t set id = 9000 where id = 300", "id between 1 and 400")]
+    [DataRow("read committed", "update t set k = 2 where id = 300", "k = 1")]
+    [DataRow("snapshot", "delete t where id = 300", "id between 1 and 400")]
+    [DataRow("snapshot", "update t set k = 2 where id = 300", "k = 1")]
+    public void RowPutBackByARollback_IsReadBySeeksBegunBefore(string level, string write, string where)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches(
+            "alter database current set allow_snapshot_isolation on; alter database current set read_committed_snapshot on",
+            "create table t (id int not null primary key, k int not null, s char(400) not null, index ik (k)); insert t select value, 1, 'x' from generate_series(1, 400)");
+        using var writer = simulation.CreateOpenConnection();
+        using var connection = simulation.CreateOpenConnection();
+        _ = connection.CreateCommand($"set transaction isolation level {level}").ExecuteNonQuery();
+        _ = writer.CreateCommand($"begin tran; {write}").ExecuteNonQuery();
+        var ids = new HashSet<int>();
+        using var reader = connection.CreateCommand($"select id, s from t where {where}").ExecuteReader();
+        IsTrue(reader.Read());
+        _ = ids.Add(reader.GetInt32(0));
+        _ = writer.CreateCommand("rollback").ExecuteNonQuery();
+        while (reader.Read())
+            IsTrue(ids.Add(reader.GetInt32(0)));
+        HasCount(400, ids);
+    }
+
+    [TestMethod]
+    [DataRow("delete t where id = 1; truncate table t; insert t values (5, 50)", "5")]
+    [DataRow("update t set v = 0; truncate table t; insert t values (5, 50), (6, 60)", "5,6")]
+    [DataRow("delete t; truncate table t; commit; begin tran; insert t values (7, 70), (8, 80)", "7,8")]
+    public void RowsWrittenAfterATruncate_AreSeenByASnapshot(string batch, string ids)
+    {
+        foreach (var key in new[] { "id int not null primary key", "id int not null" })
+        {
+            var simulation = new Simulation();
+            simulation.ExecuteBatches(
+                "alter database current set allow_snapshot_isolation on; alter database current set read_committed_snapshot on",
+                $"create table t ({key}, v int not null); insert t values (1, 10), (2, 20)",
+                $"begin tran; {batch}; commit");
+            AreEqual(ids, simulation.ExecuteScalar("select string_agg(id, ',') within group (order by id) from t"));
+            AreEqual(ids, simulation.ExecuteScalar("set transaction isolation level snapshot; select string_agg(id, ',') within group (order by id) from t"));
+        }
+    }
+
+    // Many rows into one snapshot's transaction ask of each key what has left it since: once, not once a row.
+    [TestMethod]
+    public void KeysTakenInASnapshot_AreJudgedByWhatLeftThem()
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches(
+            "alter database current set allow_snapshot_isolation on",
+            "create table t (id int not null primary key, v int not null unique); insert t select value, value from generate_series(1, 5000)");
+        using var connection = simulation.CreateOpenConnection();
+        AreEqual(5000, connection.CreateCommand("set transaction isolation level snapshot; begin tran; select count(*) from t").ExecuteScalar());
+        simulation.ExecuteBatches("delete t where id > 1000");
+        AreEqual(5000, connection.CreateCommand("insert t select value + 10000, value + 10000 from generate_series(1, 5000)").ExecuteNonQuery());
+        AreEqual(1, connection.CreateCommand("delete t where id = 7; insert t values (7, 7); select 1").ExecuteScalar());
+        var error = Throws<SimulatedSqlException>(() => connection.CreateCommand("insert t values (0, 2000)").ExecuteNonQuery());
+        AreEqual(3960, error.Number);
+        AreEqual(0, connection.CreateCommand("select @@trancount").ExecuteScalar());
+    }
+
+    [TestMethod]
+    public void VersionsOfDeletedRows_AreCollected()
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches(
+            "alter database current set read_committed_snapshot on",
+            "create table t (id int not null primary key, v int not null)",
+            "insert t select value, 0 from generate_series(1, 2000); delete t",
+            "insert t values (1, 1)");
+        AreEqual(0, simulation.ExecuteScalar("select count(*) from sys.dm_tran_version_store"));
+        AreEqual(1, simulation.ExecuteScalar("select count(*) from t"));
+    }
 }

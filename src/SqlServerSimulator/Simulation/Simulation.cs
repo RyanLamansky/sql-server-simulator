@@ -5456,7 +5456,7 @@ public sealed partial class Simulation
         {
             var undone = versions.GetRange(versionEntryCount, versions.Count - versionEntryCount);
             versions.RemoveRange(versionEntryCount, undone.Count);
-            Storage.VersionStore.DiscardPendingEntries(undone, kept: versions);
+            Storage.VersionStore.DiscardPendingEntries(undone, connection.Simulation, kept: versions);
         }
         return true;
     }
@@ -5603,13 +5603,13 @@ public sealed partial class Simulation
             this.log.RollbackTo(this.marker);
             if (this.statementVersionEntries is { } autoCommitEntries)
             {
-                Storage.VersionStore.DiscardPendingEntries(autoCommitEntries);
+                Storage.VersionStore.DiscardPendingEntries(autoCommitEntries, this.context.Connection.Simulation);
             }
             else if (this.tx is not null && this.tx.PendingVersionEntries.Count > this.versionEntriesMarker)
             {
                 var added = this.tx.PendingVersionEntries.GetRange(this.versionEntriesMarker, this.tx.PendingVersionEntries.Count - this.versionEntriesMarker);
                 this.tx.PendingVersionEntries.RemoveRange(this.versionEntriesMarker, this.tx.PendingVersionEntries.Count - this.versionEntriesMarker);
-                Storage.VersionStore.DiscardPendingEntries(added, kept: this.tx.PendingVersionEntries);
+                Storage.VersionStore.DiscardPendingEntries(added, this.context.Connection.Simulation, kept: this.tx.PendingVersionEntries);
             }
             this.tableVarLog.Rollback();
         }

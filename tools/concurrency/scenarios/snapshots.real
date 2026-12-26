@@ -1,0 +1,962 @@
+## the snapshot begins with a select #a434b364
+A: set transaction isolation level snapshot; begin tran; select count(*) from s
+  A: 1 rows [1]
+B: update t set v = 11 where id = 1; insert t values (5, 50)
+  B: 2 affected
+A: select id, v from t order by id
+  A: 2 rows [1|10 2|20]
+A: rollback
+  A: done
+
+## the snapshot begins with a select of nothing #f6b14a30
+A: set transaction isolation level snapshot; begin tran; select 1
+  A: 1 rows [1]
+B: update t set v = 11 where id = 1; insert t values (5, 50)
+  B: 2 affected
+A: select id, v from t order by id
+  A: 3 rows [1|11 2|20 5|50]
+A: rollback
+  A: done
+
+## the snapshot begins with an insert #07c2711b
+A: set transaction isolation level snapshot; begin tran; insert t values (3, 30)
+  A: 1 affected
+B: update t set v = 11 where id = 1; insert t values (5, 50)
+  B: 2 affected
+A: select id, v from t order by id
+  A: 3 rows [1|10 2|20 3|30]
+A: rollback
+  A: done
+
+## the snapshot begins with an insert that finds no row #2a18ace1
+A: set transaction isolation level snapshot; begin tran; insert t select id, v from t where id > 90
+  A: 0 affected
+B: update t set v = 11 where id = 1; insert t values (5, 50)
+  B: 2 affected
+A: select id, v from t order by id
+  A: 2 rows [1|10 2|20]
+A: rollback
+  A: done
+
+## the snapshot begins with an update #129b4169
+A: set transaction isolation level snapshot; begin tran; update s set id = id where id = 1
+  A: 1 affected
+B: update t set v = 11 where id = 1; insert t values (5, 50)
+  B: 2 affected
+A: select id, v from t order by id
+  A: 2 rows [1|10 2|20]
+A: rollback
+  A: done
+
+## the snapshot begins with an update that finds none #e4e3f1c9
+A: set transaction isolation level snapshot; begin tran; update t set v = 0 where id = 99
+  A: 0 affected
+B: update t set v = 11 where id = 1; insert t values (5, 50)
+  B: 2 affected
+A: select id, v from t order by id
+  A: 2 rows [1|10 2|20]
+A: rollback
+  A: done
+
+## the snapshot begins with a delete #6397268f
+A: set transaction isolation level snapshot; begin tran; delete s where id = 1
+  A: 1 affected
+B: update t set v = 11 where id = 1; insert t values (5, 50)
+  B: 2 affected
+A: select id, v from t order by id
+  A: 2 rows [1|10 2|20]
+A: rollback
+  A: done
+
+## the snapshot begins with a table variable's insert #3a2fb21a
+A: set transaction isolation level snapshot; begin tran; declare @x table (a int); insert @x values (1)
+  A: 1 affected
+B: update t set v = 11 where id = 1; insert t values (5, 50)
+  B: 2 affected
+A: select id, v from t order by id
+  A: 3 rows [1|11 2|20 5|50]
+A: rollback
+  A: done
+
+## the snapshot begins with a merge #87ae47f4
+A: set transaction isolation level snapshot; begin tran; merge s using (values (7)) x (id) on x.id = s.id when not matched then insert values (x.id);
+  A: 1 affected
+B: update t set v = 11 where id = 1; insert t values (5, 50)
+  B: 2 affected
+A: select id, v from t order by id
+  A: 2 rows [1|10 2|20]
+A: rollback
+  A: done
+
+## an insert of a key deleted since, over a primary key #4aac5815
+A: set transaction isolation level snapshot; begin tran; select id, v from t order by id
+  A: 2 rows [1|10 2|20]
+B: delete t where id = 1
+  B: 1 affected
+A: insert t values (1, 100)
+  A: Msg 3960 state 3: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.t' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+A: select id, v from t order by id
+  A: 1 rows [2|20]
+A: select @@trancount
+  A: 1 rows [0]
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v from t order by id
+  1 rows [2|20]
+
+## an insert of a key deleted since, over a unique column #18a5e40a
+A: set transaction isolation level snapshot; begin tran; select id, v from t order by id
+  A: 2 rows [1|10 2|20]
+B: delete t where id = 1
+  B: 1 affected
+A: insert t values (1, 100)
+  A: Msg 3960 state 3: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.t' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+A: select id, v from t order by id
+  A: 1 rows [2|20]
+A: select @@trancount
+  A: 1 rows [0]
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v from t order by id
+  1 rows [2|20]
+
+## an insert of a key deleted since, over a nonclustered key #ba9862bf
+A: set transaction isolation level snapshot; begin tran; select id, v from t order by id
+  A: 2 rows [1|10 2|20]
+B: delete t where id = 1
+  B: 1 affected
+A: insert t values (1, 100)
+  A: Msg 3960 state 3: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.t' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+A: select id, v from t order by id
+  A: 1 rows [2|20]
+A: select @@trancount
+  A: 1 rows [0]
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v from t order by id
+  1 rows [2|20]
+
+## an insert of a key moved off since, over a primary key #9c7b325e
+A: set transaction isolation level snapshot; begin tran; select id, v from t order by id
+  A: 2 rows [1|10 2|20]
+B: update t set id = 9 where id = 1
+  B: 1 affected
+A: insert t values (1, 100)
+  A: Msg 3960 state 3: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.t' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+A: select id, v from t order by id
+  A: 2 rows [2|20 9|10]
+A: select @@trancount
+  A: 1 rows [0]
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v from t order by id
+  2 rows [2|20 9|10]
+
+## an insert of a key moved off since, over a unique column #e65af3fd
+A: set transaction isolation level snapshot; begin tran; select id, v from t order by id
+  A: 2 rows [1|10 2|20]
+B: update t set id = 9 where id = 1
+  B: 1 affected
+A: insert t values (1, 100)
+  A: Msg 3960 state 3: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.t' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+A: select id, v from t order by id
+  A: 2 rows [2|20 9|10]
+A: select @@trancount
+  A: 1 rows [0]
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v from t order by id
+  2 rows [2|20 9|10]
+
+## an insert of a key moved off since, over a nonclustered key #48284a09
+A: set transaction isolation level snapshot; begin tran; select id, v from t order by id
+  A: 2 rows [1|10 2|20]
+B: update t set id = 9 where id = 1
+  B: 1 affected
+A: insert t values (1, 100)
+  A: Msg 3960 state 3: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.t' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+A: select id, v from t order by id
+  A: 2 rows [2|20 9|10]
+A: select @@trancount
+  A: 1 rows [0]
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v from t order by id
+  2 rows [2|20 9|10]
+
+## an insert of a key deleted and put back since, over a primary key #b9968416
+A: set transaction isolation level snapshot; begin tran; select id, v from t order by id
+  A: 2 rows [1|10 2|20]
+B: delete t where id = 1; insert t values (1, 12)
+  B: 2 affected
+A: insert t values (1, 100)
+  A: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (1). The statement has been terminated.
+A: select id, v from t order by id
+  A: 2 rows [1|10 2|20]
+A: select @@trancount
+  A: 1 rows [1]
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v from t order by id
+  2 rows [1|12 2|20]
+
+## an insert of a key deleted and put back since, over a unique column #bc7cc92b
+A: set transaction isolation level snapshot; begin tran; select id, v from t order by id
+  A: 2 rows [1|10 2|20]
+B: delete t where id = 1; insert t values (1, 12)
+  B: 2 affected
+A: insert t values (1, 100)
+  A: Msg 2627 state 1: Violation of UNIQUE KEY constraint 'UQ__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (1). The statement has been terminated.
+A: select id, v from t order by id
+  A: 2 rows [1|10 2|20]
+A: select @@trancount
+  A: 1 rows [1]
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v from t order by id
+  2 rows [1|12 2|20]
+
+## an insert of a key deleted and put back since, over a nonclustered key #73544014
+A: set transaction isolation level snapshot; begin tran; select id, v from t order by id
+  A: 2 rows [1|10 2|20]
+B: delete t where id = 1; insert t values (1, 12)
+  B: 2 affected
+A: insert t values (1, 100)
+  A: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (1). The statement has been terminated.
+A: select id, v from t order by id
+  A: 2 rows [1|10 2|20]
+A: select @@trancount
+  A: 1 rows [1]
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v from t order by id
+  2 rows [1|12 2|20]
+
+## an update of a key deleted since, over a primary key #5e2fba5f
+A: set transaction isolation level snapshot; begin tran; select id, v from t order by id
+  A: 2 rows [1|10 2|20]
+B: delete t where id = 1
+  B: 1 affected
+A: update t set id = 1 where id = 2
+  A: Msg 3960 state 3: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.t' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+A: select id, v from t order by id
+  A: 1 rows [2|20]
+A: select @@trancount
+  A: 1 rows [0]
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v from t order by id
+  1 rows [2|20]
+
+## an update of a key deleted since, over a unique column #6fd9b384
+A: set transaction isolation level snapshot; begin tran; select id, v from t order by id
+  A: 2 rows [1|10 2|20]
+B: delete t where id = 1
+  B: 1 affected
+A: update t set id = 1 where id = 2
+  A: Msg 3960 state 3: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.t' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+A: select id, v from t order by id
+  A: 1 rows [2|20]
+A: select @@trancount
+  A: 1 rows [0]
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v from t order by id
+  1 rows [2|20]
+
+## an update of a key deleted since, over a nonclustered key #0effbd49
+A: set transaction isolation level snapshot; begin tran; select id, v from t order by id
+  A: 2 rows [1|10 2|20]
+B: delete t where id = 1
+  B: 1 affected
+A: update t set id = 1 where id = 2
+  A: Msg 3960 state 3: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.t' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+A: select id, v from t order by id
+  A: 1 rows [2|20]
+A: select @@trancount
+  A: 1 rows [0]
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v from t order by id
+  1 rows [2|20]
+
+## an update of a key moved off since, over a primary key #323eaf2e
+A: set transaction isolation level snapshot; begin tran; select id, v from t order by id
+  A: 2 rows [1|10 2|20]
+B: update t set id = 9 where id = 1
+  B: 1 affected
+A: update t set id = 1 where id = 2
+  A: Msg 3960 state 3: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.t' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+A: select id, v from t order by id
+  A: 2 rows [2|20 9|10]
+A: select @@trancount
+  A: 1 rows [0]
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v from t order by id
+  2 rows [2|20 9|10]
+
+## an update of a key moved off since, over a unique column #347a5fd5
+A: set transaction isolation level snapshot; begin tran; select id, v from t order by id
+  A: 2 rows [1|10 2|20]
+B: update t set id = 9 where id = 1
+  B: 1 affected
+A: update t set id = 1 where id = 2
+  A: Msg 3960 state 3: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.t' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+A: select id, v from t order by id
+  A: 2 rows [2|20 9|10]
+A: select @@trancount
+  A: 1 rows [0]
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v from t order by id
+  2 rows [2|20 9|10]
+
+## an update of a key moved off since, over a nonclustered key #def52e40
+A: set transaction isolation level snapshot; begin tran; select id, v from t order by id
+  A: 2 rows [1|10 2|20]
+B: update t set id = 9 where id = 1
+  B: 1 affected
+A: update t set id = 1 where id = 2
+  A: Msg 3960 state 3: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.t' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+A: select id, v from t order by id
+  A: 2 rows [2|20 9|10]
+A: select @@trancount
+  A: 1 rows [0]
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v from t order by id
+  2 rows [2|20 9|10]
+
+## an update of a key deleted and put back since, over a primary key #cc48d8f3
+A: set transaction isolation level snapshot; begin tran; select id, v from t order by id
+  A: 2 rows [1|10 2|20]
+B: delete t where id = 1; insert t values (1, 12)
+  B: 2 affected
+A: update t set id = 1 where id = 2
+  A: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (1). The statement has been terminated.
+A: select id, v from t order by id
+  A: 2 rows [1|10 2|20]
+A: select @@trancount
+  A: 1 rows [1]
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v from t order by id
+  2 rows [1|12 2|20]
+
+## an update of a key deleted and put back since, over a unique column #6b4c0906
+A: set transaction isolation level snapshot; begin tran; select id, v from t order by id
+  A: 2 rows [1|10 2|20]
+B: delete t where id = 1; insert t values (1, 12)
+  B: 2 affected
+A: update t set id = 1 where id = 2
+  A: Msg 2627 state 1: Violation of UNIQUE KEY constraint 'UQ__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (1). The statement has been terminated.
+A: select id, v from t order by id
+  A: 2 rows [1|10 2|20]
+A: select @@trancount
+  A: 1 rows [1]
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v from t order by id
+  2 rows [1|12 2|20]
+
+## an update of a key deleted and put back since, over a nonclustered key #5488b2a1
+A: set transaction isolation level snapshot; begin tran; select id, v from t order by id
+  A: 2 rows [1|10 2|20]
+B: delete t where id = 1; insert t values (1, 12)
+  B: 2 affected
+A: update t set id = 1 where id = 2
+  A: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (1). The statement has been terminated.
+A: select id, v from t order by id
+  A: 2 rows [1|10 2|20]
+A: select @@trancount
+  A: 1 rows [1]
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v from t order by id
+  2 rows [1|12 2|20]
+
+## a merge of a key deleted since, over a primary key #13b2dcda
+A: set transaction isolation level snapshot; begin tran; select id, v from t order by id
+  A: 2 rows [1|10 2|20]
+B: delete t where id = 1
+  B: 1 affected
+A: merge t using (values (1)) x (id) on t.v = -1 when not matched then insert values (1, 100);
+  A: Msg 3960 state 3: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.t' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+A: select id, v from t order by id
+  A: 1 rows [2|20]
+A: select @@trancount
+  A: 1 rows [0]
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v from t order by id
+  1 rows [2|20]
+
+## a merge of a key deleted since, over a unique column #f838442b
+A: set transaction isolation level snapshot; begin tran; select id, v from t order by id
+  A: 2 rows [1|10 2|20]
+B: delete t where id = 1
+  B: 1 affected
+A: merge t using (values (1)) x (id) on t.v = -1 when not matched then insert values (1, 100);
+  A: Msg 3960 state 3: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.t' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+A: select id, v from t order by id
+  A: 1 rows [2|20]
+A: select @@trancount
+  A: 1 rows [0]
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v from t order by id
+  1 rows [2|20]
+
+## a merge of a key deleted since, over a nonclustered key #491bef0e
+A: set transaction isolation level snapshot; begin tran; select id, v from t order by id
+  A: 2 rows [1|10 2|20]
+B: delete t where id = 1
+  B: 1 affected
+A: merge t using (values (1)) x (id) on t.v = -1 when not matched then insert values (1, 100);
+  A: Msg 3960 state 3: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.t' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+A: select id, v from t order by id
+  A: 1 rows [2|20]
+A: select @@trancount
+  A: 1 rows [0]
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v from t order by id
+  1 rows [2|20]
+
+## a merge of a key moved off since, over a primary key #4078a3fd
+A: set transaction isolation level snapshot; begin tran; select id, v from t order by id
+  A: 2 rows [1|10 2|20]
+B: update t set id = 9 where id = 1
+  B: 1 affected
+A: merge t using (values (1)) x (id) on t.v = -1 when not matched then insert values (1, 100);
+  A: Msg 3960 state 3: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.t' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+A: select id, v from t order by id
+  A: 2 rows [2|20 9|10]
+A: select @@trancount
+  A: 1 rows [0]
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v from t order by id
+  2 rows [2|20 9|10]
+
+## a merge of a key moved off since, over a unique column #f2076600
+A: set transaction isolation level snapshot; begin tran; select id, v from t order by id
+  A: 2 rows [1|10 2|20]
+B: update t set id = 9 where id = 1
+  B: 1 affected
+A: merge t using (values (1)) x (id) on t.v = -1 when not matched then insert values (1, 100);
+  A: Msg 3960 state 3: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.t' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+A: select id, v from t order by id
+  A: 2 rows [2|20 9|10]
+A: select @@trancount
+  A: 1 rows [0]
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v from t order by id
+  2 rows [2|20 9|10]
+
+## a merge of a key moved off since, over a nonclustered key #97e72761
+A: set transaction isolation level snapshot; begin tran; select id, v from t order by id
+  A: 2 rows [1|10 2|20]
+B: update t set id = 9 where id = 1
+  B: 1 affected
+A: merge t using (values (1)) x (id) on t.v = -1 when not matched then insert values (1, 100);
+  A: Msg 3960 state 3: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.t' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+A: select id, v from t order by id
+  A: 2 rows [2|20 9|10]
+A: select @@trancount
+  A: 1 rows [0]
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v from t order by id
+  2 rows [2|20 9|10]
+
+## a merge of a key deleted and put back since, over a primary key #083dfbcd
+A: set transaction isolation level snapshot; begin tran; select id, v from t order by id
+  A: 2 rows [1|10 2|20]
+B: delete t where id = 1; insert t values (1, 12)
+  B: 2 affected
+A: merge t using (values (1)) x (id) on t.v = -1 when not matched then insert values (1, 100);
+  A: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (1). The statement has been terminated.
+A: select id, v from t order by id
+  A: 2 rows [1|10 2|20]
+A: select @@trancount
+  A: 1 rows [1]
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v from t order by id
+  2 rows [1|12 2|20]
+
+## a merge of a key deleted and put back since, over a unique column #ba67d3a2
+A: set transaction isolation level snapshot; begin tran; select id, v from t order by id
+  A: 2 rows [1|10 2|20]
+B: delete t where id = 1; insert t values (1, 12)
+  B: 2 affected
+A: merge t using (values (1)) x (id) on t.v = -1 when not matched then insert values (1, 100);
+  A: Msg 2627 state 1: Violation of UNIQUE KEY constraint 'UQ__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (1). The statement has been terminated.
+A: select id, v from t order by id
+  A: 2 rows [1|10 2|20]
+A: select @@trancount
+  A: 1 rows [1]
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v from t order by id
+  2 rows [1|12 2|20]
+
+## a merge of a key deleted and put back since, over a nonclustered key #9fac87f2
+A: set transaction isolation level snapshot; begin tran; select id, v from t order by id
+  A: 2 rows [1|10 2|20]
+B: delete t where id = 1; insert t values (1, 12)
+  B: 2 affected
+A: merge t using (values (1)) x (id) on t.v = -1 when not matched then insert values (1, 100);
+  A: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (1). The statement has been terminated.
+A: select id, v from t order by id
+  A: 2 rows [1|10 2|20]
+A: select @@trancount
+  A: 1 rows [1]
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v from t order by id
+  2 rows [1|12 2|20]
+
+## an insert of a key inserted since #0ecf82c6
+A: set transaction isolation level snapshot; begin tran; select id, v from t order by id
+  A: 2 rows [1|10 2|20]
+B: insert t values (5, 50)
+  B: 1 affected
+A: insert t values (5, 1)
+  A: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (5). The statement has been terminated.
+A: select @@trancount
+  A: 1 rows [1]
+
+## an update of a key inserted since #ec0438a8
+A: set transaction isolation level snapshot; begin tran; select id, v from t order by id
+  A: 2 rows [1|10 2|20]
+B: insert t values (5, 50)
+  B: 1 affected
+A: update t set id = 5 where id = 2
+  A: Msg 2627 state 1: Violation of PRIMARY KEY constraint 'PK__t'. Cannot insert duplicate key in object 'dbo.t'. The duplicate key value is (5). The statement has been terminated.
+A: select @@trancount
+  A: 1 rows [1]
+
+## an update at read committed of a row changed since, then an update back at snapshot #60155c8b
+A: set transaction isolation level snapshot; begin tran; select id, v from t order by id
+  A: 2 rows [1|10 2|20]
+B: update t set v = 11 where id = 1
+  B: 1 affected
+A: set transaction isolation level read committed; update t set v = v + 100 where id = 1
+  A: 1 affected
+A: set transaction isolation level snapshot; select id, v from t order by id
+  A: 2 rows [1|111 2|20]
+A: select id, v from t where id in (1, 7)
+  A: 1 rows [1|111]
+A: update t set v = v + 1000 where id in (1, 7)
+  A: 1 affected
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v from t order by id
+  2 rows [1|1111 2|20]
+
+## an update at read committed of a row changed since, then a read back at snapshot #a1b1f7b4
+A: set transaction isolation level snapshot; begin tran; select id, v from t order by id
+  A: 2 rows [1|10 2|20]
+B: update t set v = 11 where id = 1
+  B: 1 affected
+A: set transaction isolation level read committed; update t set v = v + 100 where id = 1
+  A: 1 affected
+A: set transaction isolation level snapshot; select id, v from t order by id
+  A: 2 rows [1|111 2|20]
+A: select id, v from t where id in (1, 7)
+  A: 1 rows [1|111]
+A: select count(*) from t
+  A: 1 rows [2]
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v from t order by id
+  2 rows [1|111 2|20]
+
+## an update at repeatable read of a row changed since, then an update back at snapshot #912bd8b0
+A: set transaction isolation level snapshot; begin tran; select id, v from t order by id
+  A: 2 rows [1|10 2|20]
+B: update t set v = 11 where id = 1
+  B: 1 affected
+A: set transaction isolation level repeatable read; update t set v = v + 100 where id = 1
+  A: 1 affected
+A: set transaction isolation level snapshot; select id, v from t order by id
+  A: 2 rows [1|111 2|20]
+A: select id, v from t where id in (1, 7)
+  A: 1 rows [1|111]
+A: update t set v = v + 1000 where id in (1, 7)
+  A: 1 affected
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v from t order by id
+  2 rows [1|1111 2|20]
+
+## an update at repeatable read of a row changed since, then a read back at snapshot #ea7d3da4
+A: set transaction isolation level snapshot; begin tran; select id, v from t order by id
+  A: 2 rows [1|10 2|20]
+B: update t set v = 11 where id = 1
+  B: 1 affected
+A: set transaction isolation level repeatable read; update t set v = v + 100 where id = 1
+  A: 1 affected
+A: set transaction isolation level snapshot; select id, v from t order by id
+  A: 2 rows [1|111 2|20]
+A: select id, v from t where id in (1, 7)
+  A: 1 rows [1|111]
+A: select count(*) from t
+  A: 1 rows [2]
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v from t order by id
+  2 rows [1|111 2|20]
+
+## a delete at read committed of a row changed since, then an update back at snapshot #b6f744e9
+A: set transaction isolation level snapshot; begin tran; select id, v from t order by id
+  A: 2 rows [1|10 2|20]
+B: update t set v = 11 where id = 1
+  B: 1 affected
+A: set transaction isolation level read committed; delete t where id = 1
+  A: 1 affected
+A: set transaction isolation level snapshot; select id, v from t order by id
+  A: 1 rows [2|20]
+A: select id, v from t where id in (1, 7)
+  A: 0 rows []
+A: update t set v = v + 1000 where id in (1, 7)
+  A: 0 affected
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v from t order by id
+  1 rows [2|20]
+
+## a delete at read committed of a row changed since, then a read back at snapshot #99814134
+A: set transaction isolation level snapshot; begin tran; select id, v from t order by id
+  A: 2 rows [1|10 2|20]
+B: update t set v = 11 where id = 1
+  B: 1 affected
+A: set transaction isolation level read committed; delete t where id = 1
+  A: 1 affected
+A: set transaction isolation level snapshot; select id, v from t order by id
+  A: 1 rows [2|20]
+A: select id, v from t where id in (1, 7)
+  A: 0 rows []
+A: select count(*) from t
+  A: 1 rows [1]
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v from t order by id
+  1 rows [2|20]
+
+## a delete at repeatable read of a row changed since, then an update back at snapshot #3e8cd71d
+A: set transaction isolation level snapshot; begin tran; select id, v from t order by id
+  A: 2 rows [1|10 2|20]
+B: update t set v = 11 where id = 1
+  B: 1 affected
+A: set transaction isolation level repeatable read; delete t where id = 1
+  A: 1 affected
+A: set transaction isolation level snapshot; select id, v from t order by id
+  A: 1 rows [2|20]
+A: select id, v from t where id in (1, 7)
+  A: 0 rows []
+A: update t set v = v + 1000 where id in (1, 7)
+  A: 0 affected
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v from t order by id
+  1 rows [2|20]
+
+## a delete at repeatable read of a row changed since, then a read back at snapshot #6e929a28
+A: set transaction isolation level snapshot; begin tran; select id, v from t order by id
+  A: 2 rows [1|10 2|20]
+B: update t set v = 11 where id = 1
+  B: 1 affected
+A: set transaction isolation level repeatable read; delete t where id = 1
+  A: 1 affected
+A: set transaction isolation level snapshot; select id, v from t order by id
+  A: 1 rows [2|20]
+A: select id, v from t where id in (1, 7)
+  A: 0 rows []
+A: select count(*) from t
+  A: 1 rows [1]
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v from t order by id
+  1 rows [2|20]
+
+## a key moved at read committed of a row changed since, then an update back at snapshot #cee7e0da
+A: set transaction isolation level snapshot; begin tran; select id, v from t order by id
+  A: 2 rows [1|10 2|20]
+B: update t set v = 11 where id = 1
+  B: 1 affected
+A: set transaction isolation level read committed; update t set id = 7 where id = 1
+  A: 1 affected
+A: set transaction isolation level snapshot; select id, v from t order by id
+  A: 2 rows [2|20 7|11]
+A: select id, v from t where id in (1, 7)
+  A: 1 rows [7|11]
+A: update t set v = v + 1000 where id in (1, 7)
+  A: 1 affected
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v from t order by id
+  2 rows [2|20 7|1011]
+
+## a key moved at read committed of a row changed since, then a read back at snapshot #cb1126b6
+A: set transaction isolation level snapshot; begin tran; select id, v from t order by id
+  A: 2 rows [1|10 2|20]
+B: update t set v = 11 where id = 1
+  B: 1 affected
+A: set transaction isolation level read committed; update t set id = 7 where id = 1
+  A: 1 affected
+A: set transaction isolation level snapshot; select id, v from t order by id
+  A: 2 rows [2|20 7|11]
+A: select id, v from t where id in (1, 7)
+  A: 1 rows [7|11]
+A: select count(*) from t
+  A: 1 rows [2]
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v from t order by id
+  2 rows [2|20 7|11]
+
+## a key moved at repeatable read of a row changed since, then an update back at snapshot #85211757
+A: set transaction isolation level snapshot; begin tran; select id, v from t order by id
+  A: 2 rows [1|10 2|20]
+B: update t set v = 11 where id = 1
+  B: 1 affected
+A: set transaction isolation level repeatable read; update t set id = 7 where id = 1
+  A: 1 affected
+A: set transaction isolation level snapshot; select id, v from t order by id
+  A: 2 rows [2|20 7|11]
+A: select id, v from t where id in (1, 7)
+  A: 1 rows [7|11]
+A: update t set v = v + 1000 where id in (1, 7)
+  A: 1 affected
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v from t order by id
+  2 rows [2|20 7|1011]
+
+## a key moved at repeatable read of a row changed since, then a read back at snapshot #767b74ce
+A: set transaction isolation level snapshot; begin tran; select id, v from t order by id
+  A: 2 rows [1|10 2|20]
+B: update t set v = 11 where id = 1
+  B: 1 affected
+A: set transaction isolation level repeatable read; update t set id = 7 where id = 1
+  A: 1 affected
+A: set transaction isolation level snapshot; select id, v from t order by id
+  A: 2 rows [2|20 7|11]
+A: select id, v from t where id in (1, 7)
+  A: 1 rows [7|11]
+A: select count(*) from t
+  A: 1 rows [2]
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v from t order by id
+  2 rows [2|20 7|11]
+
+## a savepoint gone back to once #d7434ec8
+A: begin tran; update t set v = 1 where id = 1; save tran p; update t set v = 2 where id = 1; rollback tran p; select v, @@trancount from t
+  A: 1 rows [1|1] 2 affected
+A: commit
+  A: done
+O: select v from t
+  1 rows [1]
+
+## a savepoint gone back to twice #0fb4b22a
+A: begin tran; update t set v = 1 where id = 1; save tran p; update t set v = 2 where id = 1; rollback tran p; update t set v = 3 where id = 1; rollback tran p; select v, @@trancount from t
+  A: Msg 6401 state 1: Cannot roll back p. No transaction or savepoint of that name was found.
+A: commit
+  A: done
+O: select v from t
+  1 rows [3]
+
+## the snapshot begins with a create table #9cae6894
+A: set transaction isolation level snapshot; begin tran; create table #x (a int)
+  A: done
+B: update t set v = 11 where id = 1; insert t values (5, 50)
+  B: 2 affected
+A: select id, v from t order by id
+  A: 2 rows [1|10 2|20]
+A: rollback
+  A: done
+
+## an insert of a key deleted since, over a filtered unique index #6316b3d9
+A: set transaction isolation level snapshot; begin tran; select id, v from t order by id
+  A: 2 rows [1|10 2|20]
+B: delete t where id = 1
+  B: 1 affected
+A: insert t (id, v) values (3, 10)
+  A: Msg 3960 state 3: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.t' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+A: select @@trancount
+  A: 1 rows [0]
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v from t order by id
+  1 rows [2|20]
+
+## an insert of a key deleted since, over a computed column #a9e73ac1
+A: set transaction isolation level snapshot; begin tran; select id, v from t order by id
+  A: 2 rows [1|10 2|20]
+B: delete t where id = 1
+  B: 1 affected
+A: insert t (id, v) values (3, 10)
+  A: Msg 3960 state 3: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.t' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+A: select @@trancount
+  A: 1 rows [0]
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v from t order by id
+  1 rows [2|20]
+
+## an insert of a key deleted since, over a filter the row left #d52b6a75
+A: set transaction isolation level snapshot; begin tran; select id, v from t order by id
+  A: 2 rows [1|10 2|20]
+B: delete t where id = 1
+  B: 1 affected
+A: insert t (id, v) values (3, 10)
+  A: Msg 3960 state 3: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.t' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+A: select @@trancount
+  A: 1 rows [0]
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v from t order by id
+  1 rows [2|20]
+
+## an insert of a key changed since, over a filtered unique index #9a2ef49a
+A: set transaction isolation level snapshot; begin tran; select id, v from t order by id
+  A: 2 rows [1|10 2|20]
+B: update t set v = 99 where id = 1
+  B: 1 affected
+A: insert t (id, v) values (3, 10)
+  A: Msg 3960 state 3: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.t' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+A: select @@trancount
+  A: 1 rows [0]
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v from t order by id
+  2 rows [1|99 2|20]
+
+## an insert of a key changed since, over a computed column #f642d1da
+A: set transaction isolation level snapshot; begin tran; select id, v from t order by id
+  A: 2 rows [1|10 2|20]
+B: update t set v = 99 where id = 1
+  B: 1 affected
+A: insert t (id, v) values (3, 10)
+  A: Msg 3960 state 3: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.t' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+A: select @@trancount
+  A: 1 rows [0]
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v from t order by id
+  2 rows [1|99 2|20]
+
+## an insert of a key changed since, over a filter the row left #a7cef9ea
+A: set transaction isolation level snapshot; begin tran; select id, v from t order by id
+  A: 2 rows [1|10 2|20]
+B: update t set v = 99 where id = 1
+  B: 1 affected
+A: insert t (id, v) values (3, 10)
+  A: Msg 3960 state 3: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.t' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+A: select @@trancount
+  A: 1 rows [0]
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v from t order by id
+  2 rows [1|99 2|20]
+
+## an insert of a key out of the filter since, over a filtered unique index #6c1ae8d0
+A: set transaction isolation level snapshot; begin tran; select id, v from t order by id
+  A: 2 rows [1|10 2|20]
+B: update t set g = 1 where id = 1
+  B: 1 affected
+A: insert t (id, v) values (3, 10)
+  A: Msg 2601 state 1: Cannot insert duplicate key row in object 'dbo.t' with unique index 'ux'. The duplicate key value is (10). The statement has been terminated.
+A: select @@trancount
+  A: 1 rows [1]
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v from t order by id
+  2 rows [1|10 2|20]
+
+## an insert of a key out of the filter since, over a computed column #b98c3e7f
+A: set transaction isolation level snapshot; begin tran; select id, v from t order by id
+  A: 2 rows [1|10 2|20]
+B: update t set g = 1 where id = 1
+  B: 1 affected
+A: insert t (id, v) values (3, 10)
+  A: Msg 2601 state 1: Cannot insert duplicate key row in object 'dbo.t' with unique index 'ux'. The duplicate key value is (20). The statement has been terminated.
+A: select @@trancount
+  A: 1 rows [1]
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v from t order by id
+  2 rows [1|10 2|20]
+
+## an insert of a key out of the filter since, over a filter the row left #9021832d
+A: set transaction isolation level snapshot; begin tran; select id, v from t order by id
+  A: 2 rows [1|10 2|20]
+B: update t set g = 1 where id = 1
+  B: 1 affected
+A: insert t (id, v) values (3, 10)
+  A: Msg 3960 state 3: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.t' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+A: select @@trancount
+  A: 1 rows [0]
+A: if @@trancount > 0 commit
+  A: done
+O: select id, v from t order by id
+  2 rows [1|10 2|20]
+
+## an insert of a key inserted and deleted since the snapshot #c2e53c40
+A: set transaction isolation level snapshot; begin tran; select id, v from t order by id
+  A: 2 rows [1|10 2|20]
+B: insert t values (5, 50); delete t where id = 5
+  B: 2 affected
+A: insert t values (5, 1)
+  A: Msg 3960 state 3: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.t' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+A: select @@trancount
+  A: 1 rows [0]
+
+## an insert of a key moved through since the snapshot #404e422d
+A: set transaction isolation level snapshot; begin tran; select id, v from t order by id
+  A: 2 rows [1|10 2|20]
+B: update t set id = 5 where id = 2; update t set id = 6 where id = 5
+  B: 2 affected
+A: insert t values (5, 1)
+  A: Msg 3960 state 3: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.t' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+A: select @@trancount
+  A: 1 rows [0]
+
+## a child of a parent deleted since the snapshot #4302be99
+A: set transaction isolation level snapshot; begin tran; select id from p order by id
+  A: 2 rows [1 2]
+B: delete p where id = 1
+  B: 1 affected
+A: insert c values (1, 1)
+  A: Msg 3960 state 2: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.p' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+A: select @@trancount
+  A: 1 rows [0]
+
+## a child of a parent moved since the snapshot #5e324a81
+A: set transaction isolation level snapshot; begin tran; select id from p order by id
+  A: 2 rows [1 2]
+B: update p set id = 9 where id = 1
+  B: 1 affected
+A: insert c values (1, 1)
+  A: Msg 3960 state 2: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.p' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+A: select @@trancount
+  A: 1 rows [0]
+
+## a truncate that times out #485d76b3
+A: begin tran; update t set v = 11 where id = 1
+  A: 1 affected
+B: set lock_timeout 0; begin tran; insert u values (1); truncate table t
+  B: Msg 1222 state 56: Lock request time out period exceeded.
+B: select @@trancount, (select count(*) from u)
+  B: 1 rows [0|0]
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+

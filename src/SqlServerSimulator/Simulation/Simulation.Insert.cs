@@ -930,6 +930,9 @@ partial class Simulation
         // IGNORE_DUP_KEY key dropped a duplicate, which real excludes from
         // rows-affected and @@ROWCOUNT alike (probe-confirmed).
         var insertedCount = 0;
+        // An insert is a data access as a read is, which fixes a SNAPSHOT
+        // transaction's snapshot (probed 2026-12-26 against SQL Server 2025).
+        _ = context.Batch.TakesWriteSnapshot(destinationTable);
         var keyGuard = insteadOfActive || (sourceRows.Count == 0 && streamedSource is null) ? null : BeginUniqueKeyGuard(context.Batch, destinationTable);
         // A streamed row projected under a stamp of its own, as a buffered
         // source's rows streamed one stamp apart are, has its defaults

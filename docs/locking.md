@@ -999,6 +999,7 @@ Publishing first — which the counter once did, as an increment ahead of the st
 
 Instance scope mirrors real, whose transaction sequence number is server-wide (its version store lives in `tempdb`, not per database), and it is what makes a snapshot stamp comparable across databases.
 Probed: a SNAPSHOT transaction fixes **one** stamp at its first data-access statement and reads *every* database as of that instant — a transaction whose first read was in one database still sees another's pre-update state when it reads it later, and `BEGIN TRAN` alone fixes nothing (a commit landing before the first read is visible).
+An `INSERT` is such a statement as much as a read, an `UPDATE` or a `DELETE` is (probed 2026-12-26 against SQL Server 2025).
 `Simulation.ActiveSnapshotTxs` is instance-wide for the same reason: an open snapshot anywhere pins history everywhere, so the GC cutoff reads the simulation's oldest active Xid.
 
 ### Version-store data structures
@@ -1046,6 +1047,7 @@ A rollback to a savepoint discards the entries written after it, as it undoes th
 `BatchContext.WrapWithRowConflictChecks` consults the snapshot Xid and walks every slot once, deleted ones included (`Heap.EnumerateSlots`), resolving each through `VersionStore.ReadSnapshotSlot`: the live payload, a historical payload, or `null` (skip the row — inserted-after-snapshot or already-deleted-pre-snapshot).
 The slot and its chain are read at different moments, so the pair is checked against the heap's write sequence and the slot read again when a write landed between; the capture-before-write and rewind-before-discard orders above are what make a pair read inside one sequence consistent.
 The seek path (`MaterializeSnapshotCandidates`) resolves its candidates and its sweep of `RowVersions` the same way.
+It lists the live rows first and finds a row another session has taken away meanwhile by its chain alone, so a rollback, which puts the row back too late for the list, leaves the chain standing until every snapshot running then has gone (`RowVersionChain.RetainUntil`).
 Walking live rows first and deleted slots in a second pass, as the scan once did, counted a row twice when its delete committed between the passes and lost it when the delete rolled back; a SNAPSHOT transaction reading one table twice under eight concurrent writers saw its count move.
 
 ### Update-conflict detection (Msg 3960)
@@ -1062,6 +1064,9 @@ A joined write and a `MERGE` read their target the same way, by a scan or a seek
 One whose partners fold to one row of constants, joined to the whole clustered key, reads what stands, as the single-table form of it does, and looks through the versions for rows gone or moved since (`RefuseChangedSinceSnapshot`).
 
 A row another transaction changed so that the live row no longer matches the WHERE — its key moved, or the column the predicate reads — is a conflict too when the version the snapshot sees matches: the writer's pre-flight judges it by that version (`VersionStore.ResolveChangedLiveSlotForSnapshot`), as the next section's does a deleted row (probed 2026-09-28 against SQL Server 2025).
+
+A unique key is judged too: one that has left its row since the snapshot, by a delete or an update, isn't free to the transaction, which still sees that row there, so an `INSERT`, `UPDATE` or `MERGE` that takes it raises Msg 3960 at state 3, where one put back since is a duplicate, Msg 2627 (probed 2026-12-26 against SQL Server 2025, `tools/concurrency/scenarios/snapshots.txt`).
+A row the transaction itself has written is its own to read and write again, whatever isolation level it wrote it at and whatever had changed the row since the snapshot.
 
 ### Tombstoned-slot snapshot resolution
 A deleted slot whose pre-delete payload is still visible at the snapshot resolves through `VersionStore.ResolveTombstonedSlotForSnapshot`, at both sites — readers (the slot walk above) and writers (`Simulation.CheckSnapshotConflictOnTombstonedRows`, which UPDATE and DELETE call once they have read their rows, and so waited for the changes still open).
@@ -1091,7 +1096,7 @@ Three DMVs cover version-store state, with column shapes probe-confirmed against
 Walks every `RowVersions` chain of the tables holding one (`Database.VersionedTables`, which a table enters with its first chain and leaves when a sweep empties it, both under its `RowVersionsGate`) and drops trailing `HistoricalVersion` nodes whose `Xmax <= oldest_active_snapshot_xid` (no active SI transaction needs them anymore).
 Walking every table of every schema instead was a sixth of a rolled-back write transaction over AdventureWorks, whatever the transaction wrote (measured 2026-10-24).
 When no SI tx is in flight, the cutoff is `Simulation.CurrentTransactionCommitId` so every finalized HV becomes collectible.
-Chains that lose their only HV AND aren't `IsDeletedLive` AND have no in-flight writer AND whose `LiveXmin` every active snapshot has reached get removed from the dict entirely — a row inserted since an open snapshot keeps its history-less chain, which is what hides it from that snapshot; chains with an in-flight writer are skipped (a `PendingXmax`-marked HV must not be disturbed mid-tx).
+Chains that lose their only HV AND have no in-flight writer AND whose `LiveXmin` and `RetainUntil` every active snapshot has reached get removed, a deleted row's among them, from the dict entirely — a row inserted since an open snapshot keeps its history-less chain, which is what hides it from that snapshot; chains with an in-flight writer are skipped (a `PendingXmax`-marked HV must not be disturbed mid-tx).
 The sweep runs per table under `RowVersionsGate` and frees the dropped versions' off-row chains after leaving it; two sweeps from two committing sessions once trimmed the same chain and freed its LOB pages twice.
 
 The oldest active Xid comes from `Simulation.ActiveSnapshotTxs`, populated at `BatchContext.ResolveSnapshotXidForRead` (first user-table read of an SI tx) and drained at tx finalization.
@@ -1110,6 +1115,7 @@ So `TRUNCATE`, `SWITCH` and the `ALTER TABLE` rebuilds need no versioning of the
 - **A redefinition inside a `SNAPSHOT` transaction runs**, where real refuses it with Msg 3964 (`Transaction failed because this DDL statement is not allowed inside a snapshot isolation transaction. …`; probed 2026-10-09 against SQL Server 2025 for an `ALTER TABLE … ADD`); which other statements real refuses that way isn't probed.
 - **A failed change outside a transaction still stamps the table**: an autocommit DDL statement draws its stamp as it runs, so one that then fails keeps an older snapshot out as a committed one would.
 - **Msg 3960's state 4**: real reports a conflict it meets scanning a table with a clustered index at state 4 and one it meets seeking at state 2, where the simulator, knowing no access path there, reports 2 for every table with a clustered index (probed 2026-09-28 against SQL Server 2025).
+- **A `CREATE TABLE` begins no snapshot**, where real's does (probed 2026-12-26 against SQL Server 2025).
 - **An autocommit statement under `SNAPSHOT` is judged against no snapshot**: a foreign key whose parent another session deletes while its check waits is Msg 547, where real raises Msg 3960 (probed 2026-12-25 against SQL Server 2025).
 - **`sys.dm_tran_version_store` timing**: real lists a version while its writer is still in flight and keeps it until its cleanup task runs, where the simulator lists only finalized versions and collects them at commit once no snapshot needs them.
 

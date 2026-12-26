@@ -212,7 +212,7 @@ partial class Simulation
         }
 
         batch.AcquireCheckedTableIntent(fk.ReferencedTable);
-        var exists = KeyIsCarried(batch, fk.ReferencedTable, refStorageOrdinals, commons, probe, LockMode.Shared);
+        var exists = FindCarrier(batch, fk.ReferencedTable, refStorageOrdinals, commons, probe, LockMode.Shared) is not null;
         if (SnapshotKeyCheck.For(batch, fk.ReferencedTable, refStorageOrdinals, commons) is { } snapshot)
         {
             var parent = fk.ReferencedTable;
@@ -236,7 +236,7 @@ partial class Simulation
     /// the index the check reads has changed, any column counting where the
     /// check reads the row itself.
     /// </summary>
-    private sealed class SnapshotKeyCheck
+    internal sealed class SnapshotKeyCheck
     {
         private readonly BatchContext batch;
         private readonly HeapTable table;
@@ -245,24 +245,31 @@ partial class Simulation
         private readonly long snapshotXid;
         private readonly KeyLockGroup? index;
 
-        // The keys rows changed since the snapshot carried before they did.
-        private Dictionary<SqlValueKey, List<(int Page, int Slot)>>? left;
+        // How a row's image carries the key, null for one outside a filtered
+        // index, where that is more than reading its stored columns.
+        private readonly Func<byte[], BatchContext, SqlValueKey?>? readKey;
 
-        private SnapshotKeyCheck(BatchContext batch, HeapTable table, int[] storageOrdinals, SqlType[] commons, long snapshotXid)
+        // The keys rows changed since the snapshot carried before they did, as
+        // of the table's VersionsSuperseded they were gathered at.
+        private Dictionary<SqlValueKey, List<(int Page, int Slot)>>? left;
+        private long gatheredAt = -1;
+
+        private SnapshotKeyCheck(BatchContext batch, HeapTable table, int[] storageOrdinals, SqlType[] commons, long snapshotXid, Func<byte[], BatchContext, SqlValueKey?>? readKey)
         {
+            this.readKey = readKey;
             this.batch = batch;
             this.table = table;
             this.storageOrdinals = storageOrdinals;
             this.commons = commons;
             this.snapshotXid = snapshotXid;
-            this.index = IndexLeadingWith(table, storageOrdinals);
+            this.index = readKey is null ? IndexLeadingWith(table, storageOrdinals) : null;
         }
 
         /// <summary>Null when the statement's transaction reads no snapshot of <paramref name="table"/>.</summary>
-        public static SnapshotKeyCheck? For(BatchContext batch, HeapTable table, int[] storageOrdinals, SqlType[] commons) =>
+        public static SnapshotKeyCheck? For(BatchContext batch, HeapTable table, int[] storageOrdinals, SqlType[] commons, Func<byte[], BatchContext, SqlValueKey?>? readKey = null) =>
             table.IsMemoryOptimized || VersionStore.WriterSnapshotXid(batch, table) is not { } snapshotXid || Volatile.Read(ref table.DefinitionXid) > snapshotXid
                 ? null
-                : new(batch, table, storageOrdinals, commons, snapshotXid);
+                : new(batch, table, storageOrdinals, commons, snapshotXid, readKey);
 
         /// <summary>Judges a row carrying the key now, read as <paramref name="live"/>.</summary>
         public void Meet((int Page, int Slot) address, byte[] live)
@@ -275,23 +282,37 @@ partial class Simulation
         }
 
         /// <summary>Judges the rows that carried <paramref name="probe"/> since the snapshot and no longer do.</summary>
-        public void MeetDeparted(SqlValueKey probe)
+        public void MeetDeparted(SqlValueKey probe) => this.MeetDeparted(probe, this.batch, takesKey: false);
+
+        /// <summary>As the above for a statement of <paramref name="batch"/>, whose row would carry the key in turn where it <paramref name="takesKey"/>.</summary>
+        public void MeetDeparted(SqlValueKey probe, BatchContext batch, bool takesKey)
         {
-            if (!(this.left ??= this.Departures()).TryGetValue(probe, out var addresses))
-                return;
             var heap = this.table.Heap;
+            if (heap.RowVersions.IsEmptyLockFree())
+                return;
+            // Read ahead of the versions, so one stamped meanwhile has them gathered again.
+            var superseded = Volatile.Read(ref this.table.VersionsSuperseded);
+            if (this.left is null || this.gatheredAt != superseded)
+                (this.left, this.gatheredAt) = (this.Departures(batch), superseded);
+            if (!this.left.TryGetValue(probe, out var addresses))
+                return;
             foreach (var address in addresses)
             {
                 if (heap.ReadLiveRow(address.Page, address.Slot) is not { } live
-                    || !HeapSeekCache.TryComputeKey(live, this.storageOrdinals, this.commons, this.table.StoredColumns, heap, out var key)
+                    || this.KeyOf(live, batch) is not { } key
                     || !key.Equals(probe))
                 {
-                    VersionStore.CheckSnapshotUpdateConflict(this.batch, this.table, address);
+                    VersionStore.CheckSnapshotUpdateConflict(batch, this.table, address, takesKey: takesKey);
                 }
             }
         }
 
-        private Dictionary<SqlValueKey, List<(int Page, int Slot)>> Departures()
+        private SqlValueKey? KeyOf(byte[] image, BatchContext batch) =>
+            this.readKey is { } read ? read(image, batch)
+            : HeapSeekCache.TryComputeKey(image, this.storageOrdinals, this.commons, this.table.StoredColumns, this.table.Heap, out var key) ? key
+            : null;
+
+        private Dictionary<SqlValueKey, List<(int Page, int Slot)>> Departures(BatchContext batch)
         {
             var heap = this.table.Heap;
             var departures = new Dictionary<SqlValueKey, List<(int Page, int Slot)>>();
@@ -299,7 +320,7 @@ partial class Simulation
             {
                 for (var version = chain.Head; version is not null && version.Xmax > this.snapshotXid; version = version.Next)
                 {
-                    if (!HeapSeekCache.TryComputeKey(version.Payload, this.storageOrdinals, this.commons, this.table.StoredColumns, heap, out var key))
+                    if (this.KeyOf(version.Payload, batch) is not { } key)
                         continue;
                     if (!departures.TryGetValue(key, out var addresses))
                         departures[key] = addresses = [];

@@ -335,7 +335,7 @@ partial class Simulation
             return false;
         var storage = node.StorageOrdinals[GraphColumns.OrdinalOf(node, GraphColumnKind.GraphId)];
         batch.AcquireCheckedTableIntent(node);
-        return KeyIsCarried(batch, node, [storage], [SqlType.BigInt], new SqlValueKey([graphId.CoerceTo(SqlType.BigInt)]), LockMode.Shared);
+        return FindCarrier(batch, node, [storage], [SqlType.BigInt], new SqlValueKey([graphId.CoerceTo(SqlType.BigInt)]), LockMode.Shared) is not null;
     }
 
     /// <summary>The edge constraints across <paramref name="database"/> with a clause naming <paramref name="node"/>.</summary>

@@ -226,7 +226,7 @@ public sealed class SimulatedDbTransaction : DbTransaction
         {
             var undone = this.PendingVersionEntries.GetRange(savepoint.VersionEntryCount, this.PendingVersionEntries.Count - savepoint.VersionEntryCount);
             this.PendingVersionEntries.RemoveRange(savepoint.VersionEntryCount, undone.Count);
-            VersionStore.DiscardPendingEntries(undone, kept: this.PendingVersionEntries);
+            VersionStore.DiscardPendingEntries(undone, this.simulation, kept: this.PendingVersionEntries);
         }
         return true;
     }
@@ -308,6 +308,13 @@ public sealed class SimulatedDbTransaction : DbTransaction
     /// whose iso is not SNAPSHOT.
     /// </summary>
     internal long? SnapshotXid;
+
+    /// <summary>
+    /// In a <c>SNAPSHOT</c> transaction, the check of each unique key its rows
+    /// take against those that have left it since the snapshot, by the key's
+    /// own column array.
+    /// </summary>
+    internal Dictionary<(HeapTable Table, int[] Key), Simulation.SnapshotKeyCheck?>? SnapshotKeyChecks;
 
     /// <summary>
     /// Pending version-store entries captured by INSERT / UPDATE / DELETE
@@ -575,7 +582,7 @@ public sealed class SimulatedDbTransaction : DbTransaction
         // The heap rewinds first: until the pending versions go, a snapshot
         // reads past the rolled-back rows to the versions they superseded.
         this.UndoLog.Rollback();
-        Storage.VersionStore.DiscardPendingEntries(this.PendingVersionEntries);
+        Storage.VersionStore.DiscardPendingEntries(this.PendingVersionEntries, this.simulation);
         this.DefinitionChanges = null;
         this.TranCount = 0;
         this.CloseCursorsOnEnd();
@@ -601,11 +608,12 @@ public sealed class SimulatedDbTransaction : DbTransaction
     {
         var db = this.Owner.CurrentDatabase;
         this.UndoLog.Rollback();
-        Storage.VersionStore.DiscardPendingEntries(this.PendingVersionEntries);
+        Storage.VersionStore.DiscardPendingEntries(this.PendingVersionEntries, this.simulation);
         this.DefinitionChanges = null;
         ReleaseAllLocks();
         UnregisterActiveSnapshot();
         this.SnapshotXid = null;
+        this.SnapshotKeyChecks = null;
         Storage.VersionStore.RunGarbageCollection(this.simulation, db);
         this.Doomed = true;
     }

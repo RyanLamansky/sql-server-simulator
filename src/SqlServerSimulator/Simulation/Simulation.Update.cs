@@ -1226,7 +1226,7 @@ partial class Simulation
                 continue;
             if (table.IsMemoryOptimized)
                 throw SimulatedSqlException.MemoryOptimizedWriteConflict(delete: false);
-            throw SimulatedSqlException.SnapshotIsolationUpdateConflict($"{Database.DefaultSchemaName}.{table.Name}", batch.DatabaseFor(table).Name, table.HasClusteredIndex());
+            throw SimulatedSqlException.SnapshotIsolationUpdateConflict($"{Database.DefaultSchemaName}.{table.Name}", batch.DatabaseFor(table).Name, table.HasClusteredIndex() ? (byte)2 : (byte)6);
         }
     }
 
