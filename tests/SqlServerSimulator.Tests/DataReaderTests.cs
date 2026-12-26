@@ -607,4 +607,53 @@ public sealed class DataReaderTests
         IsTrue(reader.IsClosed);
         AreEqual(-1, reader.RecordsAffected);
     }
+
+    /// <summary>
+    /// With another session holding a lock, the rows are produced ahead of the
+    /// reader on a thread of their own, which a reader moving on or closing
+    /// part way waits out before it runs the statement on.
+    /// </summary>
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void ReaderLeavingRowsBehind_WaitsOutTheirProduction(bool movesOn)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches(
+            "create table held (id int); insert held values (1)",
+            "create table t (id int primary key, s char(400) not null); insert t select value, 'x' from generate_series(1, 400)");
+        using var writer = simulation.CreateOpenConnection();
+        _ = writer.CreateCommand("begin tran; update held set id = 2").ExecuteNonQuery();
+        using var connection = simulation.CreateOpenConnection();
+        for (var round = 0; round < 300; round++)
+        {
+            using (var reader = connection.CreateCommand("select id, s from t; select 7").ExecuteReader())
+            {
+                Assert.IsTrue(reader.Read());
+                if (movesOn)
+                {
+                    Assert.IsTrue(reader.NextResult());
+                    Assert.IsTrue(reader.Read());
+                    Assert.AreEqual(7, reader.GetInt32(0));
+                }
+            }
+            Assert.AreEqual(400, connection.CreateCommand("select count(*) from t").ExecuteScalar());
+        }
+    }
+
+    /// <summary>A statement the reader leaves behind, waiting on another session's row, counts toward the command's timeout as it does being read.</summary>
+    [TestMethod]
+    public void ReaderLeavingABlockedStatement_TimesOut()
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches("create table t (id int primary key, s char(4000) not null); insert t select value, 'x' from generate_series(1, 100)");
+        using var writer = simulation.CreateOpenConnection();
+        _ = writer.CreateCommand("begin tran; update t set s = 'y' where id = 60").ExecuteNonQuery();
+        using var connection = simulation.CreateOpenConnection();
+        using var command = connection.CreateCommand("select id, s from t; select 7");
+        command.CommandTimeout = 1;
+        using var reader = command.ExecuteReader();
+        Assert.IsTrue(reader.Read());
+        Assert.AreEqual(-2, Assert.Throws<SimulatedSqlException>(() => reader.NextResult()).Number);
+    }
 }

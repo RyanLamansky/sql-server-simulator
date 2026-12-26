@@ -368,7 +368,7 @@ internal abstract class ResultStream
         connection.Simulation.RecordWait(connection.Session, "ASYNC_NETWORK_IO", Environment.TickCount64 - this.suspendedTicks);
         // Producing ahead of its client in the background, the statement is
         // timed only while its client waits on it (see AwaitBackground).
-        if (this.worker is null)
+        if (!this.OnWorker)
             connection.ResumeExecutionTimeout();
         if (this.hadThread)
             connection.CurrentExecutingThreadId = Environment.CurrentManagedThreadId;

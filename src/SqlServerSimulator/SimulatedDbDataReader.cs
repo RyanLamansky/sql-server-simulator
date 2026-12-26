@@ -67,6 +67,9 @@ public sealed class SimulatedDbDataReader : DbDataReader
     /// </summary>
     private bool MoveToNextOutcome(out SimulatedStatementOutcome outcome)
     {
+        // A statement still producing the rows left behind runs the outcome
+        // stream itself.
+        this.connection?.JoinBackgroundProduction();
         if (this.pendingOutcome is { } pending)
         {
             this.pendingOutcome = null;
@@ -712,6 +715,7 @@ public sealed class SimulatedDbDataReader : DbDataReader
     {
         if (this.pendingOutcome is not null || this.ranAhead is { Count: > 0 } || this.pendingFault is not null || this.closed)
             return;
+        this.connection?.JoinBackgroundProduction();
         using var culture = CultureScope.Engine();
         try
         {
