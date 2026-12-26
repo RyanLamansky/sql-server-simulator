@@ -239,7 +239,7 @@ partial class DatabaseImage
             heap.RowVersions.Clear();
         table.RowLocks.Clear();
         table.PageLocks.Clear();
-        table.SupersededKeyImages.Clear();
+        table.ForgetSupersededRows();
         table.KeyLockGroups.Clear();
         foreach (var key in table.KeyConstraints)
             key.Statistics.Snapshot = null;

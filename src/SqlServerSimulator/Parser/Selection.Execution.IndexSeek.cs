@@ -372,8 +372,8 @@ internal sealed partial class Selection
         // (probed 2026-10-03 against SQL Server 2025); true when there was one.
         bool AwaitDeletes() =>
             !plan.NoLockReader && !plan.SkipBlockedRows && !table.SupersededKeyImages.IsEmptyLockFree() && batch.ResolveSnapshotXidForRead(table, plan) is null
-            && (equalities.Count != 0 ? AwaitUncommittedDeletesMatching(table, batch, outerResolver, equalities)
-                : bounds.Count != 0 && AwaitUncommittedDeletesInRange(table, batch, outerResolver, bounds));
+            && (equalities.Count != 0 ? AwaitUncommittedDeletesMatching(source, table, batch, outerResolver, equalities)
+                : bounds.Count != 0 && AwaitUncommittedDeletesInRange(source, table, batch, outerResolver, bounds));
     }
 
     /// <summary>
@@ -477,7 +477,7 @@ internal sealed partial class Selection
     /// key alike: one type, as its name and collation spell it, which a
     /// promotion can hand back as a new instance at every call.
     /// </summary>
-    private static bool SameKeyType(SqlType a, SqlType b) =>
+    internal static bool SameKeyType(SqlType a, SqlType b) =>
         ReferenceEquals(a, b)
         || (a.GetType() == b.GetType() && a.ToString() == b.ToString() && a.Collation?.Name == b.Collation?.Name);
 
@@ -1142,9 +1142,9 @@ internal sealed partial class Selection
     // out another session's uncommitted delete of a row whose pre-image lies
     // inside every bounded column's range.
     private static bool AwaitUncommittedDeletesInRange(
-        HeapTable table, BatchContext batch, Func<MultiPartName, SqlValue>? outerResolver, Dictionary<int, RangeBoundExprs> bounds)
+        FromSource source, HeapTable table, BatchContext batch, Func<MultiPartName, SqlValue>? outerResolver, Dictionary<int, RangeBoundExprs> bounds)
     {
-        if (OtherSessionsDeletedRows(table, batch) is not { } deleted)
+        if (OtherSessionsDeletedRows(table, batch, SoughtBy(source, batch, outerResolver, equalities: null, bounds)) is not { } deleted)
             return false;
         var matched = false;
         var finds = RangeMatcher(table, batch, outerResolver, bounds);
@@ -1185,23 +1185,60 @@ internal sealed partial class Selection
     // writer's lock as a delete does, and a rolling-back delete has restored
     // its row before the entry retires — counting only tombstoned slots let a
     // seek read the key absent between the two and wait for nothing.
-    private static List<(byte[] Image, LockResource Lock)>? OtherSessionsDeletedRows(HeapTable table, BatchContext batch)
+    // Given the keys sought, it may leave out those that had none of them.
+    private static List<(byte[] Image, LockResource Lock)>? OtherSessionsDeletedRows(HeapTable table, BatchContext batch, SoughtKeys? sought)
     {
         if (table.SupersededKeyImages.IsEmptyLockFree())
             return null;
-        var session = batch.Connection.LockOwner;
         List<(byte[] Image, LockResource Lock)>? deleted = null;
-        foreach (var (owner, images) in table.SupersededKeyImages)
+        foreach (var (_, superseded) in table.SupersededRows(batch.Connection.LockOwner, sought))
         {
-            if (ReferenceEquals(owner, session))
-                continue;
-            foreach (var (_, superseded) in images)
-            {
-                foreach (var image in superseded)
-                    (deleted ??= []).Add((image, superseded.Lock));
-            }
+            foreach (var image in superseded)
+                (deleted ??= []).Add((image, superseded.Lock));
         }
         return deleted;
+    }
+
+    /// <summary>
+    /// The keys among which are all a seek by <paramref name="equalities"/>, or
+    /// where there are none by <paramref name="bounds"/>, looks for: those of
+    /// the columns equated with one value each, else of one equated with
+    /// several, else of one bounded; null where no column's values are sure to
+    /// be all it matches.
+    /// </summary>
+    private static SoughtKeys? SoughtBy(
+        FromSource source, BatchContext batch, Func<MultiPartName, SqlValue>? outerResolver, Dictionary<int, Expression[]>? equalities, Dictionary<int, RangeBoundExprs>? bounds)
+    {
+        if (equalities is { Count: not 0 })
+        {
+            List<(int Ordinal, SqlType Common, SqlValue Value)>? single = null;
+            (int Ordinal, SqlType Common, SqlValue[] Values)? several = null;
+            foreach (var (ordinal, valueSides) in equalities)
+            {
+                if (EvaluateProbeComponent(source, ordinal, valueSides, batch, outerResolver, out var complete) is not var (common, probes) || !complete)
+                    continue;
+                if (probes.Length == 1)
+                    (single ??= []).Add((ordinal, common, probes[0]));
+                else
+                    several ??= (ordinal, common, probes);
+            }
+            if (single is not null)
+            {
+                single.Sort(static (x, y) => x.Ordinal.CompareTo(y.Ordinal));
+                return new([.. single.Select(static column => column.Ordinal)], [.. single.Select(static column => column.Common)],
+                    new SqlValueKey([.. single.Select(static column => column.Value)]));
+            }
+            return several is var (at, type, values) ? new([at], [type], Array.ConvertAll(values, static value => new SqlValueKey([value]))) : null;
+        }
+        foreach (var (ordinal, bound) in bounds ?? [])
+        {
+            if (EvaluateRangeBounds(bound, source.StoredSchema[ordinal].Type, batch, outerResolver, out var common, out var hasLower, out var lower, out var hasUpper, out var upper) == BoundEval.Value
+                && (hasLower || hasUpper))
+            {
+                return new([ordinal], [common], hasLower ? new SqlValueKey([lower]) : null, bound.LowerInclusive, hasUpper ? new SqlValueKey([upper]) : null, bound.UpperInclusive);
+            }
+        }
+        return null;
     }
 
     // Orders a stored value against a probe, both brought to the type the
@@ -3830,6 +3867,10 @@ internal sealed partial class Selection
             return ClusteredScan.InPlace(table, this.Order.PlacesIn(table), this.Finds(table, batch));
         }
 
+        /// <summary>The keys among which are all the seek lists, where they are known (<see cref="SoughtBy"/>).</summary>
+        public SoughtKeys? Sought(BatchContext batch) =>
+            conjuncts is not null || this.bounds is null ? null : SoughtBy(this.source!, batch, this.outerResolver, this.equalities, this.bounds);
+
         /// <summary>What a row's image has to hold for the seek to list it.</summary>
         public Func<byte[], bool> Finds(HeapTable table, BatchContext batch) =>
             conjuncts is not null ? UnionMatcher(this.source!, table, batch, this.outerResolver, conjuncts)
@@ -3907,11 +3948,9 @@ internal sealed partial class Selection
             if (waits && !this.gathered)
             {
                 this.gathered = true;
-                foreach (var (owner, images) in table.SupersededKeyImages)
+                if (!table.SupersededKeyImages.IsEmptyLockFree())
                 {
-                    if (ReferenceEquals(owner, batch.Connection.LockOwner))
-                        continue;
-                    foreach (var (address, superseded) in images)
+                    foreach (var (address, superseded) in table.SupersededRows(batch.Connection.LockOwner, listing.Sought(batch)))
                     {
                         foreach (var image in superseded)
                             this.SetApart(image, address, seen, last);
@@ -4235,8 +4274,8 @@ internal sealed partial class Selection
     // matches when every equality column's value in its pre-delete image equals
     // one of that column's probes (EqualityMatcher).
     private static bool AwaitUncommittedDeletesMatching(
-        HeapTable table, BatchContext batch, Func<MultiPartName, SqlValue>? outerResolver, Dictionary<int, Expression[]> equalities) =>
-        OtherSessionsDeletedRows(table, batch) is { } deleted && AwaitDeletesMatching(table, batch, outerResolver, equalities, deleted);
+        FromSource source, HeapTable table, BatchContext batch, Func<MultiPartName, SqlValue>? outerResolver, Dictionary<int, Expression[]> equalities) =>
+        OtherSessionsDeletedRows(table, batch, SoughtBy(source, batch, outerResolver, equalities, bounds: null)) is { } deleted && AwaitDeletesMatching(table, batch, outerResolver, equalities, deleted);
 
     // The waits of AwaitUncommittedDeletesMatching once there are deletes to
     // match, apart so the closure its resolver builds is allocated only then.
@@ -4538,7 +4577,7 @@ internal sealed partial class Selection
     /// raising: the same type, or a promotion within the integers, the
     /// strings or <c>uniqueidentifier</c>.
     /// </summary>
-    private static bool ConvertsWithoutError(SqlType from, SqlType to) =>
+    internal static bool ConvertsWithoutError(SqlType from, SqlType to) =>
         ReferenceEquals(from, to)
         || (from.Category == to.Category && from.Category is SqlTypeCategory.Integer or SqlTypeCategory.String or SqlTypeCategory.UniqueIdentifier);
 

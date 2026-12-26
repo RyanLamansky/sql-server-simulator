@@ -349,7 +349,7 @@ internal sealed class HeapTable : SchemaObject
     {
         heap.ReclaimColumns = HasOffRowCapableColumn(storedColumns) ? storedColumns : null;
         this.Heap = heap;
-        this.SupersededKeyImages.Clear();
+        this.ForgetSupersededRows();
     }
 
     /// <summary>
@@ -1031,6 +1031,47 @@ internal sealed class HeapTable : SchemaObject
     /// </summary>
     public readonly ConcurrentDictionary<SessionToken, ConcurrentDictionary<(int PageIndex, int SlotIndex), SupersededRow>> SupersededKeyImages;
 
+    /// <summary>What finds a key among <see cref="SupersededKeyImages"/> once there are many.</summary>
+    public readonly SupersededKeys SupersededKeys = new();
+
+    /// <summary>
+    /// The rows <paramref name="session"/>'s open transaction has deleted or
+    /// rewritten, where <paramref name="own"/>, or else every other session's.
+    /// With <paramref name="sought"/>, those that had one of its keys, and
+    /// maybe others: the caller judges the images.
+    /// </summary>
+    public IEnumerable<((int Page, int Slot) Address, SupersededRow Row)> SupersededRows(SessionToken session, SoughtKeys? sought = null, bool own = false)
+    {
+        if (sought is { } keys && this.SupersededKeys.Find(this, keys, session, own) is { } rows)
+        {
+            foreach (var (address, owner) in rows)
+            {
+                if (this.SupersededKeyImages.TryGetValue(owner, out var images) && images.TryGetValue(address, out var superseded))
+                    yield return (address, superseded);
+            }
+            yield break;
+        }
+        var walked = 0;
+        foreach (var (owner, images) in this.SupersededKeyImages)
+        {
+            if (ReferenceEquals(owner, session) != own)
+                continue;
+            foreach (var (address, superseded) in images)
+            {
+                if (sought is not null)
+                    this.SupersededKeys.NoteWalked(++walked);
+                yield return (address, superseded);
+            }
+        }
+    }
+
+    /// <summary>Clears <see cref="SupersededKeyImages"/>, whose rows are no longer the table's.</summary>
+    internal void ForgetSupersededRows()
+    {
+        this.SupersededKeyImages.Clear();
+        this.SupersededKeys.Drop();
+    }
+
     /// <summary>
     /// How many rows <see cref="SupersededKeyImages"/> has been given, a row
     /// written again counting again: a statement that has judged them all looks
@@ -1063,7 +1104,11 @@ internal sealed class HeapTable : SchemaObject
         // start of buckets that drain as the rollback runs.
 #pragma warning disable SSS012 // IsEmpty answers yes once per map, at its last release, and sweeps its one stripe then.
         if (this.SupersededKeyImages.TryGetValue(owner, out var images) && images.TryRemove(address, out _) && images.IsEmpty)
+        {
             _ = this.SupersededKeyImages.TryRemove(owner, out _);
+            if (this.SupersededKeyImages.IsEmptyLockFree())
+                this.SupersededKeys.Drop();
+        }
 #pragma warning restore SSS012
     }
 

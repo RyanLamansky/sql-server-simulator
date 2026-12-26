@@ -74,6 +74,8 @@ public sealed class RaceTests
             foreach (var session in this.sessions)
                 session.Open();
             _ = this.Ask(0, $"create table t (k int not null, g int not null, v int not null default 0, c int not null default 1, {this.Shape}); {this.Fill}");
+            // Keys in flight are looked up in an index once there are hundreds, which these tables never have.
+            this.sessions[0].CurrentDatabase.Schemas[Database.DefaultSchemaName].HeapTables["t"].SupersededKeys.BuildsAtOnce = seed % 2 == 0;
             // Now and then the rows lie otherwise than their keys.
             if (this.random.Next(3) == 0 && this.Key() is var key)
                 _ = this.Ask(0, $"delete t where k = {key}; insert t (k, g) values ({key}, {key})");

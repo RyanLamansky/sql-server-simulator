@@ -299,20 +299,13 @@ internal sealed partial class Selection
             this.nextInFlight = 0;
             if (table.SupersededKeyImages.IsEmptyLockFree())
                 return;
-            var session = batch.Connection.LockOwner;
-            foreach (var (owner, images) in table.SupersededKeyImages)
+            var sought = lower is null && upper is null ? (SoughtKeys?)null : new(ordinals, commons, lower, lowerInclusive, upper, upperInclusive);
+            foreach (var (address, superseded) in table.SupersededRows(batch.Connection.LockOwner, sought))
             {
-                if (ReferenceEquals(owner, session))
-                    continue;
-                foreach (var (address, superseded) in images)
+                foreach (var image in superseded)
                 {
-                    foreach (var image in superseded)
-                    {
-                        if (this.TryReadKey(image, out var key) && this.IsWithinBounds(key) && this.IsAhead(new(key, address)))
-                        {
-                            (this.inFlight ??= []).Add((new(key, address), superseded.Lock));
-                        }
-                    }
+                    if (this.TryReadKey(image, out var key) && this.IsWithinBounds(key) && this.IsAhead(new(key, address)))
+                        (this.inFlight ??= []).Add((new(key, address), superseded.Lock));
                 }
             }
             this.inFlight?.Sort((x, y) => this.InReadOrder(x.At, y.At));

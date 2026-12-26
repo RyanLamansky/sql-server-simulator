@@ -1636,6 +1636,7 @@ internal sealed partial class BatchContext
             var noted = images[(pageIndex, slotIndex)];
             images[(pageIndex, slotIndex)] = ReferenceEquals(noted.Lock, resource) ? noted.Then(table, image, savepoints) : new SupersededRow(image, table.Heap.UniquifierOf((pageIndex, slotIndex)), resource, savepoints);
         }
+        table.SupersededKeys.Note(table, connection.LockOwner, (pageIndex, slotIndex), image);
         RaceSchedule.Point();
         _ = Interlocked.Increment(ref table.RowsSuperseded);
         RaceSchedule.Point();
@@ -1991,7 +1992,7 @@ internal sealed partial class BatchContext
     public void NoteKeyPutBack(HeapTable table, ReadOnlySpan<byte> image)
     {
         if (table.SupersededKeyImages.IsEmptyLockFree()
-            || !table.SupersededKeyImages.TryGetValue(this.Connection.LockOwner, out var own)
+            || !table.SupersededKeyImages.ContainsKey(this.Connection.LockOwner)
             || RowIdentityKey(table) is not var (ordinals, commons))
         {
             return;
@@ -1999,9 +2000,9 @@ internal sealed partial class BatchContext
         var schema = table.StoredColumns;
         if (!HeapSeekCache.TryComputeKey(image, ordinals, commons, schema, table.Heap, out var key))
             return;
-        foreach (var (address, superseded) in own)
+        foreach (var (address, superseded) in table.SupersededRows(this.Connection.LockOwner, new(ordinals, commons, key), own: true))
         {
-            if (!table.Heap.IsSlotTombstoned(address.PageIndex, address.SlotIndex))
+            if (!table.Heap.IsSlotTombstoned(address.Page, address.Slot))
                 continue;
             foreach (var prior in superseded)
             {
@@ -2035,17 +2036,11 @@ internal sealed partial class BatchContext
     {
         if (table.SupersededKeyImages.IsEmptyLockFree())
             return false;
-        var session = this.Connection.LockOwner;
         List<LockResource>? holders = null;
-        foreach (var (owner, images) in table.SupersededKeyImages)
+        foreach (var (_, superseded) in table.SupersededRows(this.Connection.LockOwner, new(ordinals, commons, key)))
         {
-            if (ReferenceEquals(owner, session))
-                continue;
-            foreach (var (_, superseded) in images)
-            {
-                if (CarriedKey(table, superseded, ordinals, commons, key))
-                    (holders ??= []).Add(superseded.Lock);
-            }
+            if (CarriedKey(table, superseded, ordinals, commons, key))
+                (holders ??= []).Add(superseded.Lock);
         }
         var waited = false;
         foreach (var resource in holders ?? [])
@@ -2090,31 +2085,27 @@ internal sealed partial class BatchContext
             table,
             image => HeapSeekCache.TryComputeKey(image, storageOrdinals, commons, table.StoredColumns, table.Heap, out var key) && key.Equals(probe),
             mode,
-            () => reportedKey ? DescribeUniqueKey(table, storageOrdinals, probe) : null);
+            () => reportedKey ? DescribeUniqueKey(table, storageOrdinals, probe) : null,
+            new(storageOrdinals, commons, probe));
 
     /// <summary>
     /// <see cref="AwaitSupersededKeyHolders"/> for a key no seek reaches, one
     /// holding a NULL or a computed column that isn't stored, which
     /// <paramref name="carried"/> says of an image whether it had. A caller
     /// tests <see cref="HeapTable.SupersededKeyImages"/> for emptiness first.
+    /// <paramref name="sought"/> has every key that can say so, where they are known.
     /// </summary>
-    public bool AwaitSupersededRows(HeapTable table, Func<byte[], bool> carried, LockMode mode, Func<(string Description, int IndexId)?>? reportedKey = null)
+    public bool AwaitSupersededRows(HeapTable table, Func<byte[], bool> carried, LockMode mode, Func<(string Description, int IndexId)?>? reportedKey = null, SoughtKeys? sought = null)
     {
-        var connection = this.Connection;
         List<LockResource>? holders = null;
-        foreach (var (owner, images) in table.SupersededKeyImages)
+        foreach (var (_, superseded) in table.SupersededRows(this.Connection.LockOwner, sought))
         {
-            if (ReferenceEquals(owner, connection.LockOwner))
-                continue;
-            foreach (var (_, superseded) in images)
+            foreach (var image in superseded)
             {
-                foreach (var image in superseded)
-                {
-                    if (!carried(image))
-                        continue;
-                    (holders ??= []).Add(superseded.Lock);
-                    break;
-                }
+                if (!carried(image))
+                    continue;
+                (holders ??= []).Add(superseded.Lock);
+                break;
             }
         }
 
@@ -2599,25 +2590,19 @@ internal sealed partial class BatchContext
             return false;
         var heap = table.Heap;
         var schema = table.StoredColumns;
-        var session = this.Connection.LockOwner;
-        foreach (var (owner, images) in table.SupersededKeyImages)
+        foreach (var (address, superseded) in table.SupersededRows(this.Connection.LockOwner, new(group.Ordinals, commons, lower, lowerInclusive, last, lastInclusive)))
         {
-            if (ReferenceEquals(owner, session))
-                continue;
-            foreach (var (address, superseded) in images)
+            var stands = heap.ReadLiveRow(address.Page, address.Slot) is { } live && HeapSeekCache.TryComputeKey(live, group.Ordinals, commons, schema, heap, out var liveKey) ? liveKey : (SqlValueKey?)null;
+            foreach (var image in superseded)
             {
-                var stands = heap.ReadLiveRow(address.PageIndex, address.SlotIndex) is { } live && HeapSeekCache.TryComputeKey(live, group.Ordinals, commons, schema, heap, out var liveKey) ? liveKey : (SqlValueKey?)null;
-                foreach (var image in superseded)
+                if (HeapSeekCache.TryComputeKey(image, group.Ordinals, commons, schema, heap, out var key)
+                    && (lower is not { } from || (HeapSeekCache.CompareKeys(key, from) is var low && (low > 0 || (low == 0 && lowerInclusive))))
+                    && (last is not { } to || (HeapSeekCache.CompareKeys(key, to) is var high && (high < 0 || (high == 0 && lastInclusive))))
+                    && (stands is { } standing && standing.Equals(key)
+                        ? Volatile.Read(ref heap.MutationGeneration) != generation
+                        : this.AwaitRowWritersOf(table, superseded.Lock, mode)))
                 {
-                    if (HeapSeekCache.TryComputeKey(image, group.Ordinals, commons, schema, heap, out var key)
-                        && (lower is not { } from || (HeapSeekCache.CompareKeys(key, from) is var low && (low > 0 || (low == 0 && lowerInclusive))))
-                        && (last is not { } to || (HeapSeekCache.CompareKeys(key, to) is var high && (high < 0 || (high == 0 && lastInclusive))))
-                        && (stands is { } standing && standing.Equals(key)
-                            ? Volatile.Read(ref heap.MutationGeneration) != generation
-                            : this.AwaitRowWritersOf(table, superseded.Lock, mode)))
-                    {
-                        return true;
-                    }
+                    return true;
                 }
             }
         }

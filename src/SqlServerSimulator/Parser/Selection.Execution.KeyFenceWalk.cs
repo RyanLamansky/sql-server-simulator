@@ -251,7 +251,7 @@ partial class Selection
         // `interval`; whether there was one.
         bool AwaitDeletesInside(KeyFenceInterval interval)
         {
-            if (OtherSessionsDeletedRows(table, batch) is not { } deleted)
+            if (OtherSessionsDeletedRows(table, batch, new(ordinals, commons, interval.Lower, interval.LowerInclusive, interval.Upper, interval.UpperInclusive)) is not { } deleted)
                 return false;
             var waited = false;
             foreach (var (image, resource) in deleted)

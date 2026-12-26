@@ -891,8 +891,13 @@ public sealed class SimulatedDbTransaction : DbTransaction
         }
         foreach (var table in tables)
         {
-            if (table.SupersededKeyImages.TryRemove(from, out var images))
-                table.SupersededKeyImages[to] = images;
+            if (!table.SupersededKeyImages.TryGetValue(from, out var images))
+                continue;
+            // Under both for a moment rather than neither, and then away from
+            // an index that knows them by the first.
+            table.SupersededKeyImages[to] = images;
+            _ = table.SupersededKeyImages.TryRemove(from, out _);
+            table.SupersededKeys.Drop();
         }
         foreach (var entry in this.PendingVersionEntries)
         {

@@ -166,6 +166,7 @@ internal sealed class HeapTableSnapshot
         // takes back its own by hand.
         this.heap.ReclaimColumns = this.heapLayout;
         table.Heap.InvalidateSeekJournal();
+        table.SupersededKeys.Drop();
         table.SystemVersioning = this.systemVersioning;
         table.IsHistoryTable = this.isHistoryTable;
         table.PeriodInheritedFromBase = this.periodInheritedFromBase;
