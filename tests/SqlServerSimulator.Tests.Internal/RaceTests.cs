@@ -37,7 +37,7 @@ public sealed class RaceTests
     {
         private static readonly string[] Shapes =
             ["primary key (k), index ig (g)", "primary key (k desc), index ig (g)", "primary key nonclustered (k), index cu unique clustered (g)", "index cx clustered (g), index ik (k)", "primary key nonclustered (k), index ig (g)",
-                "primary key (k), index ig (g) include (v)", "primary key (g desc, k)"];
+                "primary key (k), index ig (g) include (v)", "primary key (g desc, k)", "index cc clustered (c), index ik (k)", "index cc clustered (c desc), index ig (g)"];
 
         private static readonly string[] Reads =
         [
@@ -52,8 +52,8 @@ public sealed class RaceTests
         /// <summary>The keys, ten apart, so that one moved can land between two others.</summary>
         private readonly int[] keys;
 
-        /// <summary>Puts the rows of an empty table in.</summary>
-        public string Fill => $"insert t (k, g) select value * 10, value * 10 from generate_series(1, {this.keys.Length})";
+        /// <summary>Puts the rows of an empty table in, four at a time sharing a <c>c</c>, which some shapes cluster by.</summary>
+        public string Fill => $"insert t (k, g, c) select value * 10, value * 10, value / 4 from generate_series(1, {this.keys.Length})";
 
         public string Shape { get; }
 
@@ -72,7 +72,7 @@ public sealed class RaceTests
             this.sessions = [.. Enumerable.Range(0, sessions).Select(_ => simulation.CreateDbConnection())];
             foreach (var session in this.sessions)
                 session.Open();
-            _ = this.Ask(0, $"create table t (k int not null, g int not null, v int not null default 0, {this.Shape}); {this.Fill}");
+            _ = this.Ask(0, $"create table t (k int not null, g int not null, v int not null default 0, c int not null default 1, {this.Shape}); {this.Fill}");
             // Now and then the rows lie otherwise than their keys.
             if (this.random.Next(3) == 0 && this.Key() is var key)
                 _ = this.Ask(0, $"delete t where k = {key}; insert t (k, g) values ({key}, {key})");
@@ -246,7 +246,7 @@ public sealed class RaceTests
             world.Pick(
                 4,
                 "delete t where k = {k}", "delete t", "delete t where k = {k}; insert t (k, g) values ({k}, {k})", "update t set k = k + {by} where k = {k}", "update t set g = g + {by} where k = {k}", "update t set g = g where k = {k}",
-                "insert t (k, g) values ({k} + 5, {k} + 5)", "save tran s; delete t where k = {k}; rollback tran s; update t set k = k + {by} where k = {j}", "declare @i int = {k}; update t set k = k + 5 where k = @i; update t set k = k + {by} where k = @i + 5"),
+                "update t set g = -g where k = {k}", "insert t (k, g) values ({k} + 5, {k} + 5)", "save tran s; delete t where k = {k}; rollback tran s; update t set k = k + {by} where k = {j}", "declare @i int = {k}; update t set k = k + 5 where k = @i; update t set k = k + {by} where k = @i + 5"),
             static write => $"begin tran; {write}; rollback");
         var found = new List<List<int>>();
         return ([world.Script(0, writes[0], writes[1]), world.Script(1, writes[2], writes[3]), world.Reader(2, found)], () => world.Whole(found, writes));
@@ -283,6 +283,22 @@ public sealed class RaceTests
             world.Pick(4, "update t set k = k + {by} where k = {k}; update t set k = g where k <> g", "update t set k = k + {by} where k = {k}"),
             write => $"set xact_abort on; begin tran; {write}; {(write.Contains(';') && world.Heads() ? "commit" : "rollback")}");
         var read = world.One("select k from t where k in (10, 20, 30)", "select k from t where k = 30 or k = 10 or k = 20", "select k from t where k > 0", "select k from t");
+        var found = new List<List<int>>();
+        return ([world.Script(0, writes[0], writes[1]), world.Script(1, writes[2], writes[3]), world.Reader(2, found, read)], () => world.Whole(found, writes, read));
+    }, rows: 3, rounds: 40);
+
+    /// <summary>
+    /// A row an open change has out of the range a read looks in, and its
+    /// rollback puts back, is met there, though the read goes through its rows
+    /// in another key's order, in which the row never moved.
+    /// </summary>
+    [TestMethod]
+    public void RowsOutOfRangeAndBack_AreMetOnce() => Race(uniqueOnly: false, static world =>
+    {
+        var writes = Array.ConvertAll(
+            world.Pick(4, "update t set g = -g where k = {k}", "update t set g = g + 1000 where k = {k}", "update t set v = -1 where k = {k}"),
+            static write => $"begin tran; {write}; rollback");
+        var read = world.One("select k from t where g > 0 and g < 100", "select k from t where g > 0", "select k from t where g between 5 and 500 and v = 0", "select k from t with (repeatableread) where g > 0", "select k from t where g in (10, 20, 30)", "select k from t where g > 0 order by k");
         var found = new List<List<int>>();
         return ([world.Script(0, writes[0], writes[1]), world.Script(1, writes[2], writes[3]), world.Reader(2, found, read)], () => world.Whole(found, writes, read));
     }, rows: 3, rounds: 40);

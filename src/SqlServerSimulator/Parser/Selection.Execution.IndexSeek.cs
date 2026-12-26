@@ -3904,6 +3904,12 @@ internal sealed partial class Selection
                         _ = this.moved.Add(address);
                         this.SetApart(write.NewImage!, address, seen, last);
                         break;
+                    // Come into what the seek looks for with its place unchanged,
+                    // the places going by another key: listed with an open
+                    // change that had it out of there, it was left out.
+                    case Heap.SeekJournalKind.Update when !this.finds(write.OldImage!):
+                        this.SetApart(write.NewImage!, address, seen, last);
+                        break;
                 }
             }
         }
