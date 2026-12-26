@@ -1982,11 +1982,6 @@ partial class Simulation
         tracking?.RecordKeyMoves(context.Batch, table, keyMoves);
         table.NoteColumnsUpdated(updatedColumnOrdinals, affected.Count);
 
-        // Indexed-view maintenance: re-evaluate any unique-indexed view over
-        // this table on the post-update base rows and enforce uniqueness
-        // (Msg 2601). A violation rolls the statement back via the undo log.
-        context.Batch.Connection.Simulation.EnforceIndexedViews(table, context.Batch);
-
         // Incoming-FK cascade: if any of the updated rows participate in a
         // referenced key, fire the matching FK's UPDATE action against the
         // child tables. Filters internally on actually-changed referenced
@@ -2093,6 +2088,7 @@ partial class Simulation
             var unlocked = table.Heap.Insert(image, undoLog);
             if (unlocked.PageIndex >= 0)
             {
+                NoteInsertedViewRow(batch, table, unlocked, image);
                 IndexUsageAccounting.NoteWrite(batch, table, WriteKind.Insert, 1);
                 NoteInsertedRow(batch, table, unlocked);
                 if (table.FullTextIndex is not null)
@@ -2131,6 +2127,7 @@ partial class Simulation
         while (address == Heap.Refused);
         if (address.PageIndex >= 0)
         {
+            NoteInsertedViewRow(batch, table, address, image);
             IndexUsageAccounting.NoteWrite(batch, table, WriteKind.Insert, 1);
             NoteInsertedRow(batch, table, address);
             if (table.FullTextIndex is not null)
@@ -2142,6 +2139,12 @@ partial class Simulation
                 batch.LockRowPage(table, address.PageIndex, address.SlotIndex, LockMode.Exclusive, writes: true, inserted: true);
         }
         return address;
+    }
+
+    private static void NoteInsertedViewRow(BatchContext batch, HeapTable table, (int PageIndex, int SlotIndex) address, ReadOnlySpan<byte> image)
+    {
+        if (table.DependentIndexedViews.Count != 0)
+            NoteIndexedViewWrite(batch, table, address, before: null, DecodeFullRow(table, image.ToArray()));
     }
 
     // The statement's range of inserted rows, which the storage figures sort
@@ -2207,6 +2210,7 @@ partial class Simulation
         SqlValue[]? storedValues,
         ref KeyGapTest? gaps)
     {
+        var before = table.DependentIndexedViews.Count != 0 && table.Heap.ReadSlotBytes(pageIndex, slotIndex) is { } old ? DecodeFullRow(table, old) : null;
         for (var tests = 1; ; tests++)
         {
             var written = table.Heap.TryUpdateAt(
@@ -2219,6 +2223,8 @@ partial class Simulation
                 static state => state.lastTest || state.batch.GapsStillOpen(state.table, state.gaps),
                 guard,
                 storedValues);
+            if (written == Heap.RowWrite.Done && before is not null)
+                NoteIndexedViewWrite(batch, table, (pageIndex, slotIndex), before, DecodeFullRow(table, newImage));
             if (written != Heap.RowWrite.Refused)
                 return written == Heap.RowWrite.Done;
             gaps = ProbeForRewrite(batch, table, pageIndex, slotIndex, newImage);

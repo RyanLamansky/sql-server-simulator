@@ -142,6 +142,81 @@ public class WriteRouteRulesTests
         AreEqual("1,3", simulation.ExecuteScalar("select concat((select count(*) from b), ',', (select count(*) from g))"));
     }
 
+    /// <summary>Another session's row of the same view key is waited for at any level, and one of another key never.</summary>
+    [TestMethod]
+    [DataRow("read committed", false)]
+    [DataRow("read committed", true)]
+    [DataRow("read uncommitted", false)]
+    [DataRow("serializable", false)]
+    [DataRow("snapshot", false)]
+    public void IndexedView_WriterWaitsForItsOwnKeyAlone(string level, bool versions)
+    {
+        var simulation = Views();
+        simulation.ExecuteBatches("alter database current set allow_snapshot_isolation on", $"alter database current set read_committed_snapshot {(versions ? "on" : "off")}");
+        using var first = simulation.CreateOpenConnection();
+        using var second = simulation.CreateOpenConnection();
+        _ = second.CreateCommand($"set lock_timeout 0; set transaction isolation level {level}; begin tran; select {(level == "snapshot" ? "count(*) from b" : "0")}").ExecuteScalar();
+        _ = first.CreateCommand("begin tran; insert b values (10, 50)").ExecuteNonQuery();
+        _ = second.CreateCommand("insert b values (11, 60)").ExecuteNonQuery();
+        AreEqual(1222, Throws<SimulatedSqlException>(() => second.CreateCommand("insert b values (12, 50)").ExecuteNonQuery()).Number);
+        _ = first.CreateCommand("insert b values (13, 70); commit").ExecuteNonQuery();
+        AreEqual(2601, Throws<SimulatedSqlException>(() => second.CreateCommand("insert b values (12, 50)").ExecuteNonQuery()).Number);
+        _ = second.CreateCommand("commit").ExecuteNonQuery();
+        AreEqual("5,50,60,70", simulation.ExecuteScalar("select string_agg(k, ',') within group (order by k) from b"));
+        AreEqual(0, simulation.ExecuteScalar("select count(*) from sys.dm_tran_locks where resource_type <> 'DATABASE'"));
+    }
+
+    /// <summary>A cascade is judged by what it leaves, whichever child it reaches first.</summary>
+    [TestMethod]
+    [DataRow("c1", "c2")]
+    [DataRow("c2", "c1")]
+    public void IndexedView_JudgesACascadeOnceItIsDone(string firstChild, string secondChild)
+    {
+        var simulation = new Simulation();
+        var children = new Dictionary<string, string>
+        {
+            ["c1"] = "create table c1 (id int not null primary key, pid int null references p (id) on delete cascade)",
+            ["c2"] = "create table c2 (id int not null primary key, pid int null references p (id) on delete set null)",
+        };
+        simulation.ExecuteBatches(
+            "create table p (id int not null primary key); insert p values (1), (2)",
+            children[firstChild],
+            children[secondChild],
+            "insert c1 values (1, 1), (2, 2); insert c2 values (1, 1), (2, null)",
+            "create view cv with schemabinding as select c1.id, c2.pid from dbo.c1 join dbo.c2 on c2.id = c1.id",
+            "create unique clustered index ux on cv (pid)",
+            "delete p where id = 1");
+        AreEqual("1|", simulation.ExecuteScalar("select concat(count(*), '|', max(pid)) from cv"));
+    }
+
+    /// <summary>
+    /// A cascade gives a join view its row from two tables at once, and waits
+    /// for the row another session is writing in a third that it joins to: the
+    /// two would each commit a row of one key.
+    /// </summary>
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void IndexedView_ACascadeWaitsForTheRowItJoins(bool versions)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches(
+            $"alter database current set read_committed_snapshot {(versions ? "on" : "off")}",
+            "create table p (id int not null primary key); insert p values (1), (2)",
+            "create table c (id int not null primary key, pid int not null references p (id) on update cascade); create index ic on c (pid); insert c values (1, 1), (2, 2)",
+            "create table d (id int not null primary key, pid int not null, k int not null); create index id on d (pid); insert d values (1, 1, 100), (3, 7, 300)",
+            "create view jv with schemabinding as select d.k from dbo.p join dbo.c on c.pid = p.id join dbo.d on d.pid = p.id",
+            "create unique clustered index ux on jv (k)");
+        using var first = simulation.CreateOpenConnection();
+        using var second = simulation.CreateOpenConnection();
+        _ = second.CreateCommand("set lock_timeout 0").ExecuteNonQuery();
+        _ = first.CreateCommand("begin tran; insert d values (10, 9, 100)").ExecuteNonQuery();
+        AreEqual(1222, Throws<SimulatedSqlException>(() => second.CreateCommand("update p set id = 9 where id = 2").ExecuteNonQuery()).Number);
+        _ = second.CreateCommand("update p set id = 8 where id = 2; update p set id = 2 where id = 8").ExecuteNonQuery();
+        _ = first.CreateCommand("commit").ExecuteNonQuery();
+        AreEqual(2601, Throws<SimulatedSqlException>(() => second.CreateCommand("update p set id = 9 where id = 2").ExecuteNonQuery()).Number);
+    }
+
     /// <summary>One only disabled judges none, and what was written meanwhile keeps it from being rebuilt.</summary>
     [TestMethod]
     [DataRow("alter index ux on iv rebuild")]

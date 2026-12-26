@@ -257,6 +257,77 @@ public sealed class RaceTests
         return ([world.Script(0, writes[0], writes[1]), world.Script(1, writes[2], writes[3]), world.Reader(2, found)], () => world.Whole(found, writes));
     });
 
+    /// <summary>A unique index over a view stays one, whatever the isolation level its writers run at and however they end.</summary>
+    [TestMethod]
+    public void IndexedViews_StayUnique() => Race(uniqueOnly: false, static world =>
+    {
+        if (world.Ask(0, "select isnull(object_id('w'), 0)")[0] == 0)
+        {
+            _ = world.Ask(0, "alter database current set allow_snapshot_isolation on; create table w (id int identity primary key, k int not null, g int not null)");
+            if (world.Heads())
+                _ = world.Ask(0, "alter database current set read_committed_snapshot on");
+            _ = world.Ask(0, "create view wk with schemabinding as select id, k from dbo.w");
+            _ = world.Ask(0, "create unique clustered index uk on wk (k)");
+            _ = world.Ask(0, "create view wg with schemabinding as select g, count_big(*) as n from dbo.w group by g");
+            _ = world.Ask(0, "create unique clustered index ug on wg (g)");
+        }
+        string Write() => world.One("begin tran; {w}; commit", "begin tran; {w}; rollback", "{w}", "begin tran; {w}; {w}; commit", "set transaction isolation level snapshot; begin try begin tran; {w}; commit end try begin catch if @@trancount > 0 rollback end catch; set transaction isolation level read committed")
+            .Replace("{w}", world.One("insert w (k, g) values (1, 1)", "insert w (k, g) values (2, 1)", "insert w (k, g) values (3, 2)", "update w set k = 1 where k = 2", "update w set k = 5 - k, g = 3 - g", "delete w where k = 1", "delete w where g = 2"));
+        string[] writes = [Write(), Write(), Write(), Write(), Write(), Write()];
+        return ([world.Script(0, writes[..2]), world.Script(1, writes[2..4]), world.Script(2, writes[4..])], () =>
+            world.Ask(0, "select count(*) - count(distinct k) from w")[0] is not 0 and var twice ? $"{twice} keys twice\n{string.Join('\n', writes)}" : null);
+    });
+
+    /// <summary>So does one over a join, a row of which may come of three sessions' writes, or of one's cascade beside another's.</summary>
+    [TestMethod]
+    public void JoinViews_StayUnique() => Race(uniqueOnly: false, static world =>
+    {
+        if (world.Ask(0, "select isnull(object_id('jp'), 0)")[0] == 0)
+        {
+            _ = world.Ask(0, "alter database current set allow_snapshot_isolation on; create table jp (id int primary key)");
+            if (world.Heads())
+                _ = world.Ask(0, "alter database current set read_committed_snapshot on");
+            var (child, other) = (world.One("cascade", "set null", "set default"), world.One("", "references jp (id) on update cascade on delete set default", "references jp (id) on update cascade on delete cascade"));
+            _ = world.Ask(0, $"create table jc (id int identity primary key, pid int null default 1 references jp (id) on update cascade on delete {child}); create table jd (id int identity primary key, pid int null default 2 {other}, k int not null)");
+            if (world.Heads())
+                _ = world.Ask(0, "create index ic on jc (pid); create index id on jd (pid)");
+            _ = world.Ask(0, world.Heads()
+                ? "create view jv with schemabinding as select jc.id, jd.k from dbo.jp join dbo.jc on jc.pid = jp.id join dbo.jd on jd.pid = jp.id"
+                : "create view jv with schemabinding as select jc.id, jd.k from dbo.jd join dbo.jc on jc.pid = jd.pid join dbo.jp on jp.id = jc.pid");
+            _ = world.Ask(0, "create unique clustered index uk on jv (k)");
+        }
+        string Write() => world.One("begin tran; {w}; commit", "begin tran; {w}; rollback", "{w}", "begin tran; {w}; {w}; commit", "set transaction isolation level snapshot; begin try begin tran; {w}; commit end try begin catch if @@trancount > 0 rollback end catch; set transaction isolation level read committed")
+            .Replace("{w}", world.One("insert jp values (1)", "insert jp values (2)", "insert jc (pid) values (1)", "insert jc (pid) values (2)", "insert jd (pid, k) values (1, 1)", "insert jd (pid, k) values (2, 1)", "insert jd (pid, k) values (3, 1)",
+                "update jp set id = 3 where id = 1", "update jp set id = 1 where id = 3", "update jd set k = 1 where pid = 2", "update jd set pid = 2 where pid = 1", "delete jp where id = 2", "delete jp where id = 1", "delete jd where pid = 1",
+                "merge jp using (values (1), (3)) s(i) on jp.id = s.i when matched then delete when not matched then insert values (s.i);"));
+        string[] writes = [Write(), Write(), Write(), Write(), Write(), Write()];
+        return ([world.Script(0, writes[..2]), world.Script(1, writes[2..4]), world.Script(2, writes[4..])], () =>
+            world.Ask(0, "select count(*) - count(distinct jd.k) from jp join jc on jc.pid = jp.id join jd on jd.pid = jp.id")[0] is not 0 and var twice ? $"{twice} keys twice\n{string.Join('\n', writes)}" : null);
+    });
+
+    /// <summary>
+    /// A cascade that gives a join view a row, in two of its tables at once,
+    /// beside a commit of one just like it, which must not cancel the cascade's
+    /// out of what is judged.
+    /// </summary>
+    [TestMethod]
+    public void CascadeBesideItsLike_StaysUnique() => Race(uniqueOnly: false, static world =>
+    {
+        if (world.Ask(0, "select isnull(object_id('lp'), 0)")[0] == 0)
+        {
+            _ = world.Ask(0, "create table lp (id int primary key); create table lc (id int primary key, pid int not null references lp (id)); create table ld (id int identity primary key, pid int not null default 2 references lp (id) on delete set default, k int not null)");
+            if (world.Heads())
+                _ = world.Ask(0, "alter database current set read_committed_snapshot on");
+            if (world.Heads())
+                _ = world.Ask(0, "create index ic on lc (pid); create index id on ld (pid)");
+            _ = world.Ask(0, "create view lv with schemabinding as select lc.id, ld.k from dbo.lp join dbo.lc on lc.pid = lp.id join dbo.ld on ld.pid = lp.id");
+            _ = world.Ask(0, "create unique clustered index uk on lv (k)");
+        }
+        _ = world.Ask(0, "delete ld; delete lc; delete lp; insert lp values (1), (2); insert lc values (1, 2); insert ld (pid, k) values (1, 1)");
+        return ([world.Script(0, "delete lp where id = 1"), world.Script(1, "insert ld (pid, k) values (2, 1)")], () =>
+            world.Ask(0, "select count(*) - count(distinct ld.k) from lp join lc on lc.pid = lp.id join ld on ld.pid = lp.id")[0] is not 0 ? "the key twice" : null);
+    });
+
     /// <summary>
     /// A TRUNCATE as other sessions' commits let versions of its rows go, and
     /// the rows written after it, leave every row its own large value.

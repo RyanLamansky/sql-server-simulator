@@ -871,7 +871,6 @@ partial class Simulation
             RequireDefaultedParents(fk, newPairs, context, verb);
         tracking?.RecordKeyMoves(context.Batch, childTable, keyMoves);
         childTable.NoteColumnsUpdated(fk.ChildColumnOrdinals, newPairs.Count);
-        context.Batch.Connection.Simulation.EnforceIndexedViews(childTable, context.Batch);
         // Recurse: the child rows just got their FK columns rewritten — if
         // those columns are themselves a key referenced by another FK, that
         // FK's UPDATE action fires. Under a parent's DELETE too, the change to

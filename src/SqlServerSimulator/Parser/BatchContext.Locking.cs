@@ -294,6 +294,53 @@ internal sealed partial class BatchContext
     }
 
     /// <summary>
+    /// Takes X to the transaction's end on each of <paramref name="keys"/> of
+    /// <paramref name="view"/>'s unique <paramref name="index"/>, waiting for
+    /// whoever holds one (<see cref="IndexedViewKeyLock"/>), or, <paramref name="together"/>,
+    /// on them all at once where nobody holds any.
+    /// </summary>
+    public void LockIndexedViewKeys(Schemas.View view, Storage.Index index, HashSet<SqlValueKey> keys, bool together)
+    {
+        var connection = this.Connection;
+        var owner = connection.LockOwner;
+        var locks = connection.Simulation.LockManager;
+        if (locks.IsHeldBy(view.KeysLock, LockMode.Exclusive, owner))
+            return;
+        if (together && locks.TryAcquire(view.KeysLock, LockMode.Exclusive, owner, timeoutMillis: 0) is LockAcquireOutcome.Granted or LockAcquireOutcome.GrantedAfterWait)
+        {
+            this.KeepToTransactionEnd(view.KeysLock, LockMode.Exclusive, owner);
+            return;
+        }
+        if (!locks.IsHeldBy(view.KeysLock, LockMode.IntentExclusive, owner))
+            this.AcquireTransactionLock(view.KeysLock, LockMode.IntentExclusive);
+        foreach (var key in keys)
+        {
+            while (true)
+            {
+                var keyLock = view.KeyLocks.GetOrAdd((index, key), static (name, registry) => new IndexedViewKeyLock(registry, name), view.KeyLocks);
+                if (locks.IsHeldBy(keyLock.Resource, LockMode.Exclusive, owner))
+                    break;
+                locks.Acquire(keyLock.Resource, LockMode.Exclusive, owner, connection.LockTimeoutMillis);
+                // Its last holder may have ended, and taken it out, meanwhile.
+                if (view.KeyLocks.TryGetValue((index, key), out var registered) && ReferenceEquals(registered, keyLock))
+                {
+                    this.KeepToTransactionEnd(keyLock.Resource, LockMode.Exclusive, owner);
+                    break;
+                }
+                locks.Release(keyLock.Resource, LockMode.Exclusive, owner);
+            }
+        }
+    }
+
+    private void KeepToTransactionEnd(LockResource resource, LockMode mode, SessionToken owner)
+    {
+        if (this.Connection.CurrentTransaction is { } transaction)
+            transaction.HeldLocks.Add((resource, mode, owner));
+        else
+            this.StatementSchemaLocks.Add((resource, mode, owner));
+    }
+
+    /// <summary>
     /// Lets go of one hold <see cref="LockDefinitionName"/> took on
     /// <paramref name="leaf"/>'s name for a statement that found nothing to
     /// change under it — a <c>DROP</c> of a missing object — so the name isn't
@@ -4198,16 +4245,7 @@ internal sealed partial class BatchContext
             this.readPastWrites?.Clear();
             return;
         }
-        // Release in reverse acquisition order — symmetric to a stack of
-        // acquires. Phase 0 has no order-dependent semantics in release
-        // (every Sch-S / Sch-M release pulses the gate independently), but
-        // the LIFO discipline matches structured-locking convention.
-        for (var i = this.StatementSchemaLocks.Count - 1; i >= 0; i--)
-        {
-            var (resource, mode, owner) = this.StatementSchemaLocks[i];
-            manager.Release(resource, mode, owner);
-        }
-        this.StatementSchemaLocks.Clear();
+        manager.ReleaseAll(this.StatementSchemaLocks);
         this.noWaitTables?.Clear();
         this.pageLockedWrites?.Clear();
         this.readPastWrites?.Clear();

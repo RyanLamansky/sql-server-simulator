@@ -664,7 +664,6 @@ partial class Simulation
             EvaluateComputedColumns(target, targetValues, batch);
             EnforceNotNull(target, targetValues);
             RowSecurity.EnforceBlock(batch, target, Schemas.BlockOperation.AfterInsert, targetValues);
-            NoteIndexedViewWrite(batch, target, deletes: false);
             var undoLog = target.IsTableVariable ? batch.CurrentTableVarUndoLog : batch.CurrentUndoLog;
             var storedValues = ProjectStoredValues(target, targetValues);
             // A guard per row, so a key set the statement cached for a

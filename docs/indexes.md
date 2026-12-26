@@ -614,20 +614,30 @@ A write to a base table under a session option an indexed view refuses (`ANSI_NU
 ### DML enforcement (Msg 2601)
 
 Each base table the view references gets the view registered on its `HeapTable.DependentIndexedViews` (collected at CREATE INDEX time by re-parsing the body under a `BatchContext.DependencySink` that records every resolved base table + nested schema-bound view).
-After an INSERT or UPDATE applies its heap writes, `EnforceIndexedViews(mutatedTable, batch)` re-evaluates each dependent view (full re-evaluation per statement — the accepted cost) and checks every UNIQUE index for a duplicate key, raising **Msg 2601** naming the schema-qualified view + index and rendering the key (`Cannot insert duplicate key row in object 'schema.view' with unique index 'ix' …` — same text on INSERT and UPDATE).
+Whatever writes a row of such a table notes it as it stood and stands (`NoteIndexedViewWrite`, called where a row is inserted, rewritten or deleted), and once the statement has written them all, ahead of its triggers, one of which could commit a duplicate or take it away, `EnforceNotedIndexedViews` judges each view over them (`Simulation.IndexedViewKeys.cs`):
+
+- The view's body, over the noted rows alone in place of their table (`IndexedViewReads`), gives the rows the view gains and loses; one it gains and loses alike changes nothing.
+  A join's other tables are read locking, whatever the session's level, as real maintains a view, and from the noted rows on: with an index to seek by, only a row they join to is waited for, and without one, any that is being written.
+  Where a cascade has written several of the view's tables, each one's rows are run through it so for the wait alone, and what the view gains and loses is told from the whole of it, before the statement and after, both derived from one reading of each table.
+- The statement takes X on each of their keys in each unique index to its transaction's end (`IndexedViewKeyLock`), waiting for whoever holds it.
+  For an index on a value computed over a group, a count, those are the values its groups had and have, read once the groups are locked.
+- The view is then evaluated over all that is committed and the transaction's own, a row another session is writing as it last was committed (`ViewAroundWrites`), and a key gained that two of them have is **Msg 2601**, naming the schema-qualified view and index and rendering the key.
+
+So a writer of the same key waits, under `READ_COMMITTED_SNAPSHOT`, `SNAPSHOT` and `READ UNCOMMITTED` too, and one of another key doesn't, as on real (`tools/concurrency/scenarios/indexed-views.txt`, probed 2026-12-26 against SQL Server 2025).
+Judged by a read of the whole view at the session's level, two sessions each committed one key under row versioning, and writers of unrelated keys waited for each other and deadlocked.
+Real's plan for a statement moving a row between two groups scans the view and waits on a third one's writer too, and one that reads a joined table through an index doesn't wait for a change of a column the index lacks, where a lock here is on the whole row.
+The wait shows in `sys.dm_os_waiting_tasks` and a deadlock report without the view's name or the key.
 The violation throws inside the mutation body, so `RunMutation`'s undo log rolls the statement back (statement atomicity).
 The hook is zero-cost (`DependentIndexedViews.Count == 0` guard) for the overwhelmingly common no-indexed-view case.
 
 `CREATE INDEX` on a view re-parses the body three times — the qualifying-battery shape scan, the create-time duplicate-key materialization, and this dependency collection — each in a child `BatchContext` that executes outside the dispatch loop.
 Each therefore **releases its own statement schema locks** (`ReleaseStatementSchemaLocks` in the `finally`) rather than relying on the loop's release: without that, the Sch-S the body took on each base table outlives the statement and the connection, and the next connection's Sch-M on that table — a `DROP TABLE` / `ALTER TABLE` — waits forever.
 
-An INSERT, an UPDATE, a MERGE and a bulk load judge the views over the table they write.
-A row written beside the statement's own — by an `OUTPUT … INTO`, a delete or a foreign key's cascade — has its table noted (`NoteIndexedViewWrite`), and the views over what was noted are judged once the statement has written every row (`EnforceNotedIndexedViews`), ahead of its triggers, one of which could commit a duplicate or take it away; such a statement writes its rows before it sends any to its client.
+A statement over such a table writes its rows before it sends any to its client.
 A trigger on a table a cascade reaches runs with the cascade, before the views are judged, where real judges them first.
 A disabled view index enforces nothing, and rebuilding one the rows have meanwhile come to duplicate is Msg 1505 (probed 2026-12-26 against SQL Server 2025).
 
 **A delete can duplicate a key** that holds an aggregate: over a view grouping rows with a unique index on `COUNT_BIG(*)`, deleting a row of a group of two leaves two groups of one, and is Msg 2601 (probed 2026-12-26 against SQL Server 2025).
-A delete takes other keys only away, so no view that doesn't group its rows is judged for one: judging a join's made each single-row delete from a 20,000-row table cost 40 ms (Release, measured 2026-12-26).
 
 `FROM <view> WITH (NOEXPAND)` is accepted over a view with an enabled unique clustered index; results are identical since the simulator always expands.
 Over any other view or a table it is **Msg 8171** (state 2, at the line of the object's name in a batch and a module alike), on a write's target state 1; an `INDEX` hint naming no index of the view is Msg 308, and one without `NOEXPAND` sends the warning **Msg 4430** (`Selection.ValidateViewIndexHints`; probed 2026-10-04 against SQL Server 2025).

@@ -185,63 +185,6 @@ partial class Simulation
     }
 
     /// <summary>
-    /// Re-evaluates every indexed view that references <paramref name="mutatedTable"/>
-    /// as a base and enforces each view's UNIQUE index, raising
-    /// <strong>Msg 2601</strong> (naming the schema-qualified view + index and
-    /// rendering the duplicate key) on a collision. Called after an INSERT /
-    /// UPDATE has applied its heap writes, so the re-evaluation sees the new
-    /// base rows; a violation propagates and <c>RunMutation</c>'s undo log
-    /// rolls the statement back (statement atomicity). Zero-cost when the
-    /// table has no dependent indexed views. Deletes alone, <paramref name="onlyDeletes"/>,
-    /// take rows out of a view and can only duplicate a key that holds a value
-    /// computed over them, a group's count (probed 2026-12-26 against SQL
-    /// Server 2025).
-    /// </summary>
-    internal void EnforceIndexedViews(HeapTable mutatedTable, BatchContext batch, bool onlyDeletes = false)
-    {
-        bool IsJudged(View view, StoredIndex index) =>
-            index is { IsUnique: true, IsDisabled: false }
-            && (!onlyDeletes || (view.GroupsRows && Array.Exists(index.KeyColumns, column => !ViewColumnPassesThrough(view, column.StorageOrdinal))));
-
-        if (mutatedTable.DependentIndexedViews.Count == 0)
-            return;
-        foreach (var view in mutatedTable.DependentIndexedViews)
-        {
-            if (!view.Indexes.Exists(index => IsJudged(view, index)))
-                continue;
-
-            var (schema, rows) = this.MaterializeViewForEnforcement(batch, view);
-            var qualifiedViewName = $"{view.Schema.Name}.{view.Name}";
-            foreach (var index in view.Indexes)
-            {
-                if (!IsJudged(view, index))
-                    continue;
-                if (FindFirstDuplicateViewKey(index, schema, rows) is { } dupKey)
-                    throw SimulatedSqlException.ViolationOfUniqueIndex(index.Name, qualifiedViewName, FormatIndexKeyValues(dupKey));
-            }
-        }
-    }
-
-    /// <summary>Notes a write of <paramref name="table"/> whose indexed views the statement is to judge once it is done (<see cref="BatchContext.IndexedViewWrites"/>).</summary>
-    private static void NoteIndexedViewWrite(BatchContext batch, HeapTable table, bool deletes)
-    {
-        if (table.DependentIndexedViews.Count == 0)
-            return;
-        var writes = batch.IndexedViewWrites ??= new(ReferenceEqualityComparer.Instance);
-        writes[table] = deletes && writes.GetValueOrDefault(table, true);
-    }
-
-    /// <summary>Judges the indexed views over what the statement has noted so far (<see cref="NoteIndexedViewWrite"/>).</summary>
-    internal static void EnforceNotedIndexedViews(BatchContext batch)
-    {
-        if (batch.IndexedViewWrites is not { } writes)
-            return;
-        batch.IndexedViewWrites = null;
-        foreach (var (table, onlyDeletes) in writes)
-            batch.Connection.Simulation.EnforceIndexedViews(table, batch, onlyDeletes);
-    }
-
-    /// <summary>
     /// Msg 1505 for the first of <paramref name="indexes"/>, unique ones of
     /// <paramref name="view"/> about to be enabled again, that the rows
     /// written while it was disabled leave a duplicate key in.
@@ -269,14 +212,15 @@ partial class Simulation
         var seen = new HashSet<SqlValueKey>();
         foreach (var rowBytes in rows)
         {
-            var key = new SqlValue[index.KeyColumns.Length];
-            for (var k = 0; k < key.Length; k++)
-                key[k] = RowDecoder.DecodeColumn(schema, rowBytes, index.KeyColumns[k].StorageOrdinal);
+            var key = ViewKeyOf(index, schema, rowBytes);
             if (!seen.Add(new SqlValueKey(key)))
                 return key;
         }
         return null;
     }
+
+    private static SqlValue[] ViewKeyOf(StoredIndex index, SqlType[] schema, byte[] row) =>
+        Array.ConvertAll(index.KeyColumns, column => RowDecoder.DecodeColumn(schema, row, column.StorageOrdinal));
 
     /// <summary>
     /// Executes a view body once and materializes its rows into a list, paired
@@ -284,7 +228,7 @@ partial class Simulation
     /// <see cref="InvokeViewCore"/>'s child-batch construction but returns the
     /// full result eagerly (enforcement needs to re-scan the rows per index).
     /// </summary>
-    private (SqlType[] Schema, List<byte[]> Rows) MaterializeViewForEnforcement(BatchContext outerBatch, View view)
+    private (SqlType[] Schema, List<byte[]> Rows) MaterializeViewForEnforcement(BatchContext outerBatch, View view, IndexedViewReads? reads = null)
     {
         var connection = outerBatch.Connection;
         if (connection.NestingLevel >= SimulatedDbConnection.MaxNestingLevel)
@@ -306,7 +250,11 @@ partial class Simulation
         connection.QuotedIdentifiers = view.UsesQuotedIdentifier;
         var savedAnsiNulls = connection.AnsiNulls;
         connection.AnsiNulls = view.UsesAnsiNulls;
-        var innerBatch = new BatchContext(bodyCommand, variables, dummyFrame) { SuppressDiagnosticsResolution = true };
+        var innerBatch = new BatchContext(bodyCommand, variables, dummyFrame)
+        {
+            SuppressDiagnosticsResolution = true,
+            IndexedViewReads = reads ?? new(standIns: null, dirty: false),
+        };
         innerBatch.AdoptStatementFreezeFrom(outerBatch);
         connection.NestingLevel++;
         try

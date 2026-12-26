@@ -1100,13 +1100,7 @@ public sealed class SimulatedDbTransaction : DbTransaction
     /// </summary>
     private void ReleaseAllLocks()
     {
-        var manager = this.simulation.LockManager;
-        for (var i = this.HeldLocks.Count - 1; i >= 0; i--)
-        {
-            var (resource, mode, owner) = this.HeldLocks[i];
-            manager.Release(resource, mode, owner);
-        }
-        this.HeldLocks.Clear();
+        this.simulation.LockManager.ReleaseAll(this.HeldLocks);
         // Transaction-owned application locks release with the transaction —
         // their manager holds rode the HeldLocks entries above; only the
         // owner-view ledger needs clearing here.

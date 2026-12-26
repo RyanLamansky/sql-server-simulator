@@ -196,6 +196,12 @@ internal sealed class LockResource
     /// </summary>
     public DefinitionLock? Definition;
 
+    /// <summary>The key of an indexed view this resource locks, for an <see cref="IndexedViewKeyLock"/>, whose final release takes it out of its registry; <c>null</c> otherwise.</summary>
+    public IndexedViewKeyLock? ViewKey;
+
+    /// <summary>Whether this resource locks a key of an indexed view, or its every key (<see cref="LockManager.ReleaseAll"/>).</summary>
+    public bool GuardsViewKeys;
+
     /// <summary>Set for an application lock (<c>sp_getapplock</c>), which the lock counters report apart.</summary>
     public bool IsApplicationLock;
 
@@ -764,6 +770,37 @@ internal sealed class LockManager
     }
 
     /// <summary>
+    /// Releases each of <paramref name="held"/>, last to first, and empties it.
+    /// The keys of indexed views go after everything else: whoever waits for one
+    /// reads the rows its holder wrote, which count as committed once their own
+    /// locks are gone.
+    /// </summary>
+    public void ReleaseAll(List<(LockResource Resource, LockMode Mode, SessionToken Owner)> held)
+    {
+        var viewKeys = false;
+        for (var i = held.Count - 1; i >= 0; i--)
+        {
+            var (resource, mode, owner) = held[i];
+            if (resource.GuardsViewKeys)
+            {
+                viewKeys = true;
+                continue;
+            }
+            this.Release(resource, mode, owner);
+            RaceSchedule.Point();
+        }
+        for (var i = held.Count - 1; viewKeys && i >= 0; i--)
+        {
+            var (resource, mode, owner) = held[i];
+            if (!resource.GuardsViewKeys)
+                continue;
+            this.Release(resource, mode, owner);
+            RaceSchedule.Point();
+        }
+        held.Clear();
+    }
+
+    /// <summary>
     /// Releases one acquisition of <paramref name="mode"/> by
     /// <paramref name="owner"/>. Re-entrant acquires must match release
     /// 1-for-1; the final release of a (owner, mode) pair removes the
@@ -817,6 +854,8 @@ internal sealed class LockManager
                         }
                         if (resource.Definition is { } definition && resource.Holders.Count == 0 && resource.Queue is not { Count: > 0 })
                             definition.Unregister();
+                        if (resource.ViewKey is { } viewKey && resource.Holders.Count == 0 && resource.Queue is not { Count: > 0 })
+                            viewKey.Unregister();
                         Monitor.PulseAll(this.gate);
                         RaceSchedule.LockReleased();
                     }

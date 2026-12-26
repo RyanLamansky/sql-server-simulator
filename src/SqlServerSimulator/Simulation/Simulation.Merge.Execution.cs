@@ -1859,11 +1859,6 @@ partial class Simulation
         if (!insteadOfUpdate && pendingUpdates.Count > 0)
             EnforceOutgoingForeignKeys(destinationTable, pendingUpdates.ConvertAll(static row => row.NewValues), context, "MERGE", updatedOrdinals: updatedColumnOrdinals);
 
-        // The written rows judged against any unique-indexed view over the
-        // table, as an INSERT's and an UPDATE's are (Msg 2601).
-        if ((!insteadOfUpdate && pendingUpdates.Count > 0) || (!insteadOfInsert && pendingInserts.Count > 0))
-            context.Batch.Connection.Simulation.EnforceIndexedViews(destinationTable, context.Batch);
-
         // Incoming-FK cascade for MERGE's DELETE/UPDATE actions on the
         // destination. INSTEAD OF paths bypass (the trigger handles its own
         // DML). A deleted graph node's edge constraints are judged as a

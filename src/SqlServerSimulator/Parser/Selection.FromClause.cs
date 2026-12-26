@@ -2018,6 +2018,8 @@ internal sealed partial class Selection
                 heapHints = WithInheritedLockHints(context, heapHints, heapTable);
                 ValidateLockGranularityHints(context, heapHints, heapTable, objectName);
                 ValidateForceSeekColumns(context.Batch.CurrentDatabase.Collation, heapHints, heapTable);
+                if (context.Batch.IndexedViewReads is { } viewReads)
+                    heapTable = viewReads.Read(heapTable, ref heapHints);
                 // Acquire table-level IS/IX/S/X (based on hints +
                 // isolation level) and capture the per-row plan. Temporal
                 // FOR SYSTEM_TIME sources bypass the per-row probe (they

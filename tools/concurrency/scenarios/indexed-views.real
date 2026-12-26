@@ -1,0 +1,2549 @@
+## the same key, read committed, locking, the first ending in a commit #12e62391
+A: begin tran; insert b values (10, 50)
+  A: 1 affected
+B: set transaction isolation level read committed; begin tran; insert b values (11, 50)
+  B waits
+A: commit
+  A: done
+  B: Msg 2601 state 1: Cannot insert duplicate key row in object 'dbo.v' with unique index 'ux'. The duplicate key value is (50). The statement has been terminated.
+B: if @@trancount > 0 commit
+  B: done
+O: select k from b order by k
+  3 rows [10 20 50]
+
+## the same key, read committed, locking, the first ending in a rollback #22495b83
+A: begin tran; insert b values (10, 50)
+  A: 1 affected
+B: set transaction isolation level read committed; begin tran; insert b values (11, 50)
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k from b order by k
+  3 rows [10 20 50]
+
+## the same key, read committed, rcsi, the first ending in a commit #d80c3dc8
+A: begin tran; insert b values (10, 50)
+  A: 1 affected
+B: set transaction isolation level read committed; begin tran; insert b values (11, 50)
+  B waits
+A: commit
+  A: done
+  B: Msg 2601 state 1: Cannot insert duplicate key row in object 'dbo.v' with unique index 'ux'. The duplicate key value is (50). The statement has been terminated.
+B: if @@trancount > 0 commit
+  B: done
+O: select k from b order by k
+  3 rows [10 20 50]
+
+## the same key, read committed, rcsi, the first ending in a rollback #ea8b454d
+A: begin tran; insert b values (10, 50)
+  A: 1 affected
+B: set transaction isolation level read committed; begin tran; insert b values (11, 50)
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k from b order by k
+  3 rows [10 20 50]
+
+## the same key, read uncommitted, locking, the first ending in a commit #bc00dbc8
+A: begin tran; insert b values (10, 50)
+  A: 1 affected
+B: set transaction isolation level read uncommitted; begin tran; insert b values (11, 50)
+  B waits
+A: commit
+  A: done
+  B: Msg 2601 state 1: Cannot insert duplicate key row in object 'dbo.v' with unique index 'ux'. The duplicate key value is (50). The statement has been terminated.
+B: if @@trancount > 0 commit
+  B: done
+O: select k from b order by k
+  3 rows [10 20 50]
+
+## the same key, read uncommitted, locking, the first ending in a rollback #8d5036d5
+A: begin tran; insert b values (10, 50)
+  A: 1 affected
+B: set transaction isolation level read uncommitted; begin tran; insert b values (11, 50)
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k from b order by k
+  3 rows [10 20 50]
+
+## the same key, read uncommitted, rcsi, the first ending in a commit #243d8b9c
+A: begin tran; insert b values (10, 50)
+  A: 1 affected
+B: set transaction isolation level read uncommitted; begin tran; insert b values (11, 50)
+  B waits
+A: commit
+  A: done
+  B: Msg 2601 state 1: Cannot insert duplicate key row in object 'dbo.v' with unique index 'ux'. The duplicate key value is (50). The statement has been terminated.
+B: if @@trancount > 0 commit
+  B: done
+O: select k from b order by k
+  3 rows [10 20 50]
+
+## the same key, read uncommitted, rcsi, the first ending in a rollback #70f5af11
+A: begin tran; insert b values (10, 50)
+  A: 1 affected
+B: set transaction isolation level read uncommitted; begin tran; insert b values (11, 50)
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k from b order by k
+  3 rows [10 20 50]
+
+## the same key, serializable, locking, the first ending in a commit #ae6a1e32
+A: begin tran; insert b values (10, 50)
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; insert b values (11, 50)
+  B waits
+A: commit
+  A: done
+  B: Msg 2601 state 1: Cannot insert duplicate key row in object 'dbo.v' with unique index 'ux'. The duplicate key value is (50). The statement has been terminated.
+B: if @@trancount > 0 commit
+  B: done
+O: select k from b order by k
+  3 rows [10 20 50]
+
+## the same key, serializable, locking, the first ending in a rollback #a87e6fdc
+A: begin tran; insert b values (10, 50)
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; insert b values (11, 50)
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k from b order by k
+  3 rows [10 20 50]
+
+## the same key, serializable, rcsi, the first ending in a commit #4273626d
+A: begin tran; insert b values (10, 50)
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; insert b values (11, 50)
+  B waits
+A: commit
+  A: done
+  B: Msg 2601 state 1: Cannot insert duplicate key row in object 'dbo.v' with unique index 'ux'. The duplicate key value is (50). The statement has been terminated.
+B: if @@trancount > 0 commit
+  B: done
+O: select k from b order by k
+  3 rows [10 20 50]
+
+## the same key, serializable, rcsi, the first ending in a rollback #55d79f46
+A: begin tran; insert b values (10, 50)
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; insert b values (11, 50)
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k from b order by k
+  3 rows [10 20 50]
+
+## another key, read committed, locking, the first ending in a commit #0e41a11a
+A: begin tran; insert b values (10, 50)
+  A: 1 affected
+B: set transaction isolation level read committed; begin tran; insert b values (11, 60)
+  B: 1 affected
+A: commit
+  A: done
+B: if @@trancount > 0 commit
+  B: done
+O: select k from b order by k
+  4 rows [10 20 50 60]
+
+## another key, read committed, locking, the first ending in a rollback #9704f36b
+A: begin tran; insert b values (10, 50)
+  A: 1 affected
+B: set transaction isolation level read committed; begin tran; insert b values (11, 60)
+  B: 1 affected
+A: rollback
+  A: done
+B: if @@trancount > 0 commit
+  B: done
+O: select k from b order by k
+  3 rows [10 20 60]
+
+## another key, read committed, rcsi, the first ending in a commit #9b296b05
+A: begin tran; insert b values (10, 50)
+  A: 1 affected
+B: set transaction isolation level read committed; begin tran; insert b values (11, 60)
+  B: 1 affected
+A: commit
+  A: done
+B: if @@trancount > 0 commit
+  B: done
+O: select k from b order by k
+  4 rows [10 20 50 60]
+
+## another key, read committed, rcsi, the first ending in a rollback #0a1fc661
+A: begin tran; insert b values (10, 50)
+  A: 1 affected
+B: set transaction isolation level read committed; begin tran; insert b values (11, 60)
+  B: 1 affected
+A: rollback
+  A: done
+B: if @@trancount > 0 commit
+  B: done
+O: select k from b order by k
+  3 rows [10 20 60]
+
+## another key, read uncommitted, locking, the first ending in a commit #34454b93
+A: begin tran; insert b values (10, 50)
+  A: 1 affected
+B: set transaction isolation level read uncommitted; begin tran; insert b values (11, 60)
+  B: 1 affected
+A: commit
+  A: done
+B: if @@trancount > 0 commit
+  B: done
+O: select k from b order by k
+  4 rows [10 20 50 60]
+
+## another key, read uncommitted, locking, the first ending in a rollback #5a495dd0
+A: begin tran; insert b values (10, 50)
+  A: 1 affected
+B: set transaction isolation level read uncommitted; begin tran; insert b values (11, 60)
+  B: 1 affected
+A: rollback
+  A: done
+B: if @@trancount > 0 commit
+  B: done
+O: select k from b order by k
+  3 rows [10 20 60]
+
+## another key, read uncommitted, rcsi, the first ending in a commit #ec4c3dba
+A: begin tran; insert b values (10, 50)
+  A: 1 affected
+B: set transaction isolation level read uncommitted; begin tran; insert b values (11, 60)
+  B: 1 affected
+A: commit
+  A: done
+B: if @@trancount > 0 commit
+  B: done
+O: select k from b order by k
+  4 rows [10 20 50 60]
+
+## another key, read uncommitted, rcsi, the first ending in a rollback #e59b5d38
+A: begin tran; insert b values (10, 50)
+  A: 1 affected
+B: set transaction isolation level read uncommitted; begin tran; insert b values (11, 60)
+  B: 1 affected
+A: rollback
+  A: done
+B: if @@trancount > 0 commit
+  B: done
+O: select k from b order by k
+  3 rows [10 20 60]
+
+## another key, serializable, locking, the first ending in a commit #60e0f145
+A: begin tran; insert b values (10, 50)
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; insert b values (11, 60)
+  B: 1 affected
+A: commit
+  A: done
+B: if @@trancount > 0 commit
+  B: done
+O: select k from b order by k
+  4 rows [10 20 50 60]
+
+## another key, serializable, locking, the first ending in a rollback #f27b3ab2
+A: begin tran; insert b values (10, 50)
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; insert b values (11, 60)
+  B: 1 affected
+A: rollback
+  A: done
+B: if @@trancount > 0 commit
+  B: done
+O: select k from b order by k
+  3 rows [10 20 60]
+
+## another key, serializable, rcsi, the first ending in a commit #39205b5c
+A: begin tran; insert b values (10, 50)
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; insert b values (11, 60)
+  B: 1 affected
+A: commit
+  A: done
+B: if @@trancount > 0 commit
+  B: done
+O: select k from b order by k
+  4 rows [10 20 50 60]
+
+## another key, serializable, rcsi, the first ending in a rollback #4dbfe0d9
+A: begin tran; insert b values (10, 50)
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; insert b values (11, 60)
+  B: 1 affected
+A: rollback
+  A: done
+B: if @@trancount > 0 commit
+  B: done
+O: select k from b order by k
+  3 rows [10 20 60]
+
+## a row changed to the same key, read committed, locking, the first ending in a commit #50f91d3b
+A: begin tran; insert b values (10, 50)
+  A: 1 affected
+B: set transaction isolation level read committed; begin tran; update b set k = 50 where id = 2
+  B waits
+A: commit
+  A: done
+  B: Msg 2601 state 1: Cannot insert duplicate key row in object 'dbo.v' with unique index 'ux'. The duplicate key value is (50). The statement has been terminated.
+B: if @@trancount > 0 commit
+  B: done
+O: select k from b order by k
+  3 rows [10 20 50]
+
+## a row changed to the same key, read committed, locking, the first ending in a rollback #5e0987d4
+A: begin tran; insert b values (10, 50)
+  A: 1 affected
+B: set transaction isolation level read committed; begin tran; update b set k = 50 where id = 2
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k from b order by k
+  2 rows [10 50]
+
+## a row changed to the same key, read committed, rcsi, the first ending in a commit #b5decfac
+A: begin tran; insert b values (10, 50)
+  A: 1 affected
+B: set transaction isolation level read committed; begin tran; update b set k = 50 where id = 2
+  B waits
+A: commit
+  A: done
+  B: Msg 2601 state 1: Cannot insert duplicate key row in object 'dbo.v' with unique index 'ux'. The duplicate key value is (50). The statement has been terminated.
+B: if @@trancount > 0 commit
+  B: done
+O: select k from b order by k
+  3 rows [10 20 50]
+
+## a row changed to the same key, read committed, rcsi, the first ending in a rollback #9c267135
+A: begin tran; insert b values (10, 50)
+  A: 1 affected
+B: set transaction isolation level read committed; begin tran; update b set k = 50 where id = 2
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k from b order by k
+  2 rows [10 50]
+
+## a row changed to the same key, read uncommitted, locking, the first ending in a commit #01214632
+A: begin tran; insert b values (10, 50)
+  A: 1 affected
+B: set transaction isolation level read uncommitted; begin tran; update b set k = 50 where id = 2
+  B waits
+A: commit
+  A: done
+  B: Msg 2601 state 1: Cannot insert duplicate key row in object 'dbo.v' with unique index 'ux'. The duplicate key value is (50). The statement has been terminated.
+B: if @@trancount > 0 commit
+  B: done
+O: select k from b order by k
+  3 rows [10 20 50]
+
+## a row changed to the same key, read uncommitted, locking, the first ending in a rollback #3df063e0
+A: begin tran; insert b values (10, 50)
+  A: 1 affected
+B: set transaction isolation level read uncommitted; begin tran; update b set k = 50 where id = 2
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k from b order by k
+  2 rows [10 50]
+
+## a row changed to the same key, read uncommitted, rcsi, the first ending in a commit #d6189bef
+A: begin tran; insert b values (10, 50)
+  A: 1 affected
+B: set transaction isolation level read uncommitted; begin tran; update b set k = 50 where id = 2
+  B waits
+A: commit
+  A: done
+  B: Msg 2601 state 1: Cannot insert duplicate key row in object 'dbo.v' with unique index 'ux'. The duplicate key value is (50). The statement has been terminated.
+B: if @@trancount > 0 commit
+  B: done
+O: select k from b order by k
+  3 rows [10 20 50]
+
+## a row changed to the same key, read uncommitted, rcsi, the first ending in a rollback #3a503500
+A: begin tran; insert b values (10, 50)
+  A: 1 affected
+B: set transaction isolation level read uncommitted; begin tran; update b set k = 50 where id = 2
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k from b order by k
+  2 rows [10 50]
+
+## a row changed to the same key, serializable, locking, the first ending in a commit #c33fb7bb
+A: begin tran; insert b values (10, 50)
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; update b set k = 50 where id = 2
+  B waits
+A: commit
+  A: done
+  B: Msg 2601 state 1: Cannot insert duplicate key row in object 'dbo.v' with unique index 'ux'. The duplicate key value is (50). The statement has been terminated.
+B: if @@trancount > 0 commit
+  B: done
+O: select k from b order by k
+  3 rows [10 20 50]
+
+## a row changed to the same key, serializable, locking, the first ending in a rollback #16ad0280
+A: begin tran; insert b values (10, 50)
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; update b set k = 50 where id = 2
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k from b order by k
+  2 rows [10 50]
+
+## a row changed to the same key, serializable, rcsi, the first ending in a commit #a2d1ca6c
+A: begin tran; insert b values (10, 50)
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; update b set k = 50 where id = 2
+  B waits
+A: commit
+  A: done
+  B: Msg 2601 state 1: Cannot insert duplicate key row in object 'dbo.v' with unique index 'ux'. The duplicate key value is (50). The statement has been terminated.
+B: if @@trancount > 0 commit
+  B: done
+O: select k from b order by k
+  3 rows [10 20 50]
+
+## a row changed to the same key, serializable, rcsi, the first ending in a rollback #a69b2fbe
+A: begin tran; insert b values (10, 50)
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; update b set k = 50 where id = 2
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k from b order by k
+  2 rows [10 50]
+
+## a delete of another row, read committed, locking, the first ending in a commit #0e766c79
+A: begin tran; insert b values (10, 50)
+  A: 1 affected
+B: set transaction isolation level read committed; begin tran; delete b where id = 2
+  B: 1 affected
+A: commit
+  A: done
+B: if @@trancount > 0 commit
+  B: done
+O: select k from b order by k
+  2 rows [10 50]
+
+## a delete of another row, read committed, locking, the first ending in a rollback #f5e51c93
+A: begin tran; insert b values (10, 50)
+  A: 1 affected
+B: set transaction isolation level read committed; begin tran; delete b where id = 2
+  B: 1 affected
+A: rollback
+  A: done
+B: if @@trancount > 0 commit
+  B: done
+O: select k from b order by k
+  1 rows [10]
+
+## a delete of another row, read committed, rcsi, the first ending in a commit #b36e2565
+A: begin tran; insert b values (10, 50)
+  A: 1 affected
+B: set transaction isolation level read committed; begin tran; delete b where id = 2
+  B: 1 affected
+A: commit
+  A: done
+B: if @@trancount > 0 commit
+  B: done
+O: select k from b order by k
+  2 rows [10 50]
+
+## a delete of another row, read committed, rcsi, the first ending in a rollback #9a9d9ec1
+A: begin tran; insert b values (10, 50)
+  A: 1 affected
+B: set transaction isolation level read committed; begin tran; delete b where id = 2
+  B: 1 affected
+A: rollback
+  A: done
+B: if @@trancount > 0 commit
+  B: done
+O: select k from b order by k
+  1 rows [10]
+
+## a delete of another row, read uncommitted, locking, the first ending in a commit #1d8bf907
+A: begin tran; insert b values (10, 50)
+  A: 1 affected
+B: set transaction isolation level read uncommitted; begin tran; delete b where id = 2
+  B: 1 affected
+A: commit
+  A: done
+B: if @@trancount > 0 commit
+  B: done
+O: select k from b order by k
+  2 rows [10 50]
+
+## a delete of another row, read uncommitted, locking, the first ending in a rollback #eef1d644
+A: begin tran; insert b values (10, 50)
+  A: 1 affected
+B: set transaction isolation level read uncommitted; begin tran; delete b where id = 2
+  B: 1 affected
+A: rollback
+  A: done
+B: if @@trancount > 0 commit
+  B: done
+O: select k from b order by k
+  1 rows [10]
+
+## a delete of another row, read uncommitted, rcsi, the first ending in a commit #e31c3cc0
+A: begin tran; insert b values (10, 50)
+  A: 1 affected
+B: set transaction isolation level read uncommitted; begin tran; delete b where id = 2
+  B: 1 affected
+A: commit
+  A: done
+B: if @@trancount > 0 commit
+  B: done
+O: select k from b order by k
+  2 rows [10 50]
+
+## a delete of another row, read uncommitted, rcsi, the first ending in a rollback #28b1b1da
+A: begin tran; insert b values (10, 50)
+  A: 1 affected
+B: set transaction isolation level read uncommitted; begin tran; delete b where id = 2
+  B: 1 affected
+A: rollback
+  A: done
+B: if @@trancount > 0 commit
+  B: done
+O: select k from b order by k
+  1 rows [10]
+
+## a delete of another row, serializable, locking, the first ending in a commit #05fe5120
+A: begin tran; insert b values (10, 50)
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; delete b where id = 2
+  B: 1 affected
+A: commit
+  A: done
+B: if @@trancount > 0 commit
+  B: done
+O: select k from b order by k
+  2 rows [10 50]
+
+## a delete of another row, serializable, locking, the first ending in a rollback #83b5d952
+A: begin tran; insert b values (10, 50)
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; delete b where id = 2
+  B: 1 affected
+A: rollback
+  A: done
+B: if @@trancount > 0 commit
+  B: done
+O: select k from b order by k
+  1 rows [10]
+
+## a delete of another row, serializable, rcsi, the first ending in a commit #f4284b48
+A: begin tran; insert b values (10, 50)
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; delete b where id = 2
+  B: 1 affected
+A: commit
+  A: done
+B: if @@trancount > 0 commit
+  B: done
+O: select k from b order by k
+  2 rows [10 50]
+
+## a delete of another row, serializable, rcsi, the first ending in a rollback #83a0963e
+A: begin tran; insert b values (10, 50)
+  A: 1 affected
+B: set transaction isolation level serializable; begin tran; delete b where id = 2
+  B: 1 affected
+A: rollback
+  A: done
+B: if @@trancount > 0 commit
+  B: done
+O: select k from b order by k
+  1 rows [10]
+
+## the same key under SNAPSHOT beside an open insert, the first ending in a commit #29519fbb
+B: set transaction isolation level snapshot; begin tran; select count(*) from b
+  B: 1 rows [2]
+A: begin tran; insert b values (10, 50)
+  A: 1 affected
+B: insert b values (11, 50)
+  B waits
+A: commit
+  A: done
+  B: Msg 2601 state 1: Cannot insert duplicate key row in object 'dbo.v' with unique index 'ux'. The duplicate key value is (50). The statement has been terminated.
+B: if @@trancount > 0 commit
+  B: done
+O: select k from b order by k
+  3 rows [10 20 50]
+
+## the same key under SNAPSHOT beside an open insert, the first ending in a rollback #03aa0f8d
+B: set transaction isolation level snapshot; begin tran; select count(*) from b
+  B: 1 rows [2]
+A: begin tran; insert b values (10, 50)
+  A: 1 affected
+B: insert b values (11, 50)
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k from b order by k
+  3 rows [10 20 50]
+
+## another key under SNAPSHOT beside an open insert, the first ending in a commit #4067118c
+B: set transaction isolation level snapshot; begin tran; select count(*) from b
+  B: 1 rows [2]
+A: begin tran; insert b values (10, 50)
+  A: 1 affected
+B: insert b values (11, 60)
+  B: 1 affected
+A: commit
+  A: done
+B: if @@trancount > 0 commit
+  B: done
+O: select k from b order by k
+  4 rows [10 20 50 60]
+
+## another key under SNAPSHOT beside an open insert, the first ending in a rollback #3b93394d
+B: set transaction isolation level snapshot; begin tran; select count(*) from b
+  B: 1 rows [2]
+A: begin tran; insert b values (10, 50)
+  A: 1 affected
+B: insert b values (11, 60)
+  B: 1 affected
+A: rollback
+  A: done
+B: if @@trancount > 0 commit
+  B: done
+O: select k from b order by k
+  3 rows [10 20 60]
+
+## a row changed to the same key under SNAPSHOT beside an open insert, the first ending in a commit #72fd84e0
+B: set transaction isolation level snapshot; begin tran; select count(*) from b
+  B: 1 rows [2]
+A: begin tran; insert b values (10, 50)
+  A: 1 affected
+B: update b set k = 50 where id = 2
+  B waits
+A: commit
+  A: done
+  B: Msg 2601 state 1: Cannot insert duplicate key row in object 'dbo.v' with unique index 'ux'. The duplicate key value is (50). The statement has been terminated.
+B: if @@trancount > 0 commit
+  B: done
+O: select k from b order by k
+  3 rows [10 20 50]
+
+## a row changed to the same key under SNAPSHOT beside an open insert, the first ending in a rollback #fcf4297c
+B: set transaction isolation level snapshot; begin tran; select count(*) from b
+  B: 1 rows [2]
+A: begin tran; insert b values (10, 50)
+  A: 1 affected
+B: update b set k = 50 where id = 2
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k from b order by k
+  2 rows [10 50]
+
+## the same key under SNAPSHOT as one committed since the snapshot #de78b71d
+B: set transaction isolation level snapshot; begin tran; select count(*) from b
+  B: 1 rows [2]
+A: insert b values (10, 50)
+  A: 1 affected
+B: insert b values (11, 50)
+  B: Msg 2601 state 1: Cannot insert duplicate key row in object 'dbo.v' with unique index 'ux'. The duplicate key value is (50). The statement has been terminated.
+B: if @@trancount > 0 commit
+  B: done
+O: select k from b order by k
+  3 rows [10 20 50]
+
+## another key under SNAPSHOT as one committed since the snapshot #23b1b172
+B: set transaction isolation level snapshot; begin tran; select count(*) from b
+  B: 1 rows [2]
+A: insert b values (10, 50)
+  A: 1 affected
+B: insert b values (11, 60)
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k from b order by k
+  4 rows [10 20 50 60]
+
+## a grouped view, an insert and then an insert into the same group, locking #a024b163
+A: begin tran; insert g (id, grp) values (10, 1)
+  A: 1 affected
+B: insert g (id, grp) values (11, 1)
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+O: select grp, count(*) from g group by grp order by grp
+  3 rows [1|5 2|2 3|1]
+
+## a grouped view, an insert and then an insert into the same group, rcsi #a6b21940
+A: begin tran; insert g (id, grp) values (10, 1)
+  A: 1 affected
+B: insert g (id, grp) values (11, 1)
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+O: select grp, count(*) from g group by grp order by grp
+  3 rows [1|5 2|2 3|1]
+
+## a grouped view, an insert and then an insert into another group, locking #e531580a
+A: begin tran; insert g (id, grp) values (10, 1)
+  A: 1 affected
+B: insert g (id, grp) values (11, 2)
+  B: 1 affected
+A: commit
+  A: done
+O: select grp, count(*) from g group by grp order by grp
+  3 rows [1|4 2|3 3|1]
+
+## a grouped view, an insert and then an insert into another group, rcsi #ea10eab9
+A: begin tran; insert g (id, grp) values (10, 1)
+  A: 1 affected
+B: insert g (id, grp) values (11, 2)
+  B: 1 affected
+A: commit
+  A: done
+O: select grp, count(*) from g group by grp order by grp
+  3 rows [1|4 2|3 3|1]
+
+## a grouped view, an insert and then an insert into a new group, locking #01d6404a
+A: begin tran; insert g (id, grp) values (10, 1)
+  A: 1 affected
+B: insert g (id, grp) values (11, 9)
+  B: 1 affected
+A: commit
+  A: done
+O: select grp, count(*) from g group by grp order by grp
+  4 rows [1|4 2|2 3|1 9|1]
+
+## a grouped view, an insert and then an insert into a new group, rcsi #ac2a68dd
+A: begin tran; insert g (id, grp) values (10, 1)
+  A: 1 affected
+B: insert g (id, grp) values (11, 9)
+  B: 1 affected
+A: commit
+  A: done
+O: select grp, count(*) from g group by grp order by grp
+  4 rows [1|4 2|2 3|1 9|1]
+
+## a grouped view, an insert and then a delete from another group, locking #ec35f10a
+A: begin tran; insert g (id, grp) values (10, 1)
+  A: 1 affected
+B: delete g where id = 4
+  B: 1 affected
+A: commit
+  A: done
+O: select grp, count(*) from g group by grp order by grp
+  3 rows [1|4 2|1 3|1]
+
+## a grouped view, an insert and then a delete from another group, rcsi #e8fa2e00
+A: begin tran; insert g (id, grp) values (10, 1)
+  A: 1 affected
+B: delete g where id = 4
+  B: 1 affected
+A: commit
+  A: done
+O: select grp, count(*) from g group by grp order by grp
+  3 rows [1|4 2|1 3|1]
+
+## a grouped view, an insert and then an update of another column, locking #1add2761
+A: begin tran; insert g (id, grp) values (10, 1)
+  A: 1 affected
+B: update g set x = 1 where id = 4
+  B: 1 affected
+A: commit
+  A: done
+O: select grp, count(*) from g group by grp order by grp
+  3 rows [1|4 2|2 3|1]
+
+## a grouped view, an insert and then an update of another column, rcsi #ae730054
+A: begin tran; insert g (id, grp) values (10, 1)
+  A: 1 affected
+B: update g set x = 1 where id = 4
+  B: 1 affected
+A: commit
+  A: done
+O: select grp, count(*) from g group by grp order by grp
+  3 rows [1|4 2|2 3|1]
+
+## a grouped view, an insert and then an update of another column of the group, locking #57077195
+A: begin tran; insert g (id, grp) values (10, 1)
+  A: 1 affected
+B: update g set x = 1 where id = 2
+  B: 1 affected
+A: commit
+  A: done
+O: select grp, count(*) from g group by grp order by grp
+  3 rows [1|4 2|2 3|1]
+
+## a grouped view, an insert and then an update of another column of the group, rcsi #3b7d192e
+A: begin tran; insert g (id, grp) values (10, 1)
+  A: 1 affected
+B: update g set x = 1 where id = 2
+  B: 1 affected
+A: commit
+  A: done
+O: select grp, count(*) from g group by grp order by grp
+  3 rows [1|4 2|2 3|1]
+
+## a grouped view, a delete and then an insert into the same group, locking #e179f77d
+A: begin tran; delete g where id = 1
+  A: 1 affected
+B: insert g (id, grp) values (11, 1)
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+O: select grp, count(*) from g group by grp order by grp
+  3 rows [1|3 2|2 3|1]
+
+## a grouped view, a delete and then an insert into the same group, rcsi #632277d6
+A: begin tran; delete g where id = 1
+  A: 1 affected
+B: insert g (id, grp) values (11, 1)
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+O: select grp, count(*) from g group by grp order by grp
+  3 rows [1|3 2|2 3|1]
+
+## a grouped view, a delete and then an insert into another group, locking #7021efae
+A: begin tran; delete g where id = 1
+  A: 1 affected
+B: insert g (id, grp) values (11, 2)
+  B: 1 affected
+A: commit
+  A: done
+O: select grp, count(*) from g group by grp order by grp
+  3 rows [1|2 2|3 3|1]
+
+## a grouped view, a delete and then an insert into another group, rcsi #117af550
+A: begin tran; delete g where id = 1
+  A: 1 affected
+B: insert g (id, grp) values (11, 2)
+  B: 1 affected
+A: commit
+  A: done
+O: select grp, count(*) from g group by grp order by grp
+  3 rows [1|2 2|3 3|1]
+
+## a grouped view, a delete and then an insert into a new group, locking #b8969120
+A: begin tran; delete g where id = 1
+  A: 1 affected
+B: insert g (id, grp) values (11, 9)
+  B: 1 affected
+A: commit
+  A: done
+O: select grp, count(*) from g group by grp order by grp
+  4 rows [1|2 2|2 3|1 9|1]
+
+## a grouped view, a delete and then an insert into a new group, rcsi #71d6dbd3
+A: begin tran; delete g where id = 1
+  A: 1 affected
+B: insert g (id, grp) values (11, 9)
+  B: 1 affected
+A: commit
+  A: done
+O: select grp, count(*) from g group by grp order by grp
+  4 rows [1|2 2|2 3|1 9|1]
+
+## a grouped view, a delete and then a delete from another group, locking #a11a1cdd
+A: begin tran; delete g where id = 1
+  A: 1 affected
+B: delete g where id = 4
+  B: 1 affected
+A: commit
+  A: done
+O: select grp, count(*) from g group by grp order by grp
+  3 rows [1|2 2|1 3|1]
+
+## a grouped view, a delete and then a delete from another group, rcsi #cedcd03d
+A: begin tran; delete g where id = 1
+  A: 1 affected
+B: delete g where id = 4
+  B: 1 affected
+A: commit
+  A: done
+O: select grp, count(*) from g group by grp order by grp
+  3 rows [1|2 2|1 3|1]
+
+## a grouped view, a delete and then an update of another column, locking #498296b9
+A: begin tran; delete g where id = 1
+  A: 1 affected
+B: update g set x = 1 where id = 4
+  B: 1 affected
+A: commit
+  A: done
+O: select grp, count(*) from g group by grp order by grp
+  3 rows [1|2 2|2 3|1]
+
+## a grouped view, a delete and then an update of another column, rcsi #9f7d55ec
+A: begin tran; delete g where id = 1
+  A: 1 affected
+B: update g set x = 1 where id = 4
+  B: 1 affected
+A: commit
+  A: done
+O: select grp, count(*) from g group by grp order by grp
+  3 rows [1|2 2|2 3|1]
+
+## a grouped view, a delete and then an update of another column of the group, locking #7b5bdcd1
+A: begin tran; delete g where id = 1
+  A: 1 affected
+B: update g set x = 1 where id = 2
+  B: 1 affected
+A: commit
+  A: done
+O: select grp, count(*) from g group by grp order by grp
+  3 rows [1|2 2|2 3|1]
+
+## a grouped view, a delete and then an update of another column of the group, rcsi #4d83de96
+A: begin tran; delete g where id = 1
+  A: 1 affected
+B: update g set x = 1 where id = 2
+  B: 1 affected
+A: commit
+  A: done
+O: select grp, count(*) from g group by grp order by grp
+  3 rows [1|2 2|2 3|1]
+
+## a grouped view with a unique count, two groups coming to one, ending in a commit #1dc5a578
+A: begin tran; insert g values (10, 1)
+  A: 1 affected
+B: insert g values (11, 3), (12, 3)
+  B waits
+A: commit
+  A: done
+  B: Msg 2601 state 1: Cannot insert duplicate key row in object 'dbo.v' with unique index 'uc'. The duplicate key value is (4). The statement has been terminated.
+O: select grp, count(*) from g group by grp order by grp
+  3 rows [1|4 2|1 3|2]
+
+## a grouped view with a unique count, two groups coming to one, ending in a rollback #a610f59f
+A: begin tran; insert g values (10, 1)
+  A: 1 affected
+B: insert g values (11, 3), (12, 3)
+  B waits
+A: rollback
+  A: done
+  B: 2 affected
+O: select grp, count(*) from g group by grp order by grp
+  3 rows [1|3 2|1 3|4]
+
+## a deadlock over unrelated keys #231d58e3
+A: begin tran; insert b values (10, 50)
+  A: 1 affected
+B: begin tran; insert b values (11, 60)
+  B: 1 affected
+A: insert b values (12, 70)
+  A: 1 affected
+B: insert b values (13, 80)
+  B: 1 affected
+A: commit
+  A: done
+B: commit
+  B: done
+O: select k from b order by k
+  6 rows [10 20 50 60 70 80]
+
+## a join view, a child inserted beside another parent's child #ab10bf1e
+A: begin tran; insert c values (10, 1, 5)
+  A: 1 affected
+B: insert c values (11, 2, 7)
+  B: 1 affected
+A: commit
+  A: done
+O: select id, n from c order by id
+  3 rows [1|1 10|5 11|7]
+
+## a join view, a child inserted beside the same key by another parent #b727b5d5
+A: begin tran; insert c values (10, 1, 5)
+  A: 1 affected
+B: insert c values (11, 2, 5)
+  B waits
+A: commit
+  A: done
+  B: Msg 2601 state 1: Cannot insert duplicate key row in object 'dbo.v' with unique index 'ux'. The duplicate key value is (5). The statement has been terminated.
+O: select id, n from c order by id
+  2 rows [1|1 10|5]
+
+## a grouped view, an insert and then a row moved between two other groups #adec0d53
+A: begin tran; insert g values (10, 1)
+  A: 1 affected
+B: update g set grp = 3 where id = 4
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+O: select grp, count(*) from g group by grp order by grp
+  3 rows [1|4 2|1 3|2]
+
+## a grouped view, a delete and then a row moved between two other groups #54785c62
+A: begin tran; delete g where id = 1
+  A: 1 affected
+B: update g set grp = 3 where id = 4
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+O: select grp, count(*) from g group by grp order by grp
+  3 rows [1|2 2|1 3|2]
+
+## a join view of the parent first, no index on the child, locking, a child of another parent and then a parent without children #e86eb379
+A: begin tran; insert c values (10, 3, 0)
+  A: 1 affected
+B: begin tran; insert p values (4, 40)
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  3 rows [10|1 20|2 30|10]
+
+## a join view of the parent first, no index on the child, locking, a child of another parent and then a parent of its key #ed906a73
+A: begin tran; insert c values (10, 3, 0)
+  A: 1 affected
+B: begin tran; insert p values (9, 10)
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  3 rows [10|1 20|2 30|10]
+
+## a join view of the parent first, no index on the child, locking, a child of another parent and then a parent of a key of its own #a2d52fa0
+A: begin tran; insert c values (10, 3, 0)
+  A: 1 affected
+B: begin tran; insert p values (9, 90)
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  3 rows [10|1 20|2 30|10]
+
+## a join view of the parent first, no index on the child, locking, a child of another parent and then another key for the parent #95c7fda8
+A: begin tran; insert c values (10, 3, 0)
+  A: 1 affected
+B: begin tran; update p set k = 25 where id = 2
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  3 rows [10|1 25|2 30|10]
+
+## a join view of the parent first, no index on the child, locking, a child of the parent to come and then a parent without children #3b46e3fa
+A: begin tran; insert c values (10, 9, 0)
+  A: 1 affected
+B: begin tran; insert p values (4, 40)
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  2 rows [10|1 20|2]
+
+## a join view of the parent first, no index on the child, locking, a child of the parent to come and then a parent of its key #263b56b0
+A: begin tran; insert c values (10, 9, 0)
+  A: 1 affected
+B: begin tran; insert p values (9, 10)
+  B waits
+A: commit
+  A: done
+  B: Msg 2601 state 1: Cannot insert duplicate key row in object 'dbo.jv' with unique index 'ux'. The duplicate key value is (10). The statement has been terminated.
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  2 rows [10|1 20|2]
+
+## a join view of the parent first, no index on the child, locking, a child of the parent to come and then a parent of a key of its own #9f283266
+A: begin tran; insert c values (10, 9, 0)
+  A: 1 affected
+B: begin tran; insert p values (9, 90)
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  3 rows [10|1 20|2 90|10]
+
+## a join view of the parent first, no index on the child, locking, a child of the parent to come and then another key for the parent #bcbf93f6
+A: begin tran; insert c values (10, 9, 0)
+  A: 1 affected
+B: begin tran; update p set k = 25 where id = 2
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  2 rows [10|1 25|2]
+
+## a join view of the parent first, no index on the child, locking, a child gone and then a parent without children #8cad0969
+A: begin tran; delete c where id = 2
+  A: 1 affected
+B: begin tran; insert p values (4, 40)
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  1 rows [10|1]
+
+## a join view of the parent first, no index on the child, locking, a child gone and then a parent of its key #c4b87f85
+A: begin tran; delete c where id = 2
+  A: 1 affected
+B: begin tran; insert p values (9, 10)
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  1 rows [10|1]
+
+## a join view of the parent first, no index on the child, locking, a child gone and then a parent of a key of its own #8d02164f
+A: begin tran; delete c where id = 2
+  A: 1 affected
+B: begin tran; insert p values (9, 90)
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  1 rows [10|1]
+
+## a join view of the parent first, no index on the child, locking, a child gone and then another key for the parent #3b17a520
+A: begin tran; delete c where id = 2
+  A: 1 affected
+B: begin tran; update p set k = 25 where id = 2
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  1 rows [10|1]
+
+## a join view of the parent first, no index on the child, rcsi, a child of another parent and then a parent without children #319b81d4
+A: begin tran; insert c values (10, 3, 0)
+  A: 1 affected
+B: begin tran; insert p values (4, 40)
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  3 rows [10|1 20|2 30|10]
+
+## a join view of the parent first, no index on the child, rcsi, a child of another parent and then a parent of its key #cc3319c2
+A: begin tran; insert c values (10, 3, 0)
+  A: 1 affected
+B: begin tran; insert p values (9, 10)
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  3 rows [10|1 20|2 30|10]
+
+## a join view of the parent first, no index on the child, rcsi, a child of another parent and then a parent of a key of its own #ef554194
+A: begin tran; insert c values (10, 3, 0)
+  A: 1 affected
+B: begin tran; insert p values (9, 90)
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  3 rows [10|1 20|2 30|10]
+
+## a join view of the parent first, no index on the child, rcsi, a child of another parent and then another key for the parent #c8f8cf54
+A: begin tran; insert c values (10, 3, 0)
+  A: 1 affected
+B: begin tran; update p set k = 25 where id = 2
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  3 rows [10|1 25|2 30|10]
+
+## a join view of the parent first, no index on the child, rcsi, a child of the parent to come and then a parent without children #b22b98a1
+A: begin tran; insert c values (10, 9, 0)
+  A: 1 affected
+B: begin tran; insert p values (4, 40)
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  2 rows [10|1 20|2]
+
+## a join view of the parent first, no index on the child, rcsi, a child of the parent to come and then a parent of its key #9bbed307
+A: begin tran; insert c values (10, 9, 0)
+  A: 1 affected
+B: begin tran; insert p values (9, 10)
+  B waits
+A: commit
+  A: done
+  B: Msg 2601 state 1: Cannot insert duplicate key row in object 'dbo.jv' with unique index 'ux'. The duplicate key value is (10). The statement has been terminated.
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  2 rows [10|1 20|2]
+
+## a join view of the parent first, no index on the child, rcsi, a child of the parent to come and then a parent of a key of its own #9d1b57b5
+A: begin tran; insert c values (10, 9, 0)
+  A: 1 affected
+B: begin tran; insert p values (9, 90)
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  3 rows [10|1 20|2 90|10]
+
+## a join view of the parent first, no index on the child, rcsi, a child of the parent to come and then another key for the parent #44b33077
+A: begin tran; insert c values (10, 9, 0)
+  A: 1 affected
+B: begin tran; update p set k = 25 where id = 2
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  2 rows [10|1 25|2]
+
+## a join view of the parent first, no index on the child, rcsi, a child gone and then a parent without children #107a293c
+A: begin tran; delete c where id = 2
+  A: 1 affected
+B: begin tran; insert p values (4, 40)
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  1 rows [10|1]
+
+## a join view of the parent first, no index on the child, rcsi, a child gone and then a parent of its key #7df6eb5f
+A: begin tran; delete c where id = 2
+  A: 1 affected
+B: begin tran; insert p values (9, 10)
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  1 rows [10|1]
+
+## a join view of the parent first, no index on the child, rcsi, a child gone and then a parent of a key of its own #95701dc0
+A: begin tran; delete c where id = 2
+  A: 1 affected
+B: begin tran; insert p values (9, 90)
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  1 rows [10|1]
+
+## a join view of the parent first, no index on the child, rcsi, a child gone and then another key for the parent #7985ffea
+A: begin tran; delete c where id = 2
+  A: 1 affected
+B: begin tran; update p set k = 25 where id = 2
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  1 rows [10|1]
+
+## a join view of the parent first, an index on the child's key, locking, a child of another parent and then a parent without children #e9346284
+A: begin tran; insert c values (10, 3, 0)
+  A: 1 affected
+B: begin tran; insert p values (4, 40)
+  B: 1 affected
+A: commit
+  A: done
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  3 rows [10|1 20|2 30|10]
+
+## a join view of the parent first, an index on the child's key, locking, a child of another parent and then a parent of its key #c2a3c9c8
+A: begin tran; insert c values (10, 3, 0)
+  A: 1 affected
+B: begin tran; insert p values (9, 10)
+  B: 1 affected
+A: commit
+  A: done
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  3 rows [10|1 20|2 30|10]
+
+## a join view of the parent first, an index on the child's key, locking, a child of another parent and then a parent of a key of its own #80828a6f
+A: begin tran; insert c values (10, 3, 0)
+  A: 1 affected
+B: begin tran; insert p values (9, 90)
+  B: 1 affected
+A: commit
+  A: done
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  3 rows [10|1 20|2 30|10]
+
+## a join view of the parent first, an index on the child's key, locking, a child of another parent and then another key for the parent #1be8a56d
+A: begin tran; insert c values (10, 3, 0)
+  A: 1 affected
+B: begin tran; update p set k = 25 where id = 2
+  B: 1 affected
+A: commit
+  A: done
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  3 rows [10|1 25|2 30|10]
+
+## a join view of the parent first, an index on the child's key, locking, a child of the parent to come and then a parent without children #34cda67a
+A: begin tran; insert c values (10, 9, 0)
+  A: 1 affected
+B: begin tran; insert p values (4, 40)
+  B: 1 affected
+A: commit
+  A: done
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  2 rows [10|1 20|2]
+
+## a join view of the parent first, an index on the child's key, locking, a child of the parent to come and then a parent of its key #ab7d6c8e
+A: begin tran; insert c values (10, 9, 0)
+  A: 1 affected
+B: begin tran; insert p values (9, 10)
+  B waits
+A: commit
+  A: done
+  B: Msg 2601 state 1: Cannot insert duplicate key row in object 'dbo.jv' with unique index 'ux'. The duplicate key value is (10). The statement has been terminated.
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  2 rows [10|1 20|2]
+
+## a join view of the parent first, an index on the child's key, locking, a child of the parent to come and then a parent of a key of its own #a50220b4
+A: begin tran; insert c values (10, 9, 0)
+  A: 1 affected
+B: begin tran; insert p values (9, 90)
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  3 rows [10|1 20|2 90|10]
+
+## a join view of the parent first, an index on the child's key, locking, a child of the parent to come and then another key for the parent #157d8a63
+A: begin tran; insert c values (10, 9, 0)
+  A: 1 affected
+B: begin tran; update p set k = 25 where id = 2
+  B: 1 affected
+A: commit
+  A: done
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  2 rows [10|1 25|2]
+
+## a join view of the parent first, an index on the child's key, locking, a child gone and then a parent without children #b4aa1570
+A: begin tran; delete c where id = 2
+  A: 1 affected
+B: begin tran; insert p values (4, 40)
+  B: 1 affected
+A: commit
+  A: done
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  1 rows [10|1]
+
+## a join view of the parent first, an index on the child's key, locking, a child gone and then a parent of its key #072390a0
+A: begin tran; delete c where id = 2
+  A: 1 affected
+B: begin tran; insert p values (9, 10)
+  B: 1 affected
+A: commit
+  A: done
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  1 rows [10|1]
+
+## a join view of the parent first, an index on the child's key, locking, a child gone and then a parent of a key of its own #2772274c
+A: begin tran; delete c where id = 2
+  A: 1 affected
+B: begin tran; insert p values (9, 90)
+  B: 1 affected
+A: commit
+  A: done
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  1 rows [10|1]
+
+## a join view of the parent first, an index on the child's key, locking, a child gone and then another key for the parent #c39ad69b
+A: begin tran; delete c where id = 2
+  A: 1 affected
+B: begin tran; update p set k = 25 where id = 2
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  1 rows [10|1]
+
+## a join view of the parent first, an index on the child's key, rcsi, a child of another parent and then a parent without children #068439ad
+A: begin tran; insert c values (10, 3, 0)
+  A: 1 affected
+B: begin tran; insert p values (4, 40)
+  B: 1 affected
+A: commit
+  A: done
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  3 rows [10|1 20|2 30|10]
+
+## a join view of the parent first, an index on the child's key, rcsi, a child of another parent and then a parent of its key #220763a4
+A: begin tran; insert c values (10, 3, 0)
+  A: 1 affected
+B: begin tran; insert p values (9, 10)
+  B: 1 affected
+A: commit
+  A: done
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  3 rows [10|1 20|2 30|10]
+
+## a join view of the parent first, an index on the child's key, rcsi, a child of another parent and then a parent of a key of its own #3a79da22
+A: begin tran; insert c values (10, 3, 0)
+  A: 1 affected
+B: begin tran; insert p values (9, 90)
+  B: 1 affected
+A: commit
+  A: done
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  3 rows [10|1 20|2 30|10]
+
+## a join view of the parent first, an index on the child's key, rcsi, a child of another parent and then another key for the parent #abd3d8b1
+A: begin tran; insert c values (10, 3, 0)
+  A: 1 affected
+B: begin tran; update p set k = 25 where id = 2
+  B: 1 affected
+A: commit
+  A: done
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  3 rows [10|1 25|2 30|10]
+
+## a join view of the parent first, an index on the child's key, rcsi, a child of the parent to come and then a parent without children #43da91a0
+A: begin tran; insert c values (10, 9, 0)
+  A: 1 affected
+B: begin tran; insert p values (4, 40)
+  B: 1 affected
+A: commit
+  A: done
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  2 rows [10|1 20|2]
+
+## a join view of the parent first, an index on the child's key, rcsi, a child of the parent to come and then a parent of its key #a375effc
+A: begin tran; insert c values (10, 9, 0)
+  A: 1 affected
+B: begin tran; insert p values (9, 10)
+  B waits
+A: commit
+  A: done
+  B: Msg 2601 state 1: Cannot insert duplicate key row in object 'dbo.jv' with unique index 'ux'. The duplicate key value is (10). The statement has been terminated.
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  2 rows [10|1 20|2]
+
+## a join view of the parent first, an index on the child's key, rcsi, a child of the parent to come and then a parent of a key of its own #4d78b0c6
+A: begin tran; insert c values (10, 9, 0)
+  A: 1 affected
+B: begin tran; insert p values (9, 90)
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  3 rows [10|1 20|2 90|10]
+
+## a join view of the parent first, an index on the child's key, rcsi, a child of the parent to come and then another key for the parent #6b6d021c
+A: begin tran; insert c values (10, 9, 0)
+  A: 1 affected
+B: begin tran; update p set k = 25 where id = 2
+  B: 1 affected
+A: commit
+  A: done
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  2 rows [10|1 25|2]
+
+## a join view of the parent first, an index on the child's key, rcsi, a child gone and then a parent without children #939bc25b
+A: begin tran; delete c where id = 2
+  A: 1 affected
+B: begin tran; insert p values (4, 40)
+  B: 1 affected
+A: commit
+  A: done
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  1 rows [10|1]
+
+## a join view of the parent first, an index on the child's key, rcsi, a child gone and then a parent of its key #3724351b
+A: begin tran; delete c where id = 2
+  A: 1 affected
+B: begin tran; insert p values (9, 10)
+  B: 1 affected
+A: commit
+  A: done
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  1 rows [10|1]
+
+## a join view of the parent first, an index on the child's key, rcsi, a child gone and then a parent of a key of its own #e8484ee5
+A: begin tran; delete c where id = 2
+  A: 1 affected
+B: begin tran; insert p values (9, 90)
+  B: 1 affected
+A: commit
+  A: done
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  1 rows [10|1]
+
+## a join view of the parent first, an index on the child's key, rcsi, a child gone and then another key for the parent #da838fc6
+A: begin tran; delete c where id = 2
+  A: 1 affected
+B: begin tran; update p set k = 25 where id = 2
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  1 rows [10|1]
+
+## a join view of the child first, no index on the child, locking, a child of another parent and then a parent without children #afe6b798
+A: begin tran; insert c values (10, 3, 0)
+  A: 1 affected
+B: begin tran; insert p values (4, 40)
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  3 rows [10|1 20|2 30|10]
+
+## a join view of the child first, no index on the child, locking, a child of another parent and then a parent of its key #6d226ce9
+A: begin tran; insert c values (10, 3, 0)
+  A: 1 affected
+B: begin tran; insert p values (9, 10)
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  3 rows [10|1 20|2 30|10]
+
+## a join view of the child first, no index on the child, locking, a child of another parent and then a parent of a key of its own #0be65485
+A: begin tran; insert c values (10, 3, 0)
+  A: 1 affected
+B: begin tran; insert p values (9, 90)
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  3 rows [10|1 20|2 30|10]
+
+## a join view of the child first, no index on the child, locking, a child of another parent and then another key for the parent #bd721b02
+A: begin tran; insert c values (10, 3, 0)
+  A: 1 affected
+B: begin tran; update p set k = 25 where id = 2
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  3 rows [10|1 25|2 30|10]
+
+## a join view of the child first, no index on the child, locking, a child of the parent to come and then a parent without children #fb875cc8
+A: begin tran; insert c values (10, 9, 0)
+  A: 1 affected
+B: begin tran; insert p values (4, 40)
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  2 rows [10|1 20|2]
+
+## a join view of the child first, no index on the child, locking, a child of the parent to come and then a parent of its key #511758ba
+A: begin tran; insert c values (10, 9, 0)
+  A: 1 affected
+B: begin tran; insert p values (9, 10)
+  B waits
+A: commit
+  A: done
+  B: Msg 2601 state 1: Cannot insert duplicate key row in object 'dbo.jv' with unique index 'ux'. The duplicate key value is (10). The statement has been terminated.
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  2 rows [10|1 20|2]
+
+## a join view of the child first, no index on the child, locking, a child of the parent to come and then a parent of a key of its own #6240642e
+A: begin tran; insert c values (10, 9, 0)
+  A: 1 affected
+B: begin tran; insert p values (9, 90)
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  3 rows [10|1 20|2 90|10]
+
+## a join view of the child first, no index on the child, locking, a child of the parent to come and then another key for the parent #9047da56
+A: begin tran; insert c values (10, 9, 0)
+  A: 1 affected
+B: begin tran; update p set k = 25 where id = 2
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  2 rows [10|1 25|2]
+
+## a join view of the child first, no index on the child, locking, a child gone and then a parent without children #13daa6c8
+A: begin tran; delete c where id = 2
+  A: 1 affected
+B: begin tran; insert p values (4, 40)
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  1 rows [10|1]
+
+## a join view of the child first, no index on the child, locking, a child gone and then a parent of its key #bbafa318
+A: begin tran; delete c where id = 2
+  A: 1 affected
+B: begin tran; insert p values (9, 10)
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  1 rows [10|1]
+
+## a join view of the child first, no index on the child, locking, a child gone and then a parent of a key of its own #fa45d8b2
+A: begin tran; delete c where id = 2
+  A: 1 affected
+B: begin tran; insert p values (9, 90)
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  1 rows [10|1]
+
+## a join view of the child first, no index on the child, locking, a child gone and then another key for the parent #5a3fe740
+A: begin tran; delete c where id = 2
+  A: 1 affected
+B: begin tran; update p set k = 25 where id = 2
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  1 rows [10|1]
+
+## a join view of the child first, no index on the child, rcsi, a child of another parent and then a parent without children #f2da5083
+A: begin tran; insert c values (10, 3, 0)
+  A: 1 affected
+B: begin tran; insert p values (4, 40)
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  3 rows [10|1 20|2 30|10]
+
+## a join view of the child first, no index on the child, rcsi, a child of another parent and then a parent of its key #a374a1bd
+A: begin tran; insert c values (10, 3, 0)
+  A: 1 affected
+B: begin tran; insert p values (9, 10)
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  3 rows [10|1 20|2 30|10]
+
+## a join view of the child first, no index on the child, rcsi, a child of another parent and then a parent of a key of its own #2d14b656
+A: begin tran; insert c values (10, 3, 0)
+  A: 1 affected
+B: begin tran; insert p values (9, 90)
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  3 rows [10|1 20|2 30|10]
+
+## a join view of the child first, no index on the child, rcsi, a child of another parent and then another key for the parent #e9a9dbd5
+A: begin tran; insert c values (10, 3, 0)
+  A: 1 affected
+B: begin tran; update p set k = 25 where id = 2
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  3 rows [10|1 25|2 30|10]
+
+## a join view of the child first, no index on the child, rcsi, a child of the parent to come and then a parent without children #e4ddcd2c
+A: begin tran; insert c values (10, 9, 0)
+  A: 1 affected
+B: begin tran; insert p values (4, 40)
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  2 rows [10|1 20|2]
+
+## a join view of the child first, no index on the child, rcsi, a child of the parent to come and then a parent of its key #7584a020
+A: begin tran; insert c values (10, 9, 0)
+  A: 1 affected
+B: begin tran; insert p values (9, 10)
+  B waits
+A: commit
+  A: done
+  B: Msg 2601 state 1: Cannot insert duplicate key row in object 'dbo.jv' with unique index 'ux'. The duplicate key value is (10). The statement has been terminated.
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  2 rows [10|1 20|2]
+
+## a join view of the child first, no index on the child, rcsi, a child of the parent to come and then a parent of a key of its own #9aaa7c69
+A: begin tran; insert c values (10, 9, 0)
+  A: 1 affected
+B: begin tran; insert p values (9, 90)
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  3 rows [10|1 20|2 90|10]
+
+## a join view of the child first, no index on the child, rcsi, a child of the parent to come and then another key for the parent #ef241c29
+A: begin tran; insert c values (10, 9, 0)
+  A: 1 affected
+B: begin tran; update p set k = 25 where id = 2
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  2 rows [10|1 25|2]
+
+## a join view of the child first, no index on the child, rcsi, a child gone and then a parent without children #9cd64f88
+A: begin tran; delete c where id = 2
+  A: 1 affected
+B: begin tran; insert p values (4, 40)
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  1 rows [10|1]
+
+## a join view of the child first, no index on the child, rcsi, a child gone and then a parent of its key #525ac9a0
+A: begin tran; delete c where id = 2
+  A: 1 affected
+B: begin tran; insert p values (9, 10)
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  1 rows [10|1]
+
+## a join view of the child first, no index on the child, rcsi, a child gone and then a parent of a key of its own #b0b32e31
+A: begin tran; delete c where id = 2
+  A: 1 affected
+B: begin tran; insert p values (9, 90)
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  1 rows [10|1]
+
+## a join view of the child first, no index on the child, rcsi, a child gone and then another key for the parent #41c23023
+A: begin tran; delete c where id = 2
+  A: 1 affected
+B: begin tran; update p set k = 25 where id = 2
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  1 rows [10|1]
+
+## a join view of the child first, an index on the child's key, locking, a child of another parent and then a parent without children #d4a9bcc5
+A: begin tran; insert c values (10, 3, 0)
+  A: 1 affected
+B: begin tran; insert p values (4, 40)
+  B: 1 affected
+A: commit
+  A: done
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  3 rows [10|1 20|2 30|10]
+
+## a join view of the child first, an index on the child's key, locking, a child of another parent and then a parent of its key #d633707d
+A: begin tran; insert c values (10, 3, 0)
+  A: 1 affected
+B: begin tran; insert p values (9, 10)
+  B: 1 affected
+A: commit
+  A: done
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  3 rows [10|1 20|2 30|10]
+
+## a join view of the child first, an index on the child's key, locking, a child of another parent and then a parent of a key of its own #1a9a043b
+A: begin tran; insert c values (10, 3, 0)
+  A: 1 affected
+B: begin tran; insert p values (9, 90)
+  B: 1 affected
+A: commit
+  A: done
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  3 rows [10|1 20|2 30|10]
+
+## a join view of the child first, an index on the child's key, locking, a child of another parent and then another key for the parent #b1b372b9
+A: begin tran; insert c values (10, 3, 0)
+  A: 1 affected
+B: begin tran; update p set k = 25 where id = 2
+  B: 1 affected
+A: commit
+  A: done
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  3 rows [10|1 25|2 30|10]
+
+## a join view of the child first, an index on the child's key, locking, a child of the parent to come and then a parent without children #0b1defaa
+A: begin tran; insert c values (10, 9, 0)
+  A: 1 affected
+B: begin tran; insert p values (4, 40)
+  B: 1 affected
+A: commit
+  A: done
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  2 rows [10|1 20|2]
+
+## a join view of the child first, an index on the child's key, locking, a child of the parent to come and then a parent of its key #65fead32
+A: begin tran; insert c values (10, 9, 0)
+  A: 1 affected
+B: begin tran; insert p values (9, 10)
+  B waits
+A: commit
+  A: done
+  B: Msg 2601 state 1: Cannot insert duplicate key row in object 'dbo.jv' with unique index 'ux'. The duplicate key value is (10). The statement has been terminated.
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  2 rows [10|1 20|2]
+
+## a join view of the child first, an index on the child's key, locking, a child of the parent to come and then a parent of a key of its own #8341247d
+A: begin tran; insert c values (10, 9, 0)
+  A: 1 affected
+B: begin tran; insert p values (9, 90)
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  3 rows [10|1 20|2 90|10]
+
+## a join view of the child first, an index on the child's key, locking, a child of the parent to come and then another key for the parent #691dcc82
+A: begin tran; insert c values (10, 9, 0)
+  A: 1 affected
+B: begin tran; update p set k = 25 where id = 2
+  B: 1 affected
+A: commit
+  A: done
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  2 rows [10|1 25|2]
+
+## a join view of the child first, an index on the child's key, locking, a child gone and then a parent without children #9ad48343
+A: begin tran; delete c where id = 2
+  A: 1 affected
+B: begin tran; insert p values (4, 40)
+  B: 1 affected
+A: commit
+  A: done
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  1 rows [10|1]
+
+## a join view of the child first, an index on the child's key, locking, a child gone and then a parent of its key #431cfd3f
+A: begin tran; delete c where id = 2
+  A: 1 affected
+B: begin tran; insert p values (9, 10)
+  B: 1 affected
+A: commit
+  A: done
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  1 rows [10|1]
+
+## a join view of the child first, an index on the child's key, locking, a child gone and then a parent of a key of its own #94b90aac
+A: begin tran; delete c where id = 2
+  A: 1 affected
+B: begin tran; insert p values (9, 90)
+  B: 1 affected
+A: commit
+  A: done
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  1 rows [10|1]
+
+## a join view of the child first, an index on the child's key, locking, a child gone and then another key for the parent #7bc01563
+A: begin tran; delete c where id = 2
+  A: 1 affected
+B: begin tran; update p set k = 25 where id = 2
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  1 rows [10|1]
+
+## a join view of the child first, an index on the child's key, rcsi, a child of another parent and then a parent without children #76a25706
+A: begin tran; insert c values (10, 3, 0)
+  A: 1 affected
+B: begin tran; insert p values (4, 40)
+  B: 1 affected
+A: commit
+  A: done
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  3 rows [10|1 20|2 30|10]
+
+## a join view of the child first, an index on the child's key, rcsi, a child of another parent and then a parent of its key #59df29a9
+A: begin tran; insert c values (10, 3, 0)
+  A: 1 affected
+B: begin tran; insert p values (9, 10)
+  B: 1 affected
+A: commit
+  A: done
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  3 rows [10|1 20|2 30|10]
+
+## a join view of the child first, an index on the child's key, rcsi, a child of another parent and then a parent of a key of its own #d99572a4
+A: begin tran; insert c values (10, 3, 0)
+  A: 1 affected
+B: begin tran; insert p values (9, 90)
+  B: 1 affected
+A: commit
+  A: done
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  3 rows [10|1 20|2 30|10]
+
+## a join view of the child first, an index on the child's key, rcsi, a child of another parent and then another key for the parent #b3095ee6
+A: begin tran; insert c values (10, 3, 0)
+  A: 1 affected
+B: begin tran; update p set k = 25 where id = 2
+  B: 1 affected
+A: commit
+  A: done
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  3 rows [10|1 25|2 30|10]
+
+## a join view of the child first, an index on the child's key, rcsi, a child of the parent to come and then a parent without children #e789f991
+A: begin tran; insert c values (10, 9, 0)
+  A: 1 affected
+B: begin tran; insert p values (4, 40)
+  B: 1 affected
+A: commit
+  A: done
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  2 rows [10|1 20|2]
+
+## a join view of the child first, an index on the child's key, rcsi, a child of the parent to come and then a parent of its key #b6363283
+A: begin tran; insert c values (10, 9, 0)
+  A: 1 affected
+B: begin tran; insert p values (9, 10)
+  B waits
+A: commit
+  A: done
+  B: Msg 2601 state 1: Cannot insert duplicate key row in object 'dbo.jv' with unique index 'ux'. The duplicate key value is (10). The statement has been terminated.
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  2 rows [10|1 20|2]
+
+## a join view of the child first, an index on the child's key, rcsi, a child of the parent to come and then a parent of a key of its own #98b6e834
+A: begin tran; insert c values (10, 9, 0)
+  A: 1 affected
+B: begin tran; insert p values (9, 90)
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  3 rows [10|1 20|2 90|10]
+
+## a join view of the child first, an index on the child's key, rcsi, a child of the parent to come and then another key for the parent #b0b8a169
+A: begin tran; insert c values (10, 9, 0)
+  A: 1 affected
+B: begin tran; update p set k = 25 where id = 2
+  B: 1 affected
+A: commit
+  A: done
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  2 rows [10|1 25|2]
+
+## a join view of the child first, an index on the child's key, rcsi, a child gone and then a parent without children #d501bec5
+A: begin tran; delete c where id = 2
+  A: 1 affected
+B: begin tran; insert p values (4, 40)
+  B: 1 affected
+A: commit
+  A: done
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  1 rows [10|1]
+
+## a join view of the child first, an index on the child's key, rcsi, a child gone and then a parent of its key #c2ca838d
+A: begin tran; delete c where id = 2
+  A: 1 affected
+B: begin tran; insert p values (9, 10)
+  B: 1 affected
+A: commit
+  A: done
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  1 rows [10|1]
+
+## a join view of the child first, an index on the child's key, rcsi, a child gone and then a parent of a key of its own #44c899bf
+A: begin tran; delete c where id = 2
+  A: 1 affected
+B: begin tran; insert p values (9, 90)
+  B: 1 affected
+A: commit
+  A: done
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  1 rows [10|1]
+
+## a join view of the child first, an index on the child's key, rcsi, a child gone and then another key for the parent #4d418703
+A: begin tran; delete c where id = 2
+  A: 1 affected
+B: begin tran; update p set k = 25 where id = 2
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  1 rows [10|1]
+
+## a join view of the parent first, no index on the child, locking, a child's other column and then a parent without children #8cd54d1e
+A: begin tran; update c set v = 5 where id = 2
+  A: 1 affected
+B: begin tran; insert p values (4, 40)
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  2 rows [10|1 20|2]
+
+## a join view of the parent first, no index on the child, locking, a child's other column and then a parent of its key #dba98555
+A: begin tran; update c set v = 5 where id = 2
+  A: 1 affected
+B: begin tran; insert p values (9, 10)
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  2 rows [10|1 20|2]
+
+## a join view of the parent first, no index on the child, rcsi, a child's other column and then a parent without children #90888a96
+A: begin tran; update c set v = 5 where id = 2
+  A: 1 affected
+B: begin tran; insert p values (4, 40)
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  2 rows [10|1 20|2]
+
+## a join view of the parent first, no index on the child, rcsi, a child's other column and then a parent of its key #eb19f71f
+A: begin tran; update c set v = 5 where id = 2
+  A: 1 affected
+B: begin tran; insert p values (9, 10)
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  2 rows [10|1 20|2]
+
+## a join view of the parent first, an index on the child's key, locking, a child's other column and then a parent without children #00562eea
+A: begin tran; update c set v = 5 where id = 2
+  A: 1 affected
+B: begin tran; insert p values (4, 40)
+  B: 1 affected
+A: commit
+  A: done
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  2 rows [10|1 20|2]
+
+## a join view of the parent first, an index on the child's key, locking, a child's other column and then a parent of its key #d3e3eaa8
+A: begin tran; update c set v = 5 where id = 2
+  A: 1 affected
+B: begin tran; insert p values (9, 10)
+  B: 1 affected
+A: commit
+  A: done
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  2 rows [10|1 20|2]
+
+## a join view of the parent first, an index on the child's key, rcsi, a child's other column and then a parent without children #a41325cb
+A: begin tran; update c set v = 5 where id = 2
+  A: 1 affected
+B: begin tran; insert p values (4, 40)
+  B: 1 affected
+A: commit
+  A: done
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  2 rows [10|1 20|2]
+
+## a join view of the parent first, an index on the child's key, rcsi, a child's other column and then a parent of its key #0e6aa90f
+A: begin tran; update c set v = 5 where id = 2
+  A: 1 affected
+B: begin tran; insert p values (9, 10)
+  B: 1 affected
+A: commit
+  A: done
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  2 rows [10|1 20|2]
+
+## a join view of the child first, no index on the child, locking, a child's other column and then a parent without children #49841711
+A: begin tran; update c set v = 5 where id = 2
+  A: 1 affected
+B: begin tran; insert p values (4, 40)
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  2 rows [10|1 20|2]
+
+## a join view of the child first, no index on the child, locking, a child's other column and then a parent of its key #1e677b4e
+A: begin tran; update c set v = 5 where id = 2
+  A: 1 affected
+B: begin tran; insert p values (9, 10)
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  2 rows [10|1 20|2]
+
+## a join view of the child first, no index on the child, rcsi, a child's other column and then a parent without children #0a1743fd
+A: begin tran; update c set v = 5 where id = 2
+  A: 1 affected
+B: begin tran; insert p values (4, 40)
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  2 rows [10|1 20|2]
+
+## a join view of the child first, no index on the child, rcsi, a child's other column and then a parent of its key #673afbd3
+A: begin tran; update c set v = 5 where id = 2
+  A: 1 affected
+B: begin tran; insert p values (9, 10)
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  2 rows [10|1 20|2]
+
+## a join view of the child first, an index on the child's key, locking, a child's other column and then a parent without children #7b90950b
+A: begin tran; update c set v = 5 where id = 2
+  A: 1 affected
+B: begin tran; insert p values (4, 40)
+  B: 1 affected
+A: commit
+  A: done
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  2 rows [10|1 20|2]
+
+## a join view of the child first, an index on the child's key, locking, a child's other column and then a parent of its key #aeda0dec
+A: begin tran; update c set v = 5 where id = 2
+  A: 1 affected
+B: begin tran; insert p values (9, 10)
+  B: 1 affected
+A: commit
+  A: done
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  2 rows [10|1 20|2]
+
+## a join view of the child first, an index on the child's key, rcsi, a child's other column and then a parent without children #3f957421
+A: begin tran; update c set v = 5 where id = 2
+  A: 1 affected
+B: begin tran; insert p values (4, 40)
+  B: 1 affected
+A: commit
+  A: done
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  2 rows [10|1 20|2]
+
+## a join view of the child first, an index on the child's key, rcsi, a child's other column and then a parent of its key #7525a608
+A: begin tran; update c set v = 5 where id = 2
+  A: 1 affected
+B: begin tran; insert p values (9, 10)
+  B: 1 affected
+A: commit
+  A: done
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  2 rows [10|1 20|2]
+
+## a join view of the parent first, no index on the child, locking, a child's other column and then another key for the parent #1a0f976d
+A: begin tran; update c set v = 5 where id = 2
+  A: 1 affected
+B: begin tran; update p set k = 25 where id = 2
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  2 rows [10|1 25|2]
+
+## a join view of the parent first, no index on the child, rcsi, a child's other column and then another key for the parent #ae625296
+A: begin tran; update c set v = 5 where id = 2
+  A: 1 affected
+B: begin tran; update p set k = 25 where id = 2
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  2 rows [10|1 25|2]
+
+## a join view of the child first, no index on the child, locking, a child's other column and then another key for the parent #bd96b481
+A: begin tran; update c set v = 5 where id = 2
+  A: 1 affected
+B: begin tran; update p set k = 25 where id = 2
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  2 rows [10|1 25|2]
+
+## a join view of the child first, no index on the child, rcsi, a child's other column and then another key for the parent #052add95
+A: begin tran; update c set v = 5 where id = 2
+  A: 1 affected
+B: begin tran; update p set k = 25 where id = 2
+  B waits
+A: commit
+  A: done
+  B: 1 affected
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  2 rows [10|1 25|2]
+
+## a join view of the parent first, an index on the child's key, locking, a child's other column and then another key for the parent #4494eae1
+A: begin tran; update c set v = 5 where id = 2
+  A: 1 affected
+B: begin tran; update p set k = 25 where id = 2
+  B: 1 affected
+A: commit
+  A: done
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  2 rows [10|1 25|2]
+
+## a join view of the parent first, an index on the child's key, rcsi, a child's other column and then another key for the parent #f634fccd
+A: begin tran; update c set v = 5 where id = 2
+  A: 1 affected
+B: begin tran; update p set k = 25 where id = 2
+  B: 1 affected
+A: commit
+  A: done
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  2 rows [10|1 25|2]
+
+## a join view of the child first, an index on the child's key, locking, a child's other column and then another key for the parent #69f6fff2
+A: begin tran; update c set v = 5 where id = 2
+  A: 1 affected
+B: begin tran; update p set k = 25 where id = 2
+  B: 1 affected
+A: commit
+  A: done
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  2 rows [10|1 25|2]
+
+## a join view of the child first, an index on the child's key, rcsi, a child's other column and then another key for the parent #eba79eb0
+A: begin tran; update c set v = 5 where id = 2
+  A: 1 affected
+B: begin tran; update p set k = 25 where id = 2
+  B: 1 affected
+A: commit
+  A: done
+B: if @@trancount > 0 commit
+  B: done
+O: select k, id from jv order by k, id
+  2 rows [10|1 25|2]
+

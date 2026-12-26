@@ -2954,7 +2954,7 @@ internal sealed partial class Selection
                 return (sources, joins);
             int[]? small = null;
             long driverRows = sources[0].BackingTable!.Heap.RowCount;
-            CountSmallSources(sources, sources, joins, [], ref small, driverRows);
+            CountSmallSources(sources, sources, joins, [], ref small, driverRows, batch);
             return small is not null && ReorderJoinChain(sources, joins, [], small, driverRows) is { } smallDriven
                 ? smallDriven
                 : (sources, joins);
@@ -3033,7 +3033,7 @@ internal sealed partial class Selection
             : -1;
         if (filtered is not null && writtenDriverRows > SeekOuterRowCap && !batch.IsSkipping)
             SampleFilteredCounts(current, joins, conjuncts, filtered, ref seekedCandidates, writtenDriverRows, batch);
-        CountSmallSources(current, sources, joins, conjuncts, ref seekedCandidates, writtenDriverRows);
+        CountSmallSources(current, sources, joins, conjuncts, ref seekedCandidates, writtenDriverRows, batch);
         return ReorderJoinChain(current, joins, conjuncts, seekedCandidates, writtenDriverRows) ?? (current, joins);
     }
 
@@ -3104,12 +3104,15 @@ internal sealed partial class Selection
     /// the join from it can seek per row (<see cref="SeeksAPartner"/>).
     /// Written second, its join would hash over it and probe with every row
     /// of the written driver; driving, it seeks the few partners its rows
-    /// name, the nested loop real runs, in the small source's order.
+    /// name, the nested loop real runs, in the small source's order. The rows
+    /// an indexed view is judged by drive however small the others are, as
+    /// they do in real's plan, which would lock rows of those by a scan.
     /// </summary>
     private static void CountSmallSources(
-        FromSource[] current, FromSource[] written, JoinSpec[] joins, List<BooleanExpression> whereConjuncts, ref int[]? seekedCandidates, long writtenDriverRows)
+        FromSource[] current, FromSource[] written, JoinSpec[] joins, List<BooleanExpression> whereConjuncts, ref int[]? seekedCandidates, long writtenDriverRows, BatchContext batch)
     {
-        if (writtenDriverRows < SmallSourceDriverRatio)
+        var ratio = batch.IndexedViewReads is null ? SmallSourceDriverRatio : 0;
+        if (writtenDriverRows < ratio)
             return;
         var count = CommutingPrefixLength(joins, out var hasCross);
         List<JoinEdge>? edges = null;
@@ -3118,7 +3121,7 @@ internal sealed partial class Selection
             if ((seekedCandidates is not null && seekedCandidates[i] >= 0)
                 || !ReferenceEquals(current[i], written[i])
                 || !(IsSeekNarrowingTarget(current[i]) || current[i] is { BackingTable.IsTableVariable: true, LateralPlan: null })
-                || (current[i].BackingTable!.Heap.RowCount is var rows && (rows > SeekOuterRowCap || (long)rows * SmallSourceDriverRatio > writtenDriverRows))
+                || (current[i].BackingTable!.Heap.RowCount is var rows && (rows > SeekOuterRowCap || (long)rows * ratio > writtenDriverRows))
                 || !SeeksAPartner(i, edges ??= PrefixEdges(current[..count], joins, whereConjuncts, hasCross), current))
             {
                 continue;

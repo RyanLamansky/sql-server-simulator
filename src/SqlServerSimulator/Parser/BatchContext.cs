@@ -50,13 +50,16 @@ internal sealed partial class BatchContext
     public UndoLog? CurrentTableVarUndoLog;
 
     /// <summary>
-    /// The tables with indexed views that the running statement has written
-    /// beside its own inserts and updates — by an <c>OUTPUT INTO</c>, a delete
-    /// or a cascade — for their views' unique indexes to be judged once it has
-    /// written all its rows (<see cref="Simulation.EnforceNotedIndexedViews"/>),
-    /// and whether by deletes alone.
+    /// The rows of tables with indexed views that the running statement has
+    /// written, by address, each as it stood before the statement and as it
+    /// does now, null where it didn't or doesn't: for the views' unique indexes
+    /// to be judged by once it has written them all
+    /// (<see cref="Simulation.EnforceNotedIndexedViews"/>).
     /// </summary>
-    public Dictionary<HeapTable, bool>? IndexedViewWrites;
+    public Dictionary<HeapTable, Dictionary<(int Page, int Slot), (SqlValue[]? Before, SqlValue[]? After)>>? IndexedViewWrites;
+
+    /// <summary>Set for the batch of an indexed view's body whose keys are being judged.</summary>
+    public IndexedViewReads? IndexedViewReads;
 
     /// <summary>
     /// Statement-scoped version-store pending list for auto-commit DML.

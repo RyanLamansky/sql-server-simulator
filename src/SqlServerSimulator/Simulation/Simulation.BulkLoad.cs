@@ -305,7 +305,6 @@ partial class Simulation
             return new SimulatedNonQuery(rows.Count);
         }
 
-        this.EnforceIndexedViews(table, batch);
         if (lastIdentity is not null)
             batch.Connection.RecordInsertIdentity(lastIdentity);
 

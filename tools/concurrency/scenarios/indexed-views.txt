@@ -1,0 +1,183 @@
+-- who waits for whom when two sessions write rows of one indexed view, and which duplicates its unique index refuses
+@db: locking = select 1
+@db: rcsi = alter database current set read_committed_snapshot on
+@level: read committed = set transaction isolation level read committed
+@level: read uncommitted = set transaction isolation level read uncommitted
+@level: serializable = set transaction isolation level serializable
+@second: the same key = insert b values (11, 50)
+@second: another key = insert b values (11, 60)
+@second: a row changed to the same key = update b set k = 50 where id = 2
+@second: a delete of another row = delete b where id = 2
+@ends: commit = commit
+@ends: rollback = rollback
+## {second}, {level}, {db}, the first ending in a {ends}
+S: {db}
+S: create table b (id int not null primary key, k int not null); insert b values (1, 10), (2, 20)
+S: create view v with schemabinding as select id, k from dbo.b
+S: create unique clustered index ux on v (k)
+A: begin tran; insert b values (10, 50)
+B: {level}; begin tran; {second}
+A: {ends}
+B: if @@trancount > 0 commit
+O: select k from b order by k
+
+@snap: the same key = insert b values (11, 50)
+@snap: another key = insert b values (11, 60)
+@snap: a row changed to the same key = update b set k = 50 where id = 2
+@finish: commit = commit
+@finish: rollback = rollback
+## {snap} under SNAPSHOT beside an open insert, the first ending in a {finish}
+S: alter database current set allow_snapshot_isolation on
+S: create table b (id int not null primary key, k int not null); insert b values (1, 10), (2, 20)
+S: create view v with schemabinding as select id, k from dbo.b
+S: create unique clustered index ux on v (k)
+B: set transaction isolation level snapshot; begin tran; select count(*) from b
+A: begin tran; insert b values (10, 50)
+B: {snap}
+A: {finish}
+B: if @@trancount > 0 commit
+O: select k from b order by k
+
+@since: the same key = insert b values (11, 50)
+@since: another key = insert b values (11, 60)
+## {since} under SNAPSHOT as one committed since the snapshot
+S: alter database current set allow_snapshot_isolation on
+S: create table b (id int not null primary key, k int not null); insert b values (1, 10), (2, 20)
+S: create view v with schemabinding as select id, k from dbo.b
+S: create unique clustered index ux on v (k)
+B: set transaction isolation level snapshot; begin tran; select count(*) from b
+A: insert b values (10, 50)
+B: {since}
+B: if @@trancount > 0 commit
+O: select k from b order by k
+
+@mode: locking = select 1
+@mode: rcsi = alter database current set read_committed_snapshot on
+@one: an insert = insert g (id, grp) values (10, 1)
+@one: a delete = delete g where id = 1
+@two: an insert into the same group = insert g (id, grp) values (11, 1)
+@two: an insert into another group = insert g (id, grp) values (11, 2)
+@two: an insert into a new group = insert g (id, grp) values (11, 9)
+@two: a delete from another group = delete g where id = 4
+@two: an update of another column = update g set x = 1 where id = 4
+@two: an update of another column of the group = update g set x = 1 where id = 2
+## a grouped view, {one} and then {two}, {mode}
+S: {mode}
+S: create table g (id int not null primary key, grp int not null, x int not null default 0); insert g (id, grp) values (1, 1), (2, 1), (3, 1), (4, 2), (5, 2), (6, 3)
+S: create view v with schemabinding as select grp, count_big(*) as c from dbo.g group by grp
+S: create unique clustered index ux on v (grp)
+A: begin tran; {one}
+B: {two}
+A: commit
+O: select grp, count(*) from g group by grp order by grp
+
+@order: commit = commit
+@order: rollback = rollback
+## a grouped view with a unique count, two groups coming to one, ending in a {order}
+S: create table g (id int not null primary key, grp int not null); insert g values (1, 1), (2, 1), (3, 1), (4, 2), (5, 3), (6, 3)
+S: create view v with schemabinding as select grp, count_big(*) as c from dbo.g group by grp
+S: create unique clustered index ux on v (grp)
+S: create unique index uc on v (c)
+A: begin tran; insert g values (10, 1)
+B: insert g values (11, 3), (12, 3)
+A: {order}
+O: select grp, count(*) from g group by grp order by grp
+
+## a deadlock over unrelated keys
+S: create table b (id int not null primary key, k int not null); insert b values (1, 10), (2, 20)
+S: create view v with schemabinding as select id, k from dbo.b
+S: create unique clustered index ux on v (k)
+A: begin tran; insert b values (10, 50)
+B: begin tran; insert b values (11, 60)
+A: insert b values (12, 70)
+B: insert b values (13, 80)
+A: commit
+B: commit
+O: select k from b order by k
+
+@joined: another parent's child = insert c values (11, 2, 7)
+@joined: the same key by another parent = insert c values (11, 2, 5)
+## a join view, a child inserted beside {joined}
+S: create table p (id int not null primary key); insert p values (1), (2); create table c (id int not null primary key, pid int not null, n int not null); insert c values (1, 1, 1)
+S: create view v with schemabinding as select c.id, p.id as pid, c.n from dbo.c join dbo.p on p.id = c.pid
+S: create unique clustered index ux on v (n)
+A: begin tran; insert c values (10, 1, 5)
+B: {joined}
+A: commit
+O: select id, n from c order by id
+
+@held: an insert = insert g values (10, 1)
+@held: a delete = delete g where id = 1
+## a grouped view, {held} and then a row moved between two other groups
+known: real scans the view for a statement of two groups, and waits on the third (docs/indexes.md, DML enforcement)
+S: create table g (id int not null primary key, grp int not null); insert g values (1, 1), (2, 1), (3, 1), (4, 2), (5, 2), (6, 3)
+S: create view v with schemabinding as select grp, count_big(*) as c from dbo.g group by grp
+S: create unique clustered index ux on v (grp)
+A: begin tran; {held}
+B: update g set grp = 3 where id = 4
+A: commit
+O: select grp, count(*) from g group by grp order by grp
+
+@jindex: no index on the child = select 1
+@jindex: an index on the child's key = create index ic on c (pid)
+@jview: the parent first = from dbo.p join dbo.c on c.pid = p.id
+@jview: the child first = from dbo.c join dbo.p on p.id = c.pid
+@jdb: locking = alter database current set read_committed_snapshot off
+@jdb: rcsi = alter database current set read_committed_snapshot on
+@jfirst: a child of another parent = insert c values (10, 3, 0)
+@jfirst: a child of the parent to come = insert c values (10, 9, 0)
+@jfirst: a child gone = delete c where id = 2
+@jsecond: a parent without children = insert p values (4, 40)
+@jsecond: a parent of its key = insert p values (9, 10)
+@jsecond: a parent of a key of its own = insert p values (9, 90)
+@jsecond: another key for the parent = update p set k = 25 where id = 2
+## a join view of {jview}, {jindex}, {jdb}, {jfirst} and then {jsecond}
+S: {jdb}
+S: create table p (id int not null primary key, k int not null); create table c (id int not null primary key, pid int not null, v int not null)
+S: insert p values (1, 10), (2, 20), (3, 30); insert c values (1, 1, 1), (2, 2, 2); {jindex}
+S: create view jv with schemabinding as select p.k, c.id {jview}
+S: create unique clustered index ux on jv (k)
+A: begin tran; {jfirst}
+B: begin tran; {jsecond}
+A: commit
+B: if @@trancount > 0 commit
+O: select k, id from jv order by k, id
+
+@jother: a parent without children = insert p values (4, 40)
+@jother: a parent of its key = insert p values (9, 10)
+## a join view of {jview}, {jindex}, {jdb}, a child's other column and then {jother}
+S: {jdb}
+S: create table p (id int not null primary key, k int not null); create table c (id int not null primary key, pid int not null, v int not null)
+S: insert p values (1, 10), (2, 20), (3, 30); insert c values (1, 1, 1), (2, 2, 2); {jindex}
+S: create view jv with schemabinding as select p.k, c.id {jview}
+S: create unique clustered index ux on jv (k)
+A: begin tran; update c set v = 5 where id = 2
+B: begin tran; {jother}
+A: commit
+B: if @@trancount > 0 commit
+O: select k, id from jv order by k, id
+
+## a join view of {jview}, no index on the child, {jdb}, a child's other column and then another key for the parent
+S: {jdb}
+S: create table p (id int not null primary key, k int not null); create table c (id int not null primary key, pid int not null, v int not null)
+S: insert p values (1, 10), (2, 20), (3, 30); insert c values (1, 1, 1), (2, 2, 2); select 1
+S: create view jv with schemabinding as select p.k, c.id {jview}
+S: create unique clustered index ux on jv (k)
+A: begin tran; update c set v = 5 where id = 2
+B: begin tran; update p set k = 25 where id = 2
+A: commit
+B: if @@trancount > 0 commit
+O: select k, id from jv order by k, id
+
+## a join view of {jview}, an index on the child's key, {jdb}, a child's other column and then another key for the parent
+known: real reads the child through its index, which doesn't hold the column changed, where a lock here is on the whole row (docs/indexes.md, DML enforcement)
+S: {jdb}
+S: create table p (id int not null primary key, k int not null); create table c (id int not null primary key, pid int not null, v int not null)
+S: insert p values (1, 10), (2, 20), (3, 30); insert c values (1, 1, 1), (2, 2, 2); create index ic on c (pid)
+S: create view jv with schemabinding as select p.k, c.id {jview}
+S: create unique clustered index ux on jv (k)
+A: begin tran; update c set v = 5 where id = 2
+B: begin tran; update p set k = 25 where id = 2
+A: commit
+B: if @@trancount > 0 commit
+O: select k, id from jv order by k, id

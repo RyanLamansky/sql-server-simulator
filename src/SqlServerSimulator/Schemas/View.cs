@@ -132,6 +132,12 @@ internal sealed class View(
     /// <summary>Whether the body of an indexed view groups its rows, so that taking one from a base table can change another's values rather than only take rows out.</summary>
     public bool GroupsRows;
 
+    /// <summary>The keys of the view's unique indexes that open transactions have given it or taken away.</summary>
+    public readonly System.Collections.Concurrent.ConcurrentDictionary<(Storage.Index Index, Parser.SqlValueKey Key), IndexedViewKeyLock> KeyLocks = new();
+
+    /// <summary>Held in IX by whoever holds a key of <see cref="KeyLocks"/>, and in X by a statement in place of very many.</summary>
+    public readonly LockResource KeysLock = new() { GuardsViewKeys = true };
+
     /// <summary>
     /// The <c>(index_id, type, name, index)</c> rows this indexed view projects
     /// into <c>sys.indexes</c> — the view analog of

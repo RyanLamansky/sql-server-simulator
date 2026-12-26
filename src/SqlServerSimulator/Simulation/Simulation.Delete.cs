@@ -925,7 +925,8 @@ partial class Simulation
     internal static void DeleteRowAt(ParserContext context, HeapTable table, int pageIndex, int slotIndex, SqlValue[]? fullOld, UndoLog? undoLog, bool rowLocked = false)
     {
         table.OwningDatabase?.RejectWriteWhenReadOnly();
-        NoteIndexedViewWrite(context.Batch, table, deletes: true);
+        if (table.DependentIndexedViews.Count != 0)
+            NoteIndexedViewWrite(context.Batch, table, (pageIndex, slotIndex), fullOld ?? DecodeFullRow(table, table.Heap.ReadSlotBytes(pageIndex, slotIndex)!), after: null);
         table.ChangeTracking?.RecordRow(context.Batch, table, fullOld ?? DecodeFullRow(table, table.Heap.ReadSlotBytes(pageIndex, slotIndex)!), ChangeTrackingOperation.Delete);
         var lockable = IsLockableTable(table);
         var versionKept = false;
