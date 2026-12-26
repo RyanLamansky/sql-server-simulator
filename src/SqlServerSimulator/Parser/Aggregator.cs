@@ -159,4 +159,13 @@ internal abstract class Aggregator
     /// </summary>
     private static byte CountState(AggregateExpression aggregate) =>
         aggregate.Distinct ? (byte)2 : (byte)1;
+
+    /// <summary>Puts the rows of a <c>WITHIN GROUP</c> in order, those of equal keys as real's sort leaves them where there are few enough (<see cref="RunSort"/>).</summary>
+    private protected static void SortAsReal<T>(List<T> rows, Comparison<T> keys)
+    {
+        if (rows.Count <= RunSort.MaxRows)
+            RunSort.Sort(rows, keys);
+        else
+            rows.Sort(keys);
+    }
 }

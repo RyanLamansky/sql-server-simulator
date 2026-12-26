@@ -37,21 +37,25 @@ partial class Selection
     /// </summary>
     /// <remarks>
     /// <para>
-    /// <b>The order is total</b>: the ORDER BY keys, then the arrival position.
-    /// That tiebreak is what makes every strategy here answer with the rows a
-    /// full sort would, in the same order, ties at the boundary included —
-    /// real leaves a tie's order to the plan, so pinning it to arrival costs no
-    /// fidelity and makes the heap and the buffer interchangeable.
+    /// <b>Rows of equal keys leave as real's sort leaves them</b>
+    /// (<see cref="RunSort"/>), which follows from every row's key, so up to
+    /// <see cref="RunSort.MaxRows"/> rows are held whatever the capacity, save where
+    /// they arrive in that order already (<paramref name="arrivalTies"/>). Real has a
+    /// sort of its own for a <c>TOP</c> or <c>FETCH</c> of a few rows
+    /// (<paramref name="topSort"/>): it sorts one row more than it returns,
+    /// drops the last, and puts each later row that is smaller than the last
+    /// one after its equals, the last falling out.
     /// </para>
     /// <para>
-    /// With a finite capacity this is a bounded max-heap of the <c>n</c>
-    /// smallest rows seen, its root the worst row admitted, so once it is full
-    /// a candidate is rejected on a single compare — which lets a caller hand
-    /// reused scratch to <see cref="Classify"/> and copy only what is admitted.
-    /// An <see cref="int.MaxValue"/> capacity buffers every row instead, and
-    /// <see cref="Rank"/> selects the window it is asked for in linear
-    /// expected time before sorting only that window, so a deep page costs
-    /// about three compares a row rather than a full sort's seventeen.
+    /// Past those bounds the order is the keys', then the arrival position's,
+    /// and every strategy answers with it. A finite capacity is then a bounded
+    /// max-heap of the <c>n</c> smallest rows seen, its root the worst row
+    /// admitted, so a candidate is rejected on a single compare — which lets a
+    /// caller hand reused scratch to <see cref="Classify"/> and copy only what
+    /// is admitted. An <see cref="int.MaxValue"/> capacity buffers every row
+    /// instead, and <see cref="Rank"/> selects the window it is asked for in
+    /// linear expected time before sorting only that window, so a deep page
+    /// costs about three compares a row rather than a full sort's seventeen.
     /// </para>
     /// <para>
     /// Under <c>WITH TIES</c> the heap also keeps the rejected candidates that
@@ -60,8 +64,12 @@ partial class Selection
     /// joins the list) or wholly outside it (it doesn't, and the list clears).
     /// </para>
     /// </remarks>
-    private sealed class TopRows<T>(int capacity, List<OrderBySpec> orderBy, bool withTies = false)
+    private sealed class TopRows<T>(int capacity, List<OrderBySpec> orderBy, bool withTies = false, bool topSort = false, bool arrivalTies = false)
     {
+        // Whether the rows held are the heap's, and whether a top sort has the
+        // rows it starts with in order.
+        private bool heaped = arrivalTies && capacity != int.MaxValue, started;
+
         /// <summary>One ranked row: the caller's payload, its sort keys, and its arrival position.</summary>
         public readonly struct Entry(T payload, SqlValue[] keys, int sequence)
         {
@@ -86,7 +94,9 @@ partial class Selection
         /// </summary>
         public TopRowAdmission Classify(SqlValue[] keys, int sequence)
         {
-            if (this.Count < capacity)
+            if (topSort)
+                return !this.started || SortOrderKeys(keys, this.entries[capacity - 1].Keys, orderBy) < 0 ? TopRowAdmission.Admitted : TopRowAdmission.Rejected;
+            if (!this.heaped || this.Count < capacity)
                 return TopRowAdmission.Admitted;
             var root = this.entries[0];
             var comparison = SortOrderKeys(keys, root.Keys, orderBy);
@@ -102,6 +112,72 @@ partial class Selection
         public void Add(TopRowAdmission admission, T payload, SqlValue[] keys, int sequence)
         {
             var entry = new Entry(payload, keys, sequence);
+            if (this.started)
+            {
+                this.InsertInTop(entry);
+            }
+            else if (this.heaped)
+            {
+                this.AddToHeap(admission, entry);
+            }
+            else
+            {
+                this.Append(entry);
+                if (topSort && this.Count > capacity)
+                {
+                    RunSort.SortTop(this.entries.AsSpan(0, this.Count), new KeyOrder(orderBy));
+                    this.Count = capacity;
+                    this.started = true;
+                }
+                else if (capacity != int.MaxValue && this.Count > RunSort.MaxRows)
+                {
+                    var held = this.entries.AsSpan(0, this.Count).ToArray();
+                    (this.Count, this.heaped) = (0, true);
+                    foreach (var row in held)
+                    {
+                        var heldAdmission = this.Classify(row.Keys, row.Sequence);
+                        if (heldAdmission != TopRowAdmission.Rejected)
+                            this.AddToHeap(heldAdmission, row);
+                    }
+                }
+            }
+        }
+
+        /// <summary>Takes every row of <paramref name="rows"/>, in the order they stand in.</summary>
+        public void AddAll(List<(T Payload, SqlValue[] Keys)> rows)
+        {
+            for (var i = 0; i < rows.Count; i++)
+            {
+                var admission = this.Classify(rows[i].Keys, i);
+                if (admission != TopRowAdmission.Rejected)
+                    this.Add(admission, rows[i].Payload, rows[i].Keys, i);
+            }
+        }
+
+        private void Append(Entry entry)
+        {
+            if (this.Count == this.entries.Length)
+                Array.Resize(ref this.entries, (int)Math.Min((long)Math.Max(this.entries.Length, 8) * 2, Array.MaxLength));
+            this.entries[this.Count++] = entry;
+        }
+
+        private void InsertInTop(Entry entry)
+        {
+            var (low, high) = (0, capacity - 1);
+            while (low < high)
+            {
+                var middle = (low + high) / 2;
+                if (SortOrderKeys(this.entries[middle].Keys, entry.Keys, orderBy) <= 0)
+                    low = middle + 1;
+                else
+                    high = middle;
+            }
+            Array.Copy(this.entries, low, this.entries, low + 1, capacity - 1 - low);
+            this.entries[low] = entry;
+        }
+
+        private void AddToHeap(TopRowAdmission admission, Entry entry)
+        {
             if (admission == TopRowAdmission.Tie)
             {
                 this.ties.Add(entry);
@@ -110,11 +186,8 @@ partial class Selection
 
             if (this.Count < capacity)
             {
-                if (this.Count == this.entries.Length)
-                    Array.Resize(ref this.entries, (int)Math.Min((long)this.entries.Length * 2, Array.MaxLength));
-                this.entries[this.Count++] = entry;
-                if (capacity != int.MaxValue)
-                    this.SiftUp(this.Count - 1);
+                this.Append(entry);
+                this.SiftUp(this.Count - 1);
                 return;
             }
 
@@ -141,7 +214,24 @@ partial class Selection
             end = Math.Min(end, this.Count);
             start = Math.Min(start, end);
             var span = this.entries.AsSpan(0, this.Count);
-            if (capacity != int.MaxValue)
+            if (topSort)
+            {
+                if (!this.started)
+                    RunSort.SortTop(span, new KeyOrder(orderBy));
+                return new(this.entries, start, end - start);
+            }
+
+            if (!this.heaped && !arrivalTies && this.Count <= RunSort.MaxRows)
+            {
+                if ((end - start) * 4 < this.Count && this.TryRankUntied(span, start, end, out var untied))
+                    return untied;
+                RunSort.Sort(span, new KeyOrder(orderBy));
+                while (withTies && end > 0 && end < span.Length && SortOrderKeys(span[end].Keys, span[end - 1].Keys, orderBy) == 0)
+                    end++;
+                return new(this.entries, start, end - start);
+            }
+
+            if (this.heaped)
             {
                 span.Sort(this.order);
                 if (withTies && end > 0 && end == this.Count && this.ties.Count > 0)
@@ -175,6 +265,31 @@ partial class Selection
             }
 
             return new(this.entries, start, end - start);
+        }
+
+        /// <summary>
+        /// The window of a few ranks, selected rather than sorted for, which
+        /// is as good where no row in it ties another, in it or outside.
+        /// </summary>
+        private bool TryRankUntied(Span<Entry> span, int start, int end, out ArraySegment<Entry> window)
+        {
+            var copy = span.ToArray();
+            window = new(copy, start, end - start);
+            if (end == start)
+                return true;
+            SelectWindow(copy, start, end, this.order);
+            copy.AsSpan(start, end - start).Sort(this.order);
+            for (var i = start + 1; i < end; i++)
+            {
+                if (SortOrderKeys(copy[i - 1].Keys, copy[i].Keys, orderBy) == 0)
+                    return false;
+            }
+            for (var i = 0; i < copy.Length; i++)
+            {
+                if (i < start ? SortOrderKeys(copy[i].Keys, copy[start].Keys, orderBy) == 0 : i >= end && SortOrderKeys(copy[i].Keys, copy[end - 1].Keys, orderBy) == 0)
+                    return false;
+            }
+            return true;
         }
 
         private void SiftUp(int index)
@@ -327,6 +442,11 @@ partial class Selection
             return i;
         }
 
+        private readonly struct KeyOrder(List<OrderBySpec> orderBy) : IComparer<Entry>
+        {
+            public int Compare(Entry x, Entry y) => SortOrderKeys(x.Keys, y.Keys, orderBy);
+        }
+
         /// <summary>The total order: ORDER BY keys, then arrival.</summary>
         private readonly struct EntryOrder(List<OrderBySpec> orderBy) : IComparer<Entry>
         {
@@ -377,6 +497,25 @@ partial class Selection
     }
 
     /// <summary>
+    /// <paramref name="orderBy"/> with the select list's expression in place of
+    /// each term that is its ordinal or its alias, which a name means before it
+    /// means a source's column.
+    /// </summary>
+    private static List<OrderBySpec> SortedExpressions(List<OrderBySpec> orderBy, List<Expression> expressions, string[] outputColumnNames)
+    {
+        var projected = OrderKeyProjectionColumns(orderBy, outputColumnNames);
+        if (Array.TrueForAll(projected, static column => column < 0))
+            return orderBy;
+        var terms = new List<OrderBySpec>(orderBy);
+        for (var i = 0; i < projected.Length; i++)
+        {
+            if (projected[i] >= 0)
+                terms[i] = OrderBySpec.FromExpression(Peel(expressions[projected[i]]), orderBy[i].Descending);
+        }
+        return terms;
+    }
+
+    /// <summary>
     /// The rank one past the last row a sorted result returns, out of
     /// <paramref name="count"/> ranked rows: the offset plus the <c>TOP</c> or
     /// <c>FETCH</c> count, a <c>PERCENT</c> of the whole, or every row.
@@ -387,6 +526,62 @@ partial class Selection
             : (top.Count ?? fetchCount) is { } take ? (long)(offsetCount ?? 0) + take
             : count;
         return (int)Math.Min(end, count);
+    }
+
+    /// <summary>
+    /// The ranking a sorted result's rows go through, all of them handed to it:
+    /// real's <c>TOP</c> sort where a <c>TOP</c> or <c>OFFSET</c> and
+    /// <c>FETCH</c> written as constants reach no further than
+    /// <see cref="RunSort.MaxTopRows"/> rows, a sort of every row otherwise,
+    /// which <c>TOP (@n)</c>, <c>WITH TIES</c> and <c>PERCENT</c> take too
+    /// (probed 2026-12-26 against SQL Server 2025).
+    /// </summary>
+    /// <remarks>With <paramref name="arrivalTies"/> rows of equal keys keep the order they come in: one sort of real's has put them in it.</remarks>
+    private static TopRows<T> RankingFor<T>(List<OrderBySpec> orderBy, TopSpec top, int? offsetCount, int? fetchCount, bool arrivalTies = false)
+    {
+        var bound = (top.Count ?? fetchCount) is { } take ? (long)(offsetCount ?? 0) + take : long.MaxValue;
+        var topSort = !arrivalTies && top is { ConstantLimits: true, RequiresBuffering: false } && bound is > 0 and <= RunSort.MaxTopRows;
+        return new(top.Percent is null && bound <= TopRowsHeapMaxRows ? (int)Math.Max(bound, 1) : int.MaxValue, orderBy, top.WithTies, topSort, arrivalTies);
+    }
+
+    /// <summary>Whether the WHERE leaves each of the ORDER BY's columns one value, which leaves real nothing to sort.</summary>
+    private static bool OrdersByOneValue(FromSource source, List<OrderBySpec> orderBy, List<BooleanExpression> excluders)
+    {
+        if (excluders.Count == 0 || source.LateralPlan is not null || source.BackingTable is null)
+            return false;
+        var conjuncts = new List<BooleanExpression>();
+        foreach (var excluder in excluders)
+            excluder.CollectConjuncts(conjuncts);
+        var pins = CollectSingleValuePins(source, conjuncts);
+        return pins.Count != 0 && orderBy.TrueForAll(spec => spec.Expr is { } key && TryIdentifyIndexableColumn(source, key, out var ordinal) && pins.ContainsKey(ordinal));
+    }
+
+    /// <summary>
+    /// Whether real reads an index of the first source for the ORDER BY's order,
+    /// forward (1) or backward (-1), and so has nothing to sort in what the query
+    /// joins to it; 0 for a sort.
+    /// </summary>
+    private static int DirectionOfIndex(FromSource[] sources, List<OrderBySpec> orderBy, long rowsWanted)
+    {
+        if (sources[0] is not { BackingTable: { } table, LateralPlan: null })
+            return 0;
+        var columns = new int[orderBy.Count];
+        for (var i = 0; i < columns.Length; i++)
+        {
+            if (orderBy[i].Expr is not Reference key || (sources.Length > 1 && FindSourceColumn(sources, key.ReferencedName).SourceIndex != 0) || !TryIdentifyIndexableColumn(sources[0], key, out columns[i]))
+                return 0;
+        }
+        return DirectionOfIndex(table, sources[0].ReadColumns, columns, orderBy.ConvertAll(static spec => spec.Descending), Math.Min(rowsWanted, table.Heap.RowCount));
+    }
+
+    private static bool LimitsAreConstant(params ReadOnlySpan<Expression?> limits)
+    {
+        foreach (var limit in limits)
+        {
+            if (limit is { IsWrittenConstant: false })
+                return false;
+        }
+        return true;
     }
 
     /// <summary>Whether <paramref name="expression"/> draws a <c>NEXT VALUE FOR</c> anywhere in it.</summary>
@@ -437,12 +632,14 @@ partial class Selection
         BatchContext batch, Func<MultiPartName, SqlValue>? outerResolver)
     {
         var offset = offsetCount ?? 0;
-        // TOP and FETCH are mutually exclusive at parse time (Msg 10741), as
-        // are TOP and OFFSET.
-        var take = top.Percent is null ? top.Count ?? fetchCount : null;
-        var bound = take is { } limit ? (long)offset + limit : long.MaxValue;
-        var selection = new TopRows<(byte[]?[]? Tuple, SqlValue[]? Projected)>(
-            bound <= TopRowsHeapMaxRows ? (int)Math.Max(bound, 1) : int.MaxValue, orderBy, top.WithTies);
+        var sortedBy = SortedExpressions(orderBy, expressions, outputColumnNames);
+        // Rows an index gives come as they are, or, read backward, ties in the
+        // reverse of it.
+        var direction = DirectionOfIndex(sources, sortedBy, excluders.Count == 0 && (top.Count ?? fetchCount) is { } wanted ? (long)offset + wanted : long.MaxValue);
+        if (direction < 0 && sources.Length > 1)
+            direction = 0;
+        var selection = RankingFor<(byte[]?[]? Tuple, SqlValue[]? Projected)>(orderBy, top, offsetCount, fetchCount,
+            arrivalTies: direction != 0 || sources is [{ LateralPlan.SortsDistinct: true }] || (sources.Length == 1 && OrdersByOneValue(sources[0], sortedBy, excluders)));
 
         var keyColumns = OrderKeyProjectionColumns(orderBy, outputColumnNames);
         var keyOfColumn = new int[expressions.Count];
@@ -507,7 +704,7 @@ partial class Selection
                 var admission = selection.Classify(keys, sequence);
                 if (admission != TopRowAdmission.Rejected)
                     selection.Add(admission, (projected is null ? [.. tuple] : null, projected), [.. keys], sequence);
-                sequence++;
+                sequence += direction < 0 ? -1 : 1;
             }
         }
         catch (SimulatedSqlException sortInputError)

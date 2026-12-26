@@ -60,8 +60,8 @@ public sealed class TopNOrderByTests
     /// <summary>
     /// The same, with a tie group straddling the boundary: <c>grade</c> has 20
     /// rows per value, so any n that isn't a multiple of 20 cuts one in half.
-    /// Both strategies order ties by arrival, so even the members picked from
-    /// the straddling group are the full sort's.
+    /// A count the plan doesn't know ranks every row as the full sort does, so
+    /// even the members picked from the straddling group are the full sort's.
     /// </summary>
     [TestMethod]
     [DataRow(1)]
@@ -75,7 +75,7 @@ public sealed class TopNOrderByTests
         var simulation = Seeded();
         CollectionAssert.AreEqual(
             Ids(simulation, "select id from t order by grade").Take(n).ToList(),
-            Ids(simulation, $"select top ({n}) id from t order by grade"));
+            Ids(simulation, $"declare @n int = {n}; select top (@n) id from t order by grade"));
     }
 
     /// <summary>

@@ -370,9 +370,8 @@ The ranking lives in `TopRows<T>` (`Selection.Execution.TopRows.cs`), shared wit
   Under `WITH TIES` the heap also keeps the rejected candidates tying its root; the root only improves, so that list is either still the boundary's or wholly outside it.
 - **Anything wider, `PERCENT`, or no cap** buffers every row as its tuple and keys and selects the window at the end: Hoare selection places the window's last rank, then its first, and only the window is sorted — about three compares a row for a deep page, where the full sort paid seventeen.
 
-**The order is total**: the ORDER BY keys (with a `Pref` collation's uppercase preference once every key ties), then arrival.
-So every strategy returns the full sort's rows in the full sort's order, ties at the boundary included, and ties everywhere keep arrival order — which is what [row order](#row-order-without-order-by) documents for a sort's ties, and what the old `List<T>.Sort` introsort only gave below its insertion-sort threshold.
-Real leaves a tie's order to the plan: its full sort and its Top N Sort return one tie group in different orders for the same data (probed 2026-09-30), so no fixed rule matches it and arrival costs nothing.
+**Rows of equal keys leave in the order [real's sort leaves them in](#rows-an-order-by-ties)**, which follows from every row's key, so a bounded ranking holds up to `RunSort.MaxRows` rows (20,000) before it turns to the heap; past that ties keep the order the rows arrived in.
+Selecting a window is still enough where no row in it ties another, and `TopRows.TryRankUntied` checks that first.
 The `DISTINCT` and windowed paths project first (deduplication and the windows read the projection) and then rank through the same selection.
 
 Measured 2026-09-30 on 150k rows (`id int` primary key, sort columns unindexed; offsets 0 / 1k / 140k, fetch 100; `WHERE id % 3 <> 0` keeps 100k, paged at 90k), median ms, the reference server at DOP 8:
@@ -613,6 +612,35 @@ The FROM-bearing SELECT projection paths — streaming, buffered (ORDER BY / DIS
 The **top-level ORDER BY after a set-op chain** (`ApplyTopLevelOrderBy`) is the exception: the inner UNION / INTERSECT / EXCEPT chain yields byte[] rows natively (branch dedup / coercion re-encode), so that path keeps the byte[] form through the sort and lets the drain cursor decode once — eagerly decoding every column into `SqlValue[]` for the whole buffer measured slower and heavier (strings re-materialized and retained across the sort).
 Sort keys decode only the ORDER BY columns off each row (`ComputeTopLevelOrderKeys`), not the full tuple.
 
+## Rows an ORDER BY ties
+
+Real's order among rows of equal sort keys is neither the one they arrived in nor chance: it follows from the keys, the same on every run.
+A query that lacks a tiebreaker shows it, and so do the rows `ROW_NUMBER() … = 1` keeps.
+`RunSort` holds the rule, inferred from what queries answer and exact for each of some thirty thousand inputs, and `TieOrderTests` real's answers (all probed 2026-12-26 against SQL Server 2025).
+
+**The sort** splits the rows into the ascending runs they arrive in, merges a finished run with an earlier one of its size to a power of two, and the rest at the end from the smallest up.
+A merge stays, on a tie, with the run it took the last row from.
+So of `ORDER BY id % 10` over rows in `id` order, each other group leaves in that order and those between in reverse.
+
+**A `TOP n`, or an `OFFSET` and `FETCH`, of at most 100 rows has a sort of its own** where the plan knows the number, a constant or any under `OPTION (RECOMPILE)`: the first n + 1 rows sorted descending and read backward, each later row that is smaller than the last of them then going in after its equals.
+`TOP (@n)`, which is what EF's `Take` sends, `WITH TIES`, `PERCENT`, `SET ROWCOUNT` and every window function take the full sort.
+
+**What reaches the sort** is as much of the rule:
+
+- Groups come sorted by their keys as [without an ORDER BY](#row-order-without-order-by); an ORDER BY of grouping keys alone is their order, the other keys following as written, and sorts nothing.
+- A `DISTINCT` sorts once for both, by the ORDER BY and then by the select list, over a derived `DISTINCT` too; one that names a unique key isn't one.
+- Each window sorts the rows as the one before left them, and a grouped `WITHIN GROUP` once by the group's keys and its own.
+- A key the `WHERE` leaves one value isn't sorted by.
+- An index in the wanted order is read instead, its ties in the table's own order, or the reverse of it read backward, where it holds every column the query reads, or where looking the others up costs less than a sort (`LooksUpRatherThanSorts`): up to 54 rows of a table of one page.
+
+### Not modeled yet
+
+- **More than about 350 KB of rows**, 20,000 of an `int` or 128 of 3,000 bytes, which real sorts in parts, and a parallel plan, whose order isn't its own from run to run.
+- **Rows that come from a `VALUES` list**, which real orders otherwise.
+- **Groups real hashes** come to the sort in an order nothing reproduces.
+- **A seek of one index beside another that gives the ORDER BY's order**, `WHERE id < 9 ORDER BY k` with an index on `k`: over a small table real reads the second and sorts nothing, the simulator seeks and sorts.
+- **A heap real gave its pages out of order**, and a join the simulator drives from another source than real's index.
+
 ## Row order without ORDER BY
 
 A query without ORDER BY has no specified order, but real's plan often sorts on its own, and a client reading rows positionally — or a test written against real — sees that order.
@@ -652,7 +680,6 @@ A `TOP` over a grouped, distinct or set-operation query picks from the sorted ro
 **Settled — don't re-pitch:** a join's order follows real's cost-based choice of driving input, which real doesn't guarantee — see [`joins.md`](joins.md#row-order-of-a-join).
 
 **Not modeled yet.**
-- The order among rows a sort ties: real's sort isn't stable, and its tie order matched no textbook quicksort, heapsort or insertion variant tried against it; here ties keep the earlier sorts' order and then arrival, which is what an index already supplying the order gives on real too.
 - A filter folded into a union that also reads a table: `SELECT x FROM (SELECT 3 x UNION SELECT 1 UNION SELECT a FROM t WHERE a = 2) d WHERE x > 1` is 3, 2 on real, where a set operation reading storage sorts here (probed 2026-10-06 against SQL Server 2025).
 - A filter holding a subquery over a constant union: real then neither merges nor sorts a union of distinct constants, keeping their written order — `SELECT x FROM (SELECT 3 x UNION SELECT 1 UNION SELECT 2) d WHERE EXISTS (SELECT 1)` is 3, 1, 2 and `… (SELECT 5 x UNION SELECT 4 UNION ALL SELECT 3) d WHERE 1 = (SELECT 1)` is 5, 4, 3 — sorting only when a row repeats, where the simulator plans the union as it would unfiltered (probed 2026-10-07 against SQL Server 2025).
 - Which of two equal values a merged constant `UNION` keeps: real's merge keeps the later one (`SELECT 'b' UNION SELECT 'a' UNION SELECT 'B'` is a, B), here the earlier.
@@ -1200,10 +1227,8 @@ A view isn't parsed until its reference executes, so the reference can't know wh
 A chain of views needs nothing more: the ordinary predicate push carries the conjunct into the outer body, whose own execution then bounds the view below it.
 Measured 2026-10-07 over the same table (before → after, real): `ORDER BY id` deep page 204 → **3.5 ms** (9.2), shallow page 209 → **0.18 ms** (0.72), `PARTITION BY grp … rn = 1` over 500 groups 320 → **37 ms** (23), the same view joined to 20 groups for `rn <= 3` 354 → **52 ms** (12), the unindexed deep page 654 → **109 ms** (53).
 
-**Ties, and why the ranking sort is total.** A heap can only reproduce a full sort's answer against an order with no ties in it, so both paths order a partition by the window's ORDER BY keys **and then by the row's own arrival position**.
-That settles which member of a tie group takes which number; a bare `List<int>.Sort` introsort would pick arbitrarily above its insertion-sort threshold and stably below it — not even consistent with itself across partition sizes.
-Ranking ties is what real leaves plan-dependent, so pinning it costs no fidelity; only `ROW_NUMBER` takes the tiebreak, since `RANK` / `DENSE_RANK` number peers alike either way.
-Measured cost on a 231k-row three-window query: none (445 ms against a 466 ms control, identical allocation).
+**Ties.** Which of a partition's tied rows a bound keeps follows from every row, as [real's sort orders them](#rows-an-order-by-ties), so up to 20,000 rows are held and sorted as the unbounded path sorts them.
+More go by partition, where a heap answers as a full sort does only over an order without ties, so both paths then order them by the row's arrival.
 
 Measured on WWI `Sales.Orders` (73k rows, 663 partitions), against the same query written so no bound reads it (`rn + 0 = 1`), interleaved in one process:
 
@@ -1224,7 +1249,7 @@ The numbers-table idiom numbers a large product and keeps its head:
 SELECT TOP (100000) ROW_NUMBER() OVER (ORDER BY (SELECT NULL)) FROM sys.all_columns a CROSS JOIN sys.all_columns b
 ```
 
-A `ROW_NUMBER()` with no `PARTITION BY` whose ordering is constant ties every row, so the arrival-position tiebreak [the ranking sort](#bounded-per-partition-row_number-selection) takes is its whole order: the number is the row's arrival position (`NumbersInArrivalOrder`).
+A `ROW_NUMBER()` with no `PARTITION BY` whose ordering is constant sorts nothing: the number is the row's arrival position (`NumbersInArrivalOrder`).
 `ProjectWindowedRows` then routes to `ProjectArrivalNumberedRows`, which numbers, projects and sends each row as it arrives and stops at the `TOP` or `FETCH`, where the general path buffers every post-WHERE tuple before numbering any — the whole product, which ran out of a 4 GB heap.
 Real's plan is the same shape: a Segment and a Sequence Project over the scan, a Top above, and no Worktable in `STATISTICS IO` (probed 2026-10-16 against SQL Server 2025), so a row past the limit never evaluates its projection either — `TOP (5) 10 / (6 - id)` raises nothing.
 A constant ordering is one reading no column and drawing nothing per row (`IsRowIndependent`) or a FROM-less, clause-free scalar subquery projecting one — the `(SELECT NULL)` that stands in where Msg 5309 refuses a bare constant.

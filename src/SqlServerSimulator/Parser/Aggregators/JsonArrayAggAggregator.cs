@@ -98,7 +98,7 @@ internal sealed class JsonArrayAggAggregator : Aggregator
         if (this.orderedBuffer is null)
             return SqlValue.FromString(this.resultType, this.streamingBuffer!.ToString() + ']');
 
-        this.orderedBuffer.Sort(this.CompareOrderedRows);
+        SortAsReal(this.orderedBuffer, this.CompareOrderedRows);
         var output = new StringBuilder().Append('[');
         var wrote = false;
         foreach (var row in this.orderedBuffer)

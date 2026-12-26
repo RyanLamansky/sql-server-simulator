@@ -133,13 +133,7 @@ internal sealed class StringAggAggregator : Aggregator
         if (this.orderedBuffer is null)
             return this.Materialize(this.streamingBuffer.ToString());
 
-        // Sort under SqlValue.CompareTo with each column's direction; ties
-        // resolve in encounter order (List<T>.Sort is unstable, but the
-        // delegate's strict compare keys ensure equal-key rows aren't
-        // observably reordered for the user — they still produce the same
-        // concatenated string regardless of relative position because their
-        // separators and values are identical from the user's perspective).
-        this.orderedBuffer.Sort(this.CompareOrderedRows);
+        SortAsReal(this.orderedBuffer, this.CompareOrderedRows);
 
         var output = new StringBuilder();
         for (var i = 0; i < this.orderedBuffer.Count; i++)

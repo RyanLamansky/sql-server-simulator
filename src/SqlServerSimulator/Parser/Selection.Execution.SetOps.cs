@@ -1340,12 +1340,7 @@ internal sealed partial class Selection
             var fetchCount = ResolveRowCountLimit(fetchExpression, RowLimitKind.Fetch, batch);
             var allRows = inner.Execute(batch, outerResolver).RowBytes.ToList();
 
-            IEnumerable<byte[]> ordered;
-            if (orderBy.Count == 0 || allRows.Count <= 1)
-            {
-                ordered = allRows;
-            }
-            else
+            if (orderBy.Count != 0 && allRows.Count > 1)
             {
                 // The inner set-op chain yields byte[] rows natively (branch
                 // dedup / coercion re-encode). Keep that form through the sort
@@ -1354,15 +1349,13 @@ internal sealed partial class Selection
                 // re-materialize strings for the whole buffer measured slower
                 // and heavier than the lazy-from-bytes path. Sort keys decode
                 // only the ORDER BY columns off each row, not the full tuple.
-                var keyed = new List<(byte[] Row, SqlValue[] Keys)>(allRows.Count);
-                foreach (var rowBytes in allRows)
-                    keyed.Add((rowBytes, ComputeTopLevelOrderKeys(orderBy, columnNames, keyColumns, projectionSources, rowBytes, batch)));
-
-                keyed.Sort((a, b) => SortOrderKeys(a.Keys, b.Keys, orderBy));
-                ordered = keyed.Select(r => r.Row);
+                var limits = new TopSpec(null, null, withTies: false, LimitsAreConstant(offsetExpression, fetchExpression) || batch.CurrentStatement.Recompiles);
+                var ranked = RankingFor<byte[]>(orderBy, limits, offsetCount, fetchCount);
+                ranked.AddAll(allRows.ConvertAll(rowBytes => (rowBytes, ComputeTopLevelOrderKeys(orderBy, columnNames, keyColumns, projectionSources, rowBytes, batch))));
+                return ranked.Rank(offsetCount ?? 0, RankWindowEnd(limits, offsetCount, fetchCount, ranked.Count)).Select(static entry => entry.Payload);
             }
 
-            return ApplyOffsetTake(ordered, offsetCount, fetchCount);
+            return ApplyOffsetTake(allRows, offsetCount, fetchCount);
         }, intoTarget: inner.IntoTarget, destColumnSchema: inner.DestColumnSchema)
         {
             IntoDataSpace = inner.IntoDataSpace,

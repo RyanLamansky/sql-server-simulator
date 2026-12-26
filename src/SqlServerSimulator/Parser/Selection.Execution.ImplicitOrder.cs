@@ -44,32 +44,197 @@ partial class Selection
         {
             var ordinals = new int[count];
             var allColumns = true;
-            for (var i = 0; i < count && allColumns; i++)
-                allColumns = TryIdentifyIndexableColumn(source, Peel(keys[i]), out ordinals[i]);
-
-            if (allColumns)
+            var set = new HashSet<int>();
+            for (var i = 0; i < count; i++)
             {
-                var set = new HashSet<int>(ordinals);
-                foreach (var key in table.KeyConstraints)
-                {
-                    if (set.IsSupersetOf(key.StorageOrdinals))
-                        return null;
-                }
-                foreach (var index in table.Indexes)
-                {
-                    if (index is { IsUnique: true, Filter: null, IsDisabled: false, IsColumnstore: false } && set.IsSupersetOf(index.KeyStorageOrdinals))
-                        return null;
-                }
-
-                if (IndexOrderOver(table, set, ordinals) is { } indexOrder)
-                    return indexOrder;
+                if (TryIdentifyIndexableColumn(source, Peel(keys[i]), out ordinals[i]))
+                    _ = set.Add(ordinals[i]);
+                else
+                    allColumns = false;
             }
+
+            // Whatever else is among the keys, a unique one tells the rows apart.
+            if (CoversUniqueKey(table, set))
+                return null;
+            if (allColumns && IndexOrderOver(table, set, ordinals) is { } indexOrder)
+                return indexOrder;
         }
 
         var positions = new int[count];
         for (var i = 0; i < count; i++)
             positions[i] = aggregates && count == 2 ? count - 1 - i : i;
         return (positions, new bool[count]);
+    }
+
+    /// <summary>
+    /// The order real sorts the groups of a query with an ORDER BY in: where
+    /// that names only grouping keys, by them and then by the other keys as
+    /// written, which leaves nothing for a sort to do
+    /// (<paramref name="satisfies"/>); <see cref="ImplicitKeyOrder"/>'s
+    /// otherwise, for the ORDER BY to sort (probed 2026-12-26 against SQL
+    /// Server 2025).
+    /// </summary>
+    private static (int[] Positions, bool[] Descending)? GroupSortOrder(
+        FromSource[] sources, JoinSpec[] joins, Expression[] grouping, List<OrderBySpec> orderBy, List<Expression> expressions, string[] outputColumnNames, bool aggregates, out bool satisfies)
+    {
+        satisfies = false;
+        var implicitOrder = ImplicitKeyOrder(sources, joins, grouping, aggregates);
+        if (orderBy.Count == 0 || grouping.Length == 0)
+            return implicitOrder;
+
+        var keys = Array.ConvertAll(grouping, key => GroupingKey(sources, Peel(key)));
+        var projected = OrderKeyProjectionColumns(orderBy, outputColumnNames);
+        var positions = new List<int>(grouping.Length);
+        var descending = new List<bool>(grouping.Length);
+        for (var i = 0; i < orderBy.Count; i++)
+        {
+            var term = projected[i] >= 0 ? expressions[projected[i]] : orderBy[i].Expr!;
+            var position = Array.IndexOf(keys, GroupingKey(sources, Peel(term)));
+            if (position < 0)
+                return implicitOrder;
+            if (!positions.Contains(position))
+            {
+                positions.Add(position);
+                descending.Add(orderBy[i].Descending);
+            }
+        }
+        for (var i = 0; i < grouping.Length; i++)
+        {
+            if (!positions.Contains(i))
+            {
+                positions.Add(i);
+                descending.Add(false);
+            }
+        }
+        satisfies = true;
+        return ([.. positions], [.. descending]);
+    }
+
+    /// <summary>
+    /// Whether real reads an index of <paramref name="source"/> for
+    /// <paramref name="sort"/>'s order, forward (1) or backward (-1), its rows of
+    /// equal keys then in the table's own order or the reverse; 0 for a sort.
+    /// </summary>
+    private static int DirectionOfIndex(FromSource source, List<WindowExpression> windows, List<WindowSortEntry> sort)
+    {
+        if (source is not { BackingTable: { } table, LateralPlan: null })
+            return 0;
+        var columns = new int[sort.Count];
+        for (var i = 0; i < columns.Length; i++)
+        {
+            var window = windows[sort[i].Window];
+            var term = sort[i].IsPartition ? window.PartitionBy[sort[i].Slot] : window.OrderBy[sort[i].Slot].Expr!;
+            if (!TryIdentifyIndexableColumn(source, Peel(term), out columns[i]))
+                return 0;
+        }
+        return DirectionOfIndex(table, source.ReadColumns, columns, sort.ConvertAll(static entry => entry.Descending), table.Heap.RowCount);
+    }
+
+    /// <summary>
+    /// Whether real reads an index leading with <paramref name="columns"/> in
+    /// their order, forward (1) or backward (-1), for <paramref name="rows"/> of
+    /// them, rather than sort the table (0): one that holds every column in
+    /// <paramref name="read"/> always, and another where looking the rows up is
+    /// the cheaper (<see cref="LooksUpRatherThanSorts"/>).
+    /// </summary>
+    private static int DirectionOfIndex(HeapTable table, bool[]? read, int[] columns, List<bool> descending, long rows)
+    {
+        int[] locator = [];
+        foreach (var key in table.KeyConstraints)
+        {
+            if (key.IsClustered)
+                locator = key.FullOrdinals;
+        }
+        foreach (var index in table.Indexes)
+        {
+            if (index.IsClustered)
+                locator = index.KeyFullOrdinals;
+        }
+
+        var looksUp = LooksUpRatherThanSorts(table, rows);
+        foreach (var key in table.KeyConstraints)
+        {
+            if (!key.IsDisabled && Direction(key.StorageOrdinals, key.IsDescending) is not 0 and var direction
+                && (looksUp || key.IsClustered || LeafCovers(table, key.FullOrdinals, [], locator, read)))
+            {
+                return direction;
+            }
+        }
+        foreach (var index in table.Indexes)
+        {
+            if (index is { IsDisabled: false, Filter: null, IsColumnstore: false } && Direction(index.KeyStorageOrdinals, i => index.KeyColumns[i].IsDescending) is not 0 and var direction
+                && (looksUp || index.IsClustered || LeafCovers(table, index.KeyFullOrdinals, index.IncludedColumnOrdinals, locator, read)))
+            {
+                return direction;
+            }
+        }
+        return 0;
+
+        int Direction(int[] key, Func<int, bool> isDescending)
+        {
+            var direction = 0;
+            for (var i = 0; i < columns.Length; i++)
+            {
+                if (i >= key.Length || key[i] != columns[i])
+                    return 0;
+                var step = descending[i] == isDescending(i) ? 1 : -1;
+                if (direction == -step)
+                    return 0;
+                direction = step;
+            }
+            return direction;
+        }
+    }
+
+    /// <summary>
+    /// Whether real expects less of looking up <paramref name="rows"/> rows of
+    /// <paramref name="table"/> one by one than of reading it whole and sorting,
+    /// by its costs of a page read out of order and in order, of a lookup and of
+    /// a sort: up to 54 rows of a table of one page, 38 of one of two
+    /// (measured 2026-12-26 against SQL Server 2025, over tables of 5 to 3,000
+    /// rows).
+    /// </summary>
+    private static bool LooksUpRatherThanSorts(HeapTable table, long rows)
+    {
+        double count = table.Heap.RowCount;
+        double pages = Math.Max(table.Heap.Pages.Count, 1);
+        var pagesMet = pages * (1 - Math.Pow(1 - (1 / pages), rows));
+        var lookups = (rows * 0.0001623) + (Math.Max(pagesMet, 1) * 0.003125);
+        var sort = 0.0113613 + (count * Math.Log(count + 1) * 0.000001);
+        return lookups < sort + 0.0000785 + (count * 0.0000011) + ((pages - 1) * 0.00074);
+    }
+
+    private static bool CoversUniqueKey(HeapTable table, HashSet<int> columns)
+    {
+        foreach (var key in table.KeyConstraints)
+        {
+            if (columns.IsSupersetOf(key.StorageOrdinals))
+                return true;
+        }
+        foreach (var index in table.Indexes)
+        {
+            if (index is { IsUnique: true, Filter: null, IsDisabled: false, IsColumnstore: false } && columns.IsSupersetOf(index.KeyStorageOrdinals))
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Whether a <c>DISTINCT</c> has nothing to do, its select list naming a
+    /// unique key of the one table it reads: real then drops it, and an ORDER BY
+    /// sorts as it would without.
+    /// </summary>
+    private static bool IsDistinctAlready(FromSource[] sources, JoinSpec[] joins, List<Expression> expressions)
+    {
+        if (sources.Length != 1 || joins.Length != 0 || sources[0] is not { BackingTable: { } table, LateralPlan: null } source)
+            return false;
+        var columns = new HashSet<int>();
+        foreach (var expression in expressions)
+        {
+            if (TryIdentifyIndexableColumn(source, Peel(expression), out var ordinal))
+                _ = columns.Add(ordinal);
+        }
+        return CoversUniqueKey(table, columns);
     }
 
     /// <summary>
@@ -335,6 +500,19 @@ partial class Selection
     }
 
     /// <summary>
+    /// Compares two distinct rows of a query with an ORDER BY, which real sorts
+    /// once for both: by the ORDER BY's keys, then by the select list's columns
+    /// in their order (probed 2026-12-26 against SQL Server 2025).
+    /// </summary>
+    private static int CompareDistinctRows(SqlValue[] a, SqlValue[] aKeys, SqlValue[] b, SqlValue[] bKeys, List<OrderBySpec> orderBy)
+    {
+        var c = SortOrderKeys(aKeys, bKeys, orderBy);
+        for (var i = 0; c == 0 && i < a.Length; i++)
+            c = CompareSortValues(a[i], b[i]);
+        return c;
+    }
+
+    /// <summary>
     /// One sort a window evaluation pass puts its rows in: the partition keys
     /// (any order of them partitions alike) followed by the ordering keys.
     /// Each entry names where its per-row value lives in the window key buffer.
@@ -348,9 +526,49 @@ partial class Selection
         public readonly bool Descending = descending;
     }
 
+    /// <summary>Compares two rows by a window sort's keys, and by a <c>Pref</c> collation's preference once they all tie.</summary>
+    private readonly struct WindowSortOrder(List<WindowSortEntry> sort, List<(SqlValue[] PartitionKeys, SqlValue[] OrderKeys)[]> perWindowKeys) : IComparer<int>
+    {
+        public int Compare(int x, int y)
+        {
+            foreach (var entry in sort)
+            {
+                var c = CompareSortValues(this.KeyOf(x, entry), this.KeyOf(y, entry));
+                if (c != 0)
+                    return entry.Descending ? -c : c;
+            }
+            foreach (var entry in sort)
+            {
+                var c = this.KeyOf(x, entry).PreferenceCompareTo(this.KeyOf(y, entry));
+                if (c != 0)
+                    return entry.Descending ? -c : c;
+            }
+            return 0;
+        }
+
+        private SqlValue KeyOf(int row, WindowSortEntry entry)
+        {
+            var (partitionKeys, orderKeys) = perWindowKeys[row][entry.Window];
+            return entry.IsPartition ? partitionKeys[entry.Slot] : orderKeys[entry.Slot];
+        }
+    }
+
     /// <summary>
-    /// The order a windowed query without ORDER BY emits its rows in, as a
-    /// permutation of the row indices — or null where arrival order stands.
+    /// The orders the sorts of a windowed query leave its rows in, each a
+    /// permutation of the row indices, or null for the order they arrived in.
+    /// </summary>
+    private sealed class WindowOrders(int[]?[]? ofWindow, int[]? emitted)
+    {
+        /// <summary>The order each window reads its rows in, by its place in the query, or null where <see cref="RunSort.MaxRows"/> leaves it to the window.</summary>
+        public readonly int[]?[]? OfWindow = ofWindow;
+
+        /// <summary>The order the rows leave the last sort in.</summary>
+        public readonly int[]? Emitted = emitted;
+    }
+
+    /// <summary>
+    /// What the windows of a query sort its rows into, for the numbers they
+    /// give and the order a query without ORDER BY emits.
     /// <para>
     /// Real evaluates windows in written order, one Sort + Segment per distinct
     /// requirement: a window whose partition-then-order keys an earlier sort
@@ -363,17 +581,22 @@ partial class Selection
     /// and returns rows by <c>s DESC</c>).
     /// </para>
     /// <para>
-    /// Real's sort isn't stable, so its order among rows the last sort ties is
-    /// its own; here ties fall back to the earlier sorts and then to arrival,
-    /// which is what an index already supplying the order gives on real too.
+    /// Each sort reads the rows as the one before left them, and orders the
+    /// ones it ties as <see cref="RunSort"/> does; past
+    /// <see cref="RunSort.MaxRows"/> rows ties fall back to the earlier sorts
+    /// and then to arrival. The first sort is no sort where the query
+    /// (<paramref name="readsTableWhole"/>) reads its one table through an index
+    /// in that order: the ones it ties then follow the table's own order.
     /// </para>
     /// </summary>
-    private static int[]? WindowEmitOrder(FromSource[] sources, List<WindowExpression> windows, List<(SqlValue[] PartitionKeys, SqlValue[] OrderKeys)[]> perWindowKeys, int rowCount)
+    private static WindowOrders? SortForWindows(FromSource[] sources, List<WindowExpression> windows, List<(SqlValue[] PartitionKeys, SqlValue[] OrderKeys)[]> perWindowKeys, int rowCount, bool readsTableWhole, bool emits)
     {
-        if (rowCount < 2)
+        // Past what a sort of real's takes whole only the order the rows leave in is left to find.
+        if (rowCount < 2 || (rowCount > RunSort.MaxRows && !emits))
             return null;
 
         var sorts = new List<(List<WindowSortEntry> Sort, List<List<WindowSortEntry>> Served)>();
+        var sortOfWindow = new int[windows.Count];
         for (var w = 0; w < windows.Count; w++)
         {
             var window = windows[w];
@@ -389,6 +612,7 @@ partial class Selection
                 if (window.OrderBy[o].Expr is { } expr)
                     own.Add(new(GroupingKey(sources, Peel(expr)), w, o, isPartition: false, window.OrderBy[o].Descending));
             }
+            sortOfWindow[w] = -1;
             if (own.Count == 0)
                 continue;
 
@@ -407,13 +631,36 @@ partial class Selection
                     sorts[s] = (own, served);
                     placed = true;
                 }
+                if (placed)
+                    sortOfWindow[w] = s;
             }
             if (!placed)
+            {
+                sortOfWindow[w] = sorts.Count;
                 sorts.Add((own, [own]));
+            }
         }
 
         if (sorts.Count == 0)
             return null;
+
+        if (rowCount <= RunSort.MaxRows)
+        {
+            var orders = new int[]?[sorts.Count];
+            var order = new int[rowCount];
+            for (var i = 0; i < rowCount; i++)
+                order[i] = i;
+            for (var s = 0; s < sorts.Count; s++)
+            {
+                var keyOrder = new WindowSortOrder(sorts[s].Sort, perWindowKeys);
+                if (s == 0 && readsTableWhole && DirectionOfIndex(sources[0], windows, sorts[0].Sort) is not 0 and var direction)
+                    Array.Sort(order, (a, b) => keyOrder.Compare(a, b) is not 0 and var c ? c : direction * a.CompareTo(b));
+                else
+                    RunSort.Sort(order.AsSpan(), keyOrder);
+                orders[s] = (int[])order.Clone();
+            }
+            return new(Array.ConvertAll(sortOfWindow, sort => sort < 0 ? null : orders[sort]), order);
+        }
 
         // Each row's keys in the order the comparison reads them — the last
         // sort's first — laid out side by side in one array, so a comparison
@@ -463,7 +710,7 @@ partial class Selection
         for (var i = 0; i < rowCount; i++)
             permutation[i] = i;
         Array.Sort(permutation, Compare);
-        return permutation;
+        return new(null, permutation);
 
         // Whether rows in `sort`'s order are in `requirement`'s: its partition
         // keys, in any order, lead, and its ordering keys follow.

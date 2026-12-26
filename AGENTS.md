@@ -196,7 +196,7 @@ A rule that binds code outside its own feature is in the engine notes, under [wh
 - [arithmetic](docs/arithmetic.md): type promotion, which types may meet, `Decimal38`, precision and scale, overflow, literal typing
 - [casting](docs/casting.md): CAST / CONVERT / TRY_* / PARSE, date text and styles, `SET DATEFORMAT`, conversion legality
 - [data-reader](docs/data-reader.md): `SimulatedDbDataReader`, results sent as they are read, in-process MARS, client-side rounding
-- [query](docs/query.md): SELECT, aggregates, GROUP BY, window functions, set operations, CASE, TOP, OFFSET/FETCH, TABLESAMPLE, `SET ROWCOUNT`, row order without ORDER BY, outer-scope correlation, unread columns, the order a filter's tests run in
+- [query](docs/query.md): SELECT, aggregates, GROUP BY, window functions, set operations, CASE, TOP, OFFSET/FETCH, TABLESAMPLE, `SET ROWCOUNT`, row order without ORDER BY and among its ties, outer-scope correlation, unread columns, the order a filter's tests run in
 - [subqueries](docs/subqueries.md): EXISTS / IN / scalar / quantified, correlation, decorrelation
 - [joins](docs/joins.md): JOIN, APPLY, hash or nested loop, predicate pushdown, deferred sources
 - [pivot](docs/pivot.md): PIVOT / UNPIVOT

@@ -2357,6 +2357,7 @@ internal sealed partial class Selection
         // ExecuteWithRowAddresses); assigned once the plan exists.
         Selection? self = null;
         var installsRowAddresses = parseBatch.Parser.ReadsRowLocators;
+        var constantLimits = LimitsAreConstant(topExpression, offsetExpression, fetchExpression);
         var selection = new Selection(outputSchema, outputColumnNames,
             hasOrderBy: orderBy.Count > 0,
             hasTopOrOffsetOrFetch: topExpression is not null || offsetExpression is not null || fetchExpression is not null,
@@ -2378,10 +2379,10 @@ internal sealed partial class Selection
                 var top = topExpression is null
                     ? batch.SourceTopPercent is { Plan: var percentPlan, Limit: var sourceLimit } && ReferenceEquals(percentPlan, self) && offsetExpression is null
                         ? TakeSourceTopPercent(batch, sourceLimit)
-                        : default
+                        : new TopSpec(null, null, withTies: false, constantLimits || batch.CurrentStatement.Recompiles)
                     : topPercent
                         ? new TopSpec(null, new TopPercent(() => ResolveTopPercentValue(topExpression, batch, outerResolver)), topWithTies)
-                        : new TopSpec(ResolveRowCountLimit(topExpression, RowLimitKind.Top, batch, outerResolver), null, topWithTies);
+                        : new TopSpec(ResolveRowCountLimit(topExpression, RowLimitKind.Top, batch, outerResolver), null, topWithTies, constantLimits || batch.CurrentStatement.Recompiles);
                 var offsetCount = ResolveRowCountLimit(offsetExpression, RowLimitKind.Offset, batch, outerResolver);
                 var fetchCount = ResolveRowCountLimit(fetchExpression, RowLimitKind.Fetch, batch, outerResolver);
                 // TOP 0 is a plan with nothing to start, and an emptiness
@@ -2575,6 +2576,8 @@ internal sealed partial class Selection
                 selection.PushdownIsGrouped = true;
             }
         }
+        selection.SortsDistinct = distinct && orderBy.Count == 0 && !selection.HasTopOrOffsetOrFetch && aggregates.Count == 0 && windows.Count == 0 && fromClause.GroupingSets.Count == 0
+            && !IsDistinctAlready(sources, joins, expressions);
         // A body whose only window function is a bare ROW_NUMBER() projection
         // can answer an enclosing WHERE's constant bound on that row number from
         // the top rows of each partition alone — see RowNumberWindowShape for
@@ -3625,18 +3628,22 @@ internal sealed partial class Selection
             (sources, joins) = NarrowJoinSources(sources, joins, excluders, batch, outerResolver);
             return ProjectStreaming(sources, joins, expressions, excluders, top.Count, offsetCount, fetchCount, batch, outerResolver);
         }
+        // An index is asked for the order of what a term sorts by, which an
+        // alias or an ordinal takes from the select list.
+        var sortedBy = SortedExpressions(orderBy, expressions, outputColumnNames);
         if (!hasJoinGroup && !distinct && !top.RequiresBuffering && orderBy.Count > 0
-            && TryApplyOrderedScan(sources, joins, orderBy, excluders, offsetCount ?? 0, batch, outerResolver, out var orderedSources, out var skipped))
+            && TryApplyOrderedScan(sources, joins, sortedBy, excluders, offsetCount ?? 0, batch, outerResolver, out var orderedSources, out var skipped,
+                rowsWanted: (top.Count ?? fetchCount) is { } wanted ? (long)(offsetCount ?? 0) + wanted : long.MaxValue))
         {
             return ProjectStreaming(orderedSources, joins, expressions, excluders, top.Count, offsetCount - skipped, fetchCount, batch, outerResolver);
         }
         if (!hasJoinGroup && !distinct && !top.RequiresBuffering && orderBy.Count > 0
-            && TryApplyLeftmostOrderedScan(sources, joins, expressions, orderBy, excluders, batch, outerResolver) is { } leftmostOrdered)
+            && TryApplyLeftmostOrderedScan(sources, joins, expressions, sortedBy, excluders, batch, outerResolver) is { } leftmostOrdered)
         {
             return ProjectStreaming(leftmostOrdered, joins, expressions, excluders, top.Count, offsetCount, fetchCount, batch, outerResolver);
         }
         if (!hasJoinGroup && !distinct && !top.RequiresBuffering && orderBy.Count > 0
-            && TrySortLeftmostSource(sources, joins, expressions, orderBy, excluders, batch, outerResolver) is { } leftmostSorted)
+            && TrySortLeftmostSource(sources, joins, expressions, sortedBy, excluders, batch, outerResolver) is { } leftmostSorted)
         {
             return ProjectStreaming(leftmostSorted, joins, expressions, excluders, top.Count, offsetCount, fetchCount, batch, outerResolver);
         }
@@ -3948,9 +3955,11 @@ internal sealed partial class Selection
 
         if (orderBy.Count > 0)
         {
-            var ranked = new TopRows<SqlValue[]>(int.MaxValue, orderBy, top.WithTies);
-            for (var i = 0; i < materialized.Count; i++)
-                ranked.Add(TopRowAdmission.Admitted, materialized[i].Projected, materialized[i].Keys, i);
+            var sortsDistinct = distinct && !IsDistinctAlready(sources, joins, expressions);
+            if (sortsDistinct)
+                materialized.Sort((a, b) => CompareDistinctRows(a.Projected, a.Keys, b.Projected, b.Keys, orderBy));
+            var ranked = RankingFor<SqlValue[]>(orderBy, top, offsetCount, fetchCount, arrivalTies: sortsDistinct);
+            ranked.AddAll(materialized);
             NoteSortWorktable(batch, sources, orderBy, expressions);
             foreach (var entry in ranked.Rank(offsetCount ?? 0, RankWindowEnd(top, offsetCount, fetchCount, ranked.Count)))
                 yield return entry.Payload;

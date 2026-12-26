@@ -100,6 +100,12 @@ internal sealed partial class Selection
             return new(keyValues, freshAggregators);
         }
 
+        // How real sorts what it groups, and whether that is the ORDER BY's order too.
+        var groupsSatisfyOrderBy = false;
+        var groupSort = fromClause.GroupingSets.Count == 1
+            ? GroupSortOrder(sources, joins, fromClause.GroupingSets[0], orderByItems, expressions, outputColumnNames, aggregates: aggregates.Count > 0, out groupsSatisfyOrderBy)
+            : null;
+
         // Narrow a single-base-table source by an equality seek when WHERE
         // carries an indexable conjunct — the same acceleration the
         // non-aggregate projector applies. The matched conjuncts stay in
@@ -178,12 +184,16 @@ internal sealed partial class Selection
         // merge contract and the error rule.
         ParallelGroupedAccumulation? parallel = null;
         var groupAllFilter = fromClause.GroupByAllFilter;
-        var parallelConsidered = !allowParallel || !streaming || windows.Count > 0 || groupAllFilter is not null;
+        var withinGroup = groupAllFilter is null && fromClause.GroupingSets is [{ Length: > 0 }] ? aggregates.Find(static aggregate => aggregate is { OrderBy.Count: > 0, OperandUnreachable: false, ResultUnread: false })?.OrderBy : null;
+        var excluders = withinGroup is null ? fromClause.Excluders : [];
+        var parallelConsidered = !allowParallel || !streaming || windows.Count > 0 || groupAllFilter is not null || withinGroup is not null;
         var enumeratedRows = 0L;
         var groupedAnyRow = false;
         try
         {
-            foreach (var tuple in indexEnds is null ? EnumerateJoinedRows(sources, joins, batch, outerResolver) : [])
+            foreach (var tuple in indexEnds is not null ? []
+                : withinGroup is null ? EnumerateJoinedRows(sources, joins, batch, outerResolver)
+                : SortedByGroup(withinGroup))
             {
                 var rowOrdinal = enumeratedRows++;
                 if (parallel is not null)
@@ -210,7 +220,7 @@ internal sealed partial class Selection
 
                 currentTuple = tuple;
                 var include = true;
-                foreach (var excluder in fromClause.Excluders)
+                foreach (var excluder in excluders)
                 {
                     if (excluder.Run(rowRuntime) != true)
                     {
@@ -297,7 +307,7 @@ internal sealed partial class Selection
         // stream. Ineligible shapes (PERCENT, WITH TIES, OFFSET, DISTINCT) fall
         // back to the full sort below.
         var topNGroups = TopNHeapCap(orderByItems, distinct, top, offsetCount, fetchCount) is { } topNCap
-            ? new TopRows<SqlValue[]>(topNCap, orderByItems)
+            ? RankingFor<SqlValue[]>(orderByItems, top, offsetCount, fetchCount, arrivalTies: groupsSatisfyOrderBy)
             : null;
         var projectionScratch = topNGroups is null ? [] : new SqlValue[expressions.Count];
         var orderKeyScratch = topNGroups is null ? [] : new SqlValue[orderByItems.Count];
@@ -598,18 +608,77 @@ internal sealed partial class Selection
             }
         }
 
+        // The rows the WHERE keeps in the order real feeds the groups of a
+        // WITHIN GROUP: one sort, by the group's keys and then by its own, which
+        // shows in what it leaves tied. More rows than a sort of real's takes
+        // whole go on as they come, each group then sorting its own.
+        IEnumerable<byte[]?[]> SortedByGroup(IReadOnlyList<OrderBySpec> withinGroup)
+        {
+            var grouping = fromClause.GroupingSets[0];
+            var (positions, descending) = groupSort ?? ([.. Enumerable.Range(0, grouping.Length)], new bool[grouping.Length]);
+            List<(byte[]?[] Tuple, SqlValue[] Keys)>? held = [];
+            foreach (var tuple in EnumerateJoinedRows(sources, joins, batch, outerResolver))
+            {
+                currentTuple = tuple;
+                if (!fromClause.Excluders.TrueForAll(excluder => excluder.Run(rowRuntime) == true))
+                    continue;
+                if (held?.Count == RunSort.MaxRows)
+                {
+                    foreach (var (row, _) in held)
+                        yield return row;
+                    held = null;
+                    currentTuple = tuple;
+                }
+                if (held is null)
+                {
+                    yield return tuple;
+                    continue;
+                }
+                var keys = new SqlValue[positions.Length + withinGroup.Count];
+                for (var i = 0; i < keys.Length; i++)
+                    keys[i] = (i < positions.Length ? grouping[positions[i]] : withinGroup[i - positions.Length].Expr!).Run(rowRuntime);
+                held.Add(([.. tuple], keys));
+            }
+
+            if (held is null)
+                yield break;
+            RunSort.Sort(held, (a, b) =>
+            {
+                for (var i = 0; i < a.Keys.Length; i++)
+                {
+                    var c = CompareSortValues(a.Keys[i], b.Keys[i]);
+                    if (c != 0)
+                        return (i < positions.Length ? descending[i] : withinGroup[i - positions.Length].Descending) ? -c : c;
+                }
+                return 0;
+            });
+            foreach (var (row, _) in held)
+                yield return row;
+        }
+
         // With no ORDER BY, the groups leave in the order real's sort-fed Stream
         // Aggregates produce them — see ImplicitKeyOrder and GroupingSetsOrder.
         // The key tuples ride in each output entry's otherwise empty order-key
         // slot, behind the set's index and the group's arrival under several sets.
+        // An ORDER BY sorts them from there, which its ties show.
         (int[] Positions, bool[] Descending)? groupOrder = null;
         GroupingSetsOrder? setsOrder = null;
+        var sortedFrom = orderByItems.Count != 0 ? groupSort : null;
         if (orderByItems.Count == 0)
         {
             if (fromClause.GroupingSets.Count == 1)
-                groupOrder = ImplicitKeyOrder(sources, joins, fromClause.GroupingSets[0], aggregates: aggregates.Count > 0);
+                groupOrder = groupSort;
             else if (fromClause.GroupingSets.Count > 1)
                 setsOrder = GroupingSetsOrder.Of(sources, joins, fromClause.GroupingSets, aggregates: aggregates.Count > 0);
+        }
+
+        IEnumerable<GroupState> InOrder(Dictionary<SqlValueKey, GroupState> groups)
+        {
+            if (sortedFrom is not var (positions, descending) || groups.Count is < 2 or > ImplicitOrderSortCap)
+                return groups.Values;
+            var states = new List<GroupState>(groups.Values);
+            states.Sort((a, b) => CompareGroupKeys(a.KeyValues, b.KeyValues, positions, descending));
+            return states;
         }
 
         for (var setIndex = 0; setIndex < effectiveSets.Count; setIndex++)
@@ -647,7 +716,7 @@ internal sealed partial class Selection
                 batch.AllGroupingExpressions = fromClause.AllGroupingExpressions;
                 try
                 {
-                    foreach (var (_, state) in groups)
+                    foreach (var state in InOrder(groups))
                     {
                         currentState = state;
                         var aggregateValues = new SqlValue[aggregates.Count];
@@ -672,7 +741,7 @@ internal sealed partial class Selection
                 continue;
             }
 
-            foreach (var (_, state) in groups)
+            foreach (var state in InOrder(groups))
             {
                 currentState = state;
                 for (var i = 0; i < aggregates.Count; i++)
@@ -818,10 +887,11 @@ internal sealed partial class Selection
                     perWindowKeys.Add(keys);
                 }
 
+                var windowOrders = SortForWindows(sources, windows, perWindowKeys, windowSurvivors.Count, readsTableWhole: false, emits: orderByItems.Count == 0);
                 var groupWindowResults = ComputeWindowResults(
-                    windows, perWindowKeys, windowSurvivors.Count, RuntimeAtGroup, resolveColumnType, windowOperandTypes, windowResultTypes, batch);
+                    windows, perWindowKeys, windowSurvivors.Count, RuntimeAtGroup, resolveColumnType, windowOperandTypes, windowResultTypes, batch, windowOrders?.OfWindow);
 
-                var emitOrder = orderByItems.Count == 0 ? WindowEmitOrder(sources, windows, perWindowKeys, windowSurvivors.Count) : null;
+                var emitOrder = windowOrders?.Emitted;
                 for (var position = 0; position < windowSurvivors.Count; position++)
                 {
                     var g = emitOrder is null ? position : emitOrder[position];
@@ -896,6 +966,8 @@ internal sealed partial class Selection
             _ = output.RemoveAll(o => !seen.Add(o.Row));
             if (orderByItems.Count == 0)
                 SortDistinctRows(output, static o => o.Row, sources, joins, expressions);
+            else
+                output.Sort((a, b) => CompareDistinctRows(a.Row, a.OrderKeys, b.Row, b.OrderKeys, orderByItems));
         }
 
         // ORDER BY sorts the full grouped stream (across all grouping sets)
@@ -903,8 +975,11 @@ internal sealed partial class Selection
         // rows rather than an arbitrary prefix.
         if (orderByItems.Count > 0)
         {
-            output.Sort((a, b) => SortOrderKeys(a.OrderKeys, b.OrderKeys, orderByItems));
             NoteSortWorktable(batch, sources, orderByItems, expressions);
+            var ranked = RankingFor<SqlValue[]>(orderByItems, top, offsetCount, fetchCount, arrivalTies: distinct || groupsSatisfyOrderBy);
+            ranked.AddAll(output.ConvertAll(static row => (row.Row, row.OrderKeys)));
+            var window = ranked.Rank(offsetCount ?? 0, RankWindowEnd(top, offsetCount, fetchCount, ranked.Count));
+            return [.. window.Select(static entry => entry.Payload)];
         }
 
         IEnumerable<(SqlValue[] OrderKeys, SqlValue[] Row)> limited = output;

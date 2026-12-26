@@ -417,12 +417,10 @@ partial class Selection
     /// cloned, ranked or projected.
     /// <para>
     /// <b>Row identity and numbering are those of the unbounded path, exactly.</b>
-    /// Both order a partition by the window's ORDER BY keys and then by the row's
-    /// own arrival position, a <em>total</em> order — so the top <c>n</c> rows
-    /// are the same rows carrying the same numbers whether they were selected by
-    /// a heap or read off a full sort, ties at the bound included. See
-    /// <c>docs/query.md</c>'s window section for why that tiebreak is what
-    /// makes the two paths interchangeable.
+    /// Up to <see cref="RunSort.MaxRows"/> rows are held and sorted as the
+    /// unbounded path sorts them; more go by partition, both paths then ordering
+    /// ties by the row's arrival, so that a heap selects the rows a full sort
+    /// would number alike.
     /// </para>
     /// </summary>
     private static IEnumerable<SqlValue[]> ProjectBoundedRowNumberRows(
@@ -479,6 +477,9 @@ partial class Selection
         var partitionKeys = new SqlValue[window.PartitionBy.Length];
         var orderKeys = new SqlValue[window.OrderBy.Length];
         var sequence = 0;
+        // Which of its ties a bound keeps follows from every row, so the first
+        // rows are held whole, and only more of them than that go by partition.
+        var held = new List<(object Row, SqlValue[] PartitionKeys, SqlValue[] OrderKeys, int Sequence)>();
         foreach (var tuple in EnumerateJoinedRows(sources, joins, batch, outerResolver))
         {
             currentTuple = tuple;
@@ -499,16 +500,32 @@ partial class Selection
             for (var o = 0; o < orderKeys.Length; o++)
                 orderKeys[o] = window.OrderBy[o].Expr!.Run(rowRuntime);
 
-            if (!partitions.TryGetValue(partitionKeys, out var collector))
+            if (held is not null && held.Count < RunSort.MaxRows)
+            {
+                held.Add((singleSource ? tuple[0]! : (byte[]?[])[.. tuple], [.. partitionKeys], [.. orderKeys], held.Count));
+                continue;
+            }
+            if (held is not null)
+            {
+                foreach (var (row, itsPartition, itsOrder, _) in held)
+                    Collect(itsPartition, itsOrder, row);
+                held = null;
+            }
+            Collect(partitionKeys, orderKeys, row: null);
+        }
+
+        void Collect(SqlValue[] partition, SqlValue[] order, object? row)
+        {
+            if (!partitions.TryGetValue(partition, out var collector))
             {
                 collector = new TopRows<object>(
-                    upper <= TopRowsHeapMaxRows ? Math.Max(upper, 1) : int.MaxValue, orderByList);
-                partitions[[.. partitionKeys]] = collector;
+                    upper <= TopRowsHeapMaxRows ? Math.Max(upper, 1) : int.MaxValue, orderByList, arrivalTies: true);
+                partitions[[.. partition]] = collector;
             }
 
-            var admission = collector.Classify(orderKeys, sequence);
+            var admission = collector.Classify(order, sequence);
             if (admission != TopRowAdmission.Rejected)
-                collector.Add(admission, singleSource ? tuple[0]! : (byte[]?[])[.. tuple], [.. orderKeys], sequence);
+                collector.Add(admission, row ?? (singleSource ? currentTuple[0]! : (byte[]?[])[.. currentTuple]), [.. order], sequence);
             sequence++;
         }
 
@@ -527,6 +544,37 @@ partial class Selection
             return 0;
         });
         List<(object Row, long RowNumber)> kept = [];
+        if (held is not null)
+        {
+            List<WindowSortEntry> entries = [];
+            for (var p = 0; p < window.PartitionBy.Length; p++)
+                entries.Add(new(GroupingKey(sources, Peel(window.PartitionBy[p])), 0, p, isPartition: true, descending: false));
+            for (var o = 0; o < window.OrderBy.Length; o++)
+                entries.Add(new(GroupingKey(sources, Peel(window.OrderBy[o].Expr!)), 0, o, isPartition: false, window.OrderBy[o].Descending));
+            var direction = sources.Length == 1 && excluders.Count == 0 ? DirectionOfIndex(sources[0], [window], entries) : 0;
+            if (direction == 0)
+                RunSort.Sort(held, CompareHeld);
+            else
+                held.Sort((a, b) => CompareHeld(a, b) is not 0 and var c ? c : direction * a.Sequence.CompareTo(b.Sequence));
+
+            int CompareHeld((object Row, SqlValue[] PartitionKeys, SqlValue[] OrderKeys, int Sequence) a, (object Row, SqlValue[] PartitionKeys, SqlValue[] OrderKeys, int Sequence) b)
+            {
+                for (var p = 0; p < a.PartitionKeys.Length; p++)
+                {
+                    var c = CompareSortValues(a.PartitionKeys[p], b.PartitionKeys[p]);
+                    if (c != 0)
+                        return c;
+                }
+                return SortOrderKeys(a.OrderKeys, b.OrderKeys, orderByList);
+            }
+            var number = 0;
+            for (var i = 0; i < held.Count; i++)
+            {
+                number = i > 0 && RowEqualityComparer.Instance.Equals(held[i - 1].PartitionKeys, held[i].PartitionKeys) ? number + 1 : 1;
+                if (number >= lower && number <= upper)
+                    kept.Add((held[i].Row, number));
+            }
+        }
         foreach (var (_, collector) in ordered)
         {
             var ranked = collector.Rank(lower - 1, upper);
@@ -564,9 +612,8 @@ partial class Selection
     /// <paramref name="skip"/> rows over unread where no residual WHERE stands
     /// between, and stops after the window's last row — real's Top over an
     /// ordered index scan. Without a unique key two rows could tie, and the
-    /// ordered view's order within a key isn't the arrival order the ranking
-    /// sort breaks ties by, so the order continues with the clustered key —
-    /// as a non-unique index's own order does on real.
+    /// order continues with the clustered key, as a non-unique index's own does
+    /// on real.
     /// </summary>
     private static bool TryScanInRowNumberOrder(
         FromSource[] sources,
@@ -596,18 +643,25 @@ partial class Selection
         foreach (var (pinned, _) in CollectSingleValuePins(sources[0], conjuncts))
             _ = unique.Add(pinned);
 
-        // Ties rank in arrival order, which for a scan of a table with a unique
-        // clustered key is that key's order — so continuing the window's order
-        // with the key ranks them exactly as the sort would. A WHERE could seek
-        // the rows in some other order, so only an unfiltered body takes it.
+        // An index gives its ties the table's own order, which is the clustered
+        // key's where that is unique. A WHERE could seek the rows in some other
+        // order, so only an unfiltered body takes it.
         (int[], bool[])? tiebreak = null;
         if (!HoldsUniqueKey(table, unique))
         {
             if (excluders.Count != 0 || ClusteredScan.Key(table) is not ({ } clustered, { } descending, true))
                 return false;
-            tiebreak = (clustered, descending);
+            // Read backward, an index gives its ties the reverse of the table's order.
+            List<int> columns = [];
+            foreach (var spec in window.OrderBy)
+            {
+                if (TryIdentifyIndexableColumn(sources[0], spec.Expr!, out var column))
+                    columns.Add(column);
+            }
+            var backward = DirectionOfIndex(table, read: null, [.. columns], [.. window.OrderBy.Select(static spec => spec.Descending)], rows: 0) < 0;
+            tiebreak = (clustered, backward ? Array.ConvertAll(descending, static direction => !direction) : descending);
         }
-        if (!TryApplyOrderedScan(sources, joins, [.. window.OrderBy], excluders, skip, batch, outerResolver, out ordered, out skipped, tiebreak))
+        if (!TryApplyOrderedScan(sources, joins, [.. window.OrderBy], excluders, skip, batch, outerResolver, out ordered, out skipped, tiebreak, rowsWanted: long.MaxValue))
             return false;
         WindowStrategyDiagnostics.Sink?.Add($"RowNumberOrderedScan({table.Name},skipped {skipped})");
         return true;

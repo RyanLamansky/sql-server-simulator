@@ -48,7 +48,7 @@ public sealed class TopNSelectionTests
         var simulation = Seeded();
         CollectionAssert.AreEqual(
             Ids(simulation, $"select id from t order by {order}").Skip(offset).Take(fetch).ToList(),
-            Ids(simulation, $"select id from t order by {order} offset {offset} rows fetch next {fetch} rows only"));
+            Ids(simulation, $"declare @o int = {offset}, @f int = {fetch}; select id from t order by {order} offset @o rows fetch next @f rows only"));
     }
 
     [TestMethod]
@@ -61,12 +61,12 @@ public sealed class TopNSelectionTests
     }
 
     [TestMethod]
-    public void Ties_KeepArrivalOrder_InEveryStrategy()
+    public void Ties_LeaveAsRealsSortLeavesThem()
     {
         var simulation = Seeded();
         CollectionAssert.AreEqual(new[] { 3, 6, 9, 12 }, Ids(simulation, "select top (4) id from t order by k"));
         CollectionAssert.AreEqual(new[] { 5991, 5994, 5997, 6000 }, Ids(simulation, "select id from t order by k offset 1996 rows fetch next 4 rows only"));
-        CollectionAssert.AreEqual(new[] { 1, 4, 7 }, Ids(simulation, "select id from t order by k desc offset 2000 rows fetch next 3 rows only"));
+        CollectionAssert.AreEqual(new[] { 5995, 5998, 5989 }, Ids(simulation, "select id from t order by k desc offset 2000 rows fetch next 3 rows only"));
     }
 
     [TestMethod]
@@ -95,7 +95,7 @@ public sealed class TopNSelectionTests
     [TestMethod]
     public void WithTies_FollowsTheBoundaryAsItMoves()
         => CollectionAssert.AreEqual(
-            new[] { 7, 5, 6, 8 },
+            new[] { 7, 8, 5, 6 },
             Ids(new Simulation(), """
                 create table w (id int not null primary key, k int not null);
                 insert w values (1, 5), (2, 5), (3, 5), (4, 5), (5, 3), (6, 3), (7, 1), (8, 3);

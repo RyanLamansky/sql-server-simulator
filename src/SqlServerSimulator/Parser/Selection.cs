@@ -1872,11 +1872,14 @@ internal sealed partial class Selection
     /// per execution (the count/percent expression may carry variables) and
     /// applied by the buffered projection paths.
     /// </summary>
-    private readonly struct TopSpec(int? count, TopPercent? percent, bool withTies)
+    private readonly struct TopSpec(int? count, TopPercent? percent, bool withTies, bool constantLimits = false)
     {
         public readonly int? Count = count;
         public readonly TopPercent? Percent = percent;
         public readonly bool WithTies = withTies;
+
+        /// <summary>Whether the <c>TOP</c>, <c>OFFSET</c> and <c>FETCH</c> there are are constants to the plan, which then sorts for their number.</summary>
+        public readonly bool ConstantLimits = constantLimits;
 
         /// <summary>True when a PERCENT or WITH TIES cap needs the buffered path.</summary>
         public bool RequiresBuffering => this.Percent is not null || this.WithTies;

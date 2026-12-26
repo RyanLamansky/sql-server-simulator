@@ -1376,6 +1376,14 @@ internal sealed partial class Selection
         return null;
     }
 
+    // Whether a conjunct confines the column to a range or to its values, which a seek would.
+    private static bool BoundsColumn(FromSource source, BooleanExpression conjunct, int ordinal)
+    {
+        var bounds = false;
+        conjunct.VisitOperandExpressions(operand => bounds |= TryIdentifyIndexableColumn(source, operand, out var column) && column == ordinal);
+        return bounds;
+    }
+
     private static bool LeafCovers(HeapTable table, int[] key, int[] included, int[] locator, bool[]? read)
     {
         for (var c = 0; c < table.Columns.Length; c++)
@@ -1824,6 +1832,12 @@ internal sealed partial class Selection
     /// caller passing over the rows it holds NULL in, which the ordered view
     /// may leave out (<see cref="TryReadIndexEnds"/>).
     /// </para>
+    /// <para>
+    /// <paramref name="rowsWanted"/> is how many rows the caller goes on to
+    /// read, by which real sorts a small table rather than read an index that
+    /// lacks a column the query reads (<see cref="DirectionOfIndex(HeapTable, bool[], int[], List{bool}, long)"/>),
+    /// and orders ties as its sort does.
+    /// </para>
     /// </summary>
     private static bool TryApplyOrderedScan(
         FromSource[] sources,
@@ -1836,7 +1850,8 @@ internal sealed partial class Selection
         out FromSource[] orderedSources,
         out int skipped,
         (int[] Ordinals, bool[] Descending)? tiebreak = null,
-        bool skipsNullKeys = false)
+        bool skipsNullKeys = false,
+        long rowsWanted = 1)
     {
         orderedSources = sources;
         skipped = 0;
@@ -1927,6 +1942,14 @@ internal sealed partial class Selection
         // orders as the walk would — ascending, ties falling in the scan's order.
         if (pinnedLength == 0 && pins.Count != 0 && outerResolver is not null && !descending
             && plan is { RowMode: null, SerializableRangeMode: null, Pages: null, WriteTargetAddresses: null })
+        {
+            return false;
+        }
+        if (pinnedLength == 0 && rowsWanted > 1 && table.Heap.RowCount <= RunSort.MaxRows && (excluders.Count == 0 || rowsWanted == long.MaxValue)
+            && plan is { RowMode: null, SerializableRangeMode: null, Pages: null, WriteTargetAddresses: null }
+            && !HoldsUniqueKey(table, [.. effective.FindAll(ordinal => Array.IndexOf(orderOrds, ordinal) < orderBy.Count)])
+            && !conjuncts.Exists(conjunct => BoundsColumn(source, conjunct, fullPrefix[0]))
+            && DirectionOfIndex(table, source.ReadColumns, [.. effective.FindAll(ordinal => Array.IndexOf(orderOrds, ordinal) < orderBy.Count)], effective.ConvertAll(_ => descending), Math.Min(rowsWanted, table.Heap.RowCount)) == 0)
         {
             return false;
         }

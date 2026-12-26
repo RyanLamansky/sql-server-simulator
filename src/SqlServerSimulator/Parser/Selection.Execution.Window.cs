@@ -125,7 +125,8 @@ internal sealed partial class Selection
         // BuildAggregateProjectionRows) and reaches rows only through
         // runtimeAt, so it is agnostic to whether a "row" is a joined base
         // tuple or a GROUP BY group.
-        var emitOrder = orderBy.Count == 0 ? WindowEmitOrder(sources, windows, perWindowKeys, buffered.Count) : null;
+        var orders = batch.PartitionedMemberRun is null ? SortForWindows(sources, windows, perWindowKeys, buffered.Count, readsTableWhole: sources.Length == 1 && excluders.Count == 0, emits: orderBy.Count == 0) : null;
+        var emitOrder = orders?.Emitted;
         // With nothing above the select list to hold rows back, real's plan
         // computes it row by row past the window operators and sends each row
         // on as it goes, so the rows ahead of a failing one reach the client —
@@ -136,7 +137,7 @@ internal sealed partial class Selection
         try
         {
             perWindowResults = ComputeWindowResults(
-                windows, perWindowKeys, buffered.Count, RuntimeAtBuffered, ResolveWindowColumnType, windowOperandTypes, windowResultTypes, batch);
+                windows, perWindowKeys, buffered.Count, RuntimeAtBuffered, ResolveWindowColumnType, windowOperandTypes, windowResultTypes, batch, orders?.OfWindow);
         }
         catch (SimulatedSqlException operandError) when (streams && windows.Count == 1)
         {
@@ -201,10 +202,11 @@ internal sealed partial class Selection
         var materialized = filtered.ToList();
         if (orderBy.Count > 0)
         {
-            // Ties keep the windows' own emit order, as every ORDER BY here does.
-            var ranked = new TopRows<SqlValue[]>(int.MaxValue, orderBy, top.WithTies);
-            for (var i = 0; i < materialized.Count; i++)
-                ranked.Add(TopRowAdmission.Admitted, materialized[i].Projected, materialized[i].Keys, i);
+            var sortsDistinct = distinct && !IsDistinctAlready(sources, joins, expressions);
+            if (sortsDistinct)
+                materialized.Sort((a, b) => CompareDistinctRows(a.Projected, a.Keys, b.Projected, b.Keys, orderBy));
+            var ranked = RankingFor<SqlValue[]>(orderBy, top, offsetCount, fetchCount, arrivalTies: sortsDistinct);
+            ranked.AddAll(materialized);
             NoteSortWorktable(batch, sources, orderBy, expressions);
             foreach (var entry in ranked.Rank(offsetCount ?? 0, RankWindowEnd(top, offsetCount, fetchCount, ranked.Count)))
                 yield return entry.Payload;
@@ -430,8 +432,7 @@ internal sealed partial class Selection
         {
             if (orderByList.Count > 0)
             {
-                indices.Sort((a, b) =>
-                    SortOrderKeys(perWindowKeys[a][w].OrderKeys, perWindowKeys[b][w].OrderKeys, orderByList));
+                SortPartition(indices, perWindowKeys, w, orderByList);
             }
 
             var count = indices.Count;
@@ -716,6 +717,28 @@ internal sealed partial class Selection
     }
 
     /// <summary>
+    /// Puts a partition's rows in its window's order. They stand in it where
+    /// <see cref="SortForWindows"/> has sorted them, ties as real leaves them;
+    /// otherwise ties keep the order the rows arrived in, so that a bounded
+    /// <c>ROW_NUMBER()</c> (<see cref="ProjectBoundedRowNumberRows"/>) numbers them alike.
+    /// </summary>
+    private static void SortPartition(List<int> indices, List<(SqlValue[] PartitionKeys, SqlValue[] OrderKeys)[]> perWindowKeys, int w, List<OrderBySpec> orderBy)
+    {
+        for (var i = 1; i < indices.Count; i++)
+        {
+            if (SortOrderKeys(perWindowKeys[indices[i - 1]][w].OrderKeys, perWindowKeys[indices[i]][w].OrderKeys, orderBy) > 0)
+            {
+                indices.Sort((a, b) =>
+                {
+                    var comparison = SortOrderKeys(perWindowKeys[a][w].OrderKeys, perWindowKeys[b][w].OrderKeys, orderBy);
+                    return comparison != 0 ? comparison : a.CompareTo(b);
+                });
+                return;
+            }
+        }
+    }
+
+    /// <summary>
     /// The window engine: partitions the row set by each window's PARTITION BY
     /// keys and computes that window's per-row result (ranking, offset,
     /// distribution, percentile, and framed aggregate kinds).
@@ -735,7 +758,8 @@ internal sealed partial class Selection
         Func<MultiPartName, SqlType> resolveColumnType,
         SqlType[] windowOperandTypes,
         SqlType[] windowResultTypes,
-        BatchContext batch)
+        BatchContext batch,
+        int[]?[]? orders)
     {
         // For each window, group rows by partition key and compute the
         // and compute the per-tuple result. ROW_NUMBER sorts each partition
@@ -749,8 +773,10 @@ internal sealed partial class Selection
             var win = windows[w];
             var results = new SqlValue[rowCount];
             var partitions = new Dictionary<SqlValue[], List<int>>(RowEqualityComparer.Instance);
-            for (var i = 0; i < rowCount; i++)
+            var order = orders?[w];
+            for (var position = 0; position < rowCount; position++)
             {
+                var i = order is null ? position : order[position];
                 var pk = perWindowKeys[i][w].PartitionKeys;
                 if (!partitions.TryGetValue(pk, out var list))
                 {
@@ -780,23 +806,7 @@ internal sealed partial class Selection
                 case WindowKind.RowNumber:
                     foreach (var (_, indices) in partitions)
                     {
-                        // Ordering by the window keys and then by the row's own
-                        // arrival position is a total order, so which member of a
-                        // tie group takes which number is settled rather than left
-                        // to the sort. That is what makes the bounded
-                        // per-partition path (ProjectBoundedRowNumberRows) select
-                        // the same rows and number them the same way — a heap can
-                        // only match a full sort against an order with no ties in
-                        // it. Ranking is what real leaves plan-dependent here, so
-                        // pinning it costs no fidelity; the other window kinds
-                        // don't take the tiebreak, since RANK / DENSE_RANK number
-                        // peers alike either way.
-                        indices.Sort((a, b) =>
-                        {
-                            var comparison = CompareOrderKeys(
-                                perWindowKeys[a][w].OrderKeys, perWindowKeys[b][w].OrderKeys, orderByList);
-                            return comparison != 0 ? comparison : a.CompareTo(b);
-                        });
+                        SortPartition(indices, perWindowKeys, w, orderByList);
                         for (var rank = 0; rank < indices.Count; rank++)
                             results[indices[rank]] = SqlValue.FromInt64(rank + 1);
                     }
@@ -805,8 +815,7 @@ internal sealed partial class Selection
                 case WindowKind.Rank:
                     foreach (var (_, indices) in partitions)
                     {
-                        indices.Sort((a, b) =>
-                            SortOrderKeys(perWindowKeys[a][w].OrderKeys, perWindowKeys[b][w].OrderKeys, orderByList));
+                        SortPartition(indices, perWindowKeys, w, orderByList);
                         long rankValue = 1;
                         for (var i = 0; i < indices.Count; i++)
                         {
@@ -829,8 +838,7 @@ internal sealed partial class Selection
                 case WindowKind.DenseRank:
                     foreach (var (_, indices) in partitions)
                     {
-                        indices.Sort((a, b) =>
-                            SortOrderKeys(perWindowKeys[a][w].OrderKeys, perWindowKeys[b][w].OrderKeys, orderByList));
+                        SortPartition(indices, perWindowKeys, w, orderByList);
                         long denseRank = 1;
                         for (var i = 0; i < indices.Count; i++)
                         {
@@ -861,8 +869,7 @@ internal sealed partial class Selection
                             throw SimulatedSqlException.NTileBucketCountMustBePositive();
                         foreach (var (_, indices) in partitions)
                         {
-                            indices.Sort((a, b) =>
-                                SortOrderKeys(perWindowKeys[a][w].OrderKeys, perWindowKeys[b][w].OrderKeys, orderByList));
+                            SortPartition(indices, perWindowKeys, w, orderByList);
                             var count = indices.Count;
                             var smallerSize = count / bucketCount;
                             var firstFewBuckets = count % bucketCount;
@@ -886,8 +893,7 @@ internal sealed partial class Selection
                 case WindowKind.CumeDist:
                     foreach (var (_, indices) in partitions)
                     {
-                        indices.Sort((a, b) =>
-                            SortOrderKeys(perWindowKeys[a][w].OrderKeys, perWindowKeys[b][w].OrderKeys, orderByList));
+                        SortPartition(indices, perWindowKeys, w, orderByList);
                         var n = indices.Count;
                         var i = 0;
                         while (i < n)
@@ -914,8 +920,7 @@ internal sealed partial class Selection
                 case WindowKind.PercentRank:
                     foreach (var (_, indices) in partitions)
                     {
-                        indices.Sort((a, b) =>
-                            SortOrderKeys(perWindowKeys[a][w].OrderKeys, perWindowKeys[b][w].OrderKeys, orderByList));
+                        SortPartition(indices, perWindowKeys, w, orderByList);
                         var n = indices.Count;
                         long rankValue = 1;
                         for (var i = 0; i < n; i++)
@@ -1029,8 +1034,7 @@ internal sealed partial class Selection
                             : perRowOffset ? default : EvaluateScalarArg(win.OffsetArg, rowCount, runtimeAt);
                         foreach (var (_, indices) in partitions)
                         {
-                            indices.Sort((a, b) =>
-                                SortOrderKeys(perWindowKeys[a][w].OrderKeys, perWindowKeys[b][w].OrderKeys, orderByList));
+                            SortPartition(indices, perWindowKeys, w, orderByList);
                             for (var i = 0; i < indices.Count; i++)
                             {
                                 var offsetValue = perRowOffset ? win.OffsetArg!.Run(runtimeAt(indices[i])) : sharedOffset;
@@ -1105,8 +1109,7 @@ internal sealed partial class Selection
                         var operandType = win.Operand!.GetSqlType(batch, resolveColumnType);
                         foreach (var (_, indices) in partitions)
                         {
-                            indices.Sort((a, b) =>
-                                SortOrderKeys(perWindowKeys[a][w].OrderKeys, perWindowKeys[b][w].OrderKeys, orderByList));
+                            SortPartition(indices, perWindowKeys, w, orderByList);
                             var peers = new PartitionPeers(indices, perWindowKeys, w, orderByList);
                             for (var i = 0; i < indices.Count; i++)
                             {
@@ -1159,8 +1162,7 @@ internal sealed partial class Selection
                         {
                             if (orderByList.Count > 0)
                             {
-                                indices.Sort((a, b) =>
-                                    SortOrderKeys(perWindowKeys[a][w].OrderKeys, perWindowKeys[b][w].OrderKeys, orderByList));
+                                SortPartition(indices, perWindowKeys, w, orderByList);
                             }
 
                             // Whole-partition fast path: no ORDER BY and no

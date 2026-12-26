@@ -46,6 +46,9 @@ partial class Selection
     /// </summary>
     internal bool PushdownIsGrouped;
 
+    /// <summary>Whether this body is a <c>DISTINCT</c> its rows leave sorted, which real sorts once with the ORDER BY of a query over it: by that, then by the select list.</summary>
+    internal bool SortsDistinct;
+
     /// <summary>
     /// True when <see cref="PredicatePushdown"/> belongs to a body that reads
     /// its rows as a whole — a <c>DISTINCT</c>, a set operation — which a
