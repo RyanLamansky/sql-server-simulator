@@ -742,4 +742,58 @@ public sealed class InsteadOfTriggerTests
         AreEqual("table 1,view 1", sim.ExecuteScalar("select string_agg(concat(a, ' ', k), ',') within group (order by a) from h"));
         _ = sim.AssertSqlError("merge x using (values (1, 0)) s (k, n) on s.k = x.k when matched and s.n = 1 then delete when matched then update set v = 2;", 5316);
     }
+
+    /// <summary>
+    /// The outermost of a view, a view it reads and their table that has a
+    /// trigger for the action takes the write, and the actions of one MERGE
+    /// must all fall to the same of them (probed 2026-12-26 against SQL Server
+    /// 2025, over every mix of triggers and actions).
+    /// </summary>
+    [TestMethod]
+    [DataRow("update v2 set a = 5 where id = 1", "t1u v1u", "v1u")]
+    [DataRow("update v2 set a = 5 where id = 1", "t1u v1u v2u", "v2u")]
+    [DataRow("delete v2 where id = 1", "v1d v2d", "v2d")]
+    [DataRow("insert v2 (id, a) values (7, 7)", "v1i v2i", "v2i")]
+    [DataRow("insert v2 (id, a) values (7, 7)", "t1i v2u", "t1i")]
+    [DataRow("merge v1 x using (values (1)) s (id) on s.id = x.id when matched then update set a = 5;", "t1u v1i", "t1u")]
+    [DataRow("merge v1 x using (values (1)) s (id) on s.id = x.id when matched then delete;", "t1d v1u", "t1d")]
+    [DataRow("merge v1 x using (values (7)) s (id) on s.id = x.id when not matched then insert (id, a) values (s.id, 7);", "t1i v1u v1d", "t1i")]
+    [DataRow("merge v1 x using (values (1), (7)) s (id) on s.id = x.id when matched then update set a = 5 when not matched then insert (id, a) values (s.id, 7);", "t1u t1i v1d", "t1i,t1u")]
+    [DataRow("merge v1 x using (values (1), (7)) s (id) on s.id = x.id when matched then update set a = 5 when not matched then insert (id, a) values (s.id, 7);", "t1u v1i", "5316")]
+    [DataRow("merge v1 x using (values (1), (7)) s (id) on s.id = x.id when matched then update set a = 5 when not matched then insert (id, a) values (s.id, 7);", "v1u", "5316")]
+    [DataRow("update x set a = 5 from v2 x join (values (1)) s (id) on s.id = x.id", "v1u", "414")]
+    [DataRow("delete x from v2 x join (values (1)) s (id) on s.id = x.id", "v1d", "415")]
+    public void OutermostTrigger_TakesTheWrite(string write, string triggers, string fired)
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches(
+            "create table t1 (id int primary key, a int); insert t1 values (1, 1), (2, 2); create table h (who varchar(3))",
+            "create view v1 as select id, a from t1",
+            "create view v2 as select id, a from v1");
+        foreach (var trigger in triggers.Split(' '))
+            sim.ExecuteBatches($"create trigger {trigger} on {trigger[..2]} instead of {trigger[2] switch { 'i' => "insert", 'u' => "update", _ => "delete" }} as insert h values ('{trigger}')");
+        if (int.TryParse(fired, out var error))
+            _ = sim.AssertSqlError(write, error);
+        else
+            _ = sim.ExecuteNonQuery(write);
+        AreEqual(error == 0 ? fired : "", sim.ExecuteScalar("select isnull(string_agg(who, ',') within group (order by who), '') from h"));
+        AreEqual("1:1,2:2", sim.ExecuteScalar("select string_agg(concat(id, ':', a), ',') within group (order by id) from t1"));
+    }
+
+    /// <summary>Two shapes the simulator has no path for say so, where they wrote the rows or failed oddly.</summary>
+    [TestMethod]
+    [DataRow("merge v2 x using (values (1)) s (id) on s.id = x.id when matched then delete;")]
+    [DataRow("with c as (select top (1) * from v1 order by id) delete c")]
+    [DataRow("with c as (select *, row_number() over (order by id) n from v1) delete c where n = 1")]
+    public void InnerViewsTrigger_WhereNotModeled_IsRefused(string write)
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches(
+            "create table t1 (id int primary key, a int); insert t1 values (1, 1), (2, 2)",
+            "create view v1 as select id, a from t1",
+            "create view v2 as select id, a from v1",
+            "create trigger v1d on v1 instead of delete as select 1");
+        _ = ThrowsExactly<NotSupportedException>(() => sim.ExecuteNonQuery(write));
+        AreEqual(2, sim.ExecuteScalar("select count(*) from t1"));
+    }
 }

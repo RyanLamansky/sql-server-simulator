@@ -29,7 +29,8 @@ Server-scope triggers (`CREATE TRIGGER … ON ALL SERVER`) — logon triggers an
   DEFAULT-clause evaluation and computed columns still run so INSERTED carries the would-be values (probe-confirmed).
   The pseudo-tables keep an identity column `NOT NULL`, null a `rowversion` column only for an `INSERT`, and an `INSTEAD OF UPDATE` on a table reports the SET list through `UPDATE(col)` / `COLUMNS_UPDATED()` as an AFTER trigger does; `INSERT … DEFAULT VALUES` through a view fires its `INSTEAD OF INSERT` over one row (probed 2026-10-04 against SQL Server 2025).
   Parent can be a heap table or a view.
-- **A table's INSTEAD OF trigger takes a write made through a view or CTE over it** as one that names the table, with the table's columns in its pseudo-tables, unless the view has a trigger of its own for the action, which comes first (`Simulation.ViewWithInsteadOf`; probed 2026-12-26 against SQL Server 2025, over every form of the four statements).
+- **The outermost object with an INSTEAD OF trigger for the action takes a write made through a view or CTE**: the view named, else a view it reads, else the base table, whose pseudo-tables then have the table's columns (`Simulation.ViewWithInsteadOf`, `InsteadOfTriggerViewUnder`; probed 2026-12-26 against SQL Server 2025, over every form of the four statements and every mix of triggers).
+  The actions of one `MERGE` must all fall to the same object, or all to none: anything else is Msg 5316 (`Simulation.MergeInsteadOfTarget`).
   No NOT NULL or `CHECK OPTION` is judged of the rows the trigger takes.
 - **INSTEAD OF on views** — the primary real-world use case: makes a non-updatable view (join / aggregate / etc.) writable → [INSTEAD OF on views](#instead-of-on-views).
 - **At most one INSTEAD OF per action per target** (Msg 2111, probe-confirmed verbatim).
@@ -166,6 +167,11 @@ Over a table or a view alike they read every column but a computed one as **null
 - **OUTPUT**: to the client it is Msg 334 as on any triggered target; `OUTPUT … INTO` lands its rows before the body runs.
   INSERT's `INSERTED` reads the rows handed to the trigger, `DELETED` reads the view's rows, and `INSERTED` under an UPDATE — or under any MERGE into a triggered view, an INSERT-only one included — is **Msg 404** per column, the would-be row never being formed.
   A table target with an INSTEAD OF UPDATE / DELETE trigger writes its `OUTPUT … INTO` rows too, and fires on an UPDATE matching no row.
+
+### Not modeled yet
+
+- **A MERGE into a view or CTE over the triggered view** raises `NotSupportedException`; naming the triggered view itself works.
+- **A write through a level with a `TOP` or a window function over the triggered view** does too.
 
 ## Firing order
 

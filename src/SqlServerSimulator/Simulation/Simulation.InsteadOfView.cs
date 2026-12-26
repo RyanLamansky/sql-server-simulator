@@ -353,11 +353,13 @@ partial class Simulation
     /// When <paramref name="view"/> is a level <see cref="InsteadOfTriggerViewUnder"/>
     /// finds a trigger view under, turns the write onto that view —
     /// <paramref name="view"/> and <paramref name="targetName"/> become its —
-    /// and answers the level the statement names; null otherwise.
+    /// and answers the level the statement names; null otherwise, and when the
+    /// level has a trigger itself, which comes before any under it (probed
+    /// 2026-12-26 against SQL Server 2025).
     /// </summary>
     private static InsteadOfLevelView? InsteadOfLevel(BatchContext batch, ref View view, ref MultiPartName targetName, TriggerActions action)
     {
-        if (InsteadOfTriggerViewUnder(batch, view, action) is not { } triggerView)
+        if (HasInsteadOfTrigger(batch, view, action) || InsteadOfTriggerViewUnder(batch, view, action) is not { } triggerView)
             return null;
         var levels = new List<View>();
         for (var level = view; !ReferenceEquals(level, triggerView); level = LevelSourceView(level)!)
@@ -369,6 +371,8 @@ partial class Simulation
         for (var i = levels.Count - 1; i >= 0; i--)
         {
             var level = levels[i];
+            if (IsRowSelective(level))
+                throw new NotSupportedException($"A write through '{level.Name}', which numbers or limits the rows of '{triggerView.Name}', a view whose INSTEAD OF trigger takes it, isn't modeled.");
             var profile = (level.UnstoredBody ?? batch.Connection.Simulation.ParseViewBodyPlan(batch, level)).UpdatabilityProfile!;
             built = new InsteadOfLevelView(level.OutputColumns, sourceColumns, profile.Projections, profile.Excluders, i == 0 ? written : level.Name, level.IsDerivedTable, built);
             sourceColumns = level.OutputColumns;

@@ -535,7 +535,7 @@ partial class Simulation
     /// </summary>
     private static bool RefuseJoinedViewWrite(ParserContext context, View view, string viewWritten, TriggerActions action, string written, List<string>? setColumns, FromSource[] sources, JoinSpec[] joins, ParserContext.Checkpoint afterFrom)
     {
-        if (HasInsteadOfTrigger(context.Batch, view, action))
+        if (HasInsteadOfTrigger(context.Batch, view, action) || InsteadOfTriggerViewUnder(context.Batch, view, action) is not null)
             throw SimulatedSqlException.InsteadOfViewInJoin(viewWritten, action == TriggerActions.Delete);
         if (view.BaseTable is not null || (view.IsJoinUpdatable && action != TriggerActions.Delete))
             return false;

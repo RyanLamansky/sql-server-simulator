@@ -226,9 +226,11 @@ partial class Simulation
 
         // Which actions INSTEAD OF triggers take is settled while compiling:
         // some but not all of the statement's is Msg 5316.
-        var insteadOfActions = MergeInsteadOfActions(context.Batch, triggerTarget, whenClauses, destinationName);
+        var insteadOfTarget = MergeInsteadOfTarget(context.Batch, triggerTarget, whenClauses, destinationName);
+        if (insteadOfTarget is View taking && !ReferenceEquals(taking, triggerTarget))
+            throw new NotSupportedException($"A MERGE into '{destinationName}', whose rows the INSTEAD OF trigger of '{taking.Name}', a view it reads, takes, isn't modeled; name '{taking.Name}' as the target.");
         JoinViewMergePlan? joinWrite = null;
-        if (viewRowsTarget is not null && !insteadOfActions)
+        if (viewRowsTarget is not null && !ReferenceEquals(insteadOfTarget, viewRowsTarget))
         {
             if (viewRowsTarget.BaseTable is not null)
                 return null;
@@ -415,27 +417,32 @@ partial class Simulation
         whenClauses.Exists(clause => clause.Action == action);
 
     /// <summary>
-    /// Whether <c>INSTEAD OF</c> triggers on <paramref name="target"/> take
-    /// the actions the statement's <c>WHEN</c> clauses perform: every one of
-    /// them, or none. Some but not all is <strong>Msg 5316</strong>, raised
-    /// while compiling — an un-taken branch's MERGE ends its batch, and a
+    /// The table or view whose <c>INSTEAD OF</c> triggers take the actions the
+    /// statement's <c>WHEN</c> clauses perform, null when none's do: for each
+    /// action the outermost that has one, <paramref name="target"/>, a view it
+    /// reads, or its base table. The actions must all fall to one, or all to
+    /// none: anything else is <strong>Msg 5316</strong>, raised while
+    /// compiling — an un-taken branch's MERGE ends its batch, and a
     /// <c>DISABLE TRIGGER</c> earlier in the same batch hasn't run yet
-    /// (probed 2026-09-27 against SQL Server 2025, for a table and a view). A
-    /// view's base table's count as the view's own.
+    /// (probed 2026-09-27 against SQL Server 2025, for a table and a view, and
+    /// 2026-12-26 for every mix of a view's triggers and its table's).
     /// </summary>
-    private static bool MergeInsteadOfActions(BatchContext batch, SchemaObject target, List<WhenClause> whenClauses, MultiPartName writtenName)
+    private static SchemaObject? MergeInsteadOfTarget(BatchContext batch, SchemaObject target, List<WhenClause> whenClauses, MultiPartName writtenName)
     {
-        var any = false;
-        var all = true;
+        SchemaObject? takes = null;
+        var first = true;
         foreach (var (kind, action) in (ReadOnlySpan<(MergeActionKind, TriggerActions)>)[(MergeActionKind.Insert, TriggerActions.Insert), (MergeActionKind.Update, TriggerActions.Update), (MergeActionKind.Delete, TriggerActions.Delete)])
         {
             if (!HasMergeAction(whenClauses, kind))
                 continue;
-            var covered = HasInsteadOfTrigger(batch, target, action) || (target is View { BaseTable: { } table } && HasInsteadOfTrigger(batch, table, action));
-            any |= covered;
-            all &= covered;
+            var one = HasInsteadOfTrigger(batch, target, action) ? target
+                : target is not View view ? null
+                : InsteadOfTriggerViewUnder(batch, view, action) ?? (view.BaseTable is { } table && HasInsteadOfTrigger(batch, table, action) ? table : (SchemaObject?)null);
+            if (!first && !ReferenceEquals(one, takes))
+                throw SimulatedSqlException.MergeInsteadOfTriggerOnSomeActions(writtenName.ToString());
+            (takes, first) = (one, false);
         }
-        return any && !all ? throw SimulatedSqlException.MergeInsteadOfTriggerOnSomeActions(writtenName.ToString()) : any;
+        return takes;
     }
 
     /// <summary>
