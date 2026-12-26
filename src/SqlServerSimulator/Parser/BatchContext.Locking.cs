@@ -3536,7 +3536,7 @@ internal sealed partial class BatchContext
     /// <remarks>
     /// With <paramref name="own"/>, the rows another request of the running
     /// statement's transaction wrote since it began stand where the statement
-    /// found them (<see cref="WithOwnWrites(HeapTable, OwnWriteImages, int[], SqlType[], List{ValueTuple{SqlValueKey?, ValueTuple{int, int}[]}}, SqlValueKey?, bool, SqlValueKey?, bool)"/>).
+    /// found them (<see cref="WithOwnWrites(HeapTable, OwnWriteImages, int[], SqlType[], List{ValueTuple{SqlValueKey?, ValueTuple{int, int}[]}}, SqlValueKey?, bool, SqlValueKey?, bool, bool[])"/>).
     /// </remarks>
     internal static (List<(int Page, int Slot)> Order, List<SqlValueKey> Keys) KeysAhead(
         HeapTable table, KeyLockGroup group, SqlValueKey? after, OwnWriteImages? own, Func<(int Page, int Slot), bool> read)

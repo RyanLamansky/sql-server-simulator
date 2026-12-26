@@ -23,7 +23,7 @@ public sealed class ClusteredScanOrderTests
 
     [TestMethod]
     [DataRow("create table t (a int primary key); insert t values (2), (1), (3)", "select a from t", "1,2,3")]
-    [DataRow("create table t (a int primary key nonclustered); insert t values (2), (1), (3)", "select a from t", "2,1,3")]
+    [DataRow("create table t (a int primary key nonclustered, b int); insert t values (2, 1), (1, 1), (3, 1)", "select a from t where b = 1", "2,1,3")]
     [DataRow("create table t (a int); insert t values (2), (1), (3)", "select a from t", "2,1,3")]
     [DataRow("create table t (a int primary key, b int); insert t values (5, 1), (3, 2), (9, 3)", "select top 1 a from t", "3")]
     [DataRow("create table t (a varchar(10) primary key); insert t values ('m'), ('b'), ('z'), ('a'); delete t where a = 'b'; insert t values ('c')", "select a from t", "a,c,m,z")]

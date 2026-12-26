@@ -557,21 +557,48 @@ partial class Selection
     }
 
     /// <summary>
-    /// Whether real reads an index of the first source for the ORDER BY's order,
+    /// The index of the first source real reads for the ORDER BY's order,
     /// forward (1) or backward (-1), and so has nothing to sort in what the query
     /// joins to it; 0 for a sort.
     /// </summary>
-    private static int DirectionOfIndex(FromSource[] sources, List<OrderBySpec> orderBy, long rowsWanted)
+    private static (ScannedIndex? Index, int Direction) IndexInOrder(FromSource[] sources, List<OrderBySpec> orderBy, long rowsWanted)
     {
+        if (sources is [{ LateralPlan.SeekShape: { PassesRowsOn: true, Sources: [{ LateralPlan: null } read], Joins: [], Filters: [], Projections: { Length: > 0 } projections } }])
+            return IndexBeneath(sources[0], read, projections, orderBy, rowsWanted);
         if (sources[0] is not { BackingTable: { } table, LateralPlan: null })
-            return 0;
+            return default;
         var columns = new int[orderBy.Count];
         for (var i = 0; i < columns.Length; i++)
         {
             if (orderBy[i].Expr is not Reference key || (sources.Length > 1 && FindSourceColumn(sources, key.ReferencedName).SourceIndex != 0) || !TryIdentifyIndexableColumn(sources[0], key, out columns[i]))
-                return 0;
+                return default;
         }
-        return DirectionOfIndex(table, sources[0].ReadColumns, columns, orderBy.ConvertAll(static spec => spec.Descending), Math.Min(rowsWanted, table.Heap.RowCount));
+        return IndexInOrder(table, sources[0].ReadColumns, columns, orderBy.ConvertAll(static spec => spec.Descending), Math.Min(rowsWanted, table.Heap.RowCount));
+    }
+
+    /// <summary>
+    /// <see cref="IndexInOrder(FromSource[], List{OrderBySpec}, long)"/> of a
+    /// view, CTE or derived table that is no more than a select list over the
+    /// one table it <paramref name="read"/>s, which real merges with the query
+    /// around it: where the index is the one the body scans by itself
+    /// (<see cref="CoveringIndex"/>), and its rows so arrive in that order.
+    /// </summary>
+    private static (ScannedIndex? Index, int Direction) IndexBeneath(FromSource body, FromSource read, Expression?[] projections, List<OrderBySpec> orderBy, long rowsWanted)
+    {
+        if (read is not { BackingTable: { } table, HeapPlan: not null, ReadColumns: not null } || NamesIndex(read, out _) || table.Heap.RowCount > RunSort.MaxRows)
+            return default;
+        var columns = new int[orderBy.Count];
+        for (var i = 0; i < columns.Length; i++)
+        {
+            if (orderBy[i].Expr is not Reference key || FindSourceColumn([body], key.ReferencedName) is not (0, var column)
+                || column >= projections.Length || projections[column] is not { } projected || !TryIdentifyIndexableColumn(read, Peel(projected), out columns[i]))
+            {
+                return default;
+            }
+        }
+        var found = IndexInOrder(table, read.ReadColumns, columns, orderBy.ConvertAll(static spec => spec.Descending), Math.Min(rowsWanted, table.Heap.RowCount));
+        return found.Index is { } index && CoveringIndex(read, table, []) is { } scanned
+            && scanned.Ordinals.AsSpan().SequenceEqual(index.Ordinals) && scanned.Directions.AsSpan().SequenceEqual(index.Directions) ? found : default;
     }
 
     private static bool LimitsAreConstant(params ReadOnlySpan<Expression?> limits)
@@ -635,7 +662,7 @@ partial class Selection
         var sortedBy = SortedExpressions(orderBy, expressions, outputColumnNames);
         // Rows an index gives come as they are, or, read backward, ties in the
         // reverse of it.
-        var direction = DirectionOfIndex(sources, sortedBy, excluders.Count == 0 && (top.Count ?? fetchCount) is { } wanted ? (long)offset + wanted : long.MaxValue);
+        var direction = IndexInOrder(sources, sortedBy, excluders.Count == 0 && (top.Count ?? fetchCount) is { } wanted ? (long)offset + wanted : long.MaxValue).Direction;
         if (direction < 0 && sources.Length > 1)
             direction = 0;
         var selection = RankingFor<(byte[]?[]? Tuple, SqlValue[]? Projected)>(orderBy, top, offsetCount, fetchCount,

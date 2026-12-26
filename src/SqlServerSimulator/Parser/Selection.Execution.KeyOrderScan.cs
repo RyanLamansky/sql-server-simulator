@@ -24,10 +24,15 @@ internal sealed partial class Selection
     /// here, where real keeps them as ghosts under that transaction's X, so
     /// they are met apart (<see cref="AwaitKeysInFlight"/>).
     /// </para>
+    /// <para>
+    /// With <paramref name="directions"/> it reads a whole index as that stands
+    /// (<see cref="HeapSeekCache.RowsPast"/>), and <paramref name="descending"/>
+    /// says that it does so backward.
+    /// </para>
     /// </summary>
     private sealed class KeyOrderScan(
         HeapSeekCache cache, HeapTable table, HeapColumn[] schema, Heap? lobStore, int[] ordinals, SqlType[] commons,
-        SqlValueKey? lower, bool lowerInclusive, SqlValueKey? upper, bool upperInclusive, bool descending)
+        SqlValueKey? lower, bool lowerInclusive, SqlValueKey? upper, bool upperInclusive, bool descending, bool[]? directions = null)
     {
         private readonly Heap heap = table.Heap;
 
@@ -191,7 +196,7 @@ internal sealed partial class Selection
             // One met before may be missing from these rows.
             this.nextInFlight = 0;
             this.run = cache.RowsPast(this.heap, schema, lobStore, ordinals, commons, lower, lowerInclusive, upper, upperInclusive, descending,
-                this.passed, this.passed is not null && this.IsUnique, this.run, this.limit);
+                this.passed, this.passed is not null && this.IsUnique, this.run, this.limit, directions);
             if (own is not null)
                 this.run = this.AsFound(own, this.run);
         }
@@ -209,7 +214,7 @@ internal sealed partial class Selection
             }
             var addresses = new List<(int Page, int Slot)>();
             var keys = new List<SqlValueKey>();
-            foreach (var (key, rids) in BatchContext.WithOwnWrites(table, own, read.Entry.Ordinals, read.Entry.Commons, anchors, lower, lowerInclusive, upper, upperInclusive))
+            foreach (var (key, rids) in BatchContext.WithOwnWrites(table, own, read.Entry.Ordinals, read.Entry.Commons, anchors, lower, lowerInclusive, upper, upperInclusive, directions))
             {
                 foreach (var rid in rids)
                 {
@@ -224,7 +229,7 @@ internal sealed partial class Selection
         }
 
         private bool TryReadKey(byte[] image, out SqlValueKey key) =>
-            HeapSeekCache.TryComputeEntryKey(image, this.run!.Entry.Ordinals, this.run.Entry.Commons, schema, lobStore, out key);
+            this.run!.Entry.TryReadKey(image, schema, lobStore, out key);
 
         // Whether a row there would be the scan's to read yet.
         private bool IsAhead(KeyPosition at)
@@ -232,12 +237,12 @@ internal sealed partial class Selection
             if (this.passed is not { } last)
                 return true;
             return this.IsUnique
-                ? HeapSeekCache.CompareKeys(at.Key, last.Key) is var compared && (descending ? compared < 0 : compared > 0)
+                ? HeapSeekCache.CompareKeys(at.Key, last.Key, directions) is var compared && (descending ? compared < 0 : compared > 0)
                 : this.InReadOrder(at, last) > 0;
         }
 
         // How two places compare in the order the scan reads.
-        private int InReadOrder(KeyPosition x, KeyPosition y) => descending ? y.CompareTo(x) : x.CompareTo(y);
+        private int InReadOrder(KeyPosition x, KeyPosition y) => descending ? y.CompareTo(x, directions) : x.CompareTo(y, directions);
 
         private bool IsWithinBounds(SqlValueKey key) =>
             (lower is not { } from || (HeapSeekCache.CompareKeys(key, from) is var low && (low > 0 || (low == 0 && lowerInclusive))))
@@ -320,7 +325,9 @@ internal sealed partial class Selection
     /// among them. The first <paramref name="skip"/> — an <c>OFFSET</c> no
     /// residual <c>WHERE</c> stands between — are locked and counted where they
     /// stand as the scan passes them, like any read row, but neither decoded
-    /// nor yielded, so a deep page costs a walk of addresses.
+    /// nor yielded, so a deep page costs a walk of addresses. A scan of an index
+    /// that holds all it reads counts the pages of that,
+    /// <paramref name="rowsPerPage"/> to each, and not the heap's.
     /// </summary>
     /// <remarks>
     /// A row is passed only once it is seen to stand where the scan found it,
@@ -328,11 +335,11 @@ internal sealed partial class Selection
     /// next past its position, so whatever a wait outlasted is met as it stands
     /// after it.
     /// </remarks>
-    private static IEnumerable<byte[]> ReadInKeyOrder(HeapTable table, BatchContext batch, DataLockPlan plan, KeyOrderScan scan, int skip, RowLockQualifier? qualifier)
+    private static IEnumerable<byte[]> ReadInKeyOrder(HeapTable table, BatchContext batch, DataLockPlan plan, KeyOrderScan scan, int skip, RowLockQualifier? qualifier, int rowsPerPage = 0)
     {
         var io = batch.Connection.StatementIo?.Touch(table);
         _ = io?.ScanCount += 1;
-        var lastPage = -1;
+        var (lastPage, passed) = (-1, 0);
         var addresses = plan.WriteTargetAddresses ?? batch.CurrentStatement.RowAddresses;
         var heap = table.Heap;
         var ownWrites = new BatchContext.OwnWriteView(batch, table);
@@ -393,7 +400,7 @@ internal sealed partial class Selection
                 scan.Pass(row);
                 continue;
             }
-            io?.Enter(page, ref lastPage);
+            io?.Enter(rowsPerPage == 0 ? page : passed++ / rowsPerPage, ref lastPage);
             scan.Pass(row);
             if (skip > 0)
             {

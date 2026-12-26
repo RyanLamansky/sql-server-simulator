@@ -105,7 +105,7 @@ internal static class IndexUsageAccounting
     /// statement: a seek of the index whose leading key columns are
     /// <paramref name="seekOrdinals"/> (storage ordinals, an equality prefix
     /// or a range's leading column), the base index when they name none, or
-    /// with <paramref name="seek"/> false a scan of the base index. Only an
+    /// with <paramref name="seek"/> false a scan of the same. Only an
     /// <paramref name="equality"/> probe of a whole unique key is a singleton
     /// lookup.
     /// </summary>
@@ -115,8 +115,9 @@ internal static class IndexUsageAccounting
             return;
         if (!seek)
         {
-            Charge(batch, table, BaseIndexId(table), IndexOperation.Scan);
-            _ = Interlocked.Increment(ref table.UsageOf(BaseIndexId(table)).RangeScans);
+            var scanned = seekOrdinals is null ? BaseIndexId(table) : SeekedIndex(table, seekOrdinals).IndexId;
+            Charge(batch, table, scanned, IndexOperation.Scan);
+            _ = Interlocked.Increment(ref table.UsageOf(scanned).RangeScans);
             return;
         }
         (int IndexId, bool Singleton) seeked;

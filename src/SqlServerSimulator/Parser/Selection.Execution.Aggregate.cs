@@ -120,9 +120,27 @@ internal sealed partial class Selection
         var indexEnds = fromClause.GroupingSets.Count == 0 && fromClause.GroupByAllFilter is null && windows.Count == 0
             ? TryReadIndexEnds(sources, joins, fromClause.Excluders, aggregates, batch, outerResolver)
             : null;
+        // One whose result tells the order its rows come in, WITHIN GROUP's first.
+        var inputOrdered = aggregates.Find(static aggregate => aggregate is { OrderBy.Count: > 0, OperandUnreachable: false, ResultUnread: false })
+            ?? aggregates.Find(static aggregate => aggregate is
+            {
+                Kind: AggregateKind.StringAgg or AggregateKind.JsonArrayAgg or AggregateKind.JsonObjectAgg or AggregateKind.ClrAggregate, OperandUnreachable: false, ResultUnread: false,
+            });
+        var arrivesGrouped = false;
         if (indexEnds is null)
         {
+            var single = sources.Length == 1 && joins.Length == 0 ? sources[0] : null;
             sources = MaybeApplyIndexSeek(sources, joins, fromClause.Excluders, batch, outerResolver, where: true);
+            // The rows' order shows in an aggregate that keeps it, and in the
+            // groups themselves where a unique key leaves nothing to group.
+            if (single is not null && ReferenceEquals(sources[0], single) && fromClause.GroupingSets.Count <= 1
+                && (inputOrdered is not null || (fromClause.GroupingSets.Count == 1 && groupSort is null)))
+            {
+                var grouping = fromClause.GroupingSets.Count == 1 ? fromClause.GroupingSets[0] : [];
+                var (index, direction) = IndexInOrder(single, grouping, groupSort, inputOrdered?.OrderBy);
+                sources = [InScannedIndexOrder(single, fromClause.Excluders, batch, outerResolver, index, direction < 0)];
+                arrivesGrouped = index is not null && !ReferenceEquals(sources[0], single);
+            }
             (sources, joins) = NarrowJoinSources(sources, joins, fromClause.Excluders, batch, outerResolver);
         }
 
@@ -184,7 +202,9 @@ internal sealed partial class Selection
         // merge contract and the error rule.
         ParallelGroupedAccumulation? parallel = null;
         var groupAllFilter = fromClause.GroupByAllFilter;
-        var withinGroup = groupAllFilter is null && fromClause.GroupingSets is [{ Length: > 0 }] ? aggregates.Find(static aggregate => aggregate is { OrderBy.Count: > 0, OperandUnreachable: false, ResultUnread: false })?.OrderBy : null;
+        var withinGroup = inputOrdered is not null && groupAllFilter is null && !arrivesGrouped && fromClause.GroupingSets is [{ Length: > 0 }] && (groupSort is not null || inputOrdered.OrderBy is { Count: > 0 })
+            ? inputOrdered.OrderBy ?? []
+            : null;
         var excluders = withinGroup is null ? fromClause.Excluders : [];
         var parallelConsidered = !allowParallel || !streaming || windows.Count > 0 || groupAllFilter is not null || withinGroup is not null;
         var enumeratedRows = 0L;

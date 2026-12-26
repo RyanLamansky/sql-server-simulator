@@ -154,18 +154,23 @@ internal sealed class HeapSeekCache
     /// carrying the passed row's is another that took it since, and stands
     /// where the read has been.
     /// </para>
+    /// <para>
+    /// With <paramref name="directions"/> the read is of a whole index as it
+    /// stands on disk: of every row, one whose leading column is NULL among
+    /// them, in an order that runs down the columns it says and up the others.
+    /// </para>
     /// </remarks>
     public KeyRun RowsPast(
         Heap heap, HeapColumn[] schema, Heap? lobStore, int[] ordinals, SqlType[] commons,
         SqlValueKey? lower, bool lowerInclusive, SqlValueKey? upper, bool upperInclusive, bool descending,
-        KeyPosition? after = null, bool unique = false, KeyRun? from = null, int limit = int.MaxValue)
+        KeyPosition? after = null, bool unique = false, KeyRun? from = null, int limit = int.MaxValue, bool[]? directions = null)
     {
         var passed = after is { } position && unique && position.Key.ComponentCount > ordinals.Length
             ? new KeyPosition(position.Key.Prefix(ordinals.Length), position.Address)
             : after;
         lock (this.gate)
         {
-            var entry = this.ResolveEntry(heap, schema, lobStore, ordinals, commons);
+            var entry = this.ResolveEntry(heap, schema, lobStore, ordinals, commons, directions: directions);
             // The keys passed are of the entry they were read from, which another
             // may have taken the place of, over other columns or other types.
             if (from is not null && !(from.Entry.Ordinals.AsSpan().SequenceEqual(entry.Ordinals) && from.Entry.Commons.AsSpan().SequenceEqual(entry.Commons)))
@@ -353,9 +358,9 @@ internal sealed class HeapSeekCache
     // along the key's own path only grows it, so
     // whatever the narrower entry served the wider one serves too.
     [MethodImpl(Tiering.OptimizeFirstCall)]
-    private CacheEntry ResolveEntry(Heap heap, HeapColumn[] schema, Heap? lobStore, int[] ordinals, SqlType[] commons, bool traced = true, int[]? widenTo = null)
+    private CacheEntry ResolveEntry(Heap heap, HeapColumn[] schema, Heap? lobStore, int[] ordinals, SqlType[] commons, bool traced = true, int[]? widenTo = null, bool[]? directions = null)
     {
-        var at = this.EntryFor(ordinals, commons, widenTo);
+        var at = this.EntryFor(ordinals, commons, widenTo, directions);
         if (widenTo is not null && widenTo.Length > ordinals.Length && LeadsKey(ordinals, widenTo)
             && (at < 0 || (this.entries[at].Ordinals.Length < widenTo.Length && LeadsKey(this.entries[at].Ordinals, widenTo))))
         {
@@ -368,7 +373,7 @@ internal sealed class HeapSeekCache
         }
 
         var entry = at < 0
-            ? RebuildAsOfNow(heap, schema, lobStore, ordinals, commons, traced)
+            ? RebuildAsOfNow(heap, schema, lobStore, ordinals, commons, directions, traced)
             : BroughtUpToDate(this.entries[at], heap, schema, lobStore, traced);
         if (at < 0)
             this.Keep(entry, heap);
@@ -380,13 +385,13 @@ internal sealed class HeapSeekCache
 
     // Where the entry stands that serves a request, or -1: one that goes the
     // way of the key it widens to before one that goes another.
-    private int EntryFor(int[] ordinals, SqlType[] commons, int[]? widenTo = null)
+    private int EntryFor(int[] ordinals, SqlType[] commons, int[]? widenTo = null, bool[]? directions = null)
     {
         var found = -1;
         for (var i = 0; i < this.entries.Count; i++)
         {
             var entry = this.entries[i];
-            if (!entry.Covers(ordinals, commons))
+            if (!entry.Covers(ordinals, commons, directions))
                 continue;
             if (widenTo is null || LeadsKey(entry.Ordinals, widenTo) || LeadsKey(widenTo, entry.Ordinals))
                 return i;
@@ -401,7 +406,7 @@ internal sealed class HeapSeekCache
     // kept of its leading column the one read longest ago.
     private void Keep(CacheEntry built, Heap heap)
     {
-        _ = this.entries.RemoveAll(entry => built.Covers(entry.Ordinals, entry.Commons)
+        _ = this.entries.RemoveAll(entry => built.Covers(entry.Ordinals, entry.Commons, entry.Directions)
             || (entry.Generation != Volatile.Read(ref heap.MutationGeneration) && !heap.CanReplaySeekJournalSince(entry.Generation)));
         CacheEntry? oldest = null;
         var sharing = 0;
@@ -426,7 +431,7 @@ internal sealed class HeapSeekCache
         if (entry.Generation == heap.MutationGeneration)
             return entry;
         if (heap.SnapshotSeekJournalSince(entry.Generation, out var currentGen) is not { } events)
-            return RebuildAsOfNow(heap, schema, lobStore, entry.Ordinals, entry.Commons, traced);
+            return RebuildAsOfNow(heap, schema, lobStore, entry.Ordinals, entry.Commons, entry.Directions, traced);
         if (traced)
             IndexSeekDiagnostics.Sink?.Add("CacheReplay");
         entry.Apply(events, schema, lobStore, currentGen);
@@ -438,9 +443,9 @@ internal sealed class HeapSeekCache
     // leaves the row where the last of them put it. Writers that outran the
     // journal meanwhile are held off for a second scan, or a read rebuilding
     // for each row it reads would never end beside them.
-    private static CacheEntry RebuildAsOfNow(Heap heap, HeapColumn[] schema, Heap? lobStore, int[] ordinals, SqlType[] commons, bool traced)
+    private static CacheEntry RebuildAsOfNow(Heap heap, HeapColumn[] schema, Heap? lobStore, int[] ordinals, SqlType[] commons, bool[]? directions, bool traced)
     {
-        var entry = Rebuild(heap, schema, lobStore, ordinals, commons, traced);
+        var entry = Rebuild(heap, schema, lobStore, ordinals, commons, directions, traced);
         if (entry.Generation == Volatile.Read(ref heap.MutationGeneration))
             return entry;
         if (heap.SnapshotSeekJournalSince(entry.Generation, out var currentGen) is { } events)
@@ -449,7 +454,7 @@ internal sealed class HeapSeekCache
             return entry;
         }
         using var held = heap.HoldWriters();
-        return Rebuild(heap, schema, lobStore, ordinals, commons, traced);
+        return Rebuild(heap, schema, lobStore, ordinals, commons, directions, traced);
     }
 
     // Whether ResolveEntry finds an entry for the request it can bring up to
@@ -499,7 +504,7 @@ internal sealed class HeapSeekCache
         ordinals.Length <= key.Length && key.AsSpan(0, ordinals.Length).SequenceEqual(ordinals);
 
     [MethodImpl(Tiering.OptimizeFirstCall)]
-    private static CacheEntry Rebuild(Heap heap, HeapColumn[] schema, Heap? lobStore, int[] ordinals, SqlType[] commons, bool traced)
+    private static CacheEntry Rebuild(Heap heap, HeapColumn[] schema, Heap? lobStore, int[] ordinals, SqlType[] commons, bool[]? directions, bool traced)
     {
         // Activate journaling and capture the build generation BEFORE scanning,
         // so any mutation that lands during the scan is journaled at a later
@@ -509,16 +514,16 @@ internal sealed class HeapSeekCache
         if (traced)
             IndexSeekDiagnostics.Sink?.Add("CacheBuild");
         var buildGen = heap.ActivateSeekJournal();
-        var index = new KeyIndex(commons[0].Category == SqlTypeCategory.String ? commons[0].Collation : null);
+        var index = new KeyIndex(commons[0].Category == SqlTypeCategory.String ? commons[0].Collation : null, directions);
         var heapOrdered = true;
         SqlValueKey? maxKey = null;
         (int Page, int Slot) lastRid = (-1, -1);
         foreach (var (page, slot, bytes) in heap.EnumerateRowsWithAddress())
         {
-            if (TryComputeEntryKey(bytes, ordinals, commons, schema, lobStore, out var key))
+            if (TryComputeEntryKey(bytes, ordinals, commons, directions, schema, lobStore, out var key))
             {
                 index.Add(key, (page, slot));
-                if (maxKey is { } max && CompareKeys(key, max) < 0)
+                if (maxKey is { } max && CompareKeys(key, max, directions) < 0)
                     heapOrdered = false;
                 else
                     maxKey = key;
@@ -530,7 +535,7 @@ internal sealed class HeapSeekCache
             lastRid = (page, slot);
         }
 
-        var entry = new CacheEntry(buildGen, (int[])ordinals.Clone(), (SqlType[])commons.Clone(), index);
+        var entry = new CacheEntry(buildGen, (int[])ordinals.Clone(), (SqlType[])commons.Clone(), directions, index);
         entry.StartHeapOrder(heapOrdered, lastRid, maxKey);
         return entry;
     }
@@ -551,6 +556,18 @@ internal sealed class HeapSeekCache
     internal static bool TryComputeEntryKey(
         ReadOnlySpan<byte> image, int[] ordinals, SqlType[] commons, HeapColumn[] schema, Heap? lobStore, out SqlValueKey key) =>
         TryComputeKey(image, ordinals, commons, schema, lobStore, nullAfterLead: true, out key);
+
+    // The key a row files under in an entry of these directions, which files
+    // every row, a NULL leading column among them, where one without files none
+    // of those.
+    private static bool TryComputeEntryKey(
+        ReadOnlySpan<byte> image, int[] ordinals, SqlType[] commons, bool[]? directions, HeapColumn[] schema, Heap? lobStore, out SqlValueKey key)
+    {
+        if (directions is null)
+            return TryComputeEntryKey(image, ordinals, commons, schema, lobStore, out key);
+        key = ComputeKey(image, ordinals, commons, schema, lobStore);
+        return true;
+    }
 
     // The key tuple of a row image whatever is NULL in it, in the order an
     // index holds it.
@@ -596,27 +613,30 @@ internal sealed class HeapSeekCache
     /// far as the shorter goes, so that a probe of the leading columns equals
     /// every key it begins. A NULL sorts first, as an index has it.
     /// </summary>
-    internal static int CompareKeys(SqlValueKey x, SqlValueKey y)
+    internal static int CompareKeys(SqlValueKey x, SqlValueKey y) => CompareKeys(x, y, descending: null);
+
+    /// <summary>As <see cref="CompareKeys(SqlValueKey, SqlValueKey)"/>, in an order that runs down the columns <paramref name="descending"/> says.</summary>
+    internal static int CompareKeys(SqlValueKey x, SqlValueKey y, bool[]? descending)
     {
         var shared = Math.Min(x.ComponentCount, y.ComponentCount);
         for (var i = 0; i < shared; i++)
         {
             var a = x.ComponentAt(i);
             var b = y.ComponentAt(i);
-            if (a.IsNull || b.IsNull)
-            {
-                if (a.IsNull != b.IsNull)
-                    return a.IsNull ? -1 : 1;
+            int compared;
+            if (!a.IsNull && !b.IsNull)
+                compared = a.CompareTo(b);
+            else if (a.IsNull != b.IsNull)
+                compared = a.IsNull ? -1 : 1;
+            else
                 continue;
-            }
-            var compared = a.CompareTo(b);
             if (compared != 0)
-                return compared;
+                return descending is null || !descending[i] ? compared : compared < 0 ? 1 : -1;
         }
         return 0;
     }
 
-    internal sealed class CacheEntry(long generation, int[] ordinals, SqlType[] commons, KeyIndex index)
+    internal sealed class CacheEntry(long generation, int[] ordinals, SqlType[] commons, bool[]? directions, KeyIndex index)
     {
         public long Generation = generation;
 
@@ -624,6 +644,14 @@ internal sealed class HeapSeekCache
         public long LastRead;
         public readonly int[] Ordinals = ordinals;
         public readonly SqlType[] Commons = commons;
+
+        // Which columns the entry's order runs down, for one that holds a whole
+        // index, NULLs and all; null for one that seeks are served from.
+        public readonly bool[]? Directions = directions;
+
+        /// <summary>The key a row's image files under, false when it files under none.</summary>
+        public bool TryReadKey(ReadOnlySpan<byte> image, HeapColumn[] schema, Heap? lobStore, out SqlValueKey key) =>
+            TryComputeEntryKey(image, this.Ordinals, this.Commons, this.Directions, schema, lobStore, out key);
 
         // Every address and its key in ascending key order, for the reads that
         // take the whole of it, till a write changes it: replaced then, never
@@ -652,11 +680,17 @@ internal sealed class HeapSeekCache
         // A shorter probe stands for every key it begins, so an entry widened by
         // an equality+range or multi-column seek keeps serving the narrower seeks
         // that built it — alternating `a = @x` / `a = @x AND b > @y` shapes reuse
-        // one entry instead of rebuilding per query.
-        public bool Covers(int[] requestedOrdinals, SqlType[] requestedCommons)
+        // one entry instead of rebuilding per query. An entry of a whole index
+        // serves reads of that index alone.
+        public bool Covers(int[] requestedOrdinals, SqlType[] requestedCommons, bool[]? requestedDirections = null)
         {
             if (this.Ordinals.Length < requestedOrdinals.Length)
                 return false;
+            if ((this.Directions is null) != (requestedDirections is null)
+                || (this.Directions is { } own && (this.Ordinals.Length != requestedOrdinals.Length || !own.AsSpan().SequenceEqual(requestedDirections))))
+            {
+                return false;
+            }
             for (var i = 0; i < requestedOrdinals.Length; i++)
             {
                 if (this.Ordinals[i] != requestedOrdinals[i] || !ReferenceEquals(this.Commons[i], requestedCommons[i]))
@@ -716,7 +750,7 @@ internal sealed class HeapSeekCache
                 switch (e.Kind)
                 {
                     case Heap.SeekJournalKind.Insert:
-                        if (TryComputeEntryKey(e.NewImage, this.Ordinals, this.Commons, schema, lobStore, out var insertKey))
+                        if (this.TryReadKey(e.NewImage, schema, lobStore, out var insertKey))
                         {
                             this.Add(insertKey, (e.Page, e.Slot));
                             this.NoteInsert(insertKey, (e.Page, e.Slot));
@@ -727,12 +761,12 @@ internal sealed class HeapSeekCache
                         }
                         break;
                     case Heap.SeekJournalKind.Delete:
-                        if (TryComputeEntryKey(e.OldImage, this.Ordinals, this.Commons, schema, lobStore, out var deleteKey))
+                        if (this.TryReadKey(e.OldImage, schema, lobStore, out var deleteKey))
                             this.Remove(deleteKey, (e.Page, e.Slot));
                         break;
                     case Heap.SeekJournalKind.Update:
-                        var hadOldKey = TryComputeEntryKey(e.OldImage, this.Ordinals, this.Commons, schema, lobStore, out var oldKey);
-                        var hasNewKey = TryComputeEntryKey(e.NewImage, this.Ordinals, this.Commons, schema, lobStore, out var newKey);
+                        var hadOldKey = this.TryReadKey(e.OldImage, schema, lobStore, out var oldKey);
+                        var hasNewKey = this.TryReadKey(e.NewImage, schema, lobStore, out var newKey);
                         // A row keeps its address across an UPDATE, so one
                         // leaving the key alone leaves the entry as it was —
                         // its key order included, which a loop updating each
@@ -788,7 +822,7 @@ internal sealed class HeapSeekCache
         {
             if (!this.HeapOrdered)
                 return;
-            if (rid.CompareTo(this.lastRid) <= 0 || (this.maxKey is { } max && CompareKeys(key, max) < 0))
+            if (rid.CompareTo(this.lastRid) <= 0 || (this.maxKey is { } max && CompareKeys(key, max, this.Directions) < 0))
             {
                 this.HeapOrdered = false;
                 return;
@@ -821,7 +855,7 @@ internal sealed class HeapSeekCache
         {
             start = lower is { } from ? index.Find(from, past: !lowerInclusive) : index.Start;
             end = upper is { } to ? index.Find(to, past: upperInclusive) : index.End;
-            return start.IsBefore(end);
+            return start.IsBefore(end, this.Directions);
         }
 
         /// <summary>The addresses between the bounds in ascending key order, or null when they are more than <paramref name="cap"/>.</summary>
@@ -849,7 +883,7 @@ internal sealed class HeapSeekCache
                     end = place;
                 else
                     start = place;
-                some = start.IsBefore(end);
+                some = start.IsBefore(end, this.Directions);
             }
             if (!some)
                 return new(this, [], [], 0, 0, fromEnd: false, last: true);
@@ -868,14 +902,14 @@ internal sealed class HeapSeekCache
             return new(this, addresses, keys, 0, addresses.Count, fromEnd: false, last);
 
             // Where the keyed order has the entry a place is ahead of.
-            static int FirstAt(List<(int Page, int Slot)> addresses, List<SqlValueKey> keys, KeyIndex.Place place)
+            int FirstAt(List<(int Page, int Slot)> addresses, List<SqlValueKey> keys, KeyIndex.Place place)
             {
                 var (key, address) = (place.Key, place.Address);
                 var (low, high) = (0, keys.Count);
                 while (low < high)
                 {
                     var middle = (low + high) >> 1;
-                    var compared = CompareKeys(keys[middle], key);
+                    var compared = CompareKeys(keys[middle], key, this.Directions);
                     if (compared > 0 || (compared == 0 && addresses[middle].CompareTo(address) >= 0))
                         high = middle;
                     else

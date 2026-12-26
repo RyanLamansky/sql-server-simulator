@@ -718,6 +718,9 @@ partial class Selection
         /// <summary>The select list by ordinal, null where a predicate outside can't reach the column.</summary>
         public readonly Expression?[] Projections;
 
+        /// <summary>Whether the block passes its rows on one by one: it groups, numbers, orders and leaves out none but by its WHERE.</summary>
+        public bool PassesRowsOn;
+
         /// <summary>A <c>UNION</c>'s two branches, the shape's other fields then empty; null for a query block.</summary>
         public readonly SeekBodyShape[]? Branches;
 

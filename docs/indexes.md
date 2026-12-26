@@ -918,6 +918,31 @@ With the per-transaction map of deleted rows' images taking one lock stripe and 
 A key an entry can't serve — a nullable or a descending column — sorts every row's key once per heap generation instead, NULLs first under an ascending column and last under a descending one.
 A heap keeps write order, as real's allocation-order scan does, and a SNAPSHOT / RCSI read keeps the version sweep's order.
 
+### An index that covers the query
+
+Real scans a nonclustered index that holds every column a query reads in place of the table, so `SELECT id FROM t` over `CREATE INDEX ix ON t (a)` reads in `a`'s order, and `SELECT *` does once the index includes every other column.
+It takes any such index over the table, however wide; among several the one of fewest pages, and of those the one of the highest index id (probed 2026-12-26 against SQL Server 2025, over tables of 5 to 1,000 rows with up to three indexes: 1,152 of 1,152 orders the same).
+One a conjunct bounds the leading column of goes ahead of the rest, while a range of the clustered key is sought.
+
+The rows come by the whole of that index: each key column up or down as the index has it, NULLs first in one that runs up, and then the clustered key, or the RID on a heap.
+Rows written in key order hide most of that, since nothing then tells the clustered key from the order they were written in, so a probe or a test of it shuffles its inserts (`IndexScanOrderTests`).
+An ORDER BY, a window or a GROUP BY an index serves reads the same way, backward where the index runs against it, so `ORDER BY a` over `(a, b DESC)` leaves ties by `b` descending.
+Groups come with their keys ascending whichever way the index runs, and one that runs both ways over the grouped columns is no use to them: they are sorted for.
+`INDEX(name)` reads in that index's order whether or not it covers, `INDEX(0)` and `INDEX(1)` in the table's, and `FORCESCAN` leaves the choice as it was (all probed 2026-12-26 against SQL Server 2025).
+
+`Selection.InScannedIndexOrder` and `TryScanIndexInOrder` do this through the walk an ordered read takes (`KeyOrderScan`), over a seek cache entry that holds the whole index, directions and NULLs with it (`CacheEntry.Directions`).
+So it is lazy, reads on beside writers as real's scan does, and costs a `TOP (1)` a search rather than a sort.
+Such an entry is built once and then follows the writes; it serves no seek.
+
+Not modeled yet, most of them reading in the clustered key's order:
+
+- A table of more than 20,000 rows, for which building the entry would cost more than most reads of it.
+- A sort over a view, or over a derived table or CTE with a WHERE, whose ties real leaves as the index beneath has them: the body reads an index of its own choosing, and the sort's [own rule](query.md#rows-an-order-by-ties) places its ties.
+- The tables of a join, whose order follows the join real picks, and KEYSET and DYNAMIC cursors.
+- A table variable, a SERIALIZABLE or `PAGLOCK` read, a read under a security policy's filter, the target of an UPDATE or DELETE, and a SNAPSHOT or RCSI read while a row of the table has versions.
+- An index keyed on a computed column that isn't persisted, and one a filter covers the query with.
+- An index named by `OPTION (TABLE HINT(…))`.
+
 ## Seek row order
 
 A seek with no ORDER BY reads its rows in the order of the index it seeks: by the index key, then by the row locator — the clustered key on a clustered table, the RID on a heap — and an IN list's values (constants or variables alike) in ascending order (probed 2026-10-10 against SQL Server 2025; `SeekRowOrderTests`).
@@ -976,9 +1001,6 @@ The option rules follow the target, so an `ALTER INDEX` resolves its index befor
 
 - **`filter_definition` edge cases**: a predicate the simulator accepts but can't render canonically reports `filter_definition` NULL with `has_filter` still set; the shapes real accepts render as real's (see [Filtered-index `filter_definition`](#filtered-index-filter_definition)).
 - **CLUSTERED keyword drives allocation and scan order, not storage**: `CREATE CLUSTERED INDEX` (and a clustered PK / `UNIQUE CLUSTERED` constraint) correctly reports `index_id = 1` / `type_desc = CLUSTERED` and suppresses the HEAP row (see [Index-id allocation](#index-id-allocation)), and a scan follows its key (see [Clustered scan order](#clustered-scan-order)), but the heap underneath stays in write order.
-  Real may instead scan a narrower nonclustered index that covers the query and so return that index's order (`SELECT a FROM t` over `UNIQUE (a)` on a heap), which isn't modeled.
-  A clustered table does the same — `SELECT a FROM t` and `SELECT id, a FROM t` over `CREATE INDEX ix ON t (a)` read in `a` order on real and in key order here, as does `SELECT *` once the index `INCLUDE`s every other column — and so does a view or CTE selecting the covered columns, which follows the base table's rule, so a view over a table reads as the table does here (probed 2026-10-11 against SQL Server 2025).
-  Real's choice is cost-based (the narrowest covering index, by estimated row width), which the simulator has no width model for.
   A clustered index keyed on a non-persisted computed column leaves the scan in write order, where real follows the computed key, and dropping a clustered index leaves the heap in write order, where real's rebuilt heap keeps an order of its own: the key's for a lone clustered index, but ascending under a descending key a nonclustered key beside it rebuilds with (probed 2026-10-05 and 2026-10-06 against SQL Server 2025).
   Not chased: both follow the rows' physical placement, which the simulator's write-order heap doesn't keep.
 - *(the one-clustered-per-table rule now covers every path — see [One clustered index per table](#grammar). The constraint paths raise **Msg 1902 State 3** naming the existing clustered index, except an all-inline CREATE TABLE pair, which real gives its own **Msg 8112** since neither entry exists yet to name; the multiple-PRIMARY-KEY check (Msg 8110) outranks both.)*

@@ -37,7 +37,8 @@ public sealed class RaceTests
     {
         private static readonly string[] Shapes =
             ["primary key (k), index ig (g)", "primary key (k desc), index ig (g)", "primary key nonclustered (k), index cu unique clustered (g)", "index cx clustered (g), index ik (k)", "primary key nonclustered (k), index ig (g)",
-                "primary key (k), index ig (g) include (v)", "primary key (g desc, k)", "index cc clustered (c), index ik (k)", "index cc clustered (c desc), index ig (g)"];
+                "primary key (k), index ig (g) include (v)", "primary key (g desc, k)", "index cc clustered (c), index ik (k)", "index cc clustered (c desc), index ig (g)",
+                "primary key (k), index ig (g desc)", "primary key (k desc), index ig (g desc) include (v)"];
 
         private static readonly string[] Reads =
         [

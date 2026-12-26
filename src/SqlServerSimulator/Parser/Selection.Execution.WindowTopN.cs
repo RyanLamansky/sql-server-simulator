@@ -441,7 +441,10 @@ partial class Selection
             yield break;
         }
 
+        var single = sources.Length == 1 && joins.Length == 0 ? sources[0] : null;
         sources = MaybeApplyIndexSeek(sources, joins, excluders, batch, outerResolver);
+        if (single is not null && ReferenceEquals(sources[0], single))
+            sources = [InWindowedIndexOrder(sources, [window], excluders, batch, outerResolver)];
         (sources, joins) = NarrowJoinSources(sources, joins, excluders, batch, outerResolver);
 
         // A window numbering in arrival order ranks nothing: the bound is a
@@ -551,7 +554,7 @@ partial class Selection
                 entries.Add(new(GroupingKey(sources, Peel(window.PartitionBy[p])), 0, p, isPartition: true, descending: false));
             for (var o = 0; o < window.OrderBy.Length; o++)
                 entries.Add(new(GroupingKey(sources, Peel(window.OrderBy[o].Expr!)), 0, o, isPartition: false, window.OrderBy[o].Descending));
-            var direction = sources.Length == 1 && excluders.Count == 0 ? DirectionOfIndex(sources[0], [window], entries) : 0;
+            var direction = sources.Length == 1 && excluders.Count == 0 ? IndexInOrder(sources[0], [window], entries).Direction : 0;
             if (direction == 0)
                 RunSort.Sort(held, CompareHeld);
             else
@@ -630,6 +633,11 @@ partial class Selection
         skipped = 0;
         if (window.PartitionBy.Length != 0 || sources.Length != 1 || joins.Length != 0 || sources[0].BackingTable is not { } table)
             return false;
+        if (excluders.Count == 0 && TryScanIndexInOrder(sources, joins, [.. window.OrderBy], excluders, skip, rowsWanted: long.MaxValue, batch, outerResolver, out ordered, out skipped))
+        {
+            WindowStrategyDiagnostics.Sink?.Add($"RowNumberOrderedScan({table.Name},skipped {skipped})");
+            return true;
+        }
         var unique = new HashSet<int>();
         foreach (var spec in window.OrderBy)
         {

@@ -71,20 +71,23 @@ internal sealed partial class BatchContext
     /// rows carrying it now — as the running statement found them: the rows
     /// another request of its transaction wrote since it began leave the keys
     /// they carry now, and the ones it found return under the keys they
-    /// carried then, inside the bounds.
+    /// carried then, inside the bounds. With <paramref name="directions"/> the
+    /// keys are a whole index's, in its order (<see cref="HeapSeekCache.RowsPast"/>).
     /// </summary>
     internal static List<(SqlValueKey? Key, (int Page, int Slot)[] Rids)> WithOwnWrites(
         HeapTable table, OwnWriteImages own, int[] ordinals, SqlType[] commons, List<(SqlValueKey? Key, (int Page, int Slot)[] Rids)> anchors,
-        SqlValueKey? lower, bool lowerInclusive, SqlValueKey? upper, bool upperInclusive)
+        SqlValueKey? lower, bool lowerInclusive, SqlValueKey? upper, bool upperInclusive, bool[]? directions = null)
     {
         var heap = table.Heap;
         var found = new List<(SqlValueKey Key, (int Page, int Slot) Address)>();
         foreach (var (address, image) in own.Found(heap))
         {
-            if (HeapSeekCache.TryComputeKey(image, ordinals, commons, table.StoredColumns, heap, out var key) && Within(key, lower, lowerInclusive, upper, upperInclusive))
+            if (directions is not null)
+                found.Add((HeapSeekCache.ComputeKey(image, ordinals, commons, table.StoredColumns, heap), address));
+            else if (HeapSeekCache.TryComputeKey(image, ordinals, commons, table.StoredColumns, heap, out var key) && Within(key, lower, lowerInclusive, upper, upperInclusive))
                 found.Add((key, address));
         }
-        found.Sort(static (x, y) => HeapSeekCache.CompareKeys(x.Key, y.Key) is var c and not 0 ? c : x.Address.CompareTo(y.Address));
+        found.Sort((x, y) => HeapSeekCache.CompareKeys(x.Key, y.Key, directions) is var c and not 0 ? c : x.Address.CompareTo(y.Address));
         var merged = new List<(SqlValueKey? Key, (int Page, int Slot)[] Rids)>(anchors.Count + found.Count);
         var next = 0;
         foreach (var (key, rids) in anchors)
@@ -92,7 +95,7 @@ internal sealed partial class BatchContext
             List<(int Page, int Slot)> kept = [];
             if (key is { } at)
             {
-                for (; next < found.Count && HeapSeekCache.CompareKeys(found[next].Key, at) <= 0; next++)
+                for (; next < found.Count && HeapSeekCache.CompareKeys(found[next].Key, at, directions) <= 0; next++)
                 {
                     if (HeapSeekCache.CompareKeys(found[next].Key, at) == 0)
                         kept.Add(found[next].Address);
@@ -144,7 +147,7 @@ internal sealed partial class BatchContext
     /// <paramref name="order"/> — addresses of <paramref name="table"/> in
     /// ascending order of the key over <paramref name="ordinals"/>, between the
     /// bounds — as the running statement found them (see
-    /// <see cref="WithOwnWrites(HeapTable, OwnWriteImages, int[], SqlType[], List{ValueTuple{SqlValueKey?, ValueTuple{int, int}[]}}, SqlValueKey?, bool, SqlValueKey?, bool)"/>).
+    /// <see cref="WithOwnWrites(HeapTable, OwnWriteImages, int[], SqlType[], List{ValueTuple{SqlValueKey?, ValueTuple{int, int}[]}}, SqlValueKey?, bool, SqlValueKey?, bool, bool[])"/>).
     /// </summary>
     internal static (int Page, int Slot)[] WithOwnWrites(
         HeapTable table, OwnWriteImages own, int[] ordinals, SqlType[] commons, (int Page, int Slot)[] order,

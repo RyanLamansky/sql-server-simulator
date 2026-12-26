@@ -631,7 +631,7 @@ So of `ORDER BY id % 10` over rows in `id` order, each other group leaves in tha
 - A `DISTINCT` sorts once for both, by the ORDER BY and then by the select list, over a derived `DISTINCT` too; one that names a unique key isn't one.
 - Each window sorts the rows as the one before left them, and a grouped `WITHIN GROUP` once by the group's keys and its own.
 - A key the `WHERE` leaves one value isn't sorted by.
-- An index in the wanted order is read instead, its ties in the table's own order, or the reverse of it read backward, where it holds every column the query reads, or where looking the others up costs less than a sort (`LooksUpRatherThanSorts`): up to 54 rows of a table of one page.
+- An index in the wanted order is read instead, its ties [as they stand in it](indexes.md#an-index-that-covers-the-query), or the reverse of that read backward, where it holds every column the query reads, or where looking the others up costs less than a sort (`LooksUpRatherThanSorts`): up to 54 rows of a table of one page.
 
 ### Not modeled yet
 
@@ -658,7 +658,7 @@ A DML statement through a windowed view or CTE runs its body with `BatchContext.
 **GROUP BY and DISTINCT.**
 A small input takes a Sort + Stream Aggregate (or a Distinct Sort), so groups leave in key order:
 - The keys sort in written order — except that a GROUP BY of exactly **two** keys that computes an aggregate sorts them the other way round: `SELECT COUNT(*) … GROUP BY a, b` sorts by `b, a`, while three, four and five keys, a GROUP BY with no aggregate (real runs it as a DISTINCT) and every DISTINCT keep the written order.
-- Over one table, a key set equal to an index's leading columns reads in that index's order (the clustered index first), and a key set covering a unique key isn't aggregated at all, so the scan's order stands.
+- Over one table, a key set equal to the leading columns of an index that runs one way over them, the clustered one or one that holds every column the query reads, comes in that index's column order, ascending, and a key set covering a unique key isn't aggregated at all, so the scan's order stands.
 - Several grouping sets — `ROLLUP`, `CUBE`, `GROUPING SETS` — run as a concatenation of rollup chains built from the sets' column masks, each a sort feeding one Stream Aggregate that emits each subtotal after the groups it totals; `GroupingSetsOrder` holds the rule.
   So `CUBE(a, b)` emits `(a, b)` by `b, a` with each `(b)` subtotal and the grand total, then `(a)`, and `GROUPING SETS ((a), (b))` emits `(b)` first (probed 2026-10-06 against SQL Server 2025, stable across data, a clustered key and 3,000 rows).
 - `DISTINCT` over a grouped query sorts the distinct rows again.

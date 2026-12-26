@@ -2385,7 +2385,7 @@ internal sealed partial class Selection
     // order holds every row the snapshot sees, so a statement waiting on its
     // client reads on from it as it stands.
     private static IEnumerable<byte[]> MaterializeOrderedSnapshot(
-        HeapTable table, BatchContext batch, long snapshotXid, KeyRun order, int skip)
+        HeapTable table, BatchContext batch, long snapshotXid, KeyRun order, int skip, int rowsPerPage = 0)
     {
         var io = batch.Connection.StatementIo?.Touch(table);
         _ = io?.ScanCount += 1;
@@ -2399,7 +2399,7 @@ internal sealed partial class Selection
             _ = table.Heap.TryReadSlot(page, slot, out var current, out var sequence);
             if ((ownWrites.TryRead(batch, table, (page, slot), out var found) ? found : Storage.VersionStore.ReadSnapshotSlot(table, (page, slot), current, sequence, snapshotXid, reader)) is not { } bytes)
                 continue;
-            io?.Enter(page, ref lastPage);
+            io?.Enter(rowsPerPage == 0 ? page : i / rowsPerPage, ref lastPage);
             if (skip > 0)
             {
                 skip--;

@@ -26,6 +26,9 @@ public sealed class KeyIndexTests
         "text" => new([Word(random)]),
         "text, int" => new([Word(random), random.Next(6) == 0 ? SqlValue.Null(SqlType.Int32) : SqlValue.FromInt32(random.Next(4))]),
         "int, int" => new([SqlValue.FromInt32(random.Next(12)), random.Next(6) == 0 ? SqlValue.Null(SqlType.Int32) : SqlValue.FromInt32(random.Next(40))]),
+        // As an index of its own holds them, a NULL leading its key among them.
+        "int desc, int" or "int, int desc" => new([.. Enumerable.Range(0, 2).Select(_ => random.Next(6) == 0 ? SqlValue.Null(SqlType.Int32) : SqlValue.FromInt32(random.Next(20)))]),
+        "text desc" => new([random.Next(6) == 0 ? SqlValue.Null(Text) : Word(random)]),
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 
@@ -42,8 +45,13 @@ public sealed class KeyIndexTests
         }));
     }
 
-    private static int Compare((SqlValueKey Key, (int Page, int Slot) Address) x, (SqlValueKey Key, (int Page, int Slot) Address) y) =>
-        HeapSeekCache.CompareKeys(x.Key, y.Key) is var compared && compared != 0 ? compared : x.Address.CompareTo(y.Address);
+    private static bool[]? DirectionsOf(string kind) => kind switch
+    {
+        "int desc, int" => [true, false],
+        "int, int desc" => [false, true],
+        "text desc" => [true],
+        _ => null,
+    };
 
     [TestMethod]
     [DataRow("int")]
@@ -54,17 +62,23 @@ public sealed class KeyIndexTests
     [DataRow("text")]
     [DataRow("text, int")]
     [DataRow("int, int")]
+    [DataRow("int desc, int")]
+    [DataRow("int, int desc")]
+    [DataRow("text desc")]
     public void WhateverIsAddedAndRemoved_HoldsWhatASortedListDoes(string kind)
     {
         var random = new Random(20261226);
         var collation = kind.StartsWith("text", StringComparison.Ordinal) ? Text.Collation : null;
+        var directions = DirectionsOf(kind);
+        int Compare((SqlValueKey Key, (int Page, int Slot) Address) x, (SqlValueKey Key, (int Page, int Slot) Address) y) =>
+            HeapSeekCache.CompareKeys(x.Key, y.Key, directions) is var compared && compared != 0 ? compared : x.Address.CompareTo(y.Address);
         for (var round = 0; round < 12; round++)
         {
             // Begun empty, or with as many as take three levels, in order or not.
             var model = Enumerable.Range(0, round % 3 * 2500).Select(i => (Key: Draw(kind, random), Address: (i / 50, i % 50))).ToList();
             if (round % 2 == 0)
                 model.Sort(Compare);
-            var index = new KeyIndex(collation);
+            var index = new KeyIndex(collation, directions);
             foreach (var (key, address) in model)
                 index.Add(key, address);
             model.Sort(Compare);
@@ -120,9 +134,10 @@ public sealed class KeyIndexTests
         SqlValueKey Probe() => Draw(kind, random) is var drawn && random.Next(2) == 0 ? drawn.Prefix(1) : drawn;
         var probe = Probe();
         // An address stands among those of one whole key.
+        var directions = DirectionsOf(kind);
         (int Page, int Slot)? address = random.Next(3) == 0 && probe.ComponentCount == Draw(kind, random).ComponentCount ? (random.Next(100), random.Next(50)) : null;
         int Rank(SqlValueKey key, (int Page, int Slot)? at, bool past) => model.Count(entry =>
-            HeapSeekCache.CompareKeys(entry.Key, key) is var compared && (compared < 0 || (compared == 0
+            HeapSeekCache.CompareKeys(entry.Key, key, directions) is var compared && (compared < 0 || (compared == 0
                 && (at is not { } named ? past : entry.Address.CompareTo(named) is var order && (order < 0 || (order == 0 && past))))));
 
         foreach (var past in new[] { false, true })
@@ -131,7 +146,7 @@ public sealed class KeyIndexTests
             var place = index.Find(probe, past, address);
             AreEqual(rank, index.Start.CountTo(place));
             AreEqual(rank == model.Count, place.IsEnd);
-            AreEqual(rank != 0, index.Start.IsBefore(place));
+            AreEqual(rank != 0, index.Start.IsBefore(place, directions));
             if (!place.IsEnd)
             {
                 AreEqual(model[rank].Address, place.Address);
@@ -147,7 +162,7 @@ public sealed class KeyIndexTests
         var other = Probe();
         var (from, to) = (Rank(probe, null, past: false), Rank(other, null, past: true));
         var (start, end) = (index.Find(probe, past: false), index.Find(other, past: true));
-        AreEqual(from < to, start.IsBefore(end));
+        AreEqual(from < to, start.IsBefore(end, directions));
         if (from > to)
             return;
         var limit = random.Next(1, 150);

@@ -2747,7 +2747,10 @@ internal sealed partial class Selection
                             [.. sources],
                             joinArray,
                             fromClause.Having is { } seekHaving ? [.. fromClause.Excluders, seekHaving] : fromClause.Excluders,
-                            SeekReachableProjections(context.Batch.CurrentDatabase.Collation, expressions, windows, topExpression is not null || fromClause.OffsetExpression is not null));
+                            SeekReachableProjections(context.Batch.CurrentDatabase.Collation, expressions, windows, topExpression is not null || fromClause.OffsetExpression is not null))
+                        {
+                            PassesRowsOn = !distinct && aggregates.Count == 0 && windows.Count == 0 && fromClause.GroupingSets.Count == 0 && fromClause.Having is null && fromClause.OrderBy.Count == 0,
+                        };
                     }
                     return plan;
 

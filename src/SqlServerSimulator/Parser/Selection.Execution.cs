@@ -3620,6 +3620,7 @@ internal sealed partial class Selection
         // read only the rows they need. TOP PERCENT / WITH TIES need the full
         // buffered rowcount / ORDER BY keys, so they skip the streaming paths.
         var hasJoinGroup = ContainsJoinGroup(joins);
+        var single = sources.Length == 1 && joins.Length == 0 ? sources[0] : null;
         if (!distinct && !top.RequiresBuffering && orderBy.Count > 0
             && OrderArrivesFromSources(sources, joins, orderBy, expressions, outputColumnNames))
         {
@@ -3631,9 +3632,10 @@ internal sealed partial class Selection
         // An index is asked for the order of what a term sorts by, which an
         // alias or an ordinal takes from the select list.
         var sortedBy = SortedExpressions(orderBy, expressions, outputColumnNames);
+        var rowsWanted = (top.Count ?? fetchCount) is { } wanted ? (long)(offsetCount ?? 0) + wanted : long.MaxValue;
         if (!hasJoinGroup && !distinct && !top.RequiresBuffering && orderBy.Count > 0
-            && TryApplyOrderedScan(sources, joins, sortedBy, excluders, offsetCount ?? 0, batch, outerResolver, out var orderedSources, out var skipped,
-                rowsWanted: (top.Count ?? fetchCount) is { } wanted ? (long)(offsetCount ?? 0) + wanted : long.MaxValue))
+            && (TryScanIndexInOrder(sources, joins, sortedBy, excluders, offsetCount ?? 0, excluders.Count == 0 ? rowsWanted : long.MaxValue, batch, outerResolver, out var orderedSources, out var skipped)
+                || TryApplyOrderedScan(sources, joins, sortedBy, excluders, offsetCount ?? 0, batch, outerResolver, out orderedSources, out skipped, rowsWanted: rowsWanted)))
         {
             return ProjectStreaming(orderedSources, joins, expressions, excluders, top.Count, offsetCount - skipped, fetchCount, batch, outerResolver);
         }
@@ -3650,6 +3652,12 @@ internal sealed partial class Selection
 
         if (!hasJoinGroup)
             sources = MaybeApplyIndexSeek(sources, joins, excluders, batch, outerResolver, where: true);
+        // An emptiness probe projects nothing and has no use for an order.
+        if (single is not null && expressions.Count != 0 && ReferenceEquals(sources[0], single))
+        {
+            sources = [InScannedIndexOrder(single, excluders, batch, outerResolver,
+                orderBy.Count == 0 ? null : IndexInOrder(sources, sortedBy, excluders.Count == 0 ? rowsWanted : long.MaxValue).Index)];
+        }
         (sources, joins) = NarrowJoinSources(sources, joins, excluders, batch, outerResolver);
         return !distinct && orderBy.Count == 0 && !top.RequiresBuffering
             ? ProjectStreaming(sources, joins, expressions, excluders, top.Count, offsetCount, fetchCount, batch, outerResolver)

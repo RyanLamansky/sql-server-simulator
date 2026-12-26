@@ -73,7 +73,6 @@ public sealed class CursorReadTests
     [DataRow("dynamic", "with (readpast)", "read committed", 30)]
     [DataRow("keyset", "with (nolock)", "read committed", 99)]
     [DataRow("keyset", "with (readpast)", "read committed", 30)]
-    [DataRow("static", "with (nolock)", "read committed", 99)]
     [DataRow("static", "with (readpast)", "read committed", 30)]
     [DataRow("scroll_locks", "with (nolock)", "read committed", 99)]
     public void Fetch_ReadsAsItsHintSays(string kind, string hint, string level, int second)
@@ -82,6 +81,16 @@ public sealed class CursorReadTests
         using var writer = sim.CreateOpenConnection();
         _ = writer.CreateCommand("begin tran; update t set v = 99 where id = 2").ExecuteNonQuery();
         AreEqual(second, sim.ExecuteScalar($"set lock_timeout 0; set transaction isolation level {level}; declare @v int; {Declare(kind, $"select v from t {hint}")}; fetch c into @v; fetch c into @v; select @v"));
+    }
+
+    /// <summary>A static cursor scans the index on <c>v</c>, where the row another session is writing stands at its new key.</summary>
+    [TestMethod]
+    public void StaticCursor_ReadsADirtyRowAtItsKey()
+    {
+        var sim = Rows();
+        using var writer = sim.CreateOpenConnection();
+        _ = writer.CreateCommand("begin tran; update t set v = 99 where id = 2").ExecuteNonQuery();
+        AreEqual("10,30,40,50,99", sim.ExecuteScalar($"declare @v int, @all varchar(50) = ''; {Declare("static", "select v from t with (nolock)")}; fetch c into @v; while @@fetch_status = 0 begin set @all = concat(@all, ',', @v); fetch c into @v; end; select stuff(@all, 1, 1, '')"));
     }
 
     [TestMethod]

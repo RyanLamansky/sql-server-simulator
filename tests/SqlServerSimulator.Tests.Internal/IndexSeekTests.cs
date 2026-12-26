@@ -2564,21 +2564,20 @@ public sealed class IndexSeekTests
         return pairs;
     }
 
-    // ---- declines (keeps the buffered sort), still correct order ----
-
     [TestMethod]
-    public void OrderByNullableColumn_Declines_NullsFirst()
+    public void OrderByNullableColumn_Eliminates_NullsFirst()
     {
-        // A nullable column's NULL-key rows aren't in the ordered view, so
-        // elimination declines — and the sort puts NULL first (ASC).
+        // Read whole, an index has its NULL keys too, ahead of the rest.
         var (trace, rows) = Run("""
             create table t (id int not null, n int null);
             create index ix on t (n);
             insert t values (1, 30), (2, null), (3, 10)
             """, "select n from t order by n");
-        DoesNotContain("OrderedScan(t)", trace);
+        Contains("OrderedScan(t)", trace);
         AreEqual(",10,30", Seq(rows));
     }
+
+    // ---- declines (keeps the buffered sort), still correct order ----
 
     [TestMethod]
     public void OrderByExpression_Declines()

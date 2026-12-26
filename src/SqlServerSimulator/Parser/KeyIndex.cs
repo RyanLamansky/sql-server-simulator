@@ -12,9 +12,10 @@ namespace SqlServerSimulator.Parser;
 /// <remarks>
 /// A probe may be shorter than the keys, and then stands for every key it
 /// begins. <paramref name="collation"/> is the first key column's, where that is
-/// text.
+/// text, and <paramref name="descending"/> says which columns the order runs down,
+/// null for none.
 /// </remarks>
-internal sealed class KeyIndex(Collation? collation)
+internal sealed class KeyIndex(Collation? collation, bool[]? descending = null)
 {
     // How many entries a node holds: larger, an insert moves more, and smaller,
     // a search visits more nodes. A million keys make four levels.
@@ -31,8 +32,8 @@ internal sealed class KeyIndex(Collation? collation)
         public readonly (int Page, int Slot)[] Addresses = new (int, int)[NodeSize];
 
         /// <summary>How the entry at <paramref name="index"/> compares to another, or to every one of a key without an address.</summary>
-        public int Compare(int index, long head, SqlValueKey key, (int Page, int Slot)? address) =>
-            KeyIndex.Compare(this.Heads[index], this.Keys[index], this.Addresses[index], head, key, address);
+        public int Compare(int index, long head, SqlValueKey key, (int Page, int Slot)? address, bool[]? descending) =>
+            KeyIndex.Compare(this.Heads[index], this.Keys[index], this.Addresses[index], head, key, address, descending);
 
         /// <summary>Puts an entry at <paramref name="index"/>, ahead of the one there.</summary>
         public void Insert(int index, long head, SqlValueKey key, (int Page, int Slot) address)
@@ -81,11 +82,11 @@ internal sealed class KeyIndex(Collation? collation)
         public readonly Node[] Children = new Node[NodeSize];
     }
 
-    private static int Compare(long head, SqlValueKey key, (int Page, int Slot) address, long otherHead, SqlValueKey other, (int Page, int Slot)? otherAddress)
+    private static int Compare(long head, SqlValueKey key, (int Page, int Slot) address, long otherHead, SqlValueKey other, (int Page, int Slot)? otherAddress, bool[]? descending)
     {
         if (head != otherHead && head != SqlValue.NoOrderHead && otherHead != SqlValue.NoOrderHead)
             return head < otherHead ? -1 : 1;
-        var compared = HeapSeekCache.CompareKeys(key, other);
+        var compared = descending is null ? HeapSeekCache.CompareKeys(key, other) : HeapSeekCache.CompareKeys(key, other, descending);
         return compared == 0 && otherAddress is { } at ? address.CompareTo(at) : compared;
     }
 
@@ -127,10 +128,10 @@ internal sealed class KeyIndex(Collation? collation)
         /// <summary>Whether it is the place <paramref name="other"/> is.</summary>
         public bool Is(Place other) => this.index == other.index && ReferenceEquals(this.leaf, other.leaf);
 
-        /// <summary>Whether an entry stands between it and <paramref name="other"/>, further on.</summary>
-        public bool IsBefore(Place other) =>
+        /// <summary>Whether an entry stands between it and <paramref name="other"/>, further on in an index of these directions.</summary>
+        public bool IsBefore(Place other, bool[]? descending) =>
             ReferenceEquals(this.leaf, other.leaf) ? this.index < other.index
-            : !this.IsEnd && (other.IsEnd || this.leaf.Compare(this.index, other.leaf.Heads[other.index], other.Key, other.Address) < 0);
+            : !this.IsEnd && (other.IsEnd || this.leaf.Compare(this.index, other.leaf.Heads[other.index], other.Key, other.Address, descending) < 0);
 
         /// <summary>How many entries stand between it and <paramref name="end"/>, not behind it: past <paramref name="cap"/>, some number that is too.</summary>
         public int CountTo(Place end, int cap = int.MaxValue)
@@ -215,7 +216,11 @@ internal sealed class KeyIndex(Collation? collation)
         return new((Leaf)node, this.Search(node, 0, head, key, address, past));
     }
 
-    private long HeadOf(SqlValueKey key) => key.ComponentAt(0).OrderHead(collation);
+    private long HeadOf(SqlValueKey key)
+    {
+        var head = key.ComponentAt(0).OrderHead(collation);
+        return descending is [true, ..] && head != SqlValue.NoOrderHead ? ~head : head;
+    }
 
     // The first entry of the node, from `from` on, that is at the probe or past
     // it, or, `past`, the first past it.
@@ -224,7 +229,7 @@ internal sealed class KeyIndex(Collation? collation)
     {
         // Keys of one text column are compared as texts, which skips what a
         // comparison of whole keys asks of each.
-        var text = collation is not null && head != SqlValue.NoOrderHead && key.ComponentCount == 1 ? key.ComponentAt(0).ComparedText : null;
+        var text = collation is not null && descending is null && head != SqlValue.NoOrderHead && key.ComponentCount == 1 ? key.ComponentAt(0).ComparedText : null;
         var (low, high) = (from, node.Count);
         while (low < high)
         {
@@ -232,7 +237,7 @@ internal sealed class KeyIndex(Collation? collation)
             int compared;
             if (text is null || node.Heads[middle] != head)
             {
-                compared = node.Compare(middle, head, key, address);
+                compared = node.Compare(middle, head, key, address, descending);
             }
             else
             {
@@ -290,10 +295,10 @@ internal sealed class KeyIndex(Collation? collation)
         }
 
         var leaf = (Leaf)node;
-        var index = leaf.Count != 0 && leaf.Compare(leaf.Count - 1, head, key, address) < 0
+        var index = leaf.Count != 0 && leaf.Compare(leaf.Count - 1, head, key, address, descending) < 0
             ? leaf.Count
             : this.Search(leaf, 0, head, key, address, past: false);
-        if (index < leaf.Count && leaf.Compare(index, head, key, address) == 0)
+        if (index < leaf.Count && leaf.Compare(index, head, key, address, descending) == 0)
             return null;
         this.Count++;
         if (leaf.Count < NodeSize)
@@ -353,7 +358,7 @@ internal sealed class KeyIndex(Collation? collation)
 
         var leaf = (Leaf)node;
         var index = this.Search(leaf, 0, head, key, address, past: false);
-        if (index == leaf.Count || leaf.Compare(index, head, key, address) != 0)
+        if (index == leaf.Count || leaf.Compare(index, head, key, address, descending) != 0)
             return false;
         leaf.RemoveAt(index);
         this.Count--;

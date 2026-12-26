@@ -47,7 +47,10 @@ internal sealed partial class Selection
         // persistent per-Heap seek cache, so the OVER clause no longer
         // defeats the seek (`customer.running_total` on AW dropped ~100× in
         // the workload bench).
+        var single = sources.Length == 1 && joins.Length == 0 ? sources[0] : null;
         sources = MaybeApplyIndexSeek(sources, joins, excluders, batch, outerResolver);
+        if (single is not null && ReferenceEquals(sources[0], single))
+            sources = [InWindowedIndexOrder(sources, windows, excluders, batch, outerResolver)];
         (sources, joins) = NarrowJoinSources(sources, joins, excluders, batch, outerResolver);
 
         if (NumbersInArrivalOrder(windows)

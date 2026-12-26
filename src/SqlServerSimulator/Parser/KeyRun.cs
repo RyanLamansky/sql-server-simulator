@@ -13,9 +13,9 @@ internal readonly struct KeyPosition(SqlValueKey key, (int Page, int Slot) addre
     /// <summary>The row's address.</summary>
     public readonly (int Page, int Slot) Address = address;
 
-    /// <summary>How two positions compare in an index read ascending.</summary>
-    public int CompareTo(KeyPosition other) =>
-        HeapSeekCache.CompareKeys(this.Key, other.Key) is var compared and not 0 ? compared : this.Address.CompareTo(other.Address);
+    /// <summary>How two positions compare in an index read forward, which runs down the columns <paramref name="descending"/> says.</summary>
+    public int CompareTo(KeyPosition other, bool[]? descending = null) =>
+        HeapSeekCache.CompareKeys(this.Key, other.Key, descending) is var compared and not 0 ? compared : this.Address.CompareTo(other.Address);
 }
 
 /// <summary>
