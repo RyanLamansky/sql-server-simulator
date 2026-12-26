@@ -5,9 +5,9 @@ namespace SqlServerSimulator.Parser;
 
 /// <summary>
 /// Incrementally-maintained leading-prefix seek index for one <see cref="Heap"/>:
-/// maps a promoted key tuple to the row addresses carrying it. Keyed by the
-/// leading key-column ordinal; each entry remembers the full prefix (ordinals +
-/// promoted types) it was built for. The first seek builds an entry from a full
+/// maps a promoted key tuple to the row addresses carrying it. Each entry
+/// remembers the full prefix (ordinals + promoted types) it was built for and
+/// serves whatever leads it. The first seek builds an entry from a full
 /// scan and activates the heap's seek journal (<see cref="Heap.ActivateSeekJournal"/>);
 /// thereafter, when the heap's <see cref="Heap.MutationGeneration"/> has moved, the
 /// entry applies the journal delta (<see cref="Heap.SnapshotSeekJournalSince"/>)
@@ -56,7 +56,16 @@ internal sealed class HeapSeekCache
     /// </summary>
     public static HeapSeekCache ContinuationsFor(Heap heap) => continuations.GetValue(heap, static _ => new HeapSeekCache());
 
-    private readonly Dictionary<int, CacheEntry> byLeadOrdinal = [];
+    // No entry serves what another does: a wider one built takes the place of
+    // those that lead it.
+    private readonly List<CacheEntry> entries = [];
+
+    // The most entries kept that share a leading column, one for each type it
+    // is compared in or each index that goes on from it another way.
+    private const int EntriesPerColumn = 4;
+
+    // Counts the reads, so that the entry read longest ago can go.
+    private long reads;
 
     // Build / replay / read are serialized: the per-Heap cache is shared
     // across connections, so two readers can seek the same heap at once. What
@@ -326,9 +335,9 @@ internal sealed class HeapSeekCache
         }
     }
 
-    // Resolves the cache entry for a prefix: reuses it when its prefix covers the
-    // request (replaying the journal delta when the heap moved on), or rebuilds
-    // from a scan when the request isn't covered or the delta can't be replayed.
+    // Resolves the cache entry for a prefix: reuses one whose prefix covers the
+    // request (replaying the journal delta when the heap moved on), or builds
+    // one from a scan when none does or the delta can't be replayed.
     // A journal-fail rebuild keeps the entry's own (possibly wider) prefix, so a
     // widened entry never narrows back and starts thrashing. Caller holds the gate.
     // `traced` is false for the clustered-scan order check, which reads the
@@ -338,36 +347,73 @@ internal sealed class HeapSeekCache
     // it then lists a shorter probe's rows by the rest of that key, the
     // order the index it names reads them in, where a narrower entry lists them
     // by address. An entry already reaching past the request along some other
-    // key is left as it is, so two indexes sharing a leading column never take
-    // turns rebuilding it; widening along the key's own path only grows it, so
+    // key serves it all the same where none goes that key's way; widening
+    // along the key's own path only grows it, so
     // whatever the narrower entry served the wider one serves too.
     [MethodImpl(Tiering.OptimizeFirstCall)]
     private CacheEntry ResolveEntry(Heap heap, HeapColumn[] schema, Heap? lobStore, int[] ordinals, SqlType[] commons, bool traced = true, int[]? widenTo = null)
     {
-        var lead = ordinals[0];
-        if (widenTo is not null && widenTo.Length > ordinals.Length && LeadsKey(ordinals, widenTo))
+        var at = this.EntryFor(ordinals, commons, widenTo);
+        if (widenTo is not null && widenTo.Length > ordinals.Length && LeadsKey(ordinals, widenTo)
+            && (at < 0 || (this.entries[at].Ordinals.Length < widenTo.Length && LeadsKey(this.entries[at].Ordinals, widenTo))))
         {
-            var existing = this.byLeadOrdinal.TryGetValue(lead, out var current) && current.Covers(ordinals, commons) ? current : null;
-            if (existing is null || (existing.Ordinals.Length < widenTo.Length && LeadsKey(existing.Ordinals, widenTo)))
-            {
-                var basis = existing?.Commons ?? commons;
-                var widened = new SqlType[widenTo.Length];
-                basis.CopyTo(widened, 0);
-                for (var i = basis.Length; i < widened.Length; i++)
-                    widened[i] = schema[widenTo[i]].Type;
-                (ordinals, commons) = (widenTo, widened);
-            }
+            var basis = at < 0 ? commons : this.entries[at].Commons;
+            var widened = new SqlType[widenTo.Length];
+            basis.CopyTo(widened, 0);
+            for (var i = basis.Length; i < widened.Length; i++)
+                widened[i] = schema[widenTo[i]].Type;
+            (at, ordinals, commons) = (-1, widenTo, widened);
         }
 
-        if (this.byLeadOrdinal.TryGetValue(lead, out var entry) && entry.Covers(ordinals, commons))
-        {
-            var current = BroughtUpToDate(entry, heap, schema, lobStore, traced);
-            if (!ReferenceEquals(current, entry))
-                this.byLeadOrdinal[lead] = current;
-            return current;
-        }
+        var entry = at < 0
+            ? RebuildAsOfNow(heap, schema, lobStore, ordinals, commons, traced)
+            : BroughtUpToDate(this.entries[at], heap, schema, lobStore, traced);
+        if (at < 0)
+            this.Keep(entry, heap);
+        else
+            this.entries[at] = entry;
+        entry.LastRead = ++this.reads;
+        return entry;
+    }
 
-        return this.byLeadOrdinal[lead] = RebuildAsOfNow(heap, schema, lobStore, ordinals, commons, traced);
+    // Where the entry stands that serves a request, or -1: one that goes the
+    // way of the key it widens to before one that goes another.
+    private int EntryFor(int[] ordinals, SqlType[] commons, int[]? widenTo = null)
+    {
+        var found = -1;
+        for (var i = 0; i < this.entries.Count; i++)
+        {
+            var entry = this.entries[i];
+            if (!entry.Covers(ordinals, commons))
+                continue;
+            if (widenTo is null || LeadsKey(entry.Ordinals, widenTo) || LeadsKey(widenTo, entry.Ordinals))
+                return i;
+            if (found < 0)
+                found = i;
+        }
+        return found;
+    }
+
+    // Adds an entry just built, dropping those it serves for, those the journal
+    // has left behind, which reading them would build again, and past the most
+    // kept of its leading column the one read longest ago.
+    private void Keep(CacheEntry built, Heap heap)
+    {
+        _ = this.entries.RemoveAll(entry => built.Covers(entry.Ordinals, entry.Commons)
+            || (entry.Generation != Volatile.Read(ref heap.MutationGeneration) && !heap.CanReplaySeekJournalSince(entry.Generation)));
+        CacheEntry? oldest = null;
+        var sharing = 0;
+        foreach (var entry in this.entries)
+        {
+            if (entry.Ordinals[0] != built.Ordinals[0])
+                continue;
+            sharing++;
+            if (oldest is null || entry.LastRead < oldest.LastRead)
+                oldest = entry;
+        }
+        if (sharing >= EntriesPerColumn)
+            _ = this.entries.Remove(oldest!);
+        this.entries.Add(built);
     }
 
     // The entry with the writes since its Generation replayed, or one rebuilt
@@ -408,7 +454,7 @@ internal sealed class HeapSeekCache
     // date without a scan: one covering it, current or replayable from the
     // journal. Caller holds the gate.
     private bool ResolvesWithoutRebuild(Heap heap, int[] ordinals, SqlType[] commons) =>
-        this.byLeadOrdinal.TryGetValue(ordinals[0], out var entry) && entry.Covers(ordinals, commons)
+        this.EntryFor(ordinals, commons) is >= 0 and var at && this.entries[at] is var entry
         && (entry.Generation == Volatile.Read(ref heap.MutationGeneration) || heap.CanReplaySeekJournalSince(entry.Generation));
 
     // The heap's verdict from ReadsInKeyOrder and the generation and key it
@@ -571,6 +617,9 @@ internal sealed class HeapSeekCache
     internal sealed class CacheEntry(long generation, int[] ordinals, SqlType[] commons, KeyIndex index)
     {
         public long Generation = generation;
+
+        // Which of the cache's reads was this entry's last.
+        public long LastRead;
         public readonly int[] Ordinals = ordinals;
         public readonly SqlType[] Commons = commons;
 

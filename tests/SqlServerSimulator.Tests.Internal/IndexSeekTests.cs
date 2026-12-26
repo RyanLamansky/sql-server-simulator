@@ -1051,6 +1051,74 @@ public sealed class IndexSeekTests
             ReadRows(c, "select id from seeked where v >= N''"));
     }
 
+    // A column sought in one type and then another, or through two indexes that
+    // go on from it differently, keeps an entry for each, so that statements
+    // taking turns don't have the table scanned for one every time.
+    [TestMethod]
+    [DataRow("id = 7", "id = cast(7 as bigint)")]
+    [DataRow("id = 7", "id = 7.0")]
+    [DataRow("v = 'v7'", "v = N'v7'")]
+    [DataRow("v > 'v8' and v < 'v90'", "v > N'v8' and v < N'v90'")]
+    [DataRow("a = 7 and b = 7", "a = 7 and d = 7")]
+    [DataRow("a = 7 and b = 7", "a = 7")]
+    public void SeeksTakingTurns_KeepAnEntryEach(string first, string second)
+    {
+        var c = new Simulation().CreateDbConnection();
+        c.Open();
+        Exec(c, """
+            create table t (id int not null primary key, v varchar(10) not null, a int not null, b int not null, d int not null, index iv (v), index ab (a, b), index ad (a, d));
+            insert t select value, concat('v', value), value % 10, value % 100, value % 1000 from generate_series(1, 200)
+            """);
+        var statements = new[] { $"select id from t where {first}", $"select id from t where {second}" };
+        var expected = Array.ConvertAll(statements, sql => ReadRows(c, sql));
+        IndexSeekDiagnostics.Sink = [];
+        try
+        {
+            for (var round = 0; round < 3; round++)
+            {
+                Exec(c, $"insert t values ({1000 + round}, 'x', 0, 0, 0)");
+                for (var i = 0; i < statements.Length; i++)
+                    CollectionAssert.AreEqual(expected[i], ReadRows(c, statements[i]), statements[i]);
+            }
+            Contains("CacheReplay", IndexSeekDiagnostics.Sink);
+            DoesNotContain("CacheBuild", IndexSeekDiagnostics.Sink);
+        }
+        finally
+        {
+            IndexSeekDiagnostics.Sink = null;
+        }
+    }
+
+    // Past the most entries a column keeps, the one read longest ago makes way,
+    // and a seek that wants it again has it built.
+    [TestMethod]
+    public void SeeksInManyTypes_KeepTheEntriesReadLast()
+    {
+        var c = new Simulation().CreateDbConnection();
+        c.Open();
+        Exec(c, "create table t (s smallint not null, index ix (s)); insert t select value from generate_series(1, 200)");
+        List<string> Seek(string type)
+        {
+            IndexSeekDiagnostics.Sink = [];
+            try
+            {
+                HasCount(1, ReadRows(c, $"select s from t where s = cast(7 as {type})"));
+                return IndexSeekDiagnostics.Sink;
+            }
+            finally
+            {
+                IndexSeekDiagnostics.Sink = null;
+            }
+        }
+
+        string[] types = ["smallint", "int", "bigint", "decimal(9, 2)", "float"];
+        foreach (var type in types)
+            Contains("CacheBuild", Seek(type));
+        foreach (var type in types[1..])
+            DoesNotContain("CacheBuild", Seek(type));
+        Contains("CacheBuild", Seek("smallint"));
+    }
+
     [TestMethod]
     public void InsertAfterWarmup_ReplaysDelta_FindsNewRow()
     {
