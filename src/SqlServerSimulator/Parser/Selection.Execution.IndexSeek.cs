@@ -1430,10 +1430,17 @@ internal sealed partial class Selection
     // coerced to <paramref name="common"/> and usable.
     private static BoundEval EvaluateRangeBounds(
         RangeBoundExprs bound, SqlType columnType, BatchContext batch, Func<MultiPartName, SqlValue>? outerResolver,
+        out SqlType common, out bool hasLower, out SqlValue lowerValue, out bool hasUpper, out SqlValue upperValue) =>
+        bound.LikePattern is { } pattern
+            ? EvaluateLikeBounds(pattern, bound.LikeEscape, columnType, batch, outerResolver, out common, out hasLower, out lowerValue, out hasUpper, out upperValue)
+            : EvaluateComparedBounds(bound, columnType, batch, outerResolver, out common, out hasLower, out lowerValue, out hasUpper, out upperValue);
+
+    // EvaluateRangeBounds of the bounds that comparisons place, whether or not
+    // a LIKE places others.
+    private static BoundEval EvaluateComparedBounds(
+        RangeBoundExprs bound, SqlType columnType, BatchContext batch, Func<MultiPartName, SqlValue>? outerResolver,
         out SqlType common, out bool hasLower, out SqlValue lowerValue, out bool hasUpper, out SqlValue upperValue)
     {
-        if (bound.LikePattern is { } pattern)
-            return EvaluateLikeBounds(pattern, bound.LikeEscape, columnType, batch, outerResolver, out common, out hasLower, out lowerValue, out hasUpper, out upperValue);
         common = columnType;
         hasLower = bound.Lower is not null;
         hasUpper = bound.Upper is not null;
@@ -2038,22 +2045,13 @@ internal sealed partial class Selection
         var orderColumnType = commons[pinnedLength];
         bool hasLower = false, hasUpper = false, lowerInclusive = false, upperInclusive = false;
         SqlValue lowerValue = default, upperValue = default;
-        if (orderColumnBounds.Lower is { } lowerExpr)
+        if (orderColumnBounds.Lower is not null || orderColumnBounds.Upper is not null)
         {
-            switch (EvaluateBound(lowerExpr, orderColumnType, batch, outerResolver, out lowerValue, out var lowerCommon, LowerRounding(orderColumnBounds.LowerInclusive)))
+            switch (EvaluateComparedBounds(orderColumnBounds, orderColumnType, batch, outerResolver, out var boundsCommon, out hasLower, out lowerValue, out hasUpper, out upperValue))
             {
                 case BoundEval.Decline: return false;
                 case BoundEval.Null: orderedSources = SeekedSource(source, [], seekOrdinals); return true;
-                default: commons[pinnedLength] = lowerCommon; hasLower = true; lowerInclusive = orderColumnBounds.LowerInclusive; break;
-            }
-        }
-        if (orderColumnBounds.Upper is { } upperExpr)
-        {
-            switch (EvaluateBound(upperExpr, commons[pinnedLength], batch, outerResolver, out upperValue, out var upperCommon, UpperRounding(orderColumnBounds.UpperInclusive)))
-            {
-                case BoundEval.Decline: return false;
-                case BoundEval.Null: orderedSources = SeekedSource(source, [], seekOrdinals); return true;
-                default: commons[pinnedLength] = hasLower ? SqlType.Promote(commons[pinnedLength], upperCommon) : upperCommon; hasUpper = true; upperInclusive = orderColumnBounds.UpperInclusive; break;
+                default: (commons[pinnedLength], lowerInclusive, upperInclusive) = (boundsCommon, orderColumnBounds.LowerInclusive, orderColumnBounds.UpperInclusive); break;
             }
         }
         if (!hasLower && !hasUpper && orderColumnBounds.LikePattern is { } likeFold)
@@ -2723,7 +2721,7 @@ internal sealed partial class Selection
         var raw = new List<SqlValue>(valueExprs.Count);
         foreach (var expr in valueExprs)
         {
-            if (EvaluateBound(expr, columnType, batch, outerResolver, out var evaluated, out var evaluatedCommon) != BoundEval.Value)
+            if (EvaluateBound(expr, columnType, batch, outerResolver, out var evaluated, out var evaluatedCommon) != BoundEval.Value || !SqlType.KeepsKeyOrder(columnType, evaluatedCommon))
                 return false;
             try
             {

@@ -166,7 +166,9 @@ internal sealed class HeapSeekCache
         lock (this.gate)
         {
             var entry = this.ResolveEntry(heap, schema, lobStore, ordinals, commons);
-            if (from is not null && !from.Entry.Ordinals.AsSpan().SequenceEqual(entry.Ordinals))
+            // The keys passed are of the entry they were read from, which another
+            // may have taken the place of, over other columns or other types.
+            if (from is not null && !(from.Entry.Ordinals.AsSpan().SequenceEqual(entry.Ordinals) && from.Entry.Commons.AsSpan().SequenceEqual(entry.Commons)))
                 entry = BroughtUpToDate(from.Entry, heap, schema, lobStore, traced: false);
             return entry.RowsPast(lower, lowerInclusive, upper, upperInclusive, descending, passed, unique, limit);
         }

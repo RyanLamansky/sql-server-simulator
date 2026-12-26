@@ -54,12 +54,15 @@ public sealed class MixedTypeSeekTests
         _ = connection.CreateCommand($"""
             create table prefixed (id int not null, a int not null, k {type} null, index i (a, k));
             create table led (id int not null, a int not null, k {type} null, index i (k));
+            create table ordered (id int not null, a int not null, k {type} not null, index i (a, k), index o (k));
             create table heap (id int not null, a int not null, k {type} null)
             """).ExecuteNonQuery();
         for (var id = 0; id <= values.Length; id++)
         {
             foreach (var table in new[] { "prefixed", "led", "heap" })
                 _ = connection.CreateCommand($"insert {table} values ({id}, 1, {(id < values.Length ? values[id] : "null")})").ExecuteNonQuery();
+            if (id < values.Length)
+                _ = connection.CreateCommand($"insert ordered values ({id}, 1, {values[id]})").ExecuteNonQuery();
         }
 
         var from = Setting("SEEK_FROM", 0);
@@ -81,7 +84,12 @@ public sealed class MixedTypeSeekTests
             };
             if (Rows(connection, $"select id from heap where a = 1 and {where}") is not { } scanned)
                 continue;
-            foreach (var read in new[] { $"select id from prefixed where a = 1 and {where}", $"select id from led where {where}", $"select id from led where {where} order by k" })
+            // A column without NULLs is read in its order by the index.
+            foreach (var read in new[]
+            {
+                $"select id from prefixed where a = 1 and {where}", $"select id from led where {where}",
+                $"select id from ordered where {where} order by k", $"select id from ordered where {where} order by k desc", $"select id from ordered where a = 1 and {where} order by k",
+            })
             {
                 // A value that doesn't convert raises an error where it is met,
                 // which a seek and a scan needn't both do.
@@ -119,6 +127,53 @@ public sealed class MixedTypeSeekTests
         {
             return null;
         }
+    }
+
+    /// <summary>A read in the column's order takes its rows from between the bounds too.</summary>
+    [TestMethod]
+    [DataRow("datetime", "'2020-01-01T00:00:00.003'", "k >= cast('2020-01-01' as date) and k <= '2020-01-01T00:00:00.003'")]
+    [DataRow("real", "0.1", "k >= -1e0 and k <= 0.1")]
+    [DataRow("decimal(10, 2)", "1", "k >= 0e0 and k < 1.00000000000000000001")]
+    public void AnOrderedRead_FindsTheRow(string type, string held, string where)
+    {
+        var setup = $"create table t (k {type} not null, index i (k)); insert t values ({held}); ";
+        AreEqual(1, new Simulation().ExecuteScalar<int>($"{setup}select count(*) from (select top (5) k from t where {where} order by k) x"));
+        AreEqual(1, new Simulation().ExecuteScalar<int>($"{setup}select count(*) from (select top (5) k from t where {where} order by k desc) x"));
+        AreEqual(1, new Simulation().ExecuteScalar<int>($"{setup}with c as (select top (5) k from t where {where} order by k) delete c; select @@rowcount"));
+    }
+
+    /// <summary>
+    /// A read in key order goes on past the last row it gave its client by that
+    /// row's key, also when more has been written since than the index is
+    /// brought up to date by, and a seek in another type had it built anew.
+    /// </summary>
+    [TestMethod]
+    public void AStreamingOrderedRead_GoesOnBesideASeekOfAnotherType()
+    {
+        var simulation = new Simulation();
+        using var reading = simulation.CreateOpenConnection();
+        using var writing = simulation.CreateOpenConnection();
+        _ = reading.CreateCommand("""
+            create table t (id int not null identity primary key nonclustered, a int not null, b varchar(10) not null, c int not null default 0, index i (a, b));
+            insert t (a, b) select value % 3, concat('v', value) from generate_series(1, 1500);
+            set transaction isolation level read uncommitted
+            """).ExecuteNonQuery();
+        AreEqual(1, writing.CreateCommand("select count(*) from t where a = 1 and b = 'v1'").ExecuteScalar());
+
+        // Wide rows, so that the first ones are sent with the rest unread.
+        using var reader = reading.CreateCommand("select a, id, replicate('x', 2000) from t order by a").ExecuteReader();
+        var read = new List<(int A, int Id)>();
+        for (var i = 0; i < 20 && reader.Read(); i++)
+            read.Add((reader.GetInt32(0), reader.GetInt32(1)));
+        for (var i = 0; i < 3; i++)
+            _ = writing.CreateCommand("update t set c = c + 1").ExecuteNonQuery();
+        AreEqual(1, writing.CreateCommand("select count(*) from t where a = 1 and b = N'v1'").ExecuteScalar());
+        while (reader.Read())
+            read.Add((reader.GetInt32(0), reader.GetInt32(1)));
+
+        HasCount(1500, read);
+        HasCount(1500, read.Select(static row => row.Id).Distinct());
+        CollectionAssert.AreEqual(read.Select(static row => row.A).Order().ToList(), read.Select(static row => row.A).ToList());
     }
 
     /// <summary>What a seek leaves out a write doesn't write, and says nothing of it.</summary>
