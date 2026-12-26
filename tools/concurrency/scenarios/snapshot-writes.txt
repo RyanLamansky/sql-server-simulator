@@ -150,3 +150,100 @@ A: set transaction isolation level snapshot; begin tran; select count(*) from t
 B: update t set v = 21 where id = 2
 A: {w}
 A: select @@trancount t, xact_state() x
+
+## the first statement fails on a joined key, then rows are written, and read
+S: alter database current set allow_snapshot_isolation on
+S: create table t (id int not null primary key, v int not null); insert t values (1, 10), (2, 20); create table s (id int not null primary key); insert s values (1), (2)
+A: set transaction isolation level snapshot; begin tran; begin try update t set v = v / 0 from t join (values (1)) c (id) on c.id = t.id end try begin catch select error_number() e end catch
+B: insert t values (3, 30); update t set v = 99 where id = 2
+A: if @@trancount > 0 select id, v from t order by id
+A: if @@trancount > 0 commit
+
+## the first statement fails on a plain key, then rows are written, and read
+S: alter database current set allow_snapshot_isolation on
+S: create table t (id int not null primary key, v int not null); insert t values (1, 10), (2, 20); create table s (id int not null primary key); insert s values (1), (2)
+A: set transaction isolation level snapshot; begin tran; begin try update t set v = v / 0 where id = 1 end try begin catch select error_number() e end catch
+B: insert t values (3, 30); update t set v = 99 where id = 2
+A: if @@trancount > 0 select id, v from t order by id
+A: if @@trancount > 0 commit
+
+## the first statement meets no joined key, then rows are written, and read
+S: alter database current set allow_snapshot_isolation on
+S: create table t (id int not null primary key, v int not null); insert t values (1, 10), (2, 20); create table s (id int not null primary key); insert s values (1), (2)
+A: set transaction isolation level snapshot; begin tran; update t set v = t.v + 1 from t join (values (9)) c (id) on c.id = t.id
+B: insert t values (3, 30); update t set v = 99 where id = 2
+A: if @@trancount > 0 select id, v from t order by id
+A: if @@trancount > 0 commit
+
+## the first statement meets no plain key, then rows are written, and read
+S: alter database current set allow_snapshot_isolation on
+S: create table t (id int not null primary key, v int not null); insert t values (1, 10), (2, 20); create table s (id int not null primary key); insert s values (1), (2)
+A: set transaction isolation level snapshot; begin tran; update t set v = v + 1 where id = 9
+B: insert t values (3, 30); update t set v = 99 where id = 2
+A: if @@trancount > 0 select id, v from t order by id
+A: if @@trancount > 0 commit
+
+## the first statement deletes no joined key, then rows are written, and read
+S: alter database current set allow_snapshot_isolation on
+S: create table t (id int not null primary key, v int not null); insert t values (1, 10), (2, 20); create table s (id int not null primary key); insert s values (1), (2)
+A: set transaction isolation level snapshot; begin tran; delete t from t join (values (9)) c (id) on c.id = t.id
+B: insert t values (3, 30); update t set v = 99 where id = 2
+A: if @@trancount > 0 select id, v from t order by id
+A: if @@trancount > 0 commit
+
+## the first statement merges into a join view, then rows are written, and read
+S: alter database current set allow_snapshot_isolation on
+S: create table t (id int not null primary key, v int not null); insert t values (1, 10), (2, 20); create table s (id int not null primary key); insert s values (1), (2)
+A: set transaction isolation level snapshot; begin tran; with j as (select t.v, t.id, s.id sid from t join s on s.id = t.id) merge j using (values (9)) x (id) on x.id = j.id when matched then update set v = j.v + 1;
+B: insert t values (3, 30); update t set v = 99 where id = 2
+A: if @@trancount > 0 select id, v from t order by id
+A: if @@trancount > 0 commit
+
+## the first statement merges by a key, then rows are written, and read
+S: alter database current set allow_snapshot_isolation on
+S: create table t (id int not null primary key, v int not null); insert t values (1, 10), (2, 20); create table s (id int not null primary key); insert s values (1), (2)
+A: set transaction isolation level snapshot; begin tran; merge t using (values (9)) x (id) on x.id = t.id when matched then update set v = t.v + 1;
+B: insert t values (3, 30); update t set v = 99 where id = 2
+A: if @@trancount > 0 select id, v from t order by id
+A: if @@trancount > 0 commit
+
+## rows sent by a join to one key before one deleted since
+S: alter database current set allow_snapshot_isolation on
+S: create table t (id int not null primary key, v int not null); insert t values (1, 10), (2, 20), (3, 30)
+A: set transaction isolation level snapshot; begin tran; select count(*) n from t
+B: delete t where id = 3
+A: delete t output deleted.id from t join (values (1)) c (z) on t.id >= c.z
+A: if @@trancount > 0 rollback
+O: select id, v from t order by id
+
+## rows sent by a range before one deleted since
+S: alter database current set allow_snapshot_isolation on
+S: create table t (id int not null primary key, v int not null); insert t values (1, 10), (2, 20), (3, 30)
+A: set transaction isolation level snapshot; begin tran; select count(*) n from t
+B: delete t where id = 3
+A: delete t output deleted.id where id >= 1
+A: if @@trancount > 0 rollback
+O: select id, v from t order by id
+
+## rows sent by a joined update before one deleted since
+S: alter database current set allow_snapshot_isolation on
+S: create table t (id int not null primary key, v int not null); insert t values (1, 10), (2, 20), (3, 30)
+A: set transaction isolation level snapshot; begin tran; select count(*) n from t
+B: delete t where id = 3
+A: update t set v = t.v + 1 output deleted.id from t join (values (1)) c (z) on t.id >= c.z
+A: if @@trancount > 0 rollback
+O: select id, v from t order by id
+
+## a MERGE's TOP among rows sharing a clustered key at read committed
+S: alter database current set allow_snapshot_isolation on
+S: create table t (id int not null, k int not null, index cx clustered (k)); insert t values (1, 2); insert t values (2, 1); insert t values (3, 1); insert t values (4, 1); insert t values (5, 0)
+A: set transaction isolation level read committed; begin tran; merge top (3) t using (values (9)) s (id) on s.id = t.id when not matched by source then delete output deleted.id;
+A: commit
+O: select id, k from t order by id
+
+## a MERGE's TOP among rows sharing a clustered key at snapshot
+S: alter database current set allow_snapshot_isolation on
+S: create table t (id int not null, k int not null, index cx clustered (k)); insert t values (1, 2); insert t values (2, 1); insert t values (3, 1); insert t values (4, 1); insert t values (5, 0)
+A: set transaction isolation level snapshot; begin tran; merge top (3) t using (values (9)) s (id) on s.id = t.id when not matched by source then delete output deleted.id;
+A: commit
+O: select id, k from t order by id

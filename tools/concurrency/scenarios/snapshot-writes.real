@@ -7292,3 +7292,125 @@ A: begin try update t set v = v + 1; end try begin catch select error_number() e
 A: select @@trancount t, xact_state() x
   A: 1 rows [0|0]
 
+## the first statement fails on a joined key, then rows are written, and read #120a9281
+A: set transaction isolation level snapshot; begin tran; begin try update t set v = v / 0 from t join (values (1)) c (id) on c.id = t.id end try begin catch select error_number() e end catch
+  A: 1 rows [8134] 0 affected
+B: insert t values (3, 30); update t set v = 99 where id = 2
+  B: 2 affected
+A: if @@trancount > 0 select id, v from t order by id
+  A: 2 rows [1|10 2|20]
+A: if @@trancount > 0 commit
+  A: done
+
+## the first statement fails on a plain key, then rows are written, and read #4ce9e755
+A: set transaction isolation level snapshot; begin tran; begin try update t set v = v / 0 where id = 1 end try begin catch select error_number() e end catch
+  A: 1 rows [8134] 0 affected
+B: insert t values (3, 30); update t set v = 99 where id = 2
+  B: 2 affected
+A: if @@trancount > 0 select id, v from t order by id
+  A: 2 rows [1|10 2|20]
+A: if @@trancount > 0 commit
+  A: done
+
+## the first statement meets no joined key, then rows are written, and read #b6a61f66
+A: set transaction isolation level snapshot; begin tran; update t set v = t.v + 1 from t join (values (9)) c (id) on c.id = t.id
+  A: 0 affected
+B: insert t values (3, 30); update t set v = 99 where id = 2
+  B: 2 affected
+A: if @@trancount > 0 select id, v from t order by id
+  A: 2 rows [1|10 2|20]
+A: if @@trancount > 0 commit
+  A: done
+
+## the first statement meets no plain key, then rows are written, and read #0381eebf
+A: set transaction isolation level snapshot; begin tran; update t set v = v + 1 where id = 9
+  A: 0 affected
+B: insert t values (3, 30); update t set v = 99 where id = 2
+  B: 2 affected
+A: if @@trancount > 0 select id, v from t order by id
+  A: 2 rows [1|10 2|20]
+A: if @@trancount > 0 commit
+  A: done
+
+## the first statement deletes no joined key, then rows are written, and read #00e07254
+A: set transaction isolation level snapshot; begin tran; delete t from t join (values (9)) c (id) on c.id = t.id
+  A: 0 affected
+B: insert t values (3, 30); update t set v = 99 where id = 2
+  B: 2 affected
+A: if @@trancount > 0 select id, v from t order by id
+  A: 2 rows [1|10 2|20]
+A: if @@trancount > 0 commit
+  A: done
+
+## the first statement merges into a join view, then rows are written, and read #c673be64
+A: set transaction isolation level snapshot; begin tran; with j as (select t.v, t.id, s.id sid from t join s on s.id = t.id) merge j using (values (9)) x (id) on x.id = j.id when matched then update set v = j.v + 1;
+  A: 0 affected
+B: insert t values (3, 30); update t set v = 99 where id = 2
+  B: 2 affected
+A: if @@trancount > 0 select id, v from t order by id
+  A: 2 rows [1|10 2|20]
+A: if @@trancount > 0 commit
+  A: done
+
+## the first statement merges by a key, then rows are written, and read #75770244
+A: set transaction isolation level snapshot; begin tran; merge t using (values (9)) x (id) on x.id = t.id when matched then update set v = t.v + 1;
+  A: 0 affected
+B: insert t values (3, 30); update t set v = 99 where id = 2
+  B: 2 affected
+A: if @@trancount > 0 select id, v from t order by id
+  A: 2 rows [1|10 2|20]
+A: if @@trancount > 0 commit
+  A: done
+
+## rows sent by a join to one key before one deleted since #5a060953
+A: set transaction isolation level snapshot; begin tran; select count(*) n from t
+  A: 1 rows [3]
+B: delete t where id = 3
+  B: 1 affected
+A: delete t output deleted.id from t join (values (1)) c (z) on t.id >= c.z
+  A: Msg 3960 state 2: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.t' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+A: if @@trancount > 0 rollback
+  A: done
+O: select id, v from t order by id
+  2 rows [1|10 2|20]
+
+## rows sent by a range before one deleted since #6c95bf51
+A: set transaction isolation level snapshot; begin tran; select count(*) n from t
+  A: 1 rows [3]
+B: delete t where id = 3
+  B: 1 affected
+A: delete t output deleted.id where id >= 1
+  A: Msg 3960 state 2: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.t' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+A: if @@trancount > 0 rollback
+  A: done
+O: select id, v from t order by id
+  2 rows [1|10 2|20]
+
+## rows sent by a joined update before one deleted since #099627f3
+A: set transaction isolation level snapshot; begin tran; select count(*) n from t
+  A: 1 rows [3]
+B: delete t where id = 3
+  B: 1 affected
+A: update t set v = t.v + 1 output deleted.id from t join (values (1)) c (z) on t.id >= c.z
+  A: Msg 3960 state 2: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.t' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+A: if @@trancount > 0 rollback
+  A: done
+O: select id, v from t order by id
+  2 rows [1|10 2|20]
+
+## a MERGE's TOP among rows sharing a clustered key at read committed #73f86bac
+A: set transaction isolation level read committed; begin tran; merge top (3) t using (values (9)) s (id) on s.id = t.id when not matched by source then delete output deleted.id;
+  A: 3 rows [5 2 3] 3 affected
+A: commit
+  A: done
+O: select id, k from t order by id
+  2 rows [1|2 4|1]
+
+## a MERGE's TOP among rows sharing a clustered key at snapshot #67406246
+A: set transaction isolation level snapshot; begin tran; merge top (3) t using (values (9)) s (id) on s.id = t.id when not matched by source then delete output deleted.id;
+  A: 3 rows [5 2 3] 3 affected
+A: commit
+  A: done
+O: select id, k from t order by id
+  2 rows [1|2 4|1]
+
