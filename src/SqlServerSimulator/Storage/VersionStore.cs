@@ -112,16 +112,22 @@ internal static class VersionStore
     /// published — so a snapshot never meets a changed row whose chain
     /// doesn't say so yet.
     /// </remarks>
-    internal static void CaptureWrite(BatchContext batch, HeapTable table, (int Page, int Slot) newRid, (int Page, int Slot)? oldRid, byte[]? oldPayload, VersionWriteKind kind)
+    /// <returns>
+    /// Whether a version keeps <paramref name="oldPayload"/>, whose off-row
+    /// chains then go with it. Otherwise the write frees them as it commits:
+    /// nothing is versioned, or the unit wrote the row before, and what it
+    /// left then no snapshot sees.
+    /// </returns>
+    internal static bool CaptureWrite(BatchContext batch, HeapTable table, (int Page, int Slot) newRid, (int Page, int Slot)? oldRid, byte[]? oldPayload, VersionWriteKind kind)
     {
         if (!WillCaptureVersions(batch.DatabaseFor(table), table))
-            return;
+            return false;
 
         lock (table.RowVersionsGate)
-            Capture(batch, table, newRid, oldRid, oldPayload, kind);
+            return Capture(batch, table, newRid, oldRid, oldPayload, kind);
     }
 
-    private static void Capture(BatchContext batch, HeapTable table, (int Page, int Slot) newRid, (int Page, int Slot)? oldRid, byte[]? oldPayload, VersionWriteKind kind)
+    private static bool Capture(BatchContext batch, HeapTable table, (int Page, int Slot) newRid, (int Page, int Slot)? oldRid, byte[]? oldPayload, VersionWriteKind kind)
     {
         var pendingEntries = batch.ActivePendingVersionEntries();
         var chain = table.Heap.RowVersions.GetOrAdd(newRid, static _ => new RowVersionChain());
@@ -161,6 +167,8 @@ internal static class VersionStore
                     Xmax = PendingXmax,
                     Next = oldChain?.Head,
                     ReclaimColumns = table.Heap.ReclaimColumns,
+                    Heap = table.Heap,
+                    LobSet = table.Heap.LobSet,
                 };
                 pushedHistory = true;
             }
@@ -171,7 +179,7 @@ internal static class VersionStore
         }
 
         if (pendingEntries is null)
-            return;
+            return pushedHistory;
         // Marked in flight once the pre-write version is in place: a snapshot
         // reading the chain between the two meets a live row the write hasn't
         // changed yet.
@@ -188,6 +196,7 @@ internal static class VersionStore
             PushedHistory = pushedHistory,
             Chain = chain,
         });
+        return pushedHistory;
     }
 
     /// <summary>
@@ -285,14 +294,18 @@ internal static class VersionStore
     /// row there, hiding the new one from a later snapshot read or showing a
     /// row the statement removed. A rollback puts them back.
     /// </summary>
-    internal static void SetAsideVersions(BatchContext batch, HeapTable table)
+    /// <returns>
+    /// The versions, whose off-row chains a statement that keeps the heap's
+    /// pages has freed as it commits (<see cref="UndoLog.RecordVersionsSetAside"/>).
+    /// </returns>
+    internal static List<HistoricalVersion> SetAsideVersions(BatchContext batch, HeapTable table)
     {
         var heap = table.Heap;
         KeyValuePair<(int PageIndex, int SlotIndex), RowVersionChain>[] chains;
         lock (table.RowVersionsGate)
         {
             if (heap.RowVersions.IsEmptyLockFree())
-                return;
+                return [];
             chains = [.. heap.RowVersions];
             heap.RowVersions.Clear();
         }
@@ -305,6 +318,13 @@ internal static class VersionStore
                 NoteVersioned(batch.DatabaseFor(table), table);
             }
         });
+        var versions = new List<HistoricalVersion>();
+        foreach (var (_, chain) in chains)
+        {
+            for (var version = chain.Head; version is not null; version = version.Next)
+                versions.Add(version);
+        }
+        return versions;
     }
 
     /// <summary>
@@ -439,6 +459,25 @@ internal static class VersionStore
         table.Heap.RowVersions.TryGetValue(rid, out var chain) ? chain : null;
 
     /// <summary>
+    /// The databases <paramref name="entries"/> wrote versions in, and
+    /// <paramref name="current"/>: those to sweep once they settle.
+    /// </summary>
+    internal static List<Database> DatabasesOf(List<PendingVersionEntry> entries, Database current)
+    {
+        List<Database> databases = [current];
+        HeapTable? last = null;
+        foreach (var entry in entries)
+        {
+            if (ReferenceEquals(entry.Table, last))
+                continue;
+            last = entry.Table;
+            if (last.VersionedIn is { } database && !databases.Contains(database))
+                databases.Add(database);
+        }
+        return databases;
+    }
+
+    /// <summary>
     /// Walks every version chain of the database's versioned tables
     /// (<see cref="Database.VersionedTables"/>) and drops
     /// <see cref="HistoricalVersion"/> nodes whose
@@ -494,8 +533,9 @@ internal static class VersionStore
             // takes the heap's latch, which the gate may not hold.
             if (dropped is not null)
             {
+                RaceSchedule.Point();
                 foreach (var version in dropped)
-                    FreeVersionChains(table, version, simulation.LobReclamation);
+                    FreeVersionChains(version, simulation.LobReclamation);
             }
         }
     }
@@ -547,14 +587,15 @@ internal static class VersionStore
     /// no longer decodes against the table's columns, and the change that
     /// replaced them rewrote the rows it stood for.
     /// </remarks>
-    private static void FreeVersionChains(HeapTable table, HistoricalVersion version, LobReclamation reclamation)
+    internal static void FreeVersionChains(HistoricalVersion version, LobReclamation? reclamation)
     {
-        if (table.Heap.ReclaimColumns is not { } columns || version.Payload.Length == 0 || !ReferenceEquals(version.ReclaimColumns, columns))
+        var heap = version.Heap;
+        if (heap.ReclaimColumns is not { } columns || version.Payload.Length == 0 || !ReferenceEquals(version.ReclaimColumns, columns))
             return;
         var heads = new List<int>(1);
         RowDecoder.CollectLobHeads(columns, version.Payload, heads);
         for (var i = 0; i < heads.Count; i++)
-            table.Heap.RetireLobChain(heads[i], reclamation);
+            heap.RetireLobChain(heads[i], reclamation, version.LobSet);
     }
 
     /// <summary>

@@ -5570,7 +5570,7 @@ public sealed partial class Simulation
             {
                 // FinalizePendingEntries clears the list, so capture whether
                 // this statement versioned anything before the call.
-                var versionedThisStatement = autoCommitEntries.Count > 0;
+                var versioned = autoCommitEntries.Count > 0 ? Storage.VersionStore.DatabasesOf(autoCommitEntries, this.context.CurrentDatabase) : null;
                 Storage.VersionStore.FinalizePendingEntries(autoCommitEntries, this.context.Connection.Simulation);
                 // Auto-commit statement: its writes are now permanent, so
                 // commit the throwaway log — reclaiming chains superseded by
@@ -5586,8 +5586,11 @@ public sealed partial class Simulation
                 // log.Commit() above). An active snapshot legitimately needs the
                 // versions, so defer — and skip the scan — until it closes.
                 var autoCommitSimulation = this.context.Connection.Simulation;
-                if (versionedThisStatement && autoCommitSimulation.ActiveSnapshotTxs.IsEmptyLockFree())
-                    Storage.VersionStore.RunGarbageCollection(autoCommitSimulation, this.context.CurrentDatabase);
+                if (versioned is not null && autoCommitSimulation.ActiveSnapshotTxs.IsEmptyLockFree())
+                {
+                    foreach (var database in versioned)
+                        Storage.VersionStore.RunGarbageCollection(autoCommitSimulation, database);
+                }
             }
             // Table-variable writes are non-transactional and final on
             // statement success regardless of any enclosing tx, so their

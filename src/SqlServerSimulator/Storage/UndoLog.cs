@@ -239,9 +239,21 @@ internal sealed class UndoLog(LobReclamation? reclamation)
     public void RecordUniquifier(Heap heap, (int Page, int Slot) address, long previous) =>
         this.entries.Add(new UniquifierChange(heap, address, previous));
 
-    public void RecordTruncation(Heap heap, List<HeapPage> oldPages, List<HeapLobPage> oldLobPages, HashSet<(int Page, int Slot)> oldForwardTargets, (int[] Free, (int Head, long Epoch, LobReclamation Reclamation)[] Retired) oldFreeLobPages, (IdentityState State, (Int128? HighWaterMark, Int128? ReseededStart) Position)[] identitySnapshots)
+    /// <summary>
+    /// Records <paramref name="versions"/> a <c>SWITCH</c> set aside
+    /// (<see cref="VersionStore.SetAsideVersions"/>), whose off-row chains
+    /// nobody can read once it commits.
+    /// </summary>
+    public void RecordVersionsSetAside(List<HistoricalVersion> versions)
     {
-        this.entries.Add(new HeapTruncation(heap, oldPages, oldLobPages, oldForwardTargets, oldFreeLobPages, identitySnapshots));
+        if (versions.Count != 0)
+            this.entries.Add(new VersionsSetAside(versions));
+    }
+
+    /// <summary>Records a <c>TRUNCATE</c>, which swapped out all <paramref name="heap"/> held.</summary>
+    public void RecordTruncation(Heap heap, List<HeapPage> oldPages, List<HeapLobPage> oldLobPages, HashSet<(int Page, int Slot)> oldForwardTargets, Heap.LobPageSet oldLobSet, (IdentityState State, (Int128? HighWaterMark, Int128? ReseededStart) Position)[] identitySnapshots)
+    {
+        this.entries.Add(new HeapTruncation(heap, oldPages, oldLobPages, oldForwardTargets, oldLobSet, identitySnapshots));
         this.recordsTruncation = true;
     }
 
@@ -837,6 +849,20 @@ internal sealed class UndoLog(LobReclamation? reclamation)
         public void Committed() => commit();
     }
 
+    // Putting the versions back is the rollback of what set them aside.
+    private sealed class VersionsSetAside(List<HistoricalVersion> versions) : UndoEntry
+    {
+        public override void Undo(LobReclamation? reclamation)
+        {
+        }
+
+        public override void Commit(LobReclamation? reclamation)
+        {
+            foreach (var version in versions)
+                VersionStore.FreeVersionChains(version, reclamation);
+        }
+    }
+
     private sealed class IdentityReseed(IdentityState state, (Int128? HighWaterMark, Int128? ReseededStart) snapshot) : UndoEntry
     {
         public override void Undo(LobReclamation? reclamation) => state.RestoreReseed(snapshot);
@@ -934,7 +960,7 @@ internal sealed class UndoLog(LobReclamation? reclamation)
     /// the simulator's general "identity bypasses the log" rule, which
     /// applies to INSERT only).
     /// </summary>
-    private sealed class HeapTruncation(Heap heap, List<HeapPage> oldPages, List<HeapLobPage> oldLobPages, HashSet<(int Page, int Slot)> oldForwardTargets, (int[] Free, (int Head, long Epoch, LobReclamation Reclamation)[] Retired) oldFreeLobPages, (IdentityState State, (Int128? HighWaterMark, Int128? ReseededStart) Position)[] identitySnapshots) : UndoEntry
+    private sealed class HeapTruncation(Heap heap, List<HeapPage> oldPages, List<HeapLobPage> oldLobPages, HashSet<(int Page, int Slot)> oldForwardTargets, Heap.LobPageSet oldLobSet, (IdentityState State, (Int128? HighWaterMark, Int128? ReseededStart) Position)[] identitySnapshots) : UndoEntry
     {
         public override Heap? AffectedHeap => heap;
 
@@ -948,7 +974,7 @@ internal sealed class UndoLog(LobReclamation? reclamation)
             heap.RestoreForwardTargets(oldForwardTargets);
             // The restored LobPages are indexed by their original positions, so
             // the pre-truncate free-list indices are valid again.
-            heap.RestoreFreeLobPages(oldFreeLobPages);
+            heap.LobSet = oldLobSet;
             // The restored pages carry their slots' reclaimable bits, so rescan
             // to reconstruct the candidate set.
             heap.RebuildReclaimablePages();

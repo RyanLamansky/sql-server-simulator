@@ -1318,8 +1318,21 @@ partial class Simulation
         {
             _ = guard!.Restart();
             ForgetComputedKeySets(batch, table);
-            if (EnforceRowKeys(table, rowValues, storedValues, batch) == RowKeyVerdict.SkipDuplicate)
+            RowKeyVerdict verdict;
+            try
+            {
+                verdict = EnforceRowKeys(table, rowValues, storedValues, batch);
+            }
+            catch
+            {
+                table.Heap.FreeUnwritten(image);
+                throw;
+            }
+            if (verdict == RowKeyVerdict.SkipDuplicate)
+            {
+                table.Heap.FreeUnwritten(image);
                 return false;
+            }
         }
         NoteComputedKeys(batch, table, rowValues, address);
         return true;

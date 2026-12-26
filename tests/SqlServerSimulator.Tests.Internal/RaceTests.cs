@@ -97,6 +97,8 @@ public sealed class RaceTests
         public string One(params string[] options) =>
             options[this.random.Next(options.Length)].Replace("{k}", this.Key()).Replace("{j}", this.Key()).Replace("{by}", ((this.random.Next(-3, 9) * 10) + 5).ToString(CultureInfo.InvariantCulture));
 
+        public HeapTable Table(string name) => this.sessions[0].CurrentDatabase.Schemas[Database.DefaultSchemaName].HeapTables[name];
+
         public bool Heads() => this.random.Next(2) == 0;
 
         private string Key() => this.keys[this.random.Next(this.keys.Length)].ToString(CultureInfo.InvariantCulture);
@@ -253,6 +255,29 @@ public sealed class RaceTests
             static write => $"begin tran; {write}; rollback");
         var found = new List<List<int>>();
         return ([world.Script(0, writes[0], writes[1]), world.Script(1, writes[2], writes[3]), world.Reader(2, found)], () => world.Whole(found, writes));
+    });
+
+    /// <summary>
+    /// A TRUNCATE as other sessions' commits let versions of its rows go, and
+    /// the rows written after it, leave every row its own large value.
+    /// </summary>
+    [TestMethod]
+    public void LargeValues_StayTheirRows() => Race(uniqueOnly: false, static world =>
+    {
+        const string Value = "replicate(cast(char(64 + {0}) as varchar(max)), 300)";
+        _ = world.Ask(0, $"""
+            if object_id('l') is null alter database current set read_committed_snapshot {(world.Heads() ? "on" : "off")};
+            if object_id('l') is null create table l (n int not null, v varchar(max) not null);
+            delete l; insert l select value, {string.Format(CultureInfo.InvariantCulture, Value, "value")} from generate_series(1, 5)
+            """);
+        string Write(int n) => world.One(
+            "truncate table l", "delete l where n = {n}", "update l set n = {n}, v = {v}", "begin tran; update l set n = {n}, v = {v}; update l set n = {m}, v = {w}; commit",
+            "begin tran; update l set n = {n}, v = {v}; rollback", "begin tran; truncate table l; insert l values ({n}, {v}); rollback", "insert l select {n}, {v} from generate_series(1, 3)")
+            .Replace("{n}", n.ToString(CultureInfo.InvariantCulture)).Replace("{v}", string.Format(CultureInfo.InvariantCulture, Value, n)).Replace("{m}", (n + 1).ToString(CultureInfo.InvariantCulture)).Replace("{w}", string.Format(CultureInfo.InvariantCulture, Value, n + 1));
+        string[] writes = [Write(1), Write(3), Write(5), Write(7), Write(9), Write(11)];
+        return ([world.Script(0, writes[..2]), world.Script(1, writes[2..4]), world.Script(2, writes[4..])], () =>
+            world.Ask(0, "select count(*) from l where v <> " + string.Format(CultureInfo.InvariantCulture, Value, "n"))[0] is not 0 and var wrong ? $"{wrong} rows with another's value"
+                : LobPageOwnershipTests.Fault(world.Table("l")) is { } fault ? $"{fault}\n{string.Join('\n', writes)}" : null);
     });
 
     /// <summary>

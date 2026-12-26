@@ -148,18 +148,18 @@ partial class Simulation
         List<HeapPage> oldPages;
         List<HeapLobPage> oldLobPages;
         HashSet<(int Page, int Slot)> oldForwardTargets;
-        (int[] Free, (int Head, long Epoch, LobReclamation Reclamation)[] Retired) oldFreeLobPages;
+        Heap.LobPageSet oldLobSet;
         using (table.Heap.EnterLatch())
         {
             oldPages = [.. table.Heap.Pages];
             oldLobPages = [.. table.Heap.LobPages];
             oldForwardTargets = table.Heap.SnapshotForwardTargets();
-            oldFreeLobPages = table.Heap.SnapshotFreeLobPages();
+            oldLobSet = table.Heap.LobSet;
             table.Heap.Pages.Clear();
             _ = table.Heap.RecomputeRowCount();
             table.Heap.LobPages.Clear();
             table.Heap.RestoreForwardTargets([]);
-            table.Heap.ClearFreeLobPages();
+            table.Heap.LobSet = new();
             table.Heap.ClearReclaimablePages();
             table.Heap.RootedNullLobCells = null;
             table.ResetLayoutHistory();
@@ -167,12 +167,13 @@ partial class Simulation
             // so force any live seek cache to rebuild against the now-empty heap.
             table.Heap.InvalidateSeekJournal();
         }
-        VersionStore.SetAsideVersions(batch, table);
+        // Their chains go with the pages.
+        _ = VersionStore.SetAsideVersions(batch, table);
         for (var i = 0; i < identitySnapshots.Count; i++)
             identitySnapshots[i].State.Restore(null);
 
         if (context.Connection.CurrentTransaction is { } tx)
-            tx.UndoLog.RecordTruncation(table.Heap, oldPages, oldLobPages, oldForwardTargets, oldFreeLobPages, [.. identitySnapshots]);
+            tx.UndoLog.RecordTruncation(table.Heap, oldPages, oldLobPages, oldForwardTargets, oldLobSet, [.. identitySnapshots]);
         if (context.Connection.Simulation.QuerySubscriptionCount != 0)
             context.Connection.Simulation.NoteSubscribedWrite(batch, table, "truncate");
 

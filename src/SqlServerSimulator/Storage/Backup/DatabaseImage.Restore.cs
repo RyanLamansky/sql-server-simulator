@@ -230,7 +230,7 @@ partial class DatabaseImage
             _ = heap.RecomputeRowCount();
             heap.LobPages.Clear();
             heap.RestoreForwardTargets([]);
-            heap.ClearFreeLobPages();
+            heap.LobSet = new();
             heap.ClearReclaimablePages();
             heap.RootedNullLobCells = null;
             heap.InvalidateSeekJournal();

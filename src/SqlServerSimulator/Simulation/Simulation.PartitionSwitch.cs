@@ -129,8 +129,8 @@ partial class Simulation
 
         VersionStore.NoteDefinitionChange(batch, source);
         VersionStore.NoteDefinitionChange(batch, target);
-        VersionStore.SetAsideVersions(batch, source);
-        VersionStore.SetAsideVersions(batch, target);
+        var versions = VersionStore.SetAsideVersions(batch, source);
+        versions.AddRange(VersionStore.SetAsideVersions(batch, target));
 
         // Move the rows.
         var moving = new List<(int Page, int Slot, SqlValue[] Values)>();
@@ -143,10 +143,11 @@ partial class Simulation
         }
         WriteAtomically(context.Connection, undoLog =>
         {
+            undoLog.RecordVersionsSetAside(versions);
             foreach (var (page, slot, values) in moving)
             {
                 _ = target.Heap.Insert(RowEncoder.EncodeRow(target.StoredColumns, values, target.Heap), undoLog);
-                source.Heap.DeleteAt(page, slot, undoLog, ReclaimSuperseded(source, context));
+                source.Heap.DeleteAt(page, slot, undoLog, reclaimSuperseded: true);
             }
         });
         return true;
@@ -616,11 +617,10 @@ partial class Simulation
             if (chosen[placement.PartitionOfRow(table, storageOrdinal, bytes) - 1])
                 doomed.Add((page, slot));
         }
-        var reclaim = !VersionStore.WillCaptureVersions(batch.DatabaseFor(table), table);
         WriteAtomically(batch.Connection, undoLog =>
         {
             foreach (var (page, slot) in doomed)
-                table.Heap.DeleteAt(page, slot, undoLog, reclaim);
+                table.Heap.DeleteAt(page, slot, undoLog, reclaimSuperseded: true);
         });
     }
 }

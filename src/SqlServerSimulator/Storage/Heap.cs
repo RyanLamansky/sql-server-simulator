@@ -1009,7 +1009,7 @@ internal sealed class Heap(bool sessionPrivate = false)
     /// <summary>
     /// Drops reclaimed pages from the tail of <see cref="LobPages"/> — the
     /// off-row half of a <c>DBCC SHRINKDATABASE</c>. A trailing page is removable
-    /// exactly when its index sits on <see cref="freeLobPages"/>: free-list
+    /// exactly when its index sits on <see cref="LobPageSet.Free"/>: free-list
     /// membership is the reclamation contract that no live row, surviving
     /// <c>NextPageIndex</c> link, or historical version still references it.
     /// Only the trailing run of free pages is removed, so surviving indices —
@@ -1020,7 +1020,7 @@ internal sealed class Heap(bool sessionPrivate = false)
     {
         using var latch = this.EnterLatch();
         _ = this.RecycleRetiredLobChains();
-        var free = new HashSet<int>(this.freeLobPages);
+        var free = new HashSet<int>(this.LobSet.Free);
         var removed = 0;
         while (this.LobPages.Count > 0 && free.Remove(this.LobPages.Count - 1))
         {
@@ -1031,17 +1031,17 @@ internal sealed class Heap(bool sessionPrivate = false)
         {
             // Rebuild the free-list (and its debug mirror) from the survivors —
             // the dropped indices no longer exist to be reused.
-            this.freeLobPages.Clear();
-            if (free.Count > 0)
-                this.freeLobPages.PushRange([.. free]);
+            this.LobSet.Free.Clear();
 #if DEBUG
-            lock (this.debugFreedLobPages)
-            {
-                this.debugFreedLobPages.Clear();
-                foreach (var idx in free)
-                    _ = this.debugFreedLobPages.Add(idx);
-            }
+            this.LobSet.DebugFree.Clear();
 #endif
+            foreach (var index in free)
+            {
+                this.LobSet.Free.Push(index);
+#if DEBUG
+                _ = this.LobSet.DebugFree.Add(index);
+#endif
+            }
         }
         return removed;
     }
@@ -1749,32 +1749,49 @@ internal sealed class Heap(bool sessionPrivate = false)
     public readonly List<HeapLobPage> LobPages = [];
 
     /// <summary>
-    /// Indices into <see cref="LobPages"/> whose chains have been reclaimed
-    /// (a row that referenced them was superseded by a committed UPDATE /
-    /// DELETE, or an INSERT that allocated them rolled back) and may be
-    /// reused by a later <see cref="AllocateLobChain"/>. Reuse keeps the
-    /// <see cref="LobPages"/> list bounded by the high-water set of
-    /// concurrently-live (+ version-pinned) chains rather than total mutation
-    /// count — the heap's analog of SQL Server's ghost-record / page
-    /// deallocation. Concurrent because version-store GC frees chains without
-    /// holding the table's locks (see <c>VersionStore.RunGarbageCollection</c>);
-    /// per-index pop/push are individually atomic, which is all the linking
-    /// needs (a freed index is never simultaneously live).
+    /// What is free of one numbering of <see cref="LobPages"/>. A
+    /// <c>TRUNCATE</c> empties the pages and begins another, and its rollback
+    /// brings them back with this one, to which whoever let go of the table's
+    /// locks since it read a chain's head gave the chain up meanwhile.
+    /// Touched only under the heap's <see cref="latch"/>.
     /// </summary>
-    private readonly ConcurrentStack<int> freeLobPages = new();
+    internal sealed class LobPageSet
+    {
+        /// <summary>
+        /// Indices into <see cref="LobPages"/> whose chains have been reclaimed
+        /// (a row that referenced them was superseded by a committed UPDATE /
+        /// DELETE, or an INSERT that allocated them rolled back) and may be
+        /// reused by a later <see cref="AllocateLobChain"/>. Reuse keeps the
+        /// <see cref="LobPages"/> list bounded by the high-water set of
+        /// concurrently-live (+ version-pinned) chains rather than total mutation
+        /// count — the heap's analog of SQL Server's ghost-record / page
+        /// deallocation.
+        /// </summary>
+        public readonly Stack<int> Free = new();
+
+        /// <summary>
+        /// Chains a commit, a rollback or the version sweep gave up, each tagged
+        /// with the <see cref="LobReclamation"/> epoch it retired at, oldest
+        /// first; <see cref="RecycleRetiredLobChains"/> frees them once no running
+        /// statement predates the tag.
+        /// </summary>
+        public readonly Queue<(int Head, long Epoch, LobReclamation Reclamation)> Retired = new();
 
 #if DEBUG
-    /// <summary>
-    /// Debug-only double-free guard: the set of indices held by
-    /// <see cref="freeLobPages"/>. Reclamation routes through two disjoint
-    /// owners (commit-time undo entries for the unversioned path, version-GC
-    /// for the versioned path), so a chain should be freed exactly once;
-    /// freeing an already-free index would mean those owners overlapped and
-    /// risks handing the same page to two live rows. Locked rather than
-    /// concurrent because GC and a committing writer can free in parallel.
-    /// </summary>
-    private readonly HashSet<int> debugFreedLobPages = [];
+        /// <summary>
+        /// Debug-only double-free guard: what <see cref="Free"/> holds.
+        /// Reclamation routes through two disjoint owners (commit-time undo
+        /// entries for the unversioned path, version-GC for the versioned path),
+        /// so a chain should be freed exactly once; freeing an already-free index
+        /// would mean those owners overlapped and risks handing the same page to
+        /// two live rows.
+        /// </summary>
+        public readonly HashSet<int> DebugFree = [];
 #endif
+    }
+
+    /// <summary>The set of <see cref="LobPages"/> as they are numbered now.</summary>
+    internal LobPageSet LobSet = new();
 
     /// <summary>
     /// The owning table's stored-column layout (set by <see cref="HeapTable"/>
@@ -1792,7 +1809,7 @@ internal sealed class Heap(bool sessionPrivate = false)
     /// Splits <paramref name="data"/> into <see cref="HeapLobPage.MaxPayload"/>-sized
     /// chunks, allocates a page chain in <see cref="LobPages"/>, and returns
     /// the index of the chain's head page. Reuses pages from
-    /// <see cref="freeLobPages"/> before appending. Empty inputs allocate a
+    /// <see cref="LobPageSet.Free"/> before appending. Empty inputs allocate a
     /// single zero-payload page so the row's pointer is always valid; callers
     /// that want NULL semantics should not call this method at all.
     /// <paramref name="parked"/> marks the chain's pages
@@ -1821,17 +1838,16 @@ internal sealed class Heap(bool sessionPrivate = false)
 
     /// <summary>
     /// Returns a free <see cref="LobPages"/> index — popped from
-    /// <see cref="freeLobPages"/> when available, otherwise a freshly appended
+    /// <see cref="LobPageSet.Free"/> when available, otherwise a freshly appended
     /// page. The returned page's contents are overwritten by the caller via
     /// <see cref="HeapLobPage.WritePayload"/>.
     /// </summary>
     private int AllocateLobPage()
     {
-        if (this.freeLobPages.TryPop(out var recycled) || (this.RecycleRetiredLobChains() && this.freeLobPages.TryPop(out recycled)))
+        if (this.LobSet.Free.TryPop(out var recycled) || (this.RecycleRetiredLobChains() && this.LobSet.Free.TryPop(out recycled)))
         {
 #if DEBUG
-            lock (this.debugFreedLobPages)
-                _ = this.debugFreedLobPages.Remove(recycled);
+            _ = this.LobSet.DebugFree.Remove(recycled);
 #endif
             return recycled;
         }
@@ -1841,7 +1857,7 @@ internal sealed class Heap(bool sessionPrivate = false)
 
     /// <summary>
     /// Returns every page of the chain rooted at <paramref name="headIndex"/>
-    /// to <see cref="freeLobPages"/> for reuse. The pages stay physically in
+    /// to <see cref="LobPageSet.Free"/> for reuse. The pages stay physically in
     /// <see cref="LobPages"/> (their stable indices back the free-list and any
     /// surviving <c>NextPageIndex</c> links elsewhere remain valid); they're
     /// reset to empty so stale payload isn't read if a bug ever revisits a
@@ -1861,24 +1877,13 @@ internal sealed class Heap(bool sessionPrivate = false)
             page.PayloadLength = 0;
             page.NextPageIndex = -1;
 #if DEBUG
-            lock (this.debugFreedLobPages)
-            {
-                if (!this.debugFreedLobPages.Add(idx))
-                    throw new InvalidOperationException($"LOB page {idx} double-freed; reclamation owners overlapped.");
-            }
+            if (!this.LobSet.DebugFree.Add(idx))
+                throw new InvalidOperationException($"LOB page {idx} double-freed; reclamation owners overlapped.");
 #endif
-            this.freeLobPages.Push(idx);
+            this.LobSet.Free.Push(idx);
             idx = next;
         }
     }
-
-    /// <summary>
-    /// Chains a commit, a rollback or the version sweep gave up, each tagged
-    /// with the <see cref="LobReclamation"/> epoch it retired at, oldest
-    /// first; <see cref="RecycleRetiredLobChains"/> frees them once no running
-    /// statement predates the tag. Touched only under <see cref="latch"/>.
-    /// </summary>
-    private readonly Queue<(int Head, long Epoch, LobReclamation Reclamation)> retiredLobChains = new();
 
     /// <summary>
     /// Gives up the chain rooted at <paramref name="headIndex"/>, as
@@ -1886,73 +1891,47 @@ internal sealed class Heap(bool sessionPrivate = false)
     /// every statement running as it retires — any of which may hold a row
     /// image naming them — has ended (see <see cref="LobReclamation"/>).
     /// Without <paramref name="reclamation"/> the chain frees at once.
+    /// A caller that let go of the table's locks since it read the head says
+    /// which <paramref name="set"/> of pages that names, in case a
+    /// <c>TRUNCATE</c> has begun another, where the index is another row's.
     /// </summary>
-    public void RetireLobChain(int headIndex, LobReclamation? reclamation)
+    public void RetireLobChain(int headIndex, LobReclamation? reclamation, LobPageSet? set = null)
     {
         using var latch = this.EnterLatch();
         if (reclamation is null)
             this.FreeLobChain(headIndex);
         else
-            this.retiredLobChains.Enqueue((headIndex, reclamation.Retire(), reclamation));
+            (set ?? this.LobSet).Retired.Enqueue((headIndex, reclamation.Retire(), reclamation));
+    }
+
+    /// <summary>
+    /// Frees the chains of <paramref name="image"/>, a row encoded for this
+    /// heap that was never written to it and so is known to nobody else.
+    /// </summary>
+    public void FreeUnwritten(ReadOnlySpan<byte> image)
+    {
+        if (this.ReclaimColumns is not { } columns)
+            return;
+        var heads = new List<int>(1);
+        RowDecoder.CollectLobHeads(columns, image, heads);
+        foreach (var head in heads)
+            this.RetireLobChain(head, reclamation: null);
     }
 
     /// <summary>Frees the retired chains no running statement predates; true when it freed any.</summary>
     private bool RecycleRetiredLobChains()
     {
-        if (this.retiredLobChains.Count == 0)
+        var retiredChains = this.LobSet.Retired;
+        if (retiredChains.Count == 0)
             return false;
-        var oldestReader = this.retiredLobChains.Peek().Reclamation.OldestReader();
+        var oldestReader = retiredChains.Peek().Reclamation.OldestReader();
         var freed = false;
-        while (this.retiredLobChains.TryPeek(out var retired) && retired.Epoch <= oldestReader)
+        while (retiredChains.TryPeek(out var retired) && retired.Epoch <= oldestReader)
         {
-            this.FreeLobChain(this.retiredLobChains.Dequeue().Head);
+            this.FreeLobChain(retiredChains.Dequeue().Head);
             freed = true;
         }
         return freed;
-    }
-
-    /// <summary>
-    /// Snapshots the current free-list and the chains waiting to join it (used
-    /// by <c>TRUNCATE</c>'s undo entry, which must restore both
-    /// <see cref="LobPages"/> and what was, or was to be, reusable of them
-    /// before the truncate).
-    /// </summary>
-    internal (int[] Free, (int Head, long Epoch, LobReclamation Reclamation)[] Retired) SnapshotFreeLobPages() => ([.. this.freeLobPages], [.. this.retiredLobChains]);
-
-    /// <summary>Clears the free-list — paired with clearing <see cref="LobPages"/> on <c>TRUNCATE</c>.</summary>
-    internal void ClearFreeLobPages()
-    {
-        this.retiredLobChains.Clear();
-        this.freeLobPages.Clear();
-#if DEBUG
-        lock (this.debugFreedLobPages)
-            this.debugFreedLobPages.Clear();
-#endif
-    }
-
-    /// <summary>
-    /// Replaces the free-list and the chains waiting to join it with those of
-    /// <paramref name="kept"/> (TRUNCATE rollback): one given up since names
-    /// pages of the list the truncate began, and would free another's here.
-    /// </summary>
-    internal void RestoreFreeLobPages((int[] Free, (int Head, long Epoch, LobReclamation Reclamation)[] Retired) kept)
-    {
-        var indices = kept.Free;
-        this.retiredLobChains.Clear();
-        foreach (var retired in kept.Retired)
-            this.retiredLobChains.Enqueue(retired);
-        this.freeLobPages.Clear();
-        // ConcurrentStack.PushRange preserves order such that ToArray() round-trips.
-        if (indices.Length > 0)
-            this.freeLobPages.PushRange(indices);
-#if DEBUG
-        lock (this.debugFreedLobPages)
-        {
-            this.debugFreedLobPages.Clear();
-            foreach (var i in indices)
-                _ = this.debugFreedLobPages.Add(i);
-        }
-#endif
     }
 
     /// <summary>

@@ -1623,4 +1623,13 @@ internal sealed class HistoricalVersion
     /// a payload read through that one doesn't decode.
     /// </summary>
     internal HeapColumn[]? ReclaimColumns;
+
+    /// <summary>
+    /// The heap the payload's chains are in and its <see cref="Heap.LobSet"/>:
+    /// the sweep frees them holding no lock of the table's, by when an
+    /// <c>ALTER TABLE</c> or a <c>TRUNCATE</c> may have given it others.
+    /// </summary>
+    internal required Heap Heap;
+
+    internal required Heap.LobPageSet LobSet;
 }

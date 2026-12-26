@@ -150,3 +150,12 @@ While another MARS request of the session runs, a suspended statement's announce
 The divergence is the other direction: chains retired beside a long-running statement stay unused until it ends, so `LobPages` grows under LOB churn meanwhile, as real's version and ghost cleanup lag.
 A reader that still meets a chain that doesn't match its row — one no announced statement covered — raises Msg 601, real's error for a `NOLOCK` scan meeting data movement.
 
+**A `TRUNCATE` numbers the pages anew**, so the free list and the chains waiting to join it belong to one numbering (`Heap.LobPageSet`): it begins another, and its rollback brings the old one back.
+The version sweep gives chains up holding no lock of the table's, so each version names the set its chains are in; by index alone, a sweep beside a `TRUNCATE` freed pages the rows written after it had taken, and one row then showed another's value.
+
+**Exactly one owner frees a chain.**
+A version kept for snapshots owns its row's, and the sweep frees them with it; the write itself frees the ones no version keeps as it commits, which under row versioning are those of a row its transaction wrote before (`VersionStore.CaptureWrite`'s answer), and a partition's `TRUNCATE` or `SWITCH` keeps none.
+The versions a `SWITCH` sets aside, which nobody can read past it, go as it commits.
+A row encoded for the heap and never written, a wait having ended its statement, frees its own (`Heap.FreeUnwritten`).
+`LobPageOwnershipTests` checks that every page has one owner.
+

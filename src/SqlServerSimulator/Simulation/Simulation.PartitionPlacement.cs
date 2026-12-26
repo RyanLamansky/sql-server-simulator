@@ -291,7 +291,10 @@ partial class Simulation
             return;
         var database = DatabaseOf(batch, table);
         if (FileCount(database, table.LobFilegroupId) == 0 && RowDecoder.HoldsLobUnitValue(table.StoredColumns, image))
+        {
+            table.Heap.FreeUnwritten(image);
             throw SimulatedSqlException.FilegroupHasNoFiles(FilegroupName(database, table.LobFilegroupId));
+        }
     }
 
     /// <summary>Whether the nonclustered index or key <paramref name="identity"/> keys or includes one of <paramref name="columns"/>.</summary>

@@ -282,7 +282,14 @@ internal static class RowEncoder
             }
 
             if (totalLength > Heap.MaxRowSize)
+            {
+                foreach (var pointer in chainPointers)
+                {
+                    if (pointer is { Head: >= 0 and var head })
+                        lobStore.RetireLobChain(head, reclamation: null);
+                }
                 throw SimulatedSqlException.RowSizeExceedsAllowableMaximum(totalLength, Heap.MaxRowSize);
+            }
         }
 
         // Parking runs once real's placement is settled, so the push above

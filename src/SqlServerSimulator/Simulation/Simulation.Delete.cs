@@ -927,13 +927,14 @@ partial class Simulation
         table.OwningDatabase?.RejectWriteWhenReadOnly();
         table.ChangeTracking?.RecordRow(context.Batch, table, fullOld ?? DecodeFullRow(table, table.Heap.ReadSlotBytes(pageIndex, slotIndex)!), ChangeTrackingOperation.Delete);
         var lockable = IsLockableTable(table);
+        var versionKept = false;
         if (lockable)
         {
             if (!rowLocked)
                 context.Batch.AcquireRowLockTxScoped(table, pageIndex, slotIndex, LockMode.Exclusive, RowLockPurpose.Delete);
             context.Batch.NoteSupersededRow(table, pageIndex, slotIndex);
             if (VersionStore.WillCaptureVersions(context.Batch.DatabaseFor(table), table) && table.Heap.ReadSlotBytes(pageIndex, slotIndex) is { } oldBytes)
-                VersionStore.CaptureWrite(context.Batch, table, (pageIndex, slotIndex), (pageIndex, slotIndex), oldBytes, VersionWriteKind.Delete);
+                versionKept = VersionStore.CaptureWrite(context.Batch, table, (pageIndex, slotIndex), (pageIndex, slotIndex), oldBytes, VersionWriteKind.Delete);
         }
         // The row's lock entry stays until its X goes (HeapTable.RetireRowLock):
         // a rollback restores the row at this address, and a session already
@@ -944,7 +945,7 @@ partial class Simulation
         {
             keys = context.Batch.ProbeKeyLocksForDelete(table, pageIndex, slotIndex);
         }
-        while (!table.Heap.TryDeleteAt(pageIndex, slotIndex, undoLog, ReclaimSuperseded(table, context), (context.Batch, table, keys, lastTest: ++tests == MaxKeyGapTests),
+        while (!table.Heap.TryDeleteAt(pageIndex, slotIndex, undoLog, reclaimSuperseded: !versionKept, (context.Batch, table, keys, lastTest: ++tests == MaxKeyGapTests),
             static state => state.lastTest || state.Batch.GapsStillOpen(state.table, state.keys)));
         IndexUsageAccounting.NoteWrite(context.Batch, table, WriteKind.Delete, 1);
     }
@@ -960,16 +961,17 @@ partial class Simulation
     {
         RejectLobOnEmptyFilegroup(context.Batch, table, rewritten);
         KeyGapTest? gaps = null;
+        var versionKept = false;
         if (IsLockableTable(table))
         {
             if (!rowLocked)
-                context.Batch.AcquireRowLockTxScoped(table, pageIndex, slotIndex, LockMode.Exclusive, RowLockPurpose.UpdatePreImage);
+                LockRowForImage(context.Batch, table, pageIndex, slotIndex, rewritten);
             context.Batch.NoteSupersededRow(table, pageIndex, slotIndex);
-            gaps = context.Batch.ProbeKeyLocksForUpdate(table, pageIndex, slotIndex, rewritten);
+            gaps = ProbeForRewrite(context.Batch, table, pageIndex, slotIndex, rewritten);
             if (VersionStore.WillCaptureVersions(context.Batch.DatabaseFor(table), table) && table.Heap.ReadSlotBytes(pageIndex, slotIndex) is { } oldBytes)
-                VersionStore.CaptureWrite(context.Batch, table, (pageIndex, slotIndex), (pageIndex, slotIndex), oldBytes, VersionWriteKind.Update);
+                versionKept = VersionStore.CaptureWrite(context.Batch, table, (pageIndex, slotIndex), (pageIndex, slotIndex), oldBytes, VersionWriteKind.Update);
         }
-        _ = WriteTestedRow(context.Batch, table, pageIndex, slotIndex, rewritten, undoLog, ReclaimSuperseded(table, context), guard: null, storedValues: null, ref gaps);
+        _ = WriteTestedRow(context.Batch, table, pageIndex, slotIndex, rewritten, undoLog, reclaimSuperseded: !versionKept, guard: null, storedValues: null, ref gaps);
     }
 
     private static List<byte[]> ProjectDeleteOutput(

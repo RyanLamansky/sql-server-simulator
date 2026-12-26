@@ -537,7 +537,7 @@ public sealed class SimulatedDbTransaction : DbTransaction
     /// </summary>
     internal void EndCommit()
     {
-        var db = this.Owner.CurrentDatabase;
+        var versioned = Storage.VersionStore.DatabasesOf(this.PendingVersionEntries, this.Owner.CurrentDatabase);
         Storage.VersionStore.FinalizePendingEntries(this.PendingVersionEntries, this.simulation, this.DefinitionChanges);
         this.DefinitionChanges = null;
         // Commit() (vs the former discard-only Clear) reclaims the off-row LOB
@@ -552,7 +552,8 @@ public sealed class SimulatedDbTransaction : DbTransaction
         this.CloseCursorsOnEnd();
         ReleaseAllLocks();
         UnregisterActiveSnapshot();
-        Storage.VersionStore.RunGarbageCollection(this.simulation, db);
+        foreach (var database in versioned)
+            Storage.VersionStore.RunGarbageCollection(this.simulation, database);
         this.ReleaseMembers();
         this.Owner.RecordTransactionEvent(TransactionEvent.Commit, this);
         this.CloseEnlistedSessions();
@@ -578,7 +579,7 @@ public sealed class SimulatedDbTransaction : DbTransaction
             _ = this.Detach(enlisted);
             return;
         }
-        var db = this.Owner.CurrentDatabase;
+        var versioned = Storage.VersionStore.DatabasesOf(this.PendingVersionEntries, this.Owner.CurrentDatabase);
         // The heap rewinds first: until the pending versions go, a snapshot
         // reads past the rolled-back rows to the versions they superseded.
         this.UndoLog.Rollback();
@@ -588,7 +589,8 @@ public sealed class SimulatedDbTransaction : DbTransaction
         this.CloseCursorsOnEnd();
         ReleaseAllLocks();
         UnregisterActiveSnapshot();
-        Storage.VersionStore.RunGarbageCollection(this.simulation, db);
+        foreach (var database in versioned)
+            Storage.VersionStore.RunGarbageCollection(this.simulation, database);
         this.ReleaseMembers();
         this.Owner.RecordTransactionEvent(cause, this);
         this.Owner.NoteTransactionRolledBack(this);
@@ -606,7 +608,7 @@ public sealed class SimulatedDbTransaction : DbTransaction
     /// </summary>
     internal void UndoAsDeadlockVictim()
     {
-        var db = this.Owner.CurrentDatabase;
+        var versioned = Storage.VersionStore.DatabasesOf(this.PendingVersionEntries, this.Owner.CurrentDatabase);
         this.UndoLog.Rollback();
         Storage.VersionStore.DiscardPendingEntries(this.PendingVersionEntries, this.simulation);
         this.DefinitionChanges = null;
@@ -614,7 +616,8 @@ public sealed class SimulatedDbTransaction : DbTransaction
         UnregisterActiveSnapshot();
         this.SnapshotXid = null;
         this.SnapshotKeyChecks = null;
-        Storage.VersionStore.RunGarbageCollection(this.simulation, db);
+        foreach (var database in versioned)
+            Storage.VersionStore.RunGarbageCollection(this.simulation, database);
         this.Doomed = true;
     }
 

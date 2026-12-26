@@ -1959,12 +1959,12 @@ partial class Simulation
             // nonclustered index the update touches, and a key change carrying
             // the row INTO a gap some SERIALIZABLE reader fences, are only
             // judged once the post-update image is known.
-            var gaps = lockableTable ? context.Batch.ProbeKeyLocksForUpdate(table, pageIndex, slotIndex, newImage) : null;
+            var gaps = lockableTable ? ProbeForRewrite(context.Batch, table, pageIndex, slotIndex, newImage) : null;
             // Captured ahead of the rewrite, so a snapshot never meets the new
             // image before the chain marks it in flight.
-            if (lockableTable && oldBytesPerAffected is not null)
-                Storage.VersionStore.CaptureWrite(context.Batch, table, (pageIndex, slotIndex), (pageIndex, slotIndex), oldBytesPerAffected[i], Storage.VersionWriteKind.Update);
-            UpdateCheckedRow(context.Batch, table, affected, i, newImage, storedNew, undoLog, ReclaimSuperseded(table, context), keyGuard, gaps);
+            var versionKept = lockableTable && oldBytesPerAffected is not null
+                && Storage.VersionStore.CaptureWrite(context.Batch, table, (pageIndex, slotIndex), (pageIndex, slotIndex), oldBytesPerAffected[i], Storage.VersionWriteKind.Update);
+            UpdateCheckedRow(context.Batch, table, affected, i, newImage, storedNew, undoLog, reclaimSuperseded: !versionKept, keyGuard, gaps);
             ClusteredScan.NoteKeyAssignment(table, updatedColumnOrdinals, (pageIndex, slotIndex), undoLog);
             // Row by row, as real's pipeline judges them: a function the
             // CHECK calls sees this row's new image and the rows before it.
@@ -2104,7 +2104,16 @@ partial class Simulation
         var tests = 0;
         do
         {
-            var gaps = batch.ProbeKeyLocksForInsert(table, image);
+            KeyGapTest? gaps;
+            try
+            {
+                gaps = batch.ProbeKeyLocksForInsert(table, image);
+            }
+            catch
+            {
+                table.Heap.FreeUnwritten(image);
+                throw;
+            }
             address = table.Heap.Insert(
                 image,
                 undoLog,
@@ -2114,7 +2123,7 @@ partial class Simulation
                 {
                     state.batch.AcquireInsertedRowLock(state.table, address.PageIndex, address.SlotIndex);
                     if (state.captureVersion)
-                        VersionStore.CaptureWrite(state.batch, state.table, address, oldRid: null, oldPayload: null, VersionWriteKind.Insert);
+                        _ = VersionStore.CaptureWrite(state.batch, state.table, address, oldRid: null, oldPayload: null, VersionWriteKind.Insert);
                 },
                 guard,
                 storedValues);
@@ -2177,7 +2186,7 @@ partial class Simulation
         // second check vouches for this row alone, so its retry takes a guard
         // of its own.
         while (!WriteTestedRow(batch, table, pageIndex, slotIndex, newImage, undoLog, reclaimSuperseded, guard, storedValues, ref gaps))
-            guard = RecheckAffectedRow(batch, table, affected, row);
+            guard = RecheckAffectedRow(batch, table, affected, row, newImage);
     }
 
     /// <summary>
@@ -2212,7 +2221,40 @@ partial class Simulation
                 storedValues);
             if (written != Heap.RowWrite.Refused)
                 return written == Heap.RowWrite.Done;
-            gaps = batch.ProbeKeyLocksForUpdate(table, pageIndex, slotIndex, newImage);
+            gaps = ProbeForRewrite(batch, table, pageIndex, slotIndex, newImage);
+        }
+    }
+
+    /// <summary>
+    /// The test of the key ranges other sessions lock that rewriting a row as
+    /// <paramref name="image"/> has to pass (<c>ProbeKeyLocksForUpdate</c>),
+    /// which can wait: where that ends the statement, the image's off-row
+    /// chains go, no row naming them.
+    /// </summary>
+    private static KeyGapTest? ProbeForRewrite(BatchContext batch, HeapTable table, int pageIndex, int slotIndex, byte[] image)
+    {
+        try
+        {
+            return batch.ProbeKeyLocksForUpdate(table, pageIndex, slotIndex, image);
+        }
+        catch
+        {
+            table.Heap.FreeUnwritten(image);
+            throw;
+        }
+    }
+
+    // The X on a row about to be rewritten as `image`, whose chains go where the wait for it ends the statement.
+    private static void LockRowForImage(BatchContext batch, HeapTable table, int pageIndex, int slotIndex, byte[] image)
+    {
+        try
+        {
+            batch.AcquireRowLockTxScoped(table, pageIndex, slotIndex, LockMode.Exclusive, RowLockPurpose.UpdatePreImage);
+        }
+        catch
+        {
+            table.Heap.FreeUnwritten(image);
+            throw;
         }
     }
 
@@ -2228,13 +2270,22 @@ partial class Simulation
     /// Checks row <paramref name="row"/> of <paramref name="affected"/> again
     /// after a guard refused its write, returning the guard its retry writes
     /// under: the uniqueness check, which meets the other session's row and
-    /// waits on it, then raises or lets the write go ahead.
+    /// waits on it, then raises, the row's <paramref name="image"/> written
+    /// nowhere, or lets the write go ahead.
     /// </summary>
     private static UniqueKeyWriteGuard RecheckAffectedRow(
-        BatchContext batch, HeapTable table, List<(int PageIndex, int SlotIndex, SqlValue[] FullNew, SqlValue[]? FullOld)> affected, int row)
+        BatchContext batch, HeapTable table, List<(int PageIndex, int SlotIndex, SqlValue[] FullNew, SqlValue[]? FullOld)> affected, int row, byte[] image)
     {
         var guard = UniqueKeyWriteGuard.Begin(table)!;
-        EnforceKeysForUpdate(table, affected, batch, row);
+        try
+        {
+            EnforceKeysForUpdate(table, affected, batch, row);
+        }
+        catch
+        {
+            table.Heap.FreeUnwritten(image);
+            throw;
+        }
         return guard;
     }
 
@@ -2243,22 +2294,10 @@ partial class Simulation
     /// rewrite, ahead of the heap write as UPDATE and DELETE record theirs, so
     /// a snapshot reads the row as it stood until the MERGE commits.
     /// </summary>
-    private static void CaptureMergeVersion(BatchContext batch, HeapTable table, int pageIndex, int slotIndex, VersionWriteKind kind)
-    {
-        if (VersionStore.WillCaptureVersions(batch.DatabaseFor(table), table) && table.Heap.ReadSlotBytes(pageIndex, slotIndex) is { } oldBytes)
-            VersionStore.CaptureWrite(batch, table, (pageIndex, slotIndex), (pageIndex, slotIndex), oldBytes, kind);
-    }
-
-    /// <summary>
-    /// Whether a superseding UPDATE / DELETE may reclaim the old row's off-row
-    /// LOB chains when its undo entry commits. True exactly when no
-    /// <see cref="HistoricalVersion"/> will pin those chains — the
-    /// inverse of <see cref="VersionStore.WillCaptureVersions"/>. For
-    /// the versioned case the chains are instead reclaimed by version-store GC
-    /// once no snapshot needs them.
-    /// </summary>
-    internal static bool ReclaimSuperseded(HeapTable table, ParserContext context) =>
-        !Storage.VersionStore.WillCaptureVersions(context.Batch.DatabaseFor(table), table);
+    /// <returns><see cref="VersionStore.CaptureWrite"/>'s.</returns>
+    private static bool CaptureMergeVersion(BatchContext batch, HeapTable table, int pageIndex, int slotIndex, VersionWriteKind kind) =>
+        VersionStore.WillCaptureVersions(batch.DatabaseFor(table), table) && table.Heap.ReadSlotBytes(pageIndex, slotIndex) is { } oldBytes
+            && VersionStore.CaptureWrite(batch, table, (pageIndex, slotIndex), (pageIndex, slotIndex), oldBytes, kind);
 
     private static List<byte[]> ProjectMutationOutput(
         List<(int PageIndex, int SlotIndex, SqlValue[] FullNew, SqlValue[]? FullOld)> affected,
