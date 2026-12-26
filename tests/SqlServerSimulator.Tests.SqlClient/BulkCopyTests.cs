@@ -48,6 +48,46 @@ public sealed class BulkCopyTests
         return table;
     }
 
+    /// <summary>A load lets its locks go as an INSERT does, done or failed: other sessions read the table and change it, the loading one open or closed.</summary>
+    [TestMethod]
+    [DataRow(SqlBulkCopyOptions.Default, false)]
+    [DataRow(SqlBulkCopyOptions.TableLock, false)]
+    [DataRow(SqlBulkCopyOptions.UseInternalTransaction, false)]
+    [DataRow(SqlBulkCopyOptions.Default, true)]
+    public async Task Load_LeavesNoLock(SqlBulkCopyOptions options, bool external)
+    {
+        var (simulation, listener, connection) = await SetUpAsync("create table t (id int not null primary key); insert t values (1)", TestContext.CancellationToken);
+        await using var listenerScope = listener;
+        await using var connectionScope = connection;
+        const string Locks = "select count(*) from sys.dm_tran_locks where resource_type <> 'DATABASE' and request_session_id <> @@spid";
+
+        var data = Table(("id", typeof(int)));
+        _ = data.Rows.Add(2);
+        using (var transaction = external ? connection.BeginTransaction() : null)
+        {
+            using (var bulk = new SqlBulkCopy(connection, options, transaction) { DestinationTableName = "t" })
+                await bulk.WriteToServerAsync(data, TestContext.CancellationToken);
+            transaction?.Commit();
+        }
+        using var other = simulation.CreateDbConnection();
+        other.Open();
+        AreEqual(0, Ask(Locks));
+        AreEqual(2, Ask("set lock_timeout 0; select count(*) from t"));
+
+        // The second time its key is there.
+        using (var bulk = new SqlBulkCopy(connection, options & ~SqlBulkCopyOptions.UseInternalTransaction, null) { DestinationTableName = "t" })
+            _ = await ThrowsAsync<SqlException>(async () => await bulk.WriteToServerAsync(data, TestContext.CancellationToken));
+        AreEqual(0, Ask(Locks));
+        _ = Ask("alter table t add n int; drop table t");
+
+        object? Ask(string sql)
+        {
+            using var command = other.CreateCommand();
+            command.CommandText = sql;
+            return command.ExecuteScalar();
+        }
+    }
+
     [TestMethod]
     public async Task NodeTable_AllocatesGraphIdsLikeInsert()
     {

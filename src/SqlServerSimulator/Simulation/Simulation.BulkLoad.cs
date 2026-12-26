@@ -29,6 +29,19 @@ partial class Simulation
         command.CommandText = commandText;
 #pragma warning restore CA2100
         var batch = new BatchContext(command);
+        // No dispatch loop runs the batch, which lets a statement's locks go.
+        try
+        {
+            return ParseBulkInsert(batch);
+        }
+        finally
+        {
+            batch.ReleaseStatementSchemaLocks();
+        }
+    }
+
+    private static BulkInsertPlan ParseBulkInsert(BatchContext batch)
+    {
         var context = batch.Parser;
         var collation = batch.CurrentDatabase.Collation;
 
@@ -156,8 +169,14 @@ partial class Simulation
 #pragma warning restore CA2100
         var batch = new BatchContext(command);
         batch.CurrentStatement.UtcNow = DateTime.UtcNow;
-        var outcome = RunMutation(batch.Parser, context => this.BulkInsertRows(plan, rows, context));
-        return outcome.RecordsAffected;
+        try
+        {
+            return RunMutation(batch.Parser, context => this.BulkInsertRows(plan, rows, context)).RecordsAffected;
+        }
+        finally
+        {
+            batch.ReleaseStatementSchemaLocks();
+        }
     }
 
     private SimulatedNonQuery BulkInsertRows(BulkInsertPlan plan, List<SqlValue[]> rows, ParserContext context)
