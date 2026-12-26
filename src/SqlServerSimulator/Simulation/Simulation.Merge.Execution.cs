@@ -872,7 +872,24 @@ partial class Simulation
             && sourceView is null && viewRowsTarget is null && joinWrite is null
             && (writesAsSent || output is null)
             && !whenClauses.Exists(static clause => clause.Action == MergeActionKind.Delete)
-            && MergeWritesAsSent(context.Batch, destinationTable, whenClauses);
+            && MergeWritesAsSent(context.Batch, destinationTable, whenClauses)
+            && !SetsWhatItMatchesBy();
+
+        // Whether an update sets a column the ON reads of the target, or one a
+        // computed column it reads may come of: a row written by one source
+        // row's turn would then be out of reach of the seek of the next that
+        // matches it, which is Msg 8672, or in that of one that doesn't.
+        bool SetsWhatItMatchesBy()
+        {
+            var collation = context.Batch.CurrentDatabase.Collation;
+            var columns = destinationTable.Columns;
+            var sets = false;
+            onPredicate.VisitOperandExpressions(operand => operand.VisitColumnReferences(name =>
+                sets |= whenClauses.Exists(clause => clause.Action == MergeActionKind.Update && clause.Assignments is not null
+                    && (clause.Assignments.Exists(assignment => assignment.Ordinal >= 0 && collation.Equals(columns[assignment.Ordinal].Name, name.Leaf))
+                        || Array.Exists(columns, column => column.Computed is not null && collation.Equals(column.Name, name.Leaf))))));
+            return sets;
+        }
 
         // The streamed seek path: each source row's matches sought, its action
         // queued and written, its OUTPUT row handed on. A target row the
@@ -881,7 +898,7 @@ partial class Simulation
         // second match of a row it updated being Msg 8672.
         IEnumerable<byte[]> WriteBySourceRow(MergeActionWriter writer)
         {
-            var acted = new Dictionary<(int Page, int Slot), (SqlValue[] Values, bool Updated)>();
+            var acted = new Dictionary<(int Page, int Slot), (SqlValue[] Values, bool Updated, int By)>();
             HashSet<(int Page, int Slot)>? inserted = null;
             int writtenInserts = 0, writtenUpdates = 0;
             using var reading = streamedSource;
@@ -899,12 +916,15 @@ partial class Simulation
                             continue;
                         if (acted.TryGetValue((page, slot), out var prior))
                         {
+                            // Met again as the seek is read again.
+                            if (prior.By == si)
+                                continue;
                             if (!OnMatches(new RuntimeContext(name => ResolveCombined(prior.Values, sourceValues, name), context.Batch)))
                                 continue;
                             if (prior.Updated)
                                 throw SimulatedSqlException.MergeMultiMatch();
                             matched = true;
-                            break;
+                            continue;
                         }
                         var rowBytes = candidateBytes;
                         var hold = context.Batch.AwaitTargetRow(destinationTable, page, slot, ref rowBytes);
@@ -923,11 +943,9 @@ partial class Simulation
                             matched = true;
                             var updatesBefore = pendingUpdates.Count;
                             RunStep(new MergeStep(si, page, slot, candidateValues, [si]));
-                            acted[(page, slot)] = (candidateValues, pendingUpdates.Count > updatesBefore);
+                            acted[(page, slot)] = (candidateValues, pendingUpdates.Count > updatesBefore, si);
                             break;
                         }
-                        if (matched)
-                            break;
                     }
                     // A row another session's write took out of the seek's reach
                     // since the wait ahead of the match is waited out at this
@@ -935,7 +953,8 @@ partial class Simulation
                     // left, and sought again. The wait ahead judged every source
                     // row there was against the writes in flight then, so only a
                     // write since, or a row read from the source since, is new.
-                    if (matched || reads == MaxTargetWalks
+                    // One row matched says nothing of the others the key may have.
+                    if (reads == MaxTargetWalks
                         || !(((streamedSource is not null || Volatile.Read(ref destinationTable.RowsSuperseded) - statement.RowsSuperseded != superseded)
                                 && !destinationTable.SupersededKeyImages.IsEmptyLockFree()
                                 && AwaitSupersededTargetRows(context.Batch, destinationTable, (_, image) => ImageMatches(image, [sourceValues])))

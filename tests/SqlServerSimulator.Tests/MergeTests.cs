@@ -1195,4 +1195,34 @@ public sealed class MergeTests
         _ = simulation.ExecuteNonQuery("create table zt (id int primary key, v int); create table zs (id int, v int)");
         _ = simulation.AssertSqlError("declare @c int; merge zt t using zs s on t.id = s.id when matched then update set @c = v = 5", 10723);
     }
+
+    /// <summary>
+    /// A source row acts on every target row it matches, whatever index the
+    /// target's rows are found by, and updating one of them twice is Msg 8672.
+    /// </summary>
+    [TestMethod]
+    [DataRow("")]
+    [DataRow(", index ig (g)")]
+    [DataRow(", index ig clustered (g)")]
+    [DataRow(", primary key (g, k)")]
+    [DataRow(", primary key (k), index ig (g) include (v)")]
+    public void SourceRowMatchingSeveral_ActsOnEach(string index)
+    {
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery($"create table t (k int not null, g int not null, v int not null default 0{index}); insert t (k, g) select value, value % 3 from generate_series(1, 9); create table s (g int not null, w int not null); insert s values (1, 5), (2, 6), (7, 7)");
+        AreEqual(4, simulation.ExecuteScalar("merge t using (values (1, 5), (7, 7)) s (g, w) on s.g = t.g when matched then update set v = s.w when not matched then insert values (70, s.g, s.w); select @@rowcount"));
+        AreEqual("1:5 2:0 3:0 4:5 5:0 6:0 7:5 8:0 9:0 70:7", simulation.ExecuteScalar("select string_agg(concat(k, ':', v), ' ') within group (order by k) from t"));
+
+        using var connection = simulation.CreateOpenConnection();
+        using (var rows = connection.CreateCommand("merge t using s on s.g = t.g and s.g < 7 when matched and t.k > 1 then update set v = t.v + s.w output inserted.k;").ExecuteReader())
+        {
+            var written = new List<int>();
+            while (rows.Read())
+                written.Add(rows.GetInt32(0));
+            AreEqual("2 4 5 7 8", string.Join(' ', written.Order()));
+        }
+        AreEqual("1:5 2:6 3:0 4:10 5:6 6:0 7:10 8:6 9:0 70:7", simulation.ExecuteScalar("select string_agg(concat(k, ':', v), ' ') within group (order by k) from t"));
+        _ = simulation.AssertSqlError("merge t using (values (1), (1)) s (g) on s.g = t.g when matched then update set v = 1;", 8672);
+        _ = simulation.AssertSqlError("merge t using (values (1), (1)) s (g) on s.g = t.g when matched then update set g = t.g + 10;", 8672);
+    }
 }
