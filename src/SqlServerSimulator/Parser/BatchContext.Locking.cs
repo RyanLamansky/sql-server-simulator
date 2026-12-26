@@ -1712,6 +1712,7 @@ internal sealed partial class BatchContext
     /// </summary>
     public bool IsBeingWritten(HeapTable table, int pageIndex, int slotIndex)
     {
+        RaceSchedule.Point(table.Heap);
         if (Volatile.Read(ref table.ActiveDataWriters) == 0 || !table.RowLocks.TryGetValue((pageIndex, slotIndex), out var resource))
             return false;
         var manager = this.Connection.Simulation.LockManager;
@@ -1727,6 +1728,7 @@ internal sealed partial class BatchContext
     /// </summary>
     public byte[][] ImagesInFlight(HeapTable table, (int Page, int Slot) address)
     {
+        RaceSchedule.Point(table.Heap);
         if (table.SupersededKeyImages.IsEmptyLockFree())
             return [];
         List<byte[]>? found = null;
@@ -1773,6 +1775,7 @@ internal sealed partial class BatchContext
     public bool MayComeBack(HeapTable table, (int PageIndex, int SlotIndex) address)
     {
         var heap = table.Heap;
+        RaceSchedule.Point(heap);
         while (true)
         {
             var sequence = heap.WriteSequence;

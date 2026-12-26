@@ -649,6 +649,13 @@ partial class Selection
                 var live = heap.ReadLiveRow(address.Page, address.Slot);
                 if (this.plan.NoLockReader || (!byKey && !this.ReachesAt(outerResolver, address, live)))
                 {
+                    // Judged by the row and then by how each write in flight
+                    // found it: one undone between the two is in neither.
+                    if (!this.plan.NoLockReader && heap.WriteSequence != sequence)
+                    {
+                        this.batch.ThrowIfCancelled();
+                        continue;
+                    }
                     // An emptied slot doesn't say what the WHERE makes of its key.
                     this.Reads.MetGone |= this.Locks && live is null && !this.batch.MayComeBack(this.table, address);
                     return live;

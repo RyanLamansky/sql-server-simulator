@@ -296,12 +296,30 @@ public sealed class RaceTests
     public void RowsOutOfRangeAndBack_AreMetOnce() => Race(uniqueOnly: false, static world =>
     {
         var writes = Array.ConvertAll(
-            world.Pick(4, "update t set g = -g where k = {k}", "update t set g = g + 1000 where k = {k}", "update t set v = -1 where k = {k}"),
+            world.Pick(4, "update t set g = -g where k = {k}", "update t set g = g + 1000 where k = {k}", "update t set v = -1 where k = {k}", "update t set g = g + 5 where k = {k}; update t set g = g - 95 where k = {k}"),
             static write => $"begin tran; {write}; rollback");
         var read = world.One("select k from t where g > 0 and g < 100", "select k from t where g > 0", "select k from t where g between 5 and 500 and v = 0", "select k from t with (repeatableread) where g > 0", "select k from t where g in (10, 20, 30)", "select k from t where g > 0 order by k");
         var found = new List<List<int>>();
         return ([world.Script(0, writes[0], writes[1]), world.Script(1, writes[2], writes[3]), world.Reader(2, found, read)], () => world.Whole(found, writes, read));
     }, rows: 3, rounds: 40);
+
+    /// <summary><see cref="RowsOutOfRangeAndBack_AreMetOnce"/> and <see cref="RolledBackWrites_NeverShow"/> for a cursor's fetches, one row after another.</summary>
+    [TestMethod]
+    public void Cursors_MeetRolledBackRowsOnce() => Race(uniqueOnly: false, static world =>
+    {
+        var writes = Array.ConvertAll(
+            world.Pick(4, "update t set g = -g where k = {k}", "update t set g = g + 5 where k = {k}; update t set g = g - 95 where k = {k}", "update t set g = g + 1000 where k = {k}", "update t set v = v + 1 where k = {k}; update t set g = -g where k = {k}", "delete t where k = {k}", "update t set k = k + {by} where k = {k}", "delete t where k = {k}; insert t (k, g) values ({k}, {k})"),
+            static write => $"begin tran; {write}; rollback");
+        var cursor = $"{world.One("", "dynamic", "fast_forward", "keyset", "static", "scroll_locks", "dynamic scroll_locks")} for {world.One("select k from t where g > 0", "select k from t where g > 0 and g < 100", "select k from t", "select k from t where k > 0", "select k from t where g in (10, 20, 30)")}";
+        var read = $"""
+            set transaction isolation level {world.One("read committed", "repeatable read", "serializable")};
+            declare @k int; declare @read table (k int); declare c cursor local {cursor}; open c; fetch c into @k;
+            while @@fetch_status <> -1 begin if @@fetch_status = 0 insert @read values (@k); fetch c into @k end;
+            select k from @read
+            """;
+        var found = new List<List<int>>();
+        return ([world.Script(0, writes[0], writes[1]), world.Script(1, writes[2], writes[3]), world.Reader(2, found, read)], () => world.Whole(found, writes, cursor));
+    }, rows: 3, rounds: 20);
 
     /// <summary>Every row a committed increment says it wrote is one more, whichever way it found it.</summary>
     [TestMethod]
