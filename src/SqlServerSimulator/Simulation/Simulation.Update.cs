@@ -1040,10 +1040,10 @@ partial class Simulation
             // WITH CHECK OPTION: the post-update row must satisfy every
             // CHECK OPTION-bearing WHERE in the chain. Fires before
             // CommitUpdate so a violating UPDATE leaves the heap unchanged.
-            if (sourceView?.CheckOptionCheck is { } co && !co(newValues, context.Batch))
+            if (enforceConstraints && sourceView?.CheckOptionCheck is { } co && !co(newValues, context.Batch))
                 throw SimulatedSqlException.ViewCheckOptionViolation();
 
-            var oldSnapshot = UpdateNeedsOldRows(context.Batch, table, (SchemaObject?)sourceView ?? table, output) ? fullValues : null;
+            var oldSnapshot = UpdateNeedsOldRows(context.Batch, table, sourceView, output) ? fullValues : null;
             return (newValues, oldSnapshot);
         }
     }
@@ -1387,7 +1387,7 @@ partial class Simulation
         var affected = new List<(int PageIndex, int SlotIndex, SqlValue[] FullNew, SqlValue[]? FullOld)>();
         var walkGeneration = Volatile.Read(ref table.Heap.MutationGeneration);
         var judgedRows = new List<(int PageIndex, int SlotIndex, byte[] Bytes)>();
-        var oldSnapshotNeeded = UpdateNeedsOldRows(context.Batch, table, table, output);
+        var oldSnapshotNeeded = UpdateNeedsOldRows(context.Batch, table, sourceView: null, output);
         var partners = output is { ReadsPartners: true } ? new OutputPartnerRows(sources) : null;
 
         // Hoisted per-row scaffolding: one mutable tuple slot, one cached
@@ -1790,10 +1790,11 @@ partial class Simulation
     /// UPDATE walk asks here, since one answering without the foreign-key
     /// term would change a referenced key with no Msg 547 and no cascade.
     /// </summary>
-    private static bool UpdateNeedsOldRows(BatchContext batch, HeapTable table, SchemaObject insteadOfParent, OutputProjection? output) =>
+    private static bool UpdateNeedsOldRows(BatchContext batch, HeapTable table, View? sourceView, OutputProjection? output) =>
         output is not null
         || HasAfterTrigger(batch, table, TriggerActions.Update)
-        || HasInsteadOfTrigger(batch, insteadOfParent, TriggerActions.Update)
+        || HasInsteadOfTrigger(batch, table, TriggerActions.Update)
+        || ViewWithInsteadOf(batch, sourceView, TriggerActions.Update) is not null
         || table.SystemVersioning is not null
         || table.IncomingForeignKeys.Count > 0;
 
@@ -1821,8 +1822,8 @@ partial class Simulation
             return new SimulatedNonQuery(0);
         RejectWriteToUnwritableFilegroup(table, context.Batch, "UPDATE", updatedColumnOrdinals);
 
-        var insteadOfParent = (SchemaObject?)sourceView ?? table;
-        var insteadOfActive = HasInsteadOfTrigger(context.Batch, insteadOfParent, TriggerActions.Update);
+        var insteadOfView = ViewWithInsteadOf(context.Batch, sourceView, TriggerActions.Update);
+        var insteadOfActive = insteadOfView is not null || HasInsteadOfTrigger(context.Batch, table, TriggerActions.Update);
 
         if (affected.Count == 0)
         {
@@ -1834,7 +1835,7 @@ partial class Simulation
             // way (probed 2026-09-27 against SQL Server 2025).
             if (insteadOfActive)
             {
-                FireInsteadOfUpdateTrigger(context, table, sourceView, affected, updatedColumnOrdinals);
+                FireInsteadOfUpdateTrigger(context, table, insteadOfView, affected, updatedColumnOrdinals);
             }
             else
             {
@@ -1856,7 +1857,7 @@ partial class Simulation
             // OUTPUT INTO's rows land before the body runs (probed 2026-09-27
             // against SQL Server 2025); to the client it is Msg 334.
             var outputRows = output is null ? null : ProjectMutationOutput(affected, output, context.Batch, partners);
-            FireInsteadOfUpdateTrigger(context, table, sourceView, affected, updatedColumnOrdinals);
+            FireInsteadOfUpdateTrigger(context, table, insteadOfView, affected, updatedColumnOrdinals);
             return output is null || output.HasTarget
                 ? new SimulatedNonQuery(affected.Count)
                 : new SimulatedSqlResultSet(output.Schema, output.ColumnNames, outputRows!, affected.Count) { ColumnNullability = output.Nullability };
@@ -2912,7 +2913,7 @@ partial class Simulation
     /// 2026-10-06 against SQL Server 2025).
     /// </summary>
     private static bool ReplacedByInsteadOfTrigger(BatchContext batch, HeapTable table, View? sourceView) =>
-        HasInsteadOfTrigger(batch, (SchemaObject?)sourceView ?? table, TriggerActions.Update);
+        HasInsteadOfTrigger(batch, table, TriggerActions.Update) || ViewWithInsteadOf(batch, sourceView, TriggerActions.Update) is not null;
 
     /// <summary>
     /// Computes the post-SET row from the pre-update <paramref name="fullValues"/>

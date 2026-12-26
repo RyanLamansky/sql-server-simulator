@@ -854,12 +854,12 @@ partial class Simulation
         // the type's typed default in INSERTED — probe-confirmed), CHECK /
         // NOT NULL / key constraints aren't enforced, and AFTER triggers
         // don't run. The trigger body is responsible for any side effects.
-        // A view target with an INSTEAD OF trigger is routed through
-        // ProcessInsteadOfInsertOnView before ever reaching this method.
+        // A view target with an INSTEAD OF trigger of its own is routed through
+        // ProcessInsteadOfInsertOnView before ever reaching this method, and
+        // one without leaves its base table's to fire.
         // Whether the trigger is enabled, like IDENTITY_INSERT, is read as the
         // statement runs.
-        var insteadOfActive = destinationView is null
-            && HasInsteadOfTrigger(context.Batch, destinationTable, TriggerActions.Insert);
+        var insteadOfActive = HasInsteadOfTrigger(context.Batch, destinationTable, TriggerActions.Insert);
         var identityInsertOn = identityColumn is not null
             && context.Connection.IdentityInsertTable is string activeTable
             && context.Batch.CurrentDatabase.Collation.Equals(activeTable, destinationTable.Name);
@@ -1188,7 +1188,7 @@ partial class Simulation
             // before the heap write so a violating INSERT leaves the heap
             // unchanged (matches SQL Server's "the statement has been
             // terminated" semantic on Msg 550).
-            if ((joinViewPlan?.CheckOption ?? destinationView?.CheckOptionCheck) is { } checkOption && !checkOption(rowValues, context.Batch))
+            if (!insteadOfActive && (joinViewPlan?.CheckOption ?? destinationView?.CheckOptionCheck) is { } checkOption && !checkOption(rowValues, context.Batch))
                 throw SimulatedSqlException.ViewCheckOptionViolation();
 
             if (!context.Batch.IsSkipping)

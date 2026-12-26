@@ -130,7 +130,7 @@ partial class Simulation
 
         // The view's own INSTEAD OF triggers took their own path, so the only
         // one that can claim the write is the base table's.
-        var oldSnapshotNeeded = UpdateNeedsOldRows(batch, table, table, output);
+        var oldSnapshotNeeded = UpdateNeedsOldRows(batch, table, sourceView: null, output);
 
         // Hoisted scaffolding: one mutable tuple slot, one resolver per level,
         // one RuntimeContext each reused across the loop — the per-row resolver

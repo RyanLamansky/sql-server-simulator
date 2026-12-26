@@ -166,7 +166,7 @@ partial class Simulation
         var seen = new HashSet<(int Page, int Slot)>();
         var affected = new List<(int PageIndex, int SlotIndex, SqlValue[] FullNew, SqlValue[]? FullOld)>();
         var judgedRows = new List<(int PageIndex, int SlotIndex, byte[] Bytes)>();
-        var oldSnapshotNeeded = UpdateNeedsOldRows(batch, table, table, output);
+        var oldSnapshotNeeded = UpdateNeedsOldRows(batch, table, sourceView: null, output);
         var partners = output is { ReadsPartners: true } ? new OutputPartnerRows(sources) : null;
 
         // Hoisted per-row scaffolding: one mutable tuple slot, one cached
@@ -333,7 +333,7 @@ partial class Simulation
         var seen = new HashSet<(int Page, int Slot)>();
         var deleted = new List<(int PageIndex, int SlotIndex, SqlValue[]? FullOld)>();
         var judgedRows = new List<(int PageIndex, int SlotIndex, byte[] Bytes)>();
-        var needsFull = DeleteNeedsOldRows(batch, table, table, output);
+        var needsFull = DeleteNeedsOldRows(batch, table, sourceView: null, output);
         var partners = output is { ReadsPartners: true } ? new OutputPartnerRows(sources) : null;
 
         byte[]?[] currentTuple = [];

@@ -420,7 +420,8 @@ partial class Simulation
     /// them, or none. Some but not all is <strong>Msg 5316</strong>, raised
     /// while compiling — an un-taken branch's MERGE ends its batch, and a
     /// <c>DISABLE TRIGGER</c> earlier in the same batch hasn't run yet
-    /// (probed 2026-09-27 against SQL Server 2025, for a table and a view).
+    /// (probed 2026-09-27 against SQL Server 2025, for a table and a view). A
+    /// view's base table's count as the view's own.
     /// </summary>
     private static bool MergeInsteadOfActions(BatchContext batch, SchemaObject target, List<WhenClause> whenClauses, MultiPartName writtenName)
     {
@@ -430,7 +431,7 @@ partial class Simulation
         {
             if (!HasMergeAction(whenClauses, kind))
                 continue;
-            var covered = HasInsteadOfTrigger(batch, target, action);
+            var covered = HasInsteadOfTrigger(batch, target, action) || (target is View { BaseTable: { } table } && HasInsteadOfTrigger(batch, table, action));
             any |= covered;
             all &= covered;
         }

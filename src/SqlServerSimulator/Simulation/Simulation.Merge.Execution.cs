@@ -443,7 +443,8 @@ partial class Simulation
         var nmbtClause = whenClauses.FirstOrDefault(c => c.Kind == WhenClauseKind.NotMatchedByTarget);
         // INSTEAD OF INSERT fires against the view when applicable; otherwise
         // the action targets the base table directly.
-        var insteadOfInsertTarget = (SchemaObject?)viewRowsTarget ?? (SchemaObject?)sourceView ?? destinationTable;
+        var insertIsReplaced = HasInsteadOfTrigger(context.Batch, (SchemaObject?)viewRowsTarget ?? destinationTable, TriggerActions.Insert)
+            || ViewWithInsteadOf(context.Batch, sourceView, TriggerActions.Insert) is not null;
 
         // OUTPUT lists the actions in source-row order, a NOT MATCHED BY
         // SOURCE delete after them all — the order real's usual plan, driven
@@ -513,7 +514,7 @@ partial class Simulation
             {
                 // A join view's row is formed only to be carried to its base
                 // table, whose own INSERT path validates it.
-                ApplyInsert(context, destinationTable, sourceView, nmbtClause!, writeMasks, sourceRows[step.Key], ResolveCombined, pendingInserts, insteadOfInsert: joinWrite is not null || HasInsteadOfTrigger(context.Batch, insteadOfInsertTarget, TriggerActions.Insert));
+                ApplyInsert(context, destinationTable, sourceView, nmbtClause!, writeMasks, sourceRows[step.Key], ResolveCombined, pendingInserts, insteadOfInsert: joinWrite is not null || insertIsReplaced);
             }
             Tag(step.Key);
         }
@@ -1442,15 +1443,19 @@ partial class Simulation
             _ = variableAssignment.Run(new RuntimeContext(name => resolveCombined(targetValues, sourceValues, name), context.Batch));
 
         StampUpdatedRow(destinationTable, newValues, context.Batch);
-        EnforceNotNull(destinationTable, newValues, "UPDATE");
-        EnforceCheckConstraints(destinationTable, newValues, context.Batch, "UPDATE", reportedVerb: "MERGE", deferFunctionChecks: true);
-        RowSecurity.EnforceBlock(context.Batch, destinationTable, BlockOperation.AfterUpdate, newValues);
+        // A trigger that takes the update writes what it will itself.
+        if (!ReplacedByInsteadOfTrigger(context.Batch, destinationTable, sourceView))
+        {
+            EnforceNotNull(destinationTable, newValues, "UPDATE");
+            EnforceCheckConstraints(destinationTable, newValues, context.Batch, "UPDATE", reportedVerb: "MERGE", deferFunctionChecks: true);
+            RowSecurity.EnforceBlock(context.Batch, destinationTable, BlockOperation.AfterUpdate, newValues);
 
-        // WITH CHECK OPTION: post-update row must still satisfy the view's
-        // visibility chain. Raised before commit so a violating row leaves
-        // the heap unchanged.
-        if (sourceView?.CheckOptionCheck is { } co && !co(newValues, context.Batch))
-            throw SimulatedSqlException.ViewCheckOptionViolation();
+            // WITH CHECK OPTION: post-update row must still satisfy the view's
+            // visibility chain. Raised before commit so a violating row leaves
+            // the heap unchanged.
+            if (sourceView?.CheckOptionCheck is { } co && !co(newValues, context.Batch))
+                throw SimulatedSqlException.ViewCheckOptionViolation();
+        }
 
         pendingUpdates.Add((pageIndex, slotIndex, targetValues, newValues, sourceValues));
     }
@@ -1658,10 +1663,15 @@ partial class Simulation
         // values. Real SQL Server allows a mixed MERGE where, say, INSERT
         // routes through INSTEAD OF while UPDATE writes to the heap normally
         // — each action is decided independently.
-        var insteadOfTarget = (SchemaObject?)viewRowsTarget ?? (SchemaObject?)sourceView ?? destinationTable;
-        var insteadOfInsert = pendingInserts.Count > 0 && HasInsteadOfTrigger(context.Batch, insteadOfTarget, TriggerActions.Insert);
-        var insteadOfUpdate = pendingUpdates.Count > 0 && HasInsteadOfTrigger(context.Batch, insteadOfTarget, TriggerActions.Update);
-        var insteadOfDelete = pendingDeletes.Count > 0 && HasInsteadOfTrigger(context.Batch, insteadOfTarget, TriggerActions.Delete);
+        // A view that has none leaves its base table's to fire, whose
+        // pseudo-tables have the table's columns.
+        var insteadOfInsertView = ViewWithInsteadOf(context.Batch, sourceView, TriggerActions.Insert);
+        var insteadOfUpdateView = ViewWithInsteadOf(context.Batch, sourceView, TriggerActions.Update);
+        var insteadOfDeleteView = ViewWithInsteadOf(context.Batch, sourceView, TriggerActions.Delete);
+        var insteadOfBase = (SchemaObject?)viewRowsTarget ?? destinationTable;
+        var insteadOfInsert = pendingInserts.Count > 0 && (insteadOfInsertView is not null || HasInsteadOfTrigger(context.Batch, insteadOfBase, TriggerActions.Insert));
+        var insteadOfUpdate = pendingUpdates.Count > 0 && (insteadOfUpdateView is not null || HasInsteadOfTrigger(context.Batch, insteadOfBase, TriggerActions.Update));
+        var insteadOfDelete = pendingDeletes.Count > 0 && (insteadOfDeleteView is not null || HasInsteadOfTrigger(context.Batch, insteadOfBase, TriggerActions.Delete));
 
         // SNAPSHOT isolation write-conflict, as CommitUpdate and CommitDelete
         // judge it: a row another transaction changed since the snapshot is
@@ -1846,8 +1856,6 @@ partial class Simulation
         // when the target is a view; AFTER triggers continue to fire against
         // the base table with base-shaped values (AFTER triggers on views
         // aren't a thing in SQL Server).
-        var pseudoColumns = sourceView?.OutputColumns ?? destinationTable.Columns;
-
         // Each action's triggers read the whole statement's count in
         // @@ROWCOUNT, AFTER and INSTEAD OF alike (probed 2026-10-19 against SQL
         // Server 2025).
@@ -1859,13 +1867,13 @@ partial class Simulation
                 insertedRows.Add(newValues);
             if (insteadOfInsert)
             {
-                var insertedViewRows = sourceView is null
+                var insertedViewRows = insteadOfInsertView is null
                     ? insertedRows
-                    : insertedRows.ConvertAll(r => ProjectThroughView(null, null, sourceView, r));
+                    : insertedRows.ConvertAll(r => ProjectThroughView(null, null, insteadOfInsertView, r));
                 context.Connection.LastStatementRowCount = totalAffected;
                 _ = context.Batch.Connection.Simulation.TryFireInsteadOfTrigger(
-                    context.Batch, insteadOfTarget, TriggerActions.Insert,
-                    pseudoColumns, insertedViewRows, deletedRows: null,
+                    context.Batch, (SchemaObject?)insteadOfInsertView ?? insteadOfBase, TriggerActions.Insert,
+                    insteadOfInsertView?.OutputColumns ?? destinationTable.Columns, insertedViewRows, deletedRows: null,
                     affectedRowCount: totalAffected);
             }
             else if (HasAfterTrigger(context.Batch, destinationTable, TriggerActions.Insert))
@@ -1888,16 +1896,16 @@ partial class Simulation
             }
             if (insteadOfUpdate)
             {
-                var insertedViewRows = sourceView is null
+                var insertedViewRows = insteadOfUpdateView is null
                     ? insertedRows
-                    : insertedRows.ConvertAll(r => ProjectThroughView(null, null, sourceView, r));
-                var deletedViewRows = sourceView is null
+                    : insertedRows.ConvertAll(r => ProjectThroughView(null, null, insteadOfUpdateView, r));
+                var deletedViewRows = insteadOfUpdateView is null
                     ? deletedRows
-                    : deletedRows.ConvertAll(r => ProjectThroughView(null, null, sourceView, r));
+                    : deletedRows.ConvertAll(r => ProjectThroughView(null, null, insteadOfUpdateView, r));
                 context.Connection.LastStatementRowCount = totalAffected;
                 _ = context.Batch.Connection.Simulation.TryFireInsteadOfTrigger(
-                    context.Batch, insteadOfTarget, TriggerActions.Update,
-                    pseudoColumns, insertedViewRows, deletedViewRows,
+                    context.Batch, (SchemaObject?)insteadOfUpdateView ?? insteadOfBase, TriggerActions.Update,
+                    insteadOfUpdateView?.OutputColumns ?? destinationTable.Columns, insertedViewRows, deletedViewRows,
                     affectedRowCount: totalAffected, updatedColumnOrdinals);
             }
             else if (HasAfterTrigger(context.Batch, destinationTable, TriggerActions.Update))
@@ -1916,13 +1924,13 @@ partial class Simulation
                 deletedRows.Add(oldValues);
             if (insteadOfDelete)
             {
-                var deletedViewRows = sourceView is null
+                var deletedViewRows = insteadOfDeleteView is null
                     ? deletedRows
-                    : deletedRows.ConvertAll(r => ProjectThroughView(null, null, sourceView, r));
+                    : deletedRows.ConvertAll(r => ProjectThroughView(null, null, insteadOfDeleteView, r));
                 context.Connection.LastStatementRowCount = totalAffected;
                 _ = context.Batch.Connection.Simulation.TryFireInsteadOfTrigger(
-                    context.Batch, insteadOfTarget, TriggerActions.Delete,
-                    pseudoColumns, insertedRows: null, deletedRows: deletedViewRows,
+                    context.Batch, (SchemaObject?)insteadOfDeleteView ?? insteadOfBase, TriggerActions.Delete,
+                    insteadOfDeleteView?.OutputColumns ?? destinationTable.Columns, insertedRows: null, deletedRows: deletedViewRows,
                     affectedRowCount: totalAffected);
             }
             else if (HasAfterTrigger(context.Batch, destinationTable, TriggerActions.Delete))

@@ -237,7 +237,7 @@ partial class Simulation
 
         RowSecurity.NoteWrite(context.Batch, table);
         var deleted = new List<(int PageIndex, int SlotIndex, SqlValue[]? FullOld)>();
-        var needsFull = DeleteNeedsOldRows(context.Batch, table, (SchemaObject?)sourceView ?? table, output);
+        var needsFull = DeleteNeedsOldRows(context.Batch, table, sourceView, output);
         var filtered = context.Batch.IsSkipping ? null : RowSecurity.For(context.Batch, table)?.Filter;
         var test = TargetRowTest.For(table, sourceView, where, context.Batch);
 
@@ -629,7 +629,7 @@ partial class Simulation
         var deleted = new List<(int PageIndex, int SlotIndex, SqlValue[]? FullOld)>();
         var walkGeneration = Volatile.Read(ref table.Heap.MutationGeneration);
         var judgedRows = new List<(int PageIndex, int SlotIndex, byte[] Bytes)>();
-        var needsFull = DeleteNeedsOldRows(context.Batch, table, table, output);
+        var needsFull = DeleteNeedsOldRows(context.Batch, table, sourceView: null, output);
         var partners = output is { ReadsPartners: true } ? new OutputPartnerRows(sources) : null;
 
         // Hoisted per-row scaffolding — see ExecuteJoinedUpdate.
@@ -782,10 +782,11 @@ partial class Simulation
     /// without the foreign-key term would tombstone a referenced row and
     /// leave its child orphaned.
     /// </summary>
-    private static bool DeleteNeedsOldRows(BatchContext batch, HeapTable table, SchemaObject insteadOfParent, OutputProjection? output) =>
+    private static bool DeleteNeedsOldRows(BatchContext batch, HeapTable table, View? sourceView, OutputProjection? output) =>
         output is not null
         || HasAfterTrigger(batch, table, TriggerActions.Delete)
-        || HasInsteadOfTrigger(batch, insteadOfParent, TriggerActions.Delete)
+        || HasInsteadOfTrigger(batch, table, TriggerActions.Delete)
+        || ViewWithInsteadOf(batch, sourceView, TriggerActions.Delete) is not null
         || table.SystemVersioning is not null
         || table.IncomingForeignKeys.Count > 0
         || table.GraphKind == GraphTableKind.Node;
@@ -818,8 +819,8 @@ partial class Simulation
         if (context.Batch.IsSkipping)
             return new SimulatedNonQuery(0);
 
-        var insteadOfParent = (SchemaObject?)sourceView ?? table;
-        var insteadOfActive = HasInsteadOfTrigger(context.Batch, insteadOfParent, TriggerActions.Delete);
+        var insteadOfView = ViewWithInsteadOf(context.Batch, sourceView, TriggerActions.Delete);
+        var insteadOfActive = insteadOfView is not null || HasInsteadOfTrigger(context.Batch, table, TriggerActions.Delete);
         if (!insteadOfActive)
             RejectWriteToUnwritableFilegroup(table, context.Batch, "DELETE");
 
@@ -833,7 +834,7 @@ partial class Simulation
             // OUTPUT INTO's rows land before the body runs (probed 2026-09-27
             // against SQL Server 2025); to the client it is Msg 334.
             var outputRows = output is null ? null : ProjectDeleteOutput(deleted, output, context.Batch, partners);
-            FireInsteadOfDeleteTrigger(context, table, sourceView, deleted);
+            FireInsteadOfDeleteTrigger(context, table, insteadOfView, deleted);
             return output is null || output.HasTarget
                 ? new SimulatedNonQuery(deleted.Count)
                 : new SimulatedSqlResultSet(output.Schema, output.ColumnNames, outputRows!, deleted.Count) { ColumnNullability = output.Nullability };

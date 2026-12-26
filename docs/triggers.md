@@ -29,6 +29,8 @@ Server-scope triggers (`CREATE TRIGGER … ON ALL SERVER`) — logon triggers an
   DEFAULT-clause evaluation and computed columns still run so INSERTED carries the would-be values (probe-confirmed).
   The pseudo-tables keep an identity column `NOT NULL`, null a `rowversion` column only for an `INSERT`, and an `INSTEAD OF UPDATE` on a table reports the SET list through `UPDATE(col)` / `COLUMNS_UPDATED()` as an AFTER trigger does; `INSERT … DEFAULT VALUES` through a view fires its `INSTEAD OF INSERT` over one row (probed 2026-10-04 against SQL Server 2025).
   Parent can be a heap table or a view.
+- **A table's INSTEAD OF trigger takes a write made through a view or CTE over it** as one that names the table, with the table's columns in its pseudo-tables, unless the view has a trigger of its own for the action, which comes first (`Simulation.ViewWithInsteadOf`; probed 2026-12-26 against SQL Server 2025, over every form of the four statements).
+  No NOT NULL or `CHECK OPTION` is judged of the rows the trigger takes.
 - **INSTEAD OF on views** — the primary real-world use case: makes a non-updatable view (join / aggregate / etc.) writable → [INSTEAD OF on views](#instead-of-on-views).
 - **At most one INSTEAD OF per action per target** (Msg 2111, probe-confirmed verbatim).
   A second INSTEAD OF trigger whose Actions overlap an existing one raises at CREATE TRIGGER time.

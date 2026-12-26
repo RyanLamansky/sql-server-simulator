@@ -681,6 +681,16 @@ partial class Simulation
         HasTrigger(batch, parent, action, TriggerTiming.InsteadOf);
 
     /// <summary>
+    /// The view whose <c>INSTEAD OF</c> trigger takes a write through
+    /// <paramref name="view"/>, when it has one for <paramref name="action"/>;
+    /// null when the write is the base table's to take, and so its trigger's: a
+    /// table's fires for a write through a view or CTE as for one that names it
+    /// (probed 2026-12-26 against SQL Server 2025).
+    /// </summary>
+    private static View? ViewWithInsteadOf(BatchContext batch, View? view, TriggerActions action) =>
+        view is not null && HasInsteadOfTrigger(batch, view, action) ? view : null;
+
+    /// <summary>
     /// Raises Msg 334 when a DML statement's <c>OUTPUT</c> clause returns rows
     /// to the client and <paramref name="parent"/> carries an enabled trigger
     /// for <paramref name="action"/>. A no-op when the statement has no OUTPUT

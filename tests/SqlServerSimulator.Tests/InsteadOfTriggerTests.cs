@@ -685,4 +685,61 @@ public sealed class InsteadOfTriggerTests
         sim.ExecuteBatches("create table t (a int)", "create view v as select a from t", "create trigger tr on v instead of update as set nocount on");
         sim.AssertSqlError(sql, 414, "UPDATE is not allowed because the statement updates view \"v\" which participates in a join and has an INSTEAD OF UPDATE trigger.");
     }
+
+    /// <summary>
+    /// A table's INSTEAD OF trigger takes a write made through a view or CTE
+    /// over it, whatever the body, as one that names the table, with neither
+    /// NOT NULL nor a CHECK OPTION judged (probed 2026-12-26 against SQL Server
+    /// 2025); it was passed by, and the rows themselves written.
+    /// </summary>
+    [TestMethod]
+    [DataRow("delete v2 where k = 1", "delete 1 1")]
+    [DataRow("with c as (select * from t) delete c where k = 1", "delete 1 1")]
+    [DataRow("with c as (select *, row_number() over (order by k) n from t) delete c where n = 1", "delete 1 1")]
+    [DataRow("with c as (select top (1) * from v2 order by k desc) delete c", "delete 2 2")]
+    [DataRow("delete vv where k = 2", "delete 2 2")]
+    [DataRow("delete t from v2 t join u on u.k = t.k", "delete 1 1")]
+    [DataRow("update v2 set v = null where k = 1", "update 1 ~")]
+    [DataRow("update vc set v = 9 where k = 1", "update 1 9")]
+    [DataRow("with c as (select top (1) * from t order by k) update c set v = 9", "update 1 9")]
+    [DataRow("update vj set v = 9 where k = 1", "update 1 9")]
+    [DataRow("insert v2 (k, g) values (7, 1)", "insert 7 ~")]
+    [DataRow("insert vc values (5, 9, 1)", "insert 5 9")]
+    [DataRow("with c as (select k, v, g from t) insert into c select k + 60, 1, 1 from u", "insert 61 1")]
+    [DataRow("merge v2 t using u on u.k = t.k when matched then update set v = 9;", "update 1 9")]
+    [DataRow("merge vc t using (values (70)) u (k) on u.k = t.k when not matched then insert (k, v) values (u.k, 99);", "insert 70 99")]
+    [DataRow("merge t using u on u.k = t.k when matched then update set v = null;", "update 1 ~")]
+    [DataRow("merge vv t using u on u.k = t.k when matched then delete;", "delete 1 1")]
+    public void TableTrigger_TakesAWriteThroughAViewOrCte(string write, string fired)
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches(
+            "create table t (k int primary key, v int not null, g int); insert t values (1, 1, 1), (2, 2, 1); create table u (k int primary key, w int); insert u values (1, 7); create table h (a varchar(9), k int, v int)",
+            "create view v2 as select k, v, g, v * 10 vt from t",
+            "create view vc as select k, v, g from t where v < 5 with check option",
+            "create view vv as select k, v from v2 where k > 0",
+            "create view vj as select t.k, t.v, u.w from t join u on u.k = t.k",
+            "create trigger td on t instead of delete as insert h select 'delete', k, v from deleted",
+            "create trigger tu on t instead of update as insert h select 'update', k, v from inserted",
+            "create trigger ti on t instead of insert as insert h select 'insert', k, v from inserted",
+            write);
+        AreEqual(fired, sim.ExecuteScalar("select string_agg(concat(a, ' ', k, ' ', isnull(cast(v as varchar), '~')), ',') from h"));
+        AreEqual("1:1,2:2", sim.ExecuteScalar("select string_agg(concat(k, ':', v), ',') within group (order by k) from t"));
+    }
+
+    /// <summary>A view's own trigger still comes first, its base table's then taking what the body writes; and a MERGE through a view meets Msg 5316 for the table's.</summary>
+    [TestMethod]
+    public void TableTrigger_BesideAViewsOwn()
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches(
+            "create table t (k int primary key, v int); insert t values (1, 1); create table h (a varchar(9), k int)",
+            "create view w as select k, v from t",
+            "create view x as select k, v from t",
+            "create trigger td on t instead of delete as insert h select 'table', k from deleted",
+            "create trigger wd on w instead of delete as begin insert h select 'view', k from deleted; delete t where k in (select k from deleted) end",
+            "delete w where k = 1");
+        AreEqual("table 1,view 1", sim.ExecuteScalar("select string_agg(concat(a, ' ', k), ',') within group (order by a) from h"));
+        _ = sim.AssertSqlError("merge x using (values (1, 0)) s (k, n) on s.k = x.k when matched and s.n = 1 then delete when matched then update set v = 2;", 5316);
+    }
 }
