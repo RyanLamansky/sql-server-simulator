@@ -139,7 +139,7 @@ internal sealed class NVarcharSqlType : SqlType
     public static NVarcharSqlType Get(int length, Collation collation, Coercibility coercibility, bool jsonText = false) =>
         length is not (0 or SqlType.MaxLengthSentinel) and (< 1 or > 4000)
             ? throw new ArgumentOutOfRangeException(nameof(length), $"nvarchar length must be 1-4000, 0 (unspecified), or -1 (MAX); got {length}.")
-            : cache.GetOrAdd(((short)length, collation, coercibility, jsonText), static key => new NVarcharSqlType(key.Length, key.Collation, key.Coercibility, key.JsonText));
+            : cache.GetOrAdd(((short)length, collation.ForUnicodeStorage(), coercibility, jsonText), static key => new NVarcharSqlType(key.Length, key.Collation, key.Coercibility, key.JsonText));
 
     /// <summary>This type with the <see cref="jsonText"/> mark.</summary>
     public NVarcharSqlType AsJsonText() => Get(this.length, this.collation, this.coercibility, jsonText: true);
@@ -172,7 +172,7 @@ internal sealed class SystemNameSqlType : SqlType
 
     /// <summary>The <c>sysname</c> in <paramref name="collation"/> at <paramref name="coercibility"/>.</summary>
     public static SystemNameSqlType Get(Collation collation, Coercibility coercibility) =>
-        cache.GetOrAdd((collation, coercibility), static key => new SystemNameSqlType(key.Collation, key.Coercibility));
+        cache.GetOrAdd((collation.ForUnicodeStorage(), coercibility), static key => new SystemNameSqlType(key.Collation, key.Coercibility));
 
     public override int Precedence => 6;
 
@@ -545,7 +545,7 @@ internal sealed class NCharSqlType : SqlType
     public static NCharSqlType Get(int length, Collation collation, Coercibility coercibility) =>
         length is < 1 or > 4000
             ? throw new ArgumentOutOfRangeException(nameof(length), $"nchar length must be 1-4000; got {length}.")
-            : cache.GetOrAdd(((short)length, collation, coercibility), static key => new NCharSqlType(key.Item1, key.Item2, key.Item3));
+            : cache.GetOrAdd(((short)length, collation.ForUnicodeStorage(), coercibility), static key => new NCharSqlType(key.Item1, key.Item2, key.Item3));
 
     private static readonly ConcurrentDictionary<(short, Collation, Coercibility), NCharSqlType> cache = new();
 }

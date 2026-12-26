@@ -181,7 +181,7 @@ Being filter-only, none of it moves a sibling out of the containment pass: `HAVI
 
 An **`IN` list carrying its own left operand** answers the same pair, because `x IN (…, x, …)` *is* `x IS NOT NULL`: a non-NULL `x` matches itself and a NULL one leaves every comparison UNKNOWN.
 So `WHERE x NOT IN (x / 0, x)` and the `NOT x IN (…)` spelling answer no rows in either element order, matching real.
-The un-negated form is left alone deliberately — see the plan-dependent list below.
+The un-negated list isn't folded but read, from its end up to the first match, which shows where an element raises: `x IN (x / 0, x)` answers, `x IN (x, x / 0)` is Msg 8134, and so is `a IN (2, 3, 0, a / 0)` for an `a` of 2 (probed 2026-12-26 against SQL Server 2025; [`arithmetic.md`](arithmetic.md#the-type-a-comparison-reads)).
 Only a whole column reference read through parentheses matches, which is the only spelling that provably names the same column.
 
 ### A never-TRUE HAVING empties the whole statement
@@ -248,13 +248,6 @@ The folded node keeps its **equality** shape readable to the seek planners, so `
   **Settled — don't re-pitch:** real doesn't guarantee its own answer here, since a plan or cost-model choice flips it.
 - **`NULL <op> ANY | ALL (SELECT …)`.** Real runs the subquery for row existence but drops its projection, so `NULL <> ALL (SELECT a * 2000000000 FROM t)` answers no rows where the simulator raises Msg 8115.
   Folding it isn't available — the answer over an *empty* subquery is TRUE, not UNKNOWN — so this needs an existence-only execution path.
-- **An un-negated `IN` list carrying its own left operand.** `x IN (…, x, …)` is `x IS NOT NULL` and could be folded, but real doesn't settle it consistently: `WHERE x IN (x / 0, x)` answers rows there while moving the same self element to the front — `WHERE x IN (x, x / 0)` — raises Msg 8134.
-  Two written orders of one semantic list, two answers, so folding it would answer where real raises.
-  The simulator keeps its own left-to-right evaluation; the negated spelling, whose two orders *do* agree on real, is settled by the never-TRUE rule above.
-  **Settled — don't re-pitch:** real doesn't guarantee which element it reaches first, so there is no rule to match.
-- **An `IN` list evaluates every element on real**, even after an earlier one matched: `WHERE a IN (2, 3, 0, a / 0)` is Msg 8134 there and answers rows here.
-  The simulator keeps its left-to-right short-circuit, which costs an error real raises but avoids evaluating a long literal list per row.
-  (A list carrying a NULL constant under a negation is settled by the never-TRUE rule above and never reaches this.)
 - **Real's runtime want-TRUE cutoff in a `CASE WHEN` / `IIF` condition.** There real evaluates left to right and stops as soon as the answer can't be TRUE, which is order-sensitive rather than a fold: `CASE WHEN 5 BETWEEN NULL AND 1 / 0 …` answers `F` while `CASE WHEN 5 BETWEEN 1 / 0 AND NULL …` raises.
   Applying the compile-time never-TRUE rule at those sites would answer for the second shape too — the over-permissive direction — so the condition sites keep evaluating as written.
 

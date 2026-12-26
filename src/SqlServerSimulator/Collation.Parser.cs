@@ -379,6 +379,14 @@ internal abstract partial class Collation
     /// </summary>
     private static Collation CreateInstance(string name, string prefix, PrefixInfo prefixInfo, int? version, int? codePage, CollationFlags flags)
     {
+        var body = CreateBody(name, prefix, prefixInfo, version, codePage, flags);
+        if (body.ForVarcharStorage() is var varcharBody && !ReferenceEquals(varcharBody, body))
+            varcharBody.unicodeBody = body;
+        return body;
+    }
+
+    private static Collation CreateBody(string name, string prefix, PrefixInfo prefixInfo, int? version, int? codePage, CollationFlags flags)
+    {
         var description = BuildDescription(name, prefix, prefixInfo, version, codePage, flags);
         var isUtf8 = flags.HasFlag(CollationFlags.Utf8);
         var ansiCodePage = ResolveAnsiCodePage(prefix, codePage, flags);

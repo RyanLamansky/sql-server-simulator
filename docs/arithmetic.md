@@ -88,10 +88,21 @@ Legal pairs take their result from the precedence chart (`SqlType.Precedence`, t
 - `CAST('2024-01-01' AS datetime) - 1.5` is `2023-12-30 12:00`: a `datetime` / `smalldatetime` meeting a number, string, bit or binary under `+` / `-` converts the partner to itself and combines day counts, so `1.5 - <2024-01-01>` lands in 1776, and the partner rounds to the result's own grid first (`smalldatetime + 0.0003` adds nothing, `+ 0.0004` a minute).
 - A binary or `timestamp` meeting a number takes that number's type — including a `decimal`, read as the `numeric` byte form (`decimal(5,2) + 0x0502000196000000` is `decimal(6,2)` 3.00) — and a string does the same; `bit` does too against a `decimal`, so `bit * decimal(5,2)` is the decimal(5,2) pair's `decimal(11,4)` where `tinyint * decimal(5,2)` is `decimal(9,2)`.
 - Two binaries (a `timestamp` included) concatenate under `+`; a `timestamp` counts 40 toward the result's declared length (`varbinary(4) + timestamp` is `varbinary(44)`) though its value is 8 bytes.
-- `date` unifies with `datetime` / `smalldatetime` to the partner, so a `COALESCE` or a `UNION` over a date before 1753 (1900) raises Msg 242, but a comparison of the two never does, in whatever form, by an index, a scan or a join: `d = @datetime` over a column holding `0001-01-01` answers (`SqlType.PromoteToCompare`, `DateComparisonTests`; probed 2026-12-26 against SQL Server 2025).
 - `time` unifies with `datetime` / `smalldatetime` / `datetime2` / `datetimeoffset` to the partner, at the larger fractional precision.
 
 Oracle: `TypePairLegalityTests`.
+
+### The type a comparison reads
+
+A comparison reads its operands in the type they unify to, save where that couldn't hold what they are compared by (`SqlType.PromoteToCompare`, `BooleanExpression.ComparesExactly`; probed 2026-12-26 against SQL Server 2025, 78,000 queries over every pair of 25 types compared, unified, computed with and converted; `MixedTypeComparisonTests`, `DateComparisonTests`):
+
+- A `date` beside a `datetime` or `smalldatetime`: `d = @datetime` over a column holding `0001-01-01` answers, where a `COALESCE` or a `UNION` of the two raises Msg 242.
+- Exact numbers, by value however many digits that takes: a `bigint` past what a `money` holds is above every one, and a `decimal(38, 0)` compares with a `decimal(38, 20)`, where unifying either overflows.
+- A string beside a `datetime2(n)`, `datetimeoffset(n)` or `time(n)`, to the 100 nanoseconds: `'2020-01-01T00:00:00.4'` is above a `datetime2(0)`'s midnight, to which unifying them rounds it.
+- A `varchar` beside an `nvarchar`, by the collation's Unicode rules on either side ([`collations.md`](collations.md#type-side-wiring)).
+
+An `IN` list is read from its last element, which shows only where one doesn't convert: `'1.5' IN (1, 1.5)` is true, and `IN (1.5, 1)` raises Msg 245.
+A list holding a constant that doesn't convert raises in real before any element is compared, where the simulator answers if a later one matches (a divergence).
 
 ## Integer ↔ string promotion
 Cross-category `int ↔ string` lands the integer's specific subtype (`tinyint + '3'` stays tinyint; `bigint + '3'` stays bigint).

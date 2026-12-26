@@ -43,15 +43,42 @@ internal abstract partial class SqlType
 
     /// <summary>
     /// The type a comparison reads two operands in: the one they unify to, save
-    /// that a <c>date</c> beside a <c>datetime</c> or <c>smalldatetime</c> is
-    /// compared, not converted, so one before 1753 is before them all, where a
-    /// <c>COALESCE</c> or a <c>UNION</c> of the two raises Msg 242 (probed
-    /// 2026-12-26 against SQL Server 2025).
+    /// where that couldn't hold what they are compared by (probed 2026-12-26
+    /// against SQL Server 2025).
     /// </summary>
-    public static SqlType PromoteToCompare(SqlType a, SqlType b) =>
-        (a, b) is (DateSqlType, DateTimeSqlType or SmallDateTimeSqlType) or (DateTimeSqlType or SmallDateTimeSqlType, DateSqlType)
+    /// <remarks>
+    /// <list type="bullet">
+    /// <item>A <c>date</c> beside a <c>datetime</c> or <c>smalldatetime</c>: one
+    /// before 1753 is before them all, where a <c>COALESCE</c> or a <c>UNION</c>
+    /// of the two raises Msg 242.</item>
+    /// <item>An integer beside a money: a <c>bigint</c> past what a <c>money</c>
+    /// holds is above every one, and an <c>int</c> above every
+    /// <c>smallmoney</c>, where unifying them overflows.</item>
+    /// <item>A string beside a <c>datetime2</c>, <c>datetimeoffset</c> or
+    /// <c>time</c>: it is read to the 100 nanoseconds whatever the other's
+    /// precision, so <c>'2020-01-01T00:00:00.4'</c> is above a
+    /// <c>datetime2(0)</c>'s midnight, to which unifying them rounds it.</item>
+    /// </list>
+    /// </remarks>
+    public static SqlType PromoteToCompare(SqlType a, SqlType b)
+    {
+        var common = (a, b) is (DateSqlType, DateTimeSqlType or SmallDateTimeSqlType) or (DateTimeSqlType or SmallDateTimeSqlType, DateSqlType)
             ? GetDateTime2(7)
             : Promote(a, b);
+        return common.Category switch
+        {
+            SqlTypeCategory.Money when a == BigInt || b == BigInt => GetDecimal(38, 4),
+            SqlTypeCategory.Money when IsIntegerCategory(a) || IsIntegerCategory(b) => Money,
+            SqlTypeCategory.DateTime when IsStringCategory(a) || IsStringCategory(b) => common switch
+            {
+                DateTime2SqlType => GetDateTime2(7),
+                DateTimeOffsetSqlType => GetDateTimeOffset(7),
+                TimeSqlType => GetTime(7),
+                _ => common,
+            },
+            _ => common,
+        };
+    }
 
     /// <summary>
     /// <see cref="Promote"/> for operands whose diagnostic
@@ -117,6 +144,19 @@ internal abstract partial class SqlType
             _ => column.PairClass == TypePairClass.Binary && common.PairClass == TypePairClass.Binary,
         };
     }
+
+    /// <summary>
+    /// Whether two exact numbers, a decimal one of them, have more digits
+    /// between them, on both sides of the point, than one decimal holds: a
+    /// <c>bigint</c> and a <c>decimal(38, 20)</c>, say.
+    /// </summary>
+    public static bool OutgrowDecimal(SqlType a, SqlType b) =>
+        (a is DecimalSqlType || b is DecimalSqlType) && DecimalEnvelope(a) is var (pa, sa) && DecimalEnvelope(b) is var (pb, sb)
+            && Math.Max(pa - sa, pb - sb) + Math.Max(sa, sb) > 38;
+
+    /// <summary><paramref name="value"/>, an exact number, as the decimal of its own envelope.</summary>
+    public static Decimal38 ToOwnDecimal(SqlValue value) =>
+        DecimalEnvelope(value.Type) is var (precision, scale) ? value.CoerceTo(GetDecimal(precision, scale)).AsDecimal38 : throw new ArgumentException($"{value.Type} is no exact number.", nameof(value));
 
     /// <summary>The (precision, scale) an exact-numeric arm takes as a decimal, or null for any other.</summary>
     private static (int Precision, int Scale)? DecimalEnvelope(SqlType type) => type switch

@@ -2243,10 +2243,9 @@ internal abstract class BooleanExpression : ExpressionNode
         // for the `NOT x IN (…)` spelling, and raises the operand's own error
         // for the un-negated `WHERE x IN (<bad>, NULL)`.
         // The list's own left operand written again reads the same way (see
-        // AnySelfReference), so it answers both properties too — but only the
-        // negated half matches real: it settles `x NOT IN (x / 0, x)` in either
-        // element order, while the un-negated `x IN (x / 0, x)` raises there
-        // for one written order and answers for the other.
+        // AnySelfReference), so it answers both properties too. Real settles
+        // `x NOT IN (x / 0, x)` so in either element order, and the un-negated
+        // list by reading it, from its end.
         internal override bool IsNeverTrue => negated && (AnyNullConstant(candidates) || selfReferenced);
 
         internal override bool IsNeverFalse => !negated && (AnyNullConstant(candidates) || selfReferenced);
@@ -2264,7 +2263,10 @@ internal abstract class BooleanExpression : ExpressionNode
             var sawNull = false;
             var sourceIsConstant = this.sourceIsConstant ??= IsRuntimeConstant(source);
             var candidatesAreConstant = this.candidatesAreConstant ??= Array.ConvertAll(candidates, IsRuntimeConstant);
-            for (var i = 0; i < candidates.Length; i++)
+            // Real compares with the last of the list first, which shows where
+            // an element raises: '1.5' IN (1, 1.5) is true, and IN (1.5, 1)
+            // doesn't convert (probed 2026-12-26 against SQL Server 2025).
+            for (var i = candidates.Length - 1; i >= 0; i--)
             {
                 var c = candidates[i].Run(runtime);
                 if (c.IsNull)
@@ -2823,15 +2825,14 @@ internal abstract class BooleanExpression : ExpressionNode
         /// The <see cref="SqlTypeCategory.Other"/> family is excluded outright:
         /// <c>sql_variant</c> carries its own per-value type, and the binary
         /// types compare across declared lengths that their hash doesn't share.
-        /// So is a <c>datetime</c> beside a <c>datetime2</c> or
-        /// <c>datetimeoffset</c> (<see cref="ComparesAtExactDateTime"/>).
+        /// So is a pair no one type stands for (<see cref="ComparesExactly"/>).
         /// </summary>
         internal static bool QualifiesForHashing(SqlType source, SqlType column) =>
             source.Category == column.Category
                 && source.Category != SqlTypeCategory.Other
                 && !source.IsLob
                 && !column.IsLob
-                && !ComparesAtExactDateTime(source, column);
+                && !ComparesExactly(source, column);
 
         /// <summary>
         /// Hashes every value at <paramref name="promoted"/>, or gives up
@@ -3351,7 +3352,7 @@ internal abstract class BooleanExpression : ExpressionNode
         {
             if (SqlType.PairError(TypePairOperation.Compare, l.Type, r.Type, operatorName) is { } error)
                 throw error;
-            if (ExactDateTimeOrder(l, r) is { } order)
+            if (ExactOrder(l, r) is { } order)
                 return compare(SqlValue.FromInt32(order), SqlValue.FromInt32(0));
             common = ComparisonType(l.Type, r.Type, leftIsConstant, rightIsConstant);
             typeMemo?.Keep(l.Type, r.Type, common);
@@ -3362,20 +3363,31 @@ internal abstract class BooleanExpression : ExpressionNode
     }
 
     /// <summary>
-    /// A <c>datetime</c> compared with a <c>datetime2</c> or
-    /// <c>datetimeoffset</c> compares at its exact 1/300-second value rather
-    /// than the 100-nanosecond one it converts to, so <c>.003</c> is above
-    /// <c>datetime2</c> <c>.0033333</c> and equal to nothing it can name
-    /// (probed 2026-10-02 against SQL Server 2025). Answers the operands'
-    /// order in units of a third of a tick, or null for any other pair.
+    /// The operands' order where no one type holds both of what they are
+    /// compared by (<see cref="ComparesExactly"/>), or null for any other pair.
     /// </summary>
-    private static int? ExactDateTimeOrder(SqlValue l, SqlValue r) =>
-        ComparesAtExactDateTime(l.Type, r.Type) ? ThirdTicks(l).CompareTo(ThirdTicks(r)) : null;
+    private static int? ExactOrder(SqlValue l, SqlValue r) =>
+        ComparesAtExactDateTime(l.Type, r.Type) ? ThirdTicks(l).CompareTo(ThirdTicks(r))
+        : SqlType.OutgrowDecimal(l.Type, r.Type) ? SqlType.ToOwnDecimal(l).CompareTo(SqlType.ToOwnDecimal(r))
+        : null;
+
+    /// <summary>
+    /// Whether a comparison of the two types reads each operand at its own exact
+    /// value, there being no type to convert both to: a <c>datetime</c> beside a
+    /// <c>datetime2</c> or <c>datetimeoffset</c>
+    /// (<see cref="ComparesAtExactDateTime"/>), and two exact numbers with more
+    /// digits between them than a decimal holds, which real compares by value
+    /// however many that takes (probed 2026-12-26 against SQL Server 2025). A
+    /// key both sides are coerced to can't stand for such a pair.
+    /// </summary>
+    internal static bool ComparesExactly(SqlType left, SqlType right) => ComparesAtExactDateTime(left, right) || SqlType.OutgrowDecimal(left, right);
 
     /// <summary>
     /// Whether a comparison of the two types reads the <c>datetime</c> side at
-    /// its exact value (<see cref="ExactDateTimeOrder"/>) rather than at the
-    /// one it converts to. A key both sides are coerced to can't hold that
+    /// its exact 1/300-second value rather than at the 100-nanosecond one it
+    /// converts to, so <c>.003</c> is above
+    /// <c>datetime2</c> <c>.0033333</c> and equal to nothing it can name
+    /// (probed 2026-10-02 against SQL Server 2025). A key both sides are coerced to can't hold that
     /// value, so a hashed match or a seek bound declines the pair: a hash
     /// would pair <c>.003</c> with <c>.0033333</c>, and a strict bound would
     /// lose the row its value rounds onto.
@@ -3392,8 +3404,8 @@ internal abstract class BooleanExpression : ExpressionNode
     };
 
     /// <summary>
-    /// The type two differently-typed operands compare in: the unification's,
-    /// save that a string or a binary beside a <em>constant</em>
+    /// The type two differently-typed operands compare in:
+    /// <see cref="SqlType.PromoteToCompare"/>'s, save that a string or a binary beside a <em>constant</em>
     /// <c>tinyint</c> or <c>smallint</c> — a literal, a variable, anything
     /// reading no column — compares as <c>int</c>: `'300' = CAST(1 AS
     /// tinyint)` is false and `0xFF00 > CAST(-3 AS smallint)` reads the binary
@@ -3406,12 +3418,15 @@ internal abstract class BooleanExpression : ExpressionNode
         return (common == SqlType.TinyInt || common == SqlType.SmallInt)
             && ((WidensSmallInteger(left) && rightIsConstant) || (WidensSmallInteger(right) && leftIsConstant))
             ? SqlType.Int32
-            // An integer beside a smallmoney compares as money, so an int past
-            // smallmoney's range compares rather than overflowing.
-            : common == SqlType.SmallMoney && (SqlType.IsIntegerCategory(left) || SqlType.IsIntegerCategory(right))
-                ? SqlType.Money
-                : common;
+            : common;
     }
+
+    /// <summary>
+    /// <see cref="ComparisonType"/> of a column of <paramref name="column"/> and
+    /// what <paramref name="value"/> evaluated to, for a seek of the column.
+    /// </summary>
+    internal static SqlType ComparisonTypeOfSeek(SqlType column, SqlType valueType, Expression value) =>
+        ComparisonType(column, valueType, rightIsConstant: valueType.Category == SqlTypeCategory.Integer && WidensSmallInteger(column) && IsRuntimeConstant(value));
 
     /// <summary>
     /// Whether <paramref name="expression"/> reads no column — a literal, a

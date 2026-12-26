@@ -685,14 +685,17 @@ public sealed class CompileTimePredicateFoldTests
         AreEqual(0, RowCount(Seeded(), sql));
 
     [TestMethod]
-    // Un-negated the list can still be TRUE, so the elements run — and real
-    // raises for one written element order and answers for the other, so the
-    // simulator keeps its own left-to-right evaluation.
-    [DataRow("select b from t where b in (a / 0, b)")]
+    // Un-negated the list can still be TRUE, so the elements run, the last one
+    // first, and one that raises ahead of the match does.
+    [DataRow("select b from t where b in (b, a / 0)")]
     // A different column isn't the same operand.
     [DataRow("select b from t where b not in (a / 0, a)")]
     public void InCarryingItsOwnOperand_StillEvaluatesTheElements(string sql) =>
         _ = Seeded().AssertSqlError(sql, 8134);
+
+    [TestMethod]
+    public void InCarryingItsOwnOperandLast_NeverReachesTheOthers() =>
+        AreEqual(3, RowCount(Seeded(), "select b from t where b in (a / 0, b)"));
 
     // === COUNT of an expression real types NOT NULL ===
 

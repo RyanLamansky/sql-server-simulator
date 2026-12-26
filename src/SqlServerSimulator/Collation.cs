@@ -380,6 +380,17 @@ internal abstract partial class Collation : IComparer<string>, IEqualityComparer
     /// </summary>
     internal virtual Collation ForVarcharStorage() => this;
 
+    // The body this one is the varchar sibling of, set as the pair is made.
+    private Collation? unicodeBody;
+
+    /// <summary>
+    /// The way back from <see cref="ForVarcharStorage"/>, for an nvarchar type
+    /// that takes its collation from a varchar operand: a <c>varchar</c>
+    /// <c>'æ'</c> equals <c>N'ae'</c> on either side of the <c>=</c>, though no
+    /// <c>varchar</c> <c>'ae'</c> (probed 2026-12-26 against SQL Server 2025).
+    /// </summary>
+    internal Collation ForUnicodeStorage() => this.unicodeBody ?? this;
+
     /// <summary>
     /// How a sort orders two values this collation ties — nonzero only for the
     /// <c>Pref</c> names' <c>varchar</c> data, which puts an uppercase spelling

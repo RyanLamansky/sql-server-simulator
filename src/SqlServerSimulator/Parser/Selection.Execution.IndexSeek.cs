@@ -1704,6 +1704,8 @@ internal sealed partial class Selection
         if (ComparesAsVariant(columnType, evaluated.Type))
             return BoundEval.Decline;
 
+        if (SqlType.OutgrowDecimal(columnType, evaluated.Type))
+            return BoundEval.Decline;
         if (BooleanExpression.ComparesAtExactDateTime(columnType, evaluated.Type))
             return rounding == ExactRounding.Decline ? BoundEval.Decline : ExactDateTimeBound(evaluated, columnType, rounding, out value);
 
@@ -1716,7 +1718,7 @@ internal sealed partial class Selection
 
         try
         {
-            common = SqlType.PromoteToCompare(columnType, evaluated.Type);
+            common = BooleanExpression.ComparisonTypeOfSeek(columnType, evaluated.Type, expr);
             value = evaluated.CoerceTo(common);
         }
         catch (Exception ex) when (ex is NotSupportedException or SimulatedSqlException)
@@ -4804,7 +4806,7 @@ internal sealed partial class Selection
             if (value.IsNull)
                 continue;
 
-            if (ComparesAsVariant(columnType, value.Type))
+            if (ComparesAsVariant(columnType, value.Type) || SqlType.OutgrowDecimal(columnType, value.Type))
                 return null;
 
             if (columnType.Category == SqlTypeCategory.String
@@ -4818,7 +4820,7 @@ internal sealed partial class Selection
             SqlType promoted;
             try
             {
-                promoted = SqlType.PromoteToCompare(columnType, value.Type);
+                promoted = BooleanExpression.ComparisonTypeOfSeek(columnType, value.Type, valueSide);
             }
             catch (Exception ex) when (ex is NotSupportedException or SimulatedSqlException)
             {
