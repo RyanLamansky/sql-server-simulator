@@ -840,7 +840,13 @@ partial class Simulation
             // the doomed state rather than a rollback. Applied at the
             // innermost frame and marked, so an outer frame re-raising the
             // same exception doesn't ask twice.
-            ApplyXactAbortPromotion(connection, ex, batch.CurrentStatement.ChangesTableStructure, IsDeferredCompileError(ex) && !ex.EndedCalledBatch ? batch.TryFrameDepth : 0);
+            //
+            // A statement only being compiled touches no transaction: its
+            // error may be one that waits for the run — an INSERT into the
+            // #temp table the body creates — and is judged as the batch's, or
+            // the call's, when it isn't.
+            if (!batch.IsSkipping)
+                ApplyXactAbortPromotion(connection, ex, batch.CurrentStatement.ChangesTableStructure, IsDeferredCompileError(ex) && !ex.EndedCalledBatch ? batch.TryFrameDepth : 0);
             return ex;
         }
 
@@ -1380,8 +1386,9 @@ partial class Simulation
             // dispatch is conceptually "didn't run" — the surrounding scope owns
             // @@ERROR). Successful real statements clear @@ERROR to 0 unless the
             // statement explicitly opted out (RAISERROR sev ≤ 10 WITH SETERROR
-            // wrote its own number and asked us not to clobber it).
-            if (!batch.IsSkipping && !batch.CurrentStatement.SuppressErrorReset)
+            // wrote its own number and asked us not to clobber it). One holding
+            // the statement whose error ended the batch leaves its number.
+            if (!batch.IsSkipping && !batch.CurrentStatement.SuppressErrorReset && !batch.BatchAborted)
                 connection.LastErrorNumber = 0;
 
             // Stamp the session TEXTSIZE in effect when this statement produced

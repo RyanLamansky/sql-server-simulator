@@ -176,6 +176,9 @@ A doomed transaction then:
 - is rolled back at end of batch with **Msg 3998** class 16 state 1 (*"Uncommittable transaction is detected at the end of the batch. The transaction is rolled back."*), emitted after the batch's own results.
 - is cleared only by `ROLLBACK`, after which the batch runs on normally.
 
+**Compiling rolls nothing back.** A batch or body is walked before it runs, and a name the walk can't find waits for the run: the `#temp` table the text itself creates, most of all.
+Under the option that miss ends no transaction, where a compile error that refuses the batch does, as one its run raised would (`CompileLeavesTransactionTests`, probed 2026-12-27 against SQL Server 2025 over 177 batches).
+
 **Scoping.** Unlike the six ANSI toggles (which a module body ignores), `SET XACT_ABORT` inside a procedure, trigger or dynamic-SQL body takes effect for that body and reverts when it returns; a body with no `SET` of its own inherits the caller's.
 `SimulatedDbConnection.SessionOptionScope` captures and restores it — together with `ROWCOUNT` and `DATEFIRST`, which scope identically — at the three invocation seams and around a parameterized ad-hoc command.
 `@@OPTIONS & 16384` reports the setting (`OptionsExpression`); a fresh session reads 5432 with the bit clear under SqlClient and 5176 under sqlcmd, whose difference is `QUOTED_IDENTIFIER` alone.

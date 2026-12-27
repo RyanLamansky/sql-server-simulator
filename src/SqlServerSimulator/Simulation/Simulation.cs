@@ -1958,6 +1958,7 @@ public sealed partial class Simulation
                             yield return underXactAbort;
                         yield break;
                     }
+                    ApplyXactAbortPromotion(batch.Connection, compileError);
                     batch.Connection.LastErrorNumber = compileError.Number;
                     // What FIPS_FLAGGER flagged as the walk read goes out first.
                     foreach (var message in DrainPendingMessages(batch.Connection))
@@ -2026,6 +2027,7 @@ public sealed partial class Simulation
                 doomed.EndRollback();
                 var endOfBatch = SimulatedSqlException.UncommittableTransactionAtEndOfBatch();
                 endOfBatch.ResolveDiagnostics(1, batch.LineOffset, batch.ErrorProcedureName);
+                batch.Connection.LastErrorNumber = endOfBatch.Number;
                 yield return new SimulatedErrorOutcome(endOfBatch);
             }
             // An sp_executesql scope, like a procedure's, that ends with
