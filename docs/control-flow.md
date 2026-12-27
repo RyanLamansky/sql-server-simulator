@@ -465,8 +465,7 @@ Msg 105's echo of an unclosed literal is cut the same way.
 `NOWAIT` is accepted and ignored (no streaming model).
 `SETERROR` is the load-bearing option for severity ≤ 10: it forces `@@ERROR` to 50000 for the next statement to read; without it, sev ≤ 10 leaves `@@ERROR` untouched.
 
-**Grammar restriction**: `msg` / severity / state / sub args accept only literals, signed numeric literals, `@variable` references, and — as a substitution — `NULL` — arbitrary expressions (`CAST(...)`, function calls, arithmetic) raise Msg 102 at parse time.
-Matches real SQL Server's grammar (probe-confirmed).
+**Grammar restriction**: `msg` / severity / state / sub args accept only literals, signed numeric literals, `@variable` references, and — as a substitution — `NULL` or an `@@` variable such as `@@SERVERNAME`; arbitrary expressions (`CAST(...)`, function calls, arithmetic) raise Msg 102 at parse time, as does an `@@` variable anywhere else (probed 2026-12-27 against SQL Server 2025).
 
 **Severity 19 and up** takes `WITH LOG` (Msg 2754 without it), and `WITH LOG` takes a sysadmin — which the in-process default is, as it passes every server-scope gate.
 **Severity 20 and up ends the session** (probed 2026-09-25 against SQL Server 2025): the raised error arrives followed by Msg 2745 (`Process ID n has raised user error 50000, severity 20. SQL Server is terminating this process.`), Msg 596 at severity 21 and the severity-20 Msg 0 `A severe error occurred on the current command.  The results, if any, should be discarded.`; the transaction rolls back, no `CATCH` intercepts it, the rest of the batch never runs, and the connection is closed once the command has delivered it — `SimulatedDbConnection.SessionEnding`, read by the command wrapper, and over the TDS endpoint the socket closes too.

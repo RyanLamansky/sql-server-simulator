@@ -299,6 +299,21 @@ internal abstract class Expression : ExpressionNode
     }
 
     /// <summary>
+    /// The value of the <c>@@</c> variable the cursor is on, for a statement
+    /// whose grammar takes one there but no expression around it; the cursor
+    /// is left past it.
+    /// </summary>
+    internal static SqlValue ReadSystemVariable(BatchContext batch)
+    {
+        var context = batch.Parser;
+        var variable = ParseLeadingAtom(context);
+        context.MoveNextOptional();
+        return batch.IsSkipping
+            ? SqlValue.Null(variable.GetSqlType(batch, static name => throw SimulatedSqlException.ColumnReferenceNotAllowed(name)))
+            : variable.Run(new RuntimeContext(static name => throw SimulatedSqlException.ColumnReferenceNotAllowed(name), batch));
+    }
+
+    /// <summary>
     /// Dispatches the leading token of a primary to its atom expression.
     /// Extracted (and kept off the hot postfix / binary path) so its large
     /// switch doesn't inflate the recursive frame that deep function / paren
@@ -711,7 +726,9 @@ internal abstract class Expression : ExpressionNode
                             expression = ClrTypeMemberCall.ParseStatic(staticType, context);
                             continue;
                         }
-                        if (colonRef.ReferencedName.Count != 1)
+                        // The system types' may be written with their schema
+                        // (probed 2026-12-27 against SQL Server 2025).
+                        if (colonRef.ReferencedName is { Count: not 1, ImmediateQualifier: var typeSchema } && !BuiltInToken.Equals(typeSchema ?? "", "sys"))
                             throw SimulatedSqlException.SyntaxErrorNear(context);
                         var typePrefixCollation = context.Batch.CurrentDatabase.Collation;
                         expression = typePrefixCollation.Equals(typeName, "hierarchyid")

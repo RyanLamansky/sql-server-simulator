@@ -241,7 +241,8 @@ partial class Simulation
             }
             else
             {
-                columnNames = body.ColumnNames[..^browseHidden];
+                // A document's column belongs to the client's result alone.
+                columnNames = Selection.SettleOwnColumnNames(context, body.IsForClauseDocument ? [""] : body.ColumnNames[..^browseHidden], cteName.Value);
             }
             if (browseHidden > 0)
                 columnNames = [.. columnNames, .. Enumerable.Range(columnNames.Length, browseHidden).Select(body.TrailingHiddenName)];
@@ -490,10 +491,11 @@ partial class Simulation
             var combined = branches[0].plan;
             for (var i = 1; i < branches.Count; i++)
                 combined = Selection.CombineSetOps(combined, branches[i].plan, branches[i].op, namesOwnCollation: false);
-            return Selection.KeyConstantBranches(combined);
+            return Selection.ParseOptionalForClause(context, Selection.KeyConstantBranches(combined), scope, branches.Count > 1 || firstBranch.IsSetOperationResult);
         }
 
         binding.IsRecursive = true;
+        _ = Selection.ParseOptionalForClause(context, firstBranch, scope, isSetOperation: true);
 
         // Recursive CTE — every operator separating branches must be
         // UNION ALL (Msg 252); type equality strict per column (Msg 240);

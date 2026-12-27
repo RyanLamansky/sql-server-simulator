@@ -83,7 +83,7 @@ Anchored test vectors live in `HierarchyIdOrdPathTests` (Tests.Internal); the by
 
 `Expression.cs` gains two cases in the binary-operator loop:
 
-- **`Operator { Character: ':' }`** — recognizes the `hierarchyid::` type-scope shape (requires a second `:` immediately after, plus the prior `Reference` token to be the bare 1-part name `hierarchyid`, case-insensitive).
+- **`Operator { Character: ':' }`** — recognizes the `hierarchyid::` type-scope shape (requires a second `:` immediately after, plus the prior `Reference` token to be the name `hierarchyid`, case-insensitive, alone or as `sys.hierarchyid`).
   Dispatches to `HierarchyIdStaticCall.Parse`.
   The same dispatch path also handles `geography::` / `geometry::` (see [`spatial.md`](spatial.md)).
 

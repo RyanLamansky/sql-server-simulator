@@ -2746,6 +2746,35 @@ internal sealed partial class Selection
 
 
     /// <summary>
+    /// The column names of a derived table or common table expression written
+    /// without a list of them, where each column has to have a name (Msg 8155
+    /// for those without, probed 2026-09-27 and, for a CTE nothing reads as
+    /// for any other, 2026-12-27 against SQL Server 2025) and no two the same.
+    /// </summary>
+    internal static string[] SettleOwnColumnNames(ParserContext context, string[] projectedNames, string qualifier)
+    {
+        List<int>? unnamed = null;
+        for (var i = 0; i < projectedNames.Length; i++)
+        {
+            if (string.IsNullOrEmpty(projectedNames[i]))
+                (unnamed ??= []).Add(i + 1);
+        }
+        if (unnamed is not null)
+        {
+            // Real reports it and binds on: the unnamed columns just can't
+            // be referenced (probed 2026-09-27: `SELECT x1 FROM (SELECT 1)
+            // d` is Msg 8155 then Msg 207).
+            if (context.Batch.BindErrors is not { } report || (context.Token is not null && !report.Covers(context.Token)))
+                throw SimulatedSqlException.NoColumnNamesSpecified(unnamed, qualifier);
+            report.Record(SimulatedSqlException.NoColumnNamesSpecified(unnamed, qualifier), context.Token?.StartIndex ?? (report.Command.Length - 1));
+            return projectedNames;
+        }
+        // The projection's own names must be distinct too (probed
+        // 2026-09-24: `(SELECT 1 x, 2 x) d` is Msg 8156).
+        return RejectRepeatedColumnName(projectedNames, qualifier);
+    }
+
+    /// <summary>
     /// Applies a derived table's optional column-alias list —
     /// <c>(SELECT …) s(a, b)</c> — which renames every output column,
     /// overriding whatever the inner projection called them. Entered with the
@@ -2765,27 +2794,7 @@ internal sealed partial class Selection
             return projectedNames;
 
         if (context.Token is not Operator { Character: '(' })
-        {
-            List<int>? unnamed = null;
-            for (var i = 0; i < projectedNames.Length; i++)
-            {
-                if (string.IsNullOrEmpty(projectedNames[i]))
-                    (unnamed ??= []).Add(i + 1);
-            }
-            if (unnamed is not null)
-            {
-                // Real reports it and binds on: the unnamed columns just can't
-                // be referenced (probed 2026-09-27: `SELECT x1 FROM (SELECT 1)
-                // d` is Msg 8155 then Msg 207).
-                if (context.Batch.BindErrors is not { } report || (context.Token is not null && !report.Covers(context.Token)))
-                    throw SimulatedSqlException.NoColumnNamesSpecified(unnamed, qualifier);
-                report.Record(SimulatedSqlException.NoColumnNamesSpecified(unnamed, qualifier), context.Token?.StartIndex ?? (report.Command.Length - 1));
-                return projectedNames;
-            }
-            // The projection's own names must be distinct too (probed
-            // 2026-09-24: `(SELECT 1 x, 2 x) d` is Msg 8156).
-            return RejectRepeatedColumnName(projectedNames, qualifier);
-        }
+            return SettleOwnColumnNames(context, projectedNames, qualifier);
 
         var renamed = ParseColumnAliasList(context);
         if (projectedNames.Length > renamed.Length)

@@ -141,4 +141,25 @@ public sealed class UnusedCteTests
         var ex = sim.AssertSqlError("create procedure p1 as with c as (select * from h1) select 1", 422);
         Assert.Contains("Common table expression defined but not used.", ex.Message);
     }
+
+    /// <summary>Every column has a name, whether or not anything reads it or the expression (probed 2026-12-27 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("with b as (select 1), c as (select 2 x) select * from c", "No column name was specified for column 1 of 'b'.")]
+    [DataRow("with b as (select count(*) from h1) select 1 x from b", "No column name was specified for column 1 of 'b'.")]
+    [DataRow("with b as (select 1 union all select 2) select * from b", "No column name was specified for column 1 of 'b'.")]
+    [DataRow("with b as (select a, a + 1 from h1) update b set a = 2", "No column name was specified for column 2 of 'b'.")]
+    [DataRow("with b as (select 1 a for xml path('')) select 1 from b", "No column name was specified for column 1 of 'b'.")]
+    [DataRow("with b as (select 1), c as (select 2) select 1 from b, c", "No column name was specified for column 1 of 'b'.\nNo column name was specified for column 1 of 'c'.")]
+    public void UnnamedColumn_Msg8155(string sql, string messages)
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery(Setup);
+        AreEqual(messages, string.Join('\n', sim.AssertSqlError(sql, 8155).Errors.Select(static error => error.Message)));
+    }
+
+    [TestMethod]
+    [DataRow("with b as (select 1 a union all select 2) select sum(a) from b")]
+    [DataRow("with b(a) as (select 1 union all select 2) select sum(a) from b")]
+    public void ColumnNamedByTheFirstBranchOrTheList_Works(string sql)
+        => AreEqual(3, new Simulation().ExecuteScalar(sql));
 }

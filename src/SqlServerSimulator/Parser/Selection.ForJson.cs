@@ -114,7 +114,7 @@ partial class Selection
             }
         }
 
-        RejectSerializationInWriteStatement(inner, scope, forJson: true);
+        RejectSerializationInWriteStatement(context, inner, scope, forJson: true);
 
         if (rootSpecified && withoutArrayWrapper)
             throw SimulatedSqlException.ForJsonRootWithoutWrapperConflict();

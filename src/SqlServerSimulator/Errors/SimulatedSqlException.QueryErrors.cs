@@ -957,6 +957,14 @@ partial class SimulatedSqlException
         new($"'{name}' has fewer columns than were specified in the column list.", 8159, 16, 1);
 
     /// <summary>
+    /// Mimics SQL Server error 1086: <c>FOR XML</c> or <c>FOR JSON</c> over a
+    /// set operation anywhere but in a statement's own query (probed
+    /// 2026-12-27 against SQL Server 2025).
+    /// </summary>
+    internal static SimulatedSqlException ForClauseOverSetOperation() =>
+        new("The FOR XML and FOR JSON clauses are invalid in views, inline functions, derived tables, and subqueries when they contain a set operator. To work around, wrap the SELECT containing a set operator using derived table or common table expression or view and apply FOR XML or FOR JSON on top of it.", 1086, 15, 1);
+
+    /// <summary>
     /// Mimics SQL Server error 8155: a table-value-constructor derived table
     /// (<c>(VALUES …) alias</c>) carries no column-alias list, so column
     /// <paramref name="columnPosition"/> of <paramref name="alias"/> is
@@ -1410,6 +1418,22 @@ partial class SimulatedSqlException
     /// </summary>
     internal static SimulatedSqlException BrowseModeWithSetOperator() =>
         new("Browse mode is invalid for statements containing a UNION, INTERSECT or EXCEPT operator.", 198, 15, 1);
+
+    /// <summary>Msg 114: <c>FOR BROWSE</c> on a <c>SELECT</c> that assigns variables (probed 2026-12-27 against SQL Server 2025).</summary>
+    internal static SimulatedSqlException BrowseModeWithAssignment() =>
+        new("Browse mode is invalid for a statement that assigns values to a variable.", 114, 15, 1);
+
+    /// <summary>Msg 171: <c>FOR BROWSE</c> on the query an <c>INSERT</c> or <c>SELECT INTO</c> writes from (probed 2026-12-27 against SQL Server 2025).</summary>
+    internal static SimulatedSqlException BrowseModeInWriteStatement() =>
+        new("Browse mode cannot be used with INSERT, SELECT INTO, or UPDATE statements.", 171, 15, 1);
+
+    /// <summary>Msg 176: <c>FOR BROWSE</c> in a view, an inline function, a CTE, a derived table or a subquery (probed 2026-12-27 against SQL Server 2025).</summary>
+    internal static SimulatedSqlException BrowseModeInViews() =>
+        new("The FOR BROWSE clause is no longer supported in views.", 176, 15, 1);
+
+    /// <summary>Msg 16907: <c>FOR BROWSE</c> on a cursor's query (probed 2026-12-27 against SQL Server 2025).</summary>
+    internal static SimulatedSqlException BrowseModeInCursor() =>
+        new("'FOR BROWSE' is not allowed in cursor statements.", 16907, 16, 1);
 
     /// <summary>
     /// Mimics SQL Server's Msg 11501 — <c>sp_describe_first_result_set</c>'s

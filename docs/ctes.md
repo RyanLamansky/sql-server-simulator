@@ -18,11 +18,17 @@ Errors:
 - **Msg 252**: self-reference but no top-level UNION ALL splitting it from an anchor; also fires when UNION-without-ALL is used between branches.
 - **Msg 253**: one recursive branch references the CTE more than once.
 - **Msg 530**: MAXRECURSION exceeded.
+- **Msg 8155** for each column with no name, in the body or a list, whether or not anything reads the CTE (probed 2026-12-27 against SQL Server 2025).
 - **Msg 239** duplicate CTE name; **Msg 8158**/**8159** rename-list count mismatch; **Msg 1033** ORDER BY in CTE body without TOP/OFFSET/FETCH.
 
 **Msg 1033 covers all five constructs its own text names**, not just the CTE: a view body, an inline function's body, a derived table, and every subquery shape (scalar, `EXISTS`, the quantified comparisons, `IN`) take the same test — `HasOrderBy && !HasTopOrOffsetOrFetch` — at four seams: `Simulation.With.cs` and `Simulation.CreateView.cs` for the two stored bodies, the derived-table arm of the FROM parser, and `Expression.ParseSubqueryRejectingNextValueFor`, which every subquery funnels through.
 A companion `TOP`, `OFFSET` or `FETCH` clears it in each (probe-confirmed against SQL Server 2025 on 2026-08-06; `OFFSET 0 ROWS` clears the rejection without dropping a row).
 The parenthesized `INSERT … (SELECT …)` source is *not* one of them and takes a stricter rule — both engines refuse an ORDER BY there even with TOP, as Msg 156 near the `ORDER` (`INSERT INTO t (a) (SELECT TOP 1 a FROM u ORDER BY a)`, probed 2026-10-03 against SQL Server 2025).
+
+**A body may end in `FOR XML` or `FOR JSON`**, its `ORDER BY` allowed with it, and is then one row of one column with no name, so the CTE needs a column list (Msg 8155 without).
+Over a set operation the clause is Msg 1086 there, as in a view, an inline function, a derived table and a subquery; only a statement's own query takes one (probed 2026-12-27 against SQL Server 2025).
+
+**Not modeled yet**: a CTE that names a column twice is Msg 8156 ahead of the Msg 422 real gives it when nothing reads any CTE, and isn't noticed when the names come from its list and it alone goes unread (probed 2026-12-27).
 
 ## The declared column list scopes the recursive member
 

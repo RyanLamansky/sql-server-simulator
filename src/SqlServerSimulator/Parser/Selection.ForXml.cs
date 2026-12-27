@@ -189,7 +189,7 @@ partial class Selection
         // Real settles the statement shape before any name: an INSERT source
         // SELECT raises Msg 6819 even when the projection also carries an
         // unusable name (probe-confirmed), while a syntax error still wins.
-        RejectSerializationInWriteStatement(inner, scope, forJson: false);
+        RejectSerializationInWriteStatement(context, inner, scope, forJson: false);
 
         // XSINIL owns the xsi prefix for its nil markers, so a clause that
         // rebinds the prefix can't be honored (real's Msg 6873).
@@ -261,14 +261,14 @@ partial class Selection
     /// derived table, a scalar subquery and a <c>SET @v = (SELECT … FOR XML)</c>
     /// alike, so only a statement's own query is checked.
     /// </summary>
-    private static void RejectSerializationInWriteStatement(Selection inner, QueryScope scope, bool forJson)
+    private static void RejectSerializationInWriteStatement(ParserContext context, Selection inner, QueryScope scope, bool forJson)
     {
         if (scope.Parenthesized)
             return;
         if (inner.IsAssignmentOnly)
             throw SimulatedSqlException.ForXmlNotAllowedInAssignment();
 
-        var statementKind = scope.FeedsInsert ? "INSERT" : inner.IntoTarget is not null ? "SELECT INTO" : null;
+        var statementKind = scope.FeedsInsert ? "INSERT" : inner.IntoTarget is not null ? "SELECT INTO" : DeclaresCursor(context, scope) ? "CURSOR" : null;
         if (statementKind is null)
             return;
         throw forJson

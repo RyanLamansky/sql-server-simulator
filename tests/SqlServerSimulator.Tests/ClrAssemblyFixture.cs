@@ -161,4 +161,44 @@ internal static class ClrAssemblyFixture
         il.Emit(OpCodes.Newobj, typeof(SqlInt32).GetConstructor([typeof(int)])!);
         il.Emit(OpCodes.Ret);
     }
+
+    /// <summary>
+    /// An assembly whose one method calls <c>Assembly.Load</c>, named through a
+    /// type signature rather than a plain reference to the type, which no C#
+    /// compiler writes; with <paramref name="longForm"/>, spelling the
+    /// reference in four bytes where one would do.
+    /// </summary>
+    public static byte[] LoadingThroughATypeSignature(string name, bool longForm)
+    {
+        var metadata = new MetadataBuilder();
+        _ = metadata.AddModule(0, metadata.GetOrAddString(name + ".dll"), metadata.GetOrAddGuid(Guid.NewGuid()), default, default);
+        _ = metadata.AddAssembly(metadata.GetOrAddString(name), new Version(1, 0, 0, 0), default, default, default, AssemblyHashAlgorithm.Sha1);
+        var corlib = metadata.AddAssemblyReference(metadata.GetOrAddString("mscorlib"), new Version(4, 0, 0, 0), default, metadata.GetOrAddBlob(Convert.FromHexString("B77A5C561934E089")), default, default);
+        var objectType = metadata.AddTypeReference(corlib, metadata.GetOrAddString("System"), metadata.GetOrAddString("Object"));
+        var assemblyType = metadata.AddTypeReference(corlib, metadata.GetOrAddString("System.Reflection"), metadata.GetOrAddString("Assembly"));
+        var typeSignature = new BlobBuilder();
+        if (longForm)
+            typeSignature.WriteBytes(new byte[] { 0x12, 0xC0, 0, 0, (byte)CodedIndex.TypeDefOrRefOrSpec(assemblyType) });
+        else
+            new BlobEncoder(typeSignature).TypeSpecificationSignature().Type(assemblyType, isValueType: false);
+        var loadSignature = new BlobBuilder();
+        new BlobEncoder(loadSignature).MethodSignature().Parameters(1, result => result.Type().Type(assemblyType, isValueType: false), static parameters => parameters.AddParameter().Type().String());
+        var load = metadata.AddMemberReference(metadata.AddTypeSpecification(metadata.GetOrAddBlob(typeSignature)), metadata.GetOrAddString("Load"), metadata.GetOrAddBlob(loadSignature));
+
+        var code = new InstructionEncoder(new BlobBuilder());
+        code.LoadString(metadata.GetOrAddUserString("Another"));
+        code.Call(load);
+        code.OpCode(ILOpCode.Pop);
+        code.OpCode(ILOpCode.Ret);
+        var bodies = new BlobBuilder();
+        var body = new MethodBodyStreamEncoder(bodies).AddMethodBody(code);
+        var runSignature = new BlobBuilder();
+        new BlobEncoder(runSignature).MethodSignature().Parameters(0, static result => result.Void(), static _ => { });
+        _ = metadata.AddTypeDefinition(default, default, metadata.GetOrAddString("<Module>"), default, MetadataTokens.FieldDefinitionHandle(1), MetadataTokens.MethodDefinitionHandle(1));
+        _ = metadata.AddMethodDefinition(MethodAttributes.Public | MethodAttributes.Static, MethodImplAttributes.IL, metadata.GetOrAddString("Run"), metadata.GetOrAddBlob(runSignature), body, MetadataTokens.ParameterHandle(1));
+        _ = metadata.AddTypeDefinition(TypeAttributes.Public | TypeAttributes.Abstract | TypeAttributes.Sealed, default, metadata.GetOrAddString("C"), objectType, MetadataTokens.FieldDefinitionHandle(1), MetadataTokens.MethodDefinitionHandle(1));
+        var image = new BlobBuilder();
+        _ = new ManagedPEBuilder(new PEHeaderBuilder(imageCharacteristics: Characteristics.Dll | Characteristics.ExecutableImage), new MetadataRootBuilder(metadata), bodies).Serialize(image);
+        return image.ToArray();
+    }
 }

@@ -926,4 +926,78 @@ public class ClrAssemblyTests
         => AreEqual(3, ClrFrameworkFixture.Simulation(
             "create function dbo.series(@c int) returns table (n int, label nvarchar(20)) order (n asc, label desc) as external name simclr.Tvfs.Series")
             .ExecuteScalar("select count(*) from dbo.series(3)"));
+
+    /// <summary>An assembly that reads its own name is <c>SAFE</c>, one that loads another isn't (probed 2026-12-27 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("sim_self", "Assembly.GetExecutingAssembly().GetName().Name", null)]
+    [DataRow("sim_arrays", "new System.Collections.Generic.List<uint[]>().Count == 0 ? Assembly.GetExecutingAssembly().GetName().Name : null", null)]
+    [DataRow("sim_load", "Assembly.Load(\"x\").FullName", 6218)]
+    public void CreateAssembly_ThatReadsItsOwnName_IsSafe(string name, string body, int? error)
+    {
+        var assembly = ClrFrameworkFixture.Compile(name, $$"""
+            using System.Data.SqlTypes;
+            using System.Reflection;
+            using Microsoft.SqlServer.Server;
+            public class C
+            {
+                [SqlFunction] public static SqlString F() { return {{body}}; }
+            }
+            """);
+        var sim = ClrSimulation();
+        var create = $"create assembly {name} from {ClrAssemblyFixture.HexLiteral(assembly)}";
+        if (error is { } number)
+        {
+            _ = sim.AssertSqlError(create, number);
+            return;
+        }
+        sim.ExecuteBatches(create, $"create function f() returns nvarchar(99) as external name {name}.C.F");
+        AreEqual(name, sim.ExecuteScalar("select dbo.f()"));
+    }
+
+    [TestMethod]
+    public void CreateAssembly_Authorization_NamesTheOwner()
+    {
+        var sim = ClrSimulation();
+        _ = sim.ExecuteNonQuery("create user u without login; " + Owned("sim_safe", "u"));
+        AreEqual("u", sim.ExecuteScalar("select user_name(principal_id) from sys.assemblies where is_user_defined = 1"));
+        _ = sim.AssertSqlError("drop user u", 15154);
+        sim.AssertSqlError(Owned("sim_other", "nosuch"), 6242, "CREATE ASSEMBLY failed because the user \"nosuch\" specified in the authorization clause does not exist.");
+
+        static string Owned(string name, string owner) => CreateSafeAssembly(name).Replace(" FROM ", $" AUTHORIZATION {owner} FROM ", StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The members that load code are refused however the assembly names them:
+    /// through a signature of its own for the type, or a class built on it.
+    /// </summary>
+    [TestMethod]
+    [DataRow("signature")]
+    [DataRow("long signature")]
+    [DataRow("subclass")]
+    public void CreateAssembly_ThatLoadsAnotherUnderAnotherName_FailsVerification(string through)
+    {
+        var assembly = through == "subclass"
+            ? ClrFrameworkFixture.Compile("sim_spec", "public abstract class C : System.Reflection.Assembly { }")
+            : ClrAssemblyFixture.LoadingThroughATypeSignature("sim_spec", longForm: through == "long signature");
+        var ex = ClrSimulation().AssertSqlError($"create assembly sim_spec from {ClrAssemblyFixture.HexLiteral(assembly)}", 6218);
+        Contains("System.Reflection.Assembly", ex.Message);
+    }
+
+    /// <summary>An assembly comes and goes with its transaction, its modules' code and grants with it.</summary>
+    [TestMethod]
+    public void AssemblyStatements_RollBack()
+    {
+        var sim = ClrSimulation();
+        _ = sim.ExecuteNonQuery("create user u without login; begin tran; " + CreateSafeAssembly() + "; rollback");
+        AreEqual(0, sim.ExecuteScalar("select count(*) from sys.assemblies where is_user_defined = 1"));
+        sim.ExecuteBatches(
+            CreateSafeAssembly() + "; grant control on assembly::sim_safe to u",
+            "create function dbo.Boom(@v int) returns int as external name sim_safe.UserDefinedFunctions.Boom");
+        _ = sim.AssertSqlError("select dbo.Boom(1)", 6522);
+        _ = sim.ExecuteNonQuery("begin tran; drop function dbo.Boom; drop assembly sim_safe; rollback");
+        AreEqual(1, sim.ExecuteScalar("select count(*) from sys.database_permissions where class = 5 and grantee_principal_id = user_id('u')"));
+        Contains("boom", sim.AssertSqlError("select dbo.Boom(1)", 6522).Message);
+        _ = sim.ExecuteNonQuery("drop function dbo.Boom; drop assembly sim_safe");
+        AreEqual(0, sim.ExecuteScalar("select count(*) from sys.database_permissions where class = 5 and grantee_principal_id = user_id('u')"));
+    }
 }

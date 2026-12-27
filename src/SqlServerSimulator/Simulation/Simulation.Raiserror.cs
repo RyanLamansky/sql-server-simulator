@@ -237,7 +237,7 @@ partial class Simulation
     /// Msg 102 on <c>CAST</c> in arg position): a string / numeric
     /// <see cref="Literal"/>, a signed <see cref="Numeric"/> literal, an
     /// <c>@variable</c> reference (read as its current value), or — as a
-    /// substitution — the <c>NULL</c> keyword. Leaves the cursor on the first
+    /// substitution — an <c>@@</c> variable or the <c>NULL</c> keyword. Leaves the cursor on the first
     /// un-consumed token (the trailing <c>,</c> or <c>)</c>).
     /// </summary>
     /// <remarks>
@@ -290,6 +290,10 @@ partial class Simulation
                 if (negate) throw SimulatedSqlException.SyntaxErrorNear(context);
                 value = batch.GetVariableSlot(varRef.Value).Value;
                 break;
+            // A substitution alone may be an @@ variable, by itself (probed
+            // 2026-12-27 against SQL Server 2025).
+            case DoubleAtPrefixedString when position == RaiserrorArgument.Substitution && !negate:
+                return Expression.ReadSystemVariable(batch);
             default:
                 throw SimulatedSqlException.SyntaxErrorNear(context);
         }

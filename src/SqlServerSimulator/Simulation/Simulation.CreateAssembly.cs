@@ -41,12 +41,11 @@ partial class Simulation
         var assemblyName = BatchContext.ParseObjectName(context).Leaf;
 
         context.MoveNextRequired();
-        if (context.Token is Name authorizationWord && authorizationWord.Value.Equals("AUTHORIZATION", StringComparison.OrdinalIgnoreCase))
+        string? ownerName = null;
+        if (context.Token is ReservedKeyword { Keyword: Keyword.Authorization })
         {
-            // AUTHORIZATION <owner> parses and is discarded, so a new assembly
-            // is dbo's until ALTER AUTHORIZATION moves it.
             context.MoveNextRequired();
-            _ = BatchContext.ParseObjectName(context);
+            ownerName = BatchContext.ParseObjectName(context).Leaf;
             context.MoveNextRequired();
         }
 
@@ -94,7 +93,11 @@ partial class Simulation
         if (!PermissionEnforcement.HasDatabasePermission(context.Batch, context.CurrentDatabase, Permission.CreateAssembly))
             throw SimulatedSqlException.DatabasePermissionDenied("CREATE ASSEMBLY", context.CurrentDatabase.Name);
 
-        RegisterAssembly(context, assemblyName, content.AsBytes, permissionSet);
+        LockOwner(context.Batch, context.CurrentDatabase, ownerName);
+        if (ownerName is not null && !context.CurrentDatabase.Principals.ContainsKey(ownerName))
+            throw SimulatedSqlException.AssemblyOwnerNotFound(ownerName);
+        var owner = ownerName is null ? Database.DboPrincipalId : ResolveNewOwner(context, context.CurrentDatabase, ownerName, acceptsSchemaOwner: false)!.Value;
+        RegisterAssembly(context, assemblyName, content.AsBytes, permissionSet, owner);
         return true;
     }
 
@@ -102,7 +105,7 @@ partial class Simulation
     /// Validates and records one assembly. Shared by <c>CREATE ASSEMBLY</c> and
     /// any other registration path.
     /// </summary>
-    private static void RegisterAssembly(ParserContext context, string assemblyName, byte[] content, AssemblyPermissionSet permissionSet)
+    private static void RegisterAssembly(ParserContext context, string assemblyName, byte[] content, AssemblyPermissionSet permissionSet, int principalId)
     {
         if (!context.Batch.Connection.Simulation.EnableClr)
         {
@@ -148,10 +151,10 @@ partial class Simulation
         _ = database.Assemblies.TryAdd(assemblyName, new SqlAssembly(
             simulation,
             assemblyName,
-            database.AllocateAssemblyId(),
+            LockNewSecurable(context.Batch, database, PermissionChecker.ClassAssembly, database.AllocateAssemblyId()),
             content,
             permissionSet,
-            principalId: 1,
+            principalId,
             context.Batch.CurrentStatement.UtcNow));
     }
 
@@ -193,7 +196,7 @@ partial class Simulation
         if (context.Batch.IsSkipping)
             return true;
 
-        context.Batch.LockDefinitionName(schema, functionName.Leaf);
+        context.Batch.LockDefinitionName(schema, functionName.Leaf, DefinitionNameUse.Alters);
         CheckModuleDdlPermission(
             context, "CREATE FUNCTION", functionName, schema, isAlter, createOrAlter,
             schema.Functions.GetValueOrDefault(functionName.Leaf));

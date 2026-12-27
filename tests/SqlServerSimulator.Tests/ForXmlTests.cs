@@ -2061,4 +2061,53 @@ public sealed class ForXmlTests
     [TestMethod]
     public void Explicit_XmlTypedValueWithItsOwnDefaultNamespace_KeepsIt()
         => AreEqual("<r id=\"1\"><z xmlns=\"q\"/><y xmlns=\"\"/>text</r>", ForXml("select 1 as Tag, null as Parent, 1 as [r!1!id], cast('<z xmlns=\"q\"/><y/>text' as xml) as [r!1!!xml] for xml explicit"));
+
+    /// <summary>A common table expression's query may be a document, its ORDER BY with it (probed 2026-12-27 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("with b(x) as (select n from t order by n for xml path('')) select x from b", "<n>a</n><n>b</n>")]
+    [DataRow("with b(x) as (select n [text()] from t order by n for xml path(''), type) select x.value('/', 'nvarchar(max)') from b", "ab")]
+    [DataRow("with b(x) as (select n from t order by n for json path) select x from b", """[{"n":"a"},{"n":"b"}]""")]
+    [DataRow("with b(x) as (select n from t order by n desc for xml raw('r'), root('o'), elements) select x from b union all select 'z' order by 1", "<o><r><n>b</n></r><r><n>a</n></r></o>")]
+    [DataRow("declare @s varchar(99); with b(x) as (select n from t order by n for xml path('')) update t set @s = x from b; select @s", "<n>a</n><n>b</n>")]
+    public void ForClause_InACommonTableExpression(string sql, string expected)
+        => Assert.AreEqual(expected, new Simulation().ExecuteScalar("create table t (n varchar(9)); insert t values ('b'), ('a'); " + sql));
+
+    /// <summary>Over a set operation the clause is the statement's own query's alone (probed 2026-12-27 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("with b(x) as (select 1 a union all select 2 for xml path('')) select x from b")]
+    [DataRow("with b(x) as (select 1 a union all select 2 order by 1 for json path) select x from b")]
+    [DataRow("with b(n) as (select 1 union all select n + 1 from b where n < 3 for xml path('')) select n from b")]
+    [DataRow("select x from (select 1 a union all select 2 order by 1 for xml path('')) b(x)")]
+    [DataRow("select (select 1 a union all select 2 for json path)")]
+    [DataRow("exec('create view v(x) as select 1 a union all select 2 for xml path('''')')")]
+    public void ForClause_OverASetOperationInside_Msg1086(string sql)
+    {
+        var ex = new Simulation().AssertSqlError(sql, 1086);
+        Assert.StartsWith("The FOR XML and FOR JSON clauses are invalid in views, inline functions, derived tables, and subqueries when they contain a set operator.", ex.Errors[0].Message);
+    }
+
+    [TestMethod]
+    public void ForClause_OverASetOperation_IsTheStatementsOwn()
+        => Assert.AreEqual("<a>1</a><a>2</a>", new Simulation().ExecuteScalar("select 1 a union all select 2 for xml path('')"));
+
+    /// <summary>Real refuses browse mode, and a document in a cursor, wherever a client's own query isn't what is read (probed 2026-12-27 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("exec('create view v as select 1 a for browse')", 176)]
+    [DataRow("exec('create function f() returns table as return (select 1 a for browse)')", 176)]
+    [DataRow("select * from (select 1 a for browse) d", 176)]
+    [DataRow("select 1 where exists (select 1 for browse)", 176)]
+    [DataRow("with b as (select 1 a union all select 2 for browse) select a from b", 176)]
+    [DataRow("declare @i int; select @i = 1 for browse", 114)]
+    [DataRow("select 1 a into #q for browse", 171)]
+    [DataRow("create table t (i int); insert t select 1 for browse", 171)]
+    [DataRow("declare c cursor for select name from sys.schemas for browse", 16907)]
+    [DataRow("declare c cursor for select name from sys.schemas for xml auto", 6819)]
+    [DataRow("declare c cursor for select 1 a for json path", 13602)]
+    [DataRow("select 1 a for xml path('') for browse", 156)]
+    public void ForClause_WhereNoClientReadsTheQuery_IsRefused(string sql, int number)
+        => _ = new Simulation().AssertSqlError(sql, number);
+
+    [TestMethod]
+    public void ForBrowse_OnAStatementsOwnQuery()
+        => Assert.AreEqual(1, new Simulation().ExecuteScalar("with b as (select 1 a) select a from b for browse"));
 }

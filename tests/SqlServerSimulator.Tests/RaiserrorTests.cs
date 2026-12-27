@@ -607,4 +607,29 @@ public sealed class RaiserrorTests
         AreEqual("18054|60000", simulation.ExecuteScalar(
             "begin try raiserror(60000, 16, 1) end try begin catch select concat(error_number(), '|', @@error) end catch"));
     }
+
+    /// <summary>A substitution may be an <c>@@</c> variable, alone; nothing else in the statement may (probed 2026-12-27 against SQL Server 2025).</summary>
+    [TestMethod]
+    public void Substitution_TakesASystemVariable()
+        => new Simulation().AssertSqlError("raiserror('%d %s', 16, 1, @@trancount, @@servicename)", 50000, "0 MSSQLSERVER");
+
+    [TestMethod]
+    [DataRow("raiserror(@@servicename, 16, 1)", 102)]
+    [DataRow("raiserror('x', @@trancount, 1)", 102)]
+    [DataRow("raiserror('x', 16, @@trancount)", 102)]
+    [DataRow("raiserror('%d', 16, 1, -@@trancount)", 102)]
+    [DataRow("raiserror('%d', 16, 1, @@trancount + 1)", 102)]
+    [DataRow("raiserror('%d', 16, 1, @@nosuch)", 137)]
+    [DataRow("raiserror('%s', 16, 1, @@spid)", 2786)]
+    [DataRow("exec sp_executesql N'select 1', N'', @@trancount + 1", 102)]
+    public void SystemVariable_ElsewhereOrInAnExpression_IsRefused(string sql, int number)
+        => _ = new Simulation().AssertSqlError(sql, number);
+
+    [TestMethod]
+    public void ExecArguments_TakeSystemVariables()
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches("create procedure p @a int, @b int = 3 as select concat(@a, ' ', @b)");
+        AreEqual("4 1", simulation.ExecuteScalar("begin tran; exec p @b = @@trancount, @a = 4"));
+    }
 }

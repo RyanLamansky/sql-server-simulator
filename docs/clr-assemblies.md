@@ -61,7 +61,7 @@ CREATE TRIGGER <name> ON { <table> | <view> | DATABASE } [WITH <options>] { AFTE
 ```
 
 `PERMISSION_SET` defaults to `SAFE`.
-`CREATE ASSEMBLY`'s `AUTHORIZATION` parses and is discarded, so a new assembly reports `principal_id` 1 (dbo) until `ALTER AUTHORIZATION ON ASSEMBLY::` moves it ([`permissions.md`](permissions.md#ownership)).
+`CREATE ASSEMBLY`'s `AUTHORIZATION` names the assembly's owner, `dbo` without it, and a principal that isn't there is Msg 6242 (probed 2026-12-27 against SQL Server 2025) → [`permissions.md`](permissions.md#ownership).
 `FROM '<path>'` raises `NotSupportedException`: it doesn't read the simulation's server disk yet.
 
 The class segment is commonly bracketed (`asm.[Namespace.Class].Method`) because a namespace-qualified name contains dots; the object-name parser keeps a bracketed segment whole, so both spellings resolve.
@@ -116,6 +116,7 @@ The SAFE-only checks are the simulator's own: real registers a `SAFE` assembly r
 
 The denylist is **type-level, not namespace-level**, for `System.IO` / `System.Reflection` / `System.Runtime.InteropServices`: every compiled assembly carries `System.Reflection.Assembly*Attribute` and `ComVisibleAttribute` type references from its own custom attributes, so denying those namespaces wholesale would reject ordinary assemblies — including `regex_clr.dll`.
 Whole-namespace prefixes are denied only where no attribute traffic exists (`System.Net`, `System.Reflection.Emit`, `System.Runtime.Loader`, `Microsoft.Win32`, `System.Diagnostics.Process`, `System.Security.Permissions`).
+`System.Reflection.Assembly` itself is admitted for an assembly that asks nothing of it but its own name and version (`GetExecutingAssembly`, `GetName`, `FullName`), as tSQLt's does; a class derived from it, or a type signature naming it, which could carry a call of `Load` past that check, keeps it denied.
 `System.Environment` is admitted for a like reason: every C# iterator method compiles to a class whose `GetEnumerator` reads `Environment.CurrentManagedThreadId`, and an iterator is the ordinary way to write a table-valued function's init method, which real registers as `SAFE`.
 
 **This is defense in depth, not a sandbox.**
@@ -352,7 +353,7 @@ The strong-named case is unprobed.
 - The `SqlUserDefinedAggregate` flags `IsNullIfEmpty` / `IsInvariantTo*` and `MaxByteSize` — read by real's optimizer and serializer, ignored here.
 - `INSERT` into a CLR table-valued function reports Msg 208 where real reports its "derived table is not updatable" error; a T-SQL multi-statement function's is real's Msg 270.
 - Plain-CLR parameter and return forms real also accepts (`string`, `int?`, `SqlChars`, `SqlBytes`) — only the `System.Data.SqlTypes` family binds, save a procedure's `int` / `int?` status.
-- `ALTER ASSEMBLY`, `CREATE ASSEMBLY … FROM '<path>'`, assembly `AUTHORIZATION`, assembly signing (a signed assembly isn't trusted for its signature), `sp_add_trusted_assembly`'s `CONTROL SERVER` gate, and a reference to another assembly registered in the database (real resolves it by name, with `sys.assembly_references` and Msg 6589 on `DROP`; here it is Msg 6503).
+- `ALTER ASSEMBLY`, `CREATE ASSEMBLY … FROM '<path>'`, assembly signing (a signed assembly isn't trusted for its signature), `sp_add_trusted_assembly`'s `CONTROL SERVER` gate, and a reference to another assembly registered in the database (real resolves it by name, with `sys.assembly_references` and Msg 6589 on `DROP`; here it is Msg 6503).
 - BACPAC round-trip of `SqlAssembly` model elements.
 - Out-of-process execution.
   Measured cost of a cross-process round trip is ~56 µs versus ~0.12 µs for an in-process cached delegate — roughly 470× — and a child process is not a sandbox without per-OS restriction work (seccomp/namespaces, restricted tokens, `sandbox_init`), so it is only worth building together with that.

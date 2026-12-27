@@ -287,7 +287,7 @@ internal static class ClrAssemblyMetadata
                 ? metadata.GetString(typeReference.Name)
                 : $"{ns}.{metadata.GetString(typeReference.Name)}";
 
-            if (deniedTypes.Contains(fullName) || IsDeniedNamespace(ns))
+            if ((deniedTypes.Contains(fullName) && !AsksOnlyItsIdentity(metadata, handle, fullName)) || IsDeniedNamespace(ns))
                 throw SimulatedSqlException.AssemblyFailedVerification(verb, assemblyName, $": type '{fullName}' is not allowed in SAFE assemblies.");
         }
 
@@ -317,6 +317,74 @@ internal static class ClrAssemblyMetadata
                     metadata.GetString(field.Name));
             }
         }
+    }
+
+    /// <summary>
+    /// Whether an assembly uses <c>System.Reflection.Assembly</c> for no more
+    /// than its own name and version, as tSQLt's does, which real registers
+    /// as <c>SAFE</c> (probed 2026-12-27 against SQL Server 2025). Any other
+    /// member of the type, the loading ones above all, keeps it denied, and so
+    /// does a type built on it or a signature naming it as a type of its own,
+    /// either of which could reach those members under another parent.
+    /// </summary>
+    private static bool AsksOnlyItsIdentity(MetadataReader metadata, TypeReferenceHandle type, string fullName)
+    {
+        if (fullName != "System.Reflection.Assembly")
+            return false;
+        foreach (var handle in metadata.MemberReferences)
+        {
+            var member = metadata.GetMemberReference(handle);
+            if (member.Parent.Kind == HandleKind.TypeReference && (TypeReferenceHandle)member.Parent == type
+                && metadata.GetString(member.Name) is not ("GetExecutingAssembly" or "GetName" or "get_FullName"))
+            {
+                return false;
+            }
+        }
+        foreach (var handle in metadata.TypeDefinitions)
+        {
+            if (metadata.GetTypeDefinition(handle).BaseType is { IsNil: false } baseType && baseType == (EntityHandle)type)
+                return false;
+        }
+        for (var row = 1; row <= metadata.GetTableRowCount(TableIndex.TypeSpec); row++)
+        {
+            var specification = metadata.GetTypeSpecification(MetadataTokens.TypeSpecificationHandle(row));
+            if (specification.DecodeSignature(new MentionOf(type), genericContext: null))
+                return false;
+        }
+        return true;
+    }
+
+    /// <summary>Decodes a signature to whether it names one type, however it encodes the reference.</summary>
+    private sealed class MentionOf(TypeReferenceHandle type) : ISignatureTypeProvider<bool, object?>
+    {
+        public bool GetTypeFromReference(MetadataReader reader, TypeReferenceHandle handle, byte rawTypeKind) => handle == type;
+
+        public bool GetTypeFromSpecification(MetadataReader reader, object? genericContext, TypeSpecificationHandle handle, byte rawTypeKind) =>
+            reader.GetTypeSpecification(handle).DecodeSignature(this, genericContext);
+
+        public bool GetTypeFromDefinition(MetadataReader reader, TypeDefinitionHandle handle, byte rawTypeKind) => false;
+
+        public bool GetPrimitiveType(PrimitiveTypeCode typeCode) => false;
+
+        public bool GetGenericMethodParameter(object? genericContext, int index) => false;
+
+        public bool GetGenericTypeParameter(object? genericContext, int index) => false;
+
+        public bool GetArrayType(bool elementType, ArrayShape shape) => elementType;
+
+        public bool GetByReferenceType(bool elementType) => elementType;
+
+        public bool GetPinnedType(bool elementType) => elementType;
+
+        public bool GetPointerType(bool elementType) => elementType;
+
+        public bool GetSZArrayType(bool elementType) => elementType;
+
+        public bool GetModifiedType(bool modifier, bool unmodifiedType, bool isRequired) => modifier || unmodifiedType;
+
+        public bool GetFunctionPointerType(MethodSignature<bool> signature) => signature.ReturnType || signature.ParameterTypes.Contains(true);
+
+        public bool GetGenericInstantiation(bool genericType, System.Collections.Immutable.ImmutableArray<bool> typeArguments) => genericType || typeArguments.Contains(true);
     }
 
     private static bool IsDeniedNamespace(string ns) => Array.Exists(

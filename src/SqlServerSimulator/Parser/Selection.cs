@@ -899,12 +899,10 @@ internal sealed partial class Selection
         var beforeForClauses = combined;
         if (scope.RefusesTrailingClauses && context.Token is ReservedKeyword { Keyword: Keyword.For } forKeyword)
             throw SimulatedSqlException.SyntaxErrorNearKeyword(forKeyword);
-        combined = ParseOptionalForJson(context, combined, scope);
-
         // Trailing FOR XML { RAW | AUTO | PATH } [, ELEMENTS …] [, ROOT …]:
         // wraps the result in a single-column xml serializer. Sits in the same
         // slot; a non-XML FOR clause is left in place for the downstream Msg 102.
-        combined = ParseOptionalForXml(context, combined, scope);
+        combined = ParseOptionalForClause(context, combined, scope, combined.IsSetOperationResult);
         if (!ReferenceEquals(combined, beforeForClauses))
         {
             bareProjectionStatement = false;
@@ -916,13 +914,19 @@ internal sealed partial class Selection
         // SELECT dispatch answers by reading the statement again as a browse
         // statement (see ParserContext.ForBrowseSeen); refused over a set
         // operation (Msg 198, probed 2026-09-26).
-        if (scope.Position == QueryPosition.Statement && context.Token is ReservedKeyword { Keyword: Keyword.For })
+        if ((scope.Position == QueryPosition.Statement || scope.FeedsInsert) && ReferenceEquals(combined, beforeForClauses) && context.Token is ReservedKeyword { Keyword: Keyword.For })
         {
             var atFor = context.SaveCheckpoint();
             if (context.GetNextOptional() is ReservedKeyword { Keyword: Keyword.Browse })
             {
+                if (DeclaresCursor(context, scope))
+                    throw SimulatedSqlException.BrowseModeInCursor();
                 if (combined.IsSetOperationResult)
                     throw SimulatedSqlException.BrowseModeWithSetOperator();
+                if (combined.IsAssignmentOnly)
+                    throw SimulatedSqlException.BrowseModeWithAssignment();
+                if (scope.FeedsInsert || combined.IntoTarget is not null)
+                    throw SimulatedSqlException.BrowseModeInWriteStatement();
                 context.MoveNextOptional();
                 context.ForBrowseSeen = true;
                 bareProjectionStatement = false;
@@ -960,7 +964,7 @@ internal sealed partial class Selection
                 throw SimulatedSqlException.SyntaxErrorNearKeyword(trailing);
             if (ReferenceEquals(combined, beforeForClauses) && context.Token is ReservedKeyword { Keyword: Keyword.For })
             {
-                combined = ParseOptionalForXml(context, ParseOptionalForJson(context, combined, scope), scope);
+                combined = ParseOptionalForClause(context, combined, scope, combined.IsSetOperationResult);
                 if (!ReferenceEquals(combined, beforeForClauses))
                     combined.SimplyParameterizable = beforeForClauses.SimplyParameterizable;
             }
@@ -1138,6 +1142,40 @@ internal sealed partial class Selection
     }
 
     /// <summary>
+    /// <paramref name="query"/> under the <c>FOR XML</c> or <c>FOR JSON</c> clause
+    /// the cursor is on, if any, which a set operation inside another query
+    /// or a module's doesn't take (Msg 1086); neither does either kind take
+    /// <c>FOR BROWSE</c> (Msg 176).
+    /// </summary>
+    internal static Selection ParseOptionalForClause(ParserContext context, Selection query, QueryScope scope, bool isSetOperation)
+    {
+        if (context.Token is not ReservedKeyword { Keyword: Keyword.For })
+            return query;
+        var document = ParseOptionalForXml(context, ParseOptionalForJson(context, query, scope), scope);
+        if (BranchesOrderThemselves(context, scope))
+        {
+            if (isSetOperation && !ReferenceEquals(document, query))
+                throw SimulatedSqlException.ForClauseOverSetOperation();
+            if (ReferenceEquals(document, query) && AtForBrowse(context))
+                throw SimulatedSqlException.BrowseModeInViews();
+        }
+        return document;
+    }
+
+    /// <summary>Whether the cursor is on the <c>FOR</c> of <c>FOR BROWSE</c>, which is left there.</summary>
+    private static bool AtForBrowse(ParserContext context)
+    {
+        var atFor = context.SaveCheckpoint();
+        var browses = context.Token is ReservedKeyword { Keyword: Keyword.For } && context.GetNextOptional() is ReservedKeyword { Keyword: Keyword.Browse };
+        context.RestoreCheckpoint(atFor);
+        return browses;
+    }
+
+    /// <summary>Whether <paramref name="scope"/> is the query of a <c>DECLARE CURSOR</c>, rather than an API server cursor's.</summary>
+    private static bool DeclaresCursor(ParserContext context, QueryScope scope) =>
+        scope.Position == QueryPosition.Statement && context.Batch.DeclaresCursor && !context.Batch.ApiServerCursor;
+
+    /// <summary>
     /// Whether each branch of a set operation in <paramref name="scope"/> may
     /// carry an <c>ORDER BY</c> of its own, which then orders that branch alone
     /// — a derived table's, a CTE's, an <c>APPLY</c> body's, a subquery's, and a
@@ -1170,6 +1208,8 @@ internal sealed partial class Selection
             // Refused at the set operator, it leaves real's parser reading on
             // from there, which reports what the rest of the chain then can't
             // take (probed 2026-10-17 against SQL Server 2025).
+            if (!branch.HasTopOrOffsetOrFetch && setOperator is null && context.Token is ReservedKeyword { Keyword: Keyword.For })
+                return; // The clause itself is refused.
             if (!branch.HasTopOrOffsetOrFetch)
                 throw setOperator is null ? SimulatedSqlException.OrderByInvalidInCte() : SimulatedSqlException.OrderByInvalidInCte().ReadOnPast();
             branch.OrdersOwnRows = true;

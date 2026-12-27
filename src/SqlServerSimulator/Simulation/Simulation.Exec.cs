@@ -941,9 +941,7 @@ partial class Simulation
         // @@ROWCOUNT / …) read their live value through the batch.
         if (context.Token is DoubleAtPrefixedString)
         {
-            var expression = Expression.Parse(context);
-            var value = expression.Run(new RuntimeContext(
-                columnName => throw SimulatedSqlException.ColumnReferenceNotAllowed(columnName), batch));
+            var value = Expression.ReadSystemVariable(batch);
             return context.Token is UnquotedString { ContextualKeyword: ContextualKeyword.Output or ContextualKeyword.Out }
                 ? throw SimulatedSqlException.ConstantPassedAsOutput()
                 : new ProcArgument(name, isDefault: false, value: value, outputSlot: null);

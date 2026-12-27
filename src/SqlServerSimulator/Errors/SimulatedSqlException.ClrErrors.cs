@@ -85,6 +85,10 @@ partial class SimulatedSqlException
     internal static SimulatedSqlException TrustedAssemblyHashExpected() =>
         new("Procedure expects parameter 'hash' of type 'binary(64)/varbinary(64)'.", 214, 16, 191);
 
+    /// <summary>Msg 6242: <c>CREATE ASSEMBLY … AUTHORIZATION</c> names nobody (probed 2026-12-27 against SQL Server 2025).</summary>
+    internal static SimulatedSqlException AssemblyOwnerNotFound(string ownerName) =>
+        new($"CREATE ASSEMBLY failed because the user \"{ownerName}\" specified in the authorization clause does not exist.", 6242, 16, 1);
+
     /// <summary>
     /// Mimics SQL Server error 6246: <c>CREATE ASSEMBLY</c> named an assembly
     /// that is already registered in the database.

@@ -552,4 +552,11 @@ public sealed class HierarchyIdTests
         sim.ExecuteBatches($"create function dbo.{name}(@a int) returns varchar(9) as begin return concat('f', @a) end");
         AreEqual(expected, sim.ExecuteScalar($"declare @h hierarchyid = '/1/'; select {call}"));
     }
+
+    /// <summary>A system type's static method takes its schema (probed 2026-12-27 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("select sys.hierarchyid::GetRoot().ToString()", "/")]
+    [DataRow("select sys.geometry::Point(1, 2, 0).STAsText()", "POINT (1 2)")]
+    public void StaticMethod_OfASchemaQualifiedType(string sql, string expected)
+        => Assert.AreEqual(expected, new Simulation().ExecuteScalar(sql));
 }
