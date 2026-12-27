@@ -2733,9 +2733,9 @@ partial class Simulation
         // The rebuild lays the rows out again: a heap's, with the indexes
         // whose row locators it moves, or the clustered index's.
         if (ClusteredScan.Key(table) is null)
-            table.NoteLayoutBuild(null);
+            NoteIndexBuild(context.Batch, table, null, rebuiltPartition);
         else
-            table.NoteLayoutBuild(1);
+            NoteIndexBuild(context.Batch, table, 1, rebuiltPartition);
         return true;
     }
 

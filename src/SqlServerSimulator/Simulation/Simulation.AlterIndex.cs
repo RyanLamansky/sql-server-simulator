@@ -553,7 +553,9 @@ partial class Simulation
     {
         // A rebuild lays the index out again in key order, and a reorganize
         // compacts and orders its leaf pages.
-        if (form is AlterIndexForm.Rebuild or AlterIndexForm.Reorganize)
+        if (form is AlterIndexForm.Rebuild)
+            NoteIndexBuild(batch, table, constraint.IndexId, partition);
+        else if (form is AlterIndexForm.Reorganize)
             table.NoteLayoutBuild(constraint.IndexId);
         switch (form)
         {
@@ -799,7 +801,11 @@ partial class Simulation
     private static void ApplyToIndex(
         ParserContext context, HeapTable table, Storage.Index index, AlterIndexForm form, bool? ignoreDupKey, int? compressionDelay, IndexOptions rebuildOptions, string writtenTableName, long? partition = null)
     {
-        if (form is AlterIndexForm.Rebuild or AlterIndexForm.Reorganize)
+        // A clustered columnstore's rebuild builds every other index too
+        // (probed 2026-12-27 against SQL Server 2025).
+        if (form is AlterIndexForm.Rebuild)
+            NoteIndexBuild(context.Batch, table, index is { IsClustered: true, IsColumnstore: true } ? null : index.IndexId, partition);
+        else if (form is AlterIndexForm.Reorganize)
             table.NoteLayoutBuild(index.IndexId);
         switch (form)
         {

@@ -370,6 +370,7 @@ partial class DatabaseImage
         table.HeapFillFactor = image.HeapFillFactor;
         table.HeapIsPadded = image.HeapIsPadded;
         table.KeysMayExceedLimit = image.KeysMayExceedLimit;
+        table.RowsetIds = image.RowsetIds;
         table.Partitioning = Placement(database, table, image.Placement);
         table.HeapPartitionDataCompression = PlacementImage.List(image.Placement.DataCompression);
         table.HeapPartitionXmlCompression = PlacementImage.List(image.Placement.XmlCompression);

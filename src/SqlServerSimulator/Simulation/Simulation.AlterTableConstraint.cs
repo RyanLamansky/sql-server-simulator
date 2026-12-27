@@ -609,7 +609,7 @@ partial class Simulation
             RejectIndexOnEmptyFilegroup(context.Batch, table, filegroup);
         table.KeyConstraints.Add(constraint);
         table.SettleIndexIds();
-        table.NoteLayoutBuild(isClustered ? null : constraint.IndexId);
+        NoteIndexBuild(context.Batch, table, isClustered ? null : constraint.IndexId);
         table.NoteStatisticsCreated(constraint.Name, context.CurrentDatabase.Collation);
         BuildStatistics(context.Batch, table, statistic => isClustered ? statistic.User is null : ReferenceEquals(statistic.State, constraint.Statistics));
         constraint.KeyMayExceedLimit = WarnOfWideIndexKey(context.Batch, table.Columns, fullOrdinals, constraint.Name, isClustered);
@@ -1023,7 +1023,7 @@ partial class Simulation
         if (planned.Count == 0 && !columnsFollow)
             LetChangedTableNameGo(context.Batch);
         foreach (var a in planned)
-            ApplyDropConstraint(table, a);
+            ApplyDropConstraint(context.Batch, table, a);
         context.AlterTableActions?.DroppedConstraints.AddRange(names);
         return !columnsFollow || ParseDropColumns(context, tableName);
     }
@@ -1294,13 +1294,15 @@ partial class Simulation
         return false;
     }
 
-    private static void ApplyDropConstraint(HeapTable table, DropConstraintAction action)
+    private static void ApplyDropConstraint(BatchContext batch, HeapTable table, DropConstraintAction action)
     {
         switch (action.Family)
         {
             case DropConstraintFamily.Key:
                 table.SettleIndexIds();
                 _ = table.KeyConstraints.Remove(action.Key!);
+                if (action.Key!.IsClustered)
+                    NoteClusteredIndexDropped(batch, table);
                 break;
             case DropConstraintFamily.Check:
                 _ = table.CheckConstraints.Remove(action.Check!);

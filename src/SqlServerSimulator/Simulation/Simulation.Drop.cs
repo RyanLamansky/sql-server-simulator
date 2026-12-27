@@ -1470,6 +1470,8 @@ partial class Simulation
                 }
                 ExtendedEvents.XeObjectEvents.NoteIndex(context.Batch, ExtendedEvents.XeEventKind.ObjectDeleted, ExtendedEvents.XeObjectEvents.DatabaseOf(context.Batch, table), table.ObjectId, dropped.IndexId, dropped.Name, statistics: false);
                 table.RemoveIndex(dropped);
+                if (dropped.IsClustered)
+                    NoteClusteredIndexDropped(context.Batch, table);
                 RecordDdlEvent(context, "DROP_INDEX", EventSchemaName(tableName), indexName, "INDEX", table.Name, "TABLE");
                 return;
             }

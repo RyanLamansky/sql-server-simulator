@@ -758,6 +758,57 @@ internal sealed class HeapTable : SchemaObject
         _ = Interlocked.Increment(ref this.LayoutVersion);
     }
 
+    /// <summary>
+    /// What stands for the table's object id in the <c>partition_id</c> of an
+    /// index (0 for the heap) built since the table was made, or of one
+    /// partition of it (1 up; 0 for the whole index). Replaced whole, since
+    /// metadata views read it under no lock.
+    /// </summary>
+    public (int IndexId, int Partition, int IdPart)[] RowsetIds = [];
+
+    /// <summary>What stands for the table's object id in the <c>partition_id</c> of partition <paramref name="partition"/> of index <paramref name="indexId"/>.</summary>
+    public int RowsetIdPart(int indexId, int partition)
+    {
+        var whole = this.ObjectId;
+        foreach (var (rebuilt, number, part) in Volatile.Read(ref this.RowsetIds))
+        {
+            if (rebuilt != indexId)
+                continue;
+            if (number == partition)
+                return part;
+            if (number == 0)
+                whole = part;
+        }
+        return whole;
+    }
+
+    /// <summary>
+    /// Gives index <paramref name="indexId"/> — every index, and the heap, for
+    /// null — or its partition <paramref name="partition"/> alone the
+    /// <c>partition_id</c> <paramref name="idPart"/> makes.
+    /// </summary>
+    public void RenewRowsetIds(int? indexId, int partition, int idPart)
+    {
+        List<(int IndexId, int Partition, int IdPart)> kept =
+        [
+            .. this.RowsetIds.Where(entry => (indexId is { } only && entry.IndexId != only) || (partition != 0 && entry.Partition != partition)),
+        ];
+        if (indexId is { } renewed)
+        {
+            kept.Add((renewed, partition, idPart));
+        }
+        else
+        {
+            kept.Add((0, partition, idPart));
+            foreach (var identity in this.IndexIdentities())
+            {
+                if (identity.IndexId != 0)
+                    kept.Add((identity.IndexId, partition, idPart));
+            }
+        }
+        Volatile.Write(ref this.RowsetIds, [.. kept]);
+    }
+
     /// <summary>Forgets every build mark and insert range, as a <c>TRUNCATE</c> empties the heap they address.</summary>
     public void ResetLayoutHistory()
     {

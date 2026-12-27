@@ -173,6 +173,8 @@ partial class Simulation
             table.SettleIndexIds();
             table.Indexes.Add(index);
         }
+        table.SettleIndexIds();
+        NoteIndexBuild(context.Batch, table, isClustered ? null : index.IndexId);
         table.NoteStatisticsCreated(index.Name, context.CurrentDatabase.Collation);
         ExtendedEvents.XeObjectEvents.NoteIndexNamed(context.Batch, ExtendedEvents.XeEventKind.ObjectCreated, table, indexName);
         RecordDdlEvent(context, "CREATE_INDEX", EventSchemaName(targetTableName), indexName, "INDEX", table.Name, "TABLE");

@@ -92,6 +92,31 @@ partial class Simulation
     internal static void BuildStatistics(BatchContext batch, HeapTable table, TableStatistic statistic) =>
         statistic.State.Snapshot = BuildStatisticsSnapshot(batch, table, statistic.KeyOrdinals, statistic.DensityOrdinals, statistic.Filter);
 
+    /// <summary>
+    /// Records that index <paramref name="indexId"/> — every index, and the
+    /// heap, for null — or partition <paramref name="partition"/> of it was
+    /// built over the table's rows, which lays them out again under a fresh
+    /// <c>partition_id</c>, as a build, a rebuild and a clustered index's drop
+    /// do and a reorganize, a truncate or a rebuild of another index doesn't
+    /// (probed 2026-12-27 against SQL Server 2025).
+    /// </summary>
+    internal static void NoteIndexBuild(BatchContext batch, HeapTable table, int? indexId, long? partition = null)
+    {
+        table.NoteLayoutBuild(indexId);
+        var database = table.OwningDatabase ?? batch.Connection.Simulation.Databases[TempdbDatabaseName];
+        table.RenewRowsetIds(indexId, (int)(partition ?? 0), database.AllocateRowsetIdPart());
+    }
+
+    /// <summary>
+    /// Records that <paramref name="table"/>'s clustered index was dropped,
+    /// which builds the heap it leaves, every other index and their statistics.
+    /// </summary>
+    internal static void NoteClusteredIndexDropped(BatchContext batch, HeapTable table)
+    {
+        NoteIndexBuild(batch, table, null);
+        BuildStatistics(batch, table, static statistic => statistic.User is null);
+    }
+
     /// <summary>Builds every statistic of <paramref name="table"/> whose name <paramref name="matches"/> accepts.</summary>
     internal static void BuildStatistics(BatchContext batch, HeapTable table, Func<TableStatistic, bool> matches)
     {

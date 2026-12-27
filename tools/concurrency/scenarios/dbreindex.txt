@@ -1,0 +1,31 @@
+-- DBCC DBREINDEX rebuilds under the table's own locks, held to the transaction's
+-- end, and its rollback leaves another session's change alone.
+@build: every index = dbcc dbreindex('t') with no_infomsgs
+@build: a nonclustered index = dbcc dbreindex('t', 'iv') with no_infomsgs
+@beside: a read = select count(*) from t
+@beside: a read of its rows = select w from t with (index(0)) where id = 1
+@beside: an insert = insert t values (5, 5, 5)
+@beside: an added column = alter table t add z int
+@beside: a new index = create index i2 on t (w)
+@beside: a dropped index = drop index iw on t
+@beside: a rebuild = alter index iv on t rebuild
+@held: an insert = insert t values (6, 6, 6)
+@held: a read = select * from t with (holdlock)
+@held: a new index = create index i2 on t (w)
+
+## {beside} beside an open rebuild of {build}
+S: create table t (id int not null primary key, v int not null, w int null); insert t values (1, 0, 0), (2, 1, 1); create index iv on t (v); create index iw on t (w)
+A: begin tran; {build}
+B: {beside}
+A: rollback
+B?
+A: select count(*) from sys.indexes where object_id = object_id('t')
+A: select count(*) from sys.columns where object_id = object_id('t')
+
+## a rebuild of {build} beside an open transaction that has {held}
+S: create table t (id int not null primary key, v int not null, w int null); insert t values (1, 0, 0), (2, 1, 1); create index iv on t (v); create index iw on t (w)
+A: begin tran; {held}
+B: begin tran; {build}
+A: rollback
+B?
+B: commit

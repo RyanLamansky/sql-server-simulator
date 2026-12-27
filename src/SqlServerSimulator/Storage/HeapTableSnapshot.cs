@@ -26,6 +26,7 @@ internal sealed class HeapTableSnapshot
     private readonly int filegroupId;
     private readonly int lobFilegroupId;
     private readonly int maxColumnIdUsed;
+    private readonly (int IndexId, int Partition, int IdPart)[] rowsetIds;
     private readonly HeapColumn[] columns;
     private readonly (string Name, int ColumnId, bool IsRowGuidCol, bool IsSparse, Parser.Expression? Default, DefaultConstraint? DefaultConstraint, string? DefaultName)[] columnState;
     private readonly Heap heap;
@@ -80,6 +81,7 @@ internal sealed class HeapTableSnapshot
         this.filegroupId = table.FilegroupId;
         this.lobFilegroupId = table.LobFilegroupId;
         this.maxColumnIdUsed = table.MaxColumnIdUsed;
+        this.rowsetIds = table.RowsetIds;
         this.columns = table.Columns;
         this.columnState = Array.ConvertAll(table.Columns, column => (
             column.Name, column.ColumnId, column.IsRowGuidCol, column.IsSparse, column.Default, column.DefaultConstraint,
@@ -145,6 +147,7 @@ internal sealed class HeapTableSnapshot
         table.FilegroupId = this.filegroupId;
         table.LobFilegroupId = this.lobFilegroupId;
         table.MaxColumnIdUsed = this.maxColumnIdUsed;
+        table.RowsetIds = this.rowsetIds;
         table.Columns = this.columns;
         for (var i = 0; i < this.columns.Length; i++)
         {

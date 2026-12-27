@@ -393,6 +393,7 @@ partial class DatabaseImage
             HeapIsPadded = table.HeapIsPadded,
             KeysMayExceedLimit = table.KeysMayExceedLimit,
             MaxColumnIdUsed = table.MaxColumnIdUsed,
+            RowsetIds = table.RowsetIds,
             Placement = CapturePlacement(table.Partitioning, table.HeapPartitionDataCompression, table.HeapPartitionXmlCompression),
         };
         foreach (var column in table.Columns)

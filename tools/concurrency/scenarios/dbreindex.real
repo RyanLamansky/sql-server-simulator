@@ -1,0 +1,268 @@
+## a read beside an open rebuild of every index #e11620c1
+A: begin tran; dbcc dbreindex('t') with no_infomsgs
+  A: done
+B: select count(*) from t
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [2]
+B?
+A: select count(*) from sys.indexes where object_id = object_id('t')
+  A: 1 rows [3]
+A: select count(*) from sys.columns where object_id = object_id('t')
+  A: 1 rows [3]
+
+## a read beside an open rebuild of a nonclustered index #fd5c14bf
+A: begin tran; dbcc dbreindex('t', 'iv') with no_infomsgs
+  A: done
+B: select count(*) from t
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [2]
+B?
+A: select count(*) from sys.indexes where object_id = object_id('t')
+  A: 1 rows [3]
+A: select count(*) from sys.columns where object_id = object_id('t')
+  A: 1 rows [3]
+
+## a read of its rows beside an open rebuild of every index #c9dd52f3
+A: begin tran; dbcc dbreindex('t') with no_infomsgs
+  A: done
+B: select w from t with (index(0)) where id = 1
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [0]
+B?
+A: select count(*) from sys.indexes where object_id = object_id('t')
+  A: 1 rows [3]
+A: select count(*) from sys.columns where object_id = object_id('t')
+  A: 1 rows [3]
+
+## a read of its rows beside an open rebuild of a nonclustered index #5d183105
+A: begin tran; dbcc dbreindex('t', 'iv') with no_infomsgs
+  A: done
+B: select w from t with (index(0)) where id = 1
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [0]
+B?
+A: select count(*) from sys.indexes where object_id = object_id('t')
+  A: 1 rows [3]
+A: select count(*) from sys.columns where object_id = object_id('t')
+  A: 1 rows [3]
+
+## an insert beside an open rebuild of every index #6df1b7e2
+A: begin tran; dbcc dbreindex('t') with no_infomsgs
+  A: done
+B: insert t values (5, 5, 5)
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+B?
+A: select count(*) from sys.indexes where object_id = object_id('t')
+  A: 1 rows [3]
+A: select count(*) from sys.columns where object_id = object_id('t')
+  A: 1 rows [3]
+
+## an insert beside an open rebuild of a nonclustered index #51575091
+A: begin tran; dbcc dbreindex('t', 'iv') with no_infomsgs
+  A: done
+B: insert t values (5, 5, 5)
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+B?
+A: select count(*) from sys.indexes where object_id = object_id('t')
+  A: 1 rows [3]
+A: select count(*) from sys.columns where object_id = object_id('t')
+  A: 1 rows [3]
+
+## an added column beside an open rebuild of every index #5cab2358
+A: begin tran; dbcc dbreindex('t') with no_infomsgs
+  A: done
+B: alter table t add z int
+  B waits
+A: rollback
+  A: done
+  B: done
+B?
+A: select count(*) from sys.indexes where object_id = object_id('t')
+  A: 1 rows [3]
+A: select count(*) from sys.columns where object_id = object_id('t')
+  A: 1 rows [4]
+
+## an added column beside an open rebuild of a nonclustered index #6deb3fa3
+A: begin tran; dbcc dbreindex('t', 'iv') with no_infomsgs
+  A: done
+B: alter table t add z int
+  B waits
+A: rollback
+  A: done
+  B: done
+B?
+A: select count(*) from sys.indexes where object_id = object_id('t')
+  A: 1 rows [3]
+A: select count(*) from sys.columns where object_id = object_id('t')
+  A: 1 rows [4]
+
+## a new index beside an open rebuild of every index #10f061ef
+A: begin tran; dbcc dbreindex('t') with no_infomsgs
+  A: done
+B: create index i2 on t (w)
+  B waits
+A: rollback
+  A: done
+  B: done
+B?
+A: select count(*) from sys.indexes where object_id = object_id('t')
+  A: 1 rows [4]
+A: select count(*) from sys.columns where object_id = object_id('t')
+  A: 1 rows [3]
+
+## a new index beside an open rebuild of a nonclustered index #dc19616c
+A: begin tran; dbcc dbreindex('t', 'iv') with no_infomsgs
+  A: done
+B: create index i2 on t (w)
+  B waits
+A: rollback
+  A: done
+  B: done
+B?
+A: select count(*) from sys.indexes where object_id = object_id('t')
+  A: 1 rows [4]
+A: select count(*) from sys.columns where object_id = object_id('t')
+  A: 1 rows [3]
+
+## a dropped index beside an open rebuild of every index #7a816d84
+A: begin tran; dbcc dbreindex('t') with no_infomsgs
+  A: done
+B: drop index iw on t
+  B waits
+A: rollback
+  A: done
+  B: done
+B?
+A: select count(*) from sys.indexes where object_id = object_id('t')
+  A: 1 rows [2]
+A: select count(*) from sys.columns where object_id = object_id('t')
+  A: 1 rows [3]
+
+## a dropped index beside an open rebuild of a nonclustered index #10ca6146
+A: begin tran; dbcc dbreindex('t', 'iv') with no_infomsgs
+  A: done
+B: drop index iw on t
+  B waits
+A: rollback
+  A: done
+  B: done
+B?
+A: select count(*) from sys.indexes where object_id = object_id('t')
+  A: 1 rows [2]
+A: select count(*) from sys.columns where object_id = object_id('t')
+  A: 1 rows [3]
+
+## a rebuild beside an open rebuild of every index #321f7ca9
+A: begin tran; dbcc dbreindex('t') with no_infomsgs
+  A: done
+B: alter index iv on t rebuild
+  B waits
+A: rollback
+  A: done
+  B: done
+B?
+A: select count(*) from sys.indexes where object_id = object_id('t')
+  A: 1 rows [3]
+A: select count(*) from sys.columns where object_id = object_id('t')
+  A: 1 rows [3]
+
+## a rebuild beside an open rebuild of a nonclustered index #f2935661
+A: begin tran; dbcc dbreindex('t', 'iv') with no_infomsgs
+  A: done
+B: alter index iv on t rebuild
+  B waits
+A: rollback
+  A: done
+  B: done
+B?
+A: select count(*) from sys.indexes where object_id = object_id('t')
+  A: 1 rows [3]
+A: select count(*) from sys.columns where object_id = object_id('t')
+  A: 1 rows [3]
+
+## a rebuild of every index beside an open transaction that has an insert #53b9be5e
+A: begin tran; insert t values (6, 6, 6)
+  A: 1 affected
+B: begin tran; dbcc dbreindex('t') with no_infomsgs
+  B waits
+A: rollback
+  A: done
+  B: done
+B?
+B: commit
+  B: done
+
+## a rebuild of every index beside an open transaction that has a read #c10be90c
+A: begin tran; select * from t with (holdlock)
+  A: 2 rows [1|0|0 2|1|1]
+B: begin tran; dbcc dbreindex('t') with no_infomsgs
+  B waits
+A: rollback
+  A: done
+  B: done
+B?
+B: commit
+  B: done
+
+## a rebuild of every index beside an open transaction that has a new index #7f1cc494
+A: begin tran; create index i2 on t (w)
+  A: done
+B: begin tran; dbcc dbreindex('t') with no_infomsgs
+  B waits
+A: rollback
+  A: done
+  B: done
+B?
+B: commit
+  B: done
+
+## a rebuild of a nonclustered index beside an open transaction that has an insert #c1ddcc86
+A: begin tran; insert t values (6, 6, 6)
+  A: 1 affected
+B: begin tran; dbcc dbreindex('t', 'iv') with no_infomsgs
+  B waits
+A: rollback
+  A: done
+  B: done
+B?
+B: commit
+  B: done
+
+## a rebuild of a nonclustered index beside an open transaction that has a read #3ff6fbcf
+A: begin tran; select * from t with (holdlock)
+  A: 2 rows [1|0|0 2|1|1]
+B: begin tran; dbcc dbreindex('t', 'iv') with no_infomsgs
+  B waits
+A: rollback
+  A: done
+  B: done
+B?
+B: commit
+  B: done
+
+## a rebuild of a nonclustered index beside an open transaction that has a new index #5170c79d
+A: begin tran; create index i2 on t (w)
+  A: done
+B: begin tran; dbcc dbreindex('t', 'iv') with no_infomsgs
+  B waits
+A: rollback
+  A: done
+  B: done
+B?
+B: commit
+  B: done
+

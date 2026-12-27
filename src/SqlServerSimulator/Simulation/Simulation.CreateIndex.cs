@@ -425,6 +425,7 @@ partial class Simulation
             constraint.IsPadded = indexOptions.PadIndex ?? false;
             constraint.DataCompression = indexOptions.DataCompression ?? 0;
             constraint.XmlCompression = indexOptions.XmlCompression ?? false;
+            NoteIndexBuild(context.Batch, table, constraint.IndexId);
             BuildStatistics(context.Batch, table, statistic => ReferenceEquals(statistic.State, constraint.Statistics));
             ExtendedEvents.XeObjectEvents.NoteIndexNamed(context.Batch, ExtendedEvents.XeEventKind.ObjectCreated, table, indexName);
             RecordDdlEvent(context, "CREATE_INDEX", EventSchemaName(targetTableName), indexName, "INDEX", table.Name, "TABLE");
@@ -515,14 +516,14 @@ partial class Simulation
             table.SettleIndexIds();
             table.Indexes.Add(index);
         }
-        // The build lays the index out over the rows the table holds; a
-        // clustered one rebuilds every index, whose rows now point into it.
+        // Building an index builds its statistic; a clustered one builds every
+        // index, whose rows point into it, unless it replaces one of the same
+        // key (probed 2026-12-27 against SQL Server 2025).
+        var buildsAll = isClustered && !(replaced is not null && replaced.IsUnique == isUnique && resolvedKeyColumns.AsSpan().SequenceEqual(replaced.KeyColumns));
         table.SettleIndexIds();
-        table.NoteLayoutBuild(isClustered ? null : index.IndexId);
+        NoteIndexBuild(context.Batch, table, buildsAll ? null : index.IndexId);
         table.NoteStatisticsCreated(index.Name, context.CurrentDatabase.Collation);
-        // Building an index builds its statistic; a clustered one rebuilds
-        // every index, whose rows now point into it.
-        BuildStatistics(context.Batch, table, statistic => isClustered ? statistic.User is null : ReferenceEquals(statistic.State, index.Statistics));
+        BuildStatistics(context.Batch, table, statistic => buildsAll ? statistic.User is null : ReferenceEquals(statistic.State, index.Statistics));
         if (isClustered)
         {
             table.Partitioning = placement;

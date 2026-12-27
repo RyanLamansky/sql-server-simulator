@@ -2408,20 +2408,27 @@ internal sealed class PartitionCensus
     }
 
     /// <summary>The synthetic <c>partition_id</c> of an unpartitioned index, its only partition's.</summary>
-    public static long UnpartitionedId(HeapTable table, int indexId) => ((long)(uint)table.ObjectId << 16) | (uint)indexId;
+    public static long UnpartitionedId(HeapTable table, int indexId) => PartitionId(table, indexId, 1);
+
+    /// <summary>
+    /// The synthetic <c>partition_id</c> of partition <paramref name="number"/>
+    /// of an index, fresh once the index is built again
+    /// (<see cref="HeapTable.RowsetIds"/>).
+    /// </summary>
+    private static long PartitionId(HeapTable table, int indexId, int number) =>
+        ((long)(uint)table.RowsetIdPart(indexId, number) << 16) | (uint)indexId | ((long)(number - 1) << 47);
 
     public IEnumerable<Unit> Units(HeapTable table, int indexId, PartitionPlacement? placement)
     {
-        var baseId = UnpartitionedId(table, indexId);
         if (placement is null)
         {
-            yield return new Unit(baseId, 1, table.Heap.CountLiveRows());
+            yield return new Unit(UnpartitionedId(table, indexId), 1, table.Heap.CountLiveRows());
             yield break;
         }
         if (!this.taken.TryGetValue((table, placement), out var rows))
             this.taken[(table, placement)] = rows = placement.Census(table);
         for (var i = 0; i < rows.Length; i++)
-            yield return new Unit(baseId | ((long)i << 47), i + 1, rows[i]);
+            yield return new Unit(PartitionId(table, indexId, i + 1), i + 1, rows[i]);
     }
 
     /// <summary>

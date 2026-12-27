@@ -910,6 +910,15 @@ internal sealed partial class Database
         return restored.Count > 0 ? restored.Dequeue() : Interlocked.Increment(ref this.nextObjectId);
     }
 
+    private int rowsetsRenewed;
+
+    /// <summary>
+    /// What stands for an object id in the <c>partition_id</c> of an index
+    /// built again (<see cref="HeapTable.RowsetIds"/>), counting down from the
+    /// top while object ids count up.
+    /// </summary>
+    public int AllocateRowsetIdPart() => int.MaxValue - Interlocked.Increment(ref this.rowsetsRenewed);
+
     /// <summary>How many object ids the definition <see cref="RestoredObjectIds"/> serves has drawn.</summary>
     internal int RestoredAllocations;
 
@@ -1292,6 +1301,7 @@ internal sealed partial class Database
         Interlocked.Read(ref this.rowVersionCounter), Interlocked.Read(ref this.changeTrackingVersion),
         Volatile.Read(ref this.EncryptionKeys.LastCertificateId), Volatile.Read(ref this.EncryptionKeys.LastSymmetricKeyId),
         Volatile.Read(ref this.EncryptionKeys.LastAsymmetricKeyId), Volatile.Read(ref this.nextXmlComponentId),
+        Volatile.Read(ref this.rowsetsRenewed),
     ];
 
     /// <summary>
@@ -1318,6 +1328,7 @@ internal sealed partial class Database
         Set(ref this.EncryptionKeys.LastSymmetricKeyId, counters[12], raiseOnly);
         Set(ref this.EncryptionKeys.LastAsymmetricKeyId, counters[13], raiseOnly);
         Set(ref this.nextXmlComponentId, counters[14], raiseOnly);
+        Set(ref this.rowsetsRenewed, counters[15], raiseOnly);
     }
 }
 

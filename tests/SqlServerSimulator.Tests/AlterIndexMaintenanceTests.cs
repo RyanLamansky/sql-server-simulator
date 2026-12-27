@@ -132,6 +132,74 @@ public sealed class AlterIndexMaintenanceTests
 
     // --- RESUME / PAUSE / ABORT: there is never anything to resume ---
 
+    /// <summary>
+    /// Which indexes of a table — <c>c</c> clustered, <c>n</c> and <c>m</c> on
+    /// <c>b</c>, or the heap <c>h</c> with <c>n</c> — a statement gives a fresh
+    /// <c>partition_id</c> (probed 2026-12-27 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("alter index n on t rebuild", "2")]
+    [DataRow("alter index c on t rebuild", "1")]
+    [DataRow("alter index all on t rebuild with (online = on)", "1,2,3")]
+    [DataRow("alter index all on t reorganize", "")]
+    [DataRow("alter table t rebuild", "1")]
+    [DataRow("truncate table t", "")]
+    [DataRow("dbcc dbreindex('t', 'n') with no_infomsgs", "2")]
+    [DataRow("dbcc dbreindex('t') with no_infomsgs", "1,2,3")]
+    [DataRow("create index n on t (b) with (drop_existing = on)", "2")]
+    [DataRow("create clustered index c on t (a) with (drop_existing = on)", "1")]
+    [DataRow("create clustered index c on t (b) with (drop_existing = on)", "1,2,3")]
+    [DataRow("create unique clustered index c on t (a) with (drop_existing = on)", "1,2,3")]
+    [DataRow("drop index c on t", "0,2,3")]
+    [DataRow("alter table t add d int not null default 1", "")]
+    [DataRow("alter index n on t disable; alter index n on t rebuild", "2")]
+    [DataRow("begin tran; alter index all on t rebuild; rollback", "")]
+    [DataRow("alter index n on h rebuild", "2", "h")]
+    [DataRow("alter table h rebuild", "0,2", "h")]
+    [DataRow("dbcc dbreindex('h') with no_infomsgs", "2", "h")]
+    [DataRow("create clustered index c on h (a)", "1,2", "h")]
+    [DataRow("alter table h add constraint k primary key (a)", "1,2", "h")]
+    [DataRow("create clustered columnstore index c on h", "1,2", "h")]
+    [DataRow("create clustered columnstore index c on h; insert #was select partition_id from sys.partitions; alter index c on h rebuild", "1,2", "h")]
+    public void PartitionIds_AreFreshOnceAnIndexIsBuilt(string statement, string fresh, string table = "t")
+        => AreEqual(fresh, new Simulation().ExecuteScalar($"""
+            create table t (a int not null, b int); create clustered index c on t (a); create index n on t (b); create index m on t (b); insert t values (1, 1);
+            create table h (a int not null, b int); create index n on h (b); insert h values (1, 1);
+            select partition_id into #was from sys.partitions;
+            exec('{statement.Replace("'", "''", StringComparison.Ordinal)}');
+            select concat(string_agg(index_id, ',') within group (order by index_id), '') from sys.partitions p
+            where object_id = object_id('{table}') and partition_id not in (select partition_id from #was)
+                and hobt_id = partition_id and exists (select * from sys.allocation_units where container_id = p.partition_id)
+            """));
+
+    [TestMethod]
+    public void PartitionIds_AreFreshForTheOnePartitionRebuilt()
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches(
+            "create partition function pf (int) as range left for values (10, 20); create partition scheme ps as partition pf all to ([primary])",
+            "create table t (a int not null, b int) on ps (a); create clustered index c on t (a) on ps (a); create index n on t (b) on ps (a); insert t values (1, 1), (11, 1), (21, 1); select partition_id into was from sys.partitions");
+        const string Fresh = "select concat(string_agg(concat(index_id, '.', partition_number), ',') within group (order by index_id, partition_number), '') from sys.partitions where object_id = object_id('t') and partition_id not in (select partition_id from was)";
+        AreEqual("1.2", sim.ExecuteScalar("alter index c on t rebuild partition = 2; " + Fresh));
+        AreEqual("1.1,1.2", sim.ExecuteScalar("alter table t rebuild partition = 1; " + Fresh));
+        AreEqual("1.1,1.2,2.1,2.2,2.3", sim.ExecuteScalar("alter index n on t rebuild partition = all; " + Fresh));
+    }
+
+    /// <summary>
+    /// Dropping a clustered index, or building it on another key, builds the
+    /// other indexes' statistics; building it on its own key leaves them
+    /// (probed 2026-12-27 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("drop index c on t", 2L)]
+    [DataRow("create clustered index c on t (b) with (drop_existing = on)", 2L)]
+    [DataRow("create clustered index c on t (a) with (drop_existing = on)", 1L)]
+    public void ClusteredIndex_BuildsTheOthersStatistics(string statement, long rows)
+        => AreEqual(rows, new Simulation().ExecuteScalar($"""
+            create table t (a int not null, b int); insert t values (1, 1); create clustered index c on t (a); create index n on t (b); insert t values (2, 2);
+            {statement}; select p.rows from sys.stats s cross apply sys.dm_db_stats_properties(s.object_id, s.stats_id) p where s.object_id = object_id('t') and s.name = 'n'
+            """));
+
     [TestMethod]
     public void Resume_ReportsMsg10638AtState1()
     {

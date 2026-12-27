@@ -114,6 +114,21 @@ public sealed class BackupRestoreTests
             simulation.ExecuteScalar("select string_agg(concat(name, '|', physical_name), ',') within group (order by file_id) from d2.sys.database_files"));
     }
 
+    /// <summary>An index built again keeps its <c>partition_id</c> through a restore, and the next one built takes another.</summary>
+    [TestMethod]
+    public void Restore_KeepsTheIdsOfRebuiltIndexes()
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches(
+            "create database d",
+            "create table d.dbo.t (a int primary key, b int, index n (b)); alter index n on d.dbo.t rebuild",
+            "select partition_id into tempdb.dbo.was from d.sys.partitions",
+            "backup database d to disk = 'd.bak'; alter index all on d.dbo.t rebuild; restore database d from disk = 'd.bak' with replace");
+        const string Fresh = "select count(*) from d.sys.partitions where object_id = object_id('d.dbo.t') and partition_id not in (select partition_id from tempdb.dbo.was)";
+        AreEqual(0, sim.ExecuteScalar(Fresh));
+        AreEqual(2, sim.ExecuteScalar("alter index all on d.dbo.t rebuild; " + Fresh));
+    }
+
     [TestMethod]
     public void Restore_AfterTheDatabaseWasDropped_RecreatesIt()
     {

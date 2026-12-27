@@ -654,6 +654,7 @@ internal sealed class TableImage
     public bool HeapIsPadded;
     public bool KeysMayExceedLimit;
     public int MaxColumnIdUsed;
+    public (int IndexId, int Partition, int IdPart)[] RowsetIds = [];
 
     /// <summary>The base rows' placement on a partition scheme, and a heap's per-partition compression.</summary>
     public PlacementImage Placement;
@@ -697,6 +698,13 @@ internal sealed class TableImage
         w.Write(this.HeapIsPadded);
         w.Write(this.KeysMayExceedLimit);
         w.Write(this.MaxColumnIdUsed);
+        w.Write(this.RowsetIds.Length);
+        foreach (var (indexId, partition, idPart) in this.RowsetIds)
+        {
+            w.Write(indexId);
+            w.Write(partition);
+            w.Write(idPart);
+        }
         this.Placement.Write(w);
         w.Write(this.Columns.Count);
         foreach (var (columnId, paddingOff, untypedNull) in this.Columns)
@@ -723,6 +731,14 @@ internal sealed class TableImage
         w.Write(list.Count);
         foreach (var item in list)
             write(w, item);
+    }
+
+    private static (int IndexId, int Partition, int IdPart)[] ReadRowsetIds(BinaryReader r)
+    {
+        var ids = new (int IndexId, int Partition, int IdPart)[r.ReadInt32()];
+        for (var i = 0; i < ids.Length; i++)
+            ids[i] = (r.ReadInt32(), r.ReadInt32(), r.ReadInt32());
+        return ids;
     }
 
     private static void ReadList<T>(BinaryReader r, List<T> list, Func<BinaryReader, T> read)
@@ -756,6 +772,7 @@ internal sealed class TableImage
             HeapIsPadded = r.ReadBoolean(),
             KeysMayExceedLimit = r.ReadBoolean(),
             MaxColumnIdUsed = r.ReadInt32(),
+            RowsetIds = ReadRowsetIds(r),
             Placement = PlacementImage.Read(r),
         };
         for (var i = r.ReadInt32(); i > 0; i--)

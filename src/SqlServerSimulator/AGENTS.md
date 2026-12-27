@@ -105,7 +105,7 @@ Each names what to go through; the linked doc has the why.
   They take the row's X lock and capture its version, without which a snapshot reads the write in flight → [`locking.md`](../../docs/locking.md).
 - Write under an undo log: rollback walks it, and a log backup's records come from it (`Heap.LogWrite`), so a write outside one is missing from a point-in-time restore → [`backup-restore.md`](../../docs/backup-restore.md).
 - Record a tracked table's writes through `TableChangeTracking` → [`change-tracking.md`](../../docs/change-tracking.md).
-- Count what an UPDATE assigned with `HeapTable.NoteColumnsUpdated`, which is how statistics go stale, and record an index build with `HeapTable.NoteLayoutBuild`, which the storage views' page figures replay → [`indexes.md`](../../docs/indexes.md).
+- Count what an UPDATE assigned with `HeapTable.NoteColumnsUpdated`, which is how statistics go stale, and record an index build with `Simulation.NoteIndexBuild`, which the storage views' page figures and partition ids follow → [`indexes.md`](../../docs/indexes.md).
 - An executor whose client `OUTPUT` may be streamed hands its rows back unwritten, each written as it is sent, and picks the order real's plan writes them in (`Simulation.WriteOrder`) → [`data-reader.md`](../../docs/data-reader.md#a-dml-statements-output-rows).
 
 ### Reading a table's rows
