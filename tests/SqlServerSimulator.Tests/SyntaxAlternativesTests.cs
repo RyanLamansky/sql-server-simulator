@@ -463,4 +463,26 @@ public sealed class SyntaxAlternativesTests
     [TestMethod]
     public void BarePredicate_BetweenInSelectList_RaisesMsg156()
         => new Simulation().AssertSqlError("select 5 BETWEEN 1 AND 2", 156);
+
+    /// <summary>
+    /// What separates tokens: every character up to the space, and Unicode's
+    /// spaces and line ends, as pasted text has them (each probed 2026-12-27
+    /// against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    public void EveryBlank_SeparatesTokens()
+    {
+        var simulation = new Simulation();
+        var blanks = new string([.. Enumerable.Range(0, 33).Select(static c => (char)c), '\u0085', '\u00A0', '\u1680', .. Enumerable.Range(0x2000, 12).Select(static c => (char)c), '\u2028', '\u2029', '\u202F', '\u205F', '\u3000']);
+        foreach (var blank in blanks)
+            AreEqual(42, simulation.ExecuteScalar($"{blank}select{blank}n{blank}from{blank}(values{blank}(42)){blank}t{blank}(n){blank}where{blank}n{blank}={blank}42{blank}"), $"U+{(int)blank:X4}");
+    }
+
+    /// <summary>A character no token starts with is an error at its own line, the batch's first included.</summary>
+    [TestMethod]
+    [DataRow("\uFEFFselect 1", 1)]
+    [DataRow("\n\n?", 3)]
+    [DataRow("select 1;\n?", 2)]
+    public void StrayCharacter_IsAnErrorAtItsLine(string text, int line)
+        => AreEqual(line, new Simulation().AssertSqlError(text, 102).LineNumber);
 }

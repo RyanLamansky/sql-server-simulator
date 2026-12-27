@@ -24,7 +24,7 @@ partial class Simulation
         if (parser.PreviousTokenEnd <= start)
             return (loose, loose);
         var last = parser.PreviousTokenEnd - 1;
-        while (last > start && (char.IsWhiteSpace(text[last]) || text[last] == ';'))
+        while (last > start && (Tokenizer.IsBlank(text[last]) || text[last] == ';'))
             last--;
         return (last, loose);
     }
@@ -41,7 +41,7 @@ partial class Simulation
         if (takesTerminator)
         {
             var at = tight + 1;
-            while (at < text.Length && char.IsWhiteSpace(text[at]))
+            while (at < text.Length && Tokenizer.IsBlank(text[at]))
                 at++;
             if (at < text.Length && text[at] == ';')
                 return at;

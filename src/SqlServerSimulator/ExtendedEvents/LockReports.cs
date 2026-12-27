@@ -268,7 +268,7 @@ internal static class LockReports
         if (!StartsQuery(text, start))
             return -1;
         var last = text.Length - 1;
-        while (last > start && (char.IsWhiteSpace(text[last]) || text[last] == ';'))
+        while (last > start && (Parser.Tokenizer.IsBlank(text[last]) || text[last] == ';'))
             last--;
         return last;
     }

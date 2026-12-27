@@ -314,7 +314,7 @@ public sealed partial class Simulation
         var i = 0;
         while (i < definition.Length)
         {
-            if (char.IsWhiteSpace(definition[i]))
+            if (Tokenizer.IsBlank(definition[i]))
             {
                 i++;
             }

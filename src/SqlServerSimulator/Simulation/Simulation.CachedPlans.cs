@@ -293,14 +293,14 @@ partial class Simulation
 
         static char FollowingCharacter(string text, int index)
         {
-            while (index < text.Length && char.IsWhiteSpace(text[index]))
+            while (index < text.Length && Tokenizer.IsBlank(text[index]))
                 index++;
             return index < text.Length ? text[index] : '\0';
         }
 
         static bool FollowingWordIs(string text, int index, string prefix)
         {
-            while (index < text.Length && char.IsWhiteSpace(text[index]))
+            while (index < text.Length && Tokenizer.IsBlank(text[index]))
                 index++;
             return text.AsSpan(index).StartsWith(prefix, StringComparison.OrdinalIgnoreCase);
         }

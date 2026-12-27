@@ -118,7 +118,7 @@ internal static class SecretStatements
         while (at < text.Length)
         {
             var c = text[at];
-            if (char.IsWhiteSpace(c))
+            if (Parser.Tokenizer.IsBlank(c))
             {
                 at++;
                 continue;

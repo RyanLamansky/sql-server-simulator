@@ -638,7 +638,7 @@ partial class Simulation
         }
         catch (SimulatedSqlException refused) when (refused.Number is 105 or 113)
         {
-            while (text[tokenStart] is ' ' or '\r' or '\n' or '\t')
+            while (Parser.Tokenizer.IsBlank(text[tokenStart]))
                 tokenStart++;
             return tokenStart;
         }

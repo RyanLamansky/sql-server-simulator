@@ -12,7 +12,7 @@ internal sealed partial class TdsSession
         if (!span.StartsWith("insert", StringComparison.OrdinalIgnoreCase))
             return false;
         var rest = span["insert".Length..];
-        if (rest.Length == 0 || !char.IsWhiteSpace(rest[0]))
+        if (rest.Length == 0 || !Parser.Tokenizer.IsBlank(rest[0]))
             return false;
         rest = rest.TrimStart();
         return rest.StartsWith("bulk", StringComparison.OrdinalIgnoreCase)

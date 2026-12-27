@@ -1562,7 +1562,7 @@ internal sealed class ParserContext(SimulatedDbCommand command, BatchContext bat
             // adds a syntax error to the lexer's.
             if (refused.Number is not (105 or 113))
                 throw;
-            while (commandText[scanFrom] is ' ' or '\r' or '\n' or '\t')
+            while (Tokenizer.IsBlank(commandText[scanFrom]))
                 scanFrom++;
             if (this.Token is { } previous)
                 this.PreviousTokenEnd = previous.EndIndex;

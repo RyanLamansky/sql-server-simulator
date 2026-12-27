@@ -47,7 +47,7 @@ static class Tokenizer
     public static Token? NextToken(string command, ref int index, Collation activeCollation, bool quotedIdentifiers = true, CompatibilityLevel compatibilityLevel = CompatibilityLevel.Sql170) =>
         index >= command.Length ? null : command[index] switch
         {
-            ' ' or '\r' or '\n' or '\t' => ParseWhitespace(command, ref index),
+            var blank when IsBlank(blank) => ParseWhitespace(command, ref index),
             // Only an uppercase N prefixes a Unicode literal: real reads `n'x'` as
             // the identifier n followed by a string (probed against SQL Server 2025).
             'N' when index + 1 < command.Length && command[index + 1] == '\'' => ParseNPrefixedStringLiteral(command, ref index, activeCollation),
@@ -81,8 +81,16 @@ static class Tokenizer
             '$' or '¢' or '£' or '¥' or '฿' or (>= '₠' and <= '₱') => ParseCurrencyLiteral(command, ref index),
             // Non-ASCII BMP letters (fullwidth, accented, Greek, CJK, ...) start identifiers on real SQL Server — probe-confirmed against SQL Server 2025.
             var c when char.IsLetter(c) => ParseUnquotedStringOrReservedKeyword(command, ref index, compatibilityLevel),
-            var c => throw SimulatedSqlException.SyntaxErrorNear(c) // Might throw on valid-but-unsupported syntax.
+            var c => throw StrayCharacter(command, index, c) // Might throw on valid-but-unsupported syntax.
         };
+
+    // A batch's first token is read ahead of the dispatch that stamps lines.
+    private static SimulatedSqlException StrayCharacter(string command, int index, char c)
+    {
+        var error = SimulatedSqlException.SyntaxErrorNear(c);
+        error.Errors[0].LineNumber = Token.LineAt(command, index);
+        return error;
+    }
 
     /// <summary>
     /// <see cref="NextToken"/> past any run of the blanks it reads as a
@@ -92,15 +100,25 @@ static class Tokenizer
     /// </summary>
     public static Token? NextTokenPastBlanks(string command, ref int index, Collation activeCollation, bool quotedIdentifiers, CompatibilityLevel compatibilityLevel)
     {
-        while (index < command.Length && command[index] is ' ' or '\r' or '\n' or '\t')
+        while (index < command.Length && IsBlank(command[index]))
             index++;
         return NextToken(command, ref index, activeCollation, quotedIdentifiers, compatibilityLevel);
     }
 
+    /// <summary>
+    /// Whether <paramref name="c"/> separates tokens and is otherwise nothing:
+    /// every control character below the space, NUL among them, and the
+    /// Unicode spaces and line ends, the no-break and zero-width ones included,
+    /// as text pasted from a web page or a document has them. A byte order mark
+    /// is none (each character probed 2026-12-27 against SQL Server 2025).
+    /// </summary>
+    internal static bool IsBlank(char c) =>
+        c is <= ' ' or '\u0085' or '\u00A0' or '\u1680' or (>= '\u2000' and <= '\u200B') or '\u2028' or '\u2029' or '\u202F' or '\u205F' or '\u3000';
+
     private static Whitespace ParseWhitespace(string command, ref int index)
     {
         var start = index;
-        while (++index < command.Length && command[index] is ' ' or '\r' or '\n' or '\t')
+        while (++index < command.Length && IsBlank(command[index]))
         {
         }
 

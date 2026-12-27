@@ -31,6 +31,11 @@ Four consumers route through it so a new statement keyword is added in exactly o
 This is why semicolon-less statement sequences work for the full set, e.g. `select 1\nexec xp_msver`, `declare @x int\nuse master`, `if 1=1 select 1\nfetch c`.
 Before unification these predicates had drifted (EXEC/EXECUTE missing from several), so SSMS's semicolon-less AlwaysOn probe died with Msg 102.
 
+## The characters between tokens
+
+Every character up to the space, NUL among them, separates tokens, and so do U+0085, U+00A0, U+1680, U+2000 to U+200B, U+2028, U+2029, U+202F, U+205F and U+3000 (`Tokenizer.IsBlank`; each BMP character probed 2026-12-27 against SQL Server 2025).
+Text pasted from a web page or a document carries the no-break ones; a byte order mark is Msg 102 as on real.
+
 # Implicit `EXECUTE` (bare procedure call)
 
 A statement that is a bare object name — optionally followed by an argument list — is an implicit `EXECUTE`, matching real SQL Server: `sp_datatype_info_100 0, 3` runs identically to `EXEC sp_datatype_info_100 0, 3`.

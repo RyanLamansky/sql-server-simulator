@@ -72,6 +72,7 @@ public sealed class SecretStatementTextTests
     [DataRow("select 'password' as p", "select 'password' as p")]
     [DataRow("/* password */ select 3 as c", "select 3 as c")]
     [DataRow("alter login l with password = 'Xy!12345abce'", "-- ALTER LOGIN")]
+    [DataRow("alter\u200Blogin\u0001l\u00A0with password = 'Xy!12345abce'", "-- ALTER LOGIN")]
     [DataRow("create application role r with password = 'Xy!12345abcd'", "-- CREATE APPLICATION ROLE")]
     [DataRow("create master key encryption by password = 'Xy!12345abcd'", "-- CREATE MASTER KEY")]
     [DataRow("create credential c with identity = 'x', secret = 'Xy!12345abcd'", "-- CREATE CREDENTIAL")]
