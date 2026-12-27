@@ -258,6 +258,7 @@ partial class Simulation
         }
         var format = new MailQueryFormat(call.Int(14) == 1, width, call.Text(16) is { Length: > 0 } separator ? separator[0] : ' ', call.Int(20) == 1);
         var text = new StringBuilder();
+        using var ownRows = batch.Connection.ReadsRowsItself();
         try
         {
             foreach (var outcome in this.ExecuteDynamicBatch(batch, query, null, runsIn: database))

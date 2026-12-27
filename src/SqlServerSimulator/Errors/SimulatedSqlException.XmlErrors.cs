@@ -214,6 +214,17 @@ partial class SimulatedSqlException
         new($"The FOR XML clause is not allowed in a {statementKind} statement.", 6819, 16, 1);
 
     /// <summary>
+    /// Msg 6819 or 13602 at state 5: an <c>INSERT … EXEC</c>'s called batch
+    /// runs a <c>FOR XML</c> query without <c>TYPE</c>, or a <c>FOR JSON</c>
+    /// one. It acts as under <c>XACT_ABORT</c> (probed 2026-12-27 against SQL
+    /// Server 2025).
+    /// </summary>
+    internal static SimulatedSqlException ForClauseNotAllowedInInsertExec(bool forJson) =>
+        (forJson
+            ? new SimulatedSqlException("The FOR JSON clause is not allowed in a INSERT statement.", 13602, 16, 5)
+            : new SimulatedSqlException("The FOR XML clause is not allowed in a INSERT statement.", 6819, 16, 5)).AbortingAsUnderXactAbort();
+
+    /// <summary>
     /// Msg 6819 state 3: a <c>FOR XML</c> — or, quirk-faithfully, a
     /// <c>FOR JSON</c> — clause sits on a variable-assigning
     /// <c>SELECT @v = …</c>. Real reports the FOR XML wording for both clauses

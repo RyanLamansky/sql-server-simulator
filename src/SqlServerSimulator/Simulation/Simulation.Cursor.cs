@@ -701,7 +701,7 @@ partial class Simulation
             // One that fails reading its row, or waiting for it, has sent its
             // result's shape by then, ahead of the error (probed 2026-12-25
             // against SQL Server 2025).
-            yield return cursor.FetchResult([]);
+            yield return FetchedRows(batch, cursor, []);
             throw failed;
         }
         // A principal without UNMASK fetches masked values, as its SELECT
@@ -731,7 +731,7 @@ partial class Simulation
         }
 
         // No INTO: every fetch answers a result set, empty past either end.
-        yield return cursor.FetchResult(values is null ? [] : [Cursor.WithRowStat(values, status == 0 ? 1 : 2)]);
+        yield return FetchedRows(batch, cursor, values is null ? [] : [Cursor.WithRowStat(values, status == 0 ? 1 : 2)]);
     }
 
     /// <summary>
@@ -913,6 +913,15 @@ partial class Simulation
         if (newCursor is not null)
             newCursor.VariableRefCount++;
         batch.SetCursorVariable(variableName, newCursor);
+    }
+
+    /// <summary>A <c>FETCH</c>'s result set, converted for the <c>INSERT … EXEC</c> it runs in, if any.</summary>
+    private static SimulatedSqlResultSet FetchedRows(BatchContext batch, Cursor cursor, SqlValue[][] rows)
+    {
+        var fetched = cursor.FetchResult(rows);
+        if (batch.Connection.InsertExecTarget is { TakesRows: true } target)
+            target.Take(fetched, batch.Connection);
+        return fetched;
     }
 
     /// <summary>

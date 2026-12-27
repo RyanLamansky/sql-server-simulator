@@ -2534,6 +2534,14 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
     internal InsertExecTarget? InsertExecTarget;
 
     /// <summary>
+    /// Sets the <c>INSERT … EXEC</c> in progress aside while the engine or a
+    /// CLR routine runs a batch whose rows it reads itself, which are neither
+    /// judged against the target nor converted to its types.
+    /// </summary>
+    internal Parser.ParserScope<InsertExecTarget?> ReadsRowsItself(bool itself = true) =>
+        Parser.ParserScope.Enter(ref this.InsertExecTarget, itself ? this.InsertExecTarget?.ForOthersRows() : this.InsertExecTarget);
+
+    /// <summary>
     /// The triggers mid-fire on this connection, innermost last: each frame
     /// carries the trigger's ObjectId, whether it's an AFTER DML trigger and
     /// whether it's a DDL trigger (which <c>TRIGGER_NESTLEVEL</c> counts as

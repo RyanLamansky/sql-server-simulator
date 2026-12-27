@@ -102,6 +102,7 @@ partial class Simulation
         // SET FMTONLY ON query does.
         var savedImplicitTransactions = connection.ImplicitTransactions;
         connection.ImplicitTransactions = false;
+        using var ownRows = connection.ReadsRowsItself();
         SimulatedQueryResult? first = null;
         try
         {

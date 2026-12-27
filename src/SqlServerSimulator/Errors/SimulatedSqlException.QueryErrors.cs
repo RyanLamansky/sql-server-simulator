@@ -1727,12 +1727,14 @@ partial class SimulatedSqlException
     /// <summary>
     /// Mimics SQL Server error 213 as raised by <c>INSERT … EXEC</c> when a
     /// result set produced by the executed procedure / dynamic batch has a
-    /// column count that doesn't match the INSERT target's column list.
+    /// column count that doesn't match the INSERT target's column list, raised
+    /// by the statement of the body that produces it and acting as under
+    /// <c>XACT_ABORT</c> whatever the option says (probed 2026-12-27).
     /// State 7 probe-confirmed against SQL Server 2025 (distinct from the
     /// OUTPUT INTO variant's State 1).
     /// </summary>
     internal static SimulatedSqlException InsertExecColumnCountMismatch() =>
-        new("Column name or number of supplied values does not match table definition.", 213, 16, 7);
+        new SimulatedSqlException("Column name or number of supplied values does not match table definition.", 213, 16, 7).AbortingAsUnderXactAbort();
 
     /// <summary>
     /// Mimics SQL Server error 8164: an <c>INSERT … EXEC</c> executed a

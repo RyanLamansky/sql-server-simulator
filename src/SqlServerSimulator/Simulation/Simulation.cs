@@ -3342,7 +3342,8 @@ public sealed partial class Simulation
     /// raised binding its arguments (<see cref="SimulatedSqlException.RaisedBindingArguments"/>).
     /// </summary>
     internal static bool IsDeferredCompileError(SimulatedSqlException ex)
-        => !ex.RaisedBindingArguments && (IsBatchAbortingNameResolution(ex) || IsBulkRefusal(ex) || ex.RefusedRecompilingDeferred || ex.Number is 4902 or 2705
+        // The width INSERT … EXEC refuses (Msg 213 state 7) is the run's.
+        => !ex.RaisedBindingArguments && ex is not { Number: 213, State: 7 } && (IsBatchAbortingNameResolution(ex) || IsBulkRefusal(ex) || ex.RefusedRecompilingDeferred || ex.Number is 4902 or 2705
             || ex.Number is 107 or 108 or 120 or 121 or 130 or 145 or 147 or 157 or 164 or 174 or 205 or 206 or 213 or 243 or 264 or 271 or 272 or 273 or 321 or 330 or 331 or 332 or 333 or 425 or 426 or 447 or 448 or 529
                 or 1011 or 1012 or 1013 or 3032 or 4108 or 4115 or 4187 or 5318 or 5324 or 1779 or 1781 or 8102 or 8111 or 8117 or 8120 or 8121 or 8124 or 8155 or 8622 or 8655 or 10709
             // A table hint's index and granularity refusals (probed 2026-10-16
@@ -4348,7 +4349,7 @@ public sealed partial class Simulation
                 batch.CurrentStatement.DoneCount = 0;
             return null;
         }
-        var insertExecTarget = selection.IsAssignmentOnly ? null : connection.InsertExecTarget;
+        var insertExecTarget = !selection.IsAssignmentOnly && connection.InsertExecTarget is { TakesRows: true } taking ? taking : null;
         if (insertExecTarget is not null)
             RequireInsertExecAssignable(selection, insertExecTarget, batch);
         // Inside an EXECUTE … WITH RESULT SETS the statement sends its set
@@ -4380,8 +4381,7 @@ public sealed partial class Simulation
             executed = DataMasking.ForClient(selection.Execute(batch), selection.ColumnMasks, batch).WithRowCountLimit(connection.RowCountLimit);
             if (resultSetClaims is not null)
                 executed = SendThroughResultSets(executed, resultSetClaims, batch.ResultSetsSink!);
-            else if (insertExecTarget is not null && executed.Schema.Length == insertExecTarget.Columns.Length)
-                executed = executed.WithConvertedRows(row => insertExecTarget.Convert(row, connection));
+            insertExecTarget?.Take(executed, connection);
             // A result larger than real gets ahead of its client goes out as the
             // client reads it, the statement holding its position meanwhile;
             // one that fits is produced whole, as it would be anyway.

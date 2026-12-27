@@ -187,6 +187,7 @@ partial class Simulation
             {
                 ColumnNullability = resultSet.ColumnNullability,
                 ColumnReportsNumeric = resultSet.ColumnReportsNumeric,
+                HiddenColumnCount = resultSet.HiddenColumnCount,
             });
         }
 
@@ -255,6 +256,7 @@ partial class Simulation
         private int Run(string text, Dictionary<string, VariableSlot> variables, bool toPipe, List<object> items)
         {
             var connection = this.connection;
+            using var ownRows = connection.ReadsRowsItself(!toPipe);
             using var command = new SimulatedDbCommand(this.simulation, connection);
 #pragma warning disable CA2100 // the routine's own command text, as a client batch's is the client's
             command.CommandText = text;

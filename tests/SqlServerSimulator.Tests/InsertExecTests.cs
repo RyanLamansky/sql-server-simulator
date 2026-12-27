@@ -79,6 +79,108 @@ public sealed class InsertExecTests
             "create table #t (a int); insert #t exec('select 1, 2')",
             213, "Column name or number of supplied values does not match table definition.");
 
+    /// <summary>
+    /// The width is refused by the body's own <c>SELECT</c>, as under
+    /// <c>XACT_ABORT</c>, so nothing the body wrote stays.
+    /// </summary>
+    [TestMethod]
+    [DataRow("insert t exec p")]
+    [DataRow("begin try insert t exec p end try begin catch end catch")]
+    public void ColumnCountMismatch_RollsBackTheTransaction(string batch)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches("create table t (a int); create table l (a int)", "create procedure p as insert l values (1); select 1, 2");
+        using var connection = simulation.CreateOpenConnection();
+        _ = connection.CreateCommand("begin tran; insert l values (0)").ExecuteNonQuery();
+        _ = Throws<SimulatedSqlException>(() => connection.CreateCommand(batch).ExecuteNonQuery());
+        AreEqual("0 0", connection.CreateCommand("select concat(@@trancount, ' ', count(*)) from l").ExecuteScalar());
+    }
+
+    [TestMethod]
+    public void ColumnCountMismatch_IsTheBodysError()
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches(
+            "create table t (a int)",
+            "create procedure p as\nselect 1, 2",
+            "create procedure q as begin try select 1, 2 end try begin catch print concat(error_number(), ' ', xact_state()) end catch");
+        AreEqual("213 p 2 -1", simulation.ExecuteScalar("begin tran; begin try insert t exec p end try begin catch select concat(error_number(), ' ', error_procedure(), ' ', error_line(), ' ', xact_state()) end catch; rollback"));
+
+        using var connection = (SimulatedDbConnection)simulation.CreateOpenConnection();
+        var refused = Throws<SimulatedSqlException>(() => connection.CreateCommand("insert t exec q").ExecuteNonQuery());
+        AreEqual("0:A severe error occurred on the current command.  The results, if any, should be discarded.|0:213 -1", string.Join('|', refused.Errors.Select(static error => $"{error.Number}:{error.Message}")));
+    }
+
+    /// <summary>
+    /// The called batch's <c>FOR XML</c> and <c>FOR JSON</c> documents are
+    /// refused, as an <c>INSERT … SELECT</c>'s own are, where one a subquery
+    /// or <c>TYPE</c> makes a value isn't (probed 2026-12-27 against SQL
+    /// Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("select 1 a for xml path", 6819)]
+    [DataRow("select 1 a for json path", 13602)]
+    [DataRow("select 1 a where 1 = 0 for json path", 13602)]
+    public void ForDocument_Refused(string query, int number)
+    {
+        using var connection = new Simulation().CreateOpenConnection();
+        _ = connection.CreateCommand("create table #t (d nvarchar(max)); create table #l (a int); begin tran; insert #l values (0)").ExecuteNonQuery();
+        var refused = Throws<SimulatedSqlException>(() => connection.CreateCommand($"insert #t exec('insert #l values (1); {query}')").ExecuteNonQuery());
+        AreEqual(number, refused.Number);
+        AreEqual(5, refused.State);
+        AreEqual("0 0", connection.CreateCommand("select concat(@@trancount, ' ', count(*)) from #l").ExecuteScalar());
+    }
+
+    [TestMethod]
+    [DataRow("d nvarchar(max)", "select (select 1 a for json path)", "[{\"a\":1}]")]
+    [DataRow("d nvarchar(max)", "declare @d nvarchar(max) = (select 1 a for xml path); select @d", "<row><a>1</a></row>")]
+    [DataRow("d xml", "select 1 a for xml path, type", "<row><a>1</a></row>")]
+    public void ForDocument_AsAValue_Fills(string column, string query, string expected)
+        => AreEqual(expected, new Simulation().ExecuteScalar($"create table #t ({column}); insert #t exec('{query}'); select cast(d as nvarchar(max)) from #t"));
+
+    /// <summary>
+    /// Every producer of rows meets the target alike: a <c>FETCH</c>, whose
+    /// hidden column isn't one of them, a system procedure's and an
+    /// <c>OUTPUT</c>'s, where a query a procedure reads itself doesn't meet it
+    /// at all (probed 2026-12-27 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("a varchar(9)", "exec('declare c cursor for select a from s order by a; open c; fetch c; fetch c; fetch c; fetch c; deallocate c')", "1,22,x")]
+    [DataRow("a varchar(9)", "exec sp_MSforeachtable 'select max(a) from ?', @whereand = 'and o.name = ''s'''", "x")]
+    [DataRow("n varchar(99), a varchar(9)", "exec sp_MSforeachtable 'select ''?'', max(a) from ?', @whereand = 'and o.name = ''s'''", "x")]
+    [DataRow("a varchar(9)", "exec('update s set a = a + ''0'' output inserted.a')", "10,220,x0")]
+    public void EveryProducer_FillsTheTarget(string columns, string source, string expected)
+        => AreEqual(expected, new Simulation().ExecuteScalar($"create table s (a varchar(9)); insert s values ('1'), ('x'), ('22'); create table #t ({columns}); insert #t {source}; select string_agg(a, ',') within group (order by a) from #t"));
+
+    [TestMethod]
+    [DataRow("a int", "exec('declare c cursor for select a from s; open c; fetch c')", 8114)]
+    [DataRow("a varchar(1)", "exec('declare c cursor for select a from s; open c; fetch c')", 8152)]
+    [DataRow("a varchar(1)", "exec('declare c cursor for select a from s; open c; begin try fetch c end try begin catch print 1 end catch')", 0)]
+    [DataRow("a varchar(9), b int", "exec('declare c cursor for select a from s; open c; fetch c')", 213)]
+    [DataRow("a varchar(99), b int", "exec('dbcc useroptions')", 8114)]
+    [DataRow("a varchar(3), b varchar(99)", "exec('dbcc useroptions')", 8152)]
+    [DataRow("a int", "exec('update s set a = a output inserted.a')", 8114)]
+    public void EveryProducer_ConvertsForTheTarget(string columns, string source, int number)
+        => _ = new Simulation().AssertSqlError($"create table s (a varchar(9)); insert s values ('xy'); create table #t ({columns}); insert #t {source}", number);
+
+    /// <summary>An identity value the target can't take is refused before the called batch runs, or as the batch compiles.</summary>
+    [TestMethod]
+    [DataRow("", "t (id, a)", 544, 1)]
+    [DataRow("set identity_insert t on; ", "t (a)", 545, 1)]
+    [DataRow("set identity_insert t on; ", "t", 545, 1)]
+    [DataRow("", "only", 8101, 0)]
+    [DataRow("if 1 = 0 ", "only", 8101, 0)]
+    public void IdentityTarget_RefusedBeforeTheCall(string option, string target, int number, int ran)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches(
+            "create table t (id int identity, a int); create table only (id int identity); create table l (a int)",
+            "create procedure p as insert l values (1); select 1, 2");
+        using var connection = simulation.CreateOpenConnection();
+        AreEqual(number, Throws<SimulatedSqlException>(() => connection.CreateCommand($"insert l values (0); {option}insert {target} exec p").ExecuteNonQuery()).Number);
+        AreEqual(ran, connection.CreateCommand("select count(*) from l").ExecuteScalar());
+    }
+
     [TestMethod]
     public void ColumnCountMismatch_FewerValues_Raises213()
         => new Simulation().AssertSqlError(

@@ -102,6 +102,9 @@ internal sealed class SimulatedSqlResultSet : SimulatedQueryResult
         return this;
     }
 
+    /// <summary>Set once the rows are an <c>INSERT … EXEC</c>'s, of its target's width and types (<see cref="InsertExecTarget.Take"/>).</summary>
+    internal bool TakenByInsertExec;
+
     /// <summary>
     /// Passes each row through <paramref name="convert"/> as the rows stream
     /// out, in the <see cref="SqlValue"/>[] form, whose values then answer to

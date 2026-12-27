@@ -107,6 +107,7 @@ partial class Simulation
             where OBJECTPROPERTY(o.id, N'IsUserTable') = 1 and o.category & 2 = 0
             """;
         var names = new List<string>();
+        using var ownRows = batch.Connection.ReadsRowsItself();
         foreach (var outcome in this.ExecuteDynamicBatch(batch, cursorQuery + " " + whereAnd, preDeclaredVariables: null))
         {
             if (outcome is not SimulatedSqlResultSet resultSet)

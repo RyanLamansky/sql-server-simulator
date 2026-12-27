@@ -288,6 +288,7 @@ partial class Simulation
         var depth = security.ImpersonationDepth;
         security.Push(new SecurityPrincipalFrame(Database.DboPrincipalId, Database.DefaultSchemaName, security.Effective.LoginName, isDatabaseScoped: true));
         var rows = new List<SqlValue[]>();
+        using var ownRows = batch.Connection.ReadsRowsItself();
         try
         {
             foreach (var outcome in this.ExecuteDynamicBatch(batch, sql, variables, runsIn: this.Msdb))

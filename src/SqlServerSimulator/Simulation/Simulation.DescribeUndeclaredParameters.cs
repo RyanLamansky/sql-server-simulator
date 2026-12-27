@@ -91,6 +91,7 @@ partial class Simulation
         // from a site reading its variables some other way — names one more,
         // which joins the placeholder declarations as the batch compiles again.
         var undeclared = new HashSet<string>(BatchContext.VariableNameComparer);
+        using var ownRows = connection.ReadsRowsItself();
         UndeclaredParameterDeduction deduction;
         while (true)
         {

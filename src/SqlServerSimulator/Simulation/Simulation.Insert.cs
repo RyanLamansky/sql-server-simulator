@@ -524,6 +524,13 @@ partial class Simulation
             // (probed 2026-10-17 against SQL Server 2025).
             if (context.FlagsNonAnsi)
                 context.Batch.FlagNonAnsi(execute.StartIndex * 2L, SimulatedSqlException.FipsNonAnsiWarning(context.Batch, 1021, 1, "statement", "EXECUTE", execute.LineNumber, execute.LineNumber));
+            // An identity value the target can't take is refused before the
+            // call, and as the batch compiles where the identity column is all
+            // the rows could fill (probed 2026-12-27 against SQL Server 2025).
+            if (identityColumn is not null && destinationColumns.Length == 0)
+                throw SimulatedSqlException.ExplicitIdentityNeedsColumnList(destinationTable.Name);
+            if (!batch.IsSkipping && identityColumn is not null)
+                RejectIdentityInsertState(batch, destinationTable, listed: Array.IndexOf(destinationColumns, identityColumn) >= 0);
             var sourceRows = ExecuteExecSource(context, destinationColumns, out var endedBody, out var holdsSession);
             var written = InsertRows(
                 context,
@@ -860,9 +867,6 @@ partial class Simulation
         // Whether the trigger is enabled, like IDENTITY_INSERT, is read as the
         // statement runs.
         var insteadOfActive = HasInsteadOfTrigger(context.Batch, destinationTable, TriggerActions.Insert);
-        var identityInsertOn = identityColumn is not null
-            && context.Connection.IdentityInsertTable is string activeTable
-            && context.Batch.CurrentDatabase.Collation.Equals(activeTable, destinationTable.Name);
 
         // A rowversion / GENERATED ALWAYS column holds a position in the list
         // but accepts only the DEFAULT keyword there. The scan runs after the
@@ -891,12 +895,7 @@ partial class Simulation
             // IDENTITY_INSERT is session state the statement reads when it
             // runs, so a statement compiled without running checks neither.
             if (!context.Batch.IsSkipping)
-            {
-                if (identityListed && !identityInsertOn)
-                    throw SimulatedSqlException.CannotInsertExplicitIdentity(destinationTable.Name);
-                if (!identityListed && identityInsertOn)
-                    throw SimulatedSqlException.ExplicitIdentityRequired(destinationTable.Name);
-            }
+                RejectIdentityInsertState(context.Batch, destinationTable, identityListed);
         }
 
         if (valueTuples is not null)
@@ -1702,6 +1701,20 @@ partial class Simulation
     }
 
     /// <summary>
+    /// Refuses a column list that names <paramref name="table"/>'s identity
+    /// column with <c>IDENTITY_INSERT</c> off (Msg 544), or leaves it out with
+    /// the option on (Msg 545).
+    /// </summary>
+    private static void RejectIdentityInsertState(BatchContext batch, HeapTable table, bool listed)
+    {
+        var on = batch.Connection.IdentityInsertTable is string active && batch.CurrentDatabase.Collation.Equals(active, table.Name);
+        if (listed && !on)
+            throw SimulatedSqlException.CannotInsertExplicitIdentity(table.Name);
+        if (!listed && on)
+            throw SimulatedSqlException.ExplicitIdentityRequired(table.Name);
+    }
+
+    /// <summary>
     /// Rejects an explicit value landing in a column the engine writes itself
     /// — <strong>Msg 273</strong> for <c>rowversion</c>, <strong>Msg 13536</strong>
     /// for a <c>GENERATED ALWAYS</c> period column. Both columns are legal to
@@ -2262,7 +2275,6 @@ partial class Simulation
     private static List<SqlValue[]> ExecuteExecSource(ParserContext context, HeapColumn[] destinationColumns, out SimulatedSqlException? endedBody, out bool holdsSession)
     {
         holdsSession = false;
-        var expectedColumnCount = destinationColumns.Length;
         var batch = context.Batch;
         var connection = batch.Connection;
         // A function body refuses it whatever the target, a table variable's
@@ -2338,10 +2350,10 @@ partial class Simulation
                 sentError |= outcome is SimulatedErrorOutcome;
                 if (outcome is not SimulatedSqlResultSet resultSet)
                     continue;
-                if (resultSet.Schema.Length != expectedColumnCount)
-                    throw SimulatedSqlException.InsertExecColumnCountMismatch();
-                // A SELECT of the body hands its rows over converted to the
-                // target's types; any other producer's are decoded as sent.
+                // A SELECT or FETCH of the body took its rows for the target
+                // itself; any other producer's meet it here.
+                if (!resultSet.TakenByInsertExec)
+                    target.Take(resultSet, connection);
                 rows.AddRange(resultSet.RowValues);
             }
             // A row the body's SELECT couldn't convert fails the INSERT whole,
@@ -2482,13 +2494,15 @@ partial class Simulation
     /// target columns' one-way assignment rule as it compiles — over an empty
     /// rowset too, at the <c>SELECT</c>'s own line inside the body — save a
     /// column that is a constant <c>NULL</c>, typed or not (probed 2026-09-28
-    /// against SQL Server 2025).
+    /// against SQL Server 2025). A set of another width is refused there too,
+    /// and a <c>FOR XML</c> or <c>FOR JSON</c> document.
     /// </summary>
     internal static void RequireInsertExecAssignable(Selection selection, InsertExecTarget target, BatchContext batch)
     {
         var targets = target.Types;
-        if (selection.Schema.Length != targets.Length)
-            return;
+        target.RequireWidth(selection.Schema.Length - selection.HiddenColumnCount);
+        if (selection.CountsForClauseSourceRows)
+            throw SimulatedSqlException.ForClauseNotAllowedInInsertExec(selection.ColumnNames[0] == Selection.ForJsonColumnName);
         for (var i = 0; i < targets.Length; i++)
         {
             if (selection.ColumnIsUntypedNull is { } untyped && untyped[i])
@@ -2692,7 +2706,7 @@ partial class Simulation
 /// its line inside the body, where a <c>TRY</c> catches it (probed 2026-10-17
 /// against SQL Server 2025).
 /// </summary>
-internal sealed class InsertExecTarget(HeapColumn[] columns, int entryTranCount)
+internal sealed class InsertExecTarget(HeapColumn[] columns, int entryTranCount, bool takesRows = true)
 {
     public readonly HeapColumn[] Columns = columns;
 
@@ -2711,13 +2725,40 @@ internal sealed class InsertExecTarget(HeapColumn[] columns, int entryTranCount)
     /// </summary>
     public bool RowsRefused;
 
+    /// <summary>Whether a <c>SELECT</c> run now produces rows for the target (<see cref="SimulatedDbConnection.ReadsRowsItself"/>).</summary>
+    public readonly bool TakesRows = takesRows;
+
+    /// <summary>The statement as a batch whose rows go elsewhere sees it.</summary>
+    public InsertExecTarget ForOthersRows() => new(this.Columns, this.EntryTranCount, takesRows: false);
+
+    /// <summary>
+    /// Takes <paramref name="result"/>'s rows for the target: refuses a width
+    /// other than its own, a <c>FETCH</c>'s hidden column aside, and converts
+    /// each row (<see cref="Convert"/>).
+    /// </summary>
+    public void Take(SimulatedSqlResultSet result, SimulatedDbConnection connection)
+    {
+        this.RequireWidth(result.Schema.Length - result.HiddenColumnCount);
+        _ = result.WithConvertedRows(row => this.Convert(row, connection)).MaterializeRows();
+        result.TakenByInsertExec = true;
+    }
+
+    /// <summary>Refuses a result set of another width than the target's, noting the refusal.</summary>
+    public void RequireWidth(int width)
+    {
+        if (width == this.Columns.Length)
+            return;
+        this.RowsRefused = true;
+        throw SimulatedSqlException.InsertExecColumnCountMismatch();
+    }
+
     /// <summary><paramref name="row"/> converted to <see cref="Types"/>, noting a refusal before it raises.</summary>
     public SqlValue[] Convert(SqlValue[] row, SimulatedDbConnection connection)
     {
-        var converted = new SqlValue[row.Length];
+        var converted = new SqlValue[this.Columns.Length];
         try
         {
-            for (var i = 0; i < row.Length; i++)
+            for (var i = 0; i < converted.Length; i++)
                 converted[i] = Simulation.ConvertForInsertExec(row[i], this.Columns[i], connection);
         }
         catch (SimulatedSqlException)
