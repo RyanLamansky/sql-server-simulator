@@ -597,10 +597,10 @@ partial class SimulatedSqlException
     internal static SimulatedSqlException StyleNotSupportedFromBinary(int style, string targetTypeWord) => StyleNotSupported(style, "varbinary", targetTypeWord);
 
     /// <summary>
-    /// Mimics SQL Server error 9809 in either direction between a string and
-    /// a binary — a string read under a style other than 0 / 1 / 2 names its
-    /// own family and <c>varbinary</c> (probed 2026-10-02 against SQL Server
-    /// 2025).
+    /// Mimics SQL Server error 9809: a string read as a binary under a style
+    /// other than 0 / 1 / 2, or as one of the newer date-time types under a
+    /// number that is no date style's, names its own family and the target's
+    /// (probed 2026-10-02 and 2026-12-27 against SQL Server 2025).
     /// </summary>
     internal static SimulatedSqlException StyleNotSupported(int style, string sourceTypeWord, string targetTypeWord) =>
         new($"The style {style.ToString(CultureInfo.InvariantCulture)} is not supported for conversions from {sourceTypeWord} to {targetTypeWord}.", 9809, 16, 1);
@@ -1164,6 +1164,14 @@ partial class SimulatedSqlException
     /// </summary>
     internal static SimulatedSqlException SetOpOperandNotComparable(SqlType type) =>
         new($"The data type {type.SqlServerName} cannot be used as an operand to the UNION, INTERSECT or EXCEPT operators because it is not comparable.", 5335, 16, 1);
+
+    /// <summary>
+    /// Mimics SQL Server's Msg 9814: a date before the Hijri calendar's first
+    /// day converted to a string under style 130 or 131 (probed 2026-12-27
+    /// against SQL Server 2025).
+    /// </summary>
+    internal static SimulatedSqlException DateBeforeHijriCalendar() =>
+        new("The date provided is before the start of the Hijri calendar which in Microsoft's 'Kuwaiti Algorithm' is July 15th, 622 C.E. (Julian calendar) or July 18th, 622 C.E (proleptic Gregorian calendar).", 9814, 16, 0);
 
     /// <summary>
     /// Mimics SQL Server's Msg 9818: a <c>FORMAT</c> or <c>PARSE</c> culture

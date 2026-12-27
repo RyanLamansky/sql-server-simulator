@@ -11,11 +11,14 @@ internal enum DateTimeTextError
     None,
     Syntax,
     Range,
+
+    /// <summary>A numeric date under a style that reads none, which the newer types report as Msg 9807.</summary>
+    StyleMismatch,
 }
 
 /// <summary>
-/// A date-time string read the way SQL Server's CAST / CONVERT (style 0)
-/// reads one: a date, a time, or both, and an optional offset. The date is
+/// A date-time string read the way SQL Server's CAST and CONVERT
+/// read one: a date, a time, or both, and an optional offset. The date is
 /// null when the string named none (the target supplies 1900-01-01), and
 /// <see cref="TimeTicks"/> can reach a whole day when more than seven
 /// fractional digits rounded up past midnight — which <c>time</c> clamps
@@ -35,45 +38,49 @@ internal readonly struct DateTimeText(DateOnly? date, long timeTicks, TimeSpan? 
 
     /// <summary>
     /// Reads <paramref name="text"/> for one of the date-time types, probed
-    /// 2026-09-24 against SQL Server 2025 over a matrix of some two hundred
-    /// strings. <paramref name="legacy"/> selects <c>datetime</c> /
+    /// 2026-09-24 and, under every <paramref name="style"/>, 2026-12-27 against
+    /// SQL Server 2025. <paramref name="legacy"/> selects <c>datetime</c> /
     /// <c>smalldatetime</c>'s rules, which differ from the newer types' in
     /// both directions:
     /// <list type="bullet">
     /// <item>Only the legacy pair takes a time before the date
     /// (<c>'10:00 2024-01-01'</c>), mixed date separators
-    /// (<c>'2024-12/31'</c>), a fraction written after the minutes
-    /// (<c>'10:00.5'</c>), or a <c>Z</c> spaced from an ISO date, a bare year
-    /// or an ISO <c>T</c> time; and it reads a string holding nothing but a
+    /// (<c>'2024-12/31'</c>), a part padded to three digits, a fraction written
+    /// after the minutes (<c>'10:00.5'</c>), AM / PM after an ISO <c>T</c>
+    /// time, or a <c>Z</c> spaced from an ISO date, a bare year or an ISO
+    /// <c>T</c> time; and it reads a string holding nothing but a
     /// marker (<c>'Z'</c>, <c>'T'</c>, <c>'-'</c>, <c>'.'</c>, <c>'am'</c>) as out
     /// of range.</item>
     /// <item>Only the newer types take more than three fractional digits (a
-    /// digit past the seventh rounds), an offset (<c>±h:mm</c>, at most
-    /// fourteen hours, after a time or attached to an ISO date), a <c>Z</c>
-    /// after a time that follows a date, or a space
-    /// before the ISO <c>T</c>.</item>
+    /// digit past the seventh rounds), an offset (at most fourteen hours, after
+    /// a time or attached to an ISO date), a <c>Z</c> after a time that follows
+    /// a date, a space before the ISO <c>T</c>, or one-digit parts around
+    /// it.</item>
     /// </list>
     /// Both take a <c>Z</c> attached to an ISO date and after a time standing
-    /// alone, and neither takes a lower-case <c>z</c> (probed 2026-09-25).
-    /// Everything else is shared: numeric dates in the session's
-    /// <c>SET DATEFORMAT</c> order (see <c>OrderNumericDate</c>), with a
-    /// one- or two-digit year read through the <see cref="TwoDigitYearCutoff"/>;
-    /// year-first ISO forms; the six-
+    /// alone, and neither takes a lower-case <c>z</c> or <c>t</c>.
+    /// Everything else is shared: numeric dates in the order of the style, or
+    /// the session's <c>SET DATEFORMAT</c> without one (see
+    /// <c>OrderNumericDate</c>), with a one- or two-digit year read through the
+    /// <see cref="TwoDigitYearCutoff"/>; year-first ISO forms; the six-
     /// and eight-digit unseparated forms; a bare four-digit year; English month
     /// names, three-letter or in full, around a day and year in the orders real
     /// takes; times of <c>h[:m[:s[.fraction | :milliseconds]]]</c> with an
     /// optional <c>AM</c> / <c>PM</c>, the hour alone allowed only beside one;
-    /// spaces around every separator; and an empty string as 1900-01-01.
+    /// spaces around every separator but those of an ISO <c>T</c> form; and an
+    /// empty string as 1900-01-01.
     /// </summary>
-    public static DateTimeTextError TryParse(ReadOnlySpan<char> text, bool legacy, out DateTimeText value)
+    public static DateTimeTextError TryParse(ReadOnlySpan<char> text, bool legacy, DateStyle style, out DateTimeText value)
     {
         value = default;
         // The newer types take a tab wherever they take a space; to the legacy
         // pair a tab is text it can't read (probed 2026-09-24).
-        var scanner = new Scanner(legacy ? text.Trim(' ') : text.Trim(" \t"), tabsAreSpaces: !legacy);
+        var scanner = new Scanner(legacy ? text.Trim(' ') : text.Trim(" \t"), legacy, style);
+        // 1900-01-01 is that day of the Hijri calendar to the newer types.
+        DateOnly? noDate = style.IsHijri && !legacy ? DateOnly.FromDateTime(SqlValue.HijriCal.ToDateTime(1900, 1, 1, 0, 0, 0, 0)) : null;
         if (scanner.AtEnd)
         {
-            value = new DateTimeText(null, 0, null);
+            value = new DateTimeText(noDate, 0, null);
             return DateTimeTextError.None;
         }
         if (legacy && scanner.IsLoneMarker())
@@ -84,10 +91,12 @@ internal readonly struct DateTimeText(DateOnly? date, long timeTicks, TimeSpan? 
         var hasTime = false;
         var isoT = false;
         TimeSpan? offset = null;
+        // The legacy pair takes a Z with no style, and with the one that writes it.
+        var takesZ = !legacy || style.Number is 0 or 127;
 
         if (scanner.StartsTime())
         {
-            var timeError = scanner.ParseTime(legacy, requireSeconds: false, out time);
+            var timeError = scanner.ParseTime(out time);
             if (timeError != DateTimeTextError.None)
                 return timeError;
             hasTime = true;
@@ -97,9 +106,11 @@ internal readonly struct DateTimeText(DateOnly? date, long timeTicks, TimeSpan? 
                 // A date after the time: the legacy pair's alone.
                 if (!legacy)
                     return DateTimeTextError.Syntax;
-                var dateError = scanner.ParseDate(legacy, out var dateAfter, out _);
+                var dateError = scanner.ParseDate(out var dateAfter);
                 if (dateError != DateTimeTextError.None)
                     return dateError;
+                if (scanner.WantsIsoTime)
+                    return DateTimeTextError.Syntax;
                 date = dateAfter;
             }
         }
@@ -112,46 +123,47 @@ internal readonly struct DateTimeText(DateOnly? date, long timeTicks, TimeSpan? 
         else
         {
             var dateStart = scanner.Position;
-            var dateError = scanner.ParseDate(legacy, out var parsed, out var isoDashes);
+            var dateError = scanner.ParseDate(out var parsed);
             if (dateError != DateTimeTextError.None)
                 return dateError;
             date = parsed;
-            var takesLegacyZ = legacy && (isoDashes || scanner.IsBareYearFrom(dateStart));
+            var bareYear = scanner.IsBareYearFrom(dateStart);
+            // The legacy pair wants an ISO date's month and day in two digits
+            // before a T or a Z.
+            var iso = legacy ? scanner.IsPaddedIso : scanner.IsIso;
 
             var beforeSeparator = scanner.Position;
             var spaced = scanner.SkipSpaces();
-            if (scanner.Peek is 'T' or 't')
+            if (scanner.Peek == 'T')
             {
                 // The ISO T: after a year-first dashed date, and followed by a
                 // time with seconds. The newer types also take a space before
-                // it.
-                if (!isoDashes || (spaced && legacy))
+                // it. To the legacy pair it is one of three styles' own, a date
+                // it can't place under the others.
+                if (legacy && (bareYear || (style.Number is not (0 or 126 or 127) && !scanner.HoldsZone())))
+                    return DateTimeTextError.Range;
+                if (!iso || (spaced && legacy))
                     return DateTimeTextError.Syntax;
                 scanner.Advance();
-                var timeError = scanner.ParseTime(legacy, requireSeconds: true, out time);
+                var timeError = scanner.ParseIsoTime(out time);
                 if (timeError != DateTimeTextError.None)
                     return timeError;
                 hasTime = true;
                 isoT = true;
-                if (scanner.PeekZ())
-                {
-                    scanner.Advance();
-                    offset = TimeSpan.Zero;
-                }
             }
             else if (scanner.PeekZ())
             {
-                if (!(spaced ? takesLegacyZ : isoDashes || takesLegacyZ))
+                if (!takesZ || !(iso || (legacy && bareYear)) || (spaced && !legacy))
                     return DateTimeTextError.Syntax;
                 scanner.Advance();
                 offset = TimeSpan.Zero;
             }
-            else if (!legacy && !spaced && isoDashes && scanner.Peek is '+' or '-')
+            else if (!legacy && !spaced && iso && scanner.Peek is '+' or '-')
             {
                 // The newer types take an offset attached to an ISO date as they
                 // take its Z: '2024-01-05+05:00' (probed 2026-10-01 against SQL
                 // Server 2025).
-                var offsetError = scanner.ParseOffset(out var parsedOffset);
+                var offsetError = scanner.ParseOffset(padded: true, out var parsedOffset);
                 if (offsetError != DateTimeTextError.None)
                     return offsetError;
                 offset = parsedOffset;
@@ -164,11 +176,13 @@ internal readonly struct DateTimeText(DateOnly? date, long timeTicks, TimeSpan? 
                 {
                     // A bare hour, or AM / PM with no hour, ending the string: a
                     // time the legacy pair reads as out of range.
-                    return legacy && scanner.IsLegacyRangeTail() ? DateTimeTextError.Range : DateTimeTextError.Syntax;
+                    return legacy && !scanner.WantsIsoTime && scanner.IsLegacyRangeTail() ? DateTimeTextError.Range : DateTimeTextError.Syntax;
                 }
-                var timeError = scanner.ParseTime(legacy, requireSeconds: false, out time);
+                var timeError = scanner.ParseTime(out time);
                 if (timeError != DateTimeTextError.None)
                     return timeError;
+                if (scanner.WantsIsoTime)
+                    return DateTimeTextError.Syntax;
                 hasTime = true;
             }
         }
@@ -181,7 +195,7 @@ internal readonly struct DateTimeText(DateOnly? date, long timeTicks, TimeSpan? 
             var spaced = scanner.SkipSpaces();
             if (scanner.PeekZ())
             {
-                if (legacy ? date is not null && !isoT : spaced && isoT)
+                if (!takesZ || (legacy ? date is not null && !isoT : spaced && isoT))
                     return DateTimeTextError.Syntax;
                 scanner.Advance();
                 offset = TimeSpan.Zero;
@@ -190,11 +204,11 @@ internal readonly struct DateTimeText(DateOnly? date, long timeTicks, TimeSpan? 
             {
                 if (spaced && isoT)
                     return DateTimeTextError.Syntax;
-                // The legacy pair reads a minus as a range it can't place and a
-                // plus as nothing at all.
+                // The legacy pair reads a minus behind a date and a spaced time
+                // as a range it can't place, and any other offset as nothing.
                 if (legacy)
-                    return scanner.Peek == '-' ? DateTimeTextError.Range : DateTimeTextError.Syntax;
-                var offsetError = scanner.ParseOffset(out var parsedOffset);
+                    return scanner.Peek == '-' && date is not null && !isoT ? DateTimeTextError.Range : DateTimeTextError.Syntax;
+                var offsetError = scanner.ParseOffset(padded: isoT, out var parsedOffset);
                 if (offsetError != DateTimeTextError.None)
                     return offsetError;
                 offset = parsedOffset;
@@ -205,7 +219,7 @@ internal readonly struct DateTimeText(DateOnly? date, long timeTicks, TimeSpan? 
         if (!scanner.AtEnd)
             return legacy && offset is null && scanner.IsLegacyRangeTail() ? DateTimeTextError.Range : DateTimeTextError.Syntax;
 
-        value = new DateTimeText(date, hasTime ? time.Ticks : 0, offset);
+        value = new DateTimeText(date ?? noDate, hasTime ? time.Ticks : 0, offset);
         return DateTimeTextError.None;
     }
 
@@ -214,11 +228,21 @@ internal readonly struct DateTimeText(DateOnly? date, long timeTicks, TimeSpan? 
         public readonly long Ticks = ticks;
     }
 
-    private ref struct Scanner(ReadOnlySpan<char> text, bool tabsAreSpaces)
+    private ref struct Scanner(ReadOnlySpan<char> text, bool legacy, DateStyle style)
     {
         private readonly ReadOnlySpan<char> text = text;
-        private readonly bool tabsAreSpaces = tabsAreSpaces;
+        private readonly bool legacy = legacy;
+        private readonly DateStyle style = style;
         public int Position;
+
+        /// <summary>Set once the date read is <c>y-m-d</c> with a four-digit year and nothing spaced, which a <c>T</c>, a <c>Z</c> or an offset may follow.</summary>
+        public bool IsIso;
+
+        /// <summary>Set beside <see cref="IsIso"/> when the month and day have two digits each.</summary>
+        public bool IsPaddedIso;
+
+        /// <summary>Set once the date read is a numeric one under 126 or 127, whose time <c>datetime</c> takes behind a <c>T</c> alone.</summary>
+        public bool WantsIsoTime;
 
         public readonly bool AtEnd => this.Position >= this.text.Length;
 
@@ -241,7 +265,7 @@ internal readonly struct DateTimeText(DateOnly? date, long timeTicks, TimeSpan? 
             this.text is "Z" or "T" or "-" or "."
             || this.text.Equals("AM", StringComparison.OrdinalIgnoreCase)
             || this.text.Equals("PM", StringComparison.OrdinalIgnoreCase)
-            || (this.text.Length > 1 && this.text[0] == 'Z' && new Scanner(this.text[1..], this.tabsAreSpaces).StartsTime());
+            || (this.text.Length > 1 && this.text[0] == 'Z' && new Scanner(this.text[1..], this.legacy, this.style).StartsTime());
 
         /// <summary>Skips spaces, reporting whether there were any.</summary>
         public bool SkipSpaces()
@@ -252,7 +276,22 @@ internal readonly struct DateTimeText(DateOnly? date, long timeTicks, TimeSpan? 
             return this.Position > start;
         }
 
-        private readonly bool IsSpace(char c) => c == ' ' || (c == '\t' && this.tabsAreSpaces);
+        private readonly bool IsSpace(char c) => c == ' ' || (c == '\t' && !this.legacy);
+
+        /// <summary>Consumes <paramref name="c"/> if it is next.</summary>
+        private bool TryConsume(char c)
+        {
+            if (this.Peek != c)
+                return false;
+            this.Position++;
+            return true;
+        }
+
+        /// <summary>Whether a <c>Z</c> or a plus sign stands anywhere ahead.</summary>
+        public readonly bool HoldsZone() => this.text[this.Position..].IndexOfAny('Z', '+') >= 0;
+
+        /// <summary>The digits the legacy pair takes of a day, month, hour, minute or second at most, one of three being a number it may not be able to place.</summary>
+        private readonly int MostPartDigits => this.legacy ? 3 : 2;
 
         public readonly bool StartsNumber() => !this.AtEnd && char.IsAsciiDigit(this.text[this.Position]);
 
@@ -302,7 +341,7 @@ internal readonly struct DateTimeText(DateOnly? date, long timeTicks, TimeSpan? 
                 i++;
                 digits++;
             }
-            if (digits is 0 or > 2)
+            if (digits == 0 || digits > this.MostPartDigits)
                 return false;
             while (i < this.text.Length && this.IsSpace(this.text[i]))
                 i++;
@@ -359,21 +398,20 @@ internal readonly struct DateTimeText(DateOnly? date, long timeTicks, TimeSpan? 
             return i > this.Position && MonthNumber(this.text[this.Position..i]) != 0;
         }
 
-        /// <summary>
-        /// Reads the date part. <paramref name="isoDashes"/> reports a year-first
-        /// date written with dashes, the one form an ISO <c>T</c> or a
-        /// <c>Z</c> may follow.
-        /// </summary>
-        public DateTimeTextError ParseDate(bool legacy, out DateOnly date, out bool isoDashes)
+        /// <summary>Reads the date part.</summary>
+        public DateTimeTextError ParseDate(out DateOnly date)
         {
             date = default;
-            isoDashes = false;
+            // Styles 130 and 131 have months of their own, and 127 reads what it
+            // writes and little else to the legacy pair.
+            var takesNames = !this.style.IsHijri && !(this.legacy && this.style.Number == 127);
 
             if (this.StartsMonthName())
-                return this.ParseMonthFirst(legacy, out date);
+                return takesNames ? this.ParseMonthFirst(out date) : DateTimeTextError.Syntax;
             if (!this.StartsNumber())
                 return DateTimeTextError.Syntax;
 
+            var start = this.Position;
             var first = this.ReadNumber(out var firstDigits);
             var afterFirst = this.Position;
             _ = this.SkipSpaces();
@@ -381,6 +419,8 @@ internal readonly struct DateTimeText(DateOnly? date, long timeTicks, TimeSpan? 
             // A number then a month name: day-month-year or year-month-day.
             if (this.StartsMonthName())
             {
+                if (!takesNames)
+                    return DateTimeTextError.Syntax;
                 var month = this.ReadMonthName();
                 var afterMonth = this.Position;
                 _ = this.SkipSpaces();
@@ -393,11 +433,11 @@ internal readonly struct DateTimeText(DateOnly? date, long timeTicks, TimeSpan? 
                 {
                     // A year and a month alone: the first of the month.
                     this.Position = afterMonth;
-                    return firstDigits == 4 ? Build(first, month, 1, out date) : DateTimeTextError.Syntax;
+                    return firstDigits == 4 ? this.Build(first, month, 1, out date) : DateTimeTextError.Syntax;
                 }
                 var last = this.ReadNumber(out var lastDigits);
-                return firstDigits == 4 && lastDigits <= 2 ? Build(first, month, last, out date)
-                    : firstDigits <= 2 && lastDigits is not (3 or > 4) ? Build(Year(last, lastDigits), month, first, out date)
+                return firstDigits == 4 && lastDigits <= 2 ? this.Build(first, month, last, out date)
+                    : firstDigits <= 2 && lastDigits is not (3 or > 4) ? this.Build(Year(last, lastDigits), month, first, out date)
                     : DateTimeTextError.Syntax;
             }
 
@@ -408,9 +448,10 @@ internal readonly struct DateTimeText(DateOnly? date, long timeTicks, TimeSpan? 
                 // Unseparated: yyyymmdd, yymmdd, or a year alone.
                 return firstDigits switch
                 {
-                    4 => Build(first, 1, 1, out date),
-                    6 => Build(Year(first / 10000, 2), first / 100 % 100, first % 100, out date),
-                    8 => Build(first / 10000, first / 100 % 100, first % 100, out date),
+                    4 => this.Build(first, 1, 1, out date),
+                    _ when this.legacy && this.style.Number == 127 => DateTimeTextError.Syntax,
+                    6 => this.Build(Year(first / 10000, 2), first / 100 % 100, first % 100, out date),
+                    8 => this.Build(first / 10000, first / 100 % 100, first % 100, out date),
                     _ => DateTimeTextError.Syntax,
                 };
             }
@@ -418,17 +459,19 @@ internal readonly struct DateTimeText(DateOnly? date, long timeTicks, TimeSpan? 
             // A number, a separator, then a month name: 5-Jan-2024 or 2024-Jan-05.
             if (this.StartsMonthName())
             {
+                if (!takesNames)
+                    return DateTimeTextError.Syntax;
                 var month = this.ReadMonthName();
                 var afterMonth = this.Position;
                 if (this.ReadDateSeparator() != separator || !this.StartsNumber())
                 {
                     // 2024-Jun, the first of the month to the legacy pair alone.
                     this.Position = afterMonth;
-                    return legacy && firstDigits == 4 ? Build(first, month, 1, out date) : DateTimeTextError.Syntax;
+                    return this.legacy && firstDigits == 4 ? this.Build(first, month, 1, out date) : DateTimeTextError.Syntax;
                 }
                 var last = this.ReadNumber(out var lastDigits);
-                return firstDigits == 4 && lastDigits <= 2 ? Build(first, month, last, out date)
-                    : firstDigits <= 2 && lastDigits is not (3 or > 4) ? Build(Year(last, lastDigits), month, first, out date)
+                return firstDigits == 4 && lastDigits <= 2 ? this.Build(first, month, last, out date)
+                    : firstDigits <= 2 && lastDigits is not (3 or > 4) ? this.Build(Year(last, lastDigits), month, first, out date)
                     : DateTimeTextError.Syntax;
             }
 
@@ -439,75 +482,108 @@ internal readonly struct DateTimeText(DateOnly? date, long timeTicks, TimeSpan? 
             if (secondSeparator == '\0' || !this.StartsNumber())
                 return DateTimeTextError.Syntax;
             // The newer types want one separator throughout.
-            if (secondSeparator != separator && !legacy)
+            if (secondSeparator != separator && !this.legacy)
                 return DateTimeTextError.Syntax;
             var third = this.ReadNumber(out var thirdDigits);
-            return this.OrderNumericDate(legacy, first, firstDigits, second, secondDigits, third, thirdDigits, separator == '-' && secondSeparator == '-', out date, out isoDashes);
+            this.IsIso = firstDigits == 4 && secondDigits <= 2 && thirdDigits <= 2 && separator == '-' && secondSeparator == '-'
+                && this.Position - start == 4 + secondDigits + thirdDigits + 2;
+            this.IsPaddedIso = this.IsIso && secondDigits == 2 && thirdDigits == 2;
+            return this.OrderNumericDate(first, firstDigits, second, secondDigits, third, thirdDigits, out date);
         }
 
         /// <summary>
-        /// Maps a three-part numeric date to year, month and day under the
-        /// session's <c>SET DATEFORMAT</c> (<see cref="DateOrder.Current"/>),
-        /// probed 2026-09-24 against SQL Server 2025 for all six orders:
+        /// Maps a three-part numeric date to year, month and day, in the order
+        /// of the style or, without one, of the session's <c>SET DATEFORMAT</c>
+        /// (<see cref="DateOrder.Current"/>), probed against SQL Server 2025
+        /// 2026-09-24 for all six orders and 2026-12-27 for every style:
         /// <list type="bullet">
-        /// <item>A four-digit part is the year wherever it stands, and the other
-        /// two follow the order's month / day sequence — except that the newer
-        /// types read a year-first date as year-month-day under every order, as
-        /// the legacy pair does when an ISO <c>T</c> time or a <c>Z</c> follows
-        /// (so <c>'2024-11-12'</c> is 12 November to a <c>datetime</c> under
-        /// <c>dmy</c>).</item>
-        /// <item>The newer types take a year-last date only under <c>mdy</c>,
-        /// <c>dmy</c> and <c>ymd</c>, a year-middle one only under <c>myd</c>
-        /// and <c>dym</c>, and none of the two-digit-year forms under
-        /// <c>ydm</c>.</item>
+        /// <item>An ISO date with a <c>T</c>, a <c>Z</c> or an offset behind it
+        /// is year-month-day to the newer types whatever the style, and to the
+        /// legacy pair without one.</item>
+        /// <item>To the legacy pair a four-digit part is the year wherever it
+        /// stands, and the other two follow the order's month / day sequence
+        /// (so <c>'2024-11-12'</c> is 11 December to a <c>datetime</c> under
+        /// <c>dmy</c> and under style 103).</item>
+        /// <item>The newer types take a four-digit year only where the style
+        /// writes it. Without a style they read a year-first date as
+        /// year-month-day under every order, a year-last one only under
+        /// <c>mdy</c>, <c>dmy</c> and <c>ymd</c>, a year-middle one only under
+        /// <c>myd</c> and <c>dym</c>, and none of the two-digit-year forms
+        /// under <c>ydm</c>.</item>
         /// <item>With no four-digit part the parts fill the order's positions.</item>
         /// </list>
         /// </summary>
-        private readonly DateTimeTextError OrderNumericDate(
-            bool legacy, int first, int firstDigits, int second, int secondDigits, int third, int thirdDigits, bool dashes, out DateOnly date, out bool isoDashes)
+        private DateTimeTextError OrderNumericDate(int first, int firstDigits, int second, int secondDigits, int third, int thirdDigits, out DateOnly date)
         {
             date = default;
-            isoDashes = false;
-            var order = DateOrder.Current;
+            var session = this.style.Order == DateStyleOrder.Session;
+            if (this.IsIso && (session || !this.legacy) && this.IsoSuffixFollows())
+                return this.Build(first, second, third, out date);
+            var most = this.MostPartDigits;
+            var yearAt = firstDigits == 4 ? 0 : secondDigits == 4 ? 1 : thirdDigits == 4 ? 2 : -1;
+            if ((yearAt != 0 && firstDigits > most) || (yearAt != 1 && secondDigits > most) || (yearAt != 2 && thirdDigits > most))
+                return this.style.Order == DateStyleOrder.None && !this.legacy ? DateTimeTextError.StyleMismatch : DateTimeTextError.Syntax;
 
-            if (firstDigits == 4)
+            DateOrder order;
+            switch (this.style.Order)
             {
-                if (secondDigits > 2 || thirdDigits > 2)
-                    return DateTimeTextError.Syntax;
-                isoDashes = dashes;
-                return !legacy || order.MonthBeforeDay || this.IsoSuffixFollows()
-                    ? Build(first, second, third, out date)
-                    : Build(first, third, second, out date);
+                case DateStyleOrder.None:
+                    return this.legacy ? DateTimeTextError.Syntax : DateTimeTextError.StyleMismatch;
+                case DateStyleOrder.Iso:
+                    this.WantsIsoTime = true;
+                    return this.IsPaddedIso ? this.Build(first, second, third, out date) : DateTimeTextError.Syntax;
+                case DateStyleOrder.Mdy:
+                    order = DateOrder.Mdy;
+                    break;
+                case DateStyleOrder.Dmy:
+                    order = DateOrder.Dmy;
+                    break;
+                case DateStyleOrder.Ymd:
+                    order = DateOrder.Ymd;
+                    break;
+                default:
+                    order = DateOrder.Current;
+                    break;
             }
-            if (thirdDigits == 4)
-            {
-                if (firstDigits > 2 || secondDigits > 2 || (!legacy && order != DateOrder.Mdy && order != DateOrder.Dmy && order != DateOrder.Ymd))
-                    return DateTimeTextError.Syntax;
-                return order.MonthBeforeDay ? Build(third, first, second, out date) : Build(third, second, first, out date);
-            }
-            if (secondDigits == 4)
-            {
-                if (firstDigits > 2 || thirdDigits > 2 || (!legacy && order.YearPosition != 1))
-                    return DateTimeTextError.Syntax;
-                return order.MonthBeforeDay ? Build(second, first, third, out date) : Build(second, third, first, out date);
-            }
-            if (firstDigits > 2 || secondDigits > 2 || thirdDigits > 2 || (!legacy && order == DateOrder.Ydm))
-                return DateTimeTextError.Syntax;
 
-            Span<int> parts = [first, second, third];
-            Span<int> digits = [firstDigits, secondDigits, thirdDigits];
-            var year = Year(parts[order.YearPosition], digits[order.YearPosition]);
-            var earlier = order.YearPosition == 0 ? parts[1] : parts[0];
-            var later = order.YearPosition == 2 ? parts[1] : parts[2];
-            return order.MonthBeforeDay ? Build(year, earlier, later, out date) : Build(year, later, earlier, out date);
+            if (yearAt < 0 ? this.style.YearDigits == 4 : this.style.YearDigits == 2)
+                return this.legacy && !this.AtEnd && this.IsLegacyRangeTail() ? DateTimeTextError.Range : DateTimeTextError.Syntax;
+            if (yearAt < 0)
+            {
+                if (!this.legacy && order == DateOrder.Ydm)
+                    return DateTimeTextError.Syntax;
+                yearAt = order.YearPosition;
+            }
+            else if (!this.legacy)
+            {
+                var taken = yearAt switch
+                {
+                    0 => session || order == DateOrder.Ymd,
+                    1 => session && order.YearPosition == 1,
+                    _ => session ? order == DateOrder.Mdy || order == DateOrder.Dmy || order == DateOrder.Ymd : order != DateOrder.Ymd,
+                };
+                if (!taken)
+                    return DateTimeTextError.Syntax;
+            }
+
+            var (year, yearDigits) = yearAt == 0 ? (first, firstDigits) : yearAt == 1 ? (second, secondDigits) : (third, thirdDigits);
+            var earlier = yearAt == 0 ? second : first;
+            var later = yearAt == 2 ? second : third;
+            return order.MonthBeforeDay || (yearAt == 0 && yearDigits == 4 && !this.legacy)
+                ? this.Build(Year(year, yearDigits), earlier, later, out date)
+                : this.Build(Year(year, yearDigits), later, earlier, out date);
         }
 
-        /// <summary>Whether an ISO <c>T</c> time or a <c>Z</c> follows directly.</summary>
-        private readonly bool IsoSuffixFollows() =>
-            (this.Peek is 'T' or 't' && this.DigitFollows()) || this.PeekZ();
+        /// <summary>Whether what makes a dashed date an ISO one follows: a <c>T</c>, a <c>Z</c> or, to the newer types, an offset.</summary>
+        private readonly bool IsoSuffixFollows()
+        {
+            var ahead = this;
+            var spaced = ahead.SkipSpaces();
+            return this.legacy ? (!spaced && ahead.Peek == 'T') || ahead.PeekZ() : ahead.Peek == 'T' || (!spaced && (ahead.PeekZ() || ahead.Peek is '+' or '-'));
+        }
 
         /// <summary>Jan 5 2024, Jan 5, 2024, Jan 5 24, January 2024.</summary>
-        private DateTimeTextError ParseMonthFirst(bool legacy, out DateOnly date)
+        private DateTimeTextError ParseMonthFirst(out DateOnly date)
         {
             date = default;
             var month = this.ReadMonthName();
@@ -515,7 +591,7 @@ internal readonly struct DateTimeText(DateOnly? date, long timeTicks, TimeSpan? 
             {
                 // Jan-05-2024 and Jun. 15 2024 read to the legacy pair as a value
                 // it can't place.
-                return legacy ? DateTimeTextError.Range : DateTimeTextError.Syntax;
+                return this.legacy ? DateTimeTextError.Range : DateTimeTextError.Syntax;
             }
             _ = this.SkipSpaces();
             if (!this.StartsNumber())
@@ -529,10 +605,10 @@ internal readonly struct DateTimeText(DateOnly? date, long timeTicks, TimeSpan? 
                 if (this.StartsNumber() && !this.StartsTime())
                 {
                     var day = this.ReadNumber(out var dayDigits);
-                    return dayDigits <= 2 ? Build(first, month, day, out date) : DateTimeTextError.Syntax;
+                    return dayDigits <= 2 ? this.Build(first, month, day, out date) : DateTimeTextError.Syntax;
                 }
                 this.Position = afterYear;
-                return Build(first, month, 1, out date);
+                return this.Build(first, month, 1, out date);
             }
             _ = this.SkipSpaces();
             if (this.Peek == ',')
@@ -543,110 +619,135 @@ internal readonly struct DateTimeText(DateOnly? date, long timeTicks, TimeSpan? 
             if (!this.StartsNumber() || firstDigits > 2)
                 return DateTimeTextError.Syntax;
             var year = this.ReadNumber(out var yearDigits);
-            return yearDigits is 3 or > 4 ? DateTimeTextError.Syntax : Build(Year(year, yearDigits), month, first, out date);
+            return yearDigits is 3 or > 4 ? DateTimeTextError.Syntax : this.Build(Year(year, yearDigits), month, first, out date);
         }
 
         /// <summary>
         /// Reads <c>h[:m[:s[.fraction | :milliseconds]]] [AM | PM]</c>, the hour
-        /// alone only beside AM / PM; <paramref name="requireSeconds"/> for a
-        /// time after an ISO <c>T</c>.
+        /// alone only beside AM / PM.
         /// </summary>
-        public DateTimeTextError ParseTime(bool legacy, bool requireSeconds, out TimeValue time)
+        public DateTimeTextError ParseTime(out TimeValue time)
         {
             time = default;
+            var most = this.MostPartDigits;
             var hour = this.ReadNumber(out var hourDigits);
-            if (hourDigits is 0 or > 2)
+            if (hourDigits == 0 || hourDigits > most)
                 return DateTimeTextError.Syntax;
             int minute = 0, second = 0;
-            long fractionTicks = 0;
+            long fraction = 0;
             var hasMinute = false;
-            var hasSecond = false;
-            var fractionOverflow = false;
 
-            var afterHour = this.Position;
+            var end = this.Position;
             _ = this.SkipSpaces();
-            if (this.Peek == ':')
+            if (this.TryConsume(':'))
             {
-                this.Position++;
                 _ = this.SkipSpaces();
-                if (!this.StartsNumber())
-                    return DateTimeTextError.Syntax;
                 minute = this.ReadNumber(out var minuteDigits);
-                if (minuteDigits > 2)
+                if (minuteDigits == 0 || minuteDigits > most)
                     return DateTimeTextError.Syntax;
                 hasMinute = true;
 
-                var afterMinute = this.Position;
+                end = this.Position;
                 _ = this.SkipSpaces();
-                if (this.Peek == ':')
+                var hasFraction = false;
+                if (this.TryConsume(':'))
                 {
-                    this.Position++;
                     _ = this.SkipSpaces();
-                    if (!this.StartsNumber())
-                        return DateTimeTextError.Syntax;
                     second = this.ReadNumber(out var secondDigits);
-                    if (secondDigits > 2)
+                    if (secondDigits == 0 || secondDigits > most)
                         return DateTimeTextError.Syntax;
-                    hasSecond = true;
 
-                    if (this.Peek == '.')
-                    {
-                        this.Position++;
-                        var fractionError = this.ReadFraction(legacy, out fractionTicks, out fractionOverflow);
-                        if (fractionError != DateTimeTextError.None)
-                            return fractionError;
-                    }
-                    else if (this.Peek == ':')
+                    end = this.Position;
+                    _ = this.SkipSpaces();
+                    if (this.TryConsume(':'))
                     {
                         // Milliseconds after a colon: a count, not a fraction.
-                        this.Position++;
+                        _ = this.SkipSpaces();
                         var milliseconds = this.ReadNumber(out var millisecondDigits);
                         if (millisecondDigits is 0 or > 3)
                             return DateTimeTextError.Syntax;
-                        fractionTicks = milliseconds * TimeSpan.TicksPerMillisecond;
+                        fraction = milliseconds * TimeSpan.TicksPerMillisecond;
+                        end = this.Position;
                     }
-                }
-                else if (this.Position == afterMinute && this.Peek == '.')
-                {
-                    // A fraction straight after the minutes: the legacy pair
-                    // reads it as the seconds' fraction.
-                    if (!legacy)
-                        return DateTimeTextError.Syntax;
-                    this.Position++;
-                    var fractionError = this.ReadFraction(legacy, out fractionTicks, out fractionOverflow);
-                    if (fractionError != DateTimeTextError.None)
-                        return fractionError;
+                    else
+                    {
+                        hasFraction = this.TryConsume('.');
+                    }
                 }
                 else
                 {
-                    this.Position = afterMinute;
+                    // A fraction straight after the minutes: the legacy pair
+                    // reads it as the seconds' fraction.
+                    hasFraction = this.legacy && this.TryConsume('.');
+                }
+                if (hasFraction)
+                {
+                    _ = this.SkipSpaces();
+                    var fractionError = this.ReadFraction(out fraction);
+                    if (fractionError != DateTimeTextError.None)
+                        return fractionError;
+                    end = this.Position;
                 }
             }
-            else
+
+            this.Position = end;
+            var meridiem = this.ReadMeridiem();
+            return meridiem == 0 && !hasMinute ? DateTimeTextError.Syntax : Settle(hour, minute, second, fraction, meridiem, out time);
+        }
+
+        /// <summary>
+        /// Reads the time behind an ISO <c>T</c>, <c>hh:mm:ss[.fraction]</c>:
+        /// the hour in two digits, and to the legacy pair the minutes and
+        /// seconds too; the legacy pair alone takes a space before the seconds
+        /// or a fraction's digits, and AM / PM after them, under the styles that
+        /// take a <c>Z</c>.
+        /// </summary>
+        public DateTimeTextError ParseIsoTime(out TimeValue time)
+        {
+            time = default;
+            var hour = this.ReadNumber(out var hourDigits);
+            if (hourDigits != 2 || !this.TryConsume(':'))
+                return DateTimeTextError.Syntax;
+            var minute = this.ReadNumber(out var minuteDigits);
+            if (!this.IsIsoPart(minuteDigits))
+                return DateTimeTextError.Syntax;
+            // The legacy pair weighs the values before the missing seconds:
+            // T24:00 is out of range, T23:59 unreadable.
+            if (!this.TryConsume(':'))
+                return this.legacy && (hour > 23 || minute > 59) ? DateTimeTextError.Range : DateTimeTextError.Syntax;
+            if (this.legacy)
+                _ = this.SkipSpaces();
+            var second = this.ReadNumber(out var secondDigits);
+            if (!this.IsIsoPart(secondDigits))
+                return DateTimeTextError.Syntax;
+            long fraction = 0;
+            if (this.TryConsume('.'))
             {
-                this.Position = afterHour;
+                if (this.legacy)
+                    _ = this.SkipSpaces();
+                var fractionError = this.ReadFraction(out fraction);
+                if (fractionError != DateTimeTextError.None)
+                    return fractionError;
             }
+            return Settle(hour, minute, second, fraction, this.legacy && this.style.Number is 0 or 127 ? this.ReadMeridiem() : '\0', out time);
+        }
 
-            // The legacy pair weighs an ISO T time's values before its missing
-            // seconds: T24:00 is out of range, T23:59 unreadable.
-            if (requireSeconds && !hasSecond)
-                return legacy && hasMinute && (hour > 23 || minute > 59) ? DateTimeTextError.Range : DateTimeTextError.Syntax;
+        private readonly bool IsIsoPart(int digits) => digits == 2 || (digits == 1 && !this.legacy);
 
-            var meridiemStart = this.Position;
+        /// <summary>Reads an AM / PM with any spaces before it, as <c>'A'</c> or <c>'P'</c>, or nothing.</summary>
+        private char ReadMeridiem()
+        {
+            var start = this.Position;
             _ = this.SkipSpaces();
-            var meridiem = MeridiemAt(this.text, this.Position, out var meridiemLength);
-            if (meridiem != 0)
-            {
-                this.Position += meridiemLength;
-            }
-            else
-            {
-                this.Position = meridiemStart;
-                if (!hasMinute)
-                    return DateTimeTextError.Syntax;
-            }
+            var meridiem = MeridiemAt(this.text, this.Position, out var length);
+            this.Position = meridiem != 0 ? this.Position + length : start;
+            return meridiem;
+        }
 
-            // Past this point the string read; what's left is whether its values exist.
+        /// <summary>The time of the parts read, or that no such time exists.</summary>
+        private static DateTimeTextError Settle(int hour, int minute, int second, long fraction, char meridiem, out TimeValue time)
+        {
+            time = default;
             if (minute > 59 || second > 59)
                 return DateTimeTextError.Range;
             switch (meridiem)
@@ -669,22 +770,18 @@ internal readonly struct DateTimeText(DateOnly? date, long timeTicks, TimeSpan? 
                     break;
             }
 
-            var ticks = (hour * TimeSpan.TicksPerHour) + (minute * TimeSpan.TicksPerMinute) + (second * TimeSpan.TicksPerSecond) + fractionTicks;
-            if (fractionOverflow)
-                ticks++;
-            time = new TimeValue(ticks);
+            time = new TimeValue((hour * TimeSpan.TicksPerHour) + (minute * TimeSpan.TicksPerMinute) + (second * TimeSpan.TicksPerSecond) + fraction);
             return DateTimeTextError.None;
         }
 
         /// <summary>
         /// Reads fractional-second digits into ticks. The legacy pair takes at
-        /// most three; the newer types any number, rounding half up at the
-        /// seventh (<paramref name="roundedUp"/> reports the extra tick).
+        /// most three; the newer types nine, rounding half up at the seventh.
         /// </summary>
-        private DateTimeTextError ReadFraction(bool legacy, out long ticks, out bool roundedUp)
+        private DateTimeTextError ReadFraction(out long ticks)
         {
             ticks = 0;
-            roundedUp = false;
+            var roundsUp = false;
             var digits = 0;
             while (!this.AtEnd && char.IsAsciiDigit(this.text[this.Position]))
             {
@@ -692,33 +789,66 @@ internal readonly struct DateTimeText(DateOnly? date, long timeTicks, TimeSpan? 
                 if (digits < 7)
                     ticks = (ticks * 10) + digit;
                 else if (digits == 7)
-                    roundedUp = digit >= 5;
+                    roundsUp = digit >= 5;
                 digits++;
                 this.Position++;
             }
-            // The legacy pair takes at most three digits, the newer types nine.
-            if (digits == 0 || digits > (legacy ? 3 : 9))
+            if (digits == 0 || digits > (this.legacy ? 3 : 9))
                 return DateTimeTextError.Syntax;
             for (var i = Math.Min(digits, 7); i < 7; i++)
                 ticks *= 10;
+            if (roundsUp)
+                ticks++;
             return DateTimeTextError.None;
         }
 
-        /// <summary>Reads <c>±h:mm</c>, at most fourteen hours either way.</summary>
-        public DateTimeTextError ParseOffset(out TimeSpan offset)
+        /// <summary>
+        /// Reads an offset, at most fourteen hours either way: <c>±hh:mm</c> to
+        /// the letter when <paramref name="padded"/>, as an ISO date or an ISO
+        /// <c>T</c> time takes it, and otherwise with one digit or two and
+        /// spaces around them.
+        /// </summary>
+        public DateTimeTextError ParseOffset(bool padded, out TimeSpan offset)
         {
             offset = default;
             var negative = this.Peek == '-';
             this.Position++;
-            _ = this.SkipSpaces();
+            if (!padded)
+                _ = this.SkipSpaces();
             var hours = this.ReadNumber(out var hourDigits);
-            if (hourDigits is 0 or > 2 || this.Peek != ':')
+            if (!padded)
+                _ = this.SkipSpaces();
+            if (!this.TryConsume(':'))
                 return DateTimeTextError.Syntax;
-            this.Position++;
+            if (!padded)
+                _ = this.SkipSpaces();
             var minutes = this.ReadNumber(out var minuteDigits);
-            if (minuteDigits != 2 || minutes > 59 || (hours * 60) + minutes > 14 * 60)
+            if (hourDigits is 0 or > 2 || minuteDigits is 0 or > 2 || (padded && (hourDigits != 2 || minuteDigits != 2)))
+                return DateTimeTextError.Syntax;
+            if (minutes > 59 || (hours * 60) + minutes > 14 * 60)
                 return DateTimeTextError.Syntax;
             offset = new TimeSpan(negative ? -hours : hours, negative ? -minutes : minutes, 0);
+            return DateTimeTextError.None;
+        }
+
+        /// <summary>The date of the parts read, in the style's calendar, or that no such date exists.</summary>
+        private readonly DateTimeTextError Build(int year, int month, int day, out DateOnly date)
+        {
+            date = default;
+            if (month is < 1 or > 12 || day < 1)
+                return DateTimeTextError.Range;
+            if (this.style.IsHijri)
+            {
+                // The calendar ends with 9999-12-31, the third day of the
+                // fourth month of 9666.
+                if (year is < 1 or > 9666 || (year == 9666 && (month, day).CompareTo((4, 3)) > 0) || day > SqlValue.HijriCal.GetDaysInMonth(year, month))
+                    return DateTimeTextError.Range;
+                date = DateOnly.FromDateTime(SqlValue.HijriCal.ToDateTime(year, month, day, 0, 0, 0, 0));
+                return DateTimeTextError.None;
+            }
+            if (year is < 1 or > 9999 || day > DateTime.DaysInMonth(year, month))
+                return DateTimeTextError.Range;
+            date = new DateOnly(year, month, day);
             return DateTimeTextError.None;
         }
     }
@@ -777,16 +907,7 @@ internal readonly struct DateTimeText(DateOnly? date, long timeTicks, TimeSpan? 
         return 0;
     }
 
-    /// <summary>A written year: one or two digits read through the request's <see cref="TwoDigitYearCutoff"/>.</summary>
+    /// <summary>A written year: anything short of four digits below 100 is read through the request's <see cref="TwoDigitYearCutoff"/>.</summary>
     private static int Year(int value, int digits) =>
-        digits > 2 ? value : TwoDigitYearCutoff.Current.Expand(value);
-
-    private static DateTimeTextError Build(int year, int month, int day, out DateOnly date)
-    {
-        date = default;
-        if (year is < 1 or > 9999 || month is < 1 or > 12 || day < 1 || day > DateTime.DaysInMonth(year, month))
-            return DateTimeTextError.Range;
-        date = new DateOnly(year, month, day);
-        return DateTimeTextError.None;
-    }
+        digits > 3 || value > 99 ? value : TwoDigitYearCutoff.Current.Expand(value);
 }

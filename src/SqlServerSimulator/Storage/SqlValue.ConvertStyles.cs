@@ -293,7 +293,9 @@ internal readonly partial struct SqlValue
     // tabular variant) consistently differs by ±1 day for some months
     // because the underlying month-start tables don't agree — verified
     // by probe against SQL Server 2025 (2026-05-19).
-    private static readonly HijriCalendar HijriCal = new();
+    // Set rather than left to its default, which Windows takes from the host's
+    // regional settings.
+    internal static readonly HijriCalendar HijriCal = new() { HijriAdjustment = 0 };
 
     /// <summary>
     /// Hijri date emit for CONVERT style 130/131. Day is space-padded to
@@ -304,12 +306,14 @@ internal readonly partial struct SqlValue
     /// </summary>
     private static string FormatHijriDateOnly(DateTime dt, bool withMonthName)
     {
+        if (dt < HijriCal.MinSupportedDateTime)
+            throw SimulatedSqlException.DateBeforeHijriCalendar();
         var y = HijriCal.GetYear(dt);
         var m = HijriCal.GetMonth(dt);
         var d = HijriCal.GetDayOfMonth(dt);
         return withMonthName
-            ? string.Format(CultureInfo.InvariantCulture, "{0,2} {1} {2}", d, HijriMonthName(m), y)
-            : string.Format(CultureInfo.InvariantCulture, "{0,2}/{1:00}/{2}", d, m, y);
+            ? string.Format(CultureInfo.InvariantCulture, "{0,2} {1} {2:0000}", d, HijriMonthName(m), y)
+            : string.Format(CultureInfo.InvariantCulture, "{0,2}/{1:00}/{2:0000}", d, m, y);
     }
 
     private static string HijriMonthName(int month) => month switch

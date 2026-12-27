@@ -22,18 +22,23 @@ internal readonly partial struct SqlValue
 
     /// <summary>
     /// Reads <paramref name="value"/> as one of the four newer date-time types
-    /// does (<see cref="DateTimeText.TryParse"/>), every failure Msg 241.
+    /// does under <paramref name="style"/> (<see cref="DateTimeText.TryParse"/>),
+    /// a numeric date the style reads none of being Msg 9807 and every other
+    /// failure Msg 241.
     /// </summary>
-    private static DateTimeText ReadModernDateTimeText(string value) =>
-        DateTimeText.TryParse(value, legacy: false, out var text) == DateTimeTextError.None
-            ? text
-            : throw SimulatedSqlException.ConversionFailedDateTimeFromString();
+    private static DateTimeText ReadModernDateTimeText(string value, int style = 0) =>
+        DateTimeText.TryParse(value, legacy: false, DateStyle.For(style, legacy: false), out var text) switch
+        {
+            DateTimeTextError.None => text,
+            DateTimeTextError.StyleMismatch => throw SimulatedSqlException.InputCharacterStringStyleMismatch(style),
+            _ => throw SimulatedSqlException.ConversionFailedDateTimeFromString(),
+        };
 
-    private static DateOnly ParseDate(string value) => ReadModernDateTimeText(value).DateOrBase;
+    private static DateOnly ParseDate(string value, int style = 0) => ReadModernDateTimeText(value, style).DateOrBase;
 
-    private static DateTime ParseDateTime2(string value)
+    private static DateTime ParseDateTime2(string value, int style = 0)
     {
-        var text = ReadModernDateTimeText(value);
+        var text = ReadModernDateTimeText(value, style);
         // A fraction rounded up past 9999-12-31's last tick has nowhere to go.
         return text.DateOrBase == DateOnly.MaxValue && text.TimeTicks >= TimeSpan.TicksPerDay
             ? throw SimulatedSqlException.ConversionFailedDateTimeFromString()
@@ -45,18 +50,18 @@ internal readonly partial struct SqlValue
     /// where the date-bearing types carry it into the next day (probed
     /// 2026-09-24 against SQL Server 2025).
     /// </summary>
-    private static TimeSpan ParseTime(string value) =>
-        new(Math.Min(ReadModernDateTimeText(value).TimeTicks, TimeSpan.TicksPerDay - 1));
+    private static TimeSpan ParseTime(string value, int style = 0) =>
+        new(Math.Min(ReadModernDateTimeText(value, style).TimeTicks, TimeSpan.TicksPerDay - 1));
 
     /// <summary>
     /// With no offset written the value is <c>+00:00</c>; a <c>Z</c> is the
     /// same. An offset carrying the UTC instant outside years 1–9999 is
     /// Msg 8114 naming <paramref name="sourceType"/>.
     /// </summary>
-    private static DateTimeOffset ParseDateTimeOffset(string value, SqlType sourceType)
+    private static DateTimeOffset ParseDateTimeOffset(string value, SqlType sourceType, int style = 0)
     {
-        var instant = ParseDateTime2(value);
-        var offset = ReadModernDateTimeText(value).Offset ?? TimeSpan.Zero;
+        var instant = ParseDateTime2(value, style);
+        var offset = ReadModernDateTimeText(value, style).Offset ?? TimeSpan.Zero;
         var utc = instant.Ticks - offset.Ticks;
         return utc < DateTime.MinValue.Ticks || utc > DateTime.MaxValue.Ticks
             ? throw SimulatedSqlException.DateTimeOffsetUtcOutOfRange(sourceType)
@@ -64,13 +69,14 @@ internal readonly partial struct SqlValue
     }
 
     /// <summary>
-    /// Reads <paramref name="value"/> as <c>datetime</c> does: Msg 241 for a
+    /// Reads <paramref name="value"/> as <c>datetime</c> does under
+    /// <paramref name="style"/>: Msg 241 for a
     /// string it can't read, Msg 242 for one naming a value that doesn't
     /// exist, naming a Unicode source <c>nvarchar</c>. The 1/300-second
     /// rounding and the 1753–9999 range are <see cref="FromDateTime(DateTime)"/>'s.
     /// </summary>
-    private static DateTime ParseLegacyDateTime(string value, SqlType sourceType) =>
-        DateTimeText.TryParse(value, legacy: true, out var text) switch
+    private static DateTime ParseLegacyDateTime(string value, SqlType sourceType, int style = 0) =>
+        DateTimeText.TryParse(value, legacy: true, DateStyle.For(style, legacy: true), out var text) switch
         {
             DateTimeTextError.None => text.DateTime,
             DateTimeTextError.Range => throw SimulatedSqlException.OutOfRangeDateTimeConversion(SqlType.DateTime, RangeErrorSource(sourceType)),
@@ -81,8 +87,8 @@ internal readonly partial struct SqlValue
     /// As <see cref="ParseLegacyDateTime"/>, but a string it can't read is
     /// <c>smalldatetime</c>'s own Msg 295.
     /// </summary>
-    private static DateTime ParseSmallDateTime(string value, SqlType sourceType) =>
-        DateTimeText.TryParse(value, legacy: true, out var text) switch
+    private static DateTime ParseSmallDateTime(string value, SqlType sourceType, int style = 0) =>
+        DateTimeText.TryParse(value, legacy: true, DateStyle.For(style, legacy: true), out var text) switch
         {
             DateTimeTextError.None => text.DateTime,
             DateTimeTextError.Range => throw SimulatedSqlException.OutOfRangeDateTimeConversion(SqlType.SmallDateTime, RangeErrorSource(sourceType)),
@@ -98,7 +104,7 @@ internal readonly partial struct SqlValue
     /// </summary>
     internal static bool TryParseLegacyDateTime(string value, out DateTime result)
     {
-        var read = DateTimeText.TryParse(value, legacy: true, out var text) == DateTimeTextError.None;
+        var read = DateTimeText.TryParse(value, legacy: true, default, out var text) == DateTimeTextError.None;
         result = read ? text.DateTime : default;
         return read;
     }

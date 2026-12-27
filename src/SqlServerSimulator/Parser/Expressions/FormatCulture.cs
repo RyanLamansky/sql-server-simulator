@@ -161,7 +161,7 @@ internal sealed class FormatCulture
         d.Calendar = f[(int)Field.Calendar] switch
         {
             "hebrew" => new HebrewCalendar(),
-            "hijri" => new HijriCalendar(),
+            "hijri" => new HijriCalendar { HijriAdjustment = 0 },
             "korean" => new KoreanCalendar(),
             "persian" => new PersianCalendar(),
             "taiwan" => new TaiwanCalendar(),

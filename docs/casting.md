@@ -207,7 +207,7 @@ Probed 2026-09-23 against SQL Server 2025.
 
 ## Reading a date-time string
 
-Every string → date-time CAST reads through one grammar, `DateTimeText.TryParse`, whose XML doc lists what it accepts; the two legacy types and the four newer ones differ in both directions, so the grammar takes which it reads for.
+Every string → date-time `CAST` and [`CONVERT`](#convert-style-codes) reads through one grammar, `DateTimeText.TryParse`, whose XML doc lists what it accepts; the two legacy types and the four newer ones differ in both directions, so the grammar takes which it reads for.
 It was built against a differential matrix of some two hundred and sixty strings — ISO, numeric, unseparated, month-name, time-first, AM / PM, fractional, offset and malformed shapes — cast to all six types with `TRY_CAST` on SQL Server 2025, then every refused cell cast again for its error (probed 2026-09-24): every value and every error number matches, as does `ISDATE` over the same strings.
 A third of the matrix was a holdout written after the grammar, which surfaced its last four rules (the nine-digit fraction cap, a `T` time's attached offset, tabs as spaces for the newer types, `2024 Jun` as the first of the month).
 
@@ -215,6 +215,7 @@ Leading and trailing spaces are trimmed first, as real does, so a padded `char(N
 
 The failure numbers split by type: the newer four report Msg 241 for every string they refuse, while `datetime` / `smalldatetime` report Msg 241 / 295 for a string they can't read and Msg 242 for one naming a value that doesn't exist — including a few shapes real's tokenizer reads further than it looks (`'2024-12-31 23'`, `'Jan-05-2024'`, `'2024-12-31 .5'`).
 A `datetimeoffset` string whose offset carries its UTC instant outside years 1–9999 is Msg 8114 state 31.
+Which of 241 and 242 the older pair raises for text ending in stray numbers, separators or AM / PM (`'2010-02-05,'`, `'2010-02-05 PM'`) isn't matched in every case, nor whether the newer types raise 9807 or 241 for a numeric date with something unreadable behind it.
 
 ### `SET DATEFORMAT`
 
@@ -338,58 +339,36 @@ Unknown styles (anything not in the published table) raise **Msg 281** with the 
 **Time-only source hour-padding quirk**: styles 0/9/100/109 emit single-digit hour WITHOUT leading-space padding (`2:25PM`), but styles 22/130/131 DO pad (` 2:25:36 PM`) — verified against SQL Server 2025.
 The rationale isn't documented; the simulator mirrors it.
 
-**String → date-like** (`SqlValue.CoerceStringToDateLikeWithStyle`): each style carries its own input grammar, and the grammar depends on the **target family** as well as the style.
-Probed exhaustively against SQL Server 2025 (2026-07-30): 40 styles × 22 input shapes × 6 targets for accepted values, plus a separate pass for error numbers.
+**String → date and time** (`SqlValue.CoerceStringToDateLikeWithStyle`): a style changes one thing of how a string reads, the order of a **numeric date with separators** and the width of its year; everything else goes through the grammar under [Reading a date-time string](#reading-a-date-time-string), which `DateStyle` gives the style to.
+`CONVERT(datetimeoffset, '2024-01-05 1:2:3 +5:30', 126)` therefore keeps its offset, and `CONVERT(date, 'Jan 5 2024', 23)` is a date.
+Probed 2026-12-27 against SQL Server 2025: some four hundred spellings under every style, to `datetimeoffset` and `datetime`, every value of which matches (`StyledDateTextTests` keeps seventy of them).
 
-There are exactly **two** families, and within each the members are indistinguishable:
+| Order | Year | `datetime`, `smalldatetime` | `date`, `time`, `datetime2`, `datetimeoffset` |
+| --- | --- | --- | --- |
+| the session's `SET DATEFORMAT` | either width | 0 | 0 |
+| mdy | two digits | 1, 10 | 1, 10, 22 |
+| mdy | four digits | 20, 21, 101, 102, 110, 111, 120, 121 | 101, 110 |
+| dmy | two digits | 3, 4, 5 | 3, 4, 5 |
+| dmy | four digits | 103, 104, 105, 130, 131 | 103, 104, 105, 131 |
+| ymd | two digits | 2, 11 | 2, 11 |
+| ymd | four digits | 126, 127, as `yyyy-mm-dd` alone | 20, 21, 23, 25, 102, 111, 120, 121, 126, 127 |
+| none read | | 6 – 9, 12 – 14, 22 – 25, 100, 106 – 109, 112 – 114 | 6 – 9, 12 – 14, 24, 100, 106 – 109, 112 – 114, 130 |
 
-- **Legacy** — `datetime`, `smalldatetime`.
-- **Modern** — `date`, `datetime2`, `time`, `datetimeoffset` (all four differ from the legacy pair in exactly the same cells).
-
-**Shared forms**, accepted regardless of style or family: separatorless `yyyyMMdd` / `yyMMdd`, the English month-name spellings (`Jan 2 1999`, `2 Jan 1999`, `Jan 2, 1999`), and a bare time anchored to 1900-01-01.
-Legacy style 127 accepts none of them; 130 / 131 exclude the month-name ones.
-
-**Legacy numeric grammar** — a date-part order plus a year width, with separators (`/ - .`) interchangeable:
-
-| Order | Two-digit-year styles | Four-digit-year styles |
-| --- | --- | --- |
-| mdy | 1, 10 | 20, 21, 101, 102, 110, 111, 120, 121 |
-| dmy | 3, 4, 5 | 103, 104, 105 |
-| ymd (year leads) | 2, 11 | — |
-| ISO dash only | — | 126, 127 |
-| **none** | 6, 7, 8, 9, 12, 13, 14, 22, 23, 24, 25, 100, 106, 107, 108, 109, 112, 113, 114 | |
-
-The year width **is** the published table's "with century" / "without century" split, and it's a rejection rather than a reinterpretation: `CONVERT(datetime, '01/02/99', 101)` and `CONVERT(datetime, '01/02/1999', 1)` both raise Msg 241.
-A style in the *none* row parses no separator-bearing numeric date at all whatever its own output looks like — style 23 rejects its own `yyyy-mm-dd` shape here.
-Four-digit legacy styles additionally accept a **year-leading** form with the remaining pair still in the style's order, which is why 103 reads `2003-04-05` as 5 April.
-Style 0 is the permissive default: mdy at either width, and the only non-ISO style taking a `T`.
-
-**Modern numeric grammar** — each style accepts **only its own published output layout**, with no year-leading alternative:
-101 / 110 take `mm/dd/yyyy` but not year-first; 20 / 21 / 23 / 25 / 102 / 111 / 120 / 121 / 126 / 127 take `yyyy-mm-dd`; 22 takes `mm/dd/yy`; 1 / 10 mdy two-digit, 3 / 4 / 5 dmy two-digit, 103 / 104 / 105 dmy four-digit, 2 / 11 ymd two-digit; everything else reads no numeric date.
-So `CONVERT(date, '2026-05-13', 101)` raises Msg 241 where `CONVERT(datetime, …)` succeeds — a different grammar, not a leniency difference.
-The modern family also accepts an unambiguous ISO **date-with-`T`** under every style (`CONVERT(date, '1999-01-02T10:00:00', 3)` parses) independently of that style's numeric grammar.
-
-A time after the date reads its minutes and seconds at one digit or two under every style, as the unstyled grammar does (`CONVERT(datetime, '2026-10-16 0:0:5', 120)`), and a clock reading whose field is out of range (`0:60:0`, `24:0:0`, `0:60:0.000`, `0:60:0:000`) is the legacy targets' Msg 242 after any date form, compact and month-name included, as an impossible day is, its wording naming the source's own string type; an eighth fractional digit or a fourth colon-millisecond one is Msg 241 instead (probed 2026-10-16 against SQL Server 2025).
-The styled forms read the clock through `DateTime.TryParseExact`, so the engine refuses an hour past 23 itself before the BCL sees it: from .NET 11 the BCL reads `24:00` (with zero minutes, seconds and fraction) as the next day's midnight, where SQL Server refuses hour 24 in every styled form and in `PARSE` (Msg 9819, every culture).
-`msdb.dbo.agent_datetime` reads Agent's integers through exactly this shape.
-
-**`T` separator**: legacy reserves it for 0 / 126 / 127; modern accepts it everywhere.
-Conversely legacy 126 / 127 reject a *space*-separated time, since ISO 8601 wants the `T`.
-A trailing **`Z`** is universal on the modern targets, and legacy-side belongs to style 0 and style 127 (whose own output carries it) — legacy 126 rejects it.
-
-**Error selection**:
+- The width is a rejection, not a reinterpretation: `CONVERT(datetime, '01/02/99', 101)` and `CONVERT(datetime, '01/02/1999', 1)` are both Msg 241.
+- The older pair takes a four-digit year wherever it stands and reads the other two parts in the style's order, so 103 reads `2003-04-05` as 5 April; the newer types take it only where the style writes it, so `CONVERT(date, '2026-05-13', 101)` is Msg 241.
+- **An ISO date with a `T`, a `Z` or an offset attached is year-month-day to the newer types under every style**, `CONVERT(date, '1999-01-02T10:00:00', 3)` included.
+  To the older pair a `T` belongs to 0, 126 and 127, a `Z` and AM / PM after a `T` time to 0 and 127, and a numeric date under 126 or 127 takes its time behind a `T` alone.
+- To the older pair 127 reads neither a month name nor an unseparated date.
+- Under **130 and 131** every date is one of the Hijri calendar, an unseparated one and an ISO one too, and no month name is read; a time alone falls on 1900-01-01, which the newer types take in that calendar (`2464-12-29`).
+- A number that is no style's is Msg 9809 to the newer types and one more style that reads no numeric date to the older pair.
 
 | Situation | Error |
 | --- | --- |
-| Input matches the style's layout but a field is out of range (`05/13/2026` day-first under 103 → month 13) | **Msg 242**, legacy targets only |
-| Format failure, `smalldatetime` target | **Msg 295** |
-| Format failure, every other target | **Msg 241** |
-| A numeric date under a *none*-row style, modern target | **Msg 9807** (style mismatch) |
+| A part out of range, `05/13/2026` under 103 | **Msg 242** to `datetime` and `smalldatetime`, naming a Unicode source `nvarchar`; **Msg 241** to the newer types |
+| Text the style can't read | **Msg 295** to `smalldatetime`, **Msg 241** to the others |
+| A numeric date under a style that reads none | **Msg 9807** to the newer types |
 
-The Msg 242 case is narrow: the token count, the year-token width and the two non-year tokens (≤ 2 digits) all have to fit the style, so style 2 reports 242 for `01/02/99` (y-m-d with an impossible day) but 241 for `01/02/1999`, which isn't its layout at all.
 `TRY_CONVERT` swallows all of them.
-
-**Default (no-style) path**: a `CAST` / `CONVERT` to a date/time target with no style argument reads through the grammar under [Reading a date-time string](#reading-a-date-time-string), in the session's `SET DATEFORMAT` order, so `CAST('1/2/3' AS date)` is 2003-01-02 under `us_english` as on real.
 
 **Money → string** (`SqlValue.CoerceMoneyToStringWithStyle`):
 
