@@ -136,6 +136,7 @@ internal sealed class SessionRequest(bool inProcess, bool consumed)
     // SimulatedDbConnection's fields of the same names.
     public long TransactionIdAtExecutionStart;
     public bool AttentionEndedWrite;
+    public bool? CancelledUnderXactAbort;
     public List<Cursor>? CursorsDeclaredInExecution;
     public string? BatchText;
     public int StatementStartIndex;

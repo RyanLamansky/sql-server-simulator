@@ -669,6 +669,7 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
         request.CancelledByUser |= this.executionCancelledByUser;
         request.TransactionIdAtExecutionStart = this.TransactionIdAtExecutionStart;
         request.AttentionEndedWrite = this.AttentionEndedWrite;
+        request.CancelledUnderXactAbort = this.CancelledUnderXactAbort;
         request.CursorsDeclaredInExecution = this.CursorsDeclaredInExecution;
         var session = this.Session;
         request.BatchText = session.BatchText;
@@ -775,6 +776,7 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
         this.executionCancelledByUser = request.CancelledByUser;
         this.TransactionIdAtExecutionStart = request.TransactionIdAtExecutionStart;
         this.AttentionEndedWrite = request.AttentionEndedWrite;
+        this.CancelledUnderXactAbort = request.CancelledUnderXactAbort;
         this.CursorsDeclaredInExecution = request.CursorsDeclaredInExecution;
         var session = this.Session;
         session.BatchText = request.BatchText;
@@ -1307,6 +1309,8 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
             connection.FmtOnly = this.FmtOnly;
             connection.IdentityInsertTable = this.IdentityInsertTable;
             connection.IdentityInsertQualifiedName = this.IdentityInsertQualifiedName;
+            if (connection.ExecutionCancellationRequested)
+                connection.CancelledUnderXactAbort ??= connection.XactAbort;
             connection.XactAbort = this.XactAbort;
             connection.RowCountLimit = this.RowCountLimit;
             connection.DateFirst = this.DateFirst;
@@ -1392,6 +1396,7 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
         this.executionCancelledByUser = false;
         this.TransactionIdAtExecutionStart = this.Simulation.LastAllocatedTransactionId;
         this.AttentionEndedWrite = false;
+        this.CancelledUnderXactAbort = null;
         this.CursorsDeclaredInExecution = null;
         var previous = Interlocked.Exchange(ref this.executionCancellation, fresh);
         // A request's scope stays its own, for a cancel to reach it while it
@@ -1689,6 +1694,13 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
     internal bool AttentionEndedWrite;
 
     /// <summary>
+    /// <c>XACT_ABORT</c> as the innermost body a cancellation interrupted had
+    /// it, noted as the body puts its caller's options back; null where none
+    /// ran.
+    /// </summary>
+    internal bool? CancelledUnderXactAbort;
+
+    /// <summary>
     /// The <c>GLOBAL</c> cursors the current execution declared, which a
     /// cancellation deallocates: real drops a cursor its interrupted batch
     /// declared, while one an earlier batch declared survives, open and
@@ -1702,15 +1714,16 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
 
     /// <summary>
     /// Leaves the session as a cancelled execution leaves it on real, once the
-    /// engine has unwound it: under <c>SET XACT_ABORT ON</c> an open
-    /// transaction rolls back (under <c>OFF</c> it survives, usable);
+    /// engine has unwound it: under <c>SET XACT_ABORT ON</c>, a procedure's own
+    /// included, an open transaction rolls back (under <c>OFF</c> it survives,
+    /// usable);
     /// <c>@@ROWCOUNT</c> and <c>@@ERROR</c> read 0 whatever ran before the
     /// cancel; and the global cursors the batch declared are deallocated
     /// (probed 2026-09-30 against SQL Server 2025). Idempotent.
     /// </summary>
     internal void SettleCancelledExecution()
     {
-        if (this.XactAbort && this.CurrentTransaction is { } transaction)
+        if ((this.CancelledUnderXactAbort ?? this.XactAbort) && this.CurrentTransaction is { } transaction)
             transaction.EndRollback();
         this.LastStatementRowCount = 0;
         this.LastErrorNumber = 0;

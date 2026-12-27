@@ -6,7 +6,8 @@ A fourth arrives over the network: TDS Transaction Manager requests map onto the
 - **Statement-level atomicity**: a mutation throwing mid-execution rolls back its partial writes.
   Multi-row INSERT failing on row 3 leaves zero rows.
 - **Cancel (TDS attention / `CommandTimeout` / in-process `Cancel()`) vs. an open tx**: probed against SQL Server 2025 — under the default `SET XACT_ABORT OFF` the transaction **survives** the cancel intact and usable; under `SET XACT_ABORT ON` the cancel **rolls it back** (`@@TRANCOUNT` → 0).
-  Both front doors apply it as the cancelled batch unwinds (`SimulatedDbConnection.SettleCancelledExecution`, gated by `XactAbort`).
+  The option is the interrupted body's own, whatever its caller has: a procedure or parameterized command that sets it on, and any trigger body, rolls back, and one that sets it off doesn't (probed 2026-12-27).
+  Both front doors apply it as the cancelled batch unwinds (`SimulatedDbConnection.SettleCancelledExecution`), by what the innermost body noted as it put its caller's options back (`CancelledUnderXactAbort`).
   Already-committed statements' effects persist and un-run statements never fire, while a statement the cancel lands inside rolls back like one a mid-statement *error* ends — the row loops poll for it, so it doesn't run to completion first (see [`control-flow.md`](control-flow.md#waitfor-delay)).
 - **Explicit txs**: `BEGIN TRAN` increments `TranCount`; only outermost `COMMIT` commits; `ROLLBACK` zeroes `TranCount` and walks the whole log.
   `SAVE TRAN <name>` + `ROLLBACK TRAN <name>` is the EF SaveChanges path inside an explicit tx.

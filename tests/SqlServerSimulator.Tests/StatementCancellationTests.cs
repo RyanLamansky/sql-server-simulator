@@ -97,6 +97,39 @@ public sealed class StatementCancellationTests
         AreEqual(0, Scalar(connection, "select count(*) from logt"));
     }
 
+    /// <summary>
+    /// The option as the interrupted body has it decides, whatever its caller
+    /// had, though the body's scope has put the caller's back by the time the
+    /// cancel settles (probed 2026-12-27 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("off", "exec p", 0)]
+    [DataRow("off", "exec('set xact_abort on; waitfor delay ''0:0:30''')", 0)]
+    [DataRow("off", "exec sp_executesql N'set xact_abort on; waitfor delay ''0:0:30'''", 0)]
+    [DataRow("off", "insert trt values (1)", 0)]
+    [DataRow("on", "exec q", 1)]
+    [DataRow("on", "exec('exec q')", 1)]
+    [DataRow("off", "exec q", 1)]
+    public void Timeout_InABody_GoesByItsOwnXactAbort(string option, string call, int open)
+    {
+        using var connection = Open();
+        foreach (var create in new[]
+        {
+            "create procedure p as set xact_abort on; waitfor delay '0:0:30'",
+            "create procedure q as set xact_abort off; waitfor delay '0:0:30'",
+            "create table trt (a int)",
+            "create trigger trr on trt after insert as waitfor delay '0:0:30'",
+        })
+        {
+            Run(connection, create);
+        }
+
+        _ = Throws<SimulatedSqlException>(() => Run(connection, $"set xact_abort {option}; begin tran; insert logt values (1); {call}", timeout: 1));
+
+        AreEqual(open, Scalar(connection, "select @@trancount"));
+        AreEqual(open, Scalar(connection, "select count(*) from logt"));
+    }
+
     [TestMethod]
     public void Cancel_InterruptsALongJoin_AsMsg0()
     {
