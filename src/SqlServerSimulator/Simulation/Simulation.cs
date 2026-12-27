@@ -1569,7 +1569,7 @@ public sealed partial class Simulation
             if (command.Connection is { ParkedBulkText: { } parked } resuming)
             {
                 resuming.ParkedBulkText = null;
-                resuming.BeginExecutionScope(command.CommandTimeout > 0 ? TimeSpan.FromSeconds(command.CommandTimeout) : null);
+                command.ExecutionScope = resuming.BeginExecutionScope(command.CommandTimeout > 0 ? TimeSpan.FromSeconds(command.CommandTimeout) : null);
                 outcomes = parked.Batch!;
             }
             else
@@ -1841,7 +1841,7 @@ public sealed partial class Simulation
         // so a batch aborts between statements / loop iterations / during a
         // WAITFOR, and inside a statement at each row a join level reads from
         // its left (Selection.ThrowIfExecutionCancelled).
-        command.Connection?.BeginExecutionScope(
+        command.ExecutionScope = command.Connection?.BeginExecutionScope(
             command.CommandTimeout > 0 ? TimeSpan.FromSeconds(command.CommandTimeout) : null);
         if (command.Connection is { } requestConnection)
         {

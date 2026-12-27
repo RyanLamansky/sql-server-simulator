@@ -69,6 +69,9 @@ public sealed class SimulatedDbCommand : DbCommand, ICloneable
     /// <summary>Set by the TDS endpoint for a client's <c>INSERT BULK</c>, on the batch that announces the load and again on the one that runs it.</summary>
     internal BulkLoadRequest? BulkLoad;
 
+    /// <summary>The cancellation scope the command's latest execution opened, which a reader of it that runs the batch on works under.</summary>
+    internal CancellationTokenSource? ExecutionScope;
+
     /// <summary>The in-process request the command's latest execution opened, if any.</summary>
     internal SessionRequest? Request;
 
@@ -611,6 +614,10 @@ public sealed class SimulatedDbCommand : DbCommand, ICloneable
         connection.RaiseInfoMessages([terminated]);
         return SimulatedSqlException.Aggregate(errors);
     }
+
+    /// <summary>What a reader of the command raises where a cancel or its <c>CommandTimeout</c> ended the batch as it read on, or null.</summary>
+    internal SimulatedSqlException? CancellationWhileReading(bool answered) =>
+        this.CancelledByTimeout() is { } expired ? this.CancellationException(expired, drains: false, answered) : null;
 
     // Set while ExecuteNonQueryAsync runs the command.
     private bool runsAsynchronously;

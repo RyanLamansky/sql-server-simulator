@@ -1379,7 +1379,7 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
     /// bleed into the next one on the same connection.
     /// </summary>
     [MethodImpl(Tiering.OptimizeFirstCall)]
-    internal void BeginExecutionScope(TimeSpan? timeout = null)
+    internal CancellationTokenSource BeginExecutionScope(TimeSpan? timeout = null)
     {
         this.executionTimeout = timeout;
         var fresh = new CancellationTokenSource();
@@ -1415,6 +1415,7 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
             this.CancelExecution();
         else if (request is { AttentionReceived: true })
             request.Cancel();
+        return fresh;
     }
 
     /// <summary>The <c>CommandTimeout</c> the current execution scope armed, null for none.</summary>
@@ -3301,7 +3302,7 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
             if (abandon)
                 reader?.Abandon();
             else
-                reader?.Close();
+                _ = reader?.CloseCore();
         }
     }
 
@@ -3396,15 +3397,20 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
         private readonly List<(int Thread, CancellationTokenSource? Scope)> calls = [];
         private int closer;
 
-        /// <summary>Notes a call of the caller's thread, or answers that another is closing the connection or has.</summary>
-        public bool TryEnter()
+        /// <summary>
+        /// Notes a call of the caller's thread, or answers that another is
+        /// closing the connection or has. <paramref name="scope"/> is the
+        /// cancellation scope of the command it runs on, null for one that
+        /// opens its own there.
+        /// </summary>
+        public bool TryEnter(CancellationTokenSource? scope = null)
         {
             var own = Environment.CurrentManagedThreadId;
             lock (this.gate)
             {
                 if (this.closer != 0 && this.closer != own)
                     return false;
-                this.calls.Add((own, null));
+                this.calls.Add((own, scope));
                 return true;
             }
         }
@@ -3490,9 +3496,10 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
     /// Notes that the calling thread runs this connection's command, or begins
     /// or ends its transaction, until the scope ends, for a <see cref="Close"/>
     /// on another to wait for, or refuses it in <paramref name="refusal"/>'s
-    /// words where one is under way.
+    /// words where one is under way. <paramref name="scope"/> is the
+    /// cancellation scope of a command run on, so that it can be reached.
     /// </summary>
-    internal EngineCall EnterEngine(string refusal) => new(this.engineCalls, refusal);
+    internal EngineCall EnterEngine(string refusal, CancellationTokenSource? scope = null) => new(this.engineCalls, refusal, scope);
 
     /// <summary><see cref="EnterEngine"/> for a caller with nothing to say where another thread closes the connection; <see cref="LeaveEngine"/> ends it.</summary>
     internal bool TryEnterEngine() => this.engineCalls.TryEnter();
@@ -3505,10 +3512,10 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
     {
         private readonly EngineCalls calls;
 
-        public EngineCall(EngineCalls calls, string refusal)
+        public EngineCall(EngineCalls calls, string refusal, CancellationTokenSource? scope)
         {
             this.calls = calls;
-            if (!calls.TryEnter())
+            if (!calls.TryEnter(scope))
                 throw new InvalidOperationException(refusal);
         }
 

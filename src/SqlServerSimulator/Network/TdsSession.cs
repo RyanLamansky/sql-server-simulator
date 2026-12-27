@@ -384,7 +384,7 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
         // Not every request opens a scope of its own: a cursor call's cancel
         // would otherwise reach the statement before it, whose own cancel would
         // end the call.
-        this.connection!.BeginExecutionScope();
+        _ = this.connection!.BeginExecutionScope();
         this.watcher = transport.ReadMessageAsync(cancellationToken).AsTask();
         _ = this.watcher.ContinueWith(
             static (read, state) =>

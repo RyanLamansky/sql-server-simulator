@@ -124,7 +124,9 @@ public partial class QualityTests
                 nameof(SimulatedDbDataReader.GetValues),
                 nameof(SimulatedDbDataReader.IsDBNull),
                 nameof(SimulatedDbDataReader.NextResult),
+                nameof(SimulatedDbDataReader.NextResultAsync),
                 nameof(SimulatedDbDataReader.Read),
+                nameof(SimulatedDbDataReader.ReadAsync),
                 // Overridden rather than inherited: DbDataReader's base Close
                 // is a no-op, and closing has to run the batch's remaining
                 // statements so RecordsAffected is final afterward.

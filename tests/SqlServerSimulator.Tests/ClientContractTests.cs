@@ -542,6 +542,116 @@ public sealed class ClientContractTests
         }
     }
 
+    /// <summary>
+    /// A command that is cancelled or times out behind rows its reader has read
+    /// raises it from the <c>Read</c> past the last of them, rather than ending
+    /// there as if the batch were over (probed 2026-12-27 with SqlClient 8.0.0).
+    /// </summary>
+    [TestMethod]
+    [DataRow("waitfor delay '00:00:20'", false)]
+    [DataRow("waitfor delay '00:00:20'; select 7", true)]
+    [DataRow("declare @i int = 0; while @i < 2000000000 set @i += 1; select 7", true)]
+    [DataRow("declare @i int = 0; while @i < 2000000000 set @i += 1", false)]
+    public void ReadingOn_ACancelOrTimeout_IsRaised(string rest, bool cancel)
+    {
+        using var connection = new Simulation().CreateOpenConnection();
+        using var command = connection.CreateCommand($"select value from generate_series(1, 100000); {rest}");
+        command.CommandTimeout = cancel ? 0 : 1;
+        using var reader = command.ExecuteReader();
+        using var cancelling = cancel ? new Timer(_ => command.Cancel(), null, 500, Timeout.Infinite) : null;
+        var rows = 0;
+        var raised = Throws<SimulatedSqlException>(() =>
+        {
+            while (reader.Read())
+                rows++;
+        });
+        AreEqual(cancel ? 0 : -2, raised.Number);
+        AreEqual(100_000, rows);
+        IsFalse(reader.NextResult());
+        reader.Close();
+        AreEqual("ok", connection.CreateCommand("select 'ok'").ExecuteScalar());
+    }
+
+    /// <summary>A cancel is raised once, by the call that meets it, a <c>SingleRow</c> reader's second <c>Read</c> included.</summary>
+    [TestMethod]
+    [DataRow(CommandBehavior.Default)]
+    [DataRow(CommandBehavior.SingleRow)]
+    public void ReadingOn_ACancel_IsRaisedOnce(CommandBehavior behavior)
+    {
+        using var connection = new Simulation().CreateOpenConnection();
+        using var command = connection.CreateCommand("select value from generate_series(1, 100000)");
+        using var reader = command.ExecuteReader(behavior);
+        IsTrue(reader.Read());
+        command.Cancel();
+        AreEqual(0, Throws<SimulatedSqlException>(() =>
+        {
+            while (reader.Read())
+            {
+            }
+        }).Number);
+        IsFalse(reader.Read());
+        IsFalse(reader.NextResult());
+        reader.Close();
+    }
+
+    /// <summary>
+    /// <c>Close</c> reads past the rest of the batch and raises its timeout,
+    /// the reader closed all the same, where <c>Dispose</c> and closing the
+    /// connection keep it to themselves (probed 2026-12-27 with SqlClient
+    /// 8.0.0).
+    /// </summary>
+    [TestMethod]
+    public void ClosingAReader_WhoseBatchTimesOut()
+    {
+        using var connection = new Simulation().CreateOpenConnection();
+        DbDataReader Begin()
+        {
+            var command = connection.CreateCommand("select value from generate_series(1, 100000); waitfor delay '00:00:20'");
+            command.CommandTimeout = 1;
+            var reader = command.ExecuteReader();
+            IsTrue(reader.Read());
+            return reader;
+        }
+
+        var closed = Begin();
+        AreEqual(-2, Throws<SimulatedSqlException>(closed.Close).Number);
+        IsTrue(closed.IsClosed);
+        Begin().Dispose();
+        _ = Begin();
+        connection.Close();
+    }
+
+    /// <summary>
+    /// A token that fires while <c>ReadAsync</c> or <c>NextResultAsync</c> runs
+    /// the batch on ends it: the first as a cancelled task, the second with the
+    /// command's own error (probed 2026-12-27 with SqlClient 8.0.0).
+    /// </summary>
+    [TestMethod]
+    public async Task ReadingOnAsynchronously_ATokenThatFires()
+    {
+        using var connection = new Simulation().CreateOpenConnection();
+        const string text = "select value from generate_series(1, 100000); waitfor delay '00:00:20'; select 1";
+        using (var token = new CancellationTokenSource(TimeSpan.FromMilliseconds(500)))
+        using (var reader = connection.CreateCommand(text).ExecuteReader())
+        {
+            _ = await ThrowsAsync<OperationCanceledException>(async () =>
+            {
+                while (await reader.ReadAsync(token.Token))
+                {
+                }
+            });
+        }
+
+        using (var token = new CancellationTokenSource(TimeSpan.FromMilliseconds(500)))
+        using (var reader = connection.CreateCommand(text).ExecuteReader())
+        {
+            AreEqual(0, (await ThrowsAsync<SimulatedSqlException>(() => reader.NextResultAsync(token.Token))).Number);
+            _ = await ThrowsAsync<OperationCanceledException>(() => reader.ReadAsync(token.Token));
+        }
+
+        AreEqual("ok", connection.CreateCommand("select 'ok'").ExecuteScalar());
+    }
+
     /// <summary>A transaction begun and ended beside a close either happens or is refused as SqlClient's is.</summary>
     [TestMethod]
     public void Close_AsATransactionBeginsAndEnds_LeavesNothing()

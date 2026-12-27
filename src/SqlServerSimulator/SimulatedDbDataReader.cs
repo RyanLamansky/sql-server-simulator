@@ -47,8 +47,12 @@ public sealed class SimulatedDbDataReader : DbDataReader, IDbColumnSchemaGenerat
         this.connection = connection;
         this.command = command;
         _ = this.AdvanceToNextResult(initial: true);
+        this.opened = true;
         connection?.TrackReader(this, this.heldWeakly);
     }
+
+    /// <summary>Set once the reader is made: a cancel or a timeout of the stretch before is its command's to raise.</summary>
+    private readonly bool opened;
 
     /// <summary>What the command was run for: a <see cref="CommandBehavior.SingleRow"/> or <see cref="CommandBehavior.SingleResult"/> reader reads past the rest of its batch.</summary>
     private readonly CommandBehavior behavior;
@@ -192,9 +196,82 @@ public sealed class SimulatedDbDataReader : DbDataReader, IDbColumnSchemaGenerat
     {
         if (this.connection is not { } running)
             return this.outcomes.MoveNext();
-        using var call = running.EnterEngine("Invalid attempt to call Read when reader is closed.");
-        return this.outcomes.MoveNext();
+        using var call = running.EnterEngine("Invalid attempt to call Read when reader is closed.", this.command?.ExecutionScope);
+        using var cancelling = this.token.UnsafeRegister(static command => ((SimulatedDbCommand?)command)?.Cancel(), this.command);
+        var advanced = false;
+        try
+        {
+            advanced = this.outcomes.MoveNext();
+        }
+        finally
+        {
+            this.streamEnded |= !advanced;
+        }
+        if (advanced)
+        {
+            this.toldCancelled |= this.outcomes.Current is SimulatedErrorOutcome { Exception: var failed } && IsCancellation(failed);
+            return true;
+        }
+        // A cancel or a CommandTimeout met between two statements ends the
+        // batch without a word, which would read as the end of its results.
+        if (this.opened && !this.toldCancelled && this.command?.CancellationWhileReading(answered: !this.token.CanBeCanceled) is { } cancelled)
+        {
+            this.toldCancelled = true;
+            throw cancelled;
+        }
+        return false;
     }
+
+    /// <summary>Whether the client is told of the cancel or timeout that ended the batch, or is about to be.</summary>
+    private bool toldCancelled;
+
+    /// <summary>What the client gave the call reading on, which it can cancel it by; none outside <see cref="ReadAsync"/> and <see cref="NextResultAsync"/>.</summary>
+    private CancellationToken token;
+
+    /// <summary>Whether <paramref name="error"/> is the client's own of a cancel (0) or a <c>CommandTimeout</c> (-2).</summary>
+    private static bool IsCancellation(SimulatedSqlException error) => error.Number is 0 or -2;
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// Runs on its caller's thread. The token firing meanwhile, from another
+    /// or its own timer, cancels the command and with it the call, as
+    /// SqlClient's does; one that had fired before leaves the reader as it is.
+    /// </remarks>
+    public override Task<bool> ReadAsync(CancellationToken cancellationToken) => this.UnderToken(readsRow: true, cancellationToken);
+
+    /// <inheritdoc/>
+    /// <remarks>As <see cref="ReadAsync"/>, but that a cancel is the command's own error here, as it is SqlClient's.</remarks>
+    public override Task<bool> NextResultAsync(CancellationToken cancellationToken) => this.UnderToken(readsRow: false, cancellationToken);
+
+    private Task<bool> UnderToken(bool readsRow, CancellationToken cancellationToken)
+    {
+        if (cancellationToken.IsCancellationRequested)
+            return Task.FromCanceled<bool>(cancellationToken);
+        this.token = cancellationToken;
+        try
+        {
+#pragma warning disable CA1849 // What the asynchronous call is made of.
+            return (readsRow ? this.Read() : this.NextResult()) ? TrueTask : FalseTask;
+#pragma warning restore CA1849
+        }
+        catch (SimulatedSqlException cancelled) when (readsRow && cancelled.Number == 0 && cancellationToken.IsCancellationRequested)
+        {
+            return Task.FromCanceled<bool>(cancellationToken);
+        }
+#pragma warning disable CA1031 // The error is the task's, whatever it is.
+        catch (Exception error)
+#pragma warning restore CA1031
+        {
+            return Task.FromException<bool>(error);
+        }
+        finally
+        {
+            this.token = default;
+        }
+    }
+
+    private static readonly Task<bool> TrueTask = Task.FromResult(true);
+    private static readonly Task<bool> FalseTask = Task.FromResult(false);
 
     /// <summary>
     /// Has the statement the reader is positioned on produce its next window
@@ -772,10 +849,10 @@ public sealed class SimulatedDbDataReader : DbDataReader, IDbColumnSchemaGenerat
             throw ClosedReader("NextResult");
         if ((this.behavior & (CommandBehavior.SingleRow | CommandBehavior.SingleResult)) != 0)
         {
-            this.ReadPastRest();
+            var ended = this.ReadPastRest();
             this.cursor = EmptyCursor.Instance;
             this.command?.DeliverOutputs();
-            return false;
+            return ended is null ? false : throw ended;
         }
         // The rest of a result the reader moves off are produced and passed
         // over, as SqlClient reads past them.
@@ -800,8 +877,7 @@ public sealed class SimulatedDbDataReader : DbDataReader, IDbColumnSchemaGenerat
         this.inParts = null;
         if (this.gaveSingleRow)
         {
-            this.ReadPastRest();
-            return false;
+            return this.ReadPastRest() is { } ended ? throw ended : false;
         }
         if (this.cursor.MoveNext())
         {
@@ -849,7 +925,9 @@ public sealed class SimulatedDbDataReader : DbDataReader, IDbColumnSchemaGenerat
     /// fits is finished, so it no longer counts against the session's other
     /// requests (see <see cref="SimulatedDbConnection.RefuseNewRequest"/>).
     /// What it ran is reported on the advances after, an error the batch
-    /// raised included. It stops at a <c>RAISERROR … WITH NOWAIT</c>'s message,
+    /// raised included; a cancel or a timeout alone is raised at once, since
+    /// the client is waiting for the end of what it reads (probed 2026-12-27
+    /// with SqlClient 8.0.0). It stops at a <c>RAISERROR … WITH NOWAIT</c>'s message,
     /// which the client gets as it is sent.
     /// </summary>
     private void RunAhead(long budget)
@@ -877,7 +955,7 @@ public sealed class SimulatedDbDataReader : DbDataReader, IDbColumnSchemaGenerat
                     budget -= query.ClientBytes(budget + 1);
             }
         }
-        catch (Exception ex) when (ex is SimulatedSqlException or NotSupportedException)
+        catch (Exception ex) when (ex is NotSupportedException || (ex is SimulatedSqlException error && !(this.opened && IsCancellation(error))))
         {
             this.pendingFault = System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(ex);
         }
@@ -944,19 +1022,25 @@ public sealed class SimulatedDbDataReader : DbDataReader, IDbColumnSchemaGenerat
     /// <see cref="DbDataReader.Close"/> is a no-op, so this override is what
     /// makes the two entry points agree.
     /// </summary>
-    public override void Close() => this.CloseCore();
+    public override void Close()
+    {
+        if (this.CloseCore() is { Number: -2 } expired)
+            throw expired;
+    }
 
     /// <inheritdoc/>
     protected override void Dispose(bool disposing)
     {
-        this.CloseCore();
+        _ = this.CloseCore();
         base.Dispose(disposing);
     }
 
     /// <summary>
     /// Real SqlClient closes a reader by running the batch's remaining
     /// statements to completion (so their side effects persist) and discarding
-    /// any results and errors — a closed reader never throws. This drains the
+    /// any results and errors, but that <c>Close</c>, not <c>Dispose</c>, raises
+    /// a <c>CommandTimeout</c> running out on the way (probed 2026-12-27 with
+    /// SqlClient 8.0.0), answered here with a cancel's. This drains the
     /// outcome stream at statement granularity: each remaining statement
     /// executes, its rows-affected folds into <see cref="RecordsAffected"/>
     /// (which is why the value is final once the reader is closed), and a
@@ -966,20 +1050,21 @@ public sealed class SimulatedDbDataReader : DbDataReader, IDbColumnSchemaGenerat
     /// Idempotent: the base <see cref="DbDataReader.Dispose(bool)"/> calls
     /// <see cref="Close"/> back, and a second close is a no-op.
     /// </summary>
-    private void CloseCore()
+    internal SimulatedSqlException? CloseCore()
     {
         if (this.closed)
-            return;
+            return null;
 
         this.closed = true;
         this.connection?.ForgetReader(this);
         try
         {
-            this.ReadPastRest();
+            var ended = this.ReadPastRest();
             this.outcomes.Dispose();
             this.Consume();
             this.cursor = ClosedCursor.Instance;
             this.command?.DeliverOutputs();
+            return ended;
         }
         finally
         {
@@ -988,9 +1073,11 @@ public sealed class SimulatedDbDataReader : DbDataReader, IDbColumnSchemaGenerat
     }
 
     // Runs what is left of the batch, its results, errors and messages
-    // discarded.
-    private void ReadPastRest()
+    // discarded, but for a cancel or a timeout met on the way, which is
+    // returned.
+    private SimulatedSqlException? ReadPastRest()
     {
+        SimulatedSqlException? ended = null;
         using var culture = CultureScope.Engine();
         if (this.currentResult is { } current)
             PassOver(current);
@@ -1002,13 +1089,17 @@ public sealed class SimulatedDbDataReader : DbDataReader, IDbColumnSchemaGenerat
             {
                 this.Accumulate(outcome);
                 PassOver(outcome);
+                if (outcome is SimulatedErrorOutcome { Exception: var failed } && IsCancellation(failed))
+                    ended = failed;
             }
         }
-        catch (SimulatedSqlException)
+        catch (SimulatedSqlException error)
         {
             // A batch-aborting error (e.g. deadlock) thrown out of the
             // stream during the drain — swallowed; closing never surfaces
             // batch errors.
+            if (IsCancellation(error))
+                ended = error;
         }
         catch (NotSupportedException)
         {
@@ -1016,6 +1107,7 @@ public sealed class SimulatedDbDataReader : DbDataReader, IDbColumnSchemaGenerat
             // reached during the drain — likewise swallowed.
         }
         this.cursor = EmptyCursor.Instance;
+        return ended;
     }
 
     /// <summary>
