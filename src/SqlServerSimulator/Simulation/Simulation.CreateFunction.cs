@@ -717,7 +717,10 @@ partial class Simulation
     /// The paren-less form ends at a statement keyword only at the body's own
     /// nesting level: a <c>SELECT</c> inside a derived table, a subquery, or a
     /// CTE definition belongs to the body and must not truncate the captured
-    /// span. A body opening with <c>WITH</c> additionally spends one
+    /// span, and neither may a <c>CASE</c>'s <c>ELSE</c> and <c>END</c>, or a
+    /// <c>WITH</c>, which past the body's first token is a table hint's,
+    /// <c>TIES</c>', <c>ROLLUP</c>'s or an <c>OPENJSON</c>'s, or the <c>MERGE</c>
+    /// of a join hint. A body opening with <c>WITH</c> additionally spends one
     /// depth-0 statement keyword on the query the CTE prefix scopes to.
     /// </remarks>
     private static int CaptureInlineTvfBody(ParserContext context, bool openedParen)
@@ -732,6 +735,8 @@ partial class Simulation
         var lastBodyEnd = context.Token!.EndIndex;
         var afterSetOperator = false;
         var afterOffsetRows = false;
+        var openCases = 0;
+        var afterJoinType = false;
         // A parenthesized first branch opens a level the loop below closes.
         if (context.Token is Operator { Character: '(' })
             depth++;
@@ -751,6 +756,8 @@ partial class Simulation
                 UnquotedString { ContextualKeyword: ContextualKeyword.Row or ContextualKeyword.Rows } => true,
                 _ => false,
             };
+            var isJoinHint = afterJoinType && token is ReservedKeyword { Keyword: Keyword.Merge };
+            afterJoinType = token is ReservedKeyword { Keyword: Keyword.Inner or Keyword.Left or Keyword.Right or Keyword.Full or Keyword.Outer };
             afterSetOperator = context.Token switch
             {
                 ReservedKeyword { Keyword: Keyword.Union or Keyword.Except or Keyword.Intersect } => true,
@@ -767,8 +774,18 @@ partial class Simulation
                         return lastBodyEnd;
                     depth--;
                     break;
+                case ReservedKeyword { Keyword: Keyword.With }:
+                    break;
+                case ReservedKeyword { Keyword: Keyword.Case }:
+                    openCases++;
+                    break;
+                case ReservedKeyword { Keyword: Keyword.Else } when openCases != 0:
+                    break;
+                case ReservedKeyword { Keyword: Keyword.End } when openCases != 0:
+                    openCases--;
+                    break;
                 default:
-                    if (openedParen || depth != 0 || continuesSetOperation || continuesOffset || !IsStatementBoundary(context.Token))
+                    if (openedParen || depth != 0 || continuesSetOperation || continuesOffset || isJoinHint || !IsStatementBoundary(context.Token))
                         break;
                     // The query a CTE prefix scopes to is the one statement
                     // keyword that continues the body instead of ending it; a

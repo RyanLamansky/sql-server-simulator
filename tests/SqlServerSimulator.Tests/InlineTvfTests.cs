@@ -44,6 +44,31 @@ public sealed class InlineTvfTests
         AreEqual(7, connection.CreateCommand("select v from dbo.tvf(7)").ExecuteScalar());
     }
 
+    /// <summary>
+    /// Without its parentheses the body still runs to the batch's end: the
+    /// words of a <c>CASE</c>, a table's or a join's hint, <c>WITH TIES</c>,
+    /// <c>ROLLUP</c> and an <c>OPENJSON</c>'s columns open no statement (probed 2026-12-27 against
+    /// SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("select case when @p = 1 then id else 0 end v from dbo.t", 6)]
+    [DataRow("select case g when @p then case id when 1 then 10 else 20 end else 30 end v from dbo.t where case when id = 1 then 0 else 1 end = 1", 50)]
+    [DataRow("select id v from dbo.t with (nolock) where id > @p", 5)]
+    [DataRow("select top 1 with ties id v from dbo.t order by g", 3)]
+    [DataRow("select sum(id) v from dbo.t group by g with rollup", 12)]
+    [DataRow("select o.a v from dbo.t cross apply openjson(j) with (a int) o", 3)]
+    [DataRow("with c as (select id from dbo.t with (nolock)) select case when c.id = 1 then 0 else c.id end v from c inner join dbo.t z with (readuncommitted) on z.id = c.id;", 5)]
+    [DataRow("select id v from dbo.t where g = 1 union all select case when id = 3 then 30 else id end from dbo.t with (nolock)", 36)]
+    [DataRow("select a.id v from dbo.t a inner merge join dbo.t b on a.id = b.id left outer hash join dbo.t c on c.id = a.id left merge join dbo.t d on d.id = a.id", 6)]
+    public void Body_WithoutParens_KeepsItsCasesAndWiths(string body, int sum)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches(
+            "create table t (id int primary key, g int, j nvarchar(100)); insert t values (1, 1, '{\"a\":1}'), (2, 1, '{\"a\":2}'), (3, 2, null)",
+            "create function f(@p int) returns table as return " + body);
+        AreEqual(sum, simulation.ExecuteScalar("select sum(v) from f(1)"));
+    }
+
     [TestMethod]
     public void ZeroArg_Tvf_Works()
     {
