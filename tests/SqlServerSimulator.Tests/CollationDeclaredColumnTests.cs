@@ -1246,4 +1246,44 @@ public sealed class CollationDeclaredColumnTests
             """);
         return sim;
     }
+
+    /// <summary>
+    /// A procedure's, a function's and a dynamic batch's parameters, and a
+    /// function's result, are in the database's collation as a variable is,
+    /// not the server's (probed 2026-12-27 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("exec pr 'abc', 'ABC'")]
+    [DataRow("exec aliased 'abc', 'ABC'")]
+    [DataRow("select dbo.f('abc', 'ABC')")]
+    [DataRow("select r from i('abc', 'ABC')")]
+    [DataRow("select r from m('abc', 'ABC')")]
+    [DataRow("select case when dbo.same('abc') = dbo.same('ABC') then 'equal' else 'differ' end")]
+    [DataRow("exec sp_executesql N'select case when @p = @q then ''equal'' else ''differ'' end', N'@p nvarchar(9), @q varchar(9)', 'abc', 'ABC'")]
+    public void ModuleParameters_TakeTheDatabaseCollation(string query)
+    {
+        const string Compared = "case when @p = @q then 'equal' else 'differ' end";
+        using var connection = new Simulation().CreateOpenConnection();
+        foreach (var batch in new[]
+        {
+            "create database cs collate Latin1_General_CS_AS",
+            "use cs",
+            "create type al from nvarchar(9)",
+            $"create procedure pr @p nvarchar(9), @q varchar(9) as select {Compared}",
+            $"create procedure aliased @p al, @q al as select {Compared}",
+            $"create function f(@p nvarchar(9), @q nvarchar(9)) returns varchar(9) as begin return {Compared} end",
+            "create function same(@p nvarchar(9)) returns nvarchar(9) as begin return @p end",
+            $"create function i(@p nvarchar(9), @q nvarchar(9)) returns table as return select {Compared} r",
+            $"create function m(@p nvarchar(9), @q nvarchar(9)) returns @t table (r varchar(9)) as begin insert @t values ({Compared}); return end",
+        })
+        {
+            _ = connection.CreateCommand(batch).ExecuteNonQuery();
+        }
+        AreEqual("differ", connection.CreateCommand(query).ExecuteScalar());
+        // They follow the database's when it changes.
+        if (query.Contains(" m(", StringComparison.Ordinal))
+            return;
+        _ = connection.CreateCommand("alter database cs collate Latin1_General_CI_AS").ExecuteNonQuery();
+        AreEqual("equal", connection.CreateCommand(query).ExecuteScalar());
+    }
 }

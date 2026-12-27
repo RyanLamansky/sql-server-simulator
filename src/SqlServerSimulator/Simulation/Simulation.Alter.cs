@@ -1421,6 +1421,26 @@ partial class Simulation
         var database = target;
         database.Collation = resolved;
         database.CollationName = resolved.Name;
+        // A module's parameters and results follow (probed 2026-12-27 against
+        // SQL Server 2025).
+        foreach (var (_, schema) in database.Schemas)
+        {
+            foreach (var (_, procedure) in schema.Procedures)
+            {
+                foreach (var member in (IEnumerable<Procedure>)(procedure.Numbered is { } numbered ? [procedure, .. numbered.Values] : [procedure]))
+                {
+                    foreach (var parameter in member.Parameters)
+                        parameter.Type = InDatabaseCollation(parameter.Type, database);
+                }
+            }
+            foreach (var (_, function) in schema.Functions)
+            {
+                foreach (var parameter in function.Parameters)
+                    parameter.Type = InDatabaseCollation(parameter.Type, database);
+                if (function is ScalarFunction scalar)
+                    scalar.ReturnType = InDatabaseCollation(scalar.ReturnType, database);
+            }
+        }
         return true;
     }
 

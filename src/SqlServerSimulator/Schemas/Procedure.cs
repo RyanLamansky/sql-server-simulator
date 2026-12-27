@@ -155,7 +155,8 @@ internal sealed class Procedure(
 internal sealed class ProcedureParameter(string name, SqlType type, int? declaredMaxLength, Expression? defaultExpression, bool isOutput, TableType? tableType = null, bool isCursor = false)
 {
     public readonly string Name = name;
-    public readonly SqlType Type = type;
+    /// <summary>The declared type, a string one in the database's collation; not readonly for <c>ALTER DATABASE … COLLATE</c>, which it follows.</summary>
+    public SqlType Type = type;
 
     /// <summary>Declared <c>numeric</c> rather than <c>decimal</c>; see <see cref="HeapColumn.SpelledNumeric"/>.</summary>
     public bool SpelledNumeric;

@@ -113,7 +113,8 @@ internal sealed class ScalarFunction(
     public override string ObjectTypeCode => "FN";
     public override string ObjectTypeDescription => "SQL_SCALAR_FUNCTION";
 
-    public readonly SqlType ReturnType = returnType;
+    /// <summary>The declared result type, which follows the database's collation as <see cref="ProcedureParameter.Type"/> does.</summary>
+    public SqlType ReturnType = returnType;
 
     /// <summary>
     /// The declared width of a string or binary return type (1 when written
@@ -516,7 +517,8 @@ internal sealed class UdfParameter(string name, SqlType type, Expression? defaul
     public int? DeclaredMaxLength;
 
     public readonly string Name = name;
-    public readonly SqlType Type = type;
+    /// <summary>As <see cref="ProcedureParameter.Type"/>.</summary>
+    public SqlType Type = type;
 
     /// <summary>
     /// The <c>= expr</c> default, parsed once at CREATE FUNCTION time and

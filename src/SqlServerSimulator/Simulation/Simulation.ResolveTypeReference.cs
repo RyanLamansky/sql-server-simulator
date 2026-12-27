@@ -70,12 +70,11 @@ partial class Simulation
         TypeSpecSite site,
         string? columnName)
     {
+        // A variable or parameter is named with its @, and a function's return
+        // type empty.
+        var namesVariable = columnName is { } written && (written.Length == 0 || written[0] == '@');
         if (!batch.TryResolveAliasType(qualifiedTypeName, out var alias))
         {
-            // A variable or parameter (named with its @) and a function's
-            // return type (named empty) report Msg 2715 in its variable form.
-            var namesVariable = columnName is { } written && (written.Length == 0 || written[0] == '@');
-
             // A built-in type's only qualifier is sys; real names any other
             // missing qualified type as written (probed 2026-09-24 against
             // SQL Server 2025).
@@ -113,11 +112,23 @@ partial class Simulation
             // sysname is itself a system alias type declared NOT NULL, so a
             // column that doesn't say otherwise is NOT NULL (probed 2026-09-25
             // against SQL Server 2025, table variables included).
-            return (resolved, maxLength, resolved is SystemNameSqlType ? false : null, null);
+            return (namesVariable ? InDatabaseCollation(resolved, batch.CurrentDatabase) : resolved, maxLength, resolved is SystemNameSqlType ? false : null, null);
         }
         return declaredMaxLength is not null || declaredScale is not null
             ? throw SimulatedSqlException.CannotSpecifyColumnWidthOnAlias(
                 $"{alias.Schema.Name}.{alias.Name}", index)
-            : (alias.UnderlyingType, alias.DeclaredMaxLength, alias.IsNullable, alias);
+            : (namesVariable ? InDatabaseCollation(alias.UnderlyingType, batch.CurrentDatabase) : alias.UnderlyingType, alias.DeclaredMaxLength, alias.IsNullable, alias);
     }
+
+    /// <summary>
+    /// <paramref name="type"/> as a variable, a parameter or a function's
+    /// result has it, a string one in <paramref name="database"/>'s collation
+    /// (probed 2026-10-18 and 2026-12-27 against SQL Server 2025: in a
+    /// <c>Latin1_General_CS_AS</c> database on a case-insensitive server all
+    /// three compare and describe in that collation).
+    /// </summary>
+    internal static SqlType InDatabaseCollation(SqlType type, Database database) =>
+        type.Collation is { } collation && !ReferenceEquals(collation, database.Collation) && type.Coercibility is Coercibility.CoercibleDefault or Coercibility.Implicit
+            ? type.WithCollation(database.Collation, Coercibility.CoercibleDefault)
+            : type;
 }
