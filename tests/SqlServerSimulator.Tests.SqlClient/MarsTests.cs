@@ -289,6 +289,40 @@ public sealed class MarsTests
         }
     }
 
+    /// <summary>The first command of a connection taken from the pool again brings the session's reset with it, and a cancel or a timeout ends it as any other.</summary>
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task FirstCommandOfAPooledConnection_CanBeEnded(bool byToken)
+    {
+        var simulation = new Simulation();
+        await using var listener = await simulation.ListenLocalAsync(0, TestContext.CancellationToken);
+        var connectionString = $"Server=127.0.0.1,{listener.Port};User ID=sa;Password=anything;TrustServerCertificate=True;MultipleActiveResultSets=True;Max Pool Size=1;Application Name=pooled-first-{byToken}";
+        await using (var connection = new SqlConnection(connectionString))
+        {
+            await connection.OpenAsync(TestContext.CancellationToken);
+            await using var use = new SqlCommand("select 1", connection);
+            _ = await use.ExecuteScalarAsync(TestContext.CancellationToken);
+        }
+
+        await using var again = new SqlConnection(connectionString);
+        await again.OpenAsync(TestContext.CancellationToken);
+        await using (var waits = new SqlCommand("waitfor delay '00:01:00'", again) { CommandTimeout = byToken ? 60 : 1 })
+        {
+            using var stop = CancellationTokenSource.CreateLinkedTokenSource(TestContext.CancellationToken);
+            if (byToken)
+                stop.CancelAfter(300);
+            var ran = System.Diagnostics.Stopwatch.StartNew();
+            var ended = await ThrowsAsync<SqlException>(() => waits.ExecuteNonQueryAsync(stop.Token));
+            AreEqual(byToken ? 0 : -2, ended.Number);
+            // An attention nobody answers has the client give the connection up after five seconds more.
+            IsLessThan(4000, ran.ElapsedMilliseconds);
+        }
+
+        await using var after = new SqlCommand("select @@trancount", again);
+        AreEqual(0, await after.ExecuteScalarAsync(TestContext.CancellationToken));
+    }
+
     /// <summary>
     /// A MARS connection scopes a transaction a batch begins by SQL text to
     /// that batch: one left open is rolled back at the batch's end with

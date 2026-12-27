@@ -1842,6 +1842,9 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
         var clientHostName = previous.ClientHostName;
         var clientApplicationName = previous.ClientApplicationName;
         var loginName = previous.Security.OriginalLoginName;
+        // Closing the session forgets its requests, the one bringing the reset
+        // among them.
+        var resetting = previous.ExecutingRequest;
         previous.ReplacedByReset = true;
         previous.Dispose();
 
@@ -1883,7 +1886,7 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
         if (this.multiplexer is not null)
         {
             fresh.PublishedSettings = SessionSettings.Capture(fresh);
-            if (previous.ExecutingRequest is { } resetting)
+            if (resetting is not null)
                 fresh.AdoptRequest(resetting);
         }
         fresh.AbortTransport = this.CloseGracefully;
