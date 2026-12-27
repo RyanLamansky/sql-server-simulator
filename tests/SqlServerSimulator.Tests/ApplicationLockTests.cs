@@ -532,4 +532,26 @@ public class ApplicationLockTests
         AreEqual(0, ReturnCode(connection,
             "DECLARE @result int;\nEXEC @result = sp_getapplock @Resource = '__EFMigrationsLock', @LockOwner = 'Session', @LockMode = 'Exclusive';\nSELECT @result"));
     }
+
+    /// <summary>
+    /// A wait that times out has waited its whole time by the client's clock:
+    /// a client that tries again until its own time is up went round once more
+    /// for one cut a few milliseconds short.
+    /// </summary>
+    [TestMethod]
+    [DataRow("declare @r int; exec @r = sp_getapplock 'held', 'Exclusive', 'Session', 20")]
+    [DataRow("set lock_timeout 20; begin try select * from t end try begin catch end catch")]
+    public void ATimeout_IsNeverEarly(string wait)
+    {
+        var simulation = new Simulation();
+        using var holder = simulation.CreateOpenConnection();
+        _ = holder.CreateCommand("create table t (i int); exec sp_getapplock 'held', 'Exclusive', 'Session'; begin tran; insert t values (1)").ExecuteNonQuery();
+        using var waiter = simulation.CreateOpenConnection();
+        for (var i = 0; i < 25; i++)
+        {
+            var waited = System.Diagnostics.Stopwatch.StartNew();
+            _ = waiter.CreateCommand(wait).ExecuteNonQuery();
+            IsGreaterThanOrEqualTo(20, waited.Elapsed.TotalMilliseconds);
+        }
+    }
 }

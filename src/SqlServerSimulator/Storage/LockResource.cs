@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Runtime.CompilerServices;
 using SqlServerSimulator.Schemas;
 
@@ -566,6 +567,10 @@ internal sealed class LockManager
         return outcome;
     }
 
+    // The milliseconds left until a Stopwatch timestamp, a part of one counting whole.
+    private static int MillisecondsUntil(long timestamp) =>
+        (int)Math.Ceiling(Math.Max(0, timestamp - Stopwatch.GetTimestamp()) * 1000d / Stopwatch.Frequency);
+
     // waitedMilliseconds is how long the request waited, or -1 when it didn't.
     [MethodImpl(Tiering.OptimizeFirstCall)]
     private LockAcquireOutcome TryAcquireCore(LockResource resource, LockMode mode, SessionToken owner, int timeoutMillis, bool sweepAbandoned, out long waitedMilliseconds)
@@ -592,7 +597,11 @@ internal sealed class LockManager
                 }
             }
 
-            var deadline = timeoutMillis < 0 ? -1L : Environment.TickCount64 + timeoutMillis;
+            // When the wait runs out, as a Stopwatch timestamp set as it
+            // begins. The tick count steps by up to 16 ms, and a wait it cut
+            // short sends a client that measures its own round once more
+            // (Hangfire's distributed lock does).
+            var expiry = 0L;
             var waited = false;
             // The waiting session's own execution token — the one a
             // CommandTimeout, a TDS attention and an in-process Cancel() all
@@ -646,12 +655,18 @@ internal sealed class LockManager
                     if (timeoutMillis == 0)
                         return LockAcquireOutcome.TimedOut;
 
-                    var remaining = deadline < 0 ? Timeout.Infinite : (int)Math.Max(0, deadline - Environment.TickCount64);
-                    if (timeoutMillis > 0 && remaining == 0)
+                    var remaining = Timeout.Infinite;
+                    if (timeoutMillis > 0)
                     {
-                        if (waited)
-                            this.ReportOwedBlockedProcesses(owner, resource, mode, deadline);
-                        return LockAcquireOutcome.TimedOut;
+                        if (expiry == 0)
+                            expiry = Stopwatch.GetTimestamp() + (timeoutMillis * Stopwatch.Frequency / 1000);
+                        remaining = MillisecondsUntil(expiry);
+                        if (remaining == 0)
+                        {
+                            if (waited)
+                                this.ReportOwedBlockedProcesses(owner, resource, mode, owner.WaitStartedTicks + timeoutMillis);
+                            return LockAcquireOutcome.TimedOut;
+                        }
                     }
 
                     // Mark the caller as waiting on this resource so other
@@ -691,9 +706,9 @@ internal sealed class LockManager
                     // on each wake, and its periodic work runs on the clock.
                     if (cancellation.IsCancellationRequested)
                         return LockAcquireOutcome.Cancelled;
-                    if (quiet && timeoutMillis > 0 && Environment.TickCount64 >= deadline)
+                    if (quiet && timeoutMillis > 0 && MillisecondsUntil(expiry) == 0)
                     {
-                        this.ReportOwedBlockedProcesses(owner, resource, mode, deadline);
+                        this.ReportOwedBlockedProcesses(owner, resource, mode, owner.WaitStartedTicks + timeoutMillis);
                         return LockAcquireOutcome.TimedOut;
                     }
                     if (quiet || Environment.TickCount64 >= periodicDue)
