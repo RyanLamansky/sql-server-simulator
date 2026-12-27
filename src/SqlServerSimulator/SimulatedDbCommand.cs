@@ -14,9 +14,10 @@ namespace SqlServerSimulator;
 /// against <c>DbCommand</c>. Instances are created via
 /// <see cref="SimulatedDbConnection.CreateCommand"/>.
 /// </summary>
-public sealed class SimulatedDbCommand : DbCommand
+public sealed class SimulatedDbCommand : DbCommand, ICloneable
 {
-    internal readonly Simulation simulation;
+    /// <summary>The simulation of the last connection the command was given.</summary>
+    internal Simulation simulation;
 
     /// <summary>
     /// When set, local temp tables (<c>#foo</c>) created while this command's
@@ -28,6 +29,16 @@ public sealed class SimulatedDbCommand : DbCommand
     /// persist for the session.
     /// </summary>
     internal bool ScopeTempTablesToBatch;
+
+    /// <summary>
+    /// What the batch or procedure the command ran returned: a procedure's
+    /// return code, and for a text <c>@@ERROR</c> as it ended, which
+    /// <c>sp_executesql</c> returns, or the number of the error that kept it
+    /// from compiling. Null while it runs, and for one an error, a cancel or a
+    /// timeout ended, whose client gets neither this nor output parameters
+    /// (captured 2026-12-27 from SQL Server 2025).
+    /// </summary>
+    internal int? ReturnCode;
 
     /// <summary>
     /// The parameter declaration string an RPC <c>sp_executesql</c> /
@@ -87,7 +98,7 @@ public sealed class SimulatedDbCommand : DbCommand
     /// </summary>
     internal bool DiscardsResultRows;
 
-    internal SimulatedDbCommand(Simulation simulation, SimulatedDbConnection connection)
+    internal SimulatedDbCommand(Simulation simulation, SimulatedDbConnection? connection)
     {
         this.simulation = simulation;
         this.Connection = connection;
@@ -116,18 +127,18 @@ public sealed class SimulatedDbCommand : DbCommand
     public override CommandType CommandType
     {
         get;
-        set => field = value is CommandType.Text or CommandType.StoredProcedure
-            ? value
-            : Enum.IsDefined(value)
-                ? throw new NotSupportedException()
-                : throw new ArgumentOutOfRangeException(nameof(CommandType), value, null);
+        set => field = ClientEnumeration.Defined(value) != CommandType.TableDirect ? value : throw ClientEnumeration.NotSupported(value);
     } = CommandType.Text;
 
     /// <inheritdoc/>
     public override bool DesignTimeVisible { get; set; } = true;
 
     /// <inheritdoc/>
-    public override UpdateRowSource UpdatedRowSource { get; set; } = UpdateRowSource.Both;
+    public override UpdateRowSource UpdatedRowSource
+    {
+        get;
+        set => field = ClientEnumeration.Defined(value);
+    } = UpdateRowSource.Both;
 
     /// <inheritdoc/>
     protected override DbConnection? DbConnection
@@ -135,9 +146,9 @@ public sealed class SimulatedDbCommand : DbCommand
         get;
         set
         {
-            if (field is not null) // Set by the constructor.
-                throw new NotSupportedException("Simulated DbCommands cannot switch to different connections.");
-            field = value;
+            field = (SimulatedDbConnection?)value;
+            if (field is SimulatedDbConnection connection)
+                this.simulation = connection.Simulation;
         }
     }
 
@@ -147,26 +158,9 @@ public sealed class SimulatedDbCommand : DbCommand
     /// <inheritdoc/>
     protected override DbTransaction? DbTransaction
     {
-        get;
-        set
-        {
-            if (value == null)
-            {
-                field = null;
-                return;
-            }
-
-            if (value is not SimulatedDbTransaction transaction)
-                throw new NotSupportedException("Simulated DbCommands must use simulation-generated transactions.");
-
-            if (transaction.simulation != this.simulation)
-                throw new NotSupportedException("Simulated DbCommands cannot switch to different simulations.");
-
-            if (transaction.Owner != this.Connection)
-                throw new NotSupportedException("Simulated DbCommands cannot switch to different connections.");
-
-            field = transaction;
-        }
+        // One that has completed is no longer the command's.
+        get => field = field is SimulatedDbTransaction { Connection: null } ? null : field;
+        set => field = (SimulatedDbTransaction?)value;
     }
 
     /// <summary>
@@ -216,15 +210,17 @@ public sealed class SimulatedDbCommand : DbCommand
     public override int ExecuteNonQuery()
     {
         using var culture = CultureScope.Engine();
-        this.RequireOpenConnection(nameof(ExecuteNonQuery));
+        this.Validate(nameof(ExecuteNonQuery));
         List<SimulatedSqlException>? errors = null;
         List<SimulatedError>? messages = null;
         var affected = 0;
         var counted = false;
         var compileError = new CompileErrorCount();
+        var call = this.Connection!.EnterEngine(ClosedRefusal(nameof(ExecuteNonQuery), "closed"));
         // A SELECT's rows are produced and discarded as they go, as SqlClient
         // reads past them, rather than held whole.
         this.StreamsResultRows = this.DiscardsResultRows = true;
+        this.HoldOutputs();
         try
         {
             foreach (var outcome in simulation.CreateResultSetsForCommand(this))
@@ -247,13 +243,20 @@ public sealed class SimulatedDbCommand : DbCommand
                 }
             }
         }
+        catch (Exception raised) when (this.KeepsOutputs(raised))
+        {
+            throw;
+        }
         finally
         {
+            call.Dispose();
             this.StreamsResultRows = this.DiscardsResultRows = false;
+            this.DeliverOutputs();
         }
 
-        ThrowIfExecutionCancelled();
-        this.CompleteDrainedBatch(errors, messages);
+        if (WasExecutionCancelled())
+            throw CancellationException(drains: true, answered: false);
+        this.CompleteDrainedBatch(errors, messages, inOne: true);
         return counted ? affected : -1;
     }
 
@@ -269,15 +272,17 @@ public sealed class SimulatedDbCommand : DbCommand
     public override object? ExecuteScalar()
     {
         using var culture = CultureScope.Engine();
-        this.RequireOpenConnection(nameof(ExecuteScalar));
+        this.Validate(nameof(ExecuteScalar));
         List<SimulatedSqlException>? errors = null;
         List<SimulatedError>? messages = null;
         object? scalar = null;
         var haveScalar = false;
+        var call = this.Connection!.EnterEngine(ClosedRefusal(nameof(ExecuteScalar), "closed"));
         // The first row is read off the first window of a SELECT producing its
         // rows as they go, and the rest produced and discarded, as SqlClient
         // reads past them.
         this.StreamsResultRows = this.DiscardsResultRows = true;
+        this.HoldOutputs();
         try
         {
             foreach (var outcome in simulation.CreateResultSetsForCommand(this))
@@ -310,13 +315,20 @@ public sealed class SimulatedDbCommand : DbCommand
                 PassOver(outcome);
             }
         }
+        catch (Exception raised) when (this.KeepsOutputs(raised))
+        {
+            throw;
+        }
         finally
         {
+            call.Dispose();
             this.StreamsResultRows = this.DiscardsResultRows = false;
+            this.DeliverOutputs();
         }
 
-        ThrowIfExecutionCancelled();
-        this.CompleteDrainedBatch(errors, messages);
+        if (WasExecutionCancelled())
+            throw CancellationException(drains: false, answered: haveScalar);
+        this.CompleteDrainedBatch(errors, messages, inOne: false);
         return scalar;
     }
 
@@ -328,8 +340,21 @@ public sealed class SimulatedDbCommand : DbCommand
     /// </remarks>
     public override Task<int> ExecuteNonQueryAsync(CancellationToken cancellationToken) =>
         ParameterBinding.ReadsAsynchronously(this.Parameters)
-            ? this.AfterReadingAsync(base.ExecuteNonQueryAsync, cancellationToken)
-            : base.ExecuteNonQueryAsync(cancellationToken);
+            ? this.AfterReadingAsync(this.RunNonQueryAsync, cancellationToken)
+            : this.RunNonQueryAsync(cancellationToken);
+
+    private Task<int> RunNonQueryAsync(CancellationToken cancellationToken)
+    {
+        this.runsAsynchronously = true;
+        try
+        {
+            return base.ExecuteNonQueryAsync(cancellationToken);
+        }
+        finally
+        {
+            this.runsAsynchronously = false;
+        }
+    }
 
     /// <inheritdoc/>
     /// <remarks>
@@ -378,25 +403,66 @@ public sealed class SimulatedDbCommand : DbCommand
     /// Ends a batch <see cref="ExecuteNonQuery"/> / <see cref="ExecuteScalar"/>
     /// drained whole, the way SqlClient does: any error makes one exception
     /// carrying every error and then every message the batch sent; otherwise
-    /// each message fires <see cref="SimulatedDbConnection.InfoMessage"/> in
-    /// order (probed 2026-09-23).
+    /// the messages fire <see cref="SimulatedDbConnection.InfoMessage"/>, each
+    /// its own event or, as <see cref="ExecuteNonQuery"/> has them, all
+    /// <paramref name="inOne"/> (probed 2026-12-27 with SqlClient 7.0.2 and
+    /// 8.0.0).
     /// </summary>
-    private void CompleteDrainedBatch(List<SimulatedSqlException>? errors, List<SimulatedError>? messages)
+    private void CompleteDrainedBatch(List<SimulatedSqlException>? errors, List<SimulatedError>? messages, bool inOne)
     {
         if (errors is not null)
             throw SimulatedSqlException.ForClient(errors, messages);
         if (messages is null)
             return;
+        if (inOne)
+        {
+            this.Connection?.RaiseInfoMessages(messages);
+            return;
+        }
         foreach (var message in messages)
-            this.Connection?.RaiseInfoMessage(message);
+            this.Connection?.RaiseInfoMessages([message]);
     }
 
     /// <summary>
-    /// No-op. Statement preparation is a server-side execution-plan
-    /// optimization with no observable effect on results; the simulator parses
-    /// each execution directly. A future build could cache the parsed plan here.
+    /// Refuses what SqlClient can't prepare: a text command with a parameter
+    /// whose type, or whose size or precision where its type takes one, was
+    /// left to its value. Preparing has no effect otherwise: the simulator
+    /// keeps the plans of a repeated text either way.
     /// </summary>
-    public override void Prepare() { }
+    public override void Prepare()
+    {
+        if (this.CommandType == CommandType.StoredProcedure || this.Parameters.Count == 0)
+            return;
+        this.Validate(nameof(this.Prepare));
+        foreach (SimulatedDbParameter parameter in this.Parameters)
+        {
+            if (!parameter.HasDbType)
+                throw new InvalidOperationException("SqlCommand.Prepare method requires all parameters to have an explicitly set type.");
+            if (parameter.DeclaredSize == 0 && parameter.DbType is DbType.AnsiString or DbType.AnsiStringFixedLength or DbType.Binary or DbType.String or DbType.StringFixedLength)
+                throw new InvalidOperationException("SqlCommand.Prepare method requires all variable length parameters to have an explicitly set non-zero Size.");
+            if (parameter is { DbType: DbType.Decimal, Precision: 0, Scale: 0 })
+                throw new InvalidOperationException("SqlCommand.Prepare method requires parameters of type 'Decimal' have an explicitly set Precision and Scale.");
+        }
+    }
+
+    /// <summary>A command like this one, its parameters copied and its connection and transaction the same.</summary>
+    object ICloneable.Clone()
+    {
+#pragma warning disable CA2100 // The text is this command's own.
+        var clone = new SimulatedDbCommand(this.simulation, this.Connection)
+        {
+            CommandText = this.CommandText,
+            CommandTimeout = this.CommandTimeout,
+            CommandType = this.CommandType,
+            DesignTimeVisible = this.DesignTimeVisible,
+            Transaction = this.Transaction,
+            UpdatedRowSource = this.UpdatedRowSource,
+        };
+#pragma warning restore CA2100
+        foreach (SimulatedDbParameter parameter in this.Parameters)
+            _ = clone.Parameters.Add(parameter.Clone());
+        return clone;
+    }
 
     /// <inheritdoc/>
     protected override DbParameter CreateDbParameter() => new SimulatedDbParameter();
@@ -410,19 +476,40 @@ public sealed class SimulatedDbCommand : DbCommand
         // the check costs no extra eagerness. Real SqlClient throws out of
         // ExecuteReader rather than handing back an empty reader, so a caller
         // can't mistake a cancelled batch for a zero-row answer.
-        this.RequireOpenConnection(nameof(ExecuteReader));
-        // KeyInfo runs the batch in browse mode, as SqlClient's
-        // `SET NO_BROWSETABLE ON` / `OFF` wrapper around the command text does.
-        var browse = behavior.HasFlag(CommandBehavior.KeyInfo) && this.CommandType == CommandType.Text && this.Connection is { NoBrowseTable: false };
+        this.Validate(nameof(ExecuteReader));
+        // KeyInfo runs the batch in browse mode and SchemaOnly under FMTONLY,
+        // as SqlClient's `SET NO_BROWSETABLE ON` / `SET FMTONLY ON` around the
+        // command do.
+        var connection = this.Connection!;
+        var browse = behavior.HasFlag(CommandBehavior.KeyInfo) && !connection.NoBrowseTable;
         if (browse)
-            this.Connection!.NoBrowseTable = true;
+            connection.NoBrowseTable = true;
+        var schemaOnly = behavior.HasFlag(CommandBehavior.SchemaOnly) && !connection.FmtOnly;
+        if (schemaOnly)
+            connection.FmtOnly = true;
+        void EndBehavior()
+        {
+            if (browse)
+                connection.NoBrowseTable = false;
+            if (schemaOnly)
+                connection.FmtOnly = false;
+            if (behavior.HasFlag(CommandBehavior.CloseConnection))
+                connection.Close();
+        }
         SimulatedDbDataReader? reader = null;
         this.Request = null;
         this.ReadByReader = true;
         this.StreamsResultRows = true;
         try
         {
-            reader = new SimulatedDbDataReader(this.simulation.CreateResultSetsForCommand(this), this.Connection, this);
+            this.HoldOutputs();
+            reader = new SimulatedDbDataReader(this.simulation.CreateResultSetsForCommand(this), connection, this, behavior);
+            foreach (SimulatedDbParameter parameter in this.Parameters)
+                parameter.EmptyOutput();
+        }
+        catch (Exception raised) when (this.KeepsOutputs(raised))
+        {
+            throw;
         }
         finally
         {
@@ -430,24 +517,22 @@ public sealed class SimulatedDbCommand : DbCommand
             // the error, which would dispatch the client's every error twice.
             if (reader is null)
             {
-                if (browse)
-                    this.Connection!.NoBrowseTable = false;
                 // The batch was read whole for the error it raised.
                 if (this.Request is { } failed)
-                    this.Connection!.ConsumeRequest(failed);
+                    connection.ConsumeRequest(failed);
+                this.DeliverOutputs();
+                EndBehavior();
             }
             this.ReadByReader = false;
             this.StreamsResultRows = false;
         }
-        if (browse)
-        {
-            var connection = this.Connection!;
-            reader.AfterClose = () => connection.NoBrowseTable = false;
-        }
+        if (browse || schemaOnly || behavior.HasFlag(CommandBehavior.CloseConnection))
+            reader.AfterClose = EndBehavior;
         if (WasExecutionCancelled())
         {
+            var cancelled = CancellationException(drains: false, answered: false);
             reader.Dispose();
-            throw CancellationException();
+            throw cancelled;
         }
         return reader;
     }
@@ -463,14 +548,34 @@ public sealed class SimulatedDbCommand : DbCommand
     private bool WasExecutionCancelled() =>
         this.Connection?.ExecutionCancellationToken.IsCancellationRequested == true;
 
-    /// <summary>
-    /// Surfaces a cancelled execution the way real SqlClient does — see
-    /// <see cref="SimulatedSqlException.CommandCancelled"/>.
-    /// </summary>
-    private void ThrowIfExecutionCancelled()
+    // Leaves the parameters as they are where what was raised is no error of
+    // the server's: a value that fits no type was refused before it was sent.
+    // Never catches.
+    private bool KeepsOutputs(Exception raised)
     {
-        if (WasExecutionCancelled())
-            throw CancellationException();
+        if (raised is not DbException)
+        {
+            foreach (SimulatedDbParameter parameter in this.Parameters)
+                parameter.KeepOutput();
+        }
+        return false;
+    }
+
+    private void HoldOutputs()
+    {
+        foreach (SimulatedDbParameter parameter in this.Parameters)
+            parameter.HoldOutput();
+    }
+
+    /// <summary>
+    /// Gives the output parameters what the batch left in them, which a reader
+    /// holds back until it has gone past the last result or closed, as
+    /// SqlClient reads them last.
+    /// </summary>
+    internal void DeliverOutputs()
+    {
+        foreach (SimulatedDbParameter parameter in this.Parameters)
+            parameter.DeliverOutput();
     }
 
     /// <summary>
@@ -479,37 +584,54 @@ public sealed class SimulatedDbCommand : DbCommand
     /// caller cancelled — the same split real SqlClient makes.
     /// </summary>
     /// <remarks>
-    /// A cancel that ended a write carries the Msg 3621 real sends ahead of
-    /// its acknowledgment, which SqlClient lists after its own error — unless
-    /// a transaction began during the batch, when the transaction ENVCHANGEs
-    /// sharing that response leave SqlClient showing its own error alone
-    /// (probed 2026-09-30 against SQL Server 2025 through SqlClient 7.0.2).
+    /// SqlClient adds that the operation was cancelled by the user once it
+    /// reads the server's acknowledgment: always for a cancel, unless a result
+    /// had begun to arrive (<paramref name="answered"/>), and for a timeout
+    /// only where it reads the response whole (<paramref name="drains"/>) on
+    /// the caller's thread. A write that ended so carries the Msg 3621 real
+    /// sends ahead of its acknowledgment, among the errors where the response
+    /// is read whole and as a message otherwise — unless a transaction began
+    /// during the batch, when the transaction ENVCHANGEs sharing that response
+    /// leave it out (probed 2026-09-30 and 2026-12-27 against SQL Server 2025
+    /// through SqlClient 7.0.2 and 8.0.0).
     /// </remarks>
-    private SimulatedSqlException CancellationException()
+    private SimulatedSqlException CancellationException(bool drains, bool answered)
     {
         var connection = this.Connection;
         if (connection is { Killed: true })
             return SimulatedSqlException.SessionKilled();
-        var cancelled = connection?.ExecutionTimedOut == true && this.Request is not { CancelledByUser: true }
-            ? SimulatedSqlException.ExecutionTimeoutExpired()
-            : SimulatedSqlException.CommandCancelled();
+        var timedOut = connection?.ExecutionTimedOut == true && this.Request is not { CancelledByUser: true };
+        List<SimulatedSqlException> errors = [timedOut ? SimulatedSqlException.ExecutionTimeoutExpired() : SimulatedSqlException.CommandCancelled()];
+        if (timedOut ? drains && !this.runsAsynchronously : !answered)
+            errors.Add(SimulatedSqlException.OperationCancelled());
         if (connection is not null)
             ExtendedEvents.XeSessionEvents.Attention(connection);
         if (connection is not { AttentionEndedWrite: true })
-            return cancelled;
+            return SimulatedSqlException.Aggregate(errors);
         connection.AttentionEndedWrite = false;
-        if (connection.TransactionBegunInExecution)
-            return cancelled;
-        return SimulatedSqlException.Aggregate([cancelled], [SimulatedSqlException.AttentionStatementTerminatedMessage(connection)]);
+        if (connection.TransactionBegunInExecution || (timedOut && (!drains || this.runsAsynchronously)))
+            return SimulatedSqlException.Aggregate(errors);
+        var terminated = SimulatedSqlException.AttentionStatementTerminatedMessage(connection);
+        if (drains)
+            return SimulatedSqlException.Aggregate(errors, [terminated]);
+        connection.RaiseInfoMessages([terminated]);
+        return SimulatedSqlException.Aggregate(errors);
     }
+
+    // Set while ExecuteNonQueryAsync runs the command.
+    private bool runsAsynchronously;
+
+    private static string ClosedRefusal(string method, string state) =>
+        $"{method} requires an open and available Connection. The connection's current state is {state}.";
 
     /// <summary>
     /// SqlClient's refusal to run a command without an open connection — one
     /// the caller never opened, closed, or lost to an error that ended its
-    /// session — as the <see cref="InvalidOperationException"/> it throws,
-    /// worded as it words it.
+    /// session — without the transaction its connection is in, or without a
+    /// text, as the <see cref="InvalidOperationException"/> it throws, worded
+    /// as it words it.
     /// </summary>
-    private void RequireOpenConnection(string method)
+    private void Validate(string method)
     {
         if (this.Connection is not { } connection)
             throw new InvalidOperationException($"{method}: Connection property has not been initialized.");
@@ -526,12 +648,18 @@ public sealed class SimulatedDbCommand : DbCommand
                 ConnectionState.Connecting => "connecting",
                 _ => "closed",
             };
-            throw new InvalidOperationException($"{method} requires an open and available Connection. The connection's current state is {state}.");
+            throw new InvalidOperationException(ClosedRefusal(method, state));
         }
+        connection.RefuseBesideOpenReader(this);
         // SqlClient's own client-side rule: while a transaction BeginTransaction
         // began or nested is pending, a command must carry it.
-        if (this.Transaction is null && connection.CurrentTransaction is { HoldsApiTransaction: true })
+        var transaction = this.Transaction;
+        if (transaction is null && connection.CurrentTransaction is { HoldsApiTransaction: true })
             throw new InvalidOperationException($"{method} requires the command to have a transaction when the connection assigned to the command is in a pending local transaction.  The Transaction property of the command has not been initialized.");
+        if (transaction is not null && !ReferenceEquals(transaction.Connection, connection))
+            throw new InvalidOperationException("The transaction is either not associated with the current connection or has been completed.");
+        if (this.CommandText.Length == 0)
+            throw new InvalidOperationException($"{method}: CommandText property has not been initialized");
     }
 
     /// <summary>Strongly-typed shadow over <see cref="DbCommand.CreateParameter"/>.</summary>

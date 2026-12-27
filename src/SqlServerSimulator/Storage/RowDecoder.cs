@@ -160,7 +160,7 @@ internal static class RowDecoder
     public static SqlValue DecodeColumn(HeapColumn[] schema, RowLayout layout, ReadOnlySpan<byte> bytes, int ordinal, Heap? lobStore)
     {
         if ((uint)ordinal >= (uint)schema.Length)
-            throw new ArgumentOutOfRangeException(nameof(ordinal), $"Ordinal {ordinal} is out of range for schema of {schema.Length} columns.");
+            throw ColumnOutOfRange();
 
         var fixedEnd = BinaryPrimitives.ReadUInt16LittleEndian(bytes.Slice(2, 2));
         if (fixedEnd != layout.ExpectedFixedEnd)
@@ -186,6 +186,10 @@ internal static class RowDecoder
         }
     }
 
+#pragma warning disable CA2201 // As SqlClient's reader refuses a column its result doesn't have.
+    private static IndexOutOfRangeException ColumnOutOfRange() => new();
+#pragma warning restore CA2201
+
     // Reads one var-offset directory entry for the fast path (the span-based
     // walk reads through ReadVarOffset's RowHeader instead).
     private static int ReadDirectoryOffset(ReadOnlySpan<byte> bytes, int directoryStart, int entrySize, int varIndex) =>
@@ -200,7 +204,7 @@ internal static class RowDecoder
     public static SqlValue DecodeColumn(ReadOnlySpan<HeapColumn> schema, ReadOnlySpan<byte> bytes, int ordinal, Heap? lobStore = null)
     {
         if ((uint)ordinal >= (uint)schema.Length)
-            throw new ArgumentOutOfRangeException(nameof(ordinal), $"Ordinal {ordinal} is out of range for schema of {schema.Length} columns.");
+            throw ColumnOutOfRange();
 
         var header = ValidateHeader(schema, bytes);
         var fixedPos = 4;

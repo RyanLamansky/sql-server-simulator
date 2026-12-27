@@ -47,6 +47,7 @@ public class ConnectionTests
         using var connection = new Simulation().CreateDbConnection();
         var current = connection.Database;
         Assert.IsFalse(string.IsNullOrEmpty(current));
+        connection.Open();
 
         connection.ChangeDatabase(current);
         Assert.AreEqual(current, connection.Database);
@@ -56,15 +57,18 @@ public class ConnectionTests
     public void ChangeDatabaseToMissingRaisesMsg911()
     {
         using var connection = new Simulation().CreateDbConnection();
+        connection.Open();
         var exception = Assert.ThrowsExactly<SimulatedSqlException>(() => connection.ChangeDatabase("no_such_database"));
         Assert.AreEqual(911, exception.Number);
     }
 
     [TestMethod]
-    public void ChangeDatabaseToWhitespaceRaisesArgumentException()
+    public void ChangeDatabaseToNothingRaisesArgumentException_ToBlanksMsg911()
     {
         using var connection = new Simulation().CreateDbConnection();
-        _ = Assert.ThrowsExactly<ArgumentException>(() => connection.ChangeDatabase("   "));
+        connection.Open();
+        _ = Assert.ThrowsExactly<ArgumentException>(() => connection.ChangeDatabase(""));
+        Assert.AreEqual(911, Assert.ThrowsExactly<SimulatedSqlException>(() => connection.ChangeDatabase("   ")).Number);
     }
 
     [TestMethod]

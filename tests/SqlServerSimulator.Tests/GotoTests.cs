@@ -73,7 +73,7 @@ public sealed class GotoTests
         // the batch compiles, so nothing reaches the client.
         var messages = new List<string>();
         using var connection = (SimulatedDbConnection)new Simulation().CreateOpenConnection();
-        connection.InfoMessage += (_, e) => messages.Add(e.Message);
+        connection.InfoMessage += (_, e) => messages.AddRange(e.Errors.Select(static error => error.Message));
         using var command = connection.CreateCommand("print 'a'; goto nosuchlabel;");
         _ = Throws<SimulatedSqlException>(() => command.ExecuteNonQuery());
         IsEmpty(messages);

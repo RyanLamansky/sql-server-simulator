@@ -469,36 +469,28 @@ public sealed class StoredProcedureTests
         AreEqual(8, pRc.Value);
     }
 
+    /// <summary>
+    /// A collection names a parameter that has no name, so a procedure finds
+    /// none of its own among them; what a DB-Library client sends unnamed binds
+    /// by its place (the TDS endpoint's own parameters).
+    /// </summary>
     [TestMethod]
-    public void CommandType_StoredProcedure_UnnamedParameters_BindPositionally()
+    public void CommandType_StoredProcedure_UnnamedParameters_AreNamedByTheCollection()
     {
-        // Native DB-Library RPC callers (pymssql / FreeTDS) send procedure
-        // arguments positionally with empty names — probe-confirmed against the
-        // reference over the wire that real binds them to the declared
-        // parameters by position, including OUTPUT write-back. Empty ParameterName
-        // is the in-process equivalent of that wire shape.
         using var connection = Open();
-        _ = connection.CreateCommand("create procedure dbo.p @x int, @out int output as set @out = @x + 1; return @x + 2").ExecuteNonQuery();
-
+        _ = connection.CreateCommand("create procedure dbo.p @x int as select @x").ExecuteNonQuery();
         using var cmd = connection.CreateCommand();
         cmd.CommandType = CommandType.StoredProcedure;
         cmd.CommandText = "dbo.p";
-        var pIn = cmd.CreateParameter();
-        pIn.DbType = DbType.Int32;
-        pIn.Value = 5;
-        _ = cmd.Parameters.Add(pIn);
-        var pOut = cmd.CreateParameter();
-        pOut.DbType = DbType.Int32;
-        pOut.Direction = ParameterDirection.Output;
-        _ = cmd.Parameters.Add(pOut);
-        var pRc = cmd.CreateParameter();
-        pRc.DbType = DbType.Int32;
-        pRc.Direction = ParameterDirection.ReturnValue;
-        _ = cmd.Parameters.Add(pRc);
-
-        _ = cmd.ExecuteNonQuery();
-        AreEqual(6, pOut.Value);   // @out = @x + 1, bound by position
-        AreEqual(7, pRc.Value);    // return @x + 2
+        for (var i = 0; i < 2; i++)
+        {
+            var parameter = cmd.CreateParameter();
+            parameter.Value = 5;
+            _ = cmd.Parameters.Add(parameter);
+        }
+        AreEqual("Parameter1 Parameter2", $"{cmd.Parameters[0].ParameterName} {cmd.Parameters[1].ParameterName}");
+        cmd.Parameters.RemoveAt(1);
+        AreEqual(201, Throws<SimulatedSqlException>(cmd.ExecuteScalar).Number);
     }
 
     [TestMethod]

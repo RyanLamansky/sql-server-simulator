@@ -33,19 +33,40 @@ public sealed class InfoMessageEventTests
         return (conn, captured);
     }
 
-    private static int RunNonQuery(SimulatedDbConnection conn, string commandText)
+    // Through a reader, which meets each message as an event of its own.
+    private static void Run(SimulatedDbConnection conn, string commandText)
     {
         using var cmd = conn.CreateCommand();
         cmd.CommandText = commandText;
-        return cmd.ExecuteNonQuery();
+        using var reader = cmd.ExecuteReader();
+        while (reader.NextResult())
+        {
+        }
+    }
+
+    /// <summary>One event for a batch <c>ExecuteNonQuery</c> ran, and one for each message where a reader or a scalar did (probed 2026-12-27 with SqlClient 7.0.2 and 8.0.0).</summary>
+    [TestMethod]
+    public void NonQuery_GathersABatchsMessages()
+    {
+        var (conn, captured) = NewWithCapture();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "print 'a'; select 1; raiserror('b', 10, 1)";
+        _ = cmd.ExecuteNonQuery();
+        HasCount(1, captured);
+        AreEqual($"a{Environment.NewLine}b", captured[0].Message);
+        HasCount(2, captured[0].Errors);
+        captured.Clear();
+        AreEqual(1, cmd.ExecuteScalar());
+        HasCount(2, captured);
+        AreEqual("b", captured[1].Message);
     }
 
     [TestMethod]
     public void Print_InsideProcedureBody_FiresMessage()
     {
         var (conn, captured) = NewWithCapture();
-        _ = RunNonQuery(conn, "create procedure noisy as print 'from proc'");
-        _ = RunNonQuery(conn, "exec noisy");
+        Run(conn, "create procedure noisy as print 'from proc'");
+        Run(conn, "exec noisy");
         HasCount(1, captured);
         AreEqual("from proc", captured[0].Message);
     }
@@ -54,7 +75,7 @@ public sealed class InfoMessageEventTests
     public void Print_StringLiteral_FiresOneMessage()
     {
         var (conn, captured) = NewWithCapture();
-        _ = RunNonQuery(conn, "print 'hello'");
+        Run(conn, "print 'hello'");
         HasCount(1, captured);
         AreEqual("hello", captured[0].Message);
         HasCount(1, captured[0].Errors);
@@ -68,7 +89,7 @@ public sealed class InfoMessageEventTests
     public void Print_TwoStatements_FireTwoEvents()
     {
         var (conn, captured) = NewWithCapture();
-        _ = RunNonQuery(conn, "print 'first'; print 'second'");
+        Run(conn, "print 'first'; print 'second'");
         HasCount(2, captured);
         AreEqual("first", captured[0].Message);
         AreEqual("second", captured[1].Message);
@@ -79,7 +100,7 @@ public sealed class InfoMessageEventTests
     public void Print_NullOperand_EmitsSingleSpace()
     {
         var (conn, captured) = NewWithCapture();
-        _ = RunNonQuery(conn, "print null");
+        Run(conn, "print null");
         HasCount(1, captured);
         AreEqual(" ", captured[0].Message);
     }
@@ -90,7 +111,7 @@ public sealed class InfoMessageEventTests
         // 'a' + NULL collapses to NULL under ANSI string-concat NULL semantics,
         // and the NULL-operand-formats-as-single-space rule kicks in.
         var (conn, captured) = NewWithCapture();
-        _ = RunNonQuery(conn, "print 'a' + null");
+        Run(conn, "print 'a' + null");
         HasCount(1, captured);
         AreEqual(" ", captured[0].Message);
     }
@@ -99,7 +120,7 @@ public sealed class InfoMessageEventTests
     public void Print_Integer_FormatsAsInvariantString()
     {
         var (conn, captured) = NewWithCapture();
-        _ = RunNonQuery(conn, "print 42");
+        Run(conn, "print 42");
         HasCount(1, captured);
         AreEqual("42", captured[0].Message);
     }
@@ -110,7 +131,7 @@ public sealed class InfoMessageEventTests
         // T-SQL string literals can carry raw newlines; the captured message
         // should preserve them verbatim.
         var (conn, captured) = NewWithCapture();
-        _ = RunNonQuery(conn, "print 'line1\nline2'");
+        Run(conn, "print 'line1\nline2'");
         HasCount(1, captured);
         AreEqual("line1\nline2", captured[0].Message);
     }
@@ -119,7 +140,7 @@ public sealed class InfoMessageEventTests
     public void Print_NoStatements_NoEventFires()
     {
         var (conn, captured) = NewWithCapture();
-        _ = RunNonQuery(conn, "select 1");
+        Run(conn, "select 1");
         IsEmpty(captured);
     }
 
@@ -127,7 +148,7 @@ public sealed class InfoMessageEventTests
     public void Print_SkipModeIf_SuppressesEvent()
     {
         var (conn, captured) = NewWithCapture();
-        _ = RunNonQuery(conn, "if 1 = 0 print 'unreachable'");
+        Run(conn, "if 1 = 0 print 'unreachable'");
         IsEmpty(captured);
     }
 
@@ -135,7 +156,7 @@ public sealed class InfoMessageEventTests
     public void Print_ElseBranchTaken_FiresMessage()
     {
         var (conn, captured) = NewWithCapture();
-        _ = RunNonQuery(conn, "if 1 = 0 print 'no' else print 'yes'");
+        Run(conn, "if 1 = 0 print 'no' else print 'yes'");
         HasCount(1, captured);
         AreEqual("yes", captured[0].Message);
     }
@@ -144,7 +165,7 @@ public sealed class InfoMessageEventTests
     public void Print_InsideWhile_FiresPerIteration()
     {
         var (conn, captured) = NewWithCapture();
-        _ = RunNonQuery(conn, """
+        Run(conn, """
             declare @i int = 0;
             while @i < 3
             begin
@@ -161,7 +182,7 @@ public sealed class InfoMessageEventTests
         // Info messages aren't transactional — probe-confirmed PRINT inside
         // BEGIN TRAN / ROLLBACK still fires.
         var (conn, captured) = NewWithCapture();
-        _ = RunNonQuery(conn, """
+        Run(conn, """
             begin tran;
             print 'inside';
             rollback
@@ -174,7 +195,7 @@ public sealed class InfoMessageEventTests
     public void Print_BeforeAndAfterTryCatch_BothDelivered()
     {
         var (conn, captured) = NewWithCapture();
-        _ = RunNonQuery(conn, """
+        Run(conn, """
             begin try
                 print 'before';
                 throw 50000, 'oops', 1;
@@ -192,8 +213,8 @@ public sealed class InfoMessageEventTests
         // Each ExecuteNonQuery is its own batch; events are per-batch, not
         // per-connection-lifetime.
         var (conn, captured) = NewWithCapture();
-        _ = RunNonQuery(conn, "print 'first command'");
-        _ = RunNonQuery(conn, "print 'second command'");
+        Run(conn, "print 'first command'");
+        Run(conn, "print 'second command'");
         HasCount(2, captured);
         AreEqual("first command", captured[0].Message);
         AreEqual("second command", captured[1].Message);
@@ -203,7 +224,7 @@ public sealed class InfoMessageEventTests
     public void Print_LineNumber_PointsToEachPrint()
     {
         var (conn, captured) = NewWithCapture();
-        _ = RunNonQuery(conn, """
+        Run(conn, """
             select 1;
             print 'first';
             print 'second'
@@ -218,7 +239,7 @@ public sealed class InfoMessageEventTests
     public void Print_Source_IsSimulatorIdentifier()
     {
         var (conn, captured) = NewWithCapture();
-        _ = RunNonQuery(conn, "print 'hi'");
+        Run(conn, "print 'hi'");
         AreEqual("SqlServerSimulator", captured[0].Source);
         AreEqual("SqlServerSimulator", captured[0].Errors[0].Source);
     }
@@ -228,7 +249,7 @@ public sealed class InfoMessageEventTests
     {
         // SqlError.Server mirrors the connection's DataSource.
         var (conn, captured) = NewWithCapture();
-        _ = RunNonQuery(conn, "print 'hi'");
+        Run(conn, "print 'hi'");
         AreEqual(conn.DataSource, captured[0].Errors[0].Server);
     }
 
@@ -251,7 +272,7 @@ public sealed class InfoMessageEventTests
         // with Number = 50000 and State = state argument. Severity 10 arrives
         // as class 0 (probed 2026-09-23).
         var (conn, captured) = NewWithCapture();
-        _ = RunNonQuery(conn, "raiserror('progress', 10, 7)");
+        Run(conn, "raiserror('progress', 10, 7)");
         HasCount(1, captured);
         AreEqual("progress", captured[0].Message);
         HasCount(1, captured[0].Errors);
@@ -264,7 +285,7 @@ public sealed class InfoMessageEventTests
     public void Raiserror_Severity0_FiresInfoEvent()
     {
         var (conn, captured) = NewWithCapture();
-        _ = RunNonQuery(conn, "raiserror('zero', 0, 1)");
+        Run(conn, "raiserror('zero', 0, 1)");
         HasCount(1, captured);
         AreEqual("zero", captured[0].Message);
         AreEqual<byte>(0, captured[0].Errors[0].Class);
@@ -275,7 +296,7 @@ public sealed class InfoMessageEventTests
     {
         // Negative severity coerces to 0 (probed); still fires InfoMessage.
         var (conn, captured) = NewWithCapture();
-        _ = RunNonQuery(conn, "raiserror('neg', -5, 3)");
+        Run(conn, "raiserror('neg', -5, 3)");
         HasCount(1, captured);
         AreEqual<byte>(0, captured[0].Errors[0].Class);
         AreEqual<byte>(3, captured[0].Errors[0].State);
@@ -286,7 +307,7 @@ public sealed class InfoMessageEventTests
     {
         // Severities 1-9 keep their class (probed 2026-09-23).
         var (conn, captured) = NewWithCapture();
-        _ = RunNonQuery(conn, "print 'p'; raiserror('r', 8, 2)");
+        Run(conn, "print 'p'; raiserror('r', 8, 2)");
         HasCount(2, captured);
         AreEqual<byte>(0, captured[0].Errors[0].Class);
         AreEqual<byte>(1, captured[0].Errors[0].State);
@@ -299,7 +320,7 @@ public sealed class InfoMessageEventTests
     public void Raiserror_FormatSubstitution_DeliversFormattedText()
     {
         var (conn, captured) = NewWithCapture();
-        _ = RunNonQuery(conn, "raiserror('row %d of %d', 10, 1, 7, 42)");
+        Run(conn, "raiserror('row %d of %d', 10, 1, 7, 42)");
         HasCount(1, captured);
         AreEqual("row 7 of 42", captured[0].Message);
     }
@@ -309,7 +330,7 @@ public sealed class InfoMessageEventTests
     {
         // Severity 11+ remains in the throwing-error path; no InfoMessage fires.
         var (conn, captured) = NewWithCapture();
-        _ = Throws<SimulatedSqlException>(() => RunNonQuery(conn, "raiserror('boom', 16, 1)"));
+        _ = Throws<SimulatedSqlException>(() => Run(conn, "raiserror('boom', 16, 1)"));
         IsEmpty(captured);
     }
 
@@ -330,7 +351,7 @@ public sealed class InfoMessageEventTests
     public void Errors_Collection_IsIndexableAndCountable()
     {
         var (conn, captured) = NewWithCapture();
-        _ = RunNonQuery(conn, "print 'one'");
+        Run(conn, "print 'one'");
         HasCount(1, captured);
         var errors = captured[0].Errors;
         HasCount(1, errors);

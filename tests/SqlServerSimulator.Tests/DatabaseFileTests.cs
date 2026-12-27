@@ -207,7 +207,7 @@ public sealed class DatabaseFileTests
         using var connection = new Simulation().CreateDbConnection();
         connection.Open();
         var log = new List<string>();
-        connection.InfoMessage += (_, e) => log.Add($"{e.Errors[0].Number}: {e.Message}");
+        connection.InfoMessage += (_, e) => log.AddRange(e.Errors.Select(static error => $"{error.Number}: {error.Message}"));
         _ = connection.CreateCommand($"""
             alter database current add filegroup fg1;
             alter database current add file (name = d3, filename = '{Path}d3.ndf', size = 1MB) to filegroup fg1;

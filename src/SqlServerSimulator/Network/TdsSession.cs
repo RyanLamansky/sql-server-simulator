@@ -1469,6 +1469,15 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
                     queryEvents = this.EventsBefore(cutShortError, this.PendingTransactionEventCount);
                     hasOutcome = AdvancePastClosingMessages();
                     cutShort = true;
+                    // One that ended the batch too closes, in an RPC, with the
+                    // RPC's DONEPROC alone.
+                    if (trailingTokensFollow && Simulation.EndsBatch(cutShortError.Exception))
+                    {
+                        this.WriteTransactionEnvChanges(writer, queryEvents);
+                        this.rpcEndingError = cutShortError.Exception;
+                        closed = false;
+                        continue;
+                    }
                 }
                 var queryStatus = this.OutcomeDoneStatus(hasOutcome, trailingTokensFollow);
                 // A statement its own error cut short reports no count at all,
@@ -1540,7 +1549,7 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
                 // DONE, whatever scope it was raised in — or, in an RPC, with
                 // the RPC's DONEPROC.
                 var errorKind = errorOutcome.DoneKind == StatementDoneKind.NoDone ? StatementDoneKind.Batch : errorOutcome.DoneKind;
-                if (trailingTokensFollow && errorKind == StatementDoneKind.Batch)
+                if (trailingTokensFollow && (errorKind == StatementDoneKind.Batch || Simulation.EndsBatch(errorOutcome.Exception)))
                 {
                     this.rpcEndingError = errorOutcome.Exception;
                     closed = false;
@@ -1824,6 +1833,9 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
         fresh.ClientHostName = clientHostName;
         fresh.ClientApplicationName = clientApplicationName;
         fresh.OriginalDatabaseName = previous.OriginalDatabaseName;
+        // The isolation level is the one setting a reset leaves as it was
+        // (probed 2026-12-27 against SQL Server 2025).
+        fresh.SessionIsolationLevel = previous.SessionIsolationLevel;
         previous.HandCommandsTo(fresh);
         this.connection = fresh;
         // An attention for the request that brings the reset reaches the

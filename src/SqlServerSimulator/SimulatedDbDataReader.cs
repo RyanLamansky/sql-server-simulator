@@ -15,7 +15,7 @@ namespace SqlServerSimulator;
 /// <see cref="SimulatedDbCommand.ExecuteReader()"/>.
 /// </summary>
 [SuppressMessage("Design", "CA1010:Generic interface should also be implemented", Justification = "Row enumeration is base-class-driven (DbDataReader → IEnumerable), not naturally generic — matches Microsoft.Data.SqlClient.SqlDataReader.")]
-public sealed class SimulatedDbDataReader : DbDataReader
+public sealed class SimulatedDbDataReader : DbDataReader, IDbColumnSchemaGenerator
 {
     private readonly IEnumerator<SimulatedStatementOutcome> outcomes;
     private readonly SimulatedDbConnection? connection;
@@ -40,8 +40,9 @@ public sealed class SimulatedDbDataReader : DbDataReader
     private CompileErrorCount compileError;
     private bool closed;
 
-    internal SimulatedDbDataReader(IEnumerable<SimulatedStatementOutcome> outcomes, SimulatedDbConnection? connection, SimulatedDbCommand? command = null)
+    internal SimulatedDbDataReader(IEnumerable<SimulatedStatementOutcome> outcomes, SimulatedDbConnection? connection, SimulatedDbCommand? command = null, CommandBehavior behavior = default)
     {
+        this.behavior = behavior;
         this.outcomes = outcomes.GetEnumerator();
         this.connection = connection;
         this.command = command;
@@ -49,11 +50,20 @@ public sealed class SimulatedDbDataReader : DbDataReader
         connection?.TrackReader(this, this.heldWeakly);
     }
 
+    /// <summary>What the command was run for: a <see cref="CommandBehavior.SingleRow"/> or <see cref="CommandBehavior.SingleResult"/> reader reads past the rest of its batch.</summary>
+    private readonly CommandBehavior behavior;
+
+    /// <summary>Set once a <see cref="CommandBehavior.SingleRow"/> reader has given its row.</summary>
+    private bool gaveSingleRow;
+
     /// <summary>Whether the connection names the reader only weakly (<see cref="SimulatedDbConnection.HoldReaderWeakly"/>).</summary>
     private bool heldWeakly;
 
     /// <summary>The command whose request this reader keeps outstanding until it has read past its end.</summary>
     private readonly SimulatedDbCommand? command;
+
+    /// <summary>Whether <paramref name="candidate"/> is the command the reader came from.</summary>
+    internal bool IsOf(SimulatedDbCommand candidate) => ReferenceEquals(this.command, candidate);
 
     /// <summary>Whether the batch's outcome stream has ended.</summary>
     private bool streamEnded;
@@ -98,7 +108,7 @@ public sealed class SimulatedDbDataReader : DbDataReader
         // each advance is an entry into the engine; the rows a result set
         // serves were produced before it was yielded.
         using var culture = CultureScope.Engine();
-        if (!this.streamEnded && this.outcomes.MoveNext())
+        if (!this.streamEnded && this.AdvanceOutcomes())
         {
             outcome = this.outcomes.Current;
             this.Adopt(outcome);
@@ -134,7 +144,7 @@ public sealed class SimulatedDbDataReader : DbDataReader
             switch (outcome)
             {
                 case SimulatedInfoOutcome info:
-                    this.connection?.RaiseInfoMessage(info.Message);
+                    this.connection?.RaiseInfoMessages([info.Message]);
                     continue;
                 case SimulatedRowsProduced:
                     // A result set read past, whose statement ran on.
@@ -174,7 +184,16 @@ public sealed class SimulatedDbDataReader : DbDataReader
         this.currentResult = null;
         this.cursor = EmptyCursor.Instance;
         this.Consume();
+        this.command?.DeliverOutputs();
         return false;
+    }
+
+    private bool AdvanceOutcomes()
+    {
+        if (this.connection is not { } running)
+            return this.outcomes.MoveNext();
+        using var call = running.EnterEngine("Invalid attempt to call Read when reader is closed.");
+        return this.outcomes.MoveNext();
     }
 
     /// <summary>
@@ -185,7 +204,7 @@ public sealed class SimulatedDbDataReader : DbDataReader
     private void PullRows()
     {
         using var culture = CultureScope.Engine();
-        if (this.streamEnded || !this.outcomes.MoveNext())
+        if (this.streamEnded || !this.AdvanceOutcomes())
         {
             this.streamEnded = true;
             return;
@@ -284,7 +303,7 @@ public sealed class SimulatedDbDataReader : DbDataReader
     /// a T-SQL <c>FETCH</c> without <c>INTO</c> carries: its result set ends
     /// in a hidden <c>ROWSTAT</c> column, as SqlClient reports it.
     /// </summary>
-    public override int VisibleFieldCount => cursor.FieldCount - (this.currentResult?.HiddenColumnCount ?? 0);
+    public override int VisibleFieldCount => this.closed ? throw ClosedReader("VisibleFieldCount") : cursor.FieldCount - (this.currentResult?.HiddenColumnCount ?? 0);
 
     /// <inheritdoc/>
     public override bool HasRows => cursor.HasRows;
@@ -444,7 +463,7 @@ public sealed class SimulatedDbDataReader : DbDataReader
     /// </para>
     /// </remarks>
     public override string GetDataTypeName(int ordinal) =>
-        CurrentSchema[ordinal] is var type && type is SystemNameSqlType ? "nvarchar"
+        this.Metadata.Schema[ordinal] is var type && type is SystemNameSqlType ? "nvarchar"
         : ResultSchemaTable.ClrTypeName(type, this.connection?.CurrentDatabase.Name ?? string.Empty) ?? type.SqlServerName;
 
     /// <summary>
@@ -496,7 +515,7 @@ public sealed class SimulatedDbDataReader : DbDataReader
     /// <inheritdoc/>
     [return: DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicFields | DynamicallyAccessedMemberTypes.PublicProperties)]
     [UnconditionalSuppressMessage("Trimming", "IL2073:Member return value does not satisfy 'DynamicallyAccessedMembersAttribute' requirements.", Justification = "The closed set of concrete SqlType subclasses returns BCL types whose public surface is not trimmed away in practice; the simulator never feeds linker-pruned types here.")]
-    public override Type GetFieldType(int ordinal) => CurrentSchema[ordinal].ClrType;
+    public override Type GetFieldType(int ordinal) => this.Metadata.Schema[ordinal].ClrType;
 
     /// <summary>
     /// Describes the current result set's columns in the table SqlClient's
@@ -509,10 +528,19 @@ public sealed class SimulatedDbDataReader : DbDataReader
     /// </summary>
     public override DataTable? GetSchemaTable()
     {
+        if (this.closed)
+            throw ClosedReader("MetaData");
         if (this.currentResult is not { } result)
             return null;
         using var culture = CultureScope.Engine();
         return ResultSchemaTable.Build(result, this.connection?.CurrentDatabase.Name ?? string.Empty);
+    }
+
+    /// <summary>The current result set's columns, as <see cref="GetSchemaTable"/> describes them.</summary>
+    System.Collections.ObjectModel.ReadOnlyCollection<DbColumn> IDbColumnSchemaGenerator.GetColumnSchema()
+    {
+        var table = this.GetSchemaTable() ?? throw NoCurrentRow();
+        return new([.. table.Rows.Cast<DataRow>().Select(row => new SimulatedDbColumn(row, browse: this.currentResult!.Browse is not null))]);
     }
 
     /// <inheritdoc/>
@@ -553,16 +581,12 @@ public sealed class SimulatedDbDataReader : DbDataReader
     /// <inheritdoc/>
     public override string GetName(int ordinal)
     {
-        if (this.closed)
-            throw ClosedReader("MetaData");
-        if (ordinal >= this.FieldCount)
-#pragma warning disable CA2201 // Do not raise reserved exception types
-            // This is thrown by the official SqlDataReader class so we do it here, too.
-            throw new IndexOutOfRangeException();
-#pragma warning restore
-
-        return this.CurrentQuery.ColumnNames[ordinal];
+        // Past the last is an IndexOutOfRangeException, as SqlDataReader's is.
+        return this.Metadata.ColumnNames[ordinal];
     }
+
+    /// <summary>The current result set as its columns are asked about, which needs one and an open reader.</summary>
+    private SimulatedQueryResult Metadata => this.closed ? throw ClosedReader("MetaData") : this.currentResult ?? throw NoCurrentRow();
 
     /// <summary>
     /// Two-pass linear scan of the current result set's column names:
@@ -573,8 +597,8 @@ public sealed class SimulatedDbDataReader : DbDataReader
     /// </summary>
     public override int GetOrdinal(string name)
     {
-        ArgumentNullException.ThrowIfNull(name);
-        var names = this.currentResult?.ColumnNames ?? [];
+        ArgumentNullException.ThrowIfNull(name, "fieldName");
+        var names = this.Metadata.ColumnNames;
         for (var i = 0; i < names.Length; i++)
         {
             if (string.Equals(names[i], name, StringComparison.Ordinal))
@@ -636,7 +660,7 @@ public sealed class SimulatedDbDataReader : DbDataReader
     [return: DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicFields | DynamicallyAccessedMemberTypes.PublicProperties)]
     [UnconditionalSuppressMessage("Trimming", "IL2073:Member return value does not satisfy 'DynamicallyAccessedMembersAttribute' requirements.", Justification = "As GetFieldType: a closed set of BCL types whose public surface is not trimmed away in practice.")]
     [UnconditionalSuppressMessage("Trimming", "IL2078:Field value does not satisfy 'DynamicallyAccessedMembersAttribute' requirements.", Justification = "As GetFieldType: a closed set of BCL types whose public surface is not trimmed away in practice.")]
-    public override Type GetProviderSpecificFieldType(int ordinal) => CurrentSchema[ordinal] is var type && type is SpatialSqlType or HierarchyIdSqlType
+    public override Type GetProviderSpecificFieldType(int ordinal) => this.Metadata.Schema[ordinal] is var type && type is SpatialSqlType or HierarchyIdSqlType
         ? type.ClrType
         : Clr.ClrTypeMarshaller.ContextFieldTypes(type).ProviderType;
 
@@ -739,13 +763,20 @@ public sealed class SimulatedDbDataReader : DbDataReader
     }
 
     /// <inheritdoc/>
-    public override bool IsDBNull(int ordinal) => cursor[ordinal].IsNull;
+    public override bool IsDBNull(int ordinal) => this.closed ? throw ClosedReader("IsDBNull") : cursor[ordinal].IsNull;
 
     /// <inheritdoc/>
     public override bool NextResult()
     {
         if (this.closed)
             throw ClosedReader("NextResult");
+        if ((this.behavior & (CommandBehavior.SingleRow | CommandBehavior.SingleResult)) != 0)
+        {
+            this.ReadPastRest();
+            this.cursor = EmptyCursor.Instance;
+            this.command?.DeliverOutputs();
+            return false;
+        }
         // The rest of a result the reader moves off are produced and passed
         // over, as SqlClient reads past them.
         if (this.currentResult is { } current)
@@ -767,8 +798,16 @@ public sealed class SimulatedDbDataReader : DbDataReader
                 : new InvalidOperationException("Invalid attempt to call Read when reader is closed.");
         }
         this.inParts = null;
+        if (this.gaveSingleRow)
+        {
+            this.ReadPastRest();
+            return false;
+        }
         if (this.cursor.MoveNext())
+        {
+            this.gaveSingleRow = this.behavior.HasFlag(CommandBehavior.SingleRow);
             return true;
+        }
 
         // A result set its own statement's error cut short: real sends that
         // error before the result set ends, so the Read after its last row
@@ -815,7 +854,7 @@ public sealed class SimulatedDbDataReader : DbDataReader
         {
             while (budget >= 0 && !this.streamEnded)
             {
-                if (!this.outcomes.MoveNext())
+                if (!this.AdvanceOutcomes())
                 {
                     this.streamEnded = true;
                     break;
@@ -923,9 +962,27 @@ public sealed class SimulatedDbDataReader : DbDataReader
 
         this.closed = true;
         this.connection?.ForgetReader(this);
+        try
+        {
+            this.ReadPastRest();
+            this.outcomes.Dispose();
+            this.Consume();
+            this.cursor = ClosedCursor.Instance;
+            this.command?.DeliverOutputs();
+        }
+        finally
+        {
+            this.AfterClose?.Invoke();
+        }
+    }
+
+    // Runs what is left of the batch, its results and errors discarded.
+    private void ReadPastRest()
+    {
         using var culture = CultureScope.Engine();
         if (this.currentResult is { } current)
             PassOver(current);
+        this.currentResult = null;
         this.cursor.Dispose();
         try
         {
@@ -934,7 +991,7 @@ public sealed class SimulatedDbDataReader : DbDataReader
                 this.Accumulate(outcome);
                 PassOver(outcome);
                 if (outcome is SimulatedInfoOutcome info)
-                    this.connection?.RaiseInfoMessage(info.Message);
+                    this.connection?.RaiseInfoMessages([info.Message]);
             }
         }
         catch (SimulatedSqlException)
@@ -948,18 +1005,15 @@ public sealed class SimulatedDbDataReader : DbDataReader
             // An unmodeled feature (e.g. BEGIN DISTRIBUTED TRANSACTION)
             // reached during the drain — likewise swallowed.
         }
-
-        this.outcomes.Dispose();
-        this.Consume();
-        this.cursor = ClosedCursor.Instance;
-        this.AfterClose?.Invoke();
+        this.cursor = EmptyCursor.Instance;
     }
 
     /// <summary>
-    /// Runs once the batch has been drained on close — how a
-    /// <see cref="CommandBehavior.KeyInfo"/> reader turns <c>NO_BROWSETABLE</c>
-    /// back off when its batch is done, as SqlClient's trailing
-    /// <c>SET NO_BROWSETABLE OFF</c> does.
+    /// Runs once the batch has been drained on close: a
+    /// <see cref="CommandBehavior.KeyInfo"/> or
+    /// <see cref="CommandBehavior.SchemaOnly"/> reader turns its option back
+    /// off then, as SqlClient's trailing <c>SET</c> does, and a
+    /// <see cref="CommandBehavior.CloseConnection"/> one closes its connection.
     /// </summary>
     internal Action? AfterClose;
 
@@ -992,17 +1046,6 @@ public sealed class SimulatedDbDataReader : DbDataReader
         return SimulatedSqlException.ForClient(errors, messages);
     }
 
-    private SqlType[] CurrentSchema => this.currentResult?.Schema ?? [];
-
-    /// <summary>
-    /// The query result the reader is parked on. Metadata accessors reach it
-    /// only after a <see cref="FieldCount"/> guard, so a position on a failed
-    /// statement (where <see cref="currentResult"/> is null and
-    /// <see cref="FieldCount"/> is 0) never dereferences it.
-    /// </summary>
-    private SimulatedQueryResult CurrentQuery =>
-        this.currentResult ?? throw new InvalidOperationException("The reader is not positioned on a result set.");
-
     /// <summary>
     /// SqlClient's refusal of a member a closed reader can't answer, naming
     /// the member as its message does — <c>Read</c>, <c>NextResult</c>,
@@ -1012,6 +1055,9 @@ public sealed class SimulatedDbDataReader : DbDataReader
     /// </summary>
     private static InvalidOperationException ClosedReader(string member) =>
         new($"Invalid attempt to call {member} when reader is closed.");
+
+    /// <summary>SqlClient's refusal of a value, a name or an ordinal while the reader stands on no row, or on no result.</summary>
+    internal static InvalidOperationException NoCurrentRow() => new("Invalid attempt to read when no data is present.");
 
     /// <summary>The cursor of a closed reader, which answers nothing (<see cref="ClosedReader"/>).</summary>
     private sealed class ClosedCursor : RowCursor
@@ -1038,6 +1084,6 @@ public sealed class SimulatedDbDataReader : DbDataReader
 
         public override bool MoveNext() => false;
 
-        public override SqlValue this[int ordinal] => throw new InvalidOperationException("No current row.");
+        public override SqlValue this[int ordinal] => throw NoCurrentRow();
     }
 }

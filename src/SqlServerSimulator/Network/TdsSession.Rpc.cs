@@ -170,7 +170,7 @@ internal sealed partial class TdsSession
                     }
 
                     var bound = NameUnnamedParameters(request.Parameters, 1, prepared.ParameterNames);
-                    await this.ExecuteStatementRpcAsync(prepared.Statement, prepared.Declaration, bound, handleReturn: null, writer, moreRequests, cancellationToken).ConfigureAwait(true);
+                    await this.ExecuteStatementRpcAsync(prepared.Statement, prepared.Declaration, bound, handleReturn: null, writer, moreRequests, cancellationToken, byHandle: true).ConfigureAwait(true);
                     break;
                 }
 
@@ -249,7 +249,8 @@ internal sealed partial class TdsSession
         (string Name, int Handle)? handleReturn,
         TdsTokenWriter writer,
         bool moreRequests,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool byHandle = false)
     {
         using var command = CreateCommand(this.connection!);
 #pragma warning disable CA2100 // This IS a SQL endpoint: the statement is the client's query by design.
@@ -279,29 +280,30 @@ internal sealed partial class TdsSession
             return;
 
         // Statements an error ended close with a DONEPROC carrying it, after
-        // the error's number as the return status when the error was raised
-        // compiling a statement, and after nothing when it was raised running
-        // one (probed 2026-09-28 against SQL Server 2025).
-        if (this.rpcEndingError is { } ended)
+        // the error's number as the return status and the output parameters as
+        // they were sent when it was raised compiling one, and after nothing
+        // when it was raised running one. A text that didn't compile wasn't
+        // prepared either: sp_prepexec returns 8180 and no handle; and
+        // sp_execute returns as a procedure does, -6 past an error (captured
+        // 2026-09-28 and 2026-12-27 from SQL Server 2025).
+        var ended = this.rpcEndingError is not null;
+        this.rpcEndingError = null;
+        if (command.ReturnCode is { } returnCode)
         {
-            this.rpcEndingError = null;
-            if (Simulation.IsDeferredCompileError(ended) || ended.Class == 15)
-                writer.WriteReturnStatus(ended.Number);
-            if (!moreRequests)
-                this.WriteSessionEnvChangesIfAny(writer);
-            writer.WriteDoneToken(Tds.TokenDoneProc, (ushort)(Tds.DoneError | (moreRequests ? Tds.DoneMore : Tds.DoneFinal)), 0, StatementDoneKind.Execute);
-            return;
+            var unprepared = ended && handleReturn is not null;
+            writer.WriteReturnStatus(unprepared ? 8180 : byHandle && !ended && returnCode != 0 ? -6 : returnCode);
+            if (handleReturn is { } handleValue)
+            {
+                if (unprepared)
+                    _ = this.connection!.PreparedStatements.Remove(handleValue.Handle);
+                TdsTypeCodec.WriteReturnValue(writer, 0, handleValue.Name, DbType.Int32, unprepared ? null : handleValue.Handle);
+            }
+            WriteOutputReturnValues(writer, outputs, this.connection!.CurrentDatabase.Name);
         }
-
-        writer.WriteReturnStatus(0);
-        if (handleReturn is { } handleValue)
-            TdsTypeCodec.WriteReturnValue(writer, 0, handleValue.Name, DbType.Int32, handleValue.Handle);
-
-        WriteOutputReturnValues(writer, outputs, this.connection!.CurrentDatabase.Name);
 
         if (!moreRequests)
             this.WriteSessionEnvChangesIfAny(writer);
-        writer.WriteDoneToken(Tds.TokenDoneProc, moreRequests ? Tds.DoneMore : Tds.DoneFinal, 0, StatementDoneKind.Execute);
+        writer.WriteDoneToken(Tds.TokenDoneProc, (ushort)((ended ? Tds.DoneError : 0) | (moreRequests ? Tds.DoneMore : Tds.DoneFinal)), 0, StatementDoneKind.Execute);
     }
 
     /// <summary>Direct stored-procedure invocation by name.</summary>

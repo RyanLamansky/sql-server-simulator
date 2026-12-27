@@ -118,7 +118,9 @@ public sealed class NestedApiTransactionTests
         transaction.Commit();
         _ = Throws<InvalidOperationException>(connection.BeginTransaction);
         _ = Throws<InvalidOperationException>(() => Scalar(connection, null, "select 1"));
-        AreEqual(1, Scalar(connection, transaction, "select @@trancount"));
+        // The object has completed, so that carrying it is carrying none
+        // (probed 2026-12-27 against SQL Server 2025).
+        _ = Throws<InvalidOperationException>(() => Scalar(connection, transaction, "select 1"));
     }
 
     [TestMethod]

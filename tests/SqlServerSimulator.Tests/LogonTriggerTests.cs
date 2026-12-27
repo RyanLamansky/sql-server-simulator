@@ -171,7 +171,7 @@ public sealed class LogonTriggerTests
         var simulation = WithTrigger("print 'hello from logon';");
         var connection = simulation.CreateDbConnection();
         var messages = new List<string>();
-        connection.InfoMessage += (_, e) => messages.Add(e.Message);
+        connection.InfoMessage += (_, e) => messages.AddRange(e.Errors.Select(static error => error.Message));
         connection.ConnectionString = "User ID=probe_x;Password=Pr0be!xx12345;Initial Catalog=master";
         connection.Open();
         connection.Dispose();

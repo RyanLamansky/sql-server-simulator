@@ -184,6 +184,8 @@ public partial class QualityTests
                 nameof(SimulatedDbParameter.Size),
                 nameof(SimulatedDbParameter.SourceColumn),
                 nameof(SimulatedDbParameter.SourceColumnNullMapping),
+                nameof(SimulatedDbParameter.SourceVersion),
+                nameof(SimulatedDbParameter.ToString),
                 nameof(SimulatedDbParameter.Value),
                 nameof(SimulatedDbParameter.TypeName),
                 nameof(SimulatedDbParameter.ResetDbType),

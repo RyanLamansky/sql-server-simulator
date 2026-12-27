@@ -12,11 +12,19 @@ partial class Simulation
     /// <summary>
     /// The first of <paramref name="command"/>'s parameters without a value,
     /// as Msg 8178 quoting the declaration SqlClient would build from them, or
-    /// null when each has one (probed 2026-10-09 against SQL Server 2025).
+    /// null when each has one (probed 2026-10-09 against SQL Server 2025); a
+    /// name the declaration has twice is Msg 134 first.
     /// </summary>
     private static SimulatedSqlException? UnsuppliedParameter(SimulatedDbCommand command)
     {
         var parameters = command.Parameters;
+        HashSet<string>? names = null;
+        for (var i = 1; i < parameters.Count; i++)
+        {
+            names ??= new(parameters.Count, StringComparer.OrdinalIgnoreCase) { BareName(parameters[0]).ToString() };
+            if (!names.Add(BareName(parameters[i]).ToString()) && parameters[i].Direction != ParameterDirection.ReturnValue)
+                return SimulatedSqlException.VariableAlreadyDeclared(BareName(parameters[i]).ToString()).PinLine(1);
+        }
         for (var i = 0; i < parameters.Count; i++)
         {
             if (IsUnsupplied(parameters[i]))

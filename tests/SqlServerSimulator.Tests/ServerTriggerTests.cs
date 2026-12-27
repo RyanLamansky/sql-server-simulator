@@ -225,7 +225,7 @@ public sealed class ServerTriggerTests
         var simulation = new Simulation();
         using var connection = (SimulatedDbConnection)simulation.CreateOpenConnection();
         var messages = new List<string>();
-        connection.InfoMessage += (_, e) => messages.Add(e.Message);
+        connection.InfoMessage += (_, e) => messages.AddRange(e.Errors.Select(static error => error.Message));
         _ = connection.CreateCommand("create trigger st on all server for create_table as begin declare @d sysname = eventdata().value('(/EVENT_INSTANCE/DatabaseName)[1]', 'sysname'); print concat('server ', db_name(), ' ', @d) end").ExecuteNonQuery();
         _ = connection.CreateCommand("create trigger dt on database for create_table as print 'database'").ExecuteNonQuery();
         _ = connection.CreateCommand("create table t1 (a int)").ExecuteNonQuery();
@@ -304,7 +304,7 @@ public sealed class ServerTriggerTests
         var simulation = new Simulation();
         using var connection = (SimulatedDbConnection)simulation.CreateOpenConnection();
         var messages = new List<string>();
-        connection.InfoMessage += (_, e) => messages.Add(e.Message);
+        connection.InfoMessage += (_, e) => messages.AddRange(e.Errors.Select(static error => error.Message));
         _ = connection.CreateCommand("create trigger o1 on database for create_table as print 'o1'").ExecuteNonQuery();
         _ = connection.CreateCommand("create trigger o2 on database for create_table as print 'o2'").ExecuteNonQuery();
         _ = connection.CreateCommand("exec sp_settriggerorder 'o2', 'First', 'CREATE_TABLE', 'DATABASE'").ExecuteNonQuery();

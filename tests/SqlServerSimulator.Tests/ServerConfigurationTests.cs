@@ -161,7 +161,7 @@ public sealed class ServerConfigurationTests
         AreEqual("1|1", clr.ExecuteScalar("select concat(convert(int, value), '|', convert(int, value_in_use)) from sys.configurations where name = 'clr enabled'"));
         using var connection = clr.CreateOpenConnection();
         var messages = new List<string>();
-        ((SimulatedDbConnection)connection).InfoMessage += (_, e) => messages.Add(e.Message);
+        ((SimulatedDbConnection)connection).InfoMessage += (_, e) => messages.AddRange(e.Errors.Select(static error => error.Message));
         _ = connection.CreateCommand("exec sp_configure 'clr enabled', 0; reconfigure").ExecuteNonQuery();
         AreEqual("Configuration option 'clr enabled' changed from 1 to 0. Run the RECONFIGURE statement to install.", string.Join('|', messages));
         AreEqual("0|0", clr.ExecuteScalar("select concat(convert(int, value), '|', convert(int, value_in_use)) from sys.configurations where name = 'clr enabled'"));

@@ -18,7 +18,7 @@ public sealed class SimulatedDbTransaction : DbTransaction
     {
         this.simulation = simulation;
         this.Owner = connection;
-        this.IsolationLevel = isolationLevel;
+        this.level = isolationLevel;
         this.UndoLog = new(simulation.LobReclamation);
         this.TransactionId = simulation.AllocateTransactionId();
         this.target = this;
@@ -37,7 +37,7 @@ public sealed class SimulatedDbTransaction : DbTransaction
     {
         this.simulation = enlisted.simulation;
         this.Owner = enlisted.Owner;
-        this.IsolationLevel = isolationLevel;
+        this.level = isolationLevel;
         this.UndoLog = enlisted.UndoLog;
         this.TransactionId = enlisted.TransactionId;
         this.target = enlisted;
@@ -285,7 +285,9 @@ public sealed class SimulatedDbTransaction : DbTransaction
     internal readonly HashSet<HeapTable> SharedEscalatedTables = new(ReferenceEqualityComparer.Instance);
 
     /// <inheritdoc/>
-    public override IsolationLevel IsolationLevel { get; }
+    public override IsolationLevel IsolationLevel => this.Zombied ? throw new InvalidOperationException("This SqlTransaction has completed; it is no longer usable.") : this.level;
+
+    private readonly IsolationLevel level;
 
     /// <inheritdoc/>
     // Null once completed, as the public Connection reads.
@@ -405,8 +407,10 @@ public sealed class SimulatedDbTransaction : DbTransaction
         if (!this.Zombied)
             return;
         this.apiCompleted = true;
-        throw new InvalidOperationException("This SqlTransaction has completed; it is no longer usable.");
+        throw new InvalidOperationException(Completed);
     }
+
+    private const string Completed = "This SqlTransaction has completed; it is no longer usable.";
 
     /// <summary>SqlClient's refusal of a null or empty savepoint or transaction name.</summary>
     private static void RejectEmptyName(string name)
@@ -423,7 +427,9 @@ public sealed class SimulatedDbTransaction : DbTransaction
     public override void Commit()
     {
         using var culture = CultureScope.Engine();
+        using var call = this.Owner.EnterEngine(Completed);
         this.ZombieCheck();
+        this.Owner.RefuseBesideOpenReader();
         this.Owner.RefuseTransactionRequestWhileBulkTextWaits();
         this.Owner.RefuseApiRequest();
         this.apiCompleted = true;
@@ -446,10 +452,14 @@ public sealed class SimulatedDbTransaction : DbTransaction
     public override void Rollback()
     {
         using var culture = CultureScope.Engine();
+        using var call = this.Owner.EnterEngine(Completed);
         if (this.apiCompleted)
-            throw new InvalidOperationException("This SqlTransaction has completed; it is no longer usable.");
+            throw new InvalidOperationException(Completed);
         if (!this.target.Ended)
+        {
+            this.Owner.RefuseBesideOpenReader();
             this.Owner.RefuseTransactionRequestWhileBulkTextWaits();
+        }
         this.apiCompleted = true;
         if (!this.target.Ended)
             this.target.EndRollback();
@@ -466,8 +476,10 @@ public sealed class SimulatedDbTransaction : DbTransaction
     public override void Save(string savepointName)
     {
         using var culture = CultureScope.Engine();
+        using var call = this.Owner.EnterEngine(Completed);
         this.ZombieCheck();
         RejectEmptyName(savepointName);
+        this.Owner.RefuseBesideOpenReader();
         this.Owner.RefuseTransactionRequestWhileBulkTextWaits();
         this.Owner.RefuseApiRequest();
         this.Owner.RefuseApiTransactionOperation(this.target, state: 2);
@@ -501,8 +513,10 @@ public sealed class SimulatedDbTransaction : DbTransaction
     public override void Rollback(string savepointName)
     {
         using var culture = CultureScope.Engine();
+        using var call = this.Owner.EnterEngine(Completed);
         this.ZombieCheck();
         RejectEmptyName(savepointName);
+        this.Owner.RefuseBesideOpenReader();
         this.Owner.RefuseTransactionRequestWhileBulkTextWaits();
         this.target.RollbackByName(savepointName);
     }
@@ -633,8 +647,23 @@ public sealed class SimulatedDbTransaction : DbTransaction
         if (disposing && !this.Zombied)
         {
             using var culture = CultureScope.Engine();
-            this.apiCompleted = true;
-            this.target.EndRollback();
+            // A close another thread has begun rolls it back itself.
+            if (this.Owner.TryEnterEngine())
+            {
+                try
+                {
+                    if (!this.Zombied)
+                    {
+                        this.Owner.RefuseBesideOpenReader();
+                        this.apiCompleted = true;
+                        this.target.EndRollback();
+                    }
+                }
+                finally
+                {
+                    this.Owner.LeaveEngine();
+                }
+            }
         }
         base.Dispose(disposing);
     }

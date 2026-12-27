@@ -294,7 +294,7 @@ public sealed class RenameProcTests
         using var connection = sim.CreateDbConnection();
         connection.Open();
         var messages = new List<string>();
-        connection.InfoMessage += (_, e) => messages.Add(e.Message);
+        connection.InfoMessage += (_, e) => messages.AddRange(e.Errors.Select(static error => error.Message));
         using var command = connection.CreateCommand();
         command.CommandText = "create database d1; exec sp_rename 'd1', 'd2', 'DATABASE'; select name from sys.databases where name like 'd_'";
         AreEqual("d2", command.ExecuteScalar());
@@ -442,7 +442,7 @@ public sealed class RenameProcTests
         using var connection = sim.CreateDbConnection();
         connection.Open();
         var messages = new List<string>();
-        connection.InfoMessage += (_, e) => messages.Add(e.Message);
+        connection.InfoMessage += (_, e) => messages.AddRange(e.Errors.Select(static error => error.Message));
         using var command = connection.CreateCommand();
         command.CommandText = "exec sp_recompile '[dbo].[t]'";
         _ = command.ExecuteNonQuery();

@@ -99,7 +99,7 @@ public sealed class DbParameterCollectionTests
         var (conn, cmd) = Open();
         using (conn)
         using (cmd)
-            _ = Throws<ArgumentException>(() => _ = cmd.Parameters["@missing"]);
+            _ = Throws<IndexOutOfRangeException>(() => _ = cmd.Parameters["@missing"]);
     }
 
     [TestMethod]
@@ -251,6 +251,6 @@ public sealed class DbParameterCollectionTests
     {
         using var connection = new Simulation().CreateDbConnection();
         using var command = connection.CreateCommand();
-        _ = Throws<ArgumentException>(() => _ = command.Parameters["@nope"]);
+        _ = Throws<IndexOutOfRangeException>(() => _ = command.Parameters["@nope"]);
     }
 }

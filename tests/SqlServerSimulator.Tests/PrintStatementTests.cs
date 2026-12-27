@@ -182,7 +182,7 @@ public sealed class PrintStatementTests
         using var connection = new Simulation().CreateDbConnection();
         connection.Open();
         var captured = new List<string>();
-        connection.InfoMessage += (_, e) => captured.Add(e.Message);
+        connection.InfoMessage += (_, e) => captured.AddRange(e.Errors.Select(static error => error.Message));
         using var command = connection.CreateCommand();
         command.CommandText = commandText;
         _ = command.ExecuteNonQuery();

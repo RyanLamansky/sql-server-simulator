@@ -514,7 +514,7 @@ public sealed class RaiserrorTests
     {
         using var connection = (SimulatedDbConnection)new Simulation().CreateOpenConnection();
         var messages = new List<string>();
-        connection.InfoMessage += (_, e) => messages.Add(e.Message);
+        connection.InfoMessage += (_, e) => messages.AddRange(e.Errors.Select(static error => error.Message));
         _ = connection.CreateCommand(commandText).ExecuteNonQuery();
         return string.Join("|", messages);
     }

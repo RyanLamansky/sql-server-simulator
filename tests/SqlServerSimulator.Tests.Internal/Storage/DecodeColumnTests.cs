@@ -81,8 +81,8 @@ public sealed class DecodeColumnTests
         SqlType[] schema = [SqlType.Int32];
         var bytes = RowEncoder.EncodeRow(schema, [SqlValue.FromInt32(1)]);
 
-        _ = Throws<ArgumentOutOfRangeException>(() => RowDecoder.DecodeColumn(schema, bytes, 1));
-        _ = Throws<ArgumentOutOfRangeException>(() => RowDecoder.DecodeColumn(schema, bytes, -1));
+        _ = Throws<IndexOutOfRangeException>(() => RowDecoder.DecodeColumn(schema, bytes, 1));
+        _ = Throws<IndexOutOfRangeException>(() => RowDecoder.DecodeColumn(schema, bytes, -1));
     }
 
     /// <summary>

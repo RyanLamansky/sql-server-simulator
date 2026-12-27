@@ -67,7 +67,7 @@ public sealed class HostCultureTests
             }
         }
 
-        HasCount(4, seen);
+        HasCount(3, seen);
         foreach (var handlerCulture in seen)
             AreSame(culture, handlerCulture);
     }

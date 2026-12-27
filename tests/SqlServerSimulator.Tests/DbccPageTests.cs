@@ -15,7 +15,7 @@ public sealed class DbccPageTests
     {
         using var connection = simulation.CreateOpenConnection();
         var messages = new List<string>();
-        ((SimulatedDbConnection)connection).InfoMessage += (_, e) => messages.Add(e.Message);
+        ((SimulatedDbConnection)connection).InfoMessage += (_, e) => messages.AddRange(e.Errors.Select(static error => error.Message));
         _ = connection.CreateCommand(sql).ExecuteNonQuery();
         return messages;
     }

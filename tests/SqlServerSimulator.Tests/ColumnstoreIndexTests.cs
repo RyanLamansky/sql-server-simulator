@@ -188,7 +188,7 @@ public sealed class ColumnstoreIndexTests
     {
         using var connection = new Simulation().CreateOpenConnection();
         var messages = new List<string>();
-        ((SimulatedDbConnection)connection).InfoMessage += (_, e) => messages.Add(e.Message);
+        ((SimulatedDbConnection)connection).InfoMessage += (_, e) => messages.AddRange(e.Errors.Select(static error => error.Message));
         _ = connection.CreateCommand("select * from sys.column_store_row_groups").ExecuteNonQuery();
         AreEqual("Warning: The join order has been enforced because a local join hint is used.", messages.Single());
     }

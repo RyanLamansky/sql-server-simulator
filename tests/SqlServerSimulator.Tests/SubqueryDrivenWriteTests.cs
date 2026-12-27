@@ -132,7 +132,7 @@ public sealed class SubqueryDrivenWriteTests
         _ = simulation.ExecuteNonQuery(Setup("k", keyed: true) + Source);
         using var connection = simulation.CreateOpenConnection();
         var sent = new List<string>();
-        ((SimulatedDbConnection)connection).InfoMessage += (_, e) => sent.Add(e.Message);
+        ((SimulatedDbConnection)connection).InfoMessage += (_, e) => sent.AddRange(e.Errors.Select(static error => error.Message));
         _ = connection.CreateCommand("set statistics io on").ExecuteNonQuery();
         _ = connection.CreateCommand("update k set v = v + 1 where id in (select r from src where g = 1)").ExecuteNonQuery();
         _ = connection.CreateCommand("update k set v = v + 1 where exists (select 1 from src where src.r = k.id and src.g = 4)").ExecuteNonQuery();

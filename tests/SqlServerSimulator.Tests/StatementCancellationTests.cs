@@ -142,16 +142,24 @@ public sealed class StatementCancellationTests
     /// Runs <paramref name="sql"/> with no timeout while another thread cancels
     /// it every 50 ms until it returns — a cancel landing before execution
     /// begins is lost, so one timer-fired cancel could miss — and hands back
-    /// what it raised.
+    /// what it raised. With <paramref name="onceWriting"/> the first waits for
+    /// the statement to hold its table, since one that catches it compiling
+    /// ends no write.
     /// </summary>
-    private static SimulatedSqlException Interrupted(SimulatedDbConnection connection, string sql)
+    private static SimulatedSqlException Interrupted(SimulatedDbConnection connection, string sql, bool onceWriting = false)
     {
+        using var observer = (SimulatedDbConnection)((ICloneable)connection).Clone();
+        observer.Open();
+        using var writes = observer.CreateCommand();
+        writes.CommandText = $"select count(*) from sys.dm_tran_locks where request_session_id = {Scalar(connection, "select @@spid")} and request_mode = 'IX'";
         using var command = connection.CreateCommand();
         command.CommandText = sql;
         command.CommandTimeout = 0;
         var done = false;
         var canceller = new Thread(() =>
         {
+            while (onceWriting && !Volatile.Read(ref done) && (int)writes.ExecuteScalar()! == 0)
+                Thread.Sleep(1);
             while (!Volatile.Read(ref done))
             {
                 Thread.Sleep(50);
@@ -195,7 +203,7 @@ public sealed class StatementCancellationTests
 
         var cancelled = Interrupted(connection, "select count(*) from generate_series(1, 2000000000) where value < 0");
 
-        CollectionAssert.AreEqual(new[] { 0 }, Numbers(cancelled));
+        CollectionAssert.AreEqual(new[] { 0, 0 }, Numbers(cancelled));
         IsLessThan(10, elapsed.Elapsed.TotalSeconds);
     }
 
@@ -204,10 +212,10 @@ public sealed class StatementCancellationTests
     {
         using var connection = OpenWithSlowFunction();
 
-        var cancelled = Interrupted(connection, "insert logt select dbo.slow(v) from big");
+        var cancelled = Interrupted(connection, "insert logt select dbo.slow(v) from big", onceWriting: true);
 
-        CollectionAssert.AreEqual(new[] { 0, 3621 }, Numbers(cancelled));
-        AreEqual(1, cancelled.Errors[1].LineNumber);
+        CollectionAssert.AreEqual(new[] { 0, 0, 3621 }, Numbers(cancelled));
+        AreEqual(1, cancelled.Errors[2].LineNumber);
         AreEqual(0, Scalar(connection, "select count(*) from logt"));
     }
 
@@ -218,7 +226,7 @@ public sealed class StatementCancellationTests
 
         var cancelled = Interrupted(connection, "insert logt values (1); select count(*) from big where dbo.slow(v) < 0; insert logt values (2)");
 
-        CollectionAssert.AreEqual(new[] { 0 }, Numbers(cancelled));
+        CollectionAssert.AreEqual(new[] { 0, 0 }, Numbers(cancelled));
         AreEqual("0,0", Scalar(connection, "select concat(@@error, ',', @@rowcount)"));
         AreEqual(1, Scalar(connection, "select count(*) from logt"));
     }
@@ -228,9 +236,9 @@ public sealed class StatementCancellationTests
     {
         using var connection = OpenWithSlowFunction();
 
-        var cancelled = Interrupted(connection, "update big set v = v + 1 where dbo.slow(v) > 0");
+        var cancelled = Interrupted(connection, "update big set v = v + 1 where dbo.slow(v) > 0", onceWriting: true);
 
-        CollectionAssert.AreEqual(new[] { 0, 3621 }, Numbers(cancelled));
+        CollectionAssert.AreEqual(new[] { 0, 0, 3621 }, Numbers(cancelled));
         AreEqual(500500, Scalar(connection, "select sum(v) from big"));
     }
 
@@ -242,7 +250,7 @@ public sealed class StatementCancellationTests
 
         var cancelled = Interrupted(connection, "insert tt values (1)");
 
-        CollectionAssert.AreEqual(new[] { 0 }, Numbers(cancelled));
+        CollectionAssert.AreEqual(new[] { 0, 0 }, Numbers(cancelled));
         AreEqual(0, Scalar(connection, "select count(*) from tt"));
     }
 
@@ -275,7 +283,7 @@ public sealed class StatementCancellationTests
 
         var cancelled = Interrupted(connection, "set xact_abort on; begin tran; insert logt values (1); insert logt select dbo.slow(v) from big");
 
-        CollectionAssert.AreEqual(new[] { 0 }, Numbers(cancelled));
+        CollectionAssert.AreEqual(new[] { 0, 0 }, Numbers(cancelled));
         AreEqual(0, Scalar(connection, "select @@trancount"));
         AreEqual(0, Scalar(connection, "select count(*) from logt"));
         Run(connection, "set xact_abort off");
@@ -288,9 +296,9 @@ public sealed class StatementCancellationTests
     /// ENVCHANGE.
     /// </summary>
     [TestMethod]
-    [DataRow("", "begin tran; insert logt select dbo.slow(v) from big", new[] { 0 })]
-    [DataRow("begin tran", "insert logt select dbo.slow(v) from big", new[] { 0, 3621 })]
-    [DataRow("begin tran", "begin tran; insert logt select dbo.slow(v) from big", new[] { 0, 3621 })]
+    [DataRow("", "begin tran; insert logt select dbo.slow(v) from big", new[] { 0, 0 })]
+    [DataRow("begin tran", "insert logt select dbo.slow(v) from big", new[] { 0, 0, 3621 })]
+    [DataRow("begin tran", "begin tran; insert logt select dbo.slow(v) from big", new[] { 0, 0, 3621 })]
     public void Cancel_InAnOpenTransaction_KeepsIt(string before, string interrupted, int[] numbers)
     {
         using var connection = OpenWithSlowFunction();

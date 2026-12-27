@@ -393,7 +393,7 @@ public sealed class IdentityTests
     private static List<string> CheckIdentMessages(SimulatedDbConnection connection, string sql)
     {
         var messages = new List<string>();
-        void Collect(object? sender, SimulatedInfoMessageEventArgs e) => messages.Add(e.Message);
+        void Collect(object? sender, SimulatedInfoMessageEventArgs e) => messages.AddRange(e.Errors.Select(static error => error.Message));
         connection.InfoMessage += Collect;
         _ = connection.CreateCommand(sql).ExecuteNonQuery();
         connection.InfoMessage -= Collect;

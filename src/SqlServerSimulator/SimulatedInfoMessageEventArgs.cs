@@ -5,18 +5,18 @@ namespace SqlServerSimulator;
 /// <c>RAISERROR</c>, a warning — to subscribers of
 /// <see cref="SimulatedDbConnection.InfoMessage"/>. Mirrors the public surface
 /// of <c>Microsoft.Data.SqlClient.SqlInfoMessageEventArgs</c>:
-/// <see cref="Errors"/> is the per-message collection; <see cref="Message"/> /
-/// <see cref="Source"/> are shortcuts that read through the first entry.
+/// <see cref="Errors"/> is the per-message collection, <see cref="Message"/> its
+/// texts together and <see cref="Source"/> a shortcut that reads the first entry.
 /// </summary>
 public sealed class SimulatedInfoMessageEventArgs : EventArgs
 {
     internal SimulatedInfoMessageEventArgs(SimulatedErrorCollection errors) => this.Errors = errors;
 
-    /// <summary>The message, as a one-entry collection: SqlClient fires one event per message.</summary>
+    /// <summary>The messages: one, or every one of a batch <see cref="System.Data.Common.DbCommand.ExecuteNonQuery"/> ran.</summary>
     public SimulatedErrorCollection Errors { get; }
 
-    /// <summary>The message text — shortcut for <c>Errors[0].Message</c>.</summary>
-    public string Message => this.Errors[0].Message;
+    /// <summary>The messages' texts, a line each.</summary>
+    public string Message => string.Join(Environment.NewLine, this.Errors.Select(static error => error.Message));
 
     /// <summary>Provider identifier — shortcut for <c>Errors[0].Source</c>.</summary>
     public string Source => this.Errors[0].Source;

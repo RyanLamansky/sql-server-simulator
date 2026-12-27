@@ -450,7 +450,7 @@ internal sealed class SimulatedSqlResultSet : SimulatedQueryResult
         }
 
         public override SqlValue this[int ordinal] => current is null
-            ? throw new InvalidOperationException("No current row.")
+            ? throw SimulatedDbDataReader.NoCurrentRow()
             : narrowing is null || !narrowing[ordinal]
                 ? current[ordinal]
                 : RowEncoder.StorageForm(current[ordinal], schema[ordinal]);
@@ -529,7 +529,7 @@ internal sealed class SimulatedSqlResultSet : SimulatedQueryResult
         }
 
         public override SqlValue this[int ordinal] => current is null
-            ? throw new InvalidOperationException("No current row.")
+            ? throw SimulatedDbDataReader.NoCurrentRow()
             : RowDecoder.DecodeColumn(columns, current, ordinal);
 
         protected override void DisposeCore() => source.Dispose();

@@ -18,7 +18,7 @@ namespace SqlServerSimulator;
 /// <see cref="InfoMessage"/> the same way they would against a
 /// <c>SqlConnection</c>.
 /// </summary>
-public sealed class SimulatedDbConnection : DbConnection
+public sealed class SimulatedDbConnection : DbConnection, ICloneable
 {
     internal readonly Simulation Simulation;
 
@@ -1399,7 +1399,8 @@ public sealed class SimulatedDbConnection : DbConnection
         var request = this.ExecutingRequest;
         if (request is not null)
             Volatile.Write(ref request.Cancellation, fresh);
-        if (!ReferenceEquals(previous, ParkedScope))
+        // Nor one another thread's command still polls.
+        if (!ReferenceEquals(previous, ParkedScope) && !this.engineCalls.AnyOnAnotherThread())
             previous.Dispose();
         // A KILL landing after the command was counted in but before this
         // scope existed cancelled the previous source; it ends this one. So
@@ -1798,13 +1799,14 @@ public sealed class SimulatedDbConnection : DbConnection
     {
         lock (this.sessionGate)
         {
-            if (this.Killed)
+            if (!this.Killed)
             {
-                this.Close();
-                throw SimulatedSqlException.ConnectionBroken();
+                _ = Interlocked.Increment(ref this.commandsInFlight);
+                return;
             }
-            _ = Interlocked.Increment(ref this.commandsInFlight);
         }
+        this.Close();
+        throw SimulatedSqlException.ConnectionBroken();
     }
 
     /// <summary>Counts the running commands over to the session a pooled connection's reset puts in this one's place.</summary>
@@ -2786,7 +2788,9 @@ public sealed class SimulatedDbConnection : DbConnection
     /// The last prepared-cursor handle handed out; a session numbers its
     /// handles from 0x40000001 (probed 2026-10-16 against SQL Server 2025).
     /// </summary>
-    private int lastCursorPrepHandle = 0x40000000;
+    private int lastCursorPrepHandle = FirstCursorPrepHandle;
+
+    private const int FirstCursorPrepHandle = 0x40000000;
 
     /// <summary>Prepares cursor <paramref name="statement"/> under the next handle, which it answers.</summary>
     internal int PrepareCursor(string statement, string declaration) =>
@@ -2829,7 +2833,9 @@ public sealed class SimulatedDbConnection : DbConnection
     /// fresh session's first cursor 180150003 and each later one the next odd
     /// number (probed 2026-09-29 against SQL Server 2025).
     /// </summary>
-    internal int LastCursorHandle = 180150001;
+    internal int LastCursorHandle = FirstCursorHandle;
+
+    private const int FirstCursorHandle = 180150001;
 
     /// <summary>
     /// Name of the table currently under <c>SET IDENTITY_INSERT ... ON</c>
@@ -2905,7 +2911,8 @@ public sealed class SimulatedDbConnection : DbConnection
     /// follows, in order with the results. As with SqlClient, a message that
     /// shares a stretch of the batch with an error travels in that error's
     /// exception instead, and <c>ExecuteNonQuery</c> / <c>ExecuteScalar</c>
-    /// deliver a batch's messages once it completes. Mirrors the shape of
+    /// deliver a batch's messages once it completes, <c>ExecuteNonQuery</c>
+    /// all in one event. Mirrors the shape of
     /// <c>SqlConnection.InfoMessage</c> so consumers can subscribe identically
     /// after casting a base-typed <see cref="DbConnection"/> down to
     /// <see cref="SimulatedDbConnection"/>.
@@ -2921,13 +2928,21 @@ public sealed class SimulatedDbConnection : DbConnection
     /// </summary>
     internal readonly PendingMessageQueue PendingMessages;
 
-    /// <summary>Delivers one message to <see cref="InfoMessage"/> subscribers.</summary>
-    internal void RaiseInfoMessage(SimulatedError message)
+    /// <summary>Delivers <paramref name="messages"/> to <see cref="InfoMessage"/> subscribers in one event.</summary>
+    internal void RaiseInfoMessages(List<SimulatedError> messages)
     {
         if (this.InfoMessage is not { } handlers)
             return;
         using var culture = CultureScope.Host();
-        handlers(this, new SimulatedInfoMessageEventArgs(new SimulatedErrorCollection([message])));
+        try
+        {
+            handlers(this, new SimulatedInfoMessageEventArgs(new SimulatedErrorCollection([.. messages])));
+        }
+#pragma warning disable CA1031 // SqlClient lets nothing a handler throws reach the command.
+        catch (Exception)
+#pragma warning restore CA1031
+        {
+        }
     }
 
     /// <summary>
@@ -2967,7 +2982,8 @@ public sealed class SimulatedDbConnection : DbConnection
     /// initial-catalog and client-identity keywords that carry in-process
     /// meaning (<c>User ID</c>/<c>UID</c>, <c>Password</c>/<c>PWD</c>,
     /// <c>Initial Catalog</c>/<c>Database</c>, <c>Workstation ID</c>/<c>WSID</c>,
-    /// <c>Application Name</c>/<c>App</c>). Every other keyword (Server,
+    /// <c>Application Name</c>/<c>App</c>) and
+    /// <c>MultipleActiveResultSets</c>. Every other keyword (Server,
     /// Encrypt, Pooling, …) is accepted and ignored — the connection is already
     /// bound to its Simulation. Values may be wrapped in matching single or
     /// double quotes.
@@ -2975,6 +2991,7 @@ public sealed class SimulatedDbConnection : DbConnection
     private void ParseConnectionString(string? value)
     {
         this.connectionString = value ?? "";
+        this.allowsOverlappingReaders = false;
         this.pendingUserId = null;
         this.pendingPassword = null;
         this.pendingInitialCatalog = null;
@@ -3002,6 +3019,8 @@ public sealed class SimulatedDbConnection : DbConnection
                 this.ClientHostName = unquoted;
             else if (KeyMatches(key, "Application Name", "App"))
                 this.ClientApplicationName = unquoted;
+            else if (KeyMatches(key, "MultipleActiveResultSets", "Multiple Active Result Sets"))
+                this.allowsOverlappingReaders = BuiltInToken.Equals(unquoted, "true") || BuiltInToken.Equals(unquoted, "yes");
         }
     }
 
@@ -3028,7 +3047,23 @@ public sealed class SimulatedDbConnection : DbConnection
     public override string DataSource => DataSourceName;
 
     /// <inheritdoc/>
-    public override string ServerVersion => ReferenceBuild.MajorMinorBuild;
+    public override string ServerVersion
+    {
+        get
+        {
+            this.RequireOpen();
+            return ReferenceBuild.MajorMinorBuild;
+        }
+    }
+
+    // SqlClient's refusal of what only an open connection can do or tell.
+    private void RequireOpen()
+    {
+        if (this.state != ConnectionState.Open)
+            throw new InvalidOperationException(ClosedConnection);
+    }
+
+    private const string ClosedConnection = "Invalid operation. The connection is closed.";
 
     private ConnectionState state;
 
@@ -3039,15 +3074,19 @@ public sealed class SimulatedDbConnection : DbConnection
     /// Switches the session's current database to the named one, the
     /// ADO.NET equivalent of issuing <c>USE &lt;db&gt;</c> on this connection.
     /// A missing database raises Msg 911 (the same error the <c>USE</c> path
-    /// reports); a null/empty/whitespace name raises <see cref="ArgumentException"/>,
+    /// reports); a null or empty name raises <see cref="ArgumentException"/>,
     /// matching SqlClient. Like <c>USE</c>, the switch is not transactional.
     /// </summary>
     public override void ChangeDatabase(string databaseName)
     {
+        this.RequireOpen();
+        // The message names a blank name too, which goes to the server all the
+        // same and is a database that doesn't exist.
+        if (string.IsNullOrEmpty(databaseName))
+            throw new ArgumentException("Database cannot be null, the empty string, or string of only whitespace.");
+        this.RefuseBesideOpenReader();
         using var culture = CultureScope.Engine();
         this.JoinBackgroundProduction();
-        if (string.IsNullOrWhiteSpace(databaseName))
-            throw new ArgumentException("Database cannot be null, the empty string, or string of only whitespace.", nameof(databaseName));
 
         Simulation.SwitchDatabase(this, databaseName);
     }
@@ -3094,6 +3133,35 @@ public sealed class SimulatedDbConnection : DbConnection
     {
         lock (this.openReaders)
             this.openReaders.Add(weakly ? new WeakReference<SimulatedDbDataReader>(reader) : reader);
+    }
+
+    // Whether the connection string asks for what one never set has: a MARS
+    // connection, whose commands may run beside its open readers.
+    private bool allowsOverlappingReaders = true;
+
+    /// <summary>
+    /// Refuses what SqlClient refuses beside a reader not yet closed, however
+    /// far it has read: any command, transaction request or change of database
+    /// on a connection whose string doesn't ask for
+    /// <c>MultipleActiveResultSets</c>, and the reader's own
+    /// <paramref name="command"/> on one that does (compared 2026-12-27 with
+    /// SqlClient 8.0).
+    /// </summary>
+    internal void RefuseBesideOpenReader(SimulatedDbCommand? command = null)
+    {
+        lock (this.openReaders)
+        {
+            foreach (var tracked in this.openReaders)
+            {
+                var reader = tracked as SimulatedDbDataReader ?? (((WeakReference<SimulatedDbDataReader>)tracked).TryGetTarget(out var alive) ? alive : null);
+                if (reader is null || reader.IsClosed)
+                    continue;
+                if (!this.allowsOverlappingReaders)
+                    throw new InvalidOperationException("There is already an open DataReader associated with this Connection which must be closed first.");
+                if (command is not null && reader.IsOf(command))
+                    throw new InvalidOperationException("There is already an open DataReader associated with this Command which must be closed first.");
+            }
+        }
     }
 
     /// <summary>Names <paramref name="reader"/> weakly among <see cref="openReaders"/> from now on.</summary>
@@ -3157,22 +3225,250 @@ public sealed class SimulatedDbConnection : DbConnection
     }
 
     /// <inheritdoc/>
+    /// <remarks>
+    /// The session ends with it: an open transaction rolls back, and its
+    /// temporary tables, cursors, locks, <c>SET</c> options and place in
+    /// another database go, so that opening the connection again begins one
+    /// afresh, as SqlClient's does, whose pool resets the session it hands out.
+    /// </remarks>
     public override void Close()
     {
+        if (this.CloseSession())
+            this.OnStateChange(ClosedByCaller);
+    }
+
+    private static readonly StateChangeEventArgs ClosedByCaller = new(ConnectionState.Open, ConnectionState.Closed);
+    private static readonly StateChangeEventArgs OpenedByCaller = new(ConnectionState.Closed, ConnectionState.Open);
+
+    // Ends the session, saying whether the connection was open.
+    private bool CloseSession()
+    {
         using var culture = CultureScope.Engine();
+        this.EndRunningCommands();
         this.CloseOpenReaders();
+        // A reader that takes its connection along has closed it by now.
+        var wasOpen = this.state == ConnectionState.Open;
         this.EndBackgroundProduction();
         this.AbandonSuspendedStreams();
         this.AbandonParkedBulkText();
-        // SqlClient auto-rolls-back any active transaction when its
-        // connection closes. The transaction's own dispose handles the
-        // explicit using-pattern; this branch covers raw Close() without
-        // disposing the transaction first.
         lock (this.sessionGate)
         {
             this.ForgetRequests();
             this.ReleaseSessionAppLocks();
             this.state = ConnectionState.Closed;
+        }
+        if (this.sessionEnded)
+            return wasOpen;
+        this.sessionEnded = true;
+        // Clearing the dict releases each table's Heap and LOB pages for GC;
+        // nothing else holds long-lived references to them after the session
+        // ends.
+        this.TempTables.Clear();
+        this.shadowedTempTables.Clear();
+        // Prepared XML documents are session-scoped too; releasing them here
+        // is what makes a session that forgot sp_xml_removedocument stop
+        // holding its DOMs.
+        this.PreparedXmlDocuments.Clear();
+        lock (this.OpenSymmetricKeys)
+            this.OpenSymmetricKeys.Clear();
+        lock (this.OpenMasterKeys)
+            this.OpenMasterKeys.Clear();
+        // The open GLOBAL cursors may still hold SCROLL_LOCKS locks.
+        foreach (var cursor in this.Cursors.Values)
+            cursor.ReleaseScrollLocks(this);
+        this.Cursors.Clear();
+        this.FrameCursors.Clear();
+        // Probe-confirmed against SQL Server 2025 (pooling disabled) that
+        // owner-disconnect drops ##foo unconditionally, regardless of other
+        // sessions' prior or in-flight references. Enumerating a
+        // ConcurrentDictionary tolerates removals mid-walk, this loop's own and
+        // other connections' alike.
+        foreach (var (name, _) in this.Simulation.GlobalTempTables)
+        {
+            if (this.Simulation.GlobalTempTables.TryGetValue(name, out var table)
+                && ReferenceEquals(table.OwnerSession, this.Session))
+            {
+                _ = this.Simulation.GlobalTempTables.TryRemove(name, out _);
+            }
+        }
+        // Temporary procedures, local and global, end with the session that
+        // created them — a pooled connection's reset included — while a call
+        // already running finishes (probed 2026-10-16 against SQL Server 2025).
+        var tempdbProcedures = this.Simulation.TempdbDbo.Procedures;
+        foreach (var (name, procedure) in tempdbProcedures)
+        {
+            if (ReferenceEquals(procedure.OwnerSession, this.Session))
+                _ = tempdbProcedures.TryRemove(new KeyValuePair<string, Schemas.Procedure>(name, procedure));
+        }
+        return wasOpen;
+    }
+
+    // Whether the connection's session has ended, by a close or for good.
+    private bool sessionEnded;
+
+    private readonly EngineCalls engineCalls = new();
+
+    /// <summary>The calls into the engine that run a connection's commands, by thread: a MARS connection's may overlap.</summary>
+    internal sealed class EngineCalls
+    {
+        private readonly Lock gate = new();
+        private readonly List<int> threads = [];
+        private int closer;
+
+        /// <summary>Notes a call of the caller's thread, or answers that another is closing the connection or has.</summary>
+        public bool TryEnter()
+        {
+            var own = Environment.CurrentManagedThreadId;
+            lock (this.gate)
+            {
+                if (this.closer != 0 && this.closer != own)
+                    return false;
+                this.threads.Add(own);
+                return true;
+            }
+        }
+
+        /// <summary>
+        /// Refuses other threads' calls from now on, for the caller's to close
+        /// the connection: a command that found it open a moment ago hasn't
+        /// necessarily entered.
+        /// </summary>
+        public void CloseToOthers()
+        {
+            lock (this.gate)
+                this.closer = Environment.CurrentManagedThreadId;
+        }
+
+        public void Reopen()
+        {
+            lock (this.gate)
+                this.closer = 0;
+        }
+
+        public void Leave()
+        {
+            lock (this.gate)
+                _ = this.threads.Remove(Environment.CurrentManagedThreadId);
+        }
+
+        /// <summary>Whether a thread other than the caller's is inside.</summary>
+        public bool AnyOnAnotherThread()
+        {
+            var own = Environment.CurrentManagedThreadId;
+            lock (this.gate)
+                return this.threads.Exists(thread => thread != own);
+        }
+    }
+
+    /// <summary>
+    /// Notes that the calling thread runs this connection's command, or begins
+    /// or ends its transaction, until the scope ends, for a <see cref="Close"/>
+    /// on another to wait for, or refuses it in <paramref name="refusal"/>'s
+    /// words where one is under way.
+    /// </summary>
+    internal EngineCall EnterEngine(string refusal) => new(this.engineCalls, refusal);
+
+    /// <summary><see cref="EnterEngine"/> for a caller with nothing to say where another thread closes the connection; <see cref="LeaveEngine"/> ends it.</summary>
+    internal bool TryEnterEngine() => this.engineCalls.TryEnter();
+
+    /// <inheritdoc cref="TryEnterEngine"/>
+    internal void LeaveEngine() => this.engineCalls.Leave();
+
+    /// <summary>One call of <see cref="EnterEngine"/>.</summary>
+    internal readonly ref struct EngineCall
+    {
+        private readonly EngineCalls calls;
+
+        public EngineCall(EngineCalls calls, string refusal)
+        {
+            this.calls = calls;
+            if (!calls.TryEnter())
+                throw new InvalidOperationException(refusal);
+        }
+
+        public void Dispose() => this.calls.Leave();
+    }
+
+    // Ends the commands other threads are running, whose transaction would
+    // otherwise roll back under them, and the statements they had left commit
+    // on their own. Each is cancelled again and again as it is waited for: one
+    // that has only just begun has yet to set up what a cancel reaches.
+    private void EndRunningCommands()
+    {
+        this.engineCalls.CloseToOthers();
+        if (!this.engineCalls.AnyOnAnotherThread())
+            return;
+        _ = SpinWait.SpinUntil(
+            () =>
+            {
+                if (!this.engineCalls.AnyOnAnotherThread())
+                    return true;
+                this.CancelExecution();
+                lock (this.requestsGate)
+                {
+                    foreach (var request in this.pendingRequests)
+                        request.Cancel();
+                }
+                return false;
+            },
+            TimeSpan.FromSeconds(10));
+    }
+
+    private bool disposed;
+
+    // What the first session began with, which each one after it begins with.
+    private SessionSettings? atFirstLogin;
+
+    /// <summary>
+    /// Begins another session on a connection that was closed, with what a
+    /// session has at its login and nothing of the one before it, under the
+    /// same SPID, as real's <c>sp_reset_connection</c> does. Every field that
+    /// holds session state is reset here or with <see cref="SessionSettings"/>;
+    /// a test compares a reopened connection's fields with a new one's.
+    /// </summary>
+    private void BeginAnotherSession(SessionSettings settings)
+    {
+        this.sessionEnded = false;
+        this.Security = SessionSecurityContext.CreateDefault();
+        if (!this.Simulation.Databases.TryGetValue(settings.Database.Name, out var database) || !ReferenceEquals(database, settings.Database))
+            this.CurrentDatabase = ResolveInitialDatabase(this.Simulation);
+        // The isolation level is the one setting a reset leaves as it was
+        // (probed 2026-12-27 against SQL Server 2025).
+        var isolationLevel = this.Killed ? IsolationLevel.ReadCommitted : this.SessionIsolationLevel;
+        settings.ApplyTo(this);
+        this.SessionIsolationLevel = isolationLevel;
+        this.PublishedSettings = null;
+        this.FipsFlagger = 0;
+        this.NoBrowseTable = false;
+        this.ListedOnlyOptions = default;
+        this.TraceFlags.Clear();
+        this.ReportedContextInfo = null;
+        this.PendingMessages.Clear();
+        this.PendingQueryNotification = null;
+        this.CursorsDeclaredInExecution = null;
+        this.PreparedStatements.Clear();
+        this.ApiCursors.Clear();
+        this.PreparedApiCursors.Clear();
+        this.lastPreparedXmlHandle = -1;
+        this.lastPreparedHandle = 0;
+        this.lastCursorPrepHandle = FirstCursorPrepHandle;
+        this.LastCursorHandle = FirstCursorHandle;
+        this.LastFetchStatus = 0;
+        this.LastCursorRows = 0;
+        this.XeLastRowCount = 0;
+        this.XmlSchemaRowSetNumber = 0;
+        this.XmlDataSchemaNumber = 0;
+        this.LastTempTableScopeId = 0;
+        this.temporaryObjectSuffix = 0;
+        this.Membership = TransactionMembership.None;
+        this.BoundTranCount = 0;
+        this.EndedUnderBinding = null;
+        this.SharedLockOwner = null;
+        if (this.Killed)
+        {
+            this.Killed = false;
+            this.SessionEnding = false;
+            this.Simulation.RegisterConnection(this);
         }
     }
 
@@ -3192,71 +3488,22 @@ public sealed class SimulatedDbConnection : DbConnection
     /// </remarks>
     protected override void Dispose(bool disposing)
     {
-        using var culture = disposing ? CultureScope.Engine() : default;
         if (!disposing)
         {
             if (!this.Session.Reclaimed)
                 this.Simulation.EnqueueAbandonedSession(this);
         }
-        else
+        else if (!this.disposed)
         {
-            this.CloseOpenReaders();
+            this.disposed = true;
+            var wasOpen = this.CloseSession();
             this.Session.Reclaimed = true;
-            this.EndBackgroundProduction();
-            this.AbandonSuspendedStreams();
-            this.AbandonParkedBulkText();
-            lock (this.sessionGate)
-            {
-                this.RollBackTransactions();
-                this.ReleaseSessionAppLocks();
-            }
             if (!ReferenceEquals(this.executionCancellation, ParkedScope))
                 this.executionCancellation.Dispose();
-            // Local temp tables auto-drop at session close. Clearing the dict
-            // releases each table's Heap and LOB pages for GC; nothing else
-            // holds long-lived references to them after the connection ends.
-            this.TempTables.Clear();
-            this.shadowedTempTables.Clear();
-            // Prepared XML documents are session-scoped too; releasing them
-            // here is what makes a session that forgot sp_xml_removedocument
-            // stop holding its DOMs.
-            this.PreparedXmlDocuments.Clear();
-            lock (this.OpenSymmetricKeys)
-                this.OpenSymmetricKeys.Clear();
-            lock (this.OpenMasterKeys)
-                this.OpenMasterKeys.Clear();
-            // Cursors are session-scoped and auto-deallocate at close. Release
-            // any SCROLL_LOCKS locks the open GLOBAL cursors still hold before
-            // dropping them.
-            foreach (var cursor in this.Cursors.Values)
-                cursor.ReleaseScrollLocks(this);
-            this.Cursors.Clear();
-            this.FrameCursors.Clear();
-            // Global temp tables: drop every ##foo owned by this connection.
-            // Probe-confirmed against SQL Server 2025 (pooling disabled) that
-            // owner-disconnect drops ##foo unconditionally, regardless of
-            // other sessions' prior or in-flight references. Enumerating a
-            // ConcurrentDictionary tolerates removals mid-walk, this loop's own
-            // and other connections' alike.
-            foreach (var (name, _) in this.Simulation.GlobalTempTables)
-            {
-                if (this.Simulation.GlobalTempTables.TryGetValue(name, out var table)
-                    && ReferenceEquals(table.OwnerSession, this.Session))
-                {
-                    _ = this.Simulation.GlobalTempTables.TryRemove(name, out _);
-                }
-            }
-            // Temporary procedures, local and global, end with the session
-            // that created them — a pooled connection's reset included — while
-            // a call already running finishes (probed 2026-10-16 against SQL
-            // Server 2025).
-            var tempdbProcedures = this.Simulation.TempdbDbo.Procedures;
-            foreach (var (name, procedure) in tempdbProcedures)
-            {
-                if (ReferenceEquals(procedure.OwnerSession, this.Session))
-                    _ = tempdbProcedures.TryRemove(new KeyValuePair<string, Schemas.Procedure>(name, procedure));
-            }
             this.Simulation.UnregisterConnection(this);
+            this.connectionString = "";
+            if (wasOpen)
+                this.OnStateChange(ClosedByCaller);
         }
         base.Dispose(disposing);
     }
@@ -3269,17 +3516,30 @@ public sealed class SimulatedDbConnection : DbConnection
     /// </remarks>
     public override void Open()
     {
-        using var culture = CultureScope.Engine();
-        this.OpenSession();
-        try
+        if (this.disposed)
+            throw new InvalidOperationException("The ConnectionString property has not been initialized.");
+        if (this.state == ConnectionState.Open)
+            throw new InvalidOperationException("The connection was not closed. The connection's current state is open.");
+        using (CultureScope.Engine())
         {
-            this.Simulation.FireLogonTriggers(this, isPooled: false);
+            this.OpenSession();
+            try
+            {
+                this.Simulation.FireLogonTriggers(this, isPooled: false);
+            }
+            catch
+            {
+                _ = this.CloseSession();
+                throw;
+            }
+            // Another thread may have disposed it meanwhile, finding it closed.
+            if (this.disposed)
+            {
+                _ = this.CloseSession();
+                throw new InvalidOperationException("The ConnectionString property has not been initialized.");
+            }
         }
-        catch
-        {
-            this.state = ConnectionState.Closed;
-            throw;
-        }
+        this.OnStateChange(OpenedByCaller);
     }
 
     /// <summary>
@@ -3288,6 +3548,11 @@ public sealed class SimulatedDbConnection : DbConnection
     /// </summary>
     internal void OpenSession()
     {
+        // One closed before its first login has had no session to end.
+        if (this.atFirstLogin is null)
+            (this.atFirstLogin, this.sessionEnded) = (SessionSettings.Capture(this), false);
+        else if (this.sessionEnded)
+            this.BeginAnotherSession(this.atFirstLogin);
         this.OriginalDatabaseName = this.pendingInitialCatalog ?? "";
         // Connection-string authentication. A User ID validates against the
         // CREATE LOGIN registry (one with no SQL login accepts anything, mirroring the
@@ -3310,9 +3575,10 @@ public sealed class SimulatedDbConnection : DbConnection
             {
                 throw SimulatedSqlException.CannotOpenDatabaseRequestedByLogin(catalog);
             }
-            this.ChangeDatabase(catalog);
+            Simulation.SwitchDatabase(this, catalog);
         }
         this.StartLoginSession(this.pendingUserId, "");
+        this.engineCalls.Reopen();
         this.state = ConnectionState.Open;
     }
 
@@ -3361,11 +3627,16 @@ public sealed class SimulatedDbConnection : DbConnection
     /// </remarks>
     protected override DbTransaction BeginDbTransaction(IsolationLevel isolationLevel)
     {
+        using var call = this.EnterEngine(ClosedConnection);
+        this.RequireOpen();
         using var culture = CultureScope.Engine();
         if (this.CurrentTransaction is { HoldsApiTransaction: true })
             throw new InvalidOperationException("SqlConnection does not support parallel transactions.");
+        if (isolationLevel == IsolationLevel.Chaos)
+            throw ClientEnumeration.NotSupported(isolationLevel);
         if (isolationLevel == IsolationLevel.Unspecified)
             isolationLevel = IsolationLevel.ReadCommitted;
+        this.RefuseBesideOpenReader();
         this.RefuseTransactionRequestWhileBulkTextWaits();
         this.RefuseApiRequest();
         if (this.OtherRequestsOutstanding())
@@ -3421,6 +3692,9 @@ public sealed class SimulatedDbConnection : DbConnection
     {
         return new SimulatedDbCommand(this.Simulation, this);
     }
+
+    /// <summary>A closed connection to the same simulation with this one's connection string.</summary>
+    object ICloneable.Clone() => new SimulatedDbConnection(this.Simulation) { ConnectionString = this.connectionString };
 
     /// <summary>Strongly-typed shadow over <see cref="DbConnection.CreateCommand"/>.</summary>
     public new SimulatedDbCommand CreateCommand() => new(this.Simulation, this);

@@ -445,7 +445,7 @@ public class AlterDatabaseOptionsTests
     {
         using var connection = (SimulatedDbConnection)new Simulation().CreateOpenConnection();
         var messages = new List<string>();
-        connection.InfoMessage += (_, e) => messages.Add($"{e.Errors[0].Number}:{e.Message}");
+        connection.InfoMessage += (_, e) => messages.AddRange(e.Errors.Select(static error => $"{error.Number}:{error.Message}"));
         _ = connection.CreateCommand("ALTER DATABASE simulated SET SUSPEND_FOR_SNAPSHOT_BACKUP = OFF").ExecuteNonQuery();
         AreEqual("3082:Database 'simulated' is not suspended for snapshot backup.", string.Join("\n", messages));
     }

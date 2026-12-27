@@ -283,7 +283,7 @@ public sealed partial class BinderErrorReportTests
         var simulation = new Simulation();
         using var connection = simulation.CreateOpenConnection();
         var printed = new List<string>();
-        ((SimulatedDbConnection)connection).InfoMessage += (_, e) => printed.Add(e.Message);
+        ((SimulatedDbConnection)connection).InfoMessage += (_, e) => printed.AddRange(e.Errors.Select(static error => error.Message));
         var ex = Throws<SimulatedSqlException>(() => connection.CreateCommand("create table t2 (a int);\nselect x1, x2\nfrom t2\nwhere x3 = 1;\nprint 'after'").ExecuteNonQuery());
         AreEqual("207:2:x3 207:2:x1 207:2:x2", Render(ex));
         IsEmpty(printed);

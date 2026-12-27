@@ -303,7 +303,7 @@ public class ClrContextConnectionTests
             "create trigger tn on t after insert as external name simclr.Ctx.TrigNest");
         using var connection = sim.CreateOpenConnection();
         var messages = new List<string>();
-        ((SimulatedDbConnection)connection).InfoMessage += (_, e) => messages.Add(e.Message);
+        ((SimulatedDbConnection)connection).InfoMessage += (_, e) => messages.AddRange(e.Errors.Select(static error => error.Message));
         using (var reader = connection.CreateCommand("insert t values (20, N'b'), (10, N'a')").ExecuteReader())
         {
             IsTrue(reader.Read());

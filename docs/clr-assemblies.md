@@ -282,7 +282,7 @@ A command's outcomes follow the provider:
 - `ExecuteScalar` answers the first result set's first value, `DBNull` for a NULL and null for no row, and raises only the errors before that result set — and the one that cut it short before its first row.
 - `ExecuteReader` walks the result sets; the error cutting one short surfaces from the `Read` that runs out of rows, one between result sets from `NextResult`, and the batch's later result sets stay readable after either.
   Each value's provider-specific form is its `SqlTypes` struct — a character string carrying its collation's locale — or its plain form for `date`, `time`, `datetime2` and `datetimeoffset`, and a `sql_variant` its base value's; a typed getter reads only its own column type (`InvalidCastException` otherwise), a NULL throws `SqlNullValueException`, and a read off a row "Invalid attempt to read when no data is present.".
-- What a command prints reaches only the connection's `InfoMessage` handlers, as one event per command; a CLR procedure a command calls sends its pipe output there too.
+- What a command prints reaches only the connection's `InfoMessage` handlers, as one event per `ExecuteNonQuery`; a CLR procedure a command calls sends its pipe output there too.
 - Parameters bind by name with or without their `@`; an untyped one takes its value's type (a string as `nvarchar` of its own length, a `decimal` at its own precision and scale, declared `numeric` as a typed one is too), a sized one cuts a longer string or binary value, and output, input-output and return-value parameters come back in both forms.
   `CommandType.StoredProcedure` runs `EXEC` of the named procedure.
 

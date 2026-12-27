@@ -69,7 +69,7 @@ public sealed class TriggerStreamingTests
         using var other = sim.CreateOpenConnection();
         var spid = Spid(connection);
         List<string> messages = [];
-        ((SimulatedDbConnection)connection).InfoMessage += (_, e) => messages.Add(e.Message);
+        ((SimulatedDbConnection)connection).InfoMessage += (_, e) => messages.AddRange(e.Errors.Select(static error => error.Message));
         using (var rows = ReadTwo(connection))
         {
             AreEqual("before", string.Join(",", messages));
@@ -316,7 +316,7 @@ public sealed class TriggerStreamingTests
             sim.ExecuteBatches("create table x (id int)", "create trigger tx on x after insert as select 1");
         using var connection = sim.CreateOpenConnection();
         List<string> messages = [];
-        ((SimulatedDbConnection)connection).InfoMessage += (_, e) => messages.Add(e.Message);
+        ((SimulatedDbConnection)connection).InfoMessage += (_, e) => messages.AddRange(e.Errors.Select(static error => error.Message));
         using (var reader = connection.CreateCommand("update t set v = v + 1 where id < 4; select @@rowcount").ExecuteReader())
         {
             IsTrue(reader.Read());

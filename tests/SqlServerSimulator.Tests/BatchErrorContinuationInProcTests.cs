@@ -218,7 +218,7 @@ public sealed class BatchErrorContinuationInProcTests
         _ = connection.CreateCommand("create table t (id int)").ExecuteNonQuery();
 
         var messages = new List<string>();
-        connection.InfoMessage += (_, e) => messages.Add(e.Message);
+        connection.InfoMessage += (_, e) => messages.AddRange(e.Errors.Select(static error => error.Message));
 
         using var batch = connection.CreateCommand(
             "insert t values (1); raiserror('just a note', 5, 1); insert t values (2)");

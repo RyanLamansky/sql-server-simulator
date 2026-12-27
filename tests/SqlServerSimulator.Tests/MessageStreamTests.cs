@@ -27,7 +27,7 @@ public sealed class MessageStreamTests
             _ = command.ExecuteNonQuery();
         }
         var log = new List<string>();
-        connection.InfoMessage += (_, e) => log.Add($"event {e.Errors[0].Number}: {e.Message}");
+        connection.InfoMessage += (_, e) => log.AddRange(e.Errors.Select(static error => $"event {error.Number}: {error.Message}"));
         return (connection, log);
     }
 

@@ -249,7 +249,7 @@ public sealed class FloatTests
     {
         using var connection = (SimulatedDbConnection)new Simulation().CreateOpenConnection();
         var messages = new List<string>();
-        connection.InfoMessage += (_, e) => messages.Add(e.Message);
+        connection.InfoMessage += (_, e) => messages.AddRange(e.Errors.Select(static error => error.Message));
         _ = connection.CreateCommand("declare @f float = -cast(0 as float); print @f").ExecuteNonQuery();
         AreEqual("-0", string.Join("\n", messages));
     }

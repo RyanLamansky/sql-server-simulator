@@ -26,6 +26,9 @@ partial class SimulatedSqlException
     /// </summary>
     internal static SimulatedSqlException CommandCancelled() => new(CommandCancelledMessage, 0, 11, 0);
 
+    /// <summary>What SqlClient adds to a cancelled command's error once it reads the server's acknowledgment (<see cref="SimulatedDbCommand"/>).</summary>
+    internal static SimulatedSqlException OperationCancelled() => new("Operation cancelled by user.", 0, 11, 0);
+
     private const string ExecutionTimeoutExpiredMessage =
         "Execution Timeout Expired.  The timeout period elapsed prior to completion of the operation or the server is not responding.";
 

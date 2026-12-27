@@ -1,6 +1,7 @@
 using System.Data;
 using System.Data.Common;
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using SqlServerSimulator.Storage;
 
 [module: SuppressMessage("Microsoft.Design", "CA1065:DoNotRaiseExceptionsInUnexpectedLocations", Scope = "member", Target = "~P:SqlServerSimulator.SimulatedDbParameter.DbType", Justification = "Mirrors SqlParameter inference: a CLR Value with no DbType mapping is surfaced as ArgumentException at property read, not later at command execution.")]
@@ -35,9 +36,15 @@ namespace SqlServerSimulator;
 /// pairs. Without the adapter (plain <c>UseSqlServer</c>) those casts
 /// still throw.
 /// </remarks>
-public sealed class SimulatedDbParameter : DbParameter
+public sealed class SimulatedDbParameter : DbParameter, IDbDataParameter, ICloneable
 {
     private DbType? dbType;
+
+    /// <summary>Whether <see cref="DbType"/> was set rather than left to the value.</summary>
+    internal bool HasDbType => this.dbType is not null;
+
+    /// <summary>The collection the parameter is in, which no other takes it from.</summary>
+    internal SimulatedDbParameterCollection? Owner;
 
     /// <summary>
     /// The typed engine value written back to an output-direction parameter
@@ -79,13 +86,17 @@ public sealed class SimulatedDbParameter : DbParameter
     /// </remarks>
     public override DbType DbType
     {
-        get => this.dbType ?? ParameterBinding.Infer(this.HeldValue);
+        get => this.dbType ?? (this.HeldValue is null or DBNull && this.typeAsDelivered is { } delivered ? delivered : ParameterBinding.Infer(this.HeldValue));
         set => this.dbType = value is not (DbType.SByte or DbType.UInt16 or DbType.UInt32 or DbType.UInt64 or DbType.VarNumeric) ? value
             : throw new ArgumentException($"No mapping exists from DbType {value} to a known SqlDbType.");
     }
 
     /// <inheritdoc/>
-    public override ParameterDirection Direction { get; set; } = ParameterDirection.Input;
+    public override ParameterDirection Direction
+    {
+        get;
+        set => field = ClientEnumeration.Defined(value);
+    } = ParameterDirection.Input;
 
     /// <inheritdoc/>
     public override bool IsNullable { get; set; }
@@ -93,9 +104,8 @@ public sealed class SimulatedDbParameter : DbParameter
     /// <inheritdoc/>
     /// <remarks>
     /// Mirrors ADO.NET: an unset or null-assigned name reads back as the empty
-    /// string, never null. Native DB-Library RPC callers (pymssql / FreeTDS)
-    /// send unnamed positional procedure parameters, which surface here as the
-    /// empty name and bind by position.
+    /// string, never null, until a collection it is added to names it
+    /// <c>Parameter1</c> and so on, as SqlClient's does.
     /// </remarks>
     [AllowNull]
     public override string ParameterName
@@ -108,11 +118,18 @@ public sealed class SimulatedDbParameter : DbParameter
     /// The length the parameter is declared with, in characters or bytes, which
     /// a longer <see cref="Value"/> is cut to as it is sent and an output value
     /// as it comes back; -1, or one past what the type holds, declares a
-    /// <c>max</c> type. 0 takes the length of the value, and an output
+    /// <c>max</c> type. Unset, it is the length of the value, and an output
     /// parameter without a value is refused with an
     /// <see cref="InvalidOperationException"/>.
     /// </summary>
-    public override int Size { get; set; }
+    public override int Size
+    {
+        get => this.DeclaredSize != 0 ? this.DeclaredSize : ParameterBinding.SizeOf(this.HeldValue);
+        set => this.DeclaredSize = value >= -1 ? value : throw new ArgumentException(string.Create(CultureInfo.InvariantCulture, $"Invalid parameter Size value '{value}'. The value must be greater than or equal to 0."));
+    }
+
+    /// <summary>The size that was set, 0 for none.</summary>
+    internal int DeclaredSize;
 
     /// <summary>
     /// The precision a <see cref="DbType.Decimal"/> parameter is declared
@@ -137,6 +154,82 @@ public sealed class SimulatedDbParameter : DbParameter
     /// <inheritdoc/>
     public override bool SourceColumnNullMapping { get; set; }
 
+    /// <inheritdoc/>
+    public override DataRowVersion SourceVersion
+    {
+        get;
+        set => field = ClientEnumeration.Defined(value);
+    } = DataRowVersion.Current;
+
+    // What a running batch has left in an output parameter, which the client
+    // sees once it is past the last result.
+    private bool holding;
+    private SqlValue? held;
+
+    // The type the running batch's parameter took from its value, and, once a
+    // batch has delivered NULL into it, the type it keeps until it is given
+    // another value.
+    private DbType? typeAsRun, typeAsDelivered;
+
+    /// <summary>Has what the batch about to run leaves in the parameter wait for <see cref="DeliverOutput"/>.</summary>
+    internal void HoldOutput()
+    {
+        if (this.Direction == ParameterDirection.Input || this.FromWire)
+            return;
+        this.holding = true;
+        this.held = null;
+        this.typeAsRun = null;
+    }
+
+    private void NoteTypeAsRun()
+    {
+        if (!this.HasDbType && this.typeAsRun is null && this.HeldValue is not null)
+            this.typeAsRun = this.DbType;
+    }
+
+    /// <summary>
+    /// Empties an output parameter whose batch has begun, as SqlClient does
+    /// once it has sent the call: read before the batch is over, or after one
+    /// that ends delivering nothing, it is null.
+    /// </summary>
+    internal void EmptyOutput()
+    {
+        if (!this.holding || this.Direction != ParameterDirection.Output)
+            return;
+        this.NoteTypeAsRun();
+        var inProviderForm = this.InProviderForm;
+        this.Value = null;
+        this.InProviderForm = inProviderForm;
+    }
+
+    /// <summary>Whether the parameter was given, and so gives back, a <see cref="System.Data.SqlTypes"/> value.</summary>
+    internal bool InProviderForm;
+
+    /// <summary>Whether <paramref name="output"/> waits for <see cref="DeliverOutput"/>.</summary>
+    internal bool HoldsBack(SqlValue output)
+    {
+        if (this.holding)
+            this.held = output;
+        return this.holding;
+    }
+
+    /// <summary>Gives the parameter the value that waited, if one did.</summary>
+    internal void DeliverOutput()
+    {
+        var arrived = this.held;
+        if (arrived is null)
+            this.EmptyOutput();
+        (this.holding, this.held) = (false, null);
+        if (arrived is not { } output)
+            return;
+        this.NoteTypeAsRun();
+        ParameterBinding.WriteBack(this, output);
+        this.typeAsDelivered = this.typeAsRun;
+    }
+
+    /// <summary>Forgets that a batch was to run: it was refused before it was sent, and leaves the parameter as it was.</summary>
+    internal void KeepOutput() => (this.holding, this.held) = (false, null);
+
     /// <summary>An output <c>decimal</c> of more digits than .NET's holds, which reading <see cref="Value"/> refuses, as SqlClient's does, rather than the execution that left it.</summary>
     internal System.Data.SqlTypes.SqlDecimal? WideOutput;
 
@@ -153,6 +246,8 @@ public sealed class SimulatedDbParameter : DbParameter
         {
             this.value = value;
             this.WideOutput = null;
+            this.InProviderForm = value is System.Data.SqlTypes.INullable;
+            this.typeAsDelivered = null;
         }
     }
 
@@ -170,4 +265,18 @@ public sealed class SimulatedDbParameter : DbParameter
 
     /// <inheritdoc/>
     public override void ResetDbType() => this.dbType = null;
+
+    /// <summary>The parameter's name.</summary>
+    public override string ToString() => this.ParameterName;
+
+    /// <summary>A parameter like this one, in no collection.</summary>
+    internal SimulatedDbParameter Clone()
+    {
+        var clone = (SimulatedDbParameter)this.MemberwiseClone();
+        clone.Owner = null;
+        (clone.holding, clone.held, clone.Bound, clone.ReadValue, clone.OutputSqlValue) = (false, null, null, null, null);
+        return clone;
+    }
+
+    object ICloneable.Clone() => this.Clone();
 }

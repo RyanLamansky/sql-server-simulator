@@ -88,7 +88,7 @@ public sealed class PartitioningTests
         var sim = new Simulation();
         using var connection = (SimulatedDbConnection)sim.CreateOpenConnection();
         var messages = new List<string>();
-        connection.InfoMessage += (_, e) => messages.Add(e.Message);
+        connection.InfoMessage += (_, e) => messages.AddRange(e.Errors.Select(static error => error.Message));
         using var command = connection.CreateCommand();
         command.CommandText = "create partition function a (int) as range left for values (10, 1, 5)";
         _ = command.ExecuteNonQuery();
@@ -248,7 +248,7 @@ public sealed class PartitioningTests
         var sim = new Simulation();
         using var connection = (SimulatedDbConnection)sim.CreateOpenConnection();
         var seen = new List<string>();
-        connection.InfoMessage += (_, e) => seen.Add(e.Message);
+        connection.InfoMessage += (_, e) => seen.AddRange(e.Errors.Select(static error => error.Message));
         using var command = connection.CreateCommand();
         command.CommandText = "create partition function pf (int) as range left for values (1, 10); create partition scheme ps as partition pf " + list;
         _ = command.ExecuteNonQuery();
@@ -300,7 +300,7 @@ public sealed class PartitioningTests
         _ = sim.ExecuteNonQuery("create partition function pf (int) as range left for values (1); create partition scheme ps as partition pf to ([PRIMARY], [PRIMARY])");
         using var connection = (SimulatedDbConnection)sim.CreateOpenConnection();
         var seen = new List<string>();
-        connection.InfoMessage += (_, e) => seen.Add(e.Message);
+        connection.InfoMessage += (_, e) => seen.AddRange(e.Errors.Select(static error => error.Message));
         using var command = connection.CreateCommand();
         command.CommandText = "alter partition scheme ps next used; alter partition scheme ps next used [PRIMARY]; alter partition scheme ps next used";
         _ = command.ExecuteNonQuery();
@@ -774,7 +774,7 @@ public sealed class PartitioningTests
         var sim = new Simulation();
         using var connection = (SimulatedDbConnection)sim.CreateOpenConnection();
         var seen = new List<string>();
-        connection.InfoMessage += (_, e) => seen.Add($"{e.Errors[0].Number}/{e.Errors[0].State}: {e.Message}");
+        connection.InfoMessage += (_, e) => seen.AddRange(e.Errors.Select(static error => $"{error.Number}/{error.State}: {error.Message}"));
         _ = connection.CreateCommand("create table a (x int, constraint ck1 check (x > 5)); create table b (x int, constraint ck2 check (x > 0)); insert a values (6), (7); alter table a switch partition 1 to b").ExecuteNonQuery();
         AreEqual("4903/1: Warning: The specified partition 1 for the table 'simulated.dbo.a' was ignored in ALTER TABLE SWITCH statement because the table is not partitioned.", seen.Single());
         AreEqual("0|2", Text(sim, "select concat((select count(*) from a), '|', (select count(*) from b))"));
@@ -856,7 +856,7 @@ public sealed class PartitioningTests
     {
         using var connection = (SimulatedDbConnection)new Simulation().CreateOpenConnection();
         var messages = new List<string>();
-        connection.InfoMessage += (_, e) => messages.Add(e.Message);
+        connection.InfoMessage += (_, e) => messages.AddRange(e.Errors.Select(static error => error.Message));
         using var command = connection.CreateCommand();
         command.CommandText = "create partition function pf (int) as range right for values (10); create partition scheme ps as partition pf all to ([primary])";
         _ = command.ExecuteNonQuery();

@@ -326,7 +326,7 @@ public sealed class CursorMultiSourceTests
         var sim = new Simulation();
         using var connection = sim.CreateOpenConnection();
         var messages = new List<string>();
-        ((SimulatedDbConnection)connection).InfoMessage += (_, e) => messages.Add(e.Message);
+        ((SimulatedDbConnection)connection).InfoMessage += (_, e) => messages.AddRange(e.Errors.Select(static error => error.Message));
         using (var command = connection.CreateCommand())
         {
             command.CommandText = $"""

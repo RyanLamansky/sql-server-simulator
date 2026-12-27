@@ -251,6 +251,16 @@ internal sealed class TdsSessionFixture : IDisposable
                         }
                         break;
                     }
+                case Tds.TokenReturnValue when response[i + 2 + 1 + (2 * response[i + 2]) + 7] == 0x26:
+                    {
+                        // Its place, name, status, user type and flags, then an int's type, length and value.
+                        var name = Encoding.Unicode.GetString(response, i + 3, 2 * response[i + 2]);
+                        i += 3 + (2 * response[i + 2]) + 7 + 2;
+                        var length = response[i++];
+                        tokens.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"VALUE {name} {(length == 0 ? "NULL" : BinaryPrimitives.ReadInt32LittleEndian(response.AsSpan(i)))}"));
+                        i += length;
+                        break;
+                    }
                 case Tds.TokenReturnStatus:
                     tokens.Add(string.Create(System.Globalization.CultureInfo.InvariantCulture, $"RET {BinaryPrimitives.ReadInt32LittleEndian(response.AsSpan(i))}"));
                     i += 4;

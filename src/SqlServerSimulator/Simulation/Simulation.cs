@@ -1963,6 +1963,7 @@ public sealed partial class Simulation
                     foreach (var message in DrainPendingMessages(batch.Connection))
                         yield return message;
                     yield return new SimulatedErrorOutcome(compileError);
+                    ReturnUncompiled(batch, compileError);
                     yield break;
                 }
                 batch.StatementsCompiledOnRun = compileContext.StatementsCompiledOnRun;
@@ -1975,7 +1976,7 @@ public sealed partial class Simulation
 
             var context = batch.Parser;
             context.MoveNextOptional();
-            var batchAborted = false;
+            SimulatedSqlException? endedBy = null;
             var endedSilently = false;
             var raised = false;
             using (var statements = DispatchStatementsUntil(batch, endKeyword: null).GetEnumerator())
@@ -1995,7 +1996,8 @@ public sealed partial class Simulation
                         endedSilently = true;
                         break;
                     }
-                    batchAborted |= statements.Current is SimulatedErrorOutcome { Exception: var ended } && EndsBatch(ended);
+                    if (statements.Current is SimulatedErrorOutcome { Exception: var ended } && EndsBatch(ended))
+                        endedBy = ended;
                     raised |= statements.Current is SimulatedErrorOutcome;
                     yield return statements.Current;
                 }
@@ -2034,7 +2036,7 @@ public sealed partial class Simulation
             // IMPLICIT_TRANSACTIONS exempts, as does a transaction another
             // request ended, which the scope reports with Msg 3998 instead.
             if (adHocScope
-                && !batchAborted
+                && endedBy is null
                 && !batch.Connection.ImplicitTransactions
                 && batch.Connection.ExecutingRequest is not { TransactionEndedUnder: true }
                 && !batch.Connection.ExecutionCancellationRequested
@@ -2045,7 +2047,7 @@ public sealed partial class Simulation
                 batch.Connection.LastErrorNumber = mismatch.Number;
                 yield return new SimulatedErrorOutcome(mismatch);
             }
-            WriteBackOutputParameters(batch);
+            WriteBackOutputParameters(batch, endedBy);
         }
         finally
         {
@@ -2238,7 +2240,7 @@ public sealed partial class Simulation
         // ReturnValue-direction parameter (at most one) gets pulled out and
         // its writeback happens after the call completes.
         var arguments = new List<ProcArgument>();
-        var returnValueWriteback = (DbParameter?)null;
+        var returnValueWriteback = (SimulatedDbParameter?)null;
         for (var argumentIndex = 0; argumentIndex < command.Parameters.Count; argumentIndex++)
         {
             var parameter = command.Parameters[argumentIndex];
@@ -2320,7 +2322,10 @@ public sealed partial class Simulation
 
         // ReturnValue writeback: the .rc slot was written by InvokeProcedure.
         if (returnValueWriteback is not null && batch.Variables.TryGetValue(".rc", out var rcSlot))
-            returnValueWriteback.Value = rcSlot.Value.IsNull ? DBNull.Value : rcSlot.Value.ToObject();
+        {
+            command.ReturnCode = rcSlot.Value.AsInt32;
+            ParameterBinding.WriteBack(returnValueWriteback, rcSlot.Value);
+        }
 
         // Output-slot key: the declared name for a named argument, else an
         // ordinal-derived sentinel (positional DB-Lib params share the empty
@@ -3521,7 +3526,7 @@ public sealed partial class Simulation
     /// at the next boundary keyword would read the broken statement's tail as
     /// statements of its own.
     /// </summary>
-    private static bool EndsBatch(SimulatedSqlException ex)
+    internal static bool EndsBatch(SimulatedSqlException ex)
         => ((IsDeferredCompileError(ex) || (ex.Class == 15 && !ex.RaisedByRaiserror)) && !ex.EndedCalledBatch) || ex.TerminatesBatch || ex.XactAbortPromoted || ex.IsAttention;
 
     /// <summary>
@@ -4165,7 +4170,10 @@ public sealed partial class Simulation
         var connection = context.Connection;
         if (fmtKeyword == Keyword.Select)
         {
-            var metadataSelection = Selection.Parse(context, QueryScope.Statement).AsStatementResult();
+            var metadataSelection = connection.NoBrowseTable ? ParseSelectStatement(context, browse: true) : Selection.Parse(context, QueryScope.Statement);
+            if (connection.NoBrowseTable && metadataSelection.IsSetOperationResult)
+                metadataSelection.Browse = Selection.SetOperationBrowseInfo(metadataSelection.Schema.Length);
+            metadataSelection = metadataSelection.AsStatementResult();
             connection.LastStatementRowCount = 0;
             if (metadataSelection.IntoTarget is null)
             {
@@ -4179,6 +4187,7 @@ public sealed partial class Simulation
                     ColumnOrigins = Selection.BaseColumnOrigins(metadataSelection),
                     ColumnIsComputed = Selection.ComputedColumnsOf(metadataSelection),
                     IsGrouped = metadataSelection.IsGrouped,
+                    Browse = metadataSelection.Browse,
                 };
             }
             else
@@ -4963,10 +4972,24 @@ public sealed partial class Simulation
     /// behavior of round-tripping mutations made by SQL-text in the batch
     /// (probe-confirmed against SQL Server 2025: a parameter sent in as 5,
     /// mutated by `SET @x = 999`, reads 999 from the caller's
-    /// <c>param.Value</c> after <c>ExecuteNonQuery</c>).
+    /// <c>param.Value</c> after <c>ExecuteNonQuery</c>), and with them the
+    /// batch's return code (<see cref="SimulatedDbCommand.ReturnCode"/>). A
+    /// batch a cancellation, a timeout or a run-time error
+    /// (<paramref name="endedBy"/>) ended delivers neither.
     /// </summary>
-    private static void WriteBackOutputParameters(BatchContext batch)
+    private static void WriteBackOutputParameters(BatchContext batch, SimulatedSqlException? endedBy)
     {
+        if (batch.Connection.ExecutionCancellationRequested)
+            return;
+        if (endedBy is not null)
+        {
+            if (IsDeferredCompileError(endedBy) || endedBy is { Class: 15, RaisedByRaiserror: false })
+                ReturnUncompiled(batch, endedBy);
+            return;
+        }
+        var command = batch.Parser.Command;
+        var returnCode = batch.Connection.LastErrorNumber;
+        command.ReturnCode = returnCode;
         foreach (var slot in batch.Variables.Values)
         {
             if (slot.Parameter is SimulatedDbParameter parameter
@@ -4980,11 +5003,28 @@ public sealed partial class Simulation
                 ParameterBinding.WriteBack(parameter, value);
             }
         }
-        // The batch runs as an sp_executesql call, whose return value is 0.
-        foreach (SimulatedDbParameter parameter in batch.Parser.Command.Parameters)
+        foreach (SimulatedDbParameter parameter in command.Parameters)
         {
             if (parameter.Direction == ParameterDirection.ReturnValue)
-                parameter.Value = 0;
+                ParameterBinding.WriteBack(parameter, SqlValue.FromInt32(returnCode));
+        }
+    }
+
+    /// <summary>
+    /// What a text that <paramref name="error"/> kept from compiling, or a
+    /// statement of it, returns: the error's number, and its output parameters
+    /// as they were sent, an output-only one NULL.
+    /// </summary>
+    private static void ReturnUncompiled(BatchContext batch, SimulatedSqlException error)
+    {
+        var command = batch.Parser.Command;
+        command.ReturnCode = error.Number;
+        foreach (SimulatedDbParameter parameter in command.Parameters)
+        {
+            if (parameter.Direction == ParameterDirection.ReturnValue)
+                ParameterBinding.WriteBack(parameter, SqlValue.FromInt32(error.Number));
+            else if (parameter is { Direction: ParameterDirection.Output, FromWire: false } && !TableValuedParameterBinding.CarriesTable(parameter))
+                ParameterBinding.WriteBack(parameter, SqlValue.Null(SqlType.GetByDbType(parameter.DbType)));
         }
     }
 

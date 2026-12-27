@@ -290,7 +290,7 @@ public sealed class SqlTransactionStatementTests
     {
         using var conn = NewSeededConnection();
         var messages = new List<string>();
-        ((SimulatedDbConnection)conn).InfoMessage += (_, e) => messages.Add(e.Message);
+        ((SimulatedDbConnection)conn).InfoMessage += (_, e) => messages.AddRange(e.Errors.Select(static error => error.Message));
         AreEqual(2, conn.CreateCommand("begin tran t1 with mark 'm'; begin tran t2 with mark 'm2'; select @@trancount").ExecuteScalar());
         _ = conn.CreateCommand("rollback").ExecuteNonQuery();
         Contains("The WITH MARK option only applies to the first BEGIN TRAN WITH MARK statement. The option is ignored.", messages);
@@ -301,7 +301,7 @@ public sealed class SqlTransactionStatementTests
     {
         using var conn = NewSeededConnection();
         var messages = new List<string>();
-        ((SimulatedDbConnection)conn).InfoMessage += (_, e) => messages.Add(e.Message);
+        ((SimulatedDbConnection)conn).InfoMessage += (_, e) => messages.AddRange(e.Errors.Select(static error => error.Message));
         AreEqual(2, conn.CreateCommand("begin tran t1; begin tran t2 with mark 'm2'; select @@trancount").ExecuteScalar());
         _ = conn.CreateCommand("rollback").ExecuteNonQuery();
         IsEmpty(messages);

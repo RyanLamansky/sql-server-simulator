@@ -437,6 +437,7 @@ public sealed partial class Simulation
         try
         {
             var connection = batch.Connection;
+            SimulatedSqlException? endedBy = null;
             for (var statement = 0; statement < entry.Plans.Length; statement++)
             {
                 if (statement > 0 && command.YieldsBetweenStatements)
@@ -630,6 +631,8 @@ public sealed partial class Simulation
                     // the batch, and propagates any other.
                     var settled = SettleReplayedError(batch, cutShort, rowSecurityMarks);
                     batch.BatchAborted = EndsBatch(settled);
+                    if (batch.BatchAborted)
+                        endedBy = settled;
                     if (!batch.BatchAborted && !IsStatementTerminating(settled))
                         ExceptionDispatchInfo.Throw(settled);
                     connection.LastErrorNumber = settled.AtAtErrorNumber;
@@ -662,7 +665,7 @@ public sealed partial class Simulation
                 batch.ReleaseStatementSchemaLocks();
             }
 
-            WriteBackOutputParameters(batch);
+            WriteBackOutputParameters(batch, endedBy);
         }
         finally
         {

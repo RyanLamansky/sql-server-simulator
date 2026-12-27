@@ -197,7 +197,7 @@ public sealed class GroupByAllTests
         connection.Open();
         _ = connection.CreateCommand(setup).ExecuteNonQuery();
         var log = new List<string>();
-        connection.InfoMessage += (_, e) => log.Add($"{e.Errors[0].Number}: {e.Message}");
+        connection.InfoMessage += (_, e) => log.AddRange(e.Errors.Select(static error => $"{error.Number}: {error.Message}"));
         return (connection, log);
     }
 

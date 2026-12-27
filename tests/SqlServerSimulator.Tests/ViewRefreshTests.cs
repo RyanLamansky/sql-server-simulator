@@ -71,7 +71,7 @@ public sealed class ViewRefreshTests
         sim.ExecuteBatches("create table rt (a int)", "create view rvs with schemabinding as select a from dbo.rt");
         using var connection = (SimulatedDbConnection)sim.CreateOpenConnection();
         var messages = new List<string>();
-        connection.InfoMessage += (_, e) => messages.Add(e.Message);
+        connection.InfoMessage += (_, e) => messages.AddRange(e.Errors.Select(static error => error.Message));
         _ = connection.CreateCommand("exec sp_refreshview 'rvs'").ExecuteNonQuery();
         CollectionAssert.AreEqual(new[] { "Metadata was not updated for the schema-bound object 'rvs'." }, messages);
     }

@@ -137,7 +137,7 @@ public sealed class CreateDropDatabaseTests
         using var connection = new Simulation().CreateDbConnection();
         connection.Open();
         var log = new List<string>();
-        connection.InfoMessage += (_, e) => log.Add($"{e.Errors[0].Number}: {e.Message}");
+        connection.InfoMessage += (_, e) => log.AddRange(e.Errors.Select(static error => $"{error.Number}: {error.Message}"));
         using var command = connection.CreateCommand();
         command.CommandText = "create database foo";
         _ = command.ExecuteNonQuery();

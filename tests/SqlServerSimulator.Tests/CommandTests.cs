@@ -104,16 +104,15 @@ public class CommandTests
         {
             using var otherConnectionTransaction = sim1con2.BeginTransaction();
 
+            // Judged as the command runs, as SqlClient does.
             using var doomedCommand = connection.CreateCommand();
-
-            _ = Throws<Exception>(() => doomedCommand.Transaction = otherConnectionTransaction);
+            doomedCommand.CommandText = "select 1";
+            doomedCommand.Transaction = otherConnectionTransaction;
+            AreEqual("The transaction is either not associated with the current connection or has been completed.", Throws<InvalidOperationException>(doomedCommand.ExecuteScalar).Message);
         }
 
-        using var connection2 = CreateOpenConnection();
-        using var transaction = connection.BeginTransaction();
-        using var command2 = connection2.CreateCommand();
-        _ = Throws<Exception>(() => command2.Transaction = transaction);
-        _ = Throws<Exception>(() => command2.Transaction = new TestTransaction());
+        using var command = connection.CreateCommand();
+        _ = Throws<InvalidCastException>(() => command.Transaction = new TestTransaction());
     }
 
     // SqlClient refuses to run a command on a connection that isn't open,

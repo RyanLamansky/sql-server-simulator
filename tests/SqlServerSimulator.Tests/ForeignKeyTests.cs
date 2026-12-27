@@ -1519,7 +1519,7 @@ public sealed class ForeignKeyTests
             "create table c (d int constraint f references p (d))");
         using var connection = sim.CreateOpenConnection();
         var messages = new List<string>();
-        ((SimulatedDbConnection)connection).InfoMessage += (_, e) => messages.Add(e.Message);
+        ((SimulatedDbConnection)connection).InfoMessage += (_, e) => messages.AddRange(e.Errors.Select(static error => error.Message));
         _ = connection.CreateCommand("alter index ux_d on p disable").ExecuteNonQuery();
         Assert.AreEqual("Warning: Foreign key 'f' on table 'c' referencing table 'p' was disabled as a result of disabling the index 'ux_d'.", string.Join("|", messages));
         Assert.AreEqual("1:1", connection.CreateCommand("select concat(is_disabled, ':', is_not_trusted) from sys.foreign_keys").ExecuteScalar());

@@ -83,13 +83,13 @@ internal static class ParameterBinding
     // single character; and past what the type holds a max type.
     private static BoundParameter BindSized(SimulatedDbParameter parameter, DbType dbType, object? raw, bool isRead, Database? database, int ordinal)
     {
-        var size = isRead ? SqlType.MaxLengthSentinel : parameter.Size;
+        var size = isRead ? SqlType.MaxLengthSentinel : parameter.DeclaredSize;
         if (size == 0 && parameter is { FromWire: false, Direction: ParameterDirection.InputOutput or ParameterDirection.Output, Value: null or DBNull })
             throw new InvalidOperationException($"{TargetOf(dbType).Name}[{ordinal}]: the Size property has an invalid size of 0.");
         var limit = dbType is DbType.String or DbType.StringFixedLength ? 4000 : 8000;
         if (size == 0 && !parameter.FromWire)
         {
-            size = parameter.Direction == ParameterDirection.Output ? 0 : LengthOf(parameter.Value);
+            size = LengthOf(parameter.Value);
             if (size == 0 && parameter.Direction != ParameterDirection.Input)
                 size = 1;
         }
@@ -97,15 +97,15 @@ internal static class ParameterBinding
         if (dbType == DbType.Binary)
         {
             var bytes = (byte[]?)value;
-            if (parameter.Size > 0 && bytes?.Length > parameter.Size)
-                bytes = bytes[..parameter.Size];
+            if (parameter.DeclaredSize > 0 && bytes?.Length > parameter.DeclaredSize)
+                bytes = bytes[..parameter.DeclaredSize];
             var binary = VarbinarySqlType.Get(size < 0 || size > limit ? SqlType.MaxLengthSentinel : size == 0 ? limit : size);
             return new(binary, binary.length, bytes is null ? SqlValue.Null(binary) : SqlValue.FromVarbinary(binary, bytes));
         }
 
         var text = (string?)value;
-        if (parameter.Size > 0 && text?.Length > parameter.Size)
-            text = text[..parameter.Size];
+        if (parameter.DeclaredSize > 0 && text?.Length > parameter.DeclaredSize)
+            text = text[..parameter.DeclaredSize];
         var collation = database?.Collation ?? Collation.Baseline;
         // SqlClient's encoder of an East Asian code page keeps a look-alike of
         // a character it lacks where the server's conversion has none (probed
@@ -247,7 +247,7 @@ internal static class ParameterBinding
     {
         if (!IsRead(parameter))
             return null;
-        var limit = parameter.Size > 0 ? parameter.Size : int.MaxValue;
+        var limit = parameter.DeclaredSize > 0 ? parameter.DeclaredSize : int.MaxValue;
         switch (parameter.Value, TargetOf(parameter.DbType))
         {
             case (Stream stream, var target) when target == typeof(byte[]):
@@ -299,7 +299,7 @@ internal static class ParameterBinding
             var parameter = parameters[i];
             if (!IsRead(parameter))
                 continue;
-            var limit = parameter.Size > 0 ? parameter.Size : int.MaxValue;
+            var limit = parameter.DeclaredSize > 0 ? parameter.DeclaredSize : int.MaxValue;
             switch (parameter.Value, TargetOf(parameter.DbType))
             {
                 case (Stream stream, var target) when target == typeof(byte[]):
@@ -335,6 +335,8 @@ internal static class ParameterBinding
     /// </summary>
     public static void WriteBack(SimulatedDbParameter parameter, SqlValue value)
     {
+        if (parameter.HoldsBack(value))
+            return;
         if (parameter.Direction != ParameterDirection.ReturnValue)
             parameter.OutputSqlValue = value;
         // The TDS endpoint sends the engine's value, which .NET's types can't
@@ -343,7 +345,7 @@ internal static class ParameterBinding
             return;
         try
         {
-            parameter.Value = parameter.Value is INullable ? SimulatedDbDataReader.ProviderValue(value)
+            parameter.Value = parameter.InProviderForm ? SimulatedDbDataReader.ProviderValue(value)
                 : value.IsNull ? DBNull.Value
                 : value.ToObject();
         }
@@ -353,6 +355,18 @@ internal static class ParameterBinding
             parameter.WideOutput = (SqlDecimal)SimulatedDbDataReader.ProviderValue(value);
         }
     }
+
+    /// <summary>The <see cref="SimulatedDbParameter.Size"/> SqlClient tells of a parameter given only <paramref name="value"/>: a string's or binary's length, and 1 for a byte or a character.</summary>
+    public static int SizeOf(object? value) => value switch
+    {
+        string text => text.Length,
+        byte[] bytes => bytes.Length,
+        char[] characters => characters.Length,
+        SqlString { IsNull: false } text => text.Value.Length,
+        SqlBinary { IsNull: false } bytes => bytes.Length,
+        byte or char => 1,
+        _ => 0,
+    };
 
     /// <summary>The <see cref="DbType"/> SqlClient infers for a parameter given only <paramref name="value"/>.</summary>
     public static DbType Infer(object? value) => value switch
