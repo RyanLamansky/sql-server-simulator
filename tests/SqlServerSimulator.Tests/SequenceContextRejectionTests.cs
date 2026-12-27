@@ -41,6 +41,13 @@ public sealed class SequenceContextRejectionTests
 
     // ---- the nested-query family (Msg 11719) ------------------------------
 
+    /// <summary>A condition's subquery refuses the <c>CREATE</c> of the procedure it is in.</summary>
+    [TestMethod]
+    [DataRow("if exists (select next value for dbo.s v) print 'x'")]
+    [DataRow("while (select next value for dbo.s) = 0 print 'x'")]
+    public void AProceduresCondition_IsMsg11719(string body)
+        => Msg11719(WithSequence(), $"create procedure p as {body}");
+
     [TestMethod]
     public void DerivedTable_IsMsg11719()
         => Msg11719(WithSequence(), "select * from (select next value for dbo.s as v) d");

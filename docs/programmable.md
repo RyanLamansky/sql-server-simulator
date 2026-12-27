@@ -519,6 +519,8 @@ Cascade behavior: a CHECK OPTION at any level "spans" the upstream views, matchi
 DELETE never fires Msg 550 (a row leaving the view is fine).
 
 **Errors** (all probe-confirmed verbatim against SQL Server 2025):
+- **A module's `CREATE` says nothing of a view or CTE that can't be written through** — Msg 4403, 4406, 4426, 4427, the partitioned views' own and a `DELETE`'s 4405 — which waits for the module to run.
+  A column list spanning two of a join's tables, and a derived table's own messages, refuse the `CREATE` (probed 2026-12-27 against SQL Server 2025).
 - **Msg 4403**: INSERT / UPDATE / DELETE through a view with aggregate / DISTINCT / GROUP BY — when the write names only plain columns.
   One naming a derived column (an aggregate, an expression, or a column an underlying view derived; an INSERT without a list names them all) is Msg 4406 instead, and an unknown name Msg 207, since real binds the written columns before refusing (`View.DerivedOutputColumns`, probed 2026-09-25).
   These refusals name the view as the statement wrote it — `v` or `dbo.v`, Msg 4406 included (probed 2026-10-01 against SQL Server 2025) — and in a batch whose compile deferred the target (a `#temp` the batch creates) they end the batch as real's compile-time refusal does.

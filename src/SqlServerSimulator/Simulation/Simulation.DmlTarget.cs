@@ -292,8 +292,9 @@ partial class Simulation
     /// derived, and Msg 4403 otherwise; a derived table's own messages for
     /// the union and the last.
     /// </summary>
-    private static SimulatedSqlException NonUpdatableViewError(View view, string writtenName, bool delete = false) =>
-        view.RejectionReason switch
+    private static SimulatedSqlException NonUpdatableViewError(View view, string writtenName, bool delete = false)
+    {
+        var refusal = view.RejectionReason switch
         {
             ViewUpdatabilityRejection.MultipleSources => SimulatedSqlException.ViewUpdateAffectsMultipleTables(writtenName),
             ViewUpdatabilityRejection.Union or ViewUpdatabilityRejection.UnionAll when delete && view.UnionLeadsWithJoin => SimulatedSqlException.ViewUpdateAffectsMultipleTables(writtenName),
@@ -301,6 +302,28 @@ partial class Simulation
             ViewUpdatabilityRejection.Union or ViewUpdatabilityRejection.UnionAll => SimulatedSqlException.ViewWithUnionNotUpdatable(writtenName, view.IsDerivedTable),
             _ => SimulatedSqlException.CannotUpdateNonUpdatableView(writtenName, view.IsDerivedTable),
         };
+        refusal.Errors[0].WaitsForRun = refusal.Number == 4405;
+        return refusal;
+    }
+
+    /// <summary>
+    /// What of <paramref name="error"/> the <c>CREATE</c> of a module reports,
+    /// null for nothing: a write to a view or common table expression real
+    /// can't write through is refused as the module runs, and only a column
+    /// list spanning two of a join's tables, or a <c>DEFAULT</c> written to a
+    /// view over a <c>UNION</c>, as it is created (probed 2026-12-27 against
+    /// SQL Server 2025).
+    /// </summary>
+    private static SimulatedSqlException? WithoutViewRefusals(SimulatedSqlException error)
+    {
+        List<SimulatedError> kept = [];
+        foreach (var entry in error.Errors)
+        {
+            if (!(entry.WaitsForRun || entry.Number is 4403 or 4406 or 4426 or 4427 or (>= 4431 and <= 4456 and not 4449)))
+                kept.Add(entry);
+        }
+        return kept.Count == error.Errors.Count ? error : kept.Count == 0 ? null : SimulatedSqlException.Aggregate([], kept);
+    }
 
     /// <summary>
     /// The name Msg 334 gives a write's target: the table as written, or,

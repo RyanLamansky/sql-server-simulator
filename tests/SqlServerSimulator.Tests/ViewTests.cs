@@ -761,4 +761,41 @@ public sealed class ViewTests
         Assert.AreEqual("CREATE VIEW failed because column 'c1025' in view 'vbig' exceeds the maximum of 1024 columns.", ex.Errors[0].Message);
         Assert.AreEqual("vbig", ex.Procedure);
     }
+
+    /// <summary>
+    /// A module writing to a view that can't be written through is created and
+    /// refused as it runs, while a column list spanning two of a join's tables
+    /// is refused at the <c>CREATE</c>, as is any other error of the statement
+    /// (probed 2026-12-27 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("delete joined", 0, 4405)]
+    [DataRow("with q as (select x.a from t1 x join t2 y on y.a = x.a) delete q", 0, 4405)]
+    [DataRow("delete grouped", 0, 4403)]
+    [DataRow("update grouped set n = 1", 0, 4406)]
+    [DataRow("insert grouped values (1, 2)", 0, 4406)]
+    [DataRow("insert unioned values (1)", 0, 4406)]
+    [DataRow("delete unioned", 0, 4426)]
+    [DataRow("delete members", 0, 4440)]
+    [DataRow("merge grouped g using t1 s on s.a = g.a when matched then delete;", 0, 4403)]
+    [DataRow("update joined set b = 1, c = 2", 4405, 2812)]
+    [DataRow("insert members (a) values (default)", 4449, 2812)]
+    [DataRow("update members set b = default", 4449, 2812)]
+    [DataRow("update q set a = 1 from (select a, count(*) n from t1 group by a) q", 4418, 2812)]
+    [DataRow("delete joined where nosuch = 1", 207, 2812)]
+    public void AModuleWritingToAView(string body, int created, int run)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches(
+            "create table t1 (a int, b int); create table t2 (a int, c int); insert t1 values (1, 1); insert t2 values (1, 1)",
+            "create view joined as select x.a, x.b, y.c from t1 x join t2 y on y.a = x.a",
+            "create view grouped as select a, count(*) n from t1 group by a",
+            "create view unioned as select a from t1 union select a from t2",
+            "create view members as select a, b from t1 union all select a, c from t2");
+        if (created == 0)
+            _ = simulation.ExecuteNonQuery($"create procedure p as {body}");
+        else
+            Assert.HasCount(1, simulation.AssertSqlError($"create procedure p as {body}", created).Errors);
+        Assert.AreEqual(run, simulation.ExecuteScalar("begin try exec p end try begin catch select error_number() end catch"));
+    }
 }

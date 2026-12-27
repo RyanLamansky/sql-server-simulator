@@ -36,6 +36,12 @@ public sealed class SimulatedError
     /// </summary>
     internal bool SendsNow;
 
+    /// <summary>
+    /// Set on a refusal real raises as the statement compiles to run, where the
+    /// <c>CREATE</c> of a module holding it says nothing.
+    /// </summary>
+    internal bool WaitsForRun;
+
     internal SimulatedError(byte @class, int lineNumber, string message, int number, string procedure, string server, string source, byte state)
     {
         this.Class = @class;

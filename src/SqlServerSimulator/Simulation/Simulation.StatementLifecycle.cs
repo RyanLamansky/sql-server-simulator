@@ -905,9 +905,10 @@ partial class Simulation
                 // statements to the compile when the module runs, but for an
                 // invalid collation or a temporary table the body creates
                 // twice (probed 2026-10-20).
-                if (!batch.BindReportClosed && !(batch.CurrentStatement.CreatesTable && !batch.CompilingForRun && ex.Number is not (448 or 2714)))
+                if (!batch.BindReportClosed && !(batch.CurrentStatement.CreatesTable && !batch.CompilingForRun && ex.Number is not (448 or 2714))
+                    && (batch.CompilingForRun ? ex : WithoutViewRefusals(ex)) is { } reported)
                 {
-                    bindErrors.Insert(Math.Min(this.gatheredBefore, bindErrors.Count), ex);
+                    bindErrors.Insert(Math.Min(this.gatheredBefore, bindErrors.Count), reported);
                     batch.BindReportClosed = ex.Number == 6314 || ex.Errors.Any(static entry => entry.Number == 1750);
                 }
                 this.Ending = StatementEnding.GatheredBindError;

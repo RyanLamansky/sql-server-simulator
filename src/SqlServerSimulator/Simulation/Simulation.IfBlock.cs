@@ -288,7 +288,8 @@ partial class Simulation
         try
         {
             condition.Bind(batch, NoColumnTypeResolver);
-            return null;
+            // The body's statements leave nothing of what the condition holds.
+            return batch.IsSkipping && batch.CurrentStatement.PendingCompileRefusal is { } pending && !DefersWithItsStatement(batch, pending) ? pending : null;
         }
         catch (SimulatedSqlException error)
         {
