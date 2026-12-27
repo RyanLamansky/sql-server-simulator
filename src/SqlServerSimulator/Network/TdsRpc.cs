@@ -123,6 +123,8 @@ internal sealed class TdsRpcRequest
             0xF5 => DecodeVector(reader, name, isOutput),
             _ => throw new NotSupportedException($"Unrecognized TDS RPC parameter type token 0x{token:X2}."),
         };
+        if (parameter.Value switch { SqlValue value => value.IsNotFinite, double value => !double.IsFinite(value), float value => !float.IsFinite(value), _ => false })
+            throw SimulatedSqlException.RpcValueNotFinite(ordinal, name, token == 0x62 ? SqlType.SqlVariant : parameter.DbType == DbType.Single ? SqlType.Real : SqlType.Float);
         // fDefaultValue: the client left the parameter to its default — SqlClient's
         // C# null Value — so it binds as not supplied rather than as NULL.
         parameter.IsDefault = (status & 0x02) != 0;

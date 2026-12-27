@@ -1254,6 +1254,29 @@ partial class SimulatedSqlException
         new($"The incoming tabular data stream (TDS) remote procedure call (RPC) protocol stream is incorrect. Parameter {ordinal} (\"{parameterName}\"): The supplied value is not a valid instance of data type {typeName}. Check the source data for invalid values. An example of an invalid value is data of numeric type with scale greater than precision.", 8023, 16, 4);
 
     /// <summary>
+    /// Msg 8023: a client sent an infinity or a NaN as the <c>float</c>,
+    /// <c>real</c> or <c>sql_variant</c> parameter <paramref name="ordinal"/>
+    /// of its request (probed 2026-12-27 against SQL Server 2025).
+    /// </summary>
+    internal static SimulatedSqlException RpcValueNotFinite(int ordinal, string parameterName, SqlType type)
+    {
+        var refused = new SimulatedSqlException($"The incoming tabular data stream (TDS) remote procedure call (RPC) protocol stream is incorrect. Parameter {ordinal} (\"{parameterName}\"): {NotAnInstance(type)}", 8023, 16, 1);
+        refused.PreserveDiagnostics(1, null);
+        return refused;
+    }
+
+    /// <summary>Msg 8043: <see cref="RpcValueNotFinite"/> of a value in a table-valued parameter's row, which real numbers 1 whatever its place.</summary>
+    internal static SimulatedSqlException TableValuedParameterValueNotFinite(int row, int column, SqlType type) =>
+        new($"The incoming tabular data stream (TDS) remote procedure call (RPC) protocol stream is incorrect. Table-valued parameter 1 (\"\"), row {row}, column {column}: {NotAnInstance(type)}", 8043, 16, 1);
+
+    /// <summary>Msg 7339: <see cref="RpcValueNotFinite"/> of a value in a bulk load's row.</summary>
+    internal static SimulatedSqlException BulkLoadValueNotFinite(string column) =>
+        new($"OLE DB provider 'STREAM' for linked server '(null)' returned invalid data for column '[!BulkInsert].{column}'.", 7339, 16, 1);
+
+    private static string NotAnInstance(SqlType type) =>
+        $"The supplied value is not a valid instance of data type {type.SqlServerName}. Check the source data for invalid values. An example of an invalid value is data of numeric type with scale greater than precision.";
+
+    /// <summary>
     /// Mimics SQL Server error 8018: a request's <c>text</c>, <c>ntext</c> or
     /// <c>image</c> parameter marked for output, <paramref name="token"/> the
     /// wire's type byte. Probed 2026-12-27 against SQL Server 2025.

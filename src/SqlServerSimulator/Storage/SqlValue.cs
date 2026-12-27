@@ -1042,6 +1042,15 @@ internal readonly partial struct SqlValue : IEquatable<SqlValue>, IComparable<Sq
     /// <summary>Returns the value as <see cref="double"/>. Throws if NULL or not a float value.</summary>
     public double AsDouble => this.As(SqlType.Float, BitConverter.Int64BitsToDouble);
 
+    /// <summary>
+    /// Whether this is an infinity or a NaN, which no <c>float</c> or
+    /// <c>real</c> holds: only a client can send one, and real refuses it.
+    /// </summary>
+    public bool IsNotFinite => !this.IsNull
+        && (this.Type == SqlType.Float ? !double.IsFinite(this.AsDouble)
+            : this.Type == SqlType.Real ? !float.IsFinite(this.AsSingle)
+            : this.Type is SqlVariantSqlType && this.AsVariantInner.IsNotFinite);
+
     /// <summary>Returns the value as <see cref="float"/>. Throws if NULL or not a real value.</summary>
     public float AsSingle => this.As(SqlType.Real, p => BitConverter.Int32BitsToSingle((int)p));
 

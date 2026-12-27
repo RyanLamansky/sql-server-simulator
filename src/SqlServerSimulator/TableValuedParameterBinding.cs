@@ -115,6 +115,18 @@ internal static class TableValuedParameterBinding
 
     // The number a client's parameter has in its request, which a return value
     // is no part of.
+    /// <summary>
+    /// The number <paramref name="parameter"/> has in the request SqlClient
+    /// makes of <paramref name="command"/>: a text's follow it and the
+    /// declarations, as <c>sp_executesql</c>'s arguments.
+    /// </summary>
+    public static int PlaceInRequest(SimulatedDbParameter parameter, SimulatedDbCommand command) =>
+        PositionOf(parameter, command.Parameters) + (command.CommandType == CommandType.StoredProcedure ? 0 : 2);
+
+    /// <summary><paramref name="parameter"/>'s name as SqlClient sends it.</summary>
+    public static string SentName(SimulatedDbParameter parameter) =>
+        parameter.ParameterName is { Length: > 0 } name && name[0] != '@' ? "@" + name : parameter.ParameterName;
+
     private static int PositionOf(SimulatedDbParameter parameter, SimulatedDbParameterCollection among)
     {
         var position = 1;
@@ -151,25 +163,26 @@ internal static class TableValuedParameterBinding
 
     private static void Fill(object? source, TableType type, HeapTable table, BatchContext batch)
     {
+        var number = 0;
         switch (source)
         {
             case DataTable rows:
                 RequireColumns(rows.Columns.Count, type, defaulted: null);
                 foreach (DataRow row in rows.Rows)
-                    Insert(row.ItemArray, table, batch);
+                    Insert(row.ItemArray, ++number, table, batch);
                 break;
             case IDataReader reader:
                 RequireColumns(reader.FieldCount, type, defaulted: null);
                 var read = new object?[reader.FieldCount];
                 while (reader.Read())
-                    Insert(ValuesOf(reader, read), table, batch);
+                    Insert(ValuesOf(reader, read), ++number, table, batch);
                 break;
             case TableValuedParameterData sent:
                 if (sent.IsNull)
                     return;
                 RequireColumns(sent.Defaulted.Length, type, sent.Defaulted);
                 foreach (var row in sent.Rows)
-                    Insert(row, sent.Defaulted, table, batch);
+                    Insert(row, sent.Defaulted, ++number, table, batch);
                 break;
             case IEnumerable<IDataRecord> records:
                 object?[]? values = null;
@@ -182,7 +195,7 @@ internal static class TableValuedParameterBinding
                         RequireColumns(record.FieldCount, type, defaulted);
                         values = new object?[record.FieldCount];
                     }
-                    Insert(ValuesOf(record, values), table, batch, defaulted);
+                    Insert(ValuesOf(record, values), ++number, table, batch, defaulted);
                 }
                 if (values is null)
                     throw new ArgumentException("There are no records in the SqlDataRecord enumeration. To send a table-valued parameter with no rows, use a null reference for the value instead.");
@@ -244,12 +257,16 @@ internal static class TableValuedParameterBinding
     }
 
     // Each value a CLR one, converted to its column's type.
-    private static void Insert(object?[] values, HeapTable table, BatchContext batch, bool[]? defaulted = null)
+    private static void Insert(object?[] values, int number, HeapTable table, BatchContext batch, bool[]? defaulted = null)
     {
         var row = new SqlValue[table.Columns.Length];
         for (var i = 0; i < row.Length; i++)
         {
             var column = table.Columns[i];
+            if (values[i] is double and (double.NaN or double.PositiveInfinity or double.NegativeInfinity))
+                throw SimulatedSqlException.TableValuedParameterValueNotFinite(number, i + 1, SqlType.Float);
+            if (values[i] is float and (float.NaN or float.PositiveInfinity or float.NegativeInfinity))
+                throw SimulatedSqlException.TableValuedParameterValueNotFinite(number, i + 1, SqlType.Real);
             row[i] = defaulted?[i] == true ? DefaultOf(column, batch)
                 : values[i] is null or DBNull ? SqlValue.Null(column.Type)
                 : Simulation.CoerceForParameterRow(column.Type.ConvertParameter(values[i]!), column, table, batch);
@@ -259,12 +276,14 @@ internal static class TableValuedParameterBinding
 
     // Each value of the type the client declared its column with, and none for
     // a column it left to the default.
-    private static void Insert(SqlValue[] values, bool[] defaulted, HeapTable table, BatchContext batch)
+    private static void Insert(SqlValue[] values, bool[] defaulted, int number, HeapTable table, BatchContext batch)
     {
         var row = new SqlValue[table.Columns.Length];
         for (var i = 0; i < row.Length; i++)
         {
             var column = table.Columns[i];
+            if (!defaulted[i] && values[i].IsNotFinite)
+                throw SimulatedSqlException.TableValuedParameterValueNotFinite(number, i + 1, values[i].Type);
             row[i] = defaulted[i] ? DefaultOf(column, batch) : Simulation.CoerceForParameterRow(values[i], column, table, batch);
         }
         Simulation.InsertTableValuedParameterRow(table, row, batch);

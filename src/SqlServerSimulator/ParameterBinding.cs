@@ -40,6 +40,9 @@ internal static class ParameterBinding
             parameter.Bound = TableValuedParameterBinding.CarriesTable(parameter) || parameter.Direction == ParameterDirection.ReturnValue
                 ? null
                 : Bind(parameter, database, i);
+            // The endpoint judges what it reads, by its place in the request.
+            if (parameter is { FromWire: false, Bound.Value: { IsNotFinite: true } value, Direction: not ParameterDirection.Output })
+                throw SimulatedSqlException.RpcValueNotFinite(TableValuedParameterBinding.PlaceInRequest(parameter, command), TableValuedParameterBinding.SentName(parameter), value.Type);
         }
     }
 

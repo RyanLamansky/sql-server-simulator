@@ -28,6 +28,14 @@ partial class Simulation
         }
         batch.Connection.Session.CurrentCommand = "BULK INSERT";
         var rows = readRows();
+        foreach (var row in rows)
+        {
+            for (var i = 0; i < row.Length; i++)
+            {
+                if (row[i].IsNotFinite)
+                    throw SimulatedSqlException.BulkLoadValueNotFinite(plan.TargetColumns[i].Name);
+            }
+        }
         return new SimulatedNonQuery(RunMutation(context, parser => this.BulkInsertRows(plan, rows, parser)).RecordsAffected);
     }
 

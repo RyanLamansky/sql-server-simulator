@@ -269,4 +269,41 @@ public sealed class RpcParameterTypeTests
         await using var read = new SqlCommand("select count(*) from t where val is null", connection);
         AreEqual(1, await read.ExecuteScalarAsync(TestContext.CancellationToken));
     }
+
+    /// <summary>An infinity or a NaN is refused as real refuses it, in a parameter, a table's row and a bulk load's.</summary>
+    [TestMethod]
+    public async Task NonFinite_IsRefused()
+    {
+        var simulation = new Simulation();
+        await using var listener = await simulation.ListenLocalAsync(0, TestContext.CancellationToken);
+        await using var connection = await Wire.OpenAsync(listener, TestContext.CancellationToken);
+        await using var setup = new SqlCommand("create type rows as table (f float); create table t (f float, r real)", connection);
+        _ = await setup.ExecuteNonQueryAsync(TestContext.CancellationToken);
+        async Task<SqlException> Refused(SqlDbType type, object value)
+        {
+            await using var command = new SqlCommand("select 1", connection);
+            command.Parameters.Add("@f", type).Value = value;
+            if (type == SqlDbType.Structured)
+                command.Parameters[0].TypeName = "rows";
+            return await ThrowsAsync<SqlException>(() => command.ExecuteScalarAsync(TestContext.CancellationToken));
+        }
+
+        foreach (var (type, value, name) in new (SqlDbType, object, string)[] { (SqlDbType.Float, double.NaN, "float"), (SqlDbType.Real, float.PositiveInfinity, "real"), (SqlDbType.Variant, double.NegativeInfinity, "sql_variant") })
+        {
+            var refused = await Refused(type, value);
+            AreEqual(8023, refused.Number);
+            Contains($"Parameter 3 (\"@f\"): The supplied value is not a valid instance of data type {name}.", refused.Message);
+        }
+
+        using var rows = new DataTable();
+        _ = rows.Columns.Add("f", typeof(double));
+        _ = rows.Rows.Add(double.NaN);
+        AreEqual(8043, (await Refused(SqlDbType.Structured, rows)).Number);
+        using var bulk = new SqlBulkCopy(connection) { DestinationTableName = "t" };
+        var unloaded = await ThrowsAsync<SqlException>(() => bulk.WriteToServerAsync(rows, TestContext.CancellationToken));
+        AreEqual(7339, unloaded.Number);
+        AreEqual("OLE DB provider 'STREAM' for linked server '(null)' returned invalid data for column '[!BulkInsert].f'.", unloaded.Message);
+        await using var count = new SqlCommand("select count(*) from t", connection);
+        AreEqual(0, await count.ExecuteScalarAsync(TestContext.CancellationToken));
+    }
 }

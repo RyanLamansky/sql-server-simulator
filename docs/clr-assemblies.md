@@ -343,6 +343,8 @@ The strong-named case is unprobed.
   Real's `SAFE` host refuses both `CultureInfo.CurrentCulture` and `Thread.CurrentThread.CurrentCulture` assignments with a `SecurityException` (`Request for the permission of type 'System.Security.Permissions.SecurityPermission, mscorlib, …' failed.` at `System.Threading.Thread.set_CurrentCulture`, probed 2026-10-04 and 2026-10-06 against SQL Server 2025); here the assignment succeeds and lasts until the call returns, since .NET's setter offers no point to refuse it at.
 - **A context-connection error's report shows the provider's public frames only.**
   Real's names `SqlConnection.OnError`, `SqlInternalConnectionSmi` and the rest of the in-process plumbing, which has no counterpart here.
+- **An error that ends a context command's batch leaves the caller's going.**
+  On real a `THROW` in one ends the caller's batch too, as itself and past the routine's own `catch`, and so does an error under an `XACT_ABORT` the command set, as Msg 6522, the caller's global cursors going with the batch (probed 2026-12-27).
 - **A command's result sets are read to the end when it runs**, so a routine that writes between two `Read` calls can't change what the reader returns, as it could on real.
 - **`sp_describe_first_result_set`'s Msg 11515 comes from the metadata-only mode**, so a plain `SET FMTONLY ON` followed by `EXEC` of a CLR procedure raises it too; that shape is unprobed.
 - **An implicit conversion between a user-defined type and a string or `xml` with `clr enabled` off** — an `INSERT` of `'3,4'` into the type's column, a comparison with a string — is Msg 6263 as the statement runs, where real refuses the batch as it compiles (probed 2026-10-17 against SQL Server 2025).

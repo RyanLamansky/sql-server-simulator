@@ -39,6 +39,7 @@ internal sealed partial class TdsSession
             // unknown CLR-UDT type name → Msg 8064, invalid spatial bytes →
             // Msg 8023) is raised from the parser; surface it as a real error
             // rather than letting it escape the session's crash boundary.
+            Simulation.NoteRefusedRequest(this.connection!, ex);
             WriteErrors(writer, ex);
             writer.WriteDoneToken(Tds.TokenDoneProc, Tds.DoneError, 0, StatementDoneKind.Execute);
             return;

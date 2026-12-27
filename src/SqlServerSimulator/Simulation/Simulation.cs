@@ -1544,7 +1544,15 @@ public sealed partial class Simulation
             }
             // What the client sends is settled before its request starts, a
             // stream among its parameters read.
-            ParameterBinding.BindAll(command);
+            try
+            {
+                ParameterBinding.BindAll(command);
+            }
+            catch (SimulatedSqlException refused) when (command.Connection is { } refusing)
+            {
+                NoteRefusedRequest(refusing, refused);
+                throw;
+            }
             // The request's starting event fires once it has the session, its
             // completed event once its outcomes are through.
             var xeStarted = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -3135,6 +3143,13 @@ public sealed partial class Simulation
     /// </summary>
     private static bool IsStatementTerminating(SimulatedSqlException ex)
         => (ex.Class is >= 11 and <= 16 || (ex.RaisedByRaiserror && ex.Class <= 19)) && ex.Number != 1205;
+
+    /// <summary>What a request refused for the values it brings leaves its session, as an error that ends a batch does.</summary>
+    internal static void NoteRefusedRequest(SimulatedDbConnection connection, SimulatedSqlException refused)
+    {
+        ApplyXactAbortPromotion(connection, refused);
+        connection.LastErrorNumber = refused.Number;
+    }
 
     /// <summary>
     /// Applies <c>SET XACT_ABORT ON</c>'s error promotion to
