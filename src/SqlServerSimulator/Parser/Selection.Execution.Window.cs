@@ -37,6 +37,7 @@ internal sealed partial class Selection
         List<WindowExpression> windows,
         SqlType[] windowOperandTypes,
         SqlType[] windowResultTypes,
+        bool writesRows,
         BatchContext batch, Func<MultiPartName, SqlValue>? outerResolver)
     {
         // Equality-seek narrowing before the window buffer fills: a window
@@ -211,8 +212,16 @@ internal sealed partial class Selection
             var ranked = RankingFor<SqlValue[]>(orderBy, top, offsetCount, fetchCount, arrivalTies: sortsDistinct);
             ranked.AddAll(materialized);
             NoteSortWorktable(batch, sources, orderBy, expressions);
+            // A DISTINCT's own sort stands above the numbering.
+            var renumbered = writesRows || sortsDistinct ? [] : NumbersInOutputOrder(windows, orderBy, expressions, outputColumnNames, sources);
+            var number = (long)(offsetCount ?? 0);
             foreach (var entry in ranked.Rank(offsetCount ?? 0, RankWindowEnd(top, offsetCount, fetchCount, ranked.Count)))
+            {
+                number++;
+                foreach (var ordinal in renumbered)
+                    entry.Payload[ordinal] = SqlValue.FromInt64(number);
                 yield return entry.Payload;
+            }
             yield break;
         }
 
@@ -252,6 +261,37 @@ internal sealed partial class Selection
                 return false;
         }
         return true;
+    }
+
+    /// <summary>
+    /// The projected <c>ROW_NUMBER()</c>s that number the rows as the query's
+    /// own <paramref name="orderBy"/> leaves them: those whose ordering is
+    /// constant, <c>ROW_NUMBER() OVER (ORDER BY (SELECT 1))</c>, with no window
+    /// that sorts after them in the select list, where the query orders by
+    /// columns alone. Real numbers there above its last sort, and below it
+    /// under a computed term or one that reads a window (probed 2026-12-27
+    /// against SQL Server 2025).
+    /// </summary>
+    private static List<int> NumbersInOutputOrder(List<WindowExpression> windows, List<OrderBySpec> orderBy, List<Expression> expressions, string[] outputColumnNames, FromSource[] sources)
+    {
+        var ordinals = new List<int>();
+        for (var w = windows.Count - 1; w >= 0 && windows[w] is { Kind: WindowKind.RowNumber, PartitionBy: [], OrdersByConstants: true } window; w--)
+        {
+            if (ProjectedWindowOrdinal(expressions, window) is >= 0 and var ordinal)
+                ordinals.Add(ordinal);
+        }
+        return ordinals.Count > 0 && orderBy.TrueForAll(NamesAColumn) ? ordinals : [];
+
+        bool NamesAColumn(OrderBySpec spec)
+        {
+            var term = Peel(spec.IsOrdinal ? expressions[spec.Ordinal - 1] : spec.Expr!);
+            if (!spec.IsOrdinal && spec.MayNameAlias && term is Reference { ReferencedName: { ImmediateQualifier: null } name }
+                && Array.FindIndex(outputColumnNames, column => BuiltInToken.Equals(column, name.Leaf)) is >= 0 and var projected)
+            {
+                term = Peel(expressions[projected]);
+            }
+            return term is Reference reference && TryResolveSourceColumn(sources, reference.ReferencedName) is not null;
+        }
     }
 
     /// <summary>

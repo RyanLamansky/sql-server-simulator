@@ -231,6 +231,12 @@ The query here runs on the caller's own thread, where the wait could never end, 
 - **`EXEC … AT DATA_SOURCE`**.
   The ad hoc `OPENROWSET` over a provider rides this machinery with a transient server named `(null)` — see [`bulk-and-adhoc.md`](bulk-and-adhoc.md#ad-hoc-provider-rowsets).
 
+## This server's own name
+
+A four-part name whose server part is `@@SERVERNAME` is the three-part name behind it, read, written, called and named by a synonym as a local object is (`BatchContext.WithoutLocalServer`, probed 2026-12-27 against SQL Server 2025).
+Its database and schema have to be written, but in a procedure's name, or it is Msg 7313 naming the provider `Local Server`; a function's stays a remote call, Msg 4122 or 344, and `OPENQUERY` over it Msg 7411, its data access being off.
+Real lets `sp_serveroption` turn that on, which makes it a loopback; that isn't modeled yet.
+
 ## sys.servers shape
 
 The view carries real's 26 columns (probed 2026-09-26 against SQL Server 2025); the ones with a rule of their own:

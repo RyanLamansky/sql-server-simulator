@@ -1307,4 +1307,28 @@ public sealed class MergeTests
             }
         }
     }
+
+    /// <summary><c>$action</c> reads anywhere in an <c>OUTPUT</c> list's expressions, undelimited (probed 2026-12-27 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("'a' + $action", "aDELETE,aINSERT,aUPDATE")]
+    [DataRow("case when $action = 'INSERT' then 'i' else lower($action) end", "delete,i,update")]
+    [DataRow("iif($ACTION = N'INSERT', 'new', $action)", "DELETE,new,UPDATE")]
+    [DataRow("concat($action, coalesce(inserted.id, deleted.id))", "DELETE3,INSERT7,UPDATE1")]
+    [DataRow("case $action when 'DELETE' then 'd' end", "d")]
+    [DataRow("case when $action like 'I%' and inserted.id > 3 then 'big' else substring($action, 1, 1) end", "big,D,U")]
+    public void Action_InsideAnExpression(string item, string expected)
+    {
+        const string Merge = "merge t using (values (1), (7)) s(id) on t.id = s.id when matched then update set v = 10 when not matched then insert values (s.id, 5) when not matched by source and t.id = 3 then delete";
+        const string Table = "create table t (id int primary key, v int); insert t values (1, 1), (2, 2), (3, 3); create table o (a nvarchar(20)); ";
+        const string Read = "; select string_agg(a, ',') within group (order by a) from o";
+        AreEqual(expected, new Simulation().ExecuteScalar($"{Table}{Merge} output {item} into o{Read}"));
+        AreEqual(expected, new Simulation().ExecuteScalar($"{Table}insert o select a from ({Merge} output {item}) x(a){Read}"));
+    }
+
+    [TestMethod]
+    [DataRow("merge t using (select 1 i) s on t.id = s.i when matched then delete output upper([$action]);")]
+    [DataRow("merge t using (select 1 i) s on t.id = s.i when matched and $action = 'x' then delete;")]
+    [DataRow("delete t output upper($action)")]
+    public void Action_ElsewhereIsAColumnsName(string sql)
+        => _ = new Simulation().AssertSqlError("create table t (id int); " + sql, 207);
 }

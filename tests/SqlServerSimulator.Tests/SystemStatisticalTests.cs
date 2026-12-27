@@ -23,13 +23,10 @@ public sealed class SystemStatisticalTests
     public void AtAt_TimeTicks_Returns31250()
         => AreEqual(31250, new Simulation().ExecuteScalar("select @@timeticks"));
 
+    /// <summary>Health scripts divide by the sum of the two.</summary>
     [TestMethod]
-    public void AtAt_CpuBusy_ReturnsZero()
-        => AreEqual(0, new Simulation().ExecuteScalar("select @@cpu_busy"));
-
-    [TestMethod]
-    public void AtAt_Idle_ReturnsZero()
-        => AreEqual(0, new Simulation().ExecuteScalar("select @@idle"));
+    public void AtAt_CpuBusyAndIdle_AreNeverZero()
+        => AreEqual(1, new Simulation().ExecuteScalar("select iif(@@cpu_busy > 0 and @@IDLE > 0 and 100.0 * @@CPU_BUSY / (@@cpu_busy + @@idle) between 0 and 100, 1, 0)"));
 
     [TestMethod]
     public void AtAt_IoBusy_ReturnsZero()
@@ -63,10 +60,6 @@ public sealed class SystemStatisticalTests
     public void AtAt_Statistical_BaseTypeIsInt()
         => AreEqual("int", new Simulation().ExecuteScalar(
             "select sql_variant_property(cast(@@timeticks as sql_variant), 'BaseType')"));
-
-    [TestMethod]
-    public void AtAt_CpuBusy_CaseInsensitive()
-        => AreEqual(0, new Simulation().ExecuteScalar("select @@CPU_BUSY"));
 
     [TestMethod]
     public void AtAt_Connections_FirstConnectionReportsOne()

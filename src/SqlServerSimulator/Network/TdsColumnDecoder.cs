@@ -133,6 +133,10 @@ internal static class TdsColumnDecoder
                     return new Column(token, 0, 0, 0, null, typeName);
                 }
 
+            case 0xF5: // vector — maximum length, then the element type
+                return new Column(token, reader.ReadUInt16(), 0, reader.ReadByte(), null);
+            case 0xF4: // json
+                return new Column(token, 0, 0, 0, null);
             default:
                 throw new NotSupportedException($"The network listener does not decode client value column type token 0x{token:X2}.");
         }
@@ -188,6 +192,8 @@ internal static class TdsColumnDecoder
             0xF1 => ReadXml(reader),
             0x62 => ReadVariant(reader),
             0xF0 => this.ReadUdt(reader),
+            0xF4 => TdsWireValue.ReadPlp(reader) is { } json ? SqlValue.FromNVarchar(Encoding.UTF8.GetString(json)) : SqlValue.Null(SqlType.Json),
+            0xF5 => TdsWireValue.ReadVector(reader, declaredOrMax, float16: scale == 1),
             0x22 or 0x23 or 0x63 => this.ReadLegacyLob(reader),
             _ => throw new InvalidDataException($"No client-value decoder for type token 0x{token:X2}."),
         };

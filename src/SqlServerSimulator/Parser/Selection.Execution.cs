@@ -2415,7 +2415,7 @@ internal sealed partial class Selection
                 return aggregates.Count > 0 || fromClause.GroupingSets.Count > 0 || fromClause.Having is not null
                     ? AheadOfRowProjection(BuildAggregateProjectionRows(execSources, joins, resolveColumnType, projection, fromClause, outputColumnNames, aggregateOrderBy, aggregates, liveWindows, liveOperandTypes, liveResultTypes, top, offsetCount, fetchCount, distinct, batch, outerResolver))
                     : liveWindows.Count > 0
-                        ? ProjectWindowedRows(execSources, joins, projection, fromClause.Excluders, outputColumnNames, orderBy, distinct, top, offsetCount, fetchCount, liveWindows, liveOperandTypes, liveResultTypes, batch, outerResolver)
+                        ? ProjectWindowedRows(execSources, joins, projection, fromClause.Excluders, outputColumnNames, orderBy, distinct, top, offsetCount, fetchCount, liveWindows, liveOperandTypes, liveResultTypes, writesRows: intoTarget is not null || scope.FeedsInsert, batch, outerResolver)
                         : ProjectSqlRows(execSources, joins, projection, fromClause.Excluders, outputColumnNames, orderBy, distinct, top, offsetCount, fetchCount, batch, outerResolver);
             },
             isAssignmentOnly,

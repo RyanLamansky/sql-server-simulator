@@ -26,6 +26,32 @@ internal sealed class ConnectionsExpression : Expression
 }
 
 /// <summary>
+/// Backs <c>@@CPU_BUSY</c> and <c>@@IDLE</c>: the CPU time of the process and
+/// the rest of the time since the simulation was made, in the ticks of
+/// <c>@@TIMETICKS</c> microseconds. Neither is ever 0, which the scripts that
+/// divide by their sum rely on.
+/// </summary>
+internal sealed class ServerTimeExpression(bool idle) : Expression
+{
+    private const double MillisecondsPerTick = 31.25;
+
+    public override SqlValue Run(RuntimeContext runtime)
+    {
+        var busy = Environment.CpuUsage.TotalTime.TotalMilliseconds;
+        var time = idle ? (DateTime.UtcNow - runtime.Batch.Connection.Simulation.SeedDate).TotalMilliseconds - busy : busy;
+        return SqlValue.FromInt32((int)Math.Clamp(time / MillisecondsPerTick, 1, int.MaxValue));
+    }
+
+    public override SqlType GetSqlType(BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType) => SqlType.Int32;
+
+    internal override bool ResultIsNullable(NullabilityContext context) => false;
+
+    internal override string DebugDisplay() => idle ? "@@IDLE" : "@@CPU_BUSY";
+
+    internal override void Describe(NodeShape shape) => shape.Local(idle);
+}
+
+/// <summary>
 /// Backs <c>@@NESTLEVEL</c>: returns the connection's current nesting
 /// depth (the count of active procedure/UDF/trigger frames) as
 /// <see cref="SqlType.Int32"/>. The connection's

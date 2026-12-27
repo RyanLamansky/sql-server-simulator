@@ -33,7 +33,7 @@ internal sealed class Add : TwoSidedExpression
     /// 2025 (2026-07-14): <c>0x01 + 0x01 = 0x0101</c>,
     /// <c>cast(0x0102 as binary(2)) + cast(0x03 as binary(1)) = 0x010203</c>.
     /// </summary>
-    private static SqlValue BinaryConcatenation(SqlValue left, SqlValue right)
+    internal static SqlValue BinaryConcatenation(SqlValue left, SqlValue right)
     {
         var resultType = SqlType.PromoteForArithmetic(left.Type, right.Type, '+');
         if (left.IsNull || right.IsNull)

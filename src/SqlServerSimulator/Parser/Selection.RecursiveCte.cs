@@ -6,9 +6,9 @@ namespace SqlServerSimulator.Parser;
 /// Recursive CTE execution: anchor rows feed the first iteration; each
 /// subsequent iteration runs the recursive branches against the previous
 /// iteration's output until the recursion produces zero rows or
-/// <see cref="CteBinding.MaxRecursion"/> trips. Anchor and recursive
-/// branches arrive as separate <see cref="Selection"/> arrays so each
-/// branch's parsed plan re-runs unchanged per iteration.
+/// <see cref="CteBinding.MaxRecursion"/> trips. The
+/// recursive branches arrive apart so each one's parsed plan re-runs
+/// unchanged per iteration.
 /// </summary>
 internal sealed partial class Selection
 {
@@ -16,21 +16,21 @@ internal sealed partial class Selection
     /// Builds a Selection that, when executed, runs the recursive-CTE
     /// fixed-point loop: anchor rows then iteration-bound recursive rows
     /// until empty (or <see cref="CteBinding.MaxRecursion"/> trips Msg 530).
-    /// The schema and column names come from the first anchor branch — the
-    /// recursive-CTE body parser has already enforced strict per-column type
-    /// equality (Msg 240) across all branches.
+    /// The schema and column names are the anchor's — the recursive-CTE body
+    /// parser has already enforced strict per-column type equality (Msg 240)
+    /// across the recursive branches.
     /// </summary>
     public static Selection FromRecursiveCte(
-        Selection[] anchorBranches,
+        Selection anchor,
         Selection[] recursiveBranches,
         CteBinding binding)
     {
-        var schema = anchorBranches[0].Schema;
-        var columnNames = anchorBranches[0].ColumnNames;
+        var schema = anchor.Schema;
+        var columnNames = anchor.ColumnNames;
         return new Selection(schema, columnNames,
             hasOrderBy: false,
             hasTopOrOffsetOrFetch: false,
-            (batch, outerResolver) => RunRecursiveCte(anchorBranches, recursiveBranches, binding, batch, outerResolver))
+            (batch, outerResolver) => RunRecursiveCte(anchor, recursiveBranches, binding, batch, outerResolver))
         {
             ColumnMasks = RecursiveMasks(binding.Masks, recursiveBranches, schema.Length),
         };
@@ -71,18 +71,15 @@ internal sealed partial class Selection
     }
 
     private static IEnumerable<byte[]> RunRecursiveCte(
-        Selection[] anchorBranches,
+        Selection anchor,
         Selection[] recursiveBranches,
         CteBinding binding,
         BatchContext batch, Func<MultiPartName, SqlValue>? outerResolver)
     {
-        // Phase 1: union all anchor branches into the seed rowset.
+        // Phase 1: the anchor's rows are the seed.
         var seed = new List<byte[]>();
-        foreach (var anchor in anchorBranches)
-        {
-            foreach (var rowBytes in anchor.Execute(batch, outerResolver).RowBytes)
-                seed.Add(rowBytes);
-        }
+        foreach (var rowBytes in anchor.Execute(batch, outerResolver).RowBytes)
+            seed.Add(rowBytes);
         foreach (var rowBytes in seed)
             yield return rowBytes;
 
@@ -108,8 +105,9 @@ internal sealed partial class Selection
             {
                 foreach (var rec in recursiveBranches)
                 {
+                    var converts = rec.ColumnIsUntypedNull is not null && !rec.Schema.AsSpan().SequenceEqual(anchor.Schema);
                     foreach (var rowBytes in rec.Execute(batch, outerResolver).RowBytes)
-                        next.Add(rowBytes);
+                        next.Add(converts ? WithTypedNulls(rowBytes, rec, anchor.Schema) : rowBytes);
                 }
             }
             finally
@@ -128,5 +126,19 @@ internal sealed partial class Selection
 
             current = next;
         }
+    }
+
+    /// <summary><paramref name="row"/> of a recursive branch, its untyped NULLs in the anchor's types.</summary>
+    private static byte[] WithTypedNulls(byte[] row, Selection branch, SqlType[] schema)
+    {
+        var values = RowDecoder.DecodeRow(branch.Schema, row);
+        for (var i = 0; i < values.Length; i++)
+        {
+            if (branch.ColumnIsUntypedNull![i])
+                values[i] = SqlValue.Null(schema[i]);
+            else if (values[i].Type != schema[i])
+                values[i] = values[i].CoerceTo(schema[i]);
+        }
+        return RowEncoder.EncodeRow(schema, values);
     }
 }

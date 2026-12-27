@@ -570,7 +570,7 @@ partial class Simulation
                         throw SimulatedSqlException.CannotInsertExplicitTimestamp();
                     continue;
                 }
-                if (schema[i] is { } type && !IsMergeActionRef(expressions[i]))
+                if (schema[i] is { } type)
                     AssignmentRules.RequireAssignable(expressions[i], type, this.targetColumns[this.ProjectionToTargetOrdinal[i]].Type);
             }
         }
@@ -835,7 +835,7 @@ partial class Simulation
         var context = new NullabilityContext(batch, columnIsNullable, columnType);
         var nullability = new bool[expressions.Count];
         for (var i = 0; i < nullability.Length; i++)
-            nullability[i] = !IsMergeActionRef(expressions[i]) && expressions[i].ResultIsNullable(context);
+            nullability[i] = expressions[i].ResultIsNullable(context);
         return nullability;
     }
 
@@ -1059,6 +1059,8 @@ partial class Simulation
 
             SqlValue Resolve(MultiPartName name)
             {
+                if (name.IsSameInstanceAs(MergeActionReference.Column))
+                    return action is null ? SqlValue.Null(MergeActionReference.TypeIn(batch)) : SqlValue.FromNVarchar(action).CoerceTo(MergeActionReference.TypeIn(batch));
                 if (BuiltInToken.Equals(name.ImmediateQualifier, "INSERTED"))
                 {
                     for (var i = 0; i < this.columns.Length; i++)
@@ -1091,9 +1093,7 @@ partial class Simulation
             var runtime = new RuntimeContext(Resolve, batch);
             for (var i = 0; i < expressions.Count; i++)
             {
-                projected[i] = action is not null && IsMergeActionRef(expressions[i])
-                    ? SqlValue.FromNVarchar(action)
-                    : expressions[i].Run(runtime);
+                projected[i] = expressions[i].Run(runtime);
             }
 
             // Which masks apply is the executing principal's to answer; an

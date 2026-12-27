@@ -485,4 +485,47 @@ public sealed class SyntaxAlternativesTests
     [DataRow("select 1;\n?", 2)]
     public void StrayCharacter_IsAnErrorAtItsLine(string text, int line)
         => AreEqual(line, new Simulation().AssertSqlError(text, 102).LineNumber);
+
+    /// <summary><c>||</c> is as wide as its operands together, a number counting for what it converts to, and MAX when one is; two binaries join too (probed 2026-12-27 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("@c || @c", "varchar 10")]
+    [DataRow("@v || N'x'", "nvarchar 20")]
+    [DataRow("@v || 1", "varchar 21")]
+    [DataRow("@c || cast(1 as bigint) || 'x'", "varchar 30")]
+    [DataRow("@v || getdate()", "varchar 49")]
+    [DataRow("@w || 'x'", "varchar 8000")]
+    [DataRow("@w || @m", "varchar -1")]
+    [DataRow("null || 'a'", "varchar 2")]
+    [DataRow("@b || @b", "binary 6")]
+    [DataRow("@b || 0x01", "varbinary 4")]
+    public void DoublePipe_ResultType(string expression, string expected)
+    {
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery($"declare @c char(5), @v varchar(9), @w varchar(8000), @m varchar(max), @b binary(3); select {expression} a into t");
+        AreEqual(expected, simulation.ExecuteScalar("select concat(type_name(user_type_id), ' ', max_length) from sys.columns where object_id = object_id('t')"));
+    }
+
+    [TestMethod]
+    public void DoublePipe_KeepsAMaxOperandWhole()
+        => AreEqual("8001 010203", new Simulation().ExecuteScalar("declare @w varchar(8000) = replicate('w', 8000), @m varchar(max) = 'x'; select concat(datalength(@w || @m), ' ', convert(varchar(9), 0x01 || 0x0203, 2))"));
+
+    /// <summary>An untyped NULL joins text and binaries, and no number or date (probed 2026-12-27 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("0x01 || null")]
+    [DataRow("null || cast(1 as binary(3)) || 0x02")]
+    [DataRow("null || null")]
+    [DataRow("'a' || null || 'b'")]
+    public void DoublePipe_UntypedNull(string expression)
+        => AreEqual(DBNull.Value, new Simulation().ExecuteScalar("select " + expression));
+
+    [TestMethod]
+    [DataRow("1 || null", "int and NULL")]
+    [DataRow("null || cast('2020-01-01' as date)", "NULL and date")]
+    [DataRow("null || newid()", "NULL and uniqueidentifier")]
+    public void DoublePipe_UntypedNullBesideANumber(string expression, string types)
+        => new Simulation().AssertSqlError("select " + expression, 402, $"The data types {types} are incompatible in the concat operator.");
+
+    [TestMethod]
+    public void DoublePipe_JoinsARowversion()
+        => AreEqual("00010000000000000001", new Simulation().ExecuteScalar("select convert(varchar(40), cast(1 as binary(2)) || cast(0x0000000000000001 as rowversion), 2)"));
 }

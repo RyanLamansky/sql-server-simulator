@@ -964,10 +964,28 @@ internal sealed partial class BatchContext
         }
         if (!this.LockResolved(schema.Synonyms, name.Leaf, synonym))
             return this.TryRedirectThroughSynonym(schema, name, out baseName);
-        baseName = synonym.BaseObject;
+        baseName = this.WithoutLocalServer(synonym.BaseObject);
         return this.TryResolveSchema(baseName, out var baseSchema) && baseSchema.Synonyms.ContainsKey(baseName.Leaf)
             ? throw SimulatedSqlException.SynonymChainingNotAllowed(name.ToString(), baseName.ToString())
             : true;
+    }
+
+    /// <summary>
+    /// <paramref name="name"/> as a query, a write or a call reads it: one
+    /// whose server part names this server is the three-part name behind it,
+    /// not a linked server's. Its database and schema have to be written, but
+    /// for a procedure <paramref name="called"/> (probed 2026-12-27 against
+    /// SQL Server 2025).
+    /// </summary>
+    public MultiPartName WithoutLocalServer(MultiPartName name, bool called = false)
+    {
+        if (name.Count != 4 || !BuiltInToken.Equals(name[0], Network.TdsSession.ServerName) || this.Connection.Simulation.ActiveLinkedServers.ContainsKey(name[0]))
+            return name;
+        if (!called && (name.SchemaOmitted || name[1].Length == 0 || name[2].Length == 0))
+            throw SimulatedSqlException.LocalSchemaOrCatalogInvalid();
+        return name[1].Length == 0
+            ? new MultiPartName(name.Leaf)
+            : new MultiPartName(name[1]).WithAddedPart(name[2]).WithAddedPart(name.Leaf).WithOmissions(0, name.SchemaOmitted);
     }
 
     /// <summary>

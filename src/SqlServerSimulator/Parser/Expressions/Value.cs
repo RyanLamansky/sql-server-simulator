@@ -134,15 +134,13 @@ internal sealed class Value : Expression
                 return;
             // System statistical counters (all int, probe-confirmed
             // 2026-07-19 against SQL Server 2025). The in-process simulator
-            // does no physical IO, CPU-time accounting, or TDS packet
-            // counting, so the elapsed-activity totals report 0 — the honest
-            // reading for a freshly started, idle instance. @@PACKET_ERRORS
+            // does no physical IO and counts no server's TDS packets, so
+            // those totals report 0, where @@CPU_BUSY and @@IDLE have the
+            // process's own (ServerTimeExpression). @@PACKET_ERRORS
             // and @@TOTAL_ERRORS report 0 on a healthy real server too.
             // @@CONNECTIONS routes to a dedicated runtime expression (it
             // reflects the live session-allocation count). @@TIMETICKS is the
             // hardware-invariant microseconds-per-tick constant real reports.
-            case AtAtKeyword.CpuBusy:
-            case AtAtKeyword.Idle:
             case AtAtKeyword.IoBusy:
             case AtAtKeyword.PackReceived:
             case AtAtKeyword.PacketErrors:

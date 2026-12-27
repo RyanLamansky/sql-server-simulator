@@ -775,7 +775,8 @@ partial class Simulation
             return false;
 
         leaf = full.Leaf;
-        tableName = new MultiPartName(full[0]);
+        // A name in a string is never a table variable's, @ or not.
+        tableName = full[0] is ['@', ..] && full.Count == 2 ? new MultiPartName(full[0], delimited: true) : new MultiPartName(full[0]);
         for (var i = 1; i < full.Count - 1; i++)
             tableName = tableName.WithAddedPart(full[i]);
         return true;

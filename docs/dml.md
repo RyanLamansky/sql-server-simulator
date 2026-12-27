@@ -301,7 +301,7 @@ Per-column identity allocation routes through `HeapTable.IdentityState`.
 `@@IDENTITY` reads the session's `SimulatedDbConnection.LastIdentity` and `SCOPE_IDENTITY()` the current scope's `ScopeIdentity`, both set by every INSERT — to its last identity value, or NULL when it produced none — and `IDENT_CURRENT(name)` reads the named table's last-allocated value directly.
 A procedure, trigger, function or dynamic-SQL body is a scope of its own (`IdentityScope`): it starts at NULL and its caller reads its own `SCOPE_IDENTITY()` again afterwards, while `@@IDENTITY` reads the body's — save that a trigger producing no identity value leaves its firing statement's in place, and a function's INSERT touches neither (probed 2026-09-28 against SQL Server 2025).
 `IDENT_INCR(name)` / `IDENT_SEED(name)` (`Parser/Expressions/IdentSeedIncrement.cs`) return the declared step / start of the named table's identity column, or NULL when the table lacks one or the name doesn't resolve.
-All three name-arg scalars accept a 1-/2-/3-part dotted runtime string via the same `TryParseObjectName` helper `OBJECT_ID` uses.
+All three name-arg scalars accept a 1-/2-/3-part dotted runtime string via the same `TryParseObjectName` helper `OBJECT_ID` uses, and answer NULL for a synonym's name (probed 2026-12-27).
 Result type is `numeric(38, 0)` matching real SQL Server's projection (covers tinyint/smallint/int/bigint columns uniformly), named `numeric` by `SQL_VARIANT_PROPERTY` (probed 2026-10-01).
 The counter is an `Int128`, since a `decimal(38, 0)` identity's seed, increment and values run past `bigint` — real generates, reseeds and reports them across the whole 38-digit range (probed 2026-09-28 against SQL Server 2025).
 
@@ -577,11 +577,8 @@ Measured on WideWorldImporters (`.vs/workload`, `merge.*` in `complex4-wwi.sql`)
 
 ### `$action` pseudo-column
 
-Recognized in OUTPUT only.
-Tokenizer special-cases `$action` (case-insensitive, word-boundary terminated) into a single `UnquotedString` token rather than the default `$`-as-money-literal + `action`-as-name split.
-The OUTPUT parser detects it by string compare and synthesizes a private `MergeActionReference` expression whose runtime value is the action verb (`INSERT` / `UPDATE` / `DELETE` uppercase nvarchar).
-Surfaces through any wrapping `AS alias` thanks to `IsMergeActionRef` drilling past `NamedExpression`.
-Default column name is `$action`.
+A `MERGE`'s `OUTPUT` list reads it anywhere in an expression, `CASE WHEN $action = 'INSERT' …` included; elsewhere, and delimited, `$action` is a column's name (probed 2026-12-27 against SQL Server 2025).
+The tokenizer emits it as a single `UnquotedString` token rather than the default `$`-as-money-literal + `action`-as-name split, and the expression parser makes a `MergeActionReference` of it, whose value the row being projected hands out.
 
 ### What the OUTPUT list binds
 

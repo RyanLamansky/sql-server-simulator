@@ -330,6 +330,8 @@ internal abstract class Expression : ExpressionNode
         DoubleAtPrefixedString doubleAtPrefixedString => MarkOpeningAtAt(context, doubleAtPrefixedString.Parse()) switch
         {
             AtAtKeyword.Connections => new ConnectionsExpression(),
+            AtAtKeyword.CpuBusy => new ServerTimeExpression(idle: false),
+            AtAtKeyword.Idle => new ServerTimeExpression(idle: true),
             AtAtKeyword.Error => new LastErrorExpression(),
             AtAtKeyword.Identity => new LastIdentityExpression(),
             AtAtKeyword.TranCount => new TranCountExpression(),
@@ -368,6 +370,7 @@ internal abstract class Expression : ExpressionNode
         ReservedKeyword { Keyword: Keyword.Left or Keyword.Right or Keyword.Convert or Keyword.Try_Convert or Keyword.Coalesce or Keyword.NullIf } reserved => Counted(context, new Reference(reserved.ToString())),
         UnquotedString { ContextualKeyword: ContextualKeyword.Next } nextToken => (Expression?)TryParseNextValueForOrFallback(context) ?? Counted(context, new Reference(nextToken)),
         UnquotedString { IsDollarPartition: true } => PartitionFunctionCall.Parse(context, databaseName: null),
+        UnquotedString { IsDollarWord: true } dollarWord when context.ReadsMergeAction && dollarWord.Value.Equals(MergeActionReference.Column.Leaf, StringComparison.OrdinalIgnoreCase) => new MergeActionReference(),
         Name name => Counted(context, new Reference(name)),
         Operator { Character: '.' } when LeadingDotReference(context) is { } dotted => dotted,
         Operator { Character: '(' } => ParseGroupedExpression(context),

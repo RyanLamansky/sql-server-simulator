@@ -670,4 +670,42 @@ public sealed class BulkCopyTests
         AreEqual("<a/>", Scalar(connection, "select cast(x as nvarchar(max)) from t"));
         AreEqual("\uFEFF<a/>", Scalar(connection, "select nv from t"));
     }
+
+    /// <summary>
+    /// SqlClient sends a <c>vector</c> column's rows as vectors and a
+    /// <c>json</c> one's as JSON, from a <c>SqlVector</c> or text alike, and
+    /// the columns judge them as real's do (compared 2026-12-27 with SQL
+    /// Server 2025).
+    /// </summary>
+    [TestMethod]
+    public async Task VectorAndJsonColumns()
+    {
+        var (_, listener, connection) = await SetUpAsync("create table t (id int, v vector(3), j json)", TestContext.CancellationToken);
+        await using var listenerScope = listener;
+        await using var connectionScope = connection;
+
+        async Task Load(DataTable data)
+        {
+            using var bulk = new SqlBulkCopy(connection) { DestinationTableName = "t" };
+            foreach (DataColumn column in data.Columns)
+                _ = bulk.ColumnMappings.Add(column.ColumnName, column.ColumnName);
+            await bulk.WriteToServerAsync(data, TestContext.CancellationToken);
+        }
+
+        var vectors = Table(("id", typeof(int)), ("v", typeof(Microsoft.Data.SqlTypes.SqlVector<float>)));
+        _ = vectors.Rows.Add(1, new Microsoft.Data.SqlTypes.SqlVector<float>(new[] { 1f, 2.5f, -3f }));
+        _ = vectors.Rows.Add(2, DBNull.Value);
+        await Load(vectors);
+        var text = Table(("id", typeof(int)), ("v", typeof(string)), ("j", typeof(string)));
+        _ = text.Rows.Add(3, "[4,5,6]", "{\"a\": [1, 2]}");
+        _ = text.Rows.Add(4, DBNull.Value, DBNull.Value);
+        await Load(text);
+        AreEqual(
+            "1 [1.0000000e+000,2.5000000e+000,-3.0000000e+000] |2  |3 [4.0000000e+000,5.0000000e+000,6.0000000e+000] {\"a\":[1,2]}|4  ",
+            Scalar(connection, "select string_agg(concat(id, ' ', cast(v as varchar(100)), ' ', cast(j as varchar(100))), '|') within group (order by id) from t"));
+
+        var wrong = Table(("id", typeof(int)), ("v", typeof(Microsoft.Data.SqlTypes.SqlVector<float>)));
+        _ = wrong.Rows.Add(5, new Microsoft.Data.SqlTypes.SqlVector<float>(new[] { 1f, 2f }));
+        AreEqual(42204, (await ThrowsAsync<SqlException>(() => Load(wrong))).Number);
+    }
 }

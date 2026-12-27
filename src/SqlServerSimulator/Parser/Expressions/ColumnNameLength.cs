@@ -81,14 +81,15 @@ internal sealed class ColLength : Expression
     {
         var tn = this.tableNameArg.Run(runtime);
         var cn = this.colNameArg.Run(runtime);
-        if (tn.IsNull || cn.IsNull)
+        // A synonym answers NULL (probed 2026-12-27 against SQL Server 2025),
+        // and a temp table's bare name outside tempdb.
+        if (tn.IsNull || cn.IsNull || !ObjectId.TryParseObjectName(tn.CoerceTo(SqlType.NVarchar).AsString, out var multiPart)
+            || runtime.Batch.TryResolveSynonym(multiPart, out _)
+            || ObjectId.NamesTempTableElsewhere(multiPart, runtime.Batch))
+        {
             return SqlValue.Null(SqlType.SmallInt);
-        var tableNameStr = tn.CoerceTo(SqlType.NVarchar).AsString;
+        }
         var colNameStr = cn.CoerceTo(SqlType.NVarchar).AsString;
-        var parts = tableNameStr.Split('.');
-        var multiPart = new MultiPartName(parts[0]);
-        for (var i = 1; i < parts.Length; i++)
-            multiPart = multiPart.WithAddedPart(parts[i]);
         // A catalog view answers too — `COL_LENGTH('sys.objects', 'name')` is
         // 256 (probe-confirmed 2026-09-23) — and so does any other object with
         // columns, a view or a table-valued function (probed 2026-10-02).

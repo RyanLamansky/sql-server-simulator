@@ -230,7 +230,7 @@ internal sealed class StringConcat : Expression
     /// A bounded / literal argument does not, and a bounded result past the
     /// family maximum is clipped to it.
     /// </summary>
-    private static bool IsMaxForm(SqlType type) =>
+    internal static bool IsMaxForm(SqlType type) =>
         type.IsLob
             || type is NVarcharSqlType { length: SqlType.MaxLengthSentinel }
             || type is VarcharSqlType { length: SqlType.MaxLengthSentinel }
@@ -353,7 +353,7 @@ internal sealed class StringConcat : Expression
     /// value" form that the string-valued container results carry, and it must
     /// not read as a width of zero.
     /// </summary>
-    private const int UnspecifiedWidth = -1;
+    internal const int UnspecifiedWidth = -1;
 
     /// <summary>
     /// The maximum string width a single CONCAT / CONCAT_WS argument of
@@ -367,7 +367,7 @@ internal sealed class StringConcat : Expression
     /// read. A bare untyped NULL literal contributes 0 (the caller
     /// special-cases it via <see cref="Expression.IsBareNullLiteral"/>).
     /// </summary>
-    private static int ArgumentWidth(SqlType type) => StringScalars.ConvertedWidth(type) switch
+    internal static int ArgumentWidth(SqlType type) => StringScalars.ConvertedWidth(type) switch
     {
         > 0 and var width => width,
         _ => type is VarcharSqlType or NVarcharSqlType or VarbinarySqlType ? UnspecifiedWidth : 8000,

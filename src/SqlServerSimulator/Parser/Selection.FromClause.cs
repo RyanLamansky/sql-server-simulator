@@ -1286,6 +1286,15 @@ internal sealed partial class Selection
                 var objectNameLine = context.Token is { } objectNameToken ? context.LineOf(objectNameToken) : 0;
                 var objectName = BatchContext.ParseObjectName(context);
                 objectName = BatchContext.TemporaryTableName(context, objectName, readsOrWrites: true);
+                if (objectName.Count == 4)
+                {
+                    // A table-valued function's name stays a remote call's,
+                    // refused below, whichever server it names.
+                    var afterName = context.SaveCheckpoint();
+                    if (!context.MoveNext() || context.Token is not Operator { Character: '(' })
+                        objectName = context.Batch.WithoutLocalServer(objectName);
+                    context.RestoreCheckpoint(afterName);
+                }
 
                 // `FROM t.x.nodes('…') n(c)` in a subquery shreds a column of
                 // an enclosing query, as an APPLY's right side shreds one of
@@ -1306,10 +1315,10 @@ internal sealed partial class Selection
                 // table under the synonym's name (probed 2026-10-05 against
                 // SQL Server 2025).
                 string? linkedSynonymName = null;
-                if (objectName.Count < 4 && context.Batch.TryResolveSynonym(objectName, out var linkedSynonym) && linkedSynonym.BaseObject.Count == 4)
+                if (objectName.Count < 4 && context.Batch.TryResolveSynonym(objectName, out var linkedSynonym) && context.Batch.WithoutLocalServer(linkedSynonym.BaseObject) is { Count: 4 } linkedName)
                 {
                     linkedSynonymName = objectName.Leaf;
-                    objectName = linkedSynonym.BaseObject;
+                    objectName = linkedName;
                 }
 
                 // fn_virtualfilestats: a 2-arg system TVF invoked bare or

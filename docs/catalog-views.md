@@ -1458,7 +1458,7 @@ A `UNION`/`CASE` mixing a numeric property with a string one keeps each row's ow
 An unknown property (or NULL name) → a NULL `sql_variant`.
 
 **`COL_LENGTH(table, col)`** / **`COL_NAME(table_id, col_id)`** (`Parser/Expressions/ColumnNameLength.cs`): heap-column metadata.
-`COL_LENGTH` accepts a 1-/2-/3-part dotted runtime string for the table — or a view, a catalog view or a table-valued function, whose columns answer too — and returns `sys.columns.max_length` itself, read through the same `GetSysColumnMetadata`; missing object / missing column → NULL.
+`COL_LENGTH` reads the table's name as `OBJECT_ID` does, delimiters included, and answers NULL for a synonym's (probed 2026-12-27 against SQL Server 2025); it takes the name of a table — or a view, a catalog view or a table-valued function, whose columns answer too — and returns `sys.columns.max_length` itself, read through the same `GetSysColumnMetadata`; missing object / missing column → NULL.
 `COL_NAME` accepts an `object_id` + 1-based `column_id` and returns the column's leaf name as `sysname`; out-of-range column / missing object → NULL.
 NULL on any arg propagates.
 

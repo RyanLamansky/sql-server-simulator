@@ -111,6 +111,11 @@ internal sealed class ObjectId : Expression
         return value;
     }
 
+    /// <summary>Whether <paramref name="name"/> is a temporary object's under a database, or in a session's current one, that isn't tempdb.</summary>
+    internal static bool NamesTempTableElsewhere(MultiPartName name, BatchContext batch) =>
+        name.Leaf.StartsWith('#')
+            && !(name.Count < 3 ? batch.CurrentDatabase.Name : name[name.Count - 3]).Equals(Simulation.TempdbDatabaseName, StringComparison.OrdinalIgnoreCase);
+
     private SqlValue Resolve(RuntimeContext runtime, out SchemaObject? contested)
     {
         contested = null;
@@ -155,11 +160,8 @@ internal sealed class ObjectId : Expression
         // naming another database never (probed 2026-10-01 and 2026-10-16
         // against SQL Server 2025: OBJECT_ID('#t') is NULL elsewhere, and so is
         // OBJECT_ID('master..#t')).
-        if (parsed.Leaf.StartsWith('#')
-            && !(parsed.Count < 3 ? runtime.Batch.CurrentDatabase.Name : parsed[parsed.Count - 3]).Equals(Simulation.TempdbDatabaseName, StringComparison.OrdinalIgnoreCase))
-        {
+        if (NamesTempTableElsewhere(parsed, runtime.Batch))
             return SqlValue.Null(SqlType.Int32);
-        }
         // A temp table's or table variable's name inside tempdb finds it as
         // tempdb's catalog lists it, whichever session made it (probed
         // 2026-10-06 against SQL Server 2025).
@@ -582,7 +584,8 @@ internal sealed class ObjectId : Expression
         }
         if (segments.Count is 0 or > 4)
             return false;
-        result = new MultiPartName(segments[0]);
+        // A name in a string is never a table variable's, @ or not.
+        result = segments is [['@', ..] only] ? new MultiPartName(only, delimited: true) : new MultiPartName(segments[0]);
         for (var i = 1; i < segments.Count; i++)
             result = result.WithAddedPart(segments[i]);
         // `db..name` searches as an unqualified name does in that database.

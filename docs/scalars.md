@@ -272,8 +272,10 @@ Alternate / ANSI forms SQL Server 2025 accepts, each probed against the live ref
 - **`||` concatenation** (`Parser/Expressions/Concatenate.cs`, hooked in `Expression.ParseBinaryContinuation` as two adjacent `|` tokens).
   Distinct from `+`: `||` is *always* concatenation and implicitly converts a non-string operand to string (`'a' || 1` → `'a1'`, whereas `'a' + 1` raises Msg 245).
   Same precedence / left-associativity as `+` (`'a' || 'b' + 'c'` → `'abc'`).
+  The result is as wide as its operands together, never a fixed-width string, and MAX when one is; a number or a date counts for what `CONCAT` gives it, `'a' || 1` being `varchar(13)`, and an untyped NULL for one character (probed 2026-12-27).
   NULL yields NULL (default `CONCAT_NULL_YIELDS_NULL ON`); result is `nvarchar` when either operand is a national string, else `varchar`.
-  Requires at least one string operand and both operands concat-compatible (numeric except `bit`, money, date/time, uniqueidentifier); two non-strings (`1 || 2`), a `binary`, or a `bit` raise **Msg 402** "incompatible in the concat operator".
+  Two binaries join as under `+`.
+  Requires otherwise at least one string operand and both operands concat-compatible (numeric except `bit`, money, date/time, uniqueidentifier); two numbers (`1 || 2`), a `binary` beside a string, or a `bit` raise **Msg 402** "incompatible in the concat operator".
 - **ANSI `TRIM`** (`Parser/Expressions/Trim.cs`) parses `TRIM([ [LEADING|TRAILING|BOTH] chars FROM ] x)` alongside the legacy `TRIM(x)`.
   The trim characters form a *set*, not a substring: `TRIM('ab' FROM 'abxba')` → `'x'`.
   A side keyword makes `chars FROM` mandatory — `TRIM(LEADING FROM x)` → **Msg 156** near FROM.
@@ -751,10 +753,11 @@ Server-instance metadata accessed via **`SERVERPROPERTY(name)`** — see [`catal
 ## System statistical counters + `sys.fn_virtualfilestats`
 
 DBA-introspection surface for cumulative server activity.
-Every `@@`-counter is **`int`** (probe-confirmed against SQL Server 2025); real reports live totals since server start, but the in-process simulator performs no physical IO, CPU-time accounting, or TDS-packet counting, so the elapsed-activity totals report a plausible **0** (the honest reading for a freshly started, idle instance).
+Every `@@`-counter is **`int`** (probe-confirmed against SQL Server 2025); real reports live totals since server start, but the in-process simulator performs no physical IO and counts no server-wide packets, so those totals report a plausible **0** (the honest reading for a freshly started, idle instance).
 Rarely read from application code; the constants exist so DBA tooling / health scripts receive a sensible non-error response.
 
-- **`@@CPU_BUSY`** / **`@@IDLE`** / **`@@IO_BUSY`** — 0 (no CPU-time / idle-time / IO-time accounting).
+- **`@@CPU_BUSY`** / **`@@IDLE`** — the process's CPU time, and the rest of the time since the simulation was made, in ticks of `@@TIMETICKS`, at least 1 each, as health scripts divide by their sum.
+- **`@@IO_BUSY`** — 0 (no IO-time accounting).
 - **`@@PACK_RECEIVED`** / **`@@PACK_SENT`** — 0 (no TDS packet counting, even on the network endpoint).
 - **`@@PACKET_ERRORS`** / **`@@TOTAL_ERRORS`** — 0 (also 0 on a healthy real server).
 - **`@@TOTAL_READ`** / **`@@TOTAL_WRITE`** — 0 (no physical disk-read / -write accounting).

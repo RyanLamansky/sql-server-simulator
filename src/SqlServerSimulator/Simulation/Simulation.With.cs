@@ -387,9 +387,9 @@ partial class Simulation
     /// <remarks>
     /// <para>
     /// Anchor branches (no self-reference) precede recursive branches (one
-    /// self-reference each); ordering is enforced via Msg 247. The first
-    /// branch's schema becomes the binding's reference schema; subsequent
-    /// recursive branches must match column-for-column (Msg 240).
+    /// self-reference each); ordering is enforced via Msg 247. The anchors
+    /// settle their types among themselves as any <c>UNION ALL</c> does, and
+    /// each recursive branch must match them column-for-column (Msg 240).
     /// </para>
     /// <para>
     /// A recursive member sees the CTE's columns under the names the
@@ -422,6 +422,9 @@ partial class Simulation
             ? firstBranch.ColumnNames
             : ResizeCteColumnNames(renameList, firstBranch.ColumnNames);
         binding.IsRecursivePartParse = true;
+        // The branches ahead of the first recursive one, or the whole body.
+        var anchor = firstBranch;
+        System.Runtime.ExceptionServices.ExceptionDispatchInfo? unfolded = null;
 
         try
         {
@@ -465,7 +468,20 @@ partial class Simulation
 
                 branches.Add((branch, selfRefCount > 0, kind));
                 if (selfRefCount == 0)
+                {
                     binding.Masks = Selection.CombinedMasks(binding.Masks, branch.ColumnMasks, binding.Schema.Length);
+                    try
+                    {
+                        if (unfolded is null)
+                            anchor = Selection.CombineSetOps(anchor, branch, kind, namesOwnCollation: false);
+                        binding.Schema = anchor.Schema;
+                    }
+                    catch (SimulatedSqlException error)
+                    {
+                        // Raised once the rest of the body has parsed.
+                        unfolded = System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(error);
+                    }
+                }
             }
             // An ORDER BY after the last branch orders the whole body, which
             // a CTE refuses without a TOP or OFFSET as for a single query.
@@ -486,27 +502,24 @@ partial class Simulation
 
         if (!hasRecursive)
         {
-            // Non-recursive CTE — fold branches via the standard set-op
-            // combiner so type promotion matches a regular UNION ALL chain.
-            var combined = branches[0].plan;
-            for (var i = 1; i < branches.Count; i++)
-                combined = Selection.CombineSetOps(combined, branches[i].plan, branches[i].op, namesOwnCollation: false);
-            return Selection.ParseOptionalForClause(context, Selection.KeyConstantBranches(combined), scope, branches.Count > 1 || firstBranch.IsSetOperationResult);
+            unfolded?.Throw();
+            return Selection.ParseOptionalForClause(context, Selection.KeyConstantBranches(anchor), scope, branches.Count > 1 || firstBranch.IsSetOperationResult);
         }
 
         binding.IsRecursive = true;
         _ = Selection.ParseOptionalForClause(context, firstBranch, scope, isSetOperation: true);
 
-        // Recursive CTE — every operator separating branches must be
-        // UNION ALL (Msg 252); type equality strict per column (Msg 240);
-        // anchor branches must precede recursive branches (Msg 247).
-        for (var i = 1; i < branches.Count; i++)
+        // Recursive CTE — every operator from the first recursive branch on
+        // must be UNION ALL (Msg 252), where the anchors may combine by any
+        // (probed 2026-12-27 against SQL Server 2025); type equality strict
+        // per column (Msg 240); anchor branches must precede recursive
+        // branches (Msg 247).
+        for (var i = branches.FindIndex(1, static branch => branch.selfRef); i < branches.Count; i++)
         {
             if (branches[i].op != SetOpKind.UnionAll)
                 throw SimulatedSqlException.RecursiveCteMissingUnionAll(binding.Name);
         }
 
-        var anchors = new List<Selection>();
         var recursives = new List<Selection>();
         var seenRecursive = false;
         foreach (var (plan, selfRef, _) in branches)
@@ -516,24 +529,18 @@ partial class Simulation
                 seenRecursive = true;
                 recursives.Add(plan);
             }
-            else
+            else if (seenRecursive)
             {
-                if (seenRecursive)
-                    throw SimulatedSqlException.AnchorAfterRecursive(binding.Name);
-                anchors.Add(plan);
+                throw SimulatedSqlException.AnchorAfterRecursive(binding.Name);
             }
         }
 
-        // Strict type-equality between anchor and every recursive branch
+        // Strict type-equality between the anchor and every recursive branch
         // (Msg 240) — recursive CTEs don't get the Promote-style widening
-        // that regular UNION ALL applies. The first anchor branch's schema
-        // is the reference; every other branch must match column-for-column.
-        var anchorSchema = anchors[0].Schema;
-        var anchorColumnNames = anchors[0].ColumnNames;
-        for (var bi = 1; bi < anchors.Count; bi++)
-            ValidateRecursiveBranchTypes(anchors[bi], anchorSchema, anchorColumnNames, binding.Name);
-        for (var bi = 0; bi < recursives.Count; bi++)
-            ValidateRecursiveBranchTypes(recursives[bi], anchorSchema, anchorColumnNames, binding.Name);
+        // that regular UNION ALL applies.
+        unfolded?.Throw();
+        foreach (var recursive in recursives)
+            ValidateRecursiveBranchTypes(recursive, anchor.Schema, binding.ColumnNames, binding.Name);
 
         // A recursive-CTE plan mutates its CteBinding at EXECUTION time
         // (CurrentIterationRows rebinds between iterations), so a plan-cached
@@ -544,7 +551,7 @@ partial class Simulation
         // the FROM-ful-anchor shape.)
         context.Batch.HasSessionScopedReference = true;
 
-        return Selection.FromRecursiveCte([.. anchors], [.. recursives], binding);
+        return Selection.FromRecursiveCte(anchor, [.. recursives], binding);
     }
 
     /// <summary>
@@ -571,9 +578,20 @@ partial class Simulation
             throw SimulatedSqlException.SetOpUnequalColumnCount();
         for (var ci = 0; ci < anchorSchema.Length; ci++)
         {
-            if (branch.Schema[ci] != anchorSchema[ci])
+            // An untyped NULL takes the anchor's type.
+            if (branch.ColumnIsUntypedNull is { } untyped && untyped[ci])
+                continue;
+            if (branch.Schema[ci] != anchorSchema[ci] && Settled(branch.Schema[ci]) != Settled(anchorSchema[ci]))
                 throw SimulatedSqlException.RecursiveCteTypeMismatch(anchorColumnNames[ci], cteName);
         }
+
+        // The collation counts and where it comes from doesn't, a column's or
+        // a literal's; and sysname is the nvarchar(128) it stands for (probed
+        // 2026-12-27 against SQL Server 2025).
+        static Storage.SqlType Settled(Storage.SqlType type) =>
+            type.Collation is not { } collation ? type
+            : type is Storage.SystemNameSqlType ? Storage.NVarcharSqlType.Get(128, collation, Coercibility.Implicit)
+            : type.WithCollation(collation, Coercibility.Implicit);
     }
 
     /// <summary>

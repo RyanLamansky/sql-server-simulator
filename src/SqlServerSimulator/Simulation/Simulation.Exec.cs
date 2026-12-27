@@ -233,7 +233,7 @@ partial class Simulation
         var namedByVariable = context.Token is AtPrefixedString;
         if (context.Token is AtPrefixedString nameVariable)
         {
-            procName = ProcedureNameFromVariable(batch, nameVariable.Value);
+            procName = batch.WithoutLocalServer(ProcedureNameFromVariable(batch, nameVariable.Value), called: true);
         }
         else
         {
@@ -245,7 +245,7 @@ partial class Simulation
             // A temporary procedure's database part is ignored with Msg 2701,
             // and its server part dropped, as a temporary table's are (probed
             // 2026-10-16 against SQL Server 2025).
-            procName = BatchContext.TemporaryTableName(context, BatchContext.ParseObjectName(context));
+            procName = batch.WithoutLocalServer(BatchContext.TemporaryTableName(context, BatchContext.ParseObjectName(context)), called: true);
         }
         context.MoveNextOptional();
 

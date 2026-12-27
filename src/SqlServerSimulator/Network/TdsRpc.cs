@@ -389,15 +389,7 @@ internal sealed class TdsRpcRequest
     {
         var maxLength = reader.ReadUInt16();
         var float16 = reader.ReadByte() == 1;
-        var length = reader.ReadUInt16();
-        if (length == 0xFFFF)
-        {
-            var dimensions = Math.Max(1, (maxLength - VectorSqlType.HeaderLength) / (float16 ? 2 : 4));
-            return new TdsRpcParameter(name, isOutput, DbType.Object, SqlValue.Null(VectorSqlType.Get(dimensions, float16)));
-        }
-        var bytes = reader.ReadBytes(length).ToArray();
-        var count = BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(2));
-        return new TdsRpcParameter(name, isOutput, DbType.Object, SqlValue.FromVector(VectorSqlType.Get(count, float16), bytes));
+        return new TdsRpcParameter(name, isOutput, DbType.Object, TdsWireValue.ReadVector(reader, maxLength, float16));
     }
 
     /// <summary>

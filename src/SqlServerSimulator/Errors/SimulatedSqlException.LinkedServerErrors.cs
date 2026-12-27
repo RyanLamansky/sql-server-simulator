@@ -82,6 +82,13 @@ partial class SimulatedSqlException
         new($"An invalid schema or catalog was specified for the provider \"{server.ProviderInMessages}\" for linked server \"{server.Name}\".", 7313, 16, 1);
 
     /// <summary>
+    /// <see cref="RemoteSchemaOrCatalogInvalid"/> for a four-part name whose
+    /// server is this one (probed 2026-12-27 against SQL Server 2025).
+    /// </summary>
+    internal static SimulatedSqlException LocalSchemaOrCatalogInvalid() =>
+        new("An invalid schema or catalog was specified for the provider \"Local Server\" for linked server \"(null)\".", 7313, 16, 1);
+
+    /// <summary>
     /// Msg 7411: the server's <c>rpc out</c> option is off for <c>EXEC … AT</c>
     /// or a four-part procedure call (<paramref name="what"/> <c>RPC</c>), or
     /// its <c>data access</c> option is off for a four-part name or

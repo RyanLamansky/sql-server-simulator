@@ -643,6 +643,12 @@ internal sealed class ParserContext(SimulatedDbCommand command, BatchContext bat
     public bool InOutputItem;
 
     /// <summary>
+    /// Set while a <c>MERGE</c>'s <c>OUTPUT</c> list parses, the one place
+    /// <c>$action</c> is more than a column's name (<see cref="Expressions.MergeActionReference"/>).
+    /// </summary>
+    public bool ReadsMergeAction;
+
+    /// <summary>
     /// True while a CHECK constraint's predicate or a computed column's
     /// expression parses, where a subquery is Msg 1046 (probed 2026-10-01
     /// against SQL Server 2025).

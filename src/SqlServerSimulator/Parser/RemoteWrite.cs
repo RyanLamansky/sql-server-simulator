@@ -276,12 +276,17 @@ internal sealed class RemoteWrite
     /// <summary>
     /// The active linked server <paramref name="name"/> names, checked for
     /// <c>data access</c>: Msg 7202 when there is none, Msg 7411 when its
-    /// option is off.
+    /// option is off, as this server's own is.
     /// </summary>
     public static LinkedServer ResolveServer(BatchContext batch, string name)
     {
         if (!batch.Connection.Simulation.ActiveLinkedServers.TryGetValue(name, out var server))
-            throw SimulatedSqlException.LinkedServerNotFound(name);
+        {
+            // This server is listed with its data access off.
+            throw BuiltInToken.Equals(name, Network.TdsSession.ServerName)
+                ? SimulatedSqlException.ServerNotConfiguredFor(Network.TdsSession.ServerName, "DATA ACCESS")
+                : SimulatedSqlException.LinkedServerNotFound(name);
+        }
         if (!server.DataAccess)
             throw SimulatedSqlException.ServerNotConfiguredFor(server.Name, "DATA ACCESS");
         return server;

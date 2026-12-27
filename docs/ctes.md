@@ -14,6 +14,9 @@ The limit counts levels that produce rows: a level past it that comes back empty
 
 Errors:
 - **Msg 240**: anchor and recursive parts produce different per-column types (strict type-equality, no Promote-style widening — must explicitly cast).
+  Several anchors settle their type among themselves first, as any `UNION ALL` does.
+  The collation counts, but not whether a column or a literal brings it, and `sysname` is the `nvarchar(128)` it stands for (probed 2026-12-27 against SQL Server 2025).
+  **Divergence**: `numeric(9, 2)` and `decimal(9, 2)` are two types to real there.
 - **Msg 247**: anchor branch appears after a recursive branch.
 - **Msg 252**: self-reference but no top-level UNION ALL splitting it from an anchor; also fires when UNION-without-ALL is used between branches.
 - **Msg 253**: one recursive branch references the CTE more than once.

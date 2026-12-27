@@ -740,7 +740,7 @@ partial class Simulation
         var checkpoint = context.SaveCheckpoint();
         try
         {
-            var name = BatchContext.ParseObjectName(context);
+            var name = context.Batch.WithoutLocalServer(BatchContext.ParseObjectName(context));
             if (name.Count == 4 || (name.Count == 1 && context.CteBindings?.ContainsKey(name.Leaf) == true))
                 return false;
             var called = context.MoveNext() && context.Token is Operator { Character: '(' };
@@ -1071,7 +1071,7 @@ partial class Simulation
     /// </summary>
     private static (Func<BatchContext, List<SqlValue[]>, List<SqlValue[]>> Materialize, string Alias, string[] ColumnNames, SqlType[] Schema, DataMask?[]? Masks, bool Replayable, bool[]? Nullability, FromSource[] MatchSources, JoinSpec[] MatchJoins, MergeSourceDemand? Demand) ParseBareTableMergeSource(ParserContext context)
     {
-        var objectName = BatchContext.ParseObjectName(context, acceptTableVariable: true);
+        var objectName = context.Batch.WithoutLocalServer(BatchContext.ParseObjectName(context, acceptTableVariable: true));
 
         Func<BatchContext, List<SqlValue[]>, List<SqlValue[]>> materialize;
         SqlType[] sourceSchema;
@@ -2215,6 +2215,7 @@ partial class Simulation
                 : SimulatedSqlException.MultiPartIdentifierCouldNotBeBound(name.ToString());
         }
 
+        using var readsAction = ParserScope.Enter(ref context.ReadsMergeAction, true);
         // A spatial column's property (`inserted.loc.STSrid`, `s.loc.Lat`)
         // tells itself apart from a three-part column name by the pseudo-tables'
         // and the source's types.
@@ -2229,28 +2230,6 @@ partial class Simulation
         do
         {
             context.MoveNextRequired();
-            // $action pseudo-column: detected by the tokenizer's $action
-            // single-token emission. Synthesize a literal reference that
-            // the runtime resolves to the action verb via the row context.
-            if (context.Token is UnquotedString u && u.Value.Equals("$action", StringComparison.OrdinalIgnoreCase))
-            {
-                Expression actionExpr = new MergeActionReference();
-                context.MoveNextOptional();
-                switch (context.Token)
-                {
-                    case ReservedKeyword { Keyword: Keyword.As }:
-                        actionExpr = Expression.AssignName(actionExpr, context.GetNextRequired<Name>());
-                        context.MoveNextOptional();
-                        break;
-                    case Name actionAlias:
-                        actionExpr = Expression.AssignName(actionExpr, actionAlias);
-                        context.MoveNextOptional();
-                        break;
-                }
-                expressions.Add(actionExpr);
-                columnNames.Add(string.IsNullOrEmpty(actionExpr.Name) ? "$action" : actionExpr.Name);
-                continue;
-            }
             if (TryDetectStarReference(context, out var starQualifier))
             {
                 string[]? cols = null;
@@ -2295,7 +2274,7 @@ partial class Simulation
         try
         {
             for (var i = 0; i < expressions.Count; i++)
-                schema[i] = IsMergeActionRef(expressions[i]) ? NVarcharSqlType.Get(10, context.Batch.CurrentDatabase.Collation, Coercibility.CoercibleDefault) : expressions[i].GetSqlType(context.Batch, ResolveOutputType);
+                schema[i] = expressions[i].GetSqlType(context.Batch, ResolveOutputType);
         }
         catch (SimulatedSqlException error) when (view?.Refusals is { Count: > 0 } refusals)
         {
@@ -2534,34 +2513,4 @@ partial class Simulation
         /// </summary>
         public readonly bool InsertColumnsImplied = insertColumnsImplied;
     }
-
-    /// <summary>
-    /// Synthetic expression representing MERGE's <c>$action</c> pseudo-
-    /// column. Runtime evaluation goes through the <see cref="OutputProjection.ProjectRow"/>
-    /// per-row context which threads the action verb in directly; the
-    /// <see cref="Expression.Run"/> override here exists only to satisfy
-    /// the Expression contract and isn't called on the MERGE OUTPUT path.
-    /// </summary>
-    private sealed class MergeActionReference : Expression
-    {
-        public override SqlType GetSqlType(BatchContext batch, Func<MultiPartName, SqlType>? resolver) => NVarcharSqlType.Get(10, batch.CurrentDatabase.Collation, Coercibility.CoercibleDefault);
-        public override SqlValue Run(RuntimeContext runtime) => SqlValue.Null(NVarcharSqlType.Get(10, runtime.Batch.CurrentDatabase.Collation, Coercibility.CoercibleDefault));
-        internal override string DebugDisplay() => "$action";
-
-        internal override void Describe(NodeShape shape) { }
-    }
-
-    /// <summary>
-    /// Drills past any <see cref="Parser.Expressions.NamedExpression"/>
-    /// wrapper (from <c>AS alias</c>) to detect the
-    /// <see cref="MergeActionReference"/> pseudo-column at any nesting
-    /// depth.
-    /// </summary>
-    private static bool IsMergeActionRef(Expression expr) =>
-        expr switch
-        {
-            MergeActionReference => true,
-            Parser.Expressions.NamedExpression n => IsMergeActionRef(n.Inner),
-            _ => false,
-        };
 }

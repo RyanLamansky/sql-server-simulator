@@ -34,20 +34,18 @@ internal sealed class IdentCurrent : Expression
     /// or view names, evaluated per row — a variable or a column works as well
     /// as a literal — or null when the name is NULL, names no table, or names one
     /// without an identity column, all of which read NULL (probed 2026-09-26
-    /// against SQL Server 2025). The name splits on <c>.</c> so
-    /// <c>'schema.t'</c> routes through the named schema; bracket-quoted
-    /// segments aren't decoded, and either match a literally named object or
-    /// miss.
+    /// against SQL Server 2025). The name is read as <c>OBJECT_ID</c> reads
+    /// its own, delimiters included.
     /// </summary>
     internal static IdentityState? IdentityOf(RuntimeContext runtime, Expression tableName)
     {
         var value = tableName.Run(runtime);
-        if (value.IsNull)
+        // A synonym answers NULL, as COL_LENGTH of one does (probed 2026-12-27).
+        if (value.IsNull || !ObjectId.TryParseObjectName(value.CoerceTo(SqlType.NVarchar).AsString, out var multiPart)
+            || runtime.Batch.TryResolveSynonym(multiPart, out _))
+        {
             return null;
-        var parts = value.CoerceTo(SqlType.NVarchar).AsString.Split('.');
-        var multiPart = new MultiPartName(parts[0]);
-        for (var i = 1; i < parts.Length; i++)
-            multiPart = multiPart.WithAddedPart(parts[i]);
+        }
         if (runtime.Batch.TryResolveTable(multiPart, out var table))
             return table.IdentityOrdinal >= 0 ? table.Columns[table.IdentityOrdinal].Identity : null;
         // A view answers for the identity column it passes through.

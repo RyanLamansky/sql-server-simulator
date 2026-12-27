@@ -1256,6 +1256,10 @@ A constant ordering is one reading no column and drawing nothing per row (`IsRow
 A cross join of nothing but constants (`Selection.IsConstantProduct`) on the right of another is read as far as it is asked for and replayed from then on (`ReplayedRows`), where any other deferred source is collected first: the version of the idiom that stops at 2^64 rows would collect four billion.
 `ORDER BY NEWID()` reads no column but draws per row, so it sorts.
 
+Beside a statement or derived table's `ORDER BY` that names columns alone, real numbers above its sort, so the numbers follow the result: `SELECT TOP (10) name, ROW_NUMBER() OVER (ORDER BY (SELECT 1)) … ORDER BY name` counts 1 to 10 (`NumbersInOutputOrder`, probed 2026-12-27 against SQL Server 2025).
+A computed term, one that reads a window, or a window that sorts after it in the select list puts the numbering below the sort again, and so do `SELECT … INTO` and `INSERT`.
+**Divergence**: the same over groups, `RANK`, `NTILE` or `FIRST_VALUE` over a constant order, or a derived table's rows ordered outside it, number by arrival here.
+
 The route takes every window in the select list numbering this way, no DISTINCT, no `PERCENT` or `WITH TIES`, and a statement ORDER BY the arrival already satisfies: every term constant, or the first other term one of those row numbers ascending, which is unique to its row.
 The same order reaches three neighbours:
 

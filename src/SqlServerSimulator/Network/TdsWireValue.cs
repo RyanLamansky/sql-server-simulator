@@ -26,6 +26,19 @@ internal static class TdsWireValue
         TdsCollationCodec.EncodingFor(reader.ReadUInt32(), reader.ReadByte());
 
     /// <summary>
+    /// Reads one <c>vector</c> value: a 2-byte length, <c>0xFFFF</c> for NULL,
+    /// then the vector's own binary form.
+    /// </summary>
+    public static SqlValue ReadVector(TdsValueReader reader, int maxLength, bool float16)
+    {
+        var length = reader.ReadUInt16();
+        if (length == 0xFFFF)
+            return SqlValue.Null(VectorSqlType.Get(Math.Max(1, (maxLength - VectorSqlType.HeaderLength) / (float16 ? 2 : 4)), float16));
+        var bytes = reader.ReadBytes(length).ToArray();
+        return SqlValue.FromVector(VectorSqlType.Get(BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(2)), float16), bytes);
+    }
+
+    /// <summary>
     /// Reads a PLP value: a uint64 total length (all-ones = NULL, all-ones-minus-one
     /// = unknown length) followed by length-prefixed chunks terminated by a
     /// zero-length chunk. Chunks are accumulated regardless of the declared total.

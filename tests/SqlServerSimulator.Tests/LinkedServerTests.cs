@@ -528,4 +528,40 @@ public class LinkedServerTests
             begin try exec @rc = sp_addlinkedserver 'OTHER' end try begin catch select 1 end catch
             """).ExecuteScalar());
     }
+
+    /// <summary>
+    /// A four-part name whose server is this one is the three-part name behind
+    /// it: read, written, called and named by a synonym as a local object is
+    /// (probed 2026-12-27 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("select count(*) from [{0}].simulated.dbo.t", 2)]
+    [DataRow("select t.v from [{0}].simulated.dbo.t where dbo.t.id = 2", 2)]
+    [DataRow("begin tran; insert [{0}].simulated.dbo.t values (3, 3); select @@trancount", 1)]
+    [DataRow("update [{0}].simulated.dbo.t set v = 9 where id = 1; select v from t where id = 1", 9)]
+    [DataRow("update x set v = 8 from [{0}].simulated.dbo.t x where id = 1; select v from t where id = 1", 8)]
+    [DataRow("delete [{0}].simulated.dbo.t where id = 1; select count(*) from t", 1)]
+    [DataRow("merge [{0}].simulated.dbo.t t using [{0}].simulated.dbo.t s on t.id = s.id and s.id = 1 when matched then update set v = 7; select v from t where id = 1", 7)]
+    [DataRow("exec [{0}].simulated.dbo.p 3", 6)]
+    [DataRow("exec [{0}].simulated..p 3", 6)]
+    [DataRow("declare @p sysname = '[{0}].simulated.dbo.p'; exec @p 3", 6)]
+    [DataRow("exec [{0}].master.sys.sp_executesql N'select 5'", 5)]
+    [DataRow("create synonym s for [{0}].simulated.dbo.t; insert s values (4, 4); select count(*) from s", 3)]
+    [DataRow("select cast(database_id as int) from [{0}].master.sys.databases where name = 'master'", 1)]
+    public void FourPartNameOfThisServer_IsLocal(string sql, int expected)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches("create table t (id int primary key, v int); insert t values (1, 1), (2, 2)", "create procedure p @i int as select @i * 2");
+        AreEqual(expected, simulation.ExecuteScalar(string.Format(System.Globalization.CultureInfo.InvariantCulture, sql, simulation.ExecuteScalar("select @@servername"))));
+    }
+
+    [TestMethod]
+    [DataRow("select * from [{0}].simulated..t", 7313)]
+    [DataRow("select * from [{0}]...t", 7313)]
+    [DataRow("select * from [{0}].simulated.dbo.nosuch", 208)]
+    [DataRow("select * from openquery([{0}], 'select 1 a')", 7411)]
+    [DataRow("create table [{0}].simulated.dbo.u (i int)", 117)]
+    [DataRow("select * from [{0}].simulated.dbo.f(1)", 4122)]
+    public void FourPartNameOfThisServer_Refused(string sql, int number)
+        => _ = new Simulation().AssertSqlError(string.Format(System.Globalization.CultureInfo.InvariantCulture, "create table t (i int); exec('" + sql.Replace("'", "''", StringComparison.Ordinal) + "')", new Simulation().ExecuteScalar("select @@servername")), number);
 }

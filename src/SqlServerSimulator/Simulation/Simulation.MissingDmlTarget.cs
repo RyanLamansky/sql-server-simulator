@@ -385,8 +385,8 @@ partial class Simulation
         context.MoveNextRequired();
         if (context.Token is not Operator { Character: '(' })
         {
-            var name = BatchContext.ParseObjectName(context, acceptTableVariable: true);
             var batch = context.Batch;
+            var name = batch.WithoutLocalServer(BatchContext.ParseObjectName(context, acceptTableVariable: true));
             var resolves = (name.Count == 1 && context.CteBindings is { } ctes && ctes.ContainsKey(name.Leaf))
                 || name.Count == 4
                 || batch.TryResolveView(name, out _)

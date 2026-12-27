@@ -1179,4 +1179,29 @@ public sealed class WindowFunctionTests
     [DataRow("create table w (a int); update w set a = row_number() over (order by a)", 4108)]
     public void WindowedFunction_OutOfPlace_IsRefused(string sql, int number)
         => _ = new Simulation().AssertSqlError(sql, number);
+
+    /// <summary>
+    /// A <c>ROW_NUMBER()</c> over a constant order numbers the rows as the
+    /// query's own <c>ORDER BY</c> leaves them where that names columns, and as
+    /// they arrive where it computes something or the window's number orders
+    /// them (probed 2026-12-27 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("select id, row_number() over (order by (select 1)) r from p order by name", "5 1,3 2,1 3,4 4,2 5")]
+    [DataRow("select id, row_number() over (order by (select null)) r from p order by name desc offset 1 rows fetch next 3 rows only", "4 2,1 3,3 4")]
+    [DataRow("select top 2 id, row_number() over (order by (select 'x')) r from p order by g desc, name", "4 1,2 2")]
+    [DataRow("select distinct id, row_number() over (order by (select 1)) r from p order by id desc", "5 1,4 2,3 3,2 4,1 5")]
+    [DataRow("select distinct g, row_number() over (order by (select 1)) r from p order by g desc", "2 2,2 4,1 1,1 3,1 5")]
+    [DataRow("select id, r from (select top (3) id, row_number() over (order by (select 1)) r from p order by name) d order by id", "1 3,3 2,5 1")]
+    [DataRow("select id, row_number() over (order by (select 1)) r from p order by r desc", "5 5,4 4,3 3,2 2,1 1")]
+    [DataRow("select id, row_number() over (order by (select 1)) r from p order by len(name), id", "1 1,3 3,5 5,2 2,4 4")]
+    [DataRow("select id, row_number() over (partition by g order by (select 1)) r from p order by name", "5 3,3 2,1 1,4 1,2 2")]
+    public void RowNumberOverAConstant_FollowsTheQuerysOrder(string query, string expected)
+    {
+        using var reader = new Simulation().ExecuteReader("create table p (id int primary key, name varchar(20), g int); insert p values (1, 'John', 1), (2, 'Tester', 2), (3, 'Jane', 1), (4, 'Jurgen', 2), (5, 'Adam', 1); " + query);
+        var rows = new List<string>();
+        while (reader.Read())
+            rows.Add($"{reader.GetInt32(0)} {reader.GetInt64(1)}");
+        AreEqual(expected, string.Join(',', rows));
+    }
 }
