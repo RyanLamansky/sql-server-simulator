@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using SqlServerSimulator.Parser.Expressions;
 using SqlServerSimulator.Parser.Tokens;
 using SqlServerSimulator.Schemas;
@@ -1370,6 +1371,8 @@ internal sealed partial class Selection
                 }
                 if ((objectName.Count == 2 || sysRowsetDatabase is not null) && BuiltInToken.Equals(objectName.ImmediateQualifier, "sys"))
                 {
+                    if (BuiltInToken.Equals(objectName.Leaf, "fn_listextendedproperty"))
+                        return BuiltInRowsetSource(context, InDatabase(ParseListExtendedProperty(context), sysRowsetDatabase), objectName.Leaf, qualified: true);
                     if (BuiltInToken.Equals(objectName.Leaf, "dm_sql_referencing_entities"))
                         return BuiltInRowsetSource(context, InDatabase(ParseSqlReferencingEntities(context, objectName.ToString()), sysRowsetDatabase), objectName.Leaf, qualified: objectName.Count > 1);
                     if (BuiltInToken.Equals(objectName.Leaf, "dm_sql_referenced_entities"))
@@ -2353,7 +2356,7 @@ internal sealed partial class Selection
             && BuiltInToken.EqualsAny(name.Leaf, "fn_builtin_permissions", "fn_my_permissions", "fn_trace_geteventinfo", "fn_trace_getfilterinfo", "fn_trace_getinfo", "fn_trace_gettable", "fn_validate_plan_guide", "fn_virtualfilestats"))
         || (name.Count is 2 or 3
         && BuiltInToken.Equals(name.ImmediateQualifier, "sys")
-        && BuiltInToken.EqualsAny(name.Leaf, "dm_db_database_page_allocations", "dm_db_incremental_stats_properties", "dm_db_index_operational_stats", "dm_db_log_info", "dm_db_log_stats", "dm_db_index_physical_stats", "dm_db_missing_index_columns", "dm_db_stats_histogram", "dm_db_stats_properties", "dm_exec_cursors", "dm_exec_describe_first_result_set", "dm_exec_input_buffer", "dm_exec_plan_attributes", "dm_exec_query_plan", "dm_exec_query_statistics_xml", "dm_exec_sql_text", "dm_exec_text_query_plan", "dm_fts_index_keywords", "dm_fts_index_keywords_by_document", "dm_fts_index_keywords_by_property", "dm_fts_index_keywords_position_by_document", "dm_fts_parser", "dm_io_virtual_file_stats", "dm_os_file_exists", "dm_os_volume_stats", "dm_sql_referenced_entities", "dm_sql_referencing_entities", "fn_get_audit_file", "fn_get_audit_file_v2", "fn_virtualfilestats", "fn_xe_file_target_read_file"));
+        && BuiltInToken.EqualsAny(name.Leaf, "dm_db_database_page_allocations", "dm_db_incremental_stats_properties", "dm_db_index_operational_stats", "dm_db_log_info", "dm_db_log_stats", "dm_db_index_physical_stats", "dm_db_missing_index_columns", "dm_db_stats_histogram", "dm_db_stats_properties", "dm_exec_cursors", "dm_exec_describe_first_result_set", "dm_exec_input_buffer", "dm_exec_plan_attributes", "dm_exec_query_plan", "dm_exec_query_statistics_xml", "dm_exec_sql_text", "dm_exec_text_query_plan", "dm_fts_index_keywords", "dm_fts_index_keywords_by_document", "dm_fts_index_keywords_by_property", "dm_fts_index_keywords_position_by_document", "dm_fts_parser", "dm_io_virtual_file_stats", "dm_os_file_exists", "dm_os_volume_stats", "dm_sql_referenced_entities", "dm_sql_referencing_entities", "fn_get_audit_file", "fn_get_audit_file_v2", "fn_listextendedproperty", "fn_virtualfilestats", "fn_xe_file_target_read_file"));
 
     /// <summary>
     /// A <c>WITH</c> right after a rowset function's call, no alias between,
@@ -2473,6 +2476,51 @@ internal sealed partial class Selection
     }
 
     /// <summary>
+    /// The columns each of these system functions declares <c>NOT NULL</c>,
+    /// none named where all are, for those whose plans don't say (probed
+    /// 2026-12-27 against SQL Server 2025, results and <c>sys.all_columns</c>
+    /// alike).
+    /// </summary>
+    private static readonly FrozenDictionary<string, string[]> NotNullFunctionColumns = new Dictionary<string, string[]>
+    {
+        ["dm_db_database_page_allocations"] = ["allocation_unit_type_desc", "clone_state_desc"],
+        ["dm_db_log_info"] = ["vlf_active"],
+        ["dm_fts_parser"] = ["group_id", "phrase_id", "occurrence", "special_term", "display_term", "expansion_type"],
+        ["dm_io_virtual_file_stats"] = [],
+        ["dm_os_volume_stats"] = ["database_id", "file_id", "total_bytes", "available_bytes"],
+        ["dm_sql_referenced_entities"] = ["is_caller_dependent", "is_ambiguous", "is_selected", "is_updated", "is_select_all", "is_all_columns_found", "is_insert_all", "is_incomplete"],
+        ["dm_sql_referencing_entities"] = ["referencing_id", "is_caller_dependent"],
+        ["fn_get_audit_file"] = NotNullAuditColumns,
+        ["fn_get_audit_file_v2"] = NotNullAuditColumns,
+        ["fn_virtualfilestats"] = [],
+        ["fn_xe_file_target_read_file"] = ["module_guid", "package_guid", "object_name", "file_name", "file_offset", "timestamp_utc"],
+    }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
+
+    private static string[] NotNullAuditColumns =>
+    [
+        "event_time", "sequence_number", "succeeded", "permission_bitmask", "is_column_permission", "session_id", "server_principal_id",
+        "database_principal_id", "target_server_principal_id", "target_database_principal_id", "object_id", "file_name", "audit_file_offset",
+        "user_defined_event_id", "audit_schema_version", "transaction_id", "duration_milliseconds", "response_rows", "affected_rows",
+        "client_tls_version", "database_transaction_id", "ledger_start_sequence_number", "is_local_secondary_replica",
+    ];
+
+    /// <summary>
+    /// The columns the system function <paramref name="name"/>, of
+    /// <paramref name="arity"/> arguments, returns, as the <c>FROM</c> clause
+    /// that reads it has them, for the catalog to list.
+    /// </summary>
+    internal static HeapColumn[] SystemFunctionColumns(BatchContext batch, string name, int arity)
+    {
+        using var command = new SimulatedDbCommand(batch.Connection.Simulation, batch.Connection);
+#pragma warning disable CA2100 // a modeled system function's name and NULLs
+        command.CommandText = $"from sys.{name}({string.Join(',', Enumerable.Repeat("null", arity))})";
+#pragma warning restore CA2100
+        var reading = new BatchContext(command, new Dictionary<string, VariableSlot>(BatchContext.VariableNameComparer)) { SkipModeFlag = true, BindsOnly = true };
+        reading.Parser.MoveNextRequired();
+        return ParseSingleFromSourceCore(reading.Parser, QueryScope.Statement).Columns;
+    }
+
+    /// <summary>
     /// Wraps a built-in rowset function's synthesized plan (OPENJSON /
     /// STRING_SPLIT / GENERATE_SERIES / fn_listextendedproperty) as a FROM
     /// source: projects the plan's schema into per-column
@@ -2488,6 +2536,8 @@ internal sealed partial class Selection
     /// </summary>
     private static FromSource BuiltInRowsetSource(ParserContext context, Selection plan, string? writtenName, bool qualified, bool constructsColumns = false)
     {
+        if (writtenName is not null && NotNullFunctionColumns.TryGetValue(writtenName, out var notNull))
+            plan.ColumnNullability = [.. plan.ColumnNames.Select(name => notNull.Length != 0 && Array.IndexOf(notNull, name) < 0)];
         RejectRowsetFunctionWith(context);
         var columns = new HeapColumn[plan.Schema.Length];
         // A function's database-scoped columns take the session database's

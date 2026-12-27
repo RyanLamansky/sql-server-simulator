@@ -77,6 +77,7 @@ The dict holds the raw `SqlValue` the sproc stored (`sp_addextendedproperty` ass
 ## `fn_listextendedproperty`
 
 `Selection.ListExtendedProperty.cs` is a built-in system TVF dispatched alongside `OPENJSON` / `STRING_SPLIT` in `ParseSingleFromSource`, with real's shape: `objtype varchar(128)`, `objname` / `name` `nvarchar(128)` in `Latin1_General_CI_AI`, `value sql_variant`.
+It resolves bare, as `sys.fn_listextendedproperty` and in another database as `<db>.sys.fn_listextendedproperty`.
 
 Each live entry is described back to its `(level type, name)` chain (`ExtendedPropertyTargets.TryDescribe`) and matched against the arguments, so the TVF lists exactly what the procedures can address.
 The rules, which are not the ones the argument names suggest (probed 2026-09-26 against SQL Server 2025):

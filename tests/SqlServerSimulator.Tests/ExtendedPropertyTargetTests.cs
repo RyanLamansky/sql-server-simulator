@@ -241,12 +241,25 @@ public sealed class ExtendedPropertyTargetTests
         AreEqual(expected, sim.ExecuteScalar($"select isnull(string_agg(concat(objtype, ':', objname), '|') within group (order by objname), '') from fn_listextendedproperty(null, {levels})"));
     }
 
+    /// <summary>It resolves bare, in <c>sys</c> and in a named database's (probed 2026-12-27 against SQL Server 2025).</summary>
     [TestMethod]
-    public void FnListExtendedProperty_DatabaseLevel_HasNoObject()
-        => AreEqual("1:1:varchar", new Simulation().ExecuteScalar("""
+    [DataRow("fn_listextendedproperty")]
+    [DataRow("sys.fn_listextendedproperty")]
+    [DataRow("simulated.sys.fn_listextendedproperty")]
+    [DataRow("::fn_listextendedproperty")]
+    public void FnListExtendedProperty_DatabaseLevel_HasNoObject(string function)
+        => AreEqual("1:1:varchar", new Simulation().ExecuteScalar($"""
             exec sp_addextendedproperty 'd', 'db';
             select concat(count(*), ':', count(name), ':', max(cast(sql_variant_property(value, 'BaseType') as sysname)))
-            from fn_listextendedproperty(default, default, default, default, default, default, default) where objtype is null and objname is null
+            from {function}(default, default, default, default, default, default, default) where objtype is null and objname is null
+            """));
+
+    [TestMethod]
+    public void FnListExtendedProperty_ReadsTheNamedDatabase()
+        => AreEqual("here there", new Simulation().ExecuteScalar("""
+            create database other; exec sp_addextendedproperty 'd', 'here'; exec other.sys.sp_addextendedproperty 'd', 'there';
+            select concat(cast(h.value as sysname), ' ', cast(t.value as sysname)) from (values (1)) v (i)
+            cross apply sys.fn_listextendedproperty('d', null, null, null, null, null, null) h cross apply other.sys.fn_listextendedproperty('d', null, null, null, null, null, null) t
             """));
 
     [TestMethod]

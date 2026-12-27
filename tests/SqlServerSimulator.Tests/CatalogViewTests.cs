@@ -1377,9 +1377,33 @@ public sealed class CatalogViewTests
     [DataRow("select collation_name from sys.all_columns where object_id = object_id('sys.objects') and name = 'type'", "Latin1_General_CI_AS_KS_WS")]
     [DataRow("select name from sys.all_columns where object_id = object_id('INFORMATION_SCHEMA.COLUMNS') and column_id = 3", "TABLE_NAME")]
     [DataRow("select rtrim(type) from sys.all_objects where name = 'fn_helpcollations'", "IF")]
+    [DataRow("select collation_name from sys.system_columns where object_id = object_id('sys.dm_exec_input_buffer') and name = 'event_info'", "Latin1_General_CI_AI")]
+    [DataRow("select type_name(user_type_id) from sys.system_columns where object_id = object_id('sys.fn_listextendedproperty') and name = 'objname'", "sysname")]
     [DataRow("select cast(count(*) as varchar(5)) from sys.all_objects where name = 'spt_values'", "0")]
     public void CatalogViews_AreCataloguedThemselves(string sql, string expected)
         => AreEqual(expected, new Simulation().ExecuteScalar(sql));
+
+    /// <summary>
+    /// The system functions list their columns there too, each as its result
+    /// declares it (probed 2026-12-27 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("dm_sql_referenced_entities", 18, "1 referencing_minor_id int 1,8 referenced_minor_id int 1,18 is_incomplete bit 0")]
+    [DataRow("fn_virtualfilestats", 12, "1 DbId smallint 0,8 BytesWritten bigint 0,12 FileHandle varbinary 0")]
+    [DataRow("dm_db_index_operational_stats", 51, "1 database_id smallint 0,8 leaf_update_count bigint 0")]
+    public void SystemFunctions_ListTheirColumns(string function, int count, string some)
+    {
+        var sim = new Simulation();
+        AreEqual(count, sim.ExecuteScalar($"select count(*) from sys.all_columns where object_id = object_id('sys.{function}')"));
+        var ids = string.Join(',', some.Split(',').Select(static column => column.Split(' ')[0]));
+        AreEqual(some, sim.ExecuteScalar($"select string_agg(concat(column_id, ' ', name, ' ', type_name(user_type_id), ' ', cast(is_nullable as int)), ',') within group (order by column_id) from sys.system_columns where object_id = object_id('sys.{function}') and column_id in ({ids})"));
+        AreEqual(0, sim.ExecuteScalar($"select count(*) from sys.columns where object_id = object_id('sys.{function}')"));
+    }
+
+    /// <summary>No table-valued system function is listed without its columns.</summary>
+    [TestMethod]
+    public void EverySystemFunction_ListsColumns()
+        => AreEqual("", new Simulation().ExecuteScalar("select concat(string_agg(name, ','), '') from sys.all_objects o where type in ('IF', 'TF') and not exists (select * from sys.all_columns where object_id = o.object_id)"));
 
     [TestMethod]
     [DataRow("select count(*) from sys.columns where object_id = object_id('sys.objects')")]

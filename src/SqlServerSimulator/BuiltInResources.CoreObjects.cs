@@ -521,7 +521,8 @@ internal static partial class BuiltInResources
     /// read as: the union views' sysname columns, which read as
     /// <c>nvarchar(128)</c>, and <c>sys.server_event_sessions.name</c>, a
     /// <c>sysname</c> listed as <c>nvarchar(128)</c> (probed 2026-10-18
-    /// against SQL Server 2025).
+    /// against SQL Server 2025); and <c>fn_listextendedproperty</c>'s names
+    /// (probed 2026-12-27).
     /// </summary>
     private static readonly FrozenSet<string> CatalogListedTypeFlips = FrozenSet.ToFrozenSet(
     [
@@ -530,6 +531,22 @@ internal static partial class BuiltInResources
         "system_columns.name", "system_columns.column_encryption_key_database_name",
         "system_parameters.name", "system_parameters.column_encryption_key_database_name",
         "syscolumns.name", "server_event_sessions.name",
+        "fn_listextendedproperty.objname", "fn_listextendedproperty.name",
+    ], StringComparer.Ordinal);
+
+    /// <summary>
+    /// The system functions' columns real's catalog lists in
+    /// <c>Latin1_General_CI_AI</c>, though they read in the database's
+    /// collation (probed 2026-12-27 against SQL Server 2025).
+    /// </summary>
+    private static readonly FrozenSet<string> CatalogListedInCiAi = FrozenSet.ToFrozenSet(
+    [
+        "dm_db_database_page_allocations.clone_state_desc", "dm_exec_cursors.name", "dm_exec_cursors.properties", "dm_exec_input_buffer.event_info",
+        "dm_fts_index_keywords.display_term", "dm_fts_index_keywords_by_document.display_term", "dm_fts_index_keywords_by_property.display_term",
+        "dm_fts_index_keywords_position_by_document.display_term", "dm_fts_parser.display_term", "dm_fts_parser.special_term",
+        "dm_sql_referenced_entities.referenced_server_name", "dm_sql_referenced_entities.referenced_database_name", "dm_sql_referenced_entities.referenced_schema_name",
+        "dm_sql_referenced_entities.referenced_entity_name", "dm_sql_referenced_entities.referenced_minor_name",
+        "dm_sql_referencing_entities.referencing_schema_name", "dm_sql_referencing_entities.referencing_entity_name",
     ], StringComparer.Ordinal);
 
     /// <summary><paramref name="column"/> of the catalog view <paramref name="viewName"/> as real's catalog lists it (<see cref="CatalogListedTypeFlips"/>).</summary>
@@ -575,7 +592,6 @@ internal static partial class BuiltInResources
         bool userColumns,
         bool systemColumns)
     {
-        _ = batch;
         // object_id pushdown: skip every object whose id doesn't match, so a
         // per-table column query materializes one table's columns instead of
         // every table's (the dominant SMO per-column-bag cost). An all-NULL
@@ -709,7 +725,7 @@ internal static partial class BuiltInResources
         // than the database's.
         if (systemColumns)
         {
-            foreach (var (view, _) in SystemViews.Value)
+            foreach (var view in SystemViews.Value.Select(static entry => entry.View).Concat(SystemViewFunctions.Value))
             {
                 if (hasIdFilter && view.ObjectId != wantObjectId)
                     continue;
@@ -721,6 +737,20 @@ internal static partial class BuiltInResources
                     row[11] = SqlType.IsCollatedString(column.Type) && column.Type.Collation is { } typeCollation
                         ? SqlValue.FromSystemName(typeCollation.Name)
                         : nullCollation;
+                    yield return (row, column, ColumnHost.System);
+                }
+            }
+            foreach (var (name, functionId, type, arity) in SystemFunctions)
+            {
+                if (type == "FN" || (hasIdFilter && functionId != wantObjectId))
+                    continue;
+                var columns = Parser.Selection.SystemFunctionColumns(batch, name, arity);
+                for (var i = 0; i < columns.Length; i++)
+                {
+                    var column = CatalogListedColumn(name, columns[i]);
+                    var row = Row(SqlValue.FromInt32(functionId), column, i + 1, declared: false);
+                    row[11] = !SqlType.IsCollatedString(column.Type) || column.Type.Collation is not { } typeCollation ? nullCollation
+                        : SqlValue.FromSystemName(CatalogListedInCiAi.Contains(name + "." + column.Name) ? "Latin1_General_CI_AI" : typeCollation.Name);
                     yield return (row, column, ColumnHost.System);
                 }
             }

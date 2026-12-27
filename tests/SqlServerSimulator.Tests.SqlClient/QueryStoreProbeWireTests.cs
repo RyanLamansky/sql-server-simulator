@@ -20,6 +20,8 @@ public sealed class QueryStoreProbeWireTests
     public async Task SsmsQueryStoreProbeBatch_OverWire_ReturnsStateThenZero()
     {
         var simulation = new Simulation();
+        // AUTO captures a query that ran 100 ms, which a loaded machine's first can.
+        Wire.ExecInProc(simulation, "alter database simulated set query_store (query_capture_mode = none)");
         await using var listener = await simulation.ListenLocalAsync(0, TestContext.CancellationToken);
         await using var connection = await Wire.OpenAsync(listener, TestContext.CancellationToken);
         await using var command = new SqlCommand(
