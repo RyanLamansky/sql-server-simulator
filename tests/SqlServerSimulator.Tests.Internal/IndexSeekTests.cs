@@ -3646,6 +3646,50 @@ public sealed class IndexSeekTests
         AreEqual("2,4,6,8", Seq(ReadRows(c, "select id from t order by id")));
     }
 
+    private const string Shared = """
+        create table t (id int not null primary key, tenant int not null, deleted bit not null, orderid int null, created int null, index i_t (tenant, deleted), index i_o (orderid), index i_c (created));
+        insert t select value, value % 2, 0, value / 5, value from generate_series(1, 4000);
+        """;
+
+    /// <summary>
+    /// A seek goes by the index leaving far fewer rows than the longest prefix
+    /// does, and by the longest prefix where the other leaves about as many or
+    /// that leaves few enough.
+    /// </summary>
+    [TestMethod]
+    [DataRow("select id from t where orderid = 9 and tenant = 1 and deleted = 0", "45,47,49", "SeekWidth(t,1)")]
+    [DataRow("select id from t where orderid in (9, 10, null) and tenant = 1 and deleted = 0", "45,47,49,51,53", "SeekWidth(t,1)")]
+    [DataRow("select id from t where orderid = 90000 and tenant = 1 and deleted = 0", "", "SeekWidth(t,1)")]
+    [DataRow("select id from t where created between 11 and 14 and tenant = 1 and deleted = 0", "11,13", "RangeSeek(t)")]
+    [DataRow("select id from t with (holdlock) where created between 11 and 14 and tenant = 1 and deleted = 0", "11,13", "Seek(t)")]
+    [DataRow("select max(id) from t where created > 10 and tenant = 1 and deleted = 0", "3999", "SeekWidth(t,2)")]
+    [DataRow("select id from t with (index(i_t)) where orderid = 9 and tenant = 1 and deleted = 0", "45,47,49", "SeekWidth(t,2)")]
+    public void TheIndexLeavingFewestRows_IsSought(string query, string ids, string traced)
+    {
+        var (trace, rows) = Run(Shared, query);
+        AreEqual(ids, string.Join(',', rows));
+        Contains(traced, trace);
+    }
+
+    [TestMethod]
+    public void ASmallBucketOfTheLongestPrefix_IsSoughtWithoutAskingTheOthers()
+    {
+        var (trace, rows) = Run("create table t (id int primary key, a int, b int, c int, index i_ab (a, b), index i_c (c)); insert t select value, value % 10, value % 5, value from generate_series(1, 300);", "select id from t where a = 3 and b = 3 and c = 13");
+        AreEqual("13", string.Join(',', rows));
+        Contains("SeekWidth(t,2)", trace);
+        _ = ContainsSingle(static step => step.StartsWith("CacheBuild", StringComparison.Ordinal), trace);
+    }
+
+    /// <summary>A write finds its rows the same way.</summary>
+    [TestMethod]
+    [DataRow("update t set created = -1 where orderid = 9 and tenant = 1 and deleted = 0", "45,47,49")]
+    [DataRow("update t set created = -1 where created between 11 and 14 and tenant = 1 and deleted = 0", "11,13")]
+    public void AWriteSeeksTheIndexLeavingFewestRows(string write, string ids)
+    {
+        var (_, rows) = Run(Shared + write, "select id from t where created = -1 order by id");
+        AreEqual(ids, string.Join(',', rows));
+    }
+
     [TestMethod]
     public void RemovalReplayedIntoABucket_LeavesTheAddressesASeekCopiedIntact()
     {

@@ -135,6 +135,18 @@ internal sealed class HeapSeekCache
     }
 
     /// <summary>
+    /// How many rows stand between two bounds, counted no further than one past
+    /// <paramref name="cap"/>.
+    /// </summary>
+    public int Count(
+        Heap heap, HeapColumn[] schema, Heap? lobStore, int[] ordinals, SqlType[] commons,
+        SqlValueKey? lower, bool lowerInclusive, SqlValueKey? upper, bool upperInclusive, int cap, int[]? widenTo = null)
+    {
+        lock (this.gate)
+            return this.ResolveEntry(heap, schema, lobStore, ordinals, commons, widenTo: widenTo).CountBetween(lower, lowerInclusive, upper, upperInclusive, cap);
+    }
+
+    /// <summary>
     /// The next rows of a read in the order of <paramref name="ordinals"/>,
     /// ascending or <paramref name="descending"/>, past
     /// <paramref name="after"/>, the row it passed last, null as it begins, and
@@ -872,6 +884,10 @@ internal sealed class HeapSeekCache
             _ = start.CopyTo(end, found, keys);
             return found;
         }
+
+        // See HeapSeekCache.Count.
+        public int CountBetween(SqlValueKey? lower, bool lowerInclusive, SqlValueKey? upper, bool upperInclusive, int cap) =>
+            this.TryBound(lower, lowerInclusive, upper, upperInclusive, out var start, out var end) ? start.CountTo(end, cap) : 0;
 
         // See HeapSeekCache.RowsPast.
         public KeyRun RowsPast(

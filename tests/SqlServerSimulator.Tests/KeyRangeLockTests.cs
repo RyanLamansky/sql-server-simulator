@@ -904,6 +904,28 @@ public sealed class KeyRangeLockTests
     }
 
     /// <summary>
+    /// Of two indexes a HOLDLOCK read could go by, it locks the keys of the one
+    /// leaving far fewer rows, as real's does by its statistics (probed
+    /// 2026-12-27 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("orderid = 9 and tenant = 1 and deleted = 0")]
+    [DataRow("created between 45 and 49 and tenant = 1 and deleted = 0")]
+    public void AHoldlockRead_LocksTheIndexLeavingFewestRows(string where)
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("""
+            create table t (id int not null primary key, tenant int not null, deleted bit not null, orderid int null, created int null, index i_t (tenant, deleted), index i_o (orderid), index i_c (created));
+            insert t select value * 2, value % 2, 0, value / 5, value from generate_series(1, 5000)
+            """);
+        using var reader = sim.CreateOpenConnection();
+        AreEqual(3, reader.CreateCommand($"begin tran; select count(*) from t with (holdlock) where {where}").ExecuteScalar());
+        AreEqual("KEY RangeS-S 6, KEY S 5", reader.CreateCommand("select string_agg(concat(resource_type, ' ', request_mode, ' ', n), ', ') within group (order by request_mode) from (select resource_type, request_mode, count(*) n from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode) l").ExecuteScalar());
+        AreEqual(1, sim.ExecuteNonQuery("set lock_timeout 0; insert t values (20001, 1, 0, 20001, 20001)"));
+        _ = sim.AssertSqlError("set lock_timeout 0; insert t values (20003, 1, 0, 9, 47)", 1222);
+    }
+
+    /// <summary>
     /// A SERIALIZABLE read by a nonclustered index in the order its remaining
     /// columns give fences the keys its predicate bounds, so that one queue's
     /// reader leaves the others alone.

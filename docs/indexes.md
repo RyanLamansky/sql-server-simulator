@@ -143,6 +143,9 @@ Although there's no B-tree, an index (or PK / UNIQUE key) **does** accelerate re
 So `WHERE a = x AND b = y` against an index on `(a, b, …)` keys on the two-column tuple, not just `a`; conjunct order is irrelevant (columns map to the prefix by ordinal).
 A unique key or unfiltered unique index equated whole wins, since it holds one row a probe at most: `WHERE id = @id AND tenant = @t AND deleted = 0` seeks the key on `id` beside an index on `(tenant, deleted)` (measured 2026-12-27 over 20,000 rows of one tenant: 2.4 ms by the index, about 15 µs by the key).
 Where none is, the longest usable prefix across all keys/indexes wins, which is what keeps a **non-selective leading column** (a bit flag, a low-cardinality FK) from dragging its whole bucket through the residual filter — the full matched prefix is keyed precisely.
+Where that prefix's bucket is wide — over `WeighedBucketRows` rows and one in `WeighedBucketFraction` of the table — every other index the WHERE leads on, by equalities or a range, is counted beside it, and one leaving half as many rows or fewer is sought instead (`NarrowestSeek`), which is what real's statistics lead it to: `WHERE orderid = @o AND tenant = 1 AND deleted = 0` goes by the index on `(orderid)`, not the one on `(tenant, deleted)` (measured 2026-12-27 over 20,000 rows, two tenants: 1.2 ms to 0.02 ms; `created BETWEEN @a AND @b` in the order's place 1.8 ms to 0.01 ms).
+The counts step up together, so finding the narrowest costs about what its own rows do, and only the rows decide, so a query repeated over the same ones reads them the same way.
+A `SERIALIZABLE` read's fence takes the same choice (`ComputeKeyFence`), and an `INDEX` hint leaves it unasked.
 Peeling pure conversions matches real SQL Server keeping `col = CAST(<const> AS …)` sargable (probe-confirmed: integer / decimal widenings of a constant or variable still Index Seek; the cross-type case that does *not* seek there is a `varchar` column under a `SQL_` collation vs an `nvarchar` value, whose order isn't the column's, where the simulator seeks an entry kept in that order).
 Every matched conjunct stays in WHERE as a residual filter, so the seek can only narrow the row source, never change results; the per-component key promotion / collation rules mirror the equi-join hash path exactly (`SqlType.Promote` + `CoerceTo` + collation-coercibility `Resolve` guard, applied column-by-column into a multi-value `SqlValueKey`).
 
@@ -299,7 +302,7 @@ This mirrors a real index seek's predicate shape exactly (probe-confirmed agains
 
 Mechanically the extension reads between two bounds of the same per-`Heap` cache entry the ORDER BY path reads (`HeapSeekCache.PrefixRangeSeek`): each is the prefix probe tuple plus the bound value (a missing side falls back to the prefix tuple alone, which sorts equal to every key sharing it).
 It composes with IN-list / OR-family prefixes (each cartesian probe tuple fires its own bounded slice), works correlated (the bound may be an outer reference, re-evaluated per outer row — so `EXISTS (… WHERE c.pid = p.id AND c.num > p.threshold)` seeks the slice per outer row), rides the same snapshot / RCSI version-store materializer and lock-check wrapper as the pure equality seek, and serves the **mutation paths** through the shared candidate core (`SeekMutationTarget` for UPDATE / DELETE, `TryPrepareMergeTargetSeek` for MERGE).
-Index choice: a whole unique key or the longest equality prefix still wins; a range continuation only breaks ties between same-width prefixes (a bucket-size-informed cost model remains future work).
+Index choice: a whole unique key or the longest equality prefix still wins, unless another index leaves far fewer rows; a range continuation only breaks ties between same-width prefixes.
 A bound that fails to evaluate (promotion / collation conflict) falls back to the pure equality seek on the same prefix; a NULL bound seeks to empty (the bound conjunct is UNKNOWN for every row and stays residual).
 Traced as `PrefixRangeSeek(table)` alongside `Seek` / `SeekWidth` (width still counts only the equality columns).
 
@@ -983,7 +986,7 @@ Three pieces reproduce it:
   The candidates sorted that way are counted, and the entry is built once they come to the table's rows, sorting a row costing about what building the entry costs per row.
   Without the count, a seek repeated over a table nothing else seeks by its clustered key sorted every time: 10,000 rows of a restored 200,000-row table read in 6.0 ms, where the flag reads them in 2.0 (Release, measured 2026-12-23).
 
-Which index real reads is the optimizer's, and these orders are only real's when the simulator's choice (a whole unique key, else the longest equality prefix, keys before indexes) is real's too.
+Which index real reads is the optimizer's, and these orders are only real's when the simulator's choice (a whole unique key, else the longest equality prefix, keys before indexes, unless another index leaves far fewer rows) is real's too.
 The main shape where it isn't is an index that doesn't cover the read, below.
 Nor is a heap's RID placement modeled: after a DELETE then INSERT in one transaction real's insert took the deleted row's RID, where the simulator's lands at the heap's end.
 

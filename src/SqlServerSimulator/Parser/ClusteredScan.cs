@@ -194,10 +194,13 @@ internal static class ClusteredScan
     /// </remarks>
     internal readonly struct SeekOrder(int[] indexOrdinals, bool thenClustered, int unplaced)
     {
+        /// <summary>The stored columns of the index's key, or none for a scan's order.</summary>
+        public readonly int[] IndexOrdinals = indexOrdinals;
+
         /// <summary><paramref name="listed"/>, the list sorted so, without the rows that had no place in it.</summary>
         public List<(int Page, int Slot)> Placed(List<(int Page, int Slot)> listed) => unplaced == 0 ? listed : listed[..^unplaced];
 
-        public SeekPlaces PlacesIn(HeapTable table) => new(table, indexOrdinals, thenClustered);
+        public SeekPlaces PlacesIn(HeapTable table) => new(table, this.IndexOrdinals, thenClustered);
     }
 
     /// <summary>

@@ -754,7 +754,8 @@ internal sealed partial class Selection
     /// else the longest prefix across all
     /// keys / indexes, keys walked before indexes so a tie doesn't ride
     /// on dictionary enumeration order, and a bound continuation breaks a tie
-    /// between equal prefixes.
+    /// between equal prefixes; another index leaving far fewer rows is read
+    /// instead (<see cref="NarrowestSeek"/>), as a seek is.
     /// </para>
     /// <para>
     /// An <c>IN</c> list reads one interval per value — per tuple of the
@@ -776,6 +777,7 @@ internal sealed partial class Selection
             return null;
 
         var resolved = new Dictionary<int, (SqlType Common, SqlValue[] Probes)?>();
+        List<(KeyLockGroup Group, SoughtKey Key)>? sought = null;
         KeyLockGroup? best = null;
         var bestLength = 0;
         var bestContinues = false;
@@ -798,10 +800,21 @@ internal sealed partial class Selection
                 (best, bestLength, bestContinues) = (group, length, continues);
             if (whole)
                 break;
+            (sought ??= []).Add((group, new(ordinals, length, continues)));
         }
 
         if (best is null)
             return null;
+        if (sought is { Count: > 1 } && bestLength > 0 && !NamesIndex(source, out _))
+        {
+            var chosen = sought.Find(one => ReferenceEquals(one.Group, best)).Key;
+            var others = sought.FindAll(one => !ReferenceEquals(one.Group, best)).ConvertAll(static one => one.Key);
+            if (NarrowestSeek(source, table, batch, outerResolver, bounds, chosen, others, ResolveComponent) is { } narrowest)
+            {
+                best = sought.Find(one => ReferenceEquals(one.Key.Ordinals, narrowest.Ordinals)).Group;
+                (bestLength, bestContinues) = (narrowest.Length, narrowest.Continues);
+            }
+        }
 
         var commons = (SqlType[])best.Commons.Clone();
         var probeSets = new SqlValue[bestLength][];
@@ -1314,6 +1327,15 @@ internal sealed partial class Selection
     /// <see cref="RangeSpanGateMinRows"/>.
     /// </summary>
     private const int EqualitySpanGateNumerator = 3;
+
+    /// <summary>
+    /// The most rows a seek finds without the other indexes its equalities
+    /// lead being asked whether they leave fewer.
+    /// </summary>
+    private const int WeighedBucketRows = 64;
+
+    /// <summary>The share of the table, one in so many rows, up to which likewise.</summary>
+    private const int WeighedBucketFraction = 256;
 
     /// <summary>See <see cref="EqualitySpanGateNumerator"/>.</summary>
     private const int EqualitySpanGateDenominator = 4;
@@ -3962,7 +3984,7 @@ internal sealed partial class Selection
         out int[]? keyed)
     {
         var listedAt = Volatile.Read(ref table.Heap.MutationGeneration);
-        if (!TryComputeEqualityCandidates(source, table, batch, outerResolver, equalities, bounds, out var candidates, out width, out rangeExtended, out var seeks, out keyed, out var order, spanGate))
+        if (!TryComputeEqualityCandidates(source, table, batch, outerResolver, equalities, bounds, out var candidates, out width, out rangeExtended, out var seeks, out keyed, out var order, spanGate, orRange: true))
         {
             seekRows = [];
             candidateCount = -1;
@@ -4018,7 +4040,7 @@ internal sealed partial class Selection
                 return [.. ClusteredScan.Addresses(table)];
             if (this.equalities is { } equalities)
             {
-                if (TryComputeEqualityCandidates(this.source, table, batch, this.outerResolver, equalities, this.bounds, out var found, out _, out _, out _, out _, out var read))
+                if (TryComputeEqualityCandidates(this.source, table, batch, this.outerResolver, equalities, this.bounds, out var found, out _, out _, out _, out _, out var read, byKey: this.Order.IndexOrdinals))
                     return read.Placed(found);
             }
             else if (TryComputeRangeCandidates(this.source, table, batch, this.outerResolver, this.bounds, out var inRange, out var order, judgeCover: true, judgeSpan: false))
@@ -4474,6 +4496,101 @@ internal sealed partial class Selection
     private static bool ProbeEquals(SqlValue probe, SqlValue stored) =>
         !probe.IsNull && !stored.IsNull && ProbeCompare(stored, probe) == 0;
 
+    /// <summary>
+    /// A key or index as a seek reads it: by its first <paramref name="length"/>
+    /// columns, each equated, and by a range on the next where it
+    /// <paramref name="continues"/>.
+    /// </summary>
+    private readonly struct SoughtKey(int[] ordinals, int length, bool continues)
+    {
+        public readonly int[] Ordinals = ordinals;
+        public readonly int Length = length;
+        public readonly bool Continues = continues;
+    }
+
+    /// <summary>
+    /// The one of <paramref name="others"/> a seek reads in place of
+    /// <paramref name="chosen"/>, as real's statistics would tell it to: where
+    /// that leaves many rows — the longest prefix may be a tenant and a flag
+    /// most of the table shares — the one leaving fewest, if half as many or
+    /// fewer, else null.
+    /// </summary>
+    /// <remarks>
+    /// All are counted together, a little further each time, so that the
+    /// narrowest is found for about what its own rows cost. An index no seek
+    /// has read is laid out in the cache to be counted, which the floor keeps to
+    /// what reading the rows a few hundred times costs. Nothing but the rows
+    /// decides, so that a query run again over the same ones reads them the
+    /// same way.
+    /// </remarks>
+    private static SoughtKey? NarrowestSeek(
+        FromSource source, HeapTable table, BatchContext batch, Func<MultiPartName, SqlValue>? outerResolver, Dictionary<int, RangeBoundExprs> bounds,
+        SoughtKey chosen, List<SoughtKey> others, Func<int, (SqlType Common, SqlValue[] Probes)?> resolve)
+    {
+        var cap = Math.Max(WeighedBucketRows, table.Heap.RowCount / WeighedBucketFraction);
+        if (Count(chosen, cap) <= cap)
+            return null;
+        for (; cap < table.Heap.RowCount; cap *= 4)
+        {
+            SoughtKey? narrowest = null;
+            var fewest = cap + 1;
+            foreach (var other in others)
+            {
+                // The range seek gives way to the scan past its own share.
+                var limit = other.Length == 0 && table.Heap.RowCount >= RangeSpanGateMinRows
+                    ? Math.Min(fewest - 1, table.Heap.RowCount / RangeSpanGateDivisor)
+                    : fewest - 1;
+                if (limit >= 0 && Count(other, limit) is var rows && rows <= limit)
+                    (narrowest, fewest) = (other, rows);
+            }
+            if (narrowest is not null)
+                return Count(chosen, 2 * fewest) >= 2 * fewest ? narrowest : null;
+            if (Count(chosen, cap) <= cap)
+                return null;
+        }
+        return null;
+
+        // The rows found, counted no further than one past the cap.
+        int Count(SoughtKey key, int cap)
+        {
+            var (length, ordinals) = (key.Length, key.Ordinals[..(key.Continues ? key.Length + 1 : key.Length)]);
+            var commons = new SqlType[ordinals.Length];
+            var probes = new SqlValue[length][];
+            for (var i = 0; i < length; i++)
+                (commons[i], probes[i]) = resolve(ordinals[i])!.Value;
+            var (hasLower, hasUpper, lowerInclusive, upperInclusive) = (false, false, true, true);
+            SqlValue lower = default, upper = default;
+            if (key.Continues)
+            {
+                var bound = bounds[ordinals[length]];
+                switch (EvaluateRangeBounds(bound, source.StoredSchema[ordinals[length]].Type, batch, outerResolver, out commons[length], out hasLower, out lower, out hasUpper, out upper))
+                {
+                    case BoundEval.Null:
+                        return 0;
+                    case BoundEval.Decline when length == 0:
+                        return int.MaxValue;
+                    case BoundEval.Decline:
+                        (ordinals, commons, hasLower, hasUpper) = (ordinals[..length], commons[..length], false, false);
+                        break;
+                    default:
+                        (lowerInclusive, upperInclusive) = (!hasLower || bound.LowerInclusive, !hasUpper || bound.UpperInclusive);
+                        break;
+                }
+            }
+            var rows = 0;
+            foreach (var tuple in length == 0 ? [[]] : CartesianProduct(probes))
+            {
+                rows += HeapSeekCache.For(table.Heap).Count(
+                    table.Heap, source.StoredSchema, source.LobStore, ordinals, commons,
+                    ComposeBound(tuple, hasLower, lower), lowerInclusive, ComposeBound(tuple, hasUpper, upper), upperInclusive, cap - rows,
+                    Array.IndexOf(key.Ordinals, -1) < 0 ? key.Ordinals : null);
+                if (rows > cap)
+                    break;
+            }
+            return rows;
+        }
+    }
+
     // Computes the seek-narrowed (page, slot) candidate addresses for the longest
     // usable equality prefix across this table's keys / indexes — the address-only
     // core shared by the query path (TrySeekByLongestPrefix wraps it in the lock /
@@ -4489,7 +4606,8 @@ internal sealed partial class Selection
     // index seek's predicate, which is an equality prefix plus at most one range
     // column, everything deeper residual. A whole unique key wins the index
     // choice, holding one row a probe at most, and the longest equality prefix
-    // where none is equated; a range continuation only breaks ties. A bound
+    // where none is equated, unless another index leaves far fewer rows
+    // (NarrowestSeek); a range continuation only breaks ties. A bound
     // that fails to evaluate falls back to the pure equality seek; a NULL bound
     // seeks to empty (the range conjunct is UNKNOWN for every row, and it stays
     // in the residual WHERE).
@@ -4506,8 +4624,13 @@ internal sealed partial class Selection
         out int seeks,
         out int[]? keyed,
         out ClusteredScan.SeekOrder order,
-        List<BooleanExpression>? spanGate = null)
+        List<BooleanExpression>? spanGate = null,
+        int[]? byKey = null,
+        bool orRange = false)
     {
+        // With byKey, a read already begun is listed again by the index it
+        // began by. With orRange, for a caller that goes on to a range seek,
+        // a range leaving far fewer rows has it return false.
         // With spanGate holding the conjuncts of a read that may give way to
         // the scan, a bucket holding too much of the table to be worth
         // seeking returns false with width -1, which the caller reads as "scan".
@@ -4529,44 +4652,16 @@ internal sealed partial class Selection
         var bestLen = 0;
         var bestContinues = false;
         var bestWhole = false;
-        int[]? bestKeyOrdinals = null;
+        int[]? bestKey = null;
         Storage.Index? bestIndex = null;
         var bestClustered = false;
 
+        // How many keys and indexes the equalities lead.
+        var usable = 0;
         foreach (var key in table.KeyConstraints)
-        {
-            var ordinals = key.StorageOrdinals;
-            var len = 0;
-            while (len < ordinals.Length && ResolveComponent(ordinals[len]) is not null)
-                len++;
-            var continues = len > 0 && len < ordinals.Length && bounds.ContainsKey(ordinals[len]);
-            if (IsBetter(len, continues, whole: len == ordinals.Length))
-            {
-                bestLen = len;
-                bestContinues = continues;
-                bestKeyOrdinals = ordinals;
-                bestIndex = null;
-                bestClustered = key.IsClustered;
-            }
-        }
-
+            Consider(key.StorageOrdinals, null, key.IsClustered, whole: true);
         foreach (var index in table.Indexes)
-        {
-            var keyColumns = index.KeyColumns;
-            var len = 0;
-            while (len < keyColumns.Length && ResolveComponent(keyColumns[len].StorageOrdinal) is not null)
-                len++;
-            var continues = len > 0 && len < keyColumns.Length && bounds.ContainsKey(keyColumns[len].StorageOrdinal);
-            if (IsBetter(len, continues, whole: index is { IsUnique: true, Filter: null } && len == keyColumns.Length))
-            {
-                bestLen = len;
-                bestContinues = continues;
-                bestIndex = index;
-                bestKeyOrdinals = null;
-                bestClustered = index.IsClustered;
-            }
-        }
-
+            Consider(index.KeyStorageOrdinals, index, index.IsClustered, whole: index is { IsUnique: true, Filter: null });
         if (nullSought >= 0)
         {
             (width, seeks, keyed) = (1, 1, [nullSought]);
@@ -4575,13 +4670,19 @@ internal sealed partial class Selection
 
         if (bestLen == 0)
             return false;
+        if (!bestWhole && byKey is null)
+        {
+            var ranged = orRange && bounds.Count != 0 ? FindRangeLeadingKey(table, bounds, out _) : null;
+            if ((usable > 1 || ranged is not null) && !NamesIndex(source, out _) && !TakeNarrowest(ranged))
+                return false;
+        }
 
         var prefix = new int[bestLen];
         var commons = new SqlType[bestLen];
         var probesPerColumn = new SqlValue[bestLen][];
         for (var i = 0; i < bestLen; i++)
         {
-            prefix[i] = bestKeyOrdinals is { } ko ? ko[i] : bestIndex!.KeyColumns[i].StorageOrdinal;
+            prefix[i] = bestKey![i];
             var (common, probes) = ResolveComponent(prefix[i])!.Value;
             commons[i] = common;
             probesPerColumn[i] = probes;
@@ -4594,11 +4695,11 @@ internal sealed partial class Selection
         seeks = 1;
         foreach (var probes in probesPerColumn)
             seeks *= probes.Length;
-        if (seeks == 1 && !bestContinues && (bestKeyOrdinals is { } whole ? whole.Length == bestLen : bestIndex!.IsUnique && bestIndex.KeyColumns.Length == bestLen))
+        if (seeks == 1 && !bestContinues && bestKey!.Length == bestLen && bestIndex is null or { IsUnique: true })
             seeks = 0;
 
         // The chosen key in full: the seek lists its rows in that key's order.
-        var chosenKey = bestKeyOrdinals ?? bestIndex!.KeyStorageOrdinals;
+        var chosenKey = bestKey!;
         if (!bestClustered)
             chosenKey = HintedTwin(source, table, chosenKey, batch);
         var widenTo = Array.IndexOf(chosenKey, -1) < 0 ? chosenKey : null;
@@ -4607,7 +4708,7 @@ internal sealed partial class Selection
         var cache = HeapSeekCache.For(table.Heap);
         if (bestContinues)
         {
-            var rangeOrdinal = bestKeyOrdinals is { } ko ? ko[bestLen] : bestIndex!.KeyColumns[bestLen].StorageOrdinal;
+            var rangeOrdinal = bestKey![bestLen];
             var bound = bounds[rangeOrdinal];
             switch (EvaluateRangeBounds(bound, source.StoredSchema[rangeOrdinal].Type, batch, outerResolver,
                 out var rangeCommon, out var hasLower, out var lowerValue, out var hasUpper, out var upperValue))
@@ -4720,12 +4821,63 @@ internal sealed partial class Selection
             return ClusteredScan.TurnDescending(table, chosenKey, thenClustered: !bestClustered, pinned: oneProbe ? bestLen : 0, reads, seeked, keys, sorted);
         }
 
-        bool IsBetter(int len, bool continues, bool whole)
+        void Consider(int[] ordinals, Storage.Index? index, bool clustered, bool whole)
         {
-            if (len == 0 || bestWhole)
+            if (byKey is not null && !byKey.AsSpan().SequenceEqual(ordinals))
+                return;
+            var (len, continues) = Reach(ordinals);
+            if (len == 0)
+                return;
+            usable++;
+            whole &= len == ordinals.Length;
+            if (!bestWhole && (whole || len > bestLen || (len == bestLen && continues && !bestContinues)))
+                (bestLen, bestContinues, bestWhole, bestKey, bestIndex, bestClustered) = (len, continues, whole, ordinals, index, clustered);
+        }
+
+        // How many leading columns of a key the equalities bind, and whether a
+        // range bounds the next.
+        (int Length, bool Continues) Reach(int[] ordinals)
+        {
+            var len = 0;
+            while (len < ordinals.Length && ResolveComponent(ordinals[len]) is not null)
+                len++;
+            return (len, len > 0 && len < ordinals.Length && bounds.ContainsKey(ordinals[len]));
+        }
+
+        // Takes the index NarrowestSeek finds in the chosen one's place, false
+        // where that is the range seek the caller tries next.
+        bool TakeNarrowest(int[]? ranged)
+        {
+            var chosen = new SoughtKey(bestKey!, bestLen, bestContinues);
+            var others = new List<SoughtKey>();
+            foreach (var key in table.KeyConstraints)
+                Add(key.StorageOrdinals);
+            foreach (var index in table.Indexes)
+                Add(index.KeyStorageOrdinals);
+            if (ranged is not null)
+                others.Add(new(ranged, 0, continues: true));
+            if (NarrowestSeek(source, table, batch, outerResolver, bounds, chosen, others, ResolveComponent) is not { } narrowest)
+                return true;
+            if (narrowest.Length == 0)
                 return false;
-            bestWhole = whole;
-            return whole || len > bestLen || (len == bestLen && continues && !bestContinues);
+            (bestLen, bestContinues, bestKey, bestIndex, bestClustered) = (narrowest.Length, narrowest.Continues, narrowest.Ordinals, null, false);
+            foreach (var key in table.KeyConstraints)
+            {
+                if (ReferenceEquals(key.StorageOrdinals, bestKey))
+                    bestClustered = key.IsClustered;
+            }
+            foreach (var index in table.Indexes)
+            {
+                if (ReferenceEquals(index.KeyStorageOrdinals, bestKey))
+                    (bestIndex, bestClustered) = (index, index.IsClustered);
+            }
+            return true;
+
+            void Add(int[] ordinals)
+            {
+                if (!ReferenceEquals(ordinals, bestKey) && Reach(ordinals) is ( > 0 and var len, var continues))
+                    others.Add(new(ordinals, len, continues));
+            }
         }
 
         // Resolves (and memoizes) the probe components for one column, but only
@@ -5715,7 +5867,7 @@ internal sealed partial class Selection
         var bounds = CollectRangeBounds(source, conjuncts, allowCorrelatedColumnValue: false);
 
         if (equalities.Count != 0
-            && TryComputeEqualityCandidates(source, table, batch, outerResolver: null, equalities, bounds, out candidates, out _, out _, out seeks, out var eqKeyed, out var order))
+            && TryComputeEqualityCandidates(source, table, batch, outerResolver: null, equalities, bounds, out candidates, out _, out _, out seeks, out var eqKeyed, out var order, orRange: true))
         {
             IndexUsageAccounting.NoteRead(batch, table, eqKeyed, seek: true, equality: true);
             listing = new(source, null, equalities, bounds, order, listedAt);
