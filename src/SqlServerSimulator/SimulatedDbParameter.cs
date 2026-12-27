@@ -48,6 +48,9 @@ public sealed class SimulatedDbParameter : DbParameter
     /// </summary>
     internal SqlValue? OutputSqlValue;
 
+    /// <summary>What the running command read from a <see cref="Value"/> that is a stream or reader (<see cref="ParameterBinding.Read"/>); null for any other.</summary>
+    internal object? ReadValue;
+
     // A decimal value the linked-server provider sends as numeric, which the
     // remote parameter reports (EXEC ... AT).
     internal bool SpelledNumeric;
@@ -58,44 +61,24 @@ public sealed class SimulatedDbParameter : DbParameter
     /// parameter's type: a <see cref="DateTime"/> is
     /// <see cref="DbType.DateTime"/> — <c>datetime</c>, not
     /// <c>datetime2</c> — a <see cref="DBNull"/>, a <see cref="string"/>, a
-    /// <see cref="char"/> or a character array is <see cref="DbType.String"/>,
-    /// and an <see cref="sbyte"/> or an unsigned integer has no type at all,
-    /// raising <see cref="ArgumentException"/>.
+    /// <see cref="char"/>, a character array or a <see cref="TextReader"/> is
+    /// <see cref="DbType.String"/>, a <see cref="Stream"/>
+    /// <see cref="DbType.Binary"/>, an <see cref="System.Xml.XmlReader"/>
+    /// <see cref="DbType.Xml"/>, an enum its underlying type and a
+    /// <see cref="System.Data.SqlTypes"/> value the type it is named for; an
+    /// <see cref="sbyte"/> or an unsigned integer has no type at all, raising
+    /// <see cref="ArgumentException"/>, as does setting the type of one or
+    /// <see cref="DbType.VarNumeric"/>.
     /// </remarks>
     public override DbType DbType
     {
-        get
-        {
-            var dbType = this.dbType;
-            return dbType is not null
-                ? dbType.Value
-                : this.Value switch
-                {
-                    int => DbType.Int32,
-                    long => DbType.Int64,
-                    short => DbType.Int16,
-                    byte => DbType.Byte,
-                    bool => DbType.Boolean,
-                    string or char or char[] or DBNull => DbType.String,
-                    byte[] => DbType.Binary,
-                    DateOnly => DbType.Date,
-                    DateTime => DbType.DateTime,
-                    DateTimeOffset => DbType.DateTimeOffset,
-                    TimeOnly or TimeSpan => DbType.Time,
-                    Guid => DbType.Guid,
-                    decimal => DbType.Decimal,
-                    double => DbType.Double,
-                    float => DbType.Single,
-                    null => DbType.String,
-                    sbyte or ushort or uint or ulong => throw new ArgumentException($"The parameter data type of {this.Value.GetType().Name} is invalid."),
-                    _ => throw new ArgumentException($"No mapping exists from object type {this.Value.GetType().FullName} to a known managed provider native type."),
-                };
-        }
-        set => this.dbType = value;
+        get => this.dbType ?? ParameterBinding.Infer(this.Value);
+        set => this.dbType = value is not (DbType.SByte or DbType.UInt16 or DbType.UInt32 or DbType.UInt64 or DbType.VarNumeric) ? value
+            : throw new ArgumentException($"No mapping exists from DbType {value} to a known SqlDbType.");
     }
 
     /// <inheritdoc/>
-    public override ParameterDirection Direction { get; set; }
+    public override ParameterDirection Direction { get; set; } = ParameterDirection.Input;
 
     /// <inheritdoc/>
     public override bool IsNullable { get; set; }
@@ -115,11 +98,9 @@ public sealed class SimulatedDbParameter : DbParameter
     }
 
     /// <summary>
-    /// EF Core's SQL Server type mappings set this on string parameters with
-    /// the destination column's declared max length. The simulator stores it
-    /// for round-trip but does not enforce truncation here — column-level
-    /// length enforcement happens at INSERT/UPDATE time against the schema's
-    /// authoritative <c>HeapColumn.MaxLength</c>.
+    /// The most characters or bytes of <see cref="Value"/> that are sent, as
+    /// SqlClient sends no more of one that is longer; 0 sends it all, and -1 as
+    /// a <c>max</c> type.
     /// </summary>
     public override int Size { get; set; }
 

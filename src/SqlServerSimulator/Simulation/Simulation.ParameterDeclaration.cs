@@ -115,8 +115,11 @@ partial class Simulation
             };
 
             string Sized(string name, int limit) =>
-                size < 0 || size > limit ? $"{name}(max) "
+                size < 0 || size > limit ? $"{WholeName(name)}(max) "
                 : string.Create(CultureInfo.InvariantCulture, $"{name}({(size == 0 ? limit : size)})");
+
+            // A fixed-length type has no max form.
+            static string WholeName(string name) => name switch { "char" => "varchar", "nchar" => "nvarchar", _ => name };
 
             string Scaled(string name) => string.Create(CultureInfo.InvariantCulture, $"{name}({(parameter.Scale == 0 ? 7 : parameter.Scale)})");
         }

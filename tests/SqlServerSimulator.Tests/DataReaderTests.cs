@@ -423,11 +423,11 @@ public sealed class DataReaderTests
     }
 
     [TestMethod]
-    public void GetChar_AlwaysThrowsInvalidCast()
+    public void GetChar_IsNotSupported()
     {
         using var reader = OpenReader("select cast('a' as char(1))");
         IsTrue(reader.Read());
-        _ = ThrowsExactly<InvalidCastException>(() => reader.GetChar(0));
+        _ = ThrowsExactly<NotSupportedException>(() => reader.GetChar(0));
     }
 
     [TestMethod]

@@ -397,7 +397,7 @@ public sealed partial class Simulation
                 return null;
             }
             _ = sb.Append(p.ParameterName).Append(':').Append((int)dbType).Append(':')
-                .Append(p.Size).Append(':').Append((int)p.Precision).Append(':').Append((int)p.Scale);
+                .Append(p.ReadValue is null ? p.Size : SqlType.MaxLengthSentinel).Append(':').Append((int)p.Precision).Append(':').Append((int)p.Scale);
         }
         return sb.ToString();
     }

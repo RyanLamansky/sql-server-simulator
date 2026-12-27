@@ -1,19 +1,21 @@
-# `SimulatedDbDataReader` client surface
+# `SimulatedDbDataReader` and parameter client surface
 
 Full `DbDataReader` contract.
 A command runs only on an open connection: `ExecuteReader` / `ExecuteNonQuery` / `ExecuteScalar` on one never opened, closed, or closed by an error that ended its session throw SqlClient's `InvalidOperationException`, worded as it words it and naming the method.
-Typed accessors read `SqlValue` via the cursor indexer, unwrap via `As*` (no boxing); NULL → `SqlNullValueException` (SqlClient parity).
+Typed accessors read `SqlValue` via the cursor indexer, unwrap via `As*` (no boxing); NULL → `SqlNullValueException` (SqlClient parity), and a column of another type is the `InvalidCastException` of unboxing what it holds, a `sql_variant` giving its base value.
+Every column type read by every getter and as every type, NULL and not, was compared with SqlClient 8.0.0 over SQL Server 2025 on 2026-12-27 (`ClientValueTests` keeps a sample).
 
 - `GetDateTime` covers Date/DateTime/SmallDateTime/DateTime2 (Date at midnight, `Kind=Unspecified`).
 - A **`datetime` rounds to whole milliseconds at the ADO.NET boundary** (`DateTimeSqlType.RoundToClientMilliseconds`, in `GetDateTime` + `SqlValue.ToObject` — the latter covers `GetValue`/`GetFieldValue`/output-param writeback) matching SqlClient's `.000`/`.003`/`.007`; the engine keeps full 1/300-second resolution internally, so only the client surface rounds.
   (The TDS endpoint transfers the full internal resolution and lets real SqlClient do the same client-side rounding — see [`tds-endpoint.md`](tds-endpoint.md).)
 - `GetDecimal` covers Decimal/Numeric/Money/SmallMoney; `GetFieldValue<T>` short-circuits EF's `DateOnly`-over-`Date` / `TimeOnly`-over-`Time`.
+- `GetFieldValue<T>` of a `System.Data.SqlTypes` type, or `INullable`, is `GetProviderSpecificValue`'s, a NULL its own `Null`; of a `Stream`, `TextReader` or `XmlReader` it reads a binary, a character or an `xml` column, a NULL as empty, and any other column is refused in SqlClient's words; and a NULL read as anything else but `object`, a nullable type included, is `SqlNullValueException`.
 - A **`decimal` wider than a .NET `decimal` sheds or raises at the boundary**, reproducing SqlClient's own rule rather than the server's: `GetDecimal` / `GetValue` / `GetFieldValue<decimal>` / `ExecuteScalar` drop trailing *fractional* zeros until the value fits and hand back what's left (`CAST(1 AS decimal(38, 30))` arrives at scale 28, `CAST('8000000000000000000000000000.0' AS decimal(38, 1))` at scale 0), and raise `OverflowException("Conversion overflows.")` when nothing can be shed (`CAST('79228162514264337593543950336' AS decimal(38, 0))`, one past `decimal.MaxValue`).
   `GetFieldType` / `GetDataTypeName` answer `System.Decimal` / `decimal` whatever the width.
-  `SqlDecimal` — the accessor real SqlClient offers for full 38-digit fidelity — is not part of the simulator's public surface; the TDS endpoint carries the full width to real SqlClient, where `GetSqlDecimal` reads it (see [`tds-endpoint.md`](tds-endpoint.md)).
+  `GetFieldValue<SqlDecimal>` and `GetProviderSpecificValue` read all 38 digits; SqlClient's `GetSqlDecimal` isn't on `DbDataReader`, so an in-process reader hasn't it.
 - `GetOrdinal` two-pass linear (case-sensitive then -insensitive, SqlClient precedence).
   `HasRows` sticky.
-  `GetChar(int)` always raises `InvalidCastException`.
+  `GetChar(int)` always raises `NotSupportedException`.
 
 ## The row form the reader reads
 
@@ -214,6 +216,23 @@ The simulator sends each statement's kind as real does; see [`tds-endpoint.md`](
   A batch's final value agrees, and a single-statement batch is unaffected.
 - **A short DML `OUTPUT`'s count lands early.**
   One whose rows fit the first window has finished by the time the reader parks on it, so `RecordsAffected` reports the count at once (a longer one reads `-1` until its rows are drained); real learns it from the DONE that follows the rows, and reads `-1` until they are drained.
+
+## Parameter values
+
+`ParameterBinding` turns what a caller puts in a parameter into what SqlClient would send, for a batch, a procedure's call and a system procedure's alike.
+Forty-odd kinds of value against twenty-nine `DbType` and size combinations were compared with SqlClient 8.0.0 over SQL Server 2025 on 2026-12-27 (`ClientValueTests` keeps a sample).
+
+- **The type inferred** from a value alone takes in the `System.Data.SqlTypes` structs, an enum by its underlying type, a `Stream` (`varbinary(max)`), a `TextReader` (`nvarchar(max)`) and an `XmlReader` (`xml`).
+- **A value of another type is converted** as `Convert.ChangeType` does, under the invariant culture where SqlClient uses the caller's, and one that doesn't convert is the exception that raised, reworded `Failed to convert parameter value from a … to a ….`
+  A `SqlTypes` value converts to its own type alone: a `SqlInt32` is no `bigint`, a `SqlDateTime` no `datetime2`; nor is a `DateOnly` anything but a `date`.
+- **`Size` cuts a longer value**, as SqlClient sends no more of it, and a fixed-length type pads to it.
+- **A stream or reader is read once an execution**, from where it stands to its end or the size, and is left there, so a second execution sends an empty value.
+  A `TextReader` for an `xml` parameter is Msg 9420 at character 2: SqlClient sends the text without its encoding.
+- **An output parameter given a `SqlTypes` value** gets one back.
+- **`DbType.Object` is a `sql_variant`** of the type inferred for the value; `SqlBytes` and `SqlChars` arrive NULL in one and `SqlXml` empty, as they do from SqlClient.
+- A parameter's `Direction` starts as `Input`, without which a C# null in one passed for a NULL rather than raising Msg 8178.
+
+**Divergences:** a `json` value's provider-specific form is a `SqlString`, SqlClient's `SqlJson` being its own; and a string parameter without a size is declared of no length rather than its value's, so assigning it a longer value in the batch keeps the whole of it.
 
 ## Batch-error surfacing (positional)
 

@@ -2319,24 +2319,14 @@ internal sealed partial class BatchContext
                 continue;
             }
 
-            var dbType = SqlType.GetByDbType(parameter.DbType);
-            // SqlClient's Size = -1 convention declares a MAX-typed
-            // parameter (varchar(max) / nvarchar(max) / varbinary(max)).
-            // Honoring it matters beyond fidelity: the TDS listener projects
-            // `select @p` with this declared type, and a MAX value over
-            // 65535 bytes cannot be represented by the bounded wire form.
-            var maxDeclared = parameter.Size == SqlType.MaxLengthSentinel ? AsMaxVariant(dbType) : null;
-            if (maxDeclared is not null)
-                dbType = maxDeclared;
-            var seed = parameter.Value is null or DBNull
-                ? SqlValue.Null(dbType)
-                : dbType.ConvertParameter(parameter.Value);
-            // For decimal / numeric parameters, ConvertParameter widens the
-            // declared type to fit the value's natural scale (e.g. caller sends
-            // 123.45m without an explicit scale → widens to decimal(28, 2)).
-            // Track the post-widen type so VariableReference.GetSqlType returns
-            // the right schema and downstream readers don't truncate.
-            var declaredType = maxDeclared ?? (seed.IsNull ? dbType : seed.Type);
+            // A MAX-typed declaration matters beyond fidelity: the TDS listener
+            // projects `select @p` with the declared type, and a MAX value over
+            // 65535 bytes cannot be represented by the bounded wire form. A
+            // decimal's declared type widens to its value's own scale, for
+            // VariableReference.GetSqlType and downstream readers not to
+            // truncate it.
+            var (type, seed) = ParameterBinding.Bind(parameter, out var isWhole);
+            var declaredType = isWhole || seed.IsNull || type is SqlVariantSqlType ? type : seed.Type;
             dict[name] = new VariableSlot(declaredType, declaredMaxLength: null, seed, parameter);
         }
         return dict;

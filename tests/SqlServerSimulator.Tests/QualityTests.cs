@@ -109,7 +109,14 @@ public partial class QualityTests
                 nameof(SimulatedDbDataReader.GetInt64),
                 nameof(SimulatedDbDataReader.GetName),
                 nameof(SimulatedDbDataReader.GetOrdinal),
+                // The base class answers these from GetValue and GetBytes, where
+                // SqlClient has answers of its own.
+                nameof(SimulatedDbDataReader.GetProviderSpecificFieldType),
+                nameof(SimulatedDbDataReader.GetProviderSpecificValue),
+                nameof(SimulatedDbDataReader.GetProviderSpecificValues),
+                nameof(SimulatedDbDataReader.GetStream),
                 nameof(SimulatedDbDataReader.GetString),
+                nameof(SimulatedDbDataReader.GetTextReader),
                 nameof(SimulatedDbDataReader.GetValue),
                 nameof(SimulatedDbDataReader.GetFieldValue),
                 nameof(SimulatedDbDataReader.GetValues),

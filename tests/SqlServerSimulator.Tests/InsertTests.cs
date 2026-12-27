@@ -365,8 +365,8 @@ public class InsertTests
         AreEqual(new TimeSpan(13, 45, 31), connection.CreateCommand("select t from t").ExecuteScalar());
     }
 
-    // SQL Server's `time` is bounded to [00:00:00, 24:00:00); simulator surfaces it
-    // at parameter-conversion time.
+    // SQL Server's `time` is bounded to [00:00:00, 24:00:00), which SqlClient refuses
+    // before it sends the value (probed 2026-12-27 through SqlClient 8.0.0).
     [TestMethod]
     [DataRow(-1L)]                          // negative
     [DataRow(TimeSpan.TicksPerDay)]         // exactly 24:00:00
@@ -378,7 +378,7 @@ public class InsertTests
         insert.CommandText = "create table t ( t time(7) );insert t values ( @p )";
         AddTypedParameter(insert, "p", DbType.Time, new TimeSpan(ticks));
 
-        _ = Throws<ArgumentOutOfRangeException>(() => insert.ExecuteNonQuery());
+        StartsWith("SqlDbType.Time overflow.", Throws<OverflowException>(() => insert.ExecuteNonQuery()).Message);
     }
 
     [TestMethod]

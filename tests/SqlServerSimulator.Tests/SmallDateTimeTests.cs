@@ -182,8 +182,9 @@ public sealed class SmallDateTimeTests
         AreEqual(new DateTime(2024, 1, 15, 12, 31, 0), sim.ExecuteScalar("select d from t"));
     }
 
+    /// <summary>SqlClient converts no <see cref="DateOnly"/> for a type other than <c>date</c> (probed 2026-12-27 through SqlClient 8.0.0).</summary>
     [TestMethod]
-    public void Parameter_SmallDateTime_AcceptsDateOnlyValue()
+    public void Parameter_DateTime_RefusesADateOnlyValue()
     {
         var sim = new Simulation();
         using var connection = sim.CreateOpenConnection();
@@ -194,8 +195,7 @@ public sealed class SmallDateTimeTests
         p.DbType = DbType.DateTime;
         p.Value = new DateOnly(2024, 1, 15);
         _ = command.Parameters.Add(p);
-        AreEqual(1, command.ExecuteNonQuery());
-        AreEqual(new DateTime(2024, 1, 15, 0, 0, 0), sim.ExecuteScalar("select d from t"));
+        AreEqual("Failed to convert parameter value from a DateOnly to a DateTime.", Throws<InvalidCastException>(() => command.ExecuteNonQuery()).Message);
     }
 
     // Both inputs round to 12:30:00.

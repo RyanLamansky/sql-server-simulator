@@ -125,7 +125,7 @@ internal static class ClrTypeMarshaller
     }
 
     /// <summary>The inverse of <see cref="ToSqlDecimal"/>, reading the routine's returned value at full width.</summary>
-    private static Decimal38 FromSqlDecimal(SqlDecimal value)
+    internal static Decimal38 FromSqlDecimal(SqlDecimal value)
     {
         var data = value.Data;
         var magnitude = ((UInt128)(uint)data[3] << 96)

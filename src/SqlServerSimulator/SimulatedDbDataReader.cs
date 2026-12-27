@@ -318,14 +318,14 @@ public sealed class SimulatedDbDataReader : DbDataReader
     public override bool GetBoolean(int ordinal)
     {
         var v = cursor[ordinal];
-        return v.IsNull ? throw new SqlNullValueException() : v.AsBoolean;
+        return v.IsNull ? throw new SqlNullValueException() : v.Type is BitSqlType ? v.AsBoolean : (bool)ClientValue(v);
     }
 
     /// <inheritdoc/>
     public override byte GetByte(int ordinal)
     {
         var v = cursor[ordinal];
-        return v.IsNull ? throw new SqlNullValueException() : v.AsByte;
+        return v.IsNull ? throw new SqlNullValueException() : v.Type is TinyIntSqlType ? v.AsByte : (byte)ClientValue(v);
     }
 
     /// <summary>
@@ -337,12 +337,14 @@ public sealed class SimulatedDbDataReader : DbDataReader
     /// returns the total length without copying so callers can size their
     /// own buffer. A <c>geography</c>, <c>geometry</c> or <c>hierarchyid</c>
     /// column reads as its UDT serialization, as SqlClient's does — the one
-    /// accessor that reads a masked spatial value's <c>0x00</c>.
+    /// accessor that reads a masked spatial value's <c>0x00</c> — and a
+    /// <c>max</c> character column, <c>text</c>, <c>ntext</c> or <c>json</c> as
+    /// the bytes its text travels in.
     /// </summary>
     public override long GetBytes(int ordinal, long dataOffset, byte[]? buffer, int bufferOffset, int length)
     {
         var v = cursor[ordinal];
-        if (v.IsNull)
+        if (v.IsNull && v.Type is SpatialSqlType or HierarchyIdSqlType or ClrUdtSqlType or BinarySqlType or VarbinarySqlType or ImageSqlType or RowVersionSqlType)
             throw new SqlNullValueException();
         if (this.inParts is not (var row, var column, _, { } bytes) || !ReferenceEquals(row, this.cursor) || column != ordinal)
         {
@@ -350,7 +352,12 @@ public sealed class SimulatedDbDataReader : DbDataReader
             {
                 SpatialSqlType => v.SpatialBytes,
                 HierarchyIdSqlType => v.AsHierarchyIdBytes,
-                _ => v.AsBytes,
+                ClrUdtSqlType or BinarySqlType or VarbinarySqlType or ImageSqlType or RowVersionSqlType => v.AsBytes,
+                VarcharSqlType { length: SqlType.MaxLengthSentinel } or NVarcharSqlType { length: SqlType.MaxLengthSentinel } or TextSqlType or NTextSqlType or JsonSqlType =>
+                    v.IsNull ? throw new SqlNullValueException()
+                    : v.Type is JsonSqlType ? System.Text.Encoding.UTF8.GetBytes(v.AsString)
+                    : v.CoerceTo(SqlType.VarbinaryMax).AsBytes,
+                _ => throw NotReadAs("GetBytes", ordinal, "Text, NText, or Image"),
             };
             this.inParts = (this.cursor, ordinal, null, bytes);
         }
@@ -368,15 +375,8 @@ public sealed class SimulatedDbDataReader : DbDataReader
         return toCopy;
     }
 
-    /// <summary>
-    /// SqlClient surfaces a single character as <see cref="char"/> from
-    /// catalog rows that are exactly <c>nchar(1)</c>; the documented
-    /// contract throws <see cref="InvalidCastException"/> for everything
-    /// else, and even the supported case is rare enough that we mirror
-    /// the throw here.
-    /// </summary>
-    public override char GetChar(int ordinal) =>
-        throw new InvalidCastException("GetChar is not supported by SQL Server's data reader.");
+    /// <summary>Not supported, as SqlClient's isn't, whatever the column holds.</summary>
+    public override char GetChar(int ordinal) => throw new NotSupportedException();
 
     /// <summary>
     /// String-column counterpart to <see cref="GetBytes"/>: materializes the
@@ -388,11 +388,11 @@ public sealed class SimulatedDbDataReader : DbDataReader
     public override long GetChars(int ordinal, long dataOffset, char[]? buffer, int bufferOffset, int length)
     {
         var v = cursor[ordinal];
-        if (v.IsNull)
+        if (v.IsNull && IsText(v.Type))
             throw new SqlNullValueException();
         if (this.inParts is not (var row, var column, { } s, _) || !ReferenceEquals(row, this.cursor) || column != ordinal)
         {
-            s = ClientString(v);
+            s = IsText(v.Type) ? ClientString(v) : ((SqlString)ProviderValue(v)).Value;
             this.inParts = (this.cursor, ordinal, s, null);
         }
         if (buffer is null)
@@ -464,7 +464,7 @@ public sealed class SimulatedDbDataReader : DbDataReader
                 var t when t == SqlType.DateTime => DateTimeSqlType.RoundToClientMilliseconds(v.AsDateTime),
                 var t when t == SqlType.SmallDateTime => v.AsSmallDateTime,
                 DateTime2SqlType => v.AsDateTime2,
-                _ => throw new InvalidCastException($"Cannot cast column of type {v.Type} to DateTime."),
+                _ => (DateTime)ClientValue(v),
             };
     }
 
@@ -480,14 +480,14 @@ public sealed class SimulatedDbDataReader : DbDataReader
         return v.IsNull ? throw new SqlNullValueException()
             : v.Type is DecimalSqlType ? v.AsDecimal
             : v.Type == SqlType.Money || v.Type == SqlType.SmallMoney ? v.AsMoney
-            : throw new InvalidCastException($"Cannot cast column of type {v.Type} to decimal.");
+            : (decimal)ClientValue(v);
     }
 
     /// <inheritdoc/>
     public override double GetDouble(int ordinal)
     {
         var v = cursor[ordinal];
-        return v.IsNull ? throw new SqlNullValueException() : v.AsDouble;
+        return v.IsNull ? throw new SqlNullValueException() : v.Type is FloatSqlType ? v.AsDouble : (double)ClientValue(v);
     }
 
     /// <inheritdoc/>
@@ -519,35 +519,35 @@ public sealed class SimulatedDbDataReader : DbDataReader
     public override float GetFloat(int ordinal)
     {
         var v = cursor[ordinal];
-        return v.IsNull ? throw new SqlNullValueException() : v.AsSingle;
+        return v.IsNull ? throw new SqlNullValueException() : v.Type is RealSqlType ? v.AsSingle : (float)ClientValue(v);
     }
 
     /// <inheritdoc/>
     public override Guid GetGuid(int ordinal)
     {
         var v = cursor[ordinal];
-        return v.IsNull ? throw new SqlNullValueException() : v.AsGuid;
+        return v.IsNull ? throw new SqlNullValueException() : v.Type is UniqueIdentifierSqlType ? v.AsGuid : (Guid)ClientValue(v);
     }
 
     /// <inheritdoc/>
     public override short GetInt16(int ordinal)
     {
         var v = cursor[ordinal];
-        return v.IsNull ? throw new SqlNullValueException() : v.AsInt16;
+        return v.IsNull ? throw new SqlNullValueException() : v.Type is SmallIntSqlType ? v.AsInt16 : (short)ClientValue(v);
     }
 
     /// <inheritdoc/>
     public override int GetInt32(int ordinal)
     {
         var v = cursor[ordinal];
-        return v.IsNull ? throw new SqlNullValueException() : v.AsInt32;
+        return v.IsNull ? throw new SqlNullValueException() : v.Type is Int32SqlType ? v.AsInt32 : (int)ClientValue(v);
     }
 
     /// <inheritdoc/>
     public override long GetInt64(int ordinal)
     {
         var v = cursor[ordinal];
-        return v.IsNull ? throw new SqlNullValueException() : v.AsInt64;
+        return v.IsNull ? throw new SqlNullValueException() : v.Type is BigIntSqlType ? v.AsInt64 : (long)ClientValue(v);
     }
 
     /// <inheritdoc/>
@@ -594,15 +594,88 @@ public sealed class SimulatedDbDataReader : DbDataReader
     public override string GetString(int ordinal)
     {
         var v = cursor[ordinal];
-        return v.IsNull ? throw new SqlNullValueException() : ClientString(v);
+        return v.IsNull ? throw new SqlNullValueException() : IsText(v.Type) ? ClientString(v) : (string)ClientValue(v);
     }
 
     /// <inheritdoc/>
     public override object GetValue(int ordinal)
     {
         var v = cursor[ordinal];
-        return v.IsNull ? DBNull.Value : v.Type is XmlSqlType ? ClientString(v) : v.ToObject()!;
+        return v.IsNull ? DBNull.Value : ClientValue(v);
     }
+
+    private static object ClientValue(SqlValue value) => value.Type is XmlSqlType ? ClientString(value) : value.ToObject()!;
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// As SqlClient's, a value in its <see cref="System.Data.SqlTypes"/> form —
+    /// a <c>decimal</c> at all its digits, a NULL as the type's own
+    /// <c>Null</c> — where the type has one, and otherwise as
+    /// <see cref="GetValue"/> has it: a <c>date</c> as a <see cref="DateTime"/>.
+    /// A <c>json</c> value is a <see cref="SqlString"/>, SqlClient's own type
+    /// for it being its alone.
+    /// </remarks>
+    public override object GetProviderSpecificValue(int ordinal) => ProviderValue(cursor[ordinal]);
+
+    internal static object ProviderValue(SqlValue value) =>
+        value.Type is SpatialSqlType or HierarchyIdSqlType ? value.IsNull ? DBNull.Value : ClientValue(value)
+        : value.Type is XmlSqlType ? value.IsNull ? SqlXml.Null : new SqlXml(XmlFragment(value.AsString))
+        : Clr.ClrTypeMarshaller.ToContextValue(value, value.Type.Collation ?? Collation.Baseline)!;
+
+    /// <inheritdoc/>
+    public override int GetProviderSpecificValues(object[] values)
+    {
+        ArgumentNullException.ThrowIfNull(values);
+        var count = Math.Min(values.Length, this.VisibleFieldCount);
+        for (var i = 0; i < count; i++)
+            values[i] = this.GetProviderSpecificValue(i);
+        return count;
+    }
+
+    /// <inheritdoc/>
+    [return: DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicFields | DynamicallyAccessedMemberTypes.PublicProperties)]
+    [UnconditionalSuppressMessage("Trimming", "IL2073:Member return value does not satisfy 'DynamicallyAccessedMembersAttribute' requirements.", Justification = "As GetFieldType: a closed set of BCL types whose public surface is not trimmed away in practice.")]
+    [UnconditionalSuppressMessage("Trimming", "IL2078:Field value does not satisfy 'DynamicallyAccessedMembersAttribute' requirements.", Justification = "As GetFieldType: a closed set of BCL types whose public surface is not trimmed away in practice.")]
+    public override Type GetProviderSpecificFieldType(int ordinal) => CurrentSchema[ordinal] is var type && type is SpatialSqlType or HierarchyIdSqlType or JsonSqlType or VectorSqlType
+        ? type.ClrType
+        : Clr.ClrTypeMarshaller.ContextFieldTypes(type).ProviderType;
+
+    /// <inheritdoc/>
+    /// <remarks>Of a binary column only, and empty for a NULL; any other is SqlClient's <see cref="InvalidCastException"/>.</remarks>
+    public override Stream GetStream(int ordinal) => cursor[ordinal] switch
+    {
+        { Type: BinarySqlType or VarbinarySqlType or ImageSqlType or SpatialSqlType or HierarchyIdSqlType or ClrUdtSqlType, IsNull: true } or { Type: SqlVariantSqlType, IsNull: true } => new MemoryStream([], writable: false),
+        { Type: BinarySqlType or VarbinarySqlType or ImageSqlType } bytes => new MemoryStream(bytes.AsBytes, writable: false),
+        { Type: SpatialSqlType } spatial => new MemoryStream(spatial.SpatialBytes, writable: false),
+        { Type: HierarchyIdSqlType } path => new MemoryStream(path.AsHierarchyIdBytes, writable: false),
+        { Type: ClrUdtSqlType } udt => new MemoryStream(udt.AsBytes, writable: false),
+        { Type: SqlVariantSqlType } variant => new MemoryStream(((SqlBinary)ProviderValue(variant)).Value, writable: false),
+        _ => throw NotReadAs("GetStream", ordinal, "Binary, Image, Udt or VarBinary"),
+    };
+
+    /// <inheritdoc/>
+    /// <remarks>Of a character column only, and empty for a NULL; any other, <c>xml</c> among them, is SqlClient's <see cref="InvalidCastException"/>.</remarks>
+    public override TextReader GetTextReader(int ordinal)
+    {
+        var v = cursor[ordinal];
+        return v.Type is SqlVariantSqlType ? new StringReader(v.IsNull ? "" : ((SqlString)ProviderValue(v)).Value)
+            : IsText(v.Type) && v.Type is not XmlSqlType ? new StringReader(v.IsNull ? "" : ClientString(v))
+            : throw NotReadAs("GetTextReader", ordinal, "Char, NChar, NText, NVarChar, Text or VarChar");
+    }
+
+    // An xml column's reader, which SqlDataReader hands out by a GetXmlReader of its own.
+    private System.Xml.XmlReader GetXmlReader(int ordinal) => cursor[ordinal] is { Type: XmlSqlType } v
+        ? XmlFragment(v.IsNull ? "" : v.AsString)
+        : throw NotReadAs("GetXmlReader", ordinal, "Xml");
+
+    private static System.Xml.XmlReader XmlFragment(string text) =>
+        System.Xml.XmlReader.Create(new StringReader(text), new System.Xml.XmlReaderSettings { ConformanceLevel = System.Xml.ConformanceLevel.Fragment });
+
+    // GetBytes says it with a space more, as SqlClient's does.
+    private InvalidCastException NotReadAs(string method, int ordinal, string types) =>
+        new($"Invalid attempt to {method} on column '{this.GetName(ordinal)}'. {(method == "GetBytes" ? " " : "")}The {method} function can only be used on columns of type {types}.");
+
+    private static bool IsText(SqlType type) => type.Category == SqlTypeCategory.String || type is XmlSqlType or JsonSqlType or VectorSqlType;
 
     /// <summary>
     /// A column's text as SqlClient hands it over: an <c>xml</c> value passes
@@ -621,7 +694,7 @@ public sealed class SimulatedDbDataReader : DbDataReader
             return (string)value.ToObject()!;
         if (value.Type is not XmlSqlType)
             return value.AsString;
-        using var reader = System.Xml.XmlReader.Create(new StringReader(value.AsString), new System.Xml.XmlReaderSettings { ConformanceLevel = System.Xml.ConformanceLevel.Fragment });
+        using var reader = XmlFragment(value.AsString);
         return new SqlXml(reader).Value;
     }
 
@@ -639,14 +712,18 @@ public sealed class SimulatedDbDataReader : DbDataReader
     public override T GetFieldValue<T>(int ordinal)
     {
         var v = cursor[ordinal];
-        if (!v.IsNull)
-        {
-            if (typeof(T) == typeof(DateOnly) && v.Type == SqlType.Date)
-                return (T)(object)v.AsDate;
-            if (typeof(T) == typeof(TimeOnly) && v.Type is TimeSqlType)
-                return (T)(object)TimeOnly.FromTimeSpan(v.AsTime);
-        }
-        return (T)(v.IsNull ? DBNull.Value : v.Type is XmlSqlType ? ClientString(v) : v.ToObject()!);
+        if (typeof(INullable).IsAssignableFrom(typeof(T)))
+            return (T)(typeof(T) == typeof(SqlString) && v.Type is XmlSqlType ? v.IsNull ? SqlString.Null : new SqlString(ClientString(v)) : ProviderValue(v));
+        if (typeof(T) == typeof(Stream))
+            return (T)(object)this.GetStream(ordinal);
+        if (typeof(T) == typeof(TextReader))
+            return (T)(object)this.GetTextReader(ordinal);
+        if (typeof(T) == typeof(System.Xml.XmlReader))
+            return (T)(object)this.GetXmlReader(ordinal);
+        return v.IsNull ? typeof(T) == typeof(object) ? (T)(object)DBNull.Value : throw new SqlNullValueException()
+            : typeof(T) == typeof(DateOnly) && v.Type == SqlType.Date ? (T)(object)v.AsDate
+            : typeof(T) == typeof(TimeOnly) && v.Type is TimeSqlType ? (T)(object)TimeOnly.FromTimeSpan(v.AsTime)
+            : (T)ClientValue(v);
     }
 
     /// <inheritdoc/>

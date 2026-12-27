@@ -199,7 +199,7 @@ internal static class XeEvents
             {
                 if (parameter.Direction == System.Data.ParameterDirection.ReturnValue)
                     continue;
-                _ = builder.Append(first ? "" : ",").Append(ParameterName(parameter)).Append('=').Append(Literal(parameter.Value));
+                _ = builder.Append(first ? "" : ",").Append(ParameterName(parameter)).Append('=').Append(Literal(parameter.ReadValue ?? parameter.Value));
                 first = false;
             }
             return builder.ToString();
@@ -207,7 +207,7 @@ internal static class XeEvents
         _ = builder.Append("sp_executesql N'").Append(command.CommandText.Replace("'", "''", StringComparison.Ordinal))
             .Append("',N'").Append(Declaration(parameters).Replace("'", "''", StringComparison.Ordinal)).Append('\'');
         foreach (SimulatedDbParameter parameter in parameters)
-            _ = builder.Append(',').Append(ParameterName(parameter)).Append('=').Append(Literal(parameter.Value));
+            _ = builder.Append(',').Append(ParameterName(parameter)).Append('=').Append(Literal(parameter.ReadValue ?? parameter.Value));
         return builder.ToString();
     }
 

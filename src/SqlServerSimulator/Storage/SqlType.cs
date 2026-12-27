@@ -678,13 +678,8 @@ internal abstract partial class SqlType
         DbType.Int64 => BigInt,
         DbType.AnsiString => Varchar,
         DbType.String => NVarchar,
-        // Fixed-length string DbTypes map to their variable-length cousins at
-        // the parameter boundary: the parameter carries the raw string content,
-        // and the destination column's <c>char(N)</c> / <c>nchar(N)</c> type
-        // drives padding/truncation at INSERT/UPDATE time via the same pipeline
-        // that handles oversize varchar/nvarchar inputs. EF Core's
-        // <c>SqlServerStringTypeMapping</c> sets these for properties marked
-        // <c>HasColumnType("char(N)")</c> or <c>"nchar(N)"</c>.
+        // A fixed-length one's length is its parameter's to give
+        // (ParameterBinding.Bind).
         DbType.AnsiStringFixedLength => Varchar,
         DbType.StringFixedLength => NVarchar,
         DbType.Binary => Varbinary,
@@ -699,10 +694,10 @@ internal abstract partial class SqlType
         DbType.Time => GetTime(7),
         DbType.DateTimeOffset => GetDateTimeOffset(7),
         DbType.Guid => UniqueIdentifier,
-        // DbType.Decimal / VarNumeric have no precision/scale on the
-        // DbType enum; default to decimal(18, 0) — the same fallback SQL
-        // Server applies when no parameters are declared.
-        DbType.Decimal or DbType.VarNumeric => GetDecimal(18, 0),
+        // DbType.Decimal has no precision/scale on the DbType enum; default to
+        // decimal(18, 0) — the same fallback SQL Server applies when no
+        // parameters are declared.
+        DbType.Decimal => GetDecimal(18, 0),
         DbType.Double => Float,
         DbType.Single => Real,
         DbType.Xml => Xml,

@@ -1838,6 +1838,9 @@ public sealed partial class Simulation
             requestConnection.TwoDigitYearCutoffThisRequest = this.TwoDigitYearCutoffInUse;
         }
 
+        foreach (SimulatedDbParameter parameter in command.Parameters)
+            parameter.ReadValue = ParameterBinding.Read(parameter);
+
         // CommandType.StoredProcedure: CommandText is the procedure name and
         // Parameters maps by name to the proc's declared parameters. Bypass
         // the SQL-text parser and route directly to InvokeProcedure with the
@@ -2264,14 +2267,7 @@ public sealed partial class Simulation
             }
             else
             {
-                dbType = SqlType.GetByDbType(parameter.DbType);
-                // Size = -1 is SqlClient's MAX-typed declaration; without the
-                // promotion the slot's declared type is the bounded variant,
-                // which (among other things) exempts it from the TEXTSIZE
-                // output-parameter clip keyed off MAX-declared types.
-                if (parameter.Size == SqlType.MaxLengthSentinel && BatchContext.AsMaxVariant(dbType) is { } maxVariant)
-                    dbType = maxVariant;
-                value = parameter.Value is null or DBNull ? SqlValue.Null(dbType) : dbType.ConvertParameter(parameter.Value);
+                (dbType, value) = ParameterBinding.Bind(parameter, out _);
             }
 
             // For OUTPUT-direction parameters we need a live VariableSlot in
@@ -2326,9 +2322,7 @@ public sealed partial class Simulation
                 if (batch.Variables.TryGetValue(OutputSlotKey(argumentIndex, pname), out var slot))
                 {
                     var value = TextSizeCursor.Apply(slot.Value, slot.DeclaredType, batch.Connection.TextSize);
-                    if (parameter is SimulatedDbParameter simulated)
-                        simulated.OutputSqlValue = value;
-                    parameter.Value = value.IsNull ? DBNull.Value : value.ToObject();
+                    ParameterBinding.WriteBack(parameter, value);
                 }
             }
         }
@@ -2395,8 +2389,7 @@ public sealed partial class Simulation
                 _ = sql.Append(parameterName[0] == '@' ? "" : "@").Append(parameterName).Append(" = ");
             if (parameter.Direction is ParameterDirection.Output or ParameterDirection.InputOutput)
             {
-                var type = SqlType.GetByDbType(parameter.DbType);
-                var value = parameter.Value is null or DBNull ? SqlValue.Null(type) : type.ConvertParameter(parameter.Value);
+                var (type, value) = ParameterBinding.Bind(parameter, out _);
                 var name = "__rpc_o" + slots.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
                 slots.Add((name, parameter, new VariableSlot(type, declaredMaxLength: null, value, parameter)));
                 _ = sql.Append('@').Append(name).Append(" OUTPUT");
@@ -2432,9 +2425,7 @@ public sealed partial class Simulation
         // variables, which go back to the parameters the call bound.
         foreach (var (_, parameter, slot) in slots)
         {
-            if (parameter is SimulatedDbParameter simulated && parameter.Direction is not ParameterDirection.ReturnValue)
-                simulated.OutputSqlValue = slot.Value;
-            parameter.Value = slot.Value.IsNull ? DBNull.Value : slot.Value.ToObject();
+            ParameterBinding.WriteBack(parameter, slot.Value);
         }
     }
 
@@ -2450,10 +2441,7 @@ public sealed partial class Simulation
     /// </summary>
     private static string LiteralizeRpcArgument(DbParameter parameter)
     {
-        var declaredType = SqlType.GetByDbType(parameter.DbType);
-        var value = parameter.Value is null or DBNull
-            ? SqlValue.Null(declaredType)
-            : declaredType.ConvertParameter(parameter.Value);
+        var (_, value) = ParameterBinding.Bind(parameter, out _);
         return value.IsNull
             ? "NULL"
             : value.Type.Category switch
@@ -5018,8 +5006,7 @@ public sealed partial class Simulation
                 // varchar(max) OUTPUT under SET TEXTSIZE 10 arrives at the
                 // client 10 chars long); server-side state is untouched.
                 var value = TextSizeCursor.Apply(slot.Value, slot.DeclaredType, batch.Connection.TextSize);
-                parameter.OutputSqlValue = value;
-                parameter.Value = value.IsNull ? DBNull.Value : value.ToObject();
+                ParameterBinding.WriteBack(parameter, value);
             }
         }
     }
