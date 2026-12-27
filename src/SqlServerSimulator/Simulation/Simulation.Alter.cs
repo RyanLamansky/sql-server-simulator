@@ -2579,46 +2579,66 @@ partial class Simulation
     }
 
     /// <summary>
-    /// <c>ALTER TABLE … REBUILD WITH (…)</c> options, mapped to the value
-    /// grammar each takes. Every one of them describes physical storage a flat
-    /// page list doesn't have, so all are validated by name and discarded.
+    /// The index options <c>ALTER TABLE … REBUILD WITH (…)</c> takes, those a
+    /// rebuild of one partition doesn't mapped to false (probed 2026-12-27
+    /// against SQL Server 2025).
     /// </summary>
     private static readonly System.Collections.Frozen.FrozenDictionary<string, bool> RebuildOptions =
         new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase)
         {
-            // true = the value is a bare word (ON / OFF / a compression level);
-            // false = the value is numeric.
+            ["ALLOW_PAGE_LOCKS"] = false,
+            ["ALLOW_ROW_LOCKS"] = false,
             ["DATA_COMPRESSION"] = true,
-            ["MAXDOP"] = false,
+            ["FILLFACTOR"] = false,
+            ["IGNORE_DUP_KEY"] = false,
+            ["MAXDOP"] = true,
             ["ONLINE"] = true,
+            ["PAD_INDEX"] = false,
             ["SORT_IN_TEMPDB"] = true,
+            ["STATISTICS_INCREMENTAL"] = false,
+            ["STATISTICS_NORECOMPUTE"] = false,
             ["XML_COMPRESSION"] = true,
         }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
-    /// Compression levels <c>DATA_COMPRESSION</c> takes. A name outside the set
-    /// is Msg 102 on real rather than the option-name Msg 155, since the value
-    /// slot is a closed keyword list rather than an identifier.
+    /// Refuses an option a table's rebuild doesn't take: one some other index
+    /// statement does as the rebuild's, any other as <c>ALTER TABLE</c>'s,
+    /// with Msg 153 after it where its value is a number (probed 2026-12-27
+    /// against SQL Server 2025). Cursor on the option's name.
     /// </summary>
-    private static readonly System.Collections.Frozen.FrozenSet<string> DataCompressionLevels = new[]
+    private static void CheckTableRebuildOption(ParserContext context, string name, bool onePartition)
     {
-        "COLUMNSTORE",
-        "COLUMNSTORE_ARCHIVE",
-        "NONE",
-        "PAGE",
-        "ROW",
-    }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
+        var statement = onePartition ? "ALTER TABLE REBUILD PARTITION" : "ALTER TABLE REBUILD";
+        if (RebuildOptions.TryGetValue(name, out var ofOnePartition))
+        {
+            if (onePartition && !ofOnePartition)
+                throw SimulatedSqlException.UnrecognizedIndexOption(name, statement);
+            return;
+        }
+        if (BuiltInToken.Equals(name, "WAIT_AT_LOW_PRIORITY"))
+            throw SimulatedSqlException.SyntaxErrorNear(context);
+        RefuseStatisticsOnly(name, statement);
+        if (BuiltInToken.Equals(name, "BUCKET_COUNT") || BuiltInToken.Equals(name, "COMPRESSION_DELAY")
+            || BuiltInToken.Equals(name, "DROP_EXISTING") || BuiltInToken.Equals(name, "OPTIMIZE_FOR_SEQUENTIAL_KEY"))
+        {
+            throw SimulatedSqlException.UnrecognizedIndexOption(name, statement);
+        }
+        var unknown = SimulatedSqlException.UnrecognizedAlterTableOption(name);
+        throw !IndexOptionNames.Contains(name) && context.MoveNext() && context.Token is Operator { Character: '=' } && context.MoveNext() && context.Token is Numeric
+            ? SimulatedSqlException.Aggregate([unknown, SimulatedSqlException.InvalidUsageOfIndexOption(name)])
+            : unknown;
+    }
 
     /// <summary>
     /// Parses <c>ALTER TABLE &lt;table&gt; REBUILD [PARTITION = { ALL |
     /// &lt;number&gt; }] [WITH ( option = value [, …] )]</c>. Rebuilding
     /// re-lays-out a table's physical storage, which the simulator's flat page
-    /// list has no notion of, so the statement validates and succeeds without
-    /// touching a row — probe-confirmed that real leaves the data identical.
+    /// list has no notion of, so no row is touched, and what is left is what
+    /// the index options change (<see cref="ApplyTableRebuild"/>).
     /// </summary>
     /// <remarks>
-    /// What is modeled is the validation. An option name outside real's list is
-    /// <b>Msg 155</b> in its ALTER TABLE wording, a bad <c>DATA_COMPRESSION</c>
+    /// An option name outside real's list is <b>Msg 155</b>
+    /// (<see cref="CheckTableRebuildOption"/>), a bad <c>DATA_COMPRESSION</c>
     /// level or an empty option list is <b>Msg 102</b>, and a partition number
     /// where nothing is partitioned splits three ways exactly as real's does:
     /// <b>Msg 7729</b> State 1 naming the table's clustered index (in real's own
@@ -2631,7 +2651,7 @@ partial class Simulation
         context.MoveNextOptional();
         var partitionAll = IsPartitionAll(context);
         var partitionNumber = ParseOptionalIndexPartitionClause(context);
-        var namedPartitionList = ParseOptionalRebuildOptions(context, out var compressionLevel, out var xmlCompression, out var partitionCompressions, out var xmlPartitionCompressions);
+        var namedPartitionList = ParseOptionalRebuildOptions(context, partitionNumber is not null, out var compressionLevel, out var xmlCompression, out var partitionCompressions, out var xmlPartitionCompressions, out var indexOptions);
         // A rebuild of every partition says so to list some (probed
         // 2026-10-05 against SQL Server 2025), the data compression's
         // refusal ahead of the XML compression's (probed 2026-10-06).
@@ -2664,6 +2684,8 @@ partial class Simulation
                 throw SimulatedSqlException.AlterTablePartitionNotFound(number, table.Name);
         }
 
+        if (indexOptions.StatisticsIncremental && table.Partitioning is null)
+            throw SimulatedSqlException.StatisticsCannotBeIncremental(state: 1);
         // Rebuilding a clustered columnstore table recompresses its index
         // (probed 2026-09-26 against SQL Server 2025).
         if (compressionLevel is not null && table.Indexes.Find(index => index.IsColumnstore && index.IsClustered) is { } columnstore)
@@ -2672,6 +2694,10 @@ partial class Simulation
                 columnstore.ColumnstoreArchive = true;
             else if (compressionLevel.Equals("COLUMNSTORE", StringComparison.OrdinalIgnoreCase))
                 columnstore.ColumnstoreArchive = false;
+        }
+        else if (compressionLevel is not null && compressionLevel.StartsWith("COLUMNSTORE", StringComparison.OrdinalIgnoreCase))
+        {
+            throw SimulatedSqlException.RowstoreColumnstoreCompression();
         }
         else if (compressionLevel is not null || xmlCompression is not null || partitionCompressions is not null || xmlPartitionCompressions is not null)
         {
@@ -2701,6 +2727,9 @@ partial class Simulation
             }
         }
 
+        if (rebuiltPartition is null)
+            ApplyTableRebuild(context, table, tableName, indexOptions);
+
         // The rebuild lays the rows out again: a heap's, with the indexes
         // whose row locators it moves, or the clustered index's.
         if (ClusteredScan.Key(table) is null)
@@ -2711,55 +2740,131 @@ partial class Simulation
     }
 
     /// <summary>
+    /// Rebuilds the clustered index, or a heap with every index it has,
+    /// bringing them back into service and giving them
+    /// <paramref name="options"/>. <c>IGNORE_DUP_KEY</c> goes to a key
+    /// constraint's index too, which <c>ALTER INDEX</c> refuses, and to a
+    /// filtered one; a non-unique index passes it over (probed 2026-12-27
+    /// against SQL Server 2025). Hangfire's schema sets it so on two tables.
+    /// </summary>
+    private static void ApplyTableRebuild(ParserContext context, HeapTable table, MultiPartName written, IndexOptions options)
+    {
+        var heap = !table.KeyConstraints.Exists(static key => key.IsClustered) && !table.Indexes.Exists(static index => index.IsClustered);
+        // An index's own rebuild refuses the option on some of them.
+        var common = new IndexOptions(false, options.FillFactor, options.PadIndex, allowRowLocks: options.AllowRowLocks, allowPageLocks: options.AllowPageLocks, statisticsNoRecompute: options.StatisticsNoRecompute);
+        foreach (var key in table.KeyConstraints)
+        {
+            if (!heap && !key.IsClustered)
+                continue;
+            ApplyToConstraint(table, key, AlterIndexForm.Rebuild, ignoreDupKey: null, common, context.Batch, written.ToString());
+            if (options.IgnoreDupKeyWritten)
+                key.IgnoreDupKey = options.IgnoreDupKey;
+        }
+        foreach (var index in table.Indexes)
+        {
+            if ((!heap && !index.IsClustered) || index.IsHypothetical)
+                continue;
+            ApplyToIndex(context, table, index, AlterIndexForm.Rebuild, ignoreDupKey: null, compressionDelay: null, common, written.ToString());
+            if (options.IgnoreDupKeyWritten && index.IsUnique)
+                index.IgnoreDupKey = options.IgnoreDupKey;
+        }
+        if (!heap)
+            return;
+        table.HeapFillFactor = options.FillFactor ?? table.HeapFillFactor;
+        table.HeapIsPadded = options.PadIndex ?? table.HeapIsPadded;
+        table.HeapAllowRowLocks = options.AllowRowLocks ?? table.HeapAllowRowLocks;
+        table.HeapAllowPageLocks = options.AllowPageLocks ?? table.HeapAllowPageLocks;
+    }
+
+    /// <summary>
     /// Parses REBUILD's own <c>WITH ( … )</c> block, returning
     /// <see langword="true"/> when an <c>ON PARTITIONS (…)</c> sub-clause was
     /// written — which nothing here is partitioned enough to satisfy, so the
     /// caller raises real's refusal once the table has resolved. Cursor on
     /// entry: the token after the PARTITION clause. On exit: past the block.
     /// </summary>
-    private static bool ParseOptionalRebuildOptions(ParserContext context, out string? compressionLevel, out bool? xmlCompression, out List<PartitionCompressionClause>? partitionCompressions, out List<PartitionCompressionClause>? xmlPartitionCompressions)
+    private static bool ParseOptionalRebuildOptions(
+        ParserContext context, bool onePartition, out string? compressionLevel, out bool? xmlCompression, out List<PartitionCompressionClause>? partitionCompressions,
+        out List<PartitionCompressionClause>? xmlPartitionCompressions, out IndexOptions indexOptions)
     {
         compressionLevel = null;
         xmlCompression = null;
         partitionCompressions = null;
         xmlPartitionCompressions = null;
+        indexOptions = default;
         if (context.Token is not ReservedKeyword { Keyword: Keyword.With })
             return false;
         if (context.GetNextRequired() is not Operator { Character: '(' })
             throw SimulatedSqlException.SyntaxErrorNear(context);
 
         var onPartitions = false;
+        byte? fillFactor = null;
+        bool? ignoreDupKey = null, padIndex = null, allowRowLocks = null, allowPageLocks = null, noRecompute = null;
+        var incremental = false;
+        // As long as the longest option, which each has been checked to be.
+        Span<char> upper = stackalloc char["STATISTICS_INCREMENTAL".Length];
         while (true)
         {
             if (context.GetNextRequired() is not (StringToken or ReservedKeyword))
                 throw SimulatedSqlException.SyntaxErrorNear(context);
             var optionName = context.Token.Source.ToString();
-            if (!RebuildOptions.TryGetValue(optionName, out var bareWordValue))
-                throw SimulatedSqlException.UnrecognizedAlterTableOption(optionName);
+            CheckTableRebuildOption(context, optionName, onePartition);
+            // The value as every index statement reads it, the cursor left here.
+            ValidateIndexOptionValue(context, optionName, IndexOptionStatement.AlterTable);
             if (context.GetNextRequired() is not Operator { Character: '=' })
                 throw SimulatedSqlException.SyntaxErrorNear(context);
 
             var value = context.GetNextRequired();
             string? writtenLevel = null;
             bool? writtenXml = null;
-            if (!bareWordValue)
+            if (DataCompressionOption.Equals(optionName, StringComparison.OrdinalIgnoreCase))
             {
-                if (value is not Numeric)
-                    throw SimulatedSqlException.SyntaxErrorNear(context);
-            }
-            else if (DataCompressionOption.Equals(optionName, StringComparison.OrdinalIgnoreCase))
-            {
-                if (!DataCompressionLevels.Contains(value.Source.ToString()))
-                    throw SimulatedSqlException.SyntaxErrorNear(context);
                 writtenLevel = value.Source.ToString();
             }
-            else if (value is not ReservedKeyword { Keyword: Keyword.On or Keyword.Off } toggle)
+            else if (BuiltInToken.Equals(optionName, "FILLFACTOR"))
             {
-                throw SimulatedSqlException.SyntaxErrorNear(context);
+                fillFactor = ReadFillFactor(context);
             }
-            else if (optionName.Equals("XML_COMPRESSION", StringComparison.OrdinalIgnoreCase))
+            else if (value is ReservedKeyword { Keyword: Keyword.On or Keyword.Off } toggle)
             {
-                writtenXml = toggle.Keyword == Keyword.On;
+                var on = toggle.Keyword == Keyword.On;
+                switch (upper[..optionName.AsSpan().ToUpperInvariant(upper)])
+                {
+                    case "ALLOW_PAGE_LOCKS":
+                        allowPageLocks = on;
+                        break;
+                    case "ALLOW_ROW_LOCKS":
+                        allowRowLocks = on;
+                        break;
+                    case "IGNORE_DUP_KEY":
+                        ignoreDupKey = on;
+                        break;
+                    case "ONLINE":
+                        var beforeClause = context.SaveCheckpoint();
+                        if (context.MoveNext() && context.Token is Operator { Character: '(' })
+                        {
+                            ReadLowPriorityClause(context);
+                            if (!on)
+                                throw SimulatedSqlException.UnrecognizedIndexOption("WAIT_AT_LOW_PRIORITY", "ALTER TABLE REBUILD");
+                        }
+                        else
+                        {
+                            context.RestoreCheckpoint(beforeClause);
+                        }
+                        break;
+                    case "PAD_INDEX":
+                        padIndex = on;
+                        break;
+                    case "STATISTICS_INCREMENTAL":
+                        incremental = on;
+                        break;
+                    case "STATISTICS_NORECOMPUTE":
+                        noRecompute = on;
+                        break;
+                    case "XML_COMPRESSION":
+                        writtenXml = on;
+                        break;
+                }
             }
 
             context.MoveNextRequired();
@@ -2817,6 +2922,8 @@ partial class Simulation
         if (context.Token is not Operator { Character: ')' })
             throw SimulatedSqlException.SyntaxErrorNear(context);
         context.MoveNextOptional();
+        indexOptions = new IndexOptions(ignoreDupKey == true, fillFactor, padIndex, allowRowLocks: allowRowLocks, allowPageLocks: allowPageLocks,
+            statisticsNoRecompute: noRecompute, statisticsIncremental: incremental, ignoreDupKeyWritten: ignoreDupKey is not null);
         return onPartitions;
     }
 

@@ -746,7 +746,11 @@ internal sealed class HeapTable : SchemaObject
         {
             this.LayoutBuilds[0] = mark;
             foreach (var identity in this.IndexIdentities())
+            {
                 this.LayoutBuilds[identity.IndexId] = mark;
+                if (identity.IndexId == 1)
+                    (this.HeapFillFactor, this.HeapIsPadded) = (0, false);
+            }
             // Every rowset is laid out over these rows now.
             lock (this.insertGroupsLock)
                 this.insertGroups.Clear();
@@ -772,6 +776,16 @@ internal sealed class HeapTable : SchemaObject
 
     /// <inheritdoc cref="HeapAllowRowLocks"/>
     public bool HeapAllowPageLocks = true;
+
+    /// <summary>
+    /// The heap row's <c>fill_factor</c> and <c>is_padded</c>, which <c>ALTER
+    /// TABLE … REBUILD</c> sets and <c>ALTER INDEX ALL</c> doesn't, and a
+    /// clustered index takes away (probed 2026-12-27 against SQL Server 2025).
+    /// </summary>
+    public byte HeapFillFactor;
+
+    /// <inheritdoc cref="HeapFillFactor"/>
+    public bool HeapIsPadded;
 
     // The Heap.MutationGeneration each statistic held when it was last brought up
     // to date — by its creation, UPDATE STATISTICS or sp_updatestats. A statistic

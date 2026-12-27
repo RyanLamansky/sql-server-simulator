@@ -367,6 +367,8 @@ partial class DatabaseImage
         table.LockOnBulkLoad = image.LockOnBulkLoad;
         table.HeapAllowRowLocks = image.HeapAllowRowLocks;
         table.HeapAllowPageLocks = image.HeapAllowPageLocks;
+        table.HeapFillFactor = image.HeapFillFactor;
+        table.HeapIsPadded = image.HeapIsPadded;
         table.KeysMayExceedLimit = image.KeysMayExceedLimit;
         table.Partitioning = Placement(database, table, image.Placement);
         table.HeapPartitionDataCompression = PlacementImage.List(image.Placement.DataCompression);

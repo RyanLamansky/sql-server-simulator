@@ -60,7 +60,7 @@ partial class Simulation
         // Multi-word sub-forms whose leading token is a ReservedKeyword.
         switch (afterSet)
         {
-            case ReservedKeyword { Keyword: Keyword.Transaction }:
+            case ReservedKeyword { Keyword: Keyword.Tran or Keyword.Transaction }:
                 context.Batch.CurrentStatement.DoneKind = StatementDoneKind.SetValue;
                 return TryParseSetTransactionIsolationLevel(context);
             case ReservedKeyword { Keyword: Keyword.Statistics }:

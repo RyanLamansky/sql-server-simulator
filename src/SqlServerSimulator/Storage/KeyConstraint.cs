@@ -128,12 +128,11 @@ internal sealed class KeyConstraint(KeyConstraintKind kind, string name, int[] s
     /// <summary>
     /// <c>IGNORE_DUP_KEY</c> as declared in the constraint's <c>WITH (…)</c>
     /// clause: an INSERT whose row would duplicate this key skips that row and
-    /// continues, instead of raising Msg 2627. Readonly because real refuses to
-    /// change it afterwards — <c>ALTER INDEX … SET</c> on a constraint-backed
-    /// index raises Msg 1979 — even though it accepts the option at declaration.
-    /// See <c>docs/constraints.md</c>.
+    /// continues, instead of raising Msg 2627. <c>ALTER INDEX</c> refuses to
+    /// change it on a constraint's index (Msg 1979), but <c>ALTER TABLE …
+    /// REBUILD</c> changes it. See <c>docs/constraints.md</c>.
     /// </summary>
-    public readonly bool IgnoreDupKey = options.IgnoreDupKey;
+    public bool IgnoreDupKey = options.IgnoreDupKey;
 
     /// <summary>
     /// <c>sys.indexes.fill_factor</c> / <c>is_padded</c> for the constraint's

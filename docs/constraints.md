@@ -150,6 +150,7 @@ Declared on a UNIQUE index or a PRIMARY KEY / UNIQUE constraint, the option turn
 Every behavior below was probed against SQL Server 2025.
 
 **Where it may be declared** — a unique index (`CREATE UNIQUE INDEX … WITH (IGNORE_DUP_KEY = ON)`), a table-level `PRIMARY KEY (…)` / `UNIQUE (…) WITH (…)` constraint, the same constraints inline on a column (`id int primary key with (…)`), and `ALTER TABLE … ADD CONSTRAINT … WITH (…)`.
+[`ALTER TABLE … REBUILD`](alter-table.md#rebuild) changes it later, on a constraint's index too.
 It stores on `Index.IgnoreDupKey` / `KeyConstraint.IgnoreDupKey` and surfaces as `sys.indexes.ignore_dup_key`.
 `ParseOptionalIndexWithClause` reads it out of the option list; an option the statement doesn't take is Msg 155.
 

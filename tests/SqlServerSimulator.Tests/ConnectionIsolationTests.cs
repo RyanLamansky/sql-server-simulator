@@ -89,4 +89,9 @@ public sealed class ConnectionIsolationTests
         var second = reader.GetDateTime(0);
         IsGreaterThan(first, second);
     }
+
+    /// <summary><c>TRAN</c> stands for <c>TRANSACTION</c> here too, which real's documentation leaves out (probed 2026-12-27 against SQL Server 2025); Hangfire writes it so.</summary>
+    [TestMethod]
+    public void SetTran_IsSetTransaction()
+        => AreEqual((short)4, new Simulation().ExecuteScalar("set tran isolation level serializable; select transaction_isolation_level from sys.dm_exec_sessions where session_id = @@spid"));
 }

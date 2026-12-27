@@ -38,7 +38,7 @@ internal sealed class HeapTableSnapshot
     private readonly FullTextIndex? fullTextIndex;
     private readonly TableChangeTracking? changeTracking;
     private readonly KeyConstraint[] keyConstraints;
-    private readonly (string Name, bool IsDisabled, StorageOptions Options)[] keyState;
+    private readonly (string Name, bool IgnoreDupKey, bool IsDisabled, StorageOptions Options)[] keyState;
     private readonly CheckConstraint[] checkConstraints;
     private readonly (string Name, bool IsNotTrusted, bool IsDisabled, string? Definition, bool IsSystemNamed)[] checkState;
     private readonly ForeignKey[] outgoingForeignKeys;
@@ -94,7 +94,7 @@ internal sealed class HeapTableSnapshot
         this.fullTextIndex = table.FullTextIndex;
         this.changeTracking = table.ChangeTracking;
         this.keyConstraints = table.KeyConstraints.Items;
-        this.keyState = Array.ConvertAll(this.keyConstraints, key => (key.Name, key.IsDisabled, StorageOptions.Of(key)));
+        this.keyState = Array.ConvertAll(this.keyConstraints, key => (key.Name, key.IgnoreDupKey, key.IsDisabled, StorageOptions.Of(key)));
         this.checkConstraints = table.CheckConstraints.Items;
         this.checkState = Array.ConvertAll(this.checkConstraints, check => (check.Name, check.IsNotTrusted, check.IsDisabled, check.Definition, check.IsSystemNamed));
         this.outgoingForeignKeys = table.OutgoingForeignKeys.Items;
@@ -179,7 +179,7 @@ internal sealed class HeapTableSnapshot
         for (var i = 0; i < this.keyConstraints.Length; i++)
         {
             var key = this.keyConstraints[i];
-            (key.Name, key.IsDisabled, var options) = this.keyState[i];
+            (key.Name, key.IgnoreDupKey, key.IsDisabled, var options) = this.keyState[i];
             options.RestoreTo(key);
         }
         table.CheckConstraints.Refill(this.checkConstraints);
@@ -301,7 +301,7 @@ internal sealed class HeapTableSnapshot
         public static StorageOptions Of(Index index) => new(index.FillFactor, index.IsPadded, index.AllowRowLocks, index.AllowPageLocks, index.OptimizeForSequentialKey,
             index.StatisticsNoRecompute, index.DataCompression, index.PartitionDataCompression, index.XmlCompression, index.PartitionXmlCompression);
 
-        public static StorageOptions OfHeap(HeapTable table) => new(0, false, table.HeapAllowRowLocks, table.HeapAllowPageLocks, false,
+        public static StorageOptions OfHeap(HeapTable table) => new(table.HeapFillFactor, table.HeapIsPadded, table.HeapAllowRowLocks, table.HeapAllowPageLocks, false,
             false, table.HeapDataCompression, table.HeapPartitionDataCompression, table.HeapXmlCompression, table.HeapPartitionXmlCompression);
 
         public void RestoreTo(KeyConstraint key)
@@ -334,6 +334,8 @@ internal sealed class HeapTableSnapshot
 
         public void RestoreToHeap(HeapTable table)
         {
+            table.HeapFillFactor = this.fillFactor;
+            table.HeapIsPadded = this.isPadded;
             table.HeapAllowRowLocks = this.allowRowLocks;
             table.HeapAllowPageLocks = this.allowPageLocks;
             table.HeapDataCompression = this.dataCompression;

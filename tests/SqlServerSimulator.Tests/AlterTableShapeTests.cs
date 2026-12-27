@@ -26,6 +26,63 @@ public sealed class AlterTableShapeTests
             select count(*) from t
             """));
 
+    /// <summary>
+    /// A rebuild gives its options to the clustered index, or to a heap and
+    /// every index it has, a non-unique one passing <c>IGNORE_DUP_KEY</c> over
+    /// (probed 2026-12-27 against SQL Server 2025). Hangfire's installer sets
+    /// that option so on two primary keys.
+    /// </summary>
+    [TestMethod]
+    [DataRow("id int not null constraint pk primary key, a int, index ix (a), index ux unique (a)", "ignore_dup_key = on, fillfactor = 70, pad_index = on", "ix:0:0:0,pk:1:70:1,ux:0:0:0")]
+    [DataRow("id int not null, a int, index cx clustered (id), index ux unique (a)", "ignore_dup_key = on, fillfactor = 70", "cx:0:70:0,ux:0:0:0")]
+    [DataRow("id int not null constraint pk primary key nonclustered, a int, index ix (a), index ux unique (a) where a > 0", "ignore_dup_key = on, fillfactor = 70, pad_index = on", "heap:0:70:1,ix:0:70:1,pk:1:70:1,ux:1:70:1")]
+    [DataRow("id int not null constraint pk primary key with (ignore_dup_key = on, fillfactor = 40), a int", "allow_row_locks = off", "pk:1:40:0")]
+    [DataRow("id int not null constraint pk primary key with (ignore_dup_key = on), a int", "ignore_dup_key = off, online = on (wait_at_low_priority (max_duration = 1 minutes, abort_after_wait = self))", "pk:0:0:0")]
+    public void Rebuild_GivesTheIndexItsOptions(string columns, string options, string expected)
+    {
+        const string State = "select string_agg(concat(isnull(name, 'heap'), ':', ignore_dup_key, ':', fill_factor, ':', is_padded), ',') within group (order by name) from sys.indexes where object_id = object_id('t')";
+        var simulation = new Simulation();
+        using var connection = simulation.CreateOpenConnection();
+        _ = connection.CreateCommand($"create table t ({columns})").ExecuteNonQuery();
+        var before = connection.CreateCommand(State).ExecuteScalar();
+        _ = connection.CreateCommand($"begin tran; alter table t rebuild with ({options}); rollback").ExecuteNonQuery();
+        AreEqual(before, connection.CreateCommand(State).ExecuteScalar());
+        _ = connection.CreateCommand($"alter table t rebuild with ({options})").ExecuteNonQuery();
+        AreEqual(expected, connection.CreateCommand(State).ExecuteScalar());
+    }
+
+    [TestMethod]
+    public void Rebuild_WithIgnoreDupKey_SkipsDuplicatesFromThenOn()
+        => AreEqual(1, ExecuteScalar("create table t (id int not null primary key); alter table t rebuild with (ignore_dup_key = on); insert t values (1), (1); insert t values (1); select count(*) from t"));
+
+    /// <summary>A table's rebuild brings the clustered index, or a heap's every index, back into service (probed 2026-12-27 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("id int not null constraint pk primary key, a int", "pk", "pk:0,ix:1")]
+    [DataRow("id int not null, a int", "ix", "ix:0")]
+    public void Rebuild_EnablesWhatItRebuilds(string columns, string disabled, string expected)
+        => AreEqual(expected, ExecuteScalar($"create table t ({columns}); create index ix on t (a); alter index {disabled} on t disable; alter table t rebuild; select string_agg(concat(name, ':', is_disabled), ',') within group (order by index_id) from sys.indexes where object_id = object_id('t') and index_id > 0"));
+
+    [TestMethod]
+    [DataRow("(optimize_for_sequential_key = on)", 155, "'optimize_for_sequential_key' is not a recognized ALTER TABLE REBUILD option.")]
+    [DataRow("(ignore_dup_key = 1)", 102, "Incorrect syntax near '1'.")]
+    [DataRow("(allow_row_locks = 1)", 153, "Invalid usage of the option allow_row_locks in the INDEX statement.")]
+    [DataRow("(fillfactor = 101)", 129, "Fillfactor 101 is not a valid percentage; fillfactor must be between 1 and 100.")]
+    [DataRow("(maxdop = 70000)", 304, "'70000' is out of range for index/statistics option 'maxdop'. See sp_configure option 'max degree of parallelism' for valid values.")]
+    [DataRow("(online = off (wait_at_low_priority (max_duration = 1, abort_after_wait = none)))", 155, "'WAIT_AT_LOW_PRIORITY' is not a recognized ALTER TABLE REBUILD option.")]
+    [DataRow("(wait_at_low_priority (max_duration = 1, abort_after_wait = none))", 102, "Incorrect syntax near 'wait_at_low_priority'.")]
+    [DataRow("(statistics_incremental = on)", 9108, "This type of statistics is not supported to be incremental.")]
+    [DataRow("(data_compression = columnstore)", 10798, "This is not a valid data compression setting for this object. It can only be used with columnstore indexes. Please choose NONE, PAGE, or ROW compression.")]
+    public void Rebuild_RefusesWhatItDoesNotTake(string options, int number, string message)
+    {
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery("create table t (id int not null primary key)");
+        AreEqual(message, simulation.AssertSqlError("alter table t rebuild with " + options, number).Message);
+    }
+
+    [TestMethod]
+    public void Rebuild_OfOnePartition_TakesNoIndexOption()
+        => new Simulation().AssertSqlError("alter table t rebuild partition = 1 with (fillfactor = 50)", 155, "'fillfactor' is not a recognized ALTER TABLE REBUILD PARTITION option.");
+
     [TestMethod]
     public void Rebuild_PartitionAll_Succeeds()
         => AreEqual(1, ExecuteScalar("create table t (a int); insert t values (1); alter table t rebuild partition = all; select count(*) from t"));
@@ -462,5 +519,14 @@ public sealed class AlterTableShapeTests
         _ = simulation.ExecuteNonQuery("create table t (a int)");
         simulation.AssertSqlError("select 1; alter table t add c decimal(39, 0)", 2750,
             "Column or parameter #2: Specified column precision 39 is greater than the maximum precision of 38.");
+    }
+
+    [TestMethod]
+    public void Rebuild_ThatIsRefused_LeavesADisabledIndex()
+    {
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery("create table t (id int not null, a int); create index ix on t (a); alter index ix on t disable");
+        _ = simulation.AssertSqlError("alter table t rebuild with (data_compression = columnstore)", 10798);
+        AreEqual("0", simulation.ExecuteScalar("select string_agg(index_id, ',') from sys.partitions where object_id = object_id('t')"));
     }
 }

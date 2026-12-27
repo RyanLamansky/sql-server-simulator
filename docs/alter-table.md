@@ -252,9 +252,13 @@ Two refusals, both naming the table three-part (`db.schema.table`, unlike most o
 
 ## REBUILD
 
-`ALTER TABLE t REBUILD [PARTITION = { ALL | <n> }] [WITH ( option = value [, …] )]` re-lays-out physical storage, which a flat page list has no notion of, so it validates and succeeds without touching a row.
+`ALTER TABLE t REBUILD [PARTITION = { ALL | <n> }] [WITH ( option = value [, …] )]` re-lays-out physical storage, which a flat page list has no notion of, so it touches no row; what it changes is the options of what it rebuilds, and whether that is disabled.
 
-- The option block takes `DATA_COMPRESSION` (`NONE` / `ROW` / `PAGE` / `COLUMNSTORE` / `COLUMNSTORE_ARCHIVE`), `MAXDOP`, `ONLINE`, `SORT_IN_TEMPDB` and `XML_COMPRESSION`; anything else is **Msg 155** in its ALTER TABLE wording, a bad compression level or an empty list is Msg 102.
+- It rebuilds the clustered index, or a heap with every index it has, and gives them the index options in its list (probed 2026-12-27 against SQL Server 2025).
+  `IGNORE_DUP_KEY` reaches a key constraint's index this way, which `ALTER INDEX` refuses (Msg 1979), and even a filtered one; Hangfire's installer sets it so on two primary keys.
+  A heap keeps a `FILLFACTOR` and `PAD_INDEX` of its own, until it gets a clustered index.
+- A rebuild of one partition takes `DATA_COMPRESSION`, `MAXDOP`, `ONLINE`, `SORT_IN_TEMPDB` and `XML_COMPRESSION` alone.
+  An option another index statement takes is **Msg 155** as an ALTER TABLE REBUILD option, anything else as an ALTER TABLE option.
 - On an unpartitioned table a partition *number* splits three ways exactly as real's does: **Msg 7729** State 1 naming the table's key-backed index (in real's own "alter index statement" wording, whichever statement raised it), **Msg 7735** naming the table when it carries no index, and **Msg 7729** State 3 for the `ON PARTITIONS (…)` sub-clause — written with `PARTITION = ALL`, which it needs first (Msg 10737; probed 2026-10-05).
   A partitioned table takes a number it has — see [`partitioning.md`](partitioning.md#rebuilding-one-partition).
 - A missing table is **Msg 4902**, as for every other ALTER TABLE shape.

@@ -650,6 +650,8 @@ internal sealed class TableImage
     public bool LockOnBulkLoad;
     public bool HeapAllowRowLocks;
     public bool HeapAllowPageLocks;
+    public byte HeapFillFactor;
+    public bool HeapIsPadded;
     public bool KeysMayExceedLimit;
     public int MaxColumnIdUsed;
 
@@ -691,6 +693,8 @@ internal sealed class TableImage
         w.Write(this.LockOnBulkLoad);
         w.Write(this.HeapAllowRowLocks);
         w.Write(this.HeapAllowPageLocks);
+        w.Write(this.HeapFillFactor);
+        w.Write(this.HeapIsPadded);
         w.Write(this.KeysMayExceedLimit);
         w.Write(this.MaxColumnIdUsed);
         this.Placement.Write(w);
@@ -748,6 +752,8 @@ internal sealed class TableImage
             LockOnBulkLoad = r.ReadBoolean(),
             HeapAllowRowLocks = r.ReadBoolean(),
             HeapAllowPageLocks = r.ReadBoolean(),
+            HeapFillFactor = r.ReadByte(),
+            HeapIsPadded = r.ReadBoolean(),
             KeysMayExceedLimit = r.ReadBoolean(),
             MaxColumnIdUsed = r.ReadInt32(),
             Placement = PlacementImage.Read(r),

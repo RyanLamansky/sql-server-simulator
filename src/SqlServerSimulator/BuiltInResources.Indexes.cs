@@ -907,7 +907,10 @@ internal static partial class BuiltInResources
                 // The heap row carries the locking options too — sp_indexoption
                 // and ALTER INDEX ALL move them (probed 2026-09-30).
                 if (heapOwner is not null)
+                {
                     (allowRowLocks, allowPageLocks) = (heapOwner.HeapAllowRowLocks, heapOwner.HeapAllowPageLocks);
+                    (fillFactor, isPadded) = (heapOwner.HeapFillFactor, heapOwner.HeapIsPadded);
+                }
             }
             // A memory-optimized table's indexes, its heap row included, live in
             // no data space and take no locks (probed 2026-10-02 against SQL
