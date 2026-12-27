@@ -5584,6 +5584,20 @@ public sealed partial class Simulation
             EndInsertExecTransaction(this.context.Batch, commit: false);
         }
 
+        /// <summary>
+        /// For a statement its trigger's body ended with an error, committable
+        /// or not: what it and the body's earlier statements wrote stays with
+        /// the transaction, and what it wrote a table variable stays even
+        /// without one (probed 2026-12-27 against SQL Server 2025).
+        /// </summary>
+        public void EndByTrigger()
+        {
+            if (this.tx is null)
+                this.RewindWrites();
+            this.tableVarLog.Commit();
+            EndInsertExecTransaction(this.context.Batch, commit: false);
+        }
+
         public void Complete()
         {
             if (this.statementVersionEntries is { } autoCommitEntries)
@@ -5621,6 +5635,12 @@ public sealed partial class Simulation
 
         public void RewindStatement()
         {
+            this.RewindWrites();
+            this.tableVarLog.Rollback();
+        }
+
+        private void RewindWrites()
+        {
             // The heap rewinds before the pending versions go, as a
             // transaction's rollback does.
             this.log.RollbackTo(this.marker);
@@ -5634,7 +5654,6 @@ public sealed partial class Simulation
                 this.tx.PendingVersionEntries.RemoveRange(this.versionEntriesMarker, this.tx.PendingVersionEntries.Count - this.versionEntriesMarker);
                 Storage.VersionStore.DiscardPendingEntries(added, this.context.Connection.Simulation, kept: this.tx.PendingVersionEntries);
             }
-            this.tableVarLog.Rollback();
         }
     }
 
@@ -5805,6 +5824,7 @@ public sealed partial class Simulation
             : context.Connection.TriggerStatementVersionEntries;
         var scope = new MutationScope(context, tx, log, marker, tableVarLog, versionEntriesMarker, statementVersionEntries);
         var settled = false;
+        var endedByTrigger = false;
         try
         {
             var outcome = RunMutationBodyUntilSettled();
@@ -5831,18 +5851,31 @@ public sealed partial class Simulation
             settled = true;
             return outcome;
         }
+        catch (SimulatedSqlException error) when (Note(ref endedByTrigger, error.EndedTriggerBody))
+        {
+            throw;
+        }
         finally
         {
             // An error rewinds the statement here rather than in a catch that
             // rethrows it: a rethrow dispatches the exception a second time,
             // which a write to a table its batch creates pays on every compile
             // (its deferral is a Msg 208 thrown through here).
-            if (!settled)
+            if (!settled && endedByTrigger)
+                scope.EndByTrigger();
+            else if (!settled)
                 scope.Rewind();
             context.Batch.CurrentUndoLog = savedLog;
             context.Batch.CurrentTableVarUndoLog = savedTableVarLog;
             context.Batch.IndexedViewWrites = savedViewWrites;
             context.Batch.CurrentStatementVersionEntries = savedStatementVersionEntries;
+        }
+
+        // A filter that never catches, so that the error is thrown once.
+        static bool Note(ref bool noted, bool value)
+        {
+            noted = value;
+            return false;
         }
 
         // A target row the statement waited on came back deleted while its

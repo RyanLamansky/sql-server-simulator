@@ -301,6 +301,8 @@ A body starts under `SET XACT_ABORT ON` whatever the session says — `@@OPTIONS
   A Msg 208 a function the body calls raises as it runs sends none.
 - Everything a body runs runs within the firing statement, so a statement there writing nothing earns Msg 3621 too where its error ends only the statement — after the body's own `SET XACT_ABORT OFF` (probed 2026-10-06 against SQL Server 2025).
 - Caught by a `TRY` in the firing batch, it dooms the transaction.
+  What the firing statement and the body's statements before the failing one wrote stays in it until the rollback, for the `CATCH` to read, and stays for good where the body's own `SET XACT_ABORT OFF` left the transaction committable; a nested trigger's error leaves every level's.
+  Without a transaction of the caller's nothing stays but the rows an `OUTPUT … INTO` gave a table variable (`MutationScope.EndByTrigger`, probed 2026-12-27 against SQL Server 2025).
   A `TRY` catches the body's binder errors too — those of the compile as the trigger first fires and a missing object the body names when it runs — which otherwise end the batch the same way (probed 2026-10-01 against SQL Server 2025).
 - `RAISERROR`, which the option exempts, lets the body run on the way a procedure body does ([`control-flow.md`](control-flow.md#procedure-and-dynamic-sql-bodies)): the error reaches the client among the body's output, and the firing statement keeps its rows.
   So does any error after the body's own `SET XACT_ABORT OFF`.

@@ -222,4 +222,50 @@ public sealed class TriggerAtomicScopeTests
         _ = connection.CreateCommand("insert main_t (v) values (1)").ExecuteNonQuery();
         AreEqual("audit=1 main=1", State(connection));
     }
+
+    /// <summary>
+    /// An error its trigger ends with leaves the transaction what the
+    /// statement and the body's earlier ones wrote, doomed or, after the
+    /// body's <c>SET XACT_ABORT OFF</c>, committable; without a transaction
+    /// nothing stays but a table variable's rows (probed 2026-12-27 against SQL
+    /// Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("insert l values (5); throw 50001, 'x', 1", "-1: t 2, l 1, o 1")]
+    [DataRow("insert l values (5); insert l values (6), (1 / 0)", "-1: t 2, l 1, o 1")]
+    [DataRow("set xact_abort off; insert l values (5); throw 50001, 'x', 1", "1: t 2, l 1, o 1")]
+    [DataRow("set xact_abort off; insert l values (5); raiserror('x', 16, 1); insert l values (6)", "1: t 2, l 1, o 1")]
+    public void TriggersError_LeavesWhatWasWritten(string body, string expected)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches("create table t (a int); create table l (a int); insert t values (1)", $"create trigger tr on t after insert as begin {body} end");
+        const string Counts = "concat(xact_state(), ': t ', (select count(*) from t), ', l ', (select count(*) from l), ', o ', (select count(*) from @o))";
+        AreEqual(expected, simulation.ExecuteScalar($"declare @o table (a int); begin tran; begin try insert t output inserted.a into @o values (2) end try begin catch select {Counts} end catch; rollback"));
+        // XACT_STATE counts the transaction of the statement that reads it.
+        AreEqual("1: t 1, l 0, o 1", simulation.ExecuteScalar($"declare @o table (a int); begin try insert t output inserted.a into @o values (2) end try begin catch select {Counts} end catch"));
+        AreEqual(1, simulation.ExecuteScalar("select count(*) from t"));
+    }
+
+    [TestMethod]
+    public void TriggersError_CommittedByItsCatcher_KeepsTheRows()
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches(
+            "create table t (a int); create table l (a int)",
+            "create trigger tr on t after insert as begin set xact_abort off; insert l values (5); throw 50001, 'x', 1 end");
+        AreEqual("0 1 1", simulation.ExecuteScalar("begin tran; begin try insert t values (2) end try begin catch commit end catch; select concat(@@trancount, ' ', (select count(*) from t), ' ', (select count(*) from l))"));
+    }
+
+    /// <summary>A nested trigger's error leaves each level's writes.</summary>
+    [TestMethod]
+    public void NestedTriggersError_LeavesEveryLevelsRows()
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches(
+            "create table a (i int); create table b (i int); create table l (i int)",
+            "create trigger ta on a after insert as begin insert l values (1); insert b values (1); insert l values (2) end",
+            "create trigger tb on b after insert as begin insert l values (3); throw 50001, 'x', 1 end");
+        AreEqual("1 1 1,3", simulation.ExecuteScalar("begin tran; begin try insert a values (1) end try begin catch select concat((select count(*) from a), ' ', (select count(*) from b), ' ', (select string_agg(i, ',') within group (order by i) from l)) end catch; rollback"));
+        AreEqual(0, simulation.ExecuteScalar("select count(*) from l"));
+    }
 }
