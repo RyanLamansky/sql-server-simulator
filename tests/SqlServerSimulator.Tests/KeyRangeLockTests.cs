@@ -942,6 +942,30 @@ public sealed class KeyRangeLockTests
     }
 
     /// <summary>
+    /// A range read that locks the keys of one index and finds its rows by
+    /// another keeps the rows it turned away from changing so that it would
+    /// find them, whatever it locks in.
+    /// </summary>
+    [TestMethod]
+    [DataRow("holdlock")]
+    [DataRow("holdlock, updlock")]
+    [DataRow("holdlock, xlock")]
+    public void ARowOutsideTheReadsIndex_CannotMoveIntoIt(string hints)
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("""
+            create table t (id int primary key, q int null, s varchar(10) null, d int not null);
+            create index fq on t (q) where d > 0;
+            create index isq on t (s, q);
+            insert t values (1, 1, 'a', 1), (3, 3, 'e', 2), (4, 3, null, 1), (5, 5, 'g', 0)
+            """);
+        using var reader = sim.CreateOpenConnection();
+        IsNull(reader.CreateCommand($"begin tran; select id from t with ({hints}) where s = N'b' and q = 3 order by d").ExecuteScalar());
+        _ = sim.AssertSqlError("set lock_timeout 0; update t set s = 'b' where id = 4", 1222);
+        AreEqual(1, sim.ExecuteNonQuery("set lock_timeout 0; update t set s = 'b' where id = 5"));
+    }
+
+    /// <summary>
     /// The victim of a deadlock over ranges read by a value of another type
     /// than the column's hears it is one, and lets the other session go on.
     /// </summary>

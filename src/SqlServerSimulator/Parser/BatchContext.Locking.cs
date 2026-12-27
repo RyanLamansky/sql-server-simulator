@@ -2792,7 +2792,7 @@ internal sealed partial class BatchContext
     /// also tested against another session's lock on the anchored row, which
     /// real meets as the key lock itself; <paramref name="lookupRows"/> takes
     /// the row lock real's lookup from a nonclustered index takes on each row it
-    /// reads, S or a writer's U, which keeps a row the statement then rejects
+    /// reads, in the range mode's own part or a writer's U, which keeps a row the statement then rejects
     /// from being changed so that it wouldn't. Past the escalation threshold the whole read escalates instead.
     /// </para>
     /// <para>
@@ -3005,7 +3005,7 @@ internal sealed partial class BatchContext
                     if (kind == KeyFenceKind.Write)
                         this.AcquireRowLock(table, page, slot, LockMode.Update, countForEscalation: false);
                     else
-                        this.AcquireRowLockTxScoped(table, page, slot, LockMode.Shared);
+                        this.AcquireRowLockTxScoped(table, page, slot, keyPart);
                 }
             }
         }

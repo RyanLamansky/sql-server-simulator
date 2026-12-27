@@ -652,9 +652,11 @@ internal sealed partial class Selection
         if (plan.Fence is { } settled)
         {
             settled.Settled = true;
-            settled.NoteKeysFenced(table, fence.Group, fence.Intervals, lookupRows: mode == LockMode.RangeSharedShared);
+            settled.NoteKeysFenced(table, fence.Group, fence.Intervals, lookupRows: true);
         }
-        batch.AcquireKeyFence(table, fence.Group, fence.Commons, fence.Intervals, mode, KeyFenceKind.Read, lookupRows: mode == LockMode.RangeSharedShared);
+        // The rows are locked with their keys, whatever the mode: the read may
+        // go by another index, and never meet one the fence's key has it reject.
+        batch.AcquireKeyFence(table, fence.Group, fence.Commons, fence.Intervals, mode, KeyFenceKind.Read, lookupRows: true);
     }
 
     /// <summary>
