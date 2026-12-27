@@ -1195,12 +1195,11 @@ internal sealed partial class Selection
             joins[i].OnPredicate?.CollectConjuncts(conjuncts);
         }
 
-        var singleSource = sources.Length == 1;
         for (var index = 0; index < sources.Length; index++)
         {
             if (!innerJoined[index] || SeekColumnsOf(sources[index]) is not { } pushColumns)
                 continue;
-            if (MatchBestConjunct(conjuncts, sources, index, singleSource, pushColumns) is { } direct)
+            if (MatchBestConjunct(conjuncts, sources, index, pushColumns) is { } direct)
                 found.Add((index, direct.Column, direct.Comparands));
         }
 
@@ -1222,7 +1221,7 @@ internal sealed partial class Selection
             on.CollectConjuncts(onConjuncts);
             if (onConjuncts.Exists(conjunct => TryExtractEquiKey(conjunct, sources, level, out _)))
                 continue;
-            if (MatchBestConjunct(onConjuncts, sources, level, singleSource: false, pushColumns) is { } own)
+            if (MatchBestConjunct(onConjuncts, sources, level, pushColumns) is { } own)
                 found.Add((level, own.Column, own.Comparands));
         }
 
@@ -1274,7 +1273,6 @@ internal sealed partial class Selection
         List<BooleanExpression> conjuncts,
         FromSource[] sources,
         int index,
-        bool singleSource,
         string[] pushColumns)
     {
         (string Column, Expression[] Comparands)? best = null;
@@ -1284,15 +1282,15 @@ internal sealed partial class Selection
             (string Column, Expression[] Comparands)? match = null;
             if (conjunct.TryGetEqualityOperands(out var left, out var right))
             {
-                if ((MatchPushdownKey(left, right, sources, index, singleSource, pushColumns)
-                    ?? MatchPushdownKey(right, left, sources, index, singleSource, pushColumns)) is { } single)
+                if ((MatchPushdownKey(left, right, sources, index, pushColumns)
+                    ?? MatchPushdownKey(right, left, sources, index, pushColumns)) is { } single)
                 {
                     match = (single.Column, [single.Comparand]);
                 }
             }
             else if (conjunct.TryGetEqualityFamily(out var pairs))
             {
-                match = MatchPushdownFamily(pairs, sources, index, singleSource, pushColumns);
+                match = MatchPushdownFamily(pairs, sources, index, pushColumns);
             }
             if (match is not { } found)
                 continue;
@@ -1313,7 +1311,6 @@ internal sealed partial class Selection
         List<(Expression Left, Expression Right)> pairs,
         FromSource[] sources,
         int index,
-        bool singleSource,
         string[] pushColumns)
     {
         string? column = null;
@@ -1321,8 +1318,8 @@ internal sealed partial class Selection
         for (var i = 0; i < pairs.Count; i++)
         {
             var (left, right) = pairs[i];
-            if ((MatchPushdownKey(left, right, sources, index, singleSource, pushColumns)
-                ?? MatchPushdownKey(right, left, sources, index, singleSource, pushColumns)) is not { } member
+            if ((MatchPushdownKey(left, right, sources, index, pushColumns)
+                ?? MatchPushdownKey(right, left, sources, index, pushColumns)) is not { } member
                 || (column is not null && !ReferenceEquals(column, member.Column)))
             {
                 return null;
@@ -1359,24 +1356,20 @@ internal sealed partial class Selection
         return null;
     }
 
-    private static bool NamesSourceColumn(Expression expression, FromSource[] sources, int index, string column)
-        => expression is Reference { ReferencedName: { ImmediateQualifier: { } qualifier } name }
-            && BuiltInToken.Equals(qualifier, sources[index].Qualifier)
-            && BuiltInToken.Equals(column, name.Leaf);
+    private static bool NamesSourceColumn(Expression expression, FromSource[] sources, int index, string column) =>
+        ColumnNamedOf(expression, sources, index) is { } named && BuiltInToken.Equals(column, named);
 
-    private static string? ResolvePushColumn(Expression expression, FromSource[] sources, int index, string[] pushColumns)
+    private static string? ResolvePushColumn(Expression expression, FromSource[] sources, int index, string[] pushColumns) =>
+        ColumnNamedOf(expression, sources, index) is { } named ? Array.Find(pushColumns, pushColumn => BuiltInToken.Equals(pushColumn, named)) : null;
+
+    // The column of sources[index] the expression is a bare reference to,
+    // qualified or not, else null.
+    private static string? ColumnNamedOf(Expression expression, FromSource[] sources, int index)
     {
-        if (expression is not Reference { ReferencedName: { ImmediateQualifier: { } qualifier } name }
-            || !BuiltInToken.Equals(qualifier, sources[index].Qualifier))
-        {
+        if (expression is not Reference reference)
             return null;
-        }
-        foreach (var pushColumn in pushColumns)
-        {
-            if (BuiltInToken.Equals(pushColumn, name.Leaf))
-                return pushColumn;
-        }
-        return null;
+        var (source, column) = FindSourceColumn(sources, reference.ReferencedName, reads: false);
+        return source == index ? sources[index].ColumnNames[column] : null;
     }
 
     // When `keySide` is a column reference to the catalog source naming one of
@@ -1388,27 +1381,11 @@ internal sealed partial class Selection
         Expression valueSide,
         FromSource[] sources,
         int index,
-        bool singleSource,
         string[] pushColumns)
     {
-        var sourceQualifier = sources[index].Qualifier;
-        if (keySide is not Reference reference || !IsConstantForOneExecution(valueSide, sources))
-            return null;
-
-        var name = reference.ReferencedName;
-        // Qualified (`c.object_id`) must match this source's alias / view name;
-        // unqualified (`object_id`) is only unambiguous when it's the sole source.
-        var qualifier = name.ImmediateQualifier;
-        var qualifierMatches = qualifier is null ? singleSource : BuiltInToken.Equals(qualifier, sourceQualifier);
-        if (!qualifierMatches)
-            return null;
-
-        foreach (var pushColumn in pushColumns)
-        {
-            if (BuiltInToken.Equals(pushColumn, name.Leaf))
-                return (pushColumn, valueSide);
-        }
-        return null;
+        return IsConstantForOneExecution(valueSide, sources) && ResolvePushColumn(keySide, sources, index, pushColumns) is { } column
+            ? (column, valueSide)
+            : null;
     }
 
     /// <summary>
@@ -1417,31 +1394,23 @@ internal sealed partial class Selection
     /// </summary>
     /// <remarks>
     /// A row-independent expression (literal, variable, parameter) obviously
-    /// qualifies. So does a reference whose qualifier names no source of
-    /// <em>this</em> query: it can only be an enclosing query's column, and a
-    /// correlated body re-executes once per outer row, so it is fixed for the
-    /// duration of each execution. That second case is what a correlated
+    /// qualifies. So does a reference no source of <em>this</em> query answers:
+    /// it can only be an enclosing query's column, and a correlated body
+    /// re-executes once per outer row, so it is fixed for the duration of each
+    /// execution. That second case is what a correlated
     /// catalog read looks like — <c>WHERE ic.object_id = t.object_id</c>
     /// inside a <c>CROSS APPLY</c> — and admitting it is the difference
     /// between regenerating the whole view per outer row and seeking one
     /// object, which is how real plans the same query (an index seek carrying
-    /// OUTER REFERENCES). An <em>unqualified</em> reference is never taken: it
-    /// could bind to a local source and vary per row, and the pushdown only
-    /// ever narrows the generator, so a wrong narrowing would lose rows the
-    /// residual WHERE could not add back.
+    /// OUTER REFERENCES). One beside a source whose object is missing is never
+    /// taken, since what that would have answered isn't known.
     /// </remarks>
     private static bool IsConstantForOneExecution(Expression valueSide, FromSource[] sources)
     {
         if (valueSide.IsRowIndependent)
             return true;
-        if (valueSide is not Reference { ReferencedName.ImmediateQualifier: { } qualifier })
-            return false;
-        foreach (var source in sources)
-        {
-            if (BuiltInToken.Equals(qualifier, source.Qualifier))
-                return false;
-        }
-        return true;
+        return valueSide is Reference reference && !AnyPlaceholderSource(sources)
+            && FindSourceColumn(sources, reference.ReferencedName, reads: false).SourceIndex < 0;
     }
 
     /// <summary>
@@ -2528,6 +2497,19 @@ internal sealed partial class Selection
         }
         selection.StartsConstants = startsConstants;
         selection.HasWindows = windows.Count > 0;
+        foreach (var window in windows)
+            window.OrdersByConstants = Array.TrueForAll(window.OrderBy, term => term.Expr is { } key && IsConstantOver(key, sources, joins));
+        if (sources.Length != 0 && aggregates.Count == 0 && fromClause.GroupingSets.Count == 0)
+        {
+            selection.ConstantColumns = ConstantColumnsOf(expressions, sources, joins);
+            // A variable isn't one here: the statement may assign it between
+            // two reads.
+            selection.IsConstantProduct = expressions.TrueForAll(static expression => Peel(expression).IsWrittenConstant)
+                && Array.TrueForAll(sources, static source => source.LateralPlan is { IsConstantRows: true })
+                && Array.TrueForAll(joins, static join => join.Kind == JoinKind.Cross)
+                && fromClause.Excluders.Count == 0 && orderBy.Count == 0 && windows.Count == 0 && !distinct && !selection.HasTopOrOffsetOrFetch
+                && intoTarget is null && !isAssignmentOnly;
+        }
         if (windows.Count > 0 && aggregates.Count == 0 && fromClause.GroupingSets.Count == 0 && fromClause.Having is null
             && !distinct && !topPercent && !topWithTies
             && NumbersInArrivalOrder(windows) && ArrivalOrderSatisfies(orderBy, expressions, outputColumnNames, windows))
@@ -3430,6 +3412,12 @@ internal sealed partial class Selection
                 }
                 if (ReferenceEquals(mark, LeftmostStreamsPerRow))
                     continue;
+            }
+            if (plan.IsConstantProduct && i > 0 && joins[i - 1].Kind == JoinKind.Cross)
+            {
+                rewritten ??= (FromSource[])sources.Clone();
+                rewritten[i] = sources[i].WithReplayedRows(new ReplayedRows(() => plan.Execute(batch, outerResolver).RowBytes));
+                continue;
             }
             // A whole cacheable catalog view is its cached rowset, handed over
             // as is so a hash join can probe the rowset's persisted index.

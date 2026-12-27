@@ -151,4 +151,54 @@ public sealed class NumbersTableStreamingTests
         AreSequenceEqual([2, 3, 1], Read(connection, "select id, row_number() over (order by v) from t"));
         AreSequenceEqual([1, 2], Read(connection, "select top (2) row_number() over (order by v) n from t order by n"));
     }
+
+    /// <summary>
+    /// The product of constants nobody could collect — 2^64 rows — read only as
+    /// far as its reader asks, whether the window orders by a constant or by
+    /// the constant column the stacked queries hand on.
+    /// </summary>
+    [TestMethod]
+    [Timeout(30_000, CooperativeCancellation = true)]
+    [DataRow("select top (@n) row_number() over (order by c) no from c6")]
+    [DataRow("select top (case when @n > 0 then @n else 0 end) row_number() over (order by (select null)) no from c6")]
+    [DataRow("select no from (select row_number() over (order by c) no from c6) x where no <= @n")]
+    [DataRow("select no from (select row_number() over (order by c) no from c6) x where no between 1 and @n")]
+    [DataRow("select top (@n) no from (select row_number() over (order by c) no from c6) x order by no")]
+    public void HugeProductOfConstants_IsReadAsFarAsAsked(string query)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches($"""
+            create function f(@n int) returns table as return
+            with c0(c) as (select 1 union all select 1), c1(c) as (select 1 from c0 a cross join c0 b), c2(c) as (select 1 from c1 a cross join c1 b),
+                c3(c) as (select 1 from c2 a cross join c2 b), c4 as (select 1 as c from c3 a cross join c3 b), c5(c) as (select 1 from c4 a cross join c4 b),
+                c6(c) as (select 1 from c5 a cross join c5 b)
+            {query}
+            """);
+        AreEqual("10 1 10 55", simulation.ExecuteScalar("select concat(count(*), ' ', min(no), ' ', max(no), ' ', sum(no)) from f(10)"));
+        AreEqual(0, simulation.ExecuteScalar("select count(*) from f(0)"));
+        AreEqual("1:1 2:1 2:2", simulation.ExecuteScalar("select string_agg(concat(v, ':', no), ' ') within group (order by v, no) from (values (1), (0), (2)) v(v) cross apply f(v.v)"));
+        AreEqual("12345678910", simulation.ExecuteScalar("select (select no [text()] from f(10) for xml path(''), type).value('.', 'varchar(99)')"));
+        AreEqual(30, simulation.ExecuteScalar("select count(*) from f(10) a cross join f(3) b"));
+    }
+
+    /// <summary>A product that reads a variable is collected before the statement assigns it (probed 2026-12-27 against SQL Server 2025).</summary>
+    [TestMethod]
+    public void ProductReadingAnAssignedVariable_SeesItsValueBefore()
+        => AreEqual(1111, new Simulation().ExecuteScalar("declare @v int = 0; select @v = @v * 10 + d.c from (values (1), (2)) o(one) cross join (select @v + 1 as c from (values (1), (2)) a(x) cross join (select 1 y) b) d; select @v"));
+
+    /// <summary>Past the rows kept for replaying, the product is run again: every left row still meets every right one.</summary>
+    [TestMethod]
+    public void ProductOfConstants_LongerThanItsBuffer_RepeatsWhole()
+        => AreEqual("400000 200000 200000", new Simulation().ExecuteScalar("""
+            with d(c) as (select 1 from (values (1), (1), (1), (1), (1), (1), (1), (1), (1), (1)) v(x)), e(c) as (select 1 from d a cross join d b), g(c) as (select 1 from e a cross join e b),
+                h(c) as (select 1 from g a cross join d b cross join (values (1), (1)) t(x))
+            select concat(count(*), ' ', sum(iif(k.v = 1, 1, 0)), ' ', sum(iif(k.v = 2, 1, 0))) from (values (1), (2)) k(v) cross join h
+            """));
+
+    /// <summary>A constant an outer join may answer with NULL orders its rows, and one over a source drawing per row isn't a constant.</summary>
+    [TestMethod]
+    [DataRow("select top (1) concat(row_number() over (order by b.c), ' ', a.k, ' ', b.c) from (values (1), (2)) a(k) left join (select 1 as c, 2 as k from (values (1)) z(z)) b on b.k = a.k order by 1", "1 1 ")]
+    [DataRow("select concat(max(rn), ' ', count(distinct c)) from (select row_number() over (order by c) rn, c from (select newid() as c from (values (1), (2), (3)) z(z)) y) x", "3 3")]
+    public void ColumnThatOnlyLooksConstant_StillOrders(string query, string expected)
+        => AreEqual(expected, new Simulation().ExecuteScalar(query));
 }

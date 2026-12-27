@@ -127,6 +127,30 @@ internal sealed partial class Selection
     internal int[]? ArrivalNumberedColumns;
 
     /// <summary>
+    /// The output columns with one value for every row, each a constant or
+    /// such a column of a source — the <c>c</c> the numbers table's stacked
+    /// <c>SELECT 1 AS c FROM a CROSS JOIN b</c> hands on — so a window ordering
+    /// by one sorts nothing. Null when no column is one, or the plan records none.
+    /// </summary>
+    internal bool[]? ConstantColumns;
+
+    /// <summary>
+    /// Whether the plan is constants over a <c>CROSS JOIN</c> of rows of
+    /// constants and nothing else, so that running it again gives the same
+    /// rows and it may be read only as far as they are asked for
+    /// (<see cref="ReplayedRows"/>).
+    /// </summary>
+    internal bool IsConstantProduct;
+
+    /// <summary>For a <c>VALUES</c> list, whether each of its values is a constant.</summary>
+    internal bool IsConstantValues;
+
+    // Rows of constants: one, a VALUES list of them, a product, or a UNION ALL.
+    private bool IsConstantRows =>
+        this.IsConstantProduct || this.IsConstantValues || (this.IsSingleConstantRow && this.VolatileColumns is null)
+        || (this.UnionAllBranches is { } branches && Array.TrueForAll(branches, static branch => branch.IsConstantRows));
+
+    /// <summary>
     /// Whether the plan reads stored rows — a table, a view, a catalog view, or
     /// a derived source that itself does — rather than only constants. Real
     /// runs a query over constants alone as a constant scan, which evaluates

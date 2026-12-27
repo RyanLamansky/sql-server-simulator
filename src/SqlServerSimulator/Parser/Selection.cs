@@ -618,6 +618,7 @@ internal sealed partial class Selection
             // 2026-09-28 against SQL Server 2025).
             VolatileColumns = VolatileProjection.Of([.. tuples.SelectMany(tuple => tuple)], fixesValues: tuples.Count > 1),
             IsSingleConstantRow = tuples.Count == 1,
+            IsConstantValues = tuples.TrueForAll(static tuple => Array.TrueForAll(tuple, static value => value.IsWrittenConstant)),
             freeNames = ValuesReach(tuples),
         }.TakingReaderDemand(null).DeferringValues(tuples);
         return self;

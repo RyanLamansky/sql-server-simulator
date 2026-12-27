@@ -80,6 +80,14 @@ internal sealed class WindowExpression : Expression
     public OrderBySpec[] OrderBy;
 
     /// <summary>
+    /// Whether every <see cref="OrderBy"/> term has one value for all the rows
+    /// the query reads, so the window sorts nothing: a constant, or a column
+    /// whose source projects one (<see cref="Selection.ConstantColumns"/>).
+    /// Settled once the query's sources are bound.
+    /// </summary>
+    public bool OrdersByConstants;
+
+    /// <summary>
     /// For <see cref="WindowKind.Aggregate"/>, the wrapped aggregate
     /// expression (kind, operand, etc.). Null for every other kind.
     /// The aggregate's own <see cref="AggregateExpression.BindResult"/> is

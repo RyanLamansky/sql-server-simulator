@@ -803,6 +803,12 @@ internal sealed class FromSource(
     /// is, when it is one (see <see cref="CatalogRows"/>).
     /// </summary>
     public FromSource WithMaterializedRows(List<byte[]> rows, CatalogRowSet? catalogRows = null) =>
+        this.WithRows(rows, catalogRows is null ? rows : null, catalogRows);
+
+    /// <summary><see cref="WithMaterializedRows"/> for rows run only as far as they are read.</summary>
+    public FromSource WithReplayedRows(ReplayedRows rows) => this.WithRows(rows, materialized: null, catalogRows: null);
+
+    private FromSource WithRows(IEnumerable<byte[]> rows, List<byte[]>? materialized, CatalogRowSet? catalogRows) =>
         new(this.Qualifier, this.ColumnNames, this.Columns, this.StoredSchema,
             this.StorageOrdinals, this.LobStore, rows,
             lateralPlan: null, backingTable: this.BackingTable, backingView: this.BackingView,
@@ -817,7 +823,7 @@ internal sealed class FromSource(
             ReadColumns = this.ReadColumns,
             UncomputedColumns = this.UncomputedColumns,
             DeferredColumns = this.DeferredColumns,
-            MaterializedRows = catalogRows is null ? rows : null,
+            MaterializedRows = materialized,
             Seeks = this.Seeks,
             SeekOrdinals = this.SeekOrdinals,
             SeekIsEquality = this.SeekIsEquality,

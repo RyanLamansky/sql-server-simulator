@@ -102,7 +102,9 @@ internal sealed class ObjectId : Expression
         // 2025).
         if (contested is not null && !value.IsNull && value.AsInt32 != contested.ObjectId)
             value = SqlValue.Null(SqlType.Int32);
-        if (freezable)
+        // Folded while the walk parses the statement for its run, which may be
+        // given up, it is asked again instead.
+        if (freezable && !batch.ParsesForRun)
         {
             (frame.StatementScopedValues ??= new Dictionary<Expression, SqlValue>(ReferenceEqualityComparer.Instance))[this] = value;
         }

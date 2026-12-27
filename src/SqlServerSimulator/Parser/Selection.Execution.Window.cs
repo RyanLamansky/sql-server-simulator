@@ -234,7 +234,8 @@ internal sealed partial class Selection
     /// <summary>
     /// Whether every window numbers its rows in the order they arrive: each is
     /// a <c>ROW_NUMBER()</c> with no <c>PARTITION BY</c> whose ordering is
-    /// constant (<c>ORDER BY (SELECT NULL)</c>, the numbers-table idiom), so
+    /// constant (<c>ORDER BY (SELECT NULL)</c>, the numbers-table idiom, see
+    /// <see cref="WindowExpression.OrdersByConstants"/>), so
     /// all rows tie and the arrival-position tiebreak the ranking sort uses
     /// (see <see cref="ComputeWindowResults"/>) is the whole order. Such a
     /// window needs no sort and no buffer — real's plan is a Segment and a
@@ -247,13 +248,35 @@ internal sealed partial class Selection
         {
             if (window.Kind != WindowKind.RowNumber || window.PartitionBy.Length != 0)
                 return false;
-            foreach (var term in window.OrderBy)
-            {
-                if (term.Expr is not { } expr || !IsConstantOrdering(expr))
-                    return false;
-            }
+            if (!window.OrdersByConstants)
+                return false;
         }
         return true;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="expression"/> has one value for every row the
+    /// query reads: <see cref="IsConstantOrdering"/>, or a column its source
+    /// says so of (<see cref="ConstantColumns"/>). A source an outer join may
+    /// answer with NULLs says it only of the rows it has.
+    /// </summary>
+    private static bool IsConstantOver(Expression expression, FromSource[] sources, JoinSpec[] joins) =>
+        Peel(expression) is Reference reference
+            ? TryResolveSourceColumn(sources, reference.ReferencedName) is var (source, column)
+                && sources[source].LateralPlan?.ConstantColumns is { } constants && column < constants.Length && constants[column]
+                && !Array.Exists(joins, static join => join.Kind is JoinKind.Left or JoinKind.Right or JoinKind.Full or JoinKind.OuterApply)
+            : IsConstantOrdering(Peel(expression));
+
+    /// <summary>The <see cref="ConstantColumns"/> of a query projecting <paramref name="expressions"/> over <paramref name="sources"/>.</summary>
+    private static bool[]? ConstantColumnsOf(List<Expression> expressions, FromSource[] sources, JoinSpec[] joins)
+    {
+        bool[]? constants = null;
+        for (var i = 0; i < expressions.Count; i++)
+        {
+            if (IsConstantOver(expressions[i], sources, joins))
+                (constants ??= new bool[expressions.Count])[i] = true;
+        }
+        return constants;
     }
 
     /// <summary>

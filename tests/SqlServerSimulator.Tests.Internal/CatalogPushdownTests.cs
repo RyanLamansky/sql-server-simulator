@@ -61,6 +61,19 @@ public sealed class CatalogPushdownTests
         }
     }
 
+    /// <summary>An unqualified name seeks the source that has it, beside other sources and as an enclosing query's column.</summary>
+    [TestMethod]
+    [DataRow("declare @o int = object_id('dbo.t2'); select c.name from sys.columns c cross apply (select c.column_id + 1 as after) x where object_id = @o order by column_id")]
+    [DataRow("select c.name from sys.columns c join sys.types y on y.user_type_id = c.user_type_id where object_id = object_id('dbo.t2') order by column_id")]
+    [DataRow("select x.name from (select object_id('dbo.t2') as wanted) o cross apply (select name, column_id from sys.columns where object_id = wanted) x order by column_id")]
+    public void UnqualifiedColumn_Seeks(string query)
+    {
+        var (trace, rows) = Run(query);
+        Contains("Seek(columns.object_id)", trace);
+        DoesNotContain("Scan(columns)", trace);
+        AreEqual("c d e", string.Join(' ', rows));
+    }
+
     [TestMethod]
     public void ColumnsByObjectIdFunction_Seeks()
     {
