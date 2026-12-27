@@ -40,7 +40,11 @@ internal enum QueryPosition
     /// <summary>A subquery in an expression, or the key plan an <c>IN</c> / <c>EXISTS</c> is answered from.</summary>
     Subquery,
 
-    /// <summary>The query an <c>EXISTS</c> tests, whose select list is never read.</summary>
+    /// <summary>
+    /// The query an <c>EXISTS</c> tests, whose select list is never read. One
+    /// that is an <c>INTERSECT</c> or <c>EXCEPT</c> compares what it selects,
+    /// and is a <see cref="Subquery"/>.
+    /// </summary>
     Exists,
 }
 

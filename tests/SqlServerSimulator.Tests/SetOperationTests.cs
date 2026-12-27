@@ -900,4 +900,43 @@ public sealed class SetOperationTests
     [DataRow("select 1 where exists (select 1 a order by a union select 2)", 1033, "The ORDER BY clause is invalid in views, inline functions, derived tables, subqueries, and common table expressions, unless TOP, OFFSET or FOR XML is also specified.")]
     public void OrderByAheadOfASetOperator(string sql, int number, string message)
         => new Simulation().AssertSqlError(sql, number, message);
+
+    /// <summary>
+    /// An <c>EXISTS</c> over <c>INTERSECT</c> or <c>EXCEPT</c> compares what
+    /// both sides select, two NULLs alike — the comparison a <c>MERGE</c>'s
+    /// <c>WHEN MATCHED AND EXISTS (SELECT s.a EXCEPT SELECT t.a)</c> makes —
+    /// where any other <c>EXISTS</c> only counts rows (probed 2026-12-27
+    /// against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("exists (select s.a, s.b except select t.a, t.b)", "2,4")]
+    [DataRow("not exists (select s.a, s.b intersect select t.a, t.b)", "2,4")]
+    [DataRow("exists (select s.a, s.b intersect select t.a, t.b)", "1,3")]
+    [DataRow("not exists (select s.a, s.b except select t.a, t.b)", "1,3")]
+    [DataRow("exists ((select s.a) intersect (select t.a))", "1,3,4")]
+    [DataRow("exists (((select s.a intersect select t.a)))", "1,3,4")]
+    [DataRow("exists (select s.a union all select t.a except select 1)", "2,3,4")]
+    [DataRow("exists (select s.a union select 9 intersect select 8)", "1,2,3,4")]
+    [DataRow("exists (select 1 / 0 from (select s.a except select t.a) d)", "2")]
+    [DataRow("exists (select 1 / 0 union all select 1 / 0)", "1,2,3,4")]
+    [DataRow("exists (select s.id from s except select t.id from t where t.id < 3)", "1,2,3,4")]
+    public void ExistsOverIntersectAndExcept_ComparesItsRows(string condition, string ids)
+    {
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery("""
+            create table s (id int primary key, a int, b varchar(9)); create table t (id int primary key, a int, b varchar(9));
+            insert s values (1, 1, 'x'), (2, null, 'y'), (3, null, null), (4, 4, 'z');
+            insert t values (1, 1, 'x'), (2, 2, 'y'), (3, null, null), (4, 4, null)
+            """);
+        AreEqual(ids, simulation.ExecuteScalar($"select string_agg(s.id, ',') within group (order by s.id) from s join t on s.id = t.id where {condition}"));
+        AreEqual(ids, simulation.ExecuteScalar($"""
+            declare @o table (id int);
+            merge t using s on s.id = t.id when matched and {condition} then update set a = s.a, b = s.b output inserted.id into @o;
+            select string_agg(id, ',') within group (order by id) from @o
+            """));
+    }
+
+    [TestMethod]
+    public void ExistsOverExcept_RaisesWhatItComputes()
+        => _ = new Simulation().AssertSqlError("select 1 where exists (select 1 / 0 except select 1)", 8134);
 }

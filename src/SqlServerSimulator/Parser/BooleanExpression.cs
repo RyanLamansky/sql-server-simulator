@@ -623,7 +623,7 @@ internal abstract partial class BooleanExpression : ExpressionNode
             throw SimulatedSqlException.SyntaxErrorNear(context);
         Selection inner;
         using (ParserScope.Enter(ref context.LaterSetOperationBranch, false))
-            inner = Expression.ParseSubqueryRejectingNextValueFor(context, QueryPosition.Exists);
+            inner = Expression.ParseSubqueryRejectingNextValueFor(context, ComparesItsRows(context) ? QueryPosition.Subquery : QueryPosition.Exists);
         for (var i = 0; i <= extraParens; i++)
         {
             if (context.Token is not Operator { Character: ')' })
@@ -632,6 +632,47 @@ internal abstract partial class BooleanExpression : ExpressionNode
         }
         context.SubqueriesParsed++;
         return new ExistsExpression(inner);
+    }
+
+    /// <summary>
+    /// Whether the query starting at the cursor is an <c>INTERSECT</c> or
+    /// <c>EXCEPT</c>, or a <c>UNION</c> over one, whose select lists decide
+    /// which rows there are: <c>EXISTS (SELECT s.a EXCEPT SELECT t.a)</c>, the
+    /// comparison that takes two NULLs for equal.
+    /// </summary>
+    private static bool ComparesItsRows(ParserContext context)
+    {
+        var start = context.SaveCheckpoint();
+        // The set operators of the query itself stand no deeper than its
+        // outermost SELECT; one inside that SELECT belongs to a nested query.
+        var (depth, selectDepth) = (0, int.MaxValue);
+        try
+        {
+            do
+            {
+                switch (context.Token)
+                {
+                    case Operator { Character: '(' }:
+                        depth++;
+                        break;
+                    case Operator { Character: ')' }:
+                        if (--depth < 0)
+                            return false;
+                        break;
+                    case ReservedKeyword { Keyword: Keyword.Select }:
+                        selectDepth = Math.Min(selectDepth, depth);
+                        break;
+                    case ReservedKeyword { Keyword: Keyword.Intersect or Keyword.Except } when depth <= selectDepth:
+                        return true;
+                }
+            }
+            while (context.MoveNext());
+            return false;
+        }
+        finally
+        {
+            context.RestoreCheckpoint(start);
+        }
     }
 
     /// <summary>

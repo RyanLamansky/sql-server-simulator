@@ -147,6 +147,7 @@ Probed 2026-10-01 and 2026-10-03 against SQL Server 2025:
   **Settled — don't re-pitch:** real itself doesn't guarantee the warning — it rides an optimizer rewrite that the outer table's size turns on and off.
 
 Set ops (`UNION`/`UNION ALL`/`INTERSECT`/`EXCEPT`) are legal in every subquery context (via `Selection.Parse` → `ParseQueryExpression`), so EF Core 7+'s TPC shape (UNION ALL in a derived table) ships end-to-end.
+An `EXISTS` reads no select list, except that an `INTERSECT` or `EXCEPT` in it compares what both sides select (`BooleanExpression.ComparesItsRows`): `EXISTS (SELECT s.a EXCEPT SELECT t.a)` is the comparison that takes two NULLs for equal, a `MERGE`'s `WHEN MATCHED` condition more often than not (probed 2026-12-27 against SQL Server 2025).
 A branch's own `TOP … ORDER BY` ahead of a set operator — `WHERE g IN (SELECT TOP 1 k FROM u ORDER BY k UNION SELECT 3)` — orders that branch alone, as in every nested query (see [`query.md`](query.md#pagination-offset--fetch)).
 
 Set-op semantics themselves (dedup rules, NULL-equality in set-op matching, precedence, ORDER BY placement) are covered in [`query.md`](query.md).
