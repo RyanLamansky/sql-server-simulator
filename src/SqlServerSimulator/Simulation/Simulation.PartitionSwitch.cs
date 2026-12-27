@@ -326,13 +326,26 @@ partial class Simulation
                 throw SimulatedSqlException.SwitchNoIdenticalIndex(sourceText, wanted.Name!, targetText);
         }
 
-        // An indexed view over a partitioned source must be partitioned, which
-        // no view index here is, and every one over the target needs one over
-        // the source (probed 2026-10-05 against SQL Server 2025).
-        if (source.Partitioning is not null && source.DependentIndexedViews.Find(view => view.Indexes.Count > 0) is { } sourceView)
-            throw SimulatedSqlException.SwitchIndexedViewUnpartitioned(sourceText, sourceView.Indexes[0].Name, sourceView.Name);
+        // An indexed view over a partitioned table must be partitioned with it,
+        // without which the rows switched in could repeat a key of another
+        // partition's, and every one over the target needs one over the source
+        // (probed 2026-10-05 and 2026-12-27 against SQL Server 2025).
+        foreach (var (table, text) in ((HeapTable, string)[])[(source, sourceText), (target, targetText)])
+        {
+            if (table.Partitioning is null)
+                continue;
+            foreach (var view in table.DependentIndexedViews)
+            {
+                if (view.Indexes.Find(index => !IsPartitioned(view, index)) is { } unpartitioned)
+                    throw SimulatedSqlException.SwitchIndexedViewUnpartitioned(text, unpartitioned.Name, view.Name);
+            }
+        }
         if (target.DependentIndexedViews.Count > source.DependentIndexedViews.Count)
             throw SimulatedSqlException.SwitchIndexedViewsMissing(targetText, target.DependentIndexedViews.Count, sourceText, source.DependentIndexedViews.Count);
+        var matching = target.DependentIndexedViews.Count(wanted =>
+            source.DependentIndexedViews.Exists(candidate => MatchesForSwitch(batch, candidate, source, wanted, target)));
+        if (matching < target.DependentIndexedViews.Count)
+            throw SimulatedSqlException.SwitchIndexedViewsUnmatched(targetText, target.DependentIndexedViews.Count, sourceText, matching);
 
         if (source.IncomingForeignKeys.Find(key => !ReferenceEquals(key.ChildTable, source)) is { } referencing)
             throw SimulatedSqlException.SwitchSourceReferenced(sourceText, referencing.Name);
@@ -372,6 +385,51 @@ partial class Simulation
                 included.Add(partitionOrdinal);
         }
         return $"{identity.IndexId == 1}|{index.IsUnique}|{string.Join(",", index.KeyColumns.Select(column => ColumnName(column.ColumnOrdinal) + (column.IsDescending ? "-" : "+")))}|{string.Join(",", included.Select(ColumnName).Order())}|{index.FilterDefinition}";
+    }
+
+    /// <summary>
+    /// Whether <paramref name="candidate"/>, an indexed view over the source,
+    /// answers for <paramref name="wanted"/> over the target, which real asks so
+    /// that the rows moved keep its unique keys: one definition, each token
+    /// written alike — the case of a keyword and the brackets of a column
+    /// included — but for the table in its <c>FROM</c>, and an index like each
+    /// of the wanted one's, whatever either is called (probed 2026-12-27 against
+    /// SQL Server 2025).
+    /// </summary>
+    private static bool MatchesForSwitch(BatchContext batch, View candidate, HeapTable source, View wanted, HeapTable target) =>
+        DefinitionTokens(batch, candidate, source).SequenceEqual(DefinitionTokens(batch, wanted, target), StringComparer.Ordinal)
+        && wanted.Indexes.TrueForAll(index => index.IsDisabled || candidate.Indexes.Exists(like =>
+            !like.IsDisabled && like.IsClustered == index.IsClustered && like.IsUnique == index.IsUnique
+            && like.KeyColumns.Select(static column => (column.StorageOrdinal, column.IsDescending)).SequenceEqual(index.KeyColumns.Select(static column => (column.StorageOrdinal, column.IsDescending)))
+            && like.IncludedColumnOrdinals.Order().SequenceEqual(index.IncludedColumnOrdinals.Order())));
+
+    // A unique view index on a scheme has the partition column in its key, or
+    // real refuses to build it (Msg 1908).
+    private static bool IsPartitioned(View view, Storage.Index index) =>
+        index.WrittenDataSpace?.Columns is [var column]
+        && (!index.IsUnique || Array.Exists(index.KeyColumns, key => Collation.Baseline.Equals(view.OutputColumns[key.StorageOrdinal].Name, column)));
+
+    // A view's definition with its table's two-part name left out where it names
+    // the table rather than one of its columns.
+    private static List<string> DefinitionTokens(BatchContext batch, View view, HeapTable table)
+    {
+        var collation = batch.CurrentDatabase.Collation;
+        var schemaName = PermissionEnforcement.SchemaNameFor(batch.DatabaseFor(table), table.SchemaId);
+        var tokens = TriggerBodyScan.Significant(view.BodyText);
+        var texts = new List<string>(tokens.Count);
+        for (var i = 0; i < tokens.Count; i++)
+        {
+            if (i + 2 < tokens.Count && tokens[i] is Name schema && tokens[i + 1] is Operator { Character: '.' } && tokens[i + 2] is Name name
+                && !(i + 3 < tokens.Count && tokens[i + 3] is Operator { Character: '.' })
+                && collation.Equals(schema.Value, schemaName) && collation.Equals(name.Value, table.Name))
+            {
+                texts.Add("");
+                i += 2;
+                continue;
+            }
+            texts.Add(tokens[i].Source.ToString());
+        }
+        return texts;
     }
 
     /// <summary>Refuses a partitioned SWITCH side with an index not partitioned (Msg 7733).</summary>

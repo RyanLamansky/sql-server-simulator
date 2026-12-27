@@ -351,6 +351,10 @@ partial class SimulatedSqlException
     internal static SimulatedSqlException SwitchIndexedViewsMissing(string target, int targetViews, string source, int sourceViews) =>
         new($"ALTER TABLE SWITCH statement failed. Target table '{target}' is referenced by {targetViews} indexed view(s), but source table '{source}' is only referenced by {sourceViews} indexed view(s). Every indexed view on the target table must have at least one matching indexed view on the source table.", 11402, 16, 1) { AbortsAsUnderXactAbort = true };
 
+    /// <summary>Msg 11404: a SWITCH target with an indexed view the source has no matching one for.</summary>
+    internal static SimulatedSqlException SwitchIndexedViewsUnmatched(string target, int targetViews, string source, int matching) =>
+        new($"ALTER TABLE SWITCH statement failed. Target table '{target}' is referenced by {targetViews} indexed view(s), but source table '{source}' is only referenced by {matching} matching indexed view(s). Every indexed view on the target table must have at least one matching indexed view on the source table.", 11404, 16, 1) { AbortsAsUnderXactAbort = true };
+
     /// <summary>Msg 4968: a target carrying a foreign key the source lacks.</summary>
     internal static SimulatedSqlException SwitchTargetForeignKey(string target, string constraintName, string source) =>
         new($"ALTER TABLE SWITCH statement failed. Target table '{target}' has foreign key for constraint '{constraintName}' but source table '{source}' does not have corresponding key.", 4968, 16, 1) { AbortsAsUnderXactAbort = true };

@@ -127,7 +127,7 @@ internal static class TriggerBodyScan
         return reach;
     }
 
-    private static List<Token> Significant(string body)
+    internal static List<Token> Significant(string body)
     {
         List<Token> tokens = [];
         var index = 0;

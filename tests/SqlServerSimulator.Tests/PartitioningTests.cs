@@ -1422,4 +1422,73 @@ public sealed class PartitioningTests
         _ = sim.ExecuteNonQuery("declare @v int = 1; truncate table t with (partitions (@v)); alter index ix on t rebuild partition = all with (data_compression = row on partitions (@v))");
         AreEqual(1, sim.ExecuteScalar("select count(*) from t"));
     }
+
+    /// <summary>
+    /// A SWITCH asks for an indexed view over the source like each over the
+    /// target, by its definition as written and its indexes (Msg 11404, probed
+    /// 2026-12-27 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("select id, k from dbo.t", "unique clustered index ux on tv (k)", "select id, k from dbo.s", "unique clustered index ux on sv (k)", true)]
+    [DataRow("select id, k from dbo.t", "unique clustered index ux on tv (k)", "select id,k from [dbo].[S] -- a note", "unique clustered index other on sv (k)", true)]
+    [DataRow("select id, k from dbo.t", "unique clustered index ux on tv (k)", "SELECT id, k from dbo.s", "unique clustered index ux on sv (k)", false)]
+    [DataRow("select id, k from dbo.t", "unique clustered index ux on tv (k)", "select ID, k from dbo.s", "unique clustered index ux on sv (k)", false)]
+    [DataRow("select id, k from dbo.t", "unique clustered index ux on tv (k)", "select id, [k] from dbo.s", "unique clustered index ux on sv (k)", false)]
+    [DataRow("select x.id, x.k from dbo.t x", "unique clustered index ux on tv (k)", "select x.id, x.k from dbo.s x", "unique clustered index ux on sv (k)", true)]
+    [DataRow("select dbo.t.id, dbo.t.k from dbo.t", "unique clustered index ux on tv (k)", "select dbo.s.id, dbo.s.k from dbo.s", "unique clustered index ux on sv (k)", false)]
+    [DataRow("select id, k from dbo.t", "unique clustered index ux on tv (k)", "select id, k from dbo.s", "unique clustered index ux on sv (id)", false)]
+    [DataRow("select id, k from dbo.t", "unique clustered index ux on tv (k)", "select id, k from dbo.s", "unique clustered index ux on sv (k, id)", false)]
+    [DataRow("select id, k from dbo.t", "unique clustered index ux on tv (k)", "select id, k from dbo.s", "unique clustered index ux on sv (k desc)", false)]
+    [DataRow("select id, k from dbo.t", "unique clustered index ux on tv (k)", "select id, k, v from dbo.s", "unique clustered index ux on sv (k)", false)]
+    [DataRow("select id, k from dbo.t", "unique clustered index ux on tv (k)", "select k, id from dbo.s", "unique clustered index ux on sv (k)", false)]
+    [DataRow("select id, k from dbo.t", "unique clustered index ux on tv (k)", "select id as i, k as kk from dbo.s", "unique clustered index ux on sv (kk)", false)]
+    [DataRow("select id, k from dbo.t", "unique clustered index ux on tv (k)", "select x.id, x.k from dbo.s as x", "unique clustered index ux on sv (k)", false)]
+    [DataRow("select t.id, t.k from dbo.t", "unique clustered index ux on tv (k)", "select s.id, s.k from dbo.s", "unique clustered index ux on sv (k)", false)]
+    [DataRow("select id, k from dbo.t", "unique clustered index ux on tv (k)", "select id, k from dbo.s where k > 0", "unique clustered index ux on sv (k)", false)]
+    [DataRow("select id, k from dbo.t where k > 0", "unique clustered index ux on tv (k)", "select id, k from dbo.s where k > 0", "unique clustered index ux on sv (k)", true)]
+    [DataRow("select id, k from dbo.t where k > 0", "unique clustered index ux on tv (k)", "select id, k from dbo.s where 0 < k", "unique clustered index ux on sv (k)", false)]
+    [DataRow("select k, count_big(*) c from dbo.t group by k", "unique clustered index ux on tv (k)", "select k, count_big(*) c from dbo.s group by k", "unique clustered index ux on sv (k)", true)]
+    [DataRow("select id, k from dbo.t", "unique clustered index ux on tv (k); create unique index u2 on tv (id)", "select id, k from dbo.s", "unique clustered index ux on sv (k)", false)]
+    [DataRow("select id, k from dbo.t", "unique clustered index ux on tv (k)", "select id, k from dbo.s", "unique clustered index ux on sv (k); create unique index u2 on sv (id)", true)]
+    public void Switch_AsksForAMatchingIndexedView(string targetView, string targetIndexes, string sourceView, string sourceIndexes, bool matches)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches(
+            "create table s (id int not null primary key, k int not null, v int not null); create table t (id int not null primary key, k int not null, v int not null); insert s values (1, 10, 5), (2, 20, 6)",
+            $"create view tv with schemabinding as {targetView}",
+            $"create {targetIndexes}",
+            $"create view sv with schemabinding as {sourceView}",
+            $"create {sourceIndexes}");
+        if (matches)
+            _ = simulation.ExecuteNonQuery("alter table s switch to t");
+        else
+            _ = simulation.AssertSqlError("alter table s switch to t", 11404);
+        AreEqual(matches ? 2 : 0, simulation.ExecuteScalar("select count(*) from t"));
+    }
+
+    /// <summary>
+    /// Rows switched into one partition could repeat a key another holds, so an
+    /// indexed view over the partitioned table must be partitioned with it
+    /// (Msg 11401, probed 2026-12-27 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("(k)", "", 11401)]
+    [DataRow("(k)", " on [primary]", 11401)]
+    [DataRow("(id, k)", " on ps(id)", 0)]
+    public void SwitchIntoAPartition_WantsItsViewsPartitioned(string key, string on, int refused)
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches(
+            "create partition function pf (int) as range left for values (10); create partition scheme ps as partition pf all to ([primary])",
+            "create table t (id int not null primary key, k int not null) on ps(id); create table s (id int not null primary key, k int not null, check (id > 10)); insert t values (1, 5); insert s values (11, 5)",
+            "create view tv with schemabinding as select id, k from dbo.t",
+            $"create unique clustered index ux on tv {key}{on}",
+            "create view sv with schemabinding as select id, k from dbo.s",
+            $"create unique clustered index ux on sv {key}");
+        if (refused == 0)
+            _ = sim.ExecuteNonQuery("alter table s switch to t partition 2");
+        else
+            sim.AssertSqlError("alter table s switch to t partition 2", refused, "ALTER TABLE SWITCH statement failed. Table 'simulated.dbo.t' is partitioned, but index 'ux' on indexed view 'tv' is not partitioned.");
+        AreEqual(refused == 0 ? 2 : 1, sim.ExecuteScalar("select count(*) from t"));
+    }
 }
