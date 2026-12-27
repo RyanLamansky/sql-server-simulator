@@ -271,4 +271,15 @@ public class CreateTableTests
     [TestMethod]
     public void UndeclaredVariableInDefault_Msg137()
         => _ = new Simulation().AssertSqlError("create table t (a int default @x)", 137);
+
+    /// <summary><c>PERIOD</c> opens a clause only before <c>FOR</c>, and names a column or constraint anywhere else (probed 2026-12-27 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("create table t (Period bigint not null, a int); insert t values (7, 1); select Period from t")]
+    [DataRow("create table t (a int, period bigint not null); insert t values (1, 7); select period from t")]
+    [DataRow("create table t (a bigint, period as a); insert t values (7); select period from t")]
+    [DataRow("create table t (a int); alter table t add Period bigint null; insert t values (1, 7); alter table t drop column a; select Period from t")]
+    [DataRow("create table t (a bigint constraint period check (a > 7)); alter table t drop period; insert t values (7); select a from t")]
+    [DataRow("declare @t table (a int, period bigint primary key); insert @t values (1, 7); select period from @t")]
+    [DataRow("exec('create type tt as table (period bigint)'); exec('declare @t tt; insert @t values (7); select period from @t')")]
+    public void ColumnNamedPeriod(string sql) => Assert.AreEqual(7L, new Simulation().ExecuteScalar(sql));
 }

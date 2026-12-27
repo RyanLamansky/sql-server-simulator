@@ -2462,7 +2462,7 @@ partial class Simulation
             // legal inside CREATE TABLE; DECLARE @t TABLE and CREATE TYPE …
             // AS TABLE reject (probe-confirmed: real SQL Server's grammar
             // doesn't expose the period declaration in those contexts).
-            if (context.Token is UnquotedString { ContextualKeyword: ContextualKeyword.Period })
+            if (AtPeriodClause(context))
             {
                 // A table variable's period is refused by name (probed
                 // 2026-10-04 against SQL Server 2025); a second period is

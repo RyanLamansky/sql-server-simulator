@@ -488,4 +488,33 @@ public class AliasTypeTests
             rows.Add($"{reader.GetString(1)}.{reader.GetString(2)}:{reader.GetString(3)}");
         AreEqual("dbo.b:int,s.a:table type,dbo.c:varchar", string.Join(",", rows));
     }
+
+    /// <summary>
+    /// A module's parameters and what it returns take a type of the module's
+    /// own schema unqualified, ahead of <c>dbo</c>'s, as its body does (probed
+    /// 2026-12-27 against SQL Server 2025); microsoft/durabletask-mssql writes
+    /// its procedures so.
+    /// </summary>
+    [TestMethod]
+    [DataRow("create procedure s.p @x num, @y ids readonly as select @x + (select count(*) from @y)", "declare @y s.ids; insert @y values (1), (2); exec s.p 5, @y", 7)]
+    [DataRow("create procedure s.p @y shared readonly as select sum(b) from @y", "declare @y s.shared; insert @y values (3), (4); exec s.p @y", 7)]
+    [DataRow("create function s.f (@x num) returns num as begin declare @y num = @x + 1; return @y end", "select s.f(6)", 7)]
+    [DataRow("create function s.f (@x ids readonly) returns table as return select sum(i) n from @x", "declare @x s.ids; insert @x values (3), (4); select n from s.f(@x)", 7)]
+    [DataRow("create function s.f () returns @r table (a num) as begin insert @r values (7); return end", "select a from s.f()", 7)]
+    [DataRow("create procedure s.p as select 1|alter procedure s.p @x num as select @x + 1", "exec s.p 6", 7)]
+    public void ModuleParameter_TakesATypeOfTheModulesSchema(string create, string call, int expected)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches("create schema s", "create type s.num from int", "create type s.ids as table (i int)", "create type dbo.shared as table (a int)", "create type s.shared as table (b int)");
+        simulation.ExecuteBatches(create.Split('|'));
+        AreEqual(expected, simulation.ExecuteScalar(call));
+    }
+
+    [TestMethod]
+    public void ProcedureOfAnotherSchema_DoesNotFindTheType()
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches("create schema s", "create type s.num from int");
+        _ = simulation.AssertSqlError("create procedure p @x num as select @x", 2715);
+    }
 }

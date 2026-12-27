@@ -293,7 +293,9 @@ internal sealed partial class BatchContext
     /// <summary>
     /// The schema of the module a <c>CREATE</c> / <c>ALTER</c> statement is
     /// defining, which the body binds through as <see cref="ModuleSchema"/> when
-    /// the statement checks it. Set as the statement resolves the module's name.
+    /// the statement checks it, and the types of its parameters and of what it
+    /// returns resolve through as well (probed 2026-12-27 against SQL Server
+    /// 2025). Set as the statement resolves the module's name.
     /// </summary>
     public Schema? DefiningModuleSchema;
 
@@ -558,7 +560,7 @@ internal sealed partial class BatchContext
     {
         if (this.CreateSchemaElementScope is { } elementScope)
             return database.Schemas.TryGetValue(elementScope, out schema);
-        if (!callerScope && !this.SuspendsModuleSchema && this.ModuleSchema is { } module && ReferenceEquals(module.Database, database))
+        if (!callerScope && !this.SuspendsModuleSchema && (this.ModuleSchema ?? (types ? this.DefiningModuleSchema : null)) is { } module && ReferenceEquals(module.Database, database))
         {
             if (module.SchemaId != Database.DboSchemaId && holds(module, leaf))
             {

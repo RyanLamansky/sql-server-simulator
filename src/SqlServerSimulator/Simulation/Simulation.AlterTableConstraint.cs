@@ -39,9 +39,7 @@ partial class Simulation
         // Cursor on ADD; advance to the next element.
         context.MoveNextRequired();
 
-        // `PERIOD` is a contextual keyword, so it reaches this dispatch as an
-        // ordinary word — and would otherwise be read as a column name.
-        if (context.Token is UnquotedString { ContextualKeyword: ContextualKeyword.Period })
+        if (AtPeriodClause(context))
             return ParseAddPeriod(context, tableName);
 
         // `ALTER TABLE … ADD` takes no COLUMN keyword — unlike `DROP COLUMN` /
@@ -61,7 +59,7 @@ partial class Simulation
         while (true)
         {
             items++;
-            if (context.Token is UnquotedString { ContextualKeyword: ContextualKeyword.Period })
+            if (AtPeriodClause(context))
             {
                 // A period declared beside the columns it pairs, as CREATE
                 // TABLE declares one (probed 2026-10-04 against SQL Server 2025).
@@ -927,7 +925,7 @@ partial class Simulation
         // keyword in the simulator's grammar.
         if (afterDrop is ReservedKeyword { Keyword: Keyword.Column })
             return ParseDropColumns(context, tableName);
-        if (afterDrop is UnquotedString { ContextualKeyword: ContextualKeyword.Period })
+        if (AtPeriodClause(context))
             return ParseDropPeriod(context, tableName);
         if (afterDrop is ReservedKeyword { Keyword: Keyword.Index })
             return TryParseAlterTableDropIndexes(context, tableName);
@@ -1400,6 +1398,14 @@ partial class Simulation
         table.RecomputeStorageProjections();
         return true;
     }
+
+    /// <summary>
+    /// Whether the cursor is on the <c>PERIOD</c> that opens <c>PERIOD FOR
+    /// SYSTEM_TIME</c>: the word isn't reserved, and names a column or a
+    /// constraint anywhere else.
+    /// </summary>
+    private static bool AtPeriodClause(ParserContext context) =>
+        context.Token is UnquotedString { ContextualKeyword: ContextualKeyword.Period } && PeekKeyword(context) == Keyword.For;
 
     /// <summary>
     /// Reads <c>PERIOD FOR SYSTEM_TIME (start, end)</c> from the <c>PERIOD</c>
