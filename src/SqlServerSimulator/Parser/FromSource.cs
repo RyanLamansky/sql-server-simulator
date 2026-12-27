@@ -1016,11 +1016,29 @@ internal sealed class WriteTargetScanRows(HeapTable table, RowAddressMap address
         var counts = batch.Connection.StatementIo?.Touch(table);
         _ = counts?.ScanCount += 1;
         var lastPage = -1;
-        foreach (var (page, slot, bytes) in RowSecurity.FilterAddressedRows(table, snapshot is { } at ? BatchContext.SnapshotRows(table, batch, at) : table.Heap.EnumerateRowsWithAddress(), batch))
+        // A row is settled ahead of the filter predicate, which judges it as
+        // committed too, and in line where there is none.
+        var settling = addresses.Settling;
+        var filtered = RowSecurity.For(batch, table) is { Filter: not null };
+        var rows = snapshot is { } at ? BatchContext.SnapshotRows(table, batch, at) : table.Heap.EnumerateRowsWithAddress();
+        foreach (var (page, slot, scanned) in filtered ? RowSecurity.FilterAddressedRows(table, settling is null ? rows : Settled(), batch) : rows)
         {
+            var bytes = scanned;
+            if (!filtered && settling is { NothingWritten: false } && !batch.SettleTargetRow((page, slot), settling, ref bytes))
+                continue;
             counts?.Enter(page, ref lastPage);
             addresses.Record(bytes, page, slot);
             yield return bytes;
+        }
+
+        IEnumerable<(int Page, int Slot, byte[] Bytes)> Settled()
+        {
+            foreach (var (page, slot, scanned) in rows)
+            {
+                var bytes = scanned;
+                if (settling!.NothingWritten || batch.SettleTargetRow((page, slot), settling, ref bytes))
+                    yield return (page, slot, bytes);
+            }
         }
     }
 }

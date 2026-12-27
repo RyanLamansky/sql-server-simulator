@@ -107,6 +107,48 @@ internal static class RowLocator
 }
 
 /// <summary>
+/// What a write reading its target without locks asks of a row another session
+/// is writing (<see cref="BatchContext.SettleTargetRow"/>): made before the
+/// read, whose rows are as they were committed for as long as the heap stands
+/// at <see cref="Generation"/> with nobody writing it.
+/// </summary>
+/// <param name="table">The target.</param>
+/// <param name="qualifies">Whether the statement would write the row at an address were it an image.</param>
+/// <param name="mode">The lock its write is waited for in.</param>
+/// <param name="keysPutBack">See <see cref="KeysPutBack"/>, for a read begun already.</param>
+internal sealed class TargetSettling(HeapTable table, Func<(int Page, int Slot), byte[], bool> qualifies, LockMode mode = LockMode.Update, long? keysPutBack = null)
+{
+    public readonly HeapTable Table = table;
+
+    public readonly LockMode Mode = mode;
+
+    /// <summary><see cref="HeapTable.KeysPutBack"/> as the read began, noted ahead of its first look at the table.</summary>
+    public readonly long KeysPutBack = keysPutBack ?? Volatile.Read(ref table.KeysPutBack);
+
+    public readonly long Generation = Volatile.Read(ref table.Heap.MutationGeneration);
+
+    /// <summary>Whether whatever has been read of the table is as it was committed: nobody writes it, and in that order nobody has since the read began.</summary>
+    public bool NothingWritten => Volatile.Read(ref this.Table.ActiveDataWriters) == 0 && Volatile.Read(ref this.Table.Heap.MutationGeneration) == this.Generation;
+
+    public bool Qualifies((int Page, int Slot) address, byte[] image)
+    {
+        try
+        {
+            return qualifies(address, image);
+        }
+        catch (SimulatedSqlException)
+        {
+            // An image the statement never judges can't raise for it; whether
+            // the row qualifies is the settled row's to say. That goes for a
+            // lock wait of the join's that times out or deadlocks too: real
+            // waits for the target's row first, and what stands in the join's
+            // way then ends the statement as its own read meets it.
+            return true;
+        }
+    }
+}
+
+/// <summary>
 /// The addresses of the heap rows a statement has read, keyed by the
 /// <c>byte[]</c> instance each producer yielded (reference identity — heap
 /// producers copy every row out of its page, so an instance names one read of
@@ -125,6 +167,9 @@ internal static class RowLocator
 /// </remarks>
 internal sealed class RowAddressMap(bool newestOnly = false)
 {
+    /// <summary>What settles each row of a joined write's target before it is recorded; null for any other read.</summary>
+    public TargetSettling? Settling;
+
     /// <summary>A segment's length: a power of two, and its array below the large-object heap's threshold.</summary>
     private const int SegmentLength = 4096;
 

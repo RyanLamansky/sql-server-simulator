@@ -191,12 +191,11 @@ partial class Simulation
         var addresses = new RowAddressMap();
         var rowMaps = new Dictionary<byte[], byte[]?[]>[path.Length - 1];
         var snapshot = TargetSnapshot(batch, table, where: null);
-        var sources = SourcesAlongPath(batch, chain, path, 0, original => original.AsWriteTarget(addresses, snapshot), rowMaps);
 
         // Hoisted scaffolding: one mutable tuple slot and one resolver per
         // level, reused across the walk and the reads of single rows.
         byte[]?[] tuple = [];
-        var tupleSources = sources;
+        var tupleSources = chain.Sources;
         var tupleMaps = rowMaps;
         SqlValue resolveTuple(MultiPartName name) => ResolveAcrossMutationTuple(tupleSources, tuple, name, batch);
         var (resolvers, belowRuntimes) = BuildChainResolvers(batch, chain, resolveTuple);
@@ -206,8 +205,13 @@ partial class Simulation
         for (var i = 0; i < names.Length; i++)
             names[i] = new MultiPartName(chain.Views[topLevel].OutputColumns[i].Name);
 
-        if (snapshot is null && !table.SupersededKeyImages.IsEmptyLockFree())
-            _ = AwaitSupersededTargetRows(batch, table, (address, prior) => LoadRowsOf(address, prior, load: false));
+        // Its rows are read here where a view under the target's joins them.
+        if (snapshot is null)
+            addresses.Settling = new(table, ShowsRow);
+        var sources = SourcesAlongPath(batch, chain, path, 0, original => original.AsWriteTarget(addresses, snapshot), rowMaps);
+
+        if (addresses.Settling is { } settling)
+            AwaitHiddenTargetRows(batch, settling);
 
         // Each row of the written table the join reaches is held in U as the
         // walk meets it; one whose image a wait found changed is read again
@@ -241,6 +245,21 @@ partial class Simulation
         {
             if (image is not null)
                 _ = LoadRowsOf(address, image, load: true);
+        }
+        EndTargetWalk(batch, addresses.Settling);
+
+        // LoadRowsOf of an image alone, in the midst of the walk.
+        bool ShowsRow((int Page, int Slot) address, byte[] image)
+        {
+            var (walkTuple, walkSources, walkMaps) = (tuple, tupleSources, tupleMaps);
+            try
+            {
+                return LoadRowsOf(address, image, load: false);
+            }
+            finally
+            {
+                (tuple, tupleSources, tupleMaps) = (walkTuple, walkSources, walkMaps);
+            }
         }
 
         // The view rows the written table's row at address shows as image,

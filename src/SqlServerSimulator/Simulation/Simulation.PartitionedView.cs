@@ -1074,7 +1074,7 @@ partial class Simulation
         var images = new Dictionary<(int Member, int Page, int Slot), byte[]>();
         var rows = new List<byte[]>();
         var generations = new long[members.Length];
-        var keysPutBack = new long[members.Length];
+        var settlings = new TargetSettling[members.Length];
 
         // A level that limits its rows, projects a window or derives a column
         // shows each member's rows as its body yields them for that member
@@ -1088,16 +1088,14 @@ partial class Simulation
         for (var m = 0; m < members.Length; m++)
         {
             var table = members[m].Table;
-            // Noted ahead of the wait, as the table walk notes it ahead of its seek.
-            keysPutBack[m] = Volatile.Read(ref table.KeysPutBack);
-            if (!table.SupersededKeyImages.IsEmptyLockFree())
-                _ = AwaitSupersededTargetRows(batch, table, (_, prior) => ShownRow(m, prior) is not null);
+            var member = m;
+            var settling = settlings[m] = new(table, (_, image) => ShownRow(member, image) is not null);
+            AwaitHiddenTargetRows(batch, settling);
             generations[m] = Volatile.Read(ref table.Heap.MutationGeneration);
-            var waits = Volatile.Read(ref table.ActiveDataWriters) != 0 || Volatile.Read(ref table.ActiveUpdateLocks) != 0;
             foreach (var (page, slot, scanned) in RowSecurity.FilterAddressedRows(table, table.Heap.EnumerateRowsWithAddress(), batch))
             {
                 var bytes = scanned;
-                if (waits && !batch.AwaitTargetRowWriters(table, page, slot, ref bytes))
+                if (!batch.SettleTargetRow((page, slot), settling, ref bytes))
                     continue;
                 if (ShownRowAt(m, page, slot, bytes, reread: !ReferenceEquals(bytes, scanned)) is not { } shown)
                     continue;
@@ -1149,11 +1147,7 @@ partial class Simulation
         // behind it, was never met: its delete is waited out before anything
         // is held, and the count below sends the statement to run again.
         for (var m = 0; m < members.Length; m++)
-        {
-            var table = members[m].Table;
-            if (!table.SupersededKeyImages.IsEmptyLockFree())
-                _ = AwaitSupersededTargetRows(batch, table, (_, prior) => ShownRow(m, prior) is not null);
-        }
+            EndTargetWalk(batch, settlings[m]);
 
         for (var m = 0; m < members.Length; m++)
         {
@@ -1169,7 +1163,7 @@ partial class Simulation
             // A delete that settled while the member was scanned may have put
             // its key back where the scan had already passed: the statement
             // runs again (BatchContext.TargetKeyReinserted).
-            if (Volatile.Read(ref members[member].Table.KeysPutBack) != keysPutBack[member])
+            if (Volatile.Read(ref members[member].Table.KeysPutBack) != settlings[member].KeysPutBack)
                 batch.TargetKeyReinserted = true;
         }
         return walked;

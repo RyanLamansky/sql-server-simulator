@@ -582,17 +582,28 @@ partial class Simulation
         // NOT MATCHED BY SOURCE visits every target row.
         // A statement judging each source row in turn waits at its turn on a
         // row its seek still finds, as real does, and here only on one the
-        // write took out of the seek's reach.
+        // write took out of the seek's reach. A write says which row it is
+        // taking before it takes it, so one passed over here may be gone by
+        // the turn that looks for it, which then waits for it.
+        var passedOver = false;
         var statement = context.Batch.CurrentStatement;
         (statement.CountsRowsSupersededOf, statement.RowsSuperseded) = (destinationTable, 0);
         var superseded = Volatile.Read(ref destinationTable.RowsSuperseded);
+        var settling = new TargetSettling(destinationTable, static (_, _) => true);
         if (readsTarget && snapshot is null && !destinationTable.SupersededKeyImages.IsEmptyLockFree())
         {
             _ = AwaitSupersededTargetRows(
                 context.Batch,
                 destinationTable,
-                (address, prior) => (hasNotMatchedBySource || PriorImageMatches(prior))
-                    && !(streamsBySource && destinationTable.Heap.ReadLiveRow(address.Page, address.Slot) is { } live && PriorImageMatches(live)));
+                (address, prior) =>
+                {
+                    if (!hasNotMatchedBySource && !PriorImageMatches(prior))
+                        return false;
+                    if (!streamsBySource || destinationTable.Heap.ReadLiveRow(address.Page, address.Slot) is not { } live || !PriorImageMatches(live))
+                        return true;
+                    passedOver = true;
+                    return false;
+                });
         }
         bool PriorImageMatches(byte[] prior) => ImageMatches(prior, sourceRows);
         bool ImageMatches(byte[] image, List<SqlValue[]> sources)
@@ -963,7 +974,7 @@ partial class Simulation
                             continue;
                         }
                         var rowBytes = candidateBytes;
-                        var hold = context.Batch.AwaitTargetRow(destinationTable, page, slot, ref rowBytes);
+                        var hold = AwaitTargetRow(page, slot, ref rowBytes);
                         while (hold != TargetRowHold.Gone)
                         {
                             var candidateValues = DecodeFullRow(destinationTable, rowBytes);
@@ -988,10 +999,11 @@ partial class Simulation
                     // source row's turn, as real's seek waits on the key it
                     // left, and sought again. The wait ahead judged every source
                     // row there was against the writes in flight then, so only a
-                    // write since, or a row read from the source since, is new.
+                    // write it passed over, one since, or a row read from the
+                    // source since, is new.
                     // One row matched says nothing of the others the key may have.
                     if (reads == MaxTargetWalks
-                        || !(((streamedSource is not null || Volatile.Read(ref destinationTable.RowsSuperseded) - statement.RowsSuperseded != superseded)
+                        || !(((streamedSource is not null || passedOver || Volatile.Read(ref destinationTable.RowsSuperseded) - statement.RowsSuperseded != superseded)
                                 && !destinationTable.SupersededKeyImages.IsEmptyLockFree()
                                 && AwaitSupersededTargetRows(context.Batch, destinationTable, (_, image) => ImageMatches(image, [sourceValues])))
                             || Volatile.Read(ref destinationTable.KeysPutBack) != putBack))
@@ -1027,7 +1039,9 @@ partial class Simulation
                 ? Selection.SnapshotRowsInKeyOrder(destinationTable, context.Batch, at, context.Connection.StatementIo?.Touch(destinationTable))
                 : ClusteredScan.RowsWithAddress(destinationTable, context.Connection.StatementIo);
         TargetRowHold AwaitTargetRow(int page, int slot, ref byte[] rowBytes) =>
-            snapshot is null ? context.Batch.AwaitTargetRow(destinationTable, page, slot, ref rowBytes) : TargetRowHold.None;
+            snapshot is not null ? TargetRowHold.None
+            : context.Batch.SettleTargetRow((page, slot), settling, ref rowBytes) ? context.Batch.AwaitTargetRow(destinationTable, page, slot, ref rowBytes)
+            : TargetRowHold.Gone;
 
         // Reads a streamed source's next row into sourceRows.
         bool PullSource()

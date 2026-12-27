@@ -58,6 +58,9 @@ public sealed class RaceTests
 
         public string Shape { get; }
 
+        /// <summary>Whether a row deleted and put in again stands where it did: not in a heap, nor by a <c>c</c>, which it is given anew.</summary>
+        public bool KeepsPlaces => !this.Shape.Contains("clustered (c") && (!this.Shape.StartsWith("primary key nonclustered", StringComparison.Ordinal) || this.Shape.Contains(" clustered"));
+
         /// <summary>The read this seed is about.</summary>
         public readonly string Read;
 
@@ -147,6 +150,22 @@ public sealed class RaceTests
                 try
                 {
                     found.Add(this.Ask(session, read ?? this.Read));
+                }
+                catch (SimulatedSqlException victim) when (victim.Number == 1205)
+                {
+                    return;
+                }
+            }
+        };
+
+        /// <summary><paramref name="write"/> three times over, the number each answers last put in <paramref name="counts"/>.</summary>
+        public Action Reader(int session, List<int> counts, string write) => () =>
+        {
+            for (var i = 0; i < 3; i++)
+            {
+                try
+                {
+                    counts.Add(this.Ask(session, write)[^1]);
                 }
                 catch (SimulatedSqlException victim) when (victim.Number == 1205)
                 {
@@ -387,6 +406,40 @@ public sealed class RaceTests
     }, rows: 3, rounds: 40);
 
     /// <summary>
+    /// A row that changes only take away and put back is one every write of it
+    /// finds, whichever way the write reaches it.
+    /// </summary>
+    [TestMethod]
+    public void RowsPutBack_AreFoundByEveryWrite() => Race(uniqueOnly: false, static world =>
+    {
+        if (world.Ask(0, "select isnull(object_id('tv'), 0)")[0] == 0)
+        {
+            _ = world.Ask(0, "create table one (id int primary key); insert one values (1)");
+            _ = world.Ask(0, "create view tv as select t.k, t.g, t.v, one.id from t join one on one.id <> t.k");
+        }
+        var writes = Array.ConvertAll(
+            world.Pick(
+                4,
+                "delete t where k = {k}", "delete t", "delete t where k = {k}; insert t (k, g) values ({k}, {k})", "update t set k = k + {by} where k = {k}", "update t set g = g + {by} where k = {k}", "update t set g = -g where k = {k}",
+                "update t set k = k + 5 where k = {k}; update t set k = k + {by} where k = {k} + 5", "update t set k = 1 where k = {k}; delete t where k = 1", "{back} update t set k = -k where k = {k}; update t set k = -k where k < 0",
+                "{back} update t set g = -g where k = {k}; update t set g = -g where g < 0", "{back} delete t where k = {k}; insert t (k, g) values ({k}, {k})"),
+            // A row put in again further back is one a scan passes by, as real's does.
+            write => $"set xact_abort on; begin tran; {write.Replace("{back} ", "")}; {(write.StartsWith("{back}", StringComparison.Ordinal) && !(write.Contains("insert") && !world.KeepsPlaces) && world.Heads() ? "commit" : "rollback")}");
+        var on = world.One("t.k = s.k", "t.g = s.k", "t.k = s.k and t.v >= 0");
+        const string Join = "from t join (values ({k})) s (k) on ";
+        var write = world.One(
+            $"merge t using (values ({{k}})) s (k) on {on} when matched then update set v = v + 1", $"merge t using (values ({{k}}), (-1)) s (k) on {on} when matched then update set v = v + 1 when not matched and s.k > 0 then insert (k, g) values (0, 0)",
+            $"merge t using (values ({{k}})) s (k) on {on} when matched then update set v = v + 1 output 0", $"merge t using (values ({{k}})) s (k) on {on} when matched then delete", $"merge t using (values ({{k}})) s (k) on {on} when matched then update set v = v + 1 when not matched by source and k < 0 then delete",
+            $"update t set v = v + 1 {Join}{on}", $"delete t {Join}{on}", $"update t set v = v + 1 where exists (select * from (values ({{k}})) s (k) where {on})", "update tv set v = v + 1 where k = {k}", "update tv set v = v + 1 where g = {k}",
+            "merge tv using (values ({k})) s (k) on tv.k = s.k when matched then update set v = v + 1", "update x set v = x.v + 1 from tv x join (values ({k})) s (k) on x.k = s.k", "with c as (select k, v from t where g > 0) delete c from c join (values ({k})) s (k) on c.k = s.k");
+        // Counted and taken back, for the next to find its row.
+        var counted = $"declare @n int; begin tran; {write}; set @n = @@rowcount; rollback; select @n";
+        var counts = new List<int>();
+        return ([world.Script(0, writes[0], writes[1]), world.Script(1, writes[2], writes[3]), world.Reader(2, counts, counted)], () =>
+            counts.Exists(static count => count != 1) ? $"{write} wrote {string.Join(", ", counts)} rows over {world.Shape}, beside {string.Join(" | ", writes)}" : null);
+    }, rows: 3, rounds: 40);
+
+    /// <summary>
     /// A row an open change has out of the range a read looks in, and its
     /// rollback puts back, is met there, though the read goes through its rows
     /// in another key's order, in which the row never moved.
@@ -488,6 +541,34 @@ public sealed class RaceTests
             }
         };
     }, rows: 3, rounds: 40);
+
+    /// <summary>
+    /// A write of a range of keys writes each of its rows once while others only
+    /// move them further on inside it, past each other and past the one it waits
+    /// for.
+    /// </summary>
+    [TestMethod]
+    public void WritesOfARange_MeetEveryRowMovedOn() => Race(uniqueOnly: false, static world =>
+    {
+        _ = world.Ask(0, "delete t; insert t (k, g) select value * 10, value * 10 from generate_series(1, 4)");
+        // Further on is down a descending key.
+        var column = world.Shape.Contains("k desc") ? "g" : "k";
+        var down = world.Shape.Contains($"{column} desc");
+        string Fill(string sql) => (down ? sql.Replace("# + ", "# - ").Replace("# > 0", "# < 9000").Replace("between 1 and 9000", "between -9000 and 90") : sql).Replace("#", column);
+        var moves = Array.ConvertAll(
+            world.Pick(
+                4,
+                "update t set # = # + 100 where # = {k}", "update t set v = v where # = {k}; update t set # = # + 200 where # = {k}; update t set # = # + 100 where # = {j}", "update t set # = # + 13 where # = {k}",
+                "update t set v = v where # = {j}; update t set # = # + 100 where # = {j}; update t set # = # + 107 where # = {k}", "update t set v = v where # = {k}"),
+            move => $"set xact_abort on; begin tran; {Fill(move)}; commit");
+        var write = Fill(world.One(
+            "update t set v = t.v + 1 from t join (values (0)) s (z) on t.v >= s.z where t.# > 0", "update t set v = t.v + 1 from t join (values (0)) s (z) on t.v >= s.z where t.# between 1 and 9000", "delete t from t join (values (0)) s (z) on t.v >= s.z where t.# > 0",
+            "update t set v = t.v + 1 from t cross apply (select t.v x) a where a.x >= 0 and t.# > 0", "with c as (select * from t where # > 0) update c set v = c.v + 1 from c join (values (0)) s (z) on c.v >= s.z",
+            "update t set v = v + 1 where # > 0", "delete t where # > 0", "merge t using (values (0)) s (z) on t.v >= s.z and t.# > 0 when matched then update set v = t.v + 1;"));
+        var counts = new List<int>();
+        return ([world.Script(0, moves[0], moves[1]), world.Script(1, moves[2], moves[3]), world.Reader(2, counts, $"begin tran; {write.TrimEnd(';')}; declare @n int = @@rowcount; rollback; select @n")], () =>
+            counts.Exists(static count => count != 4) ? $"{write} wrote {string.Join(", ", counts)} of 4 rows over {world.Shape}, beside {string.Join(" | ", moves)}" : null);
+    }, rows: 4, rounds: 40);
 
     /// <summary>A SNAPSHOT increment lands or is refused for a conflict, and one that lands is there.</summary>
     [TestMethod]

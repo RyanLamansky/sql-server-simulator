@@ -1113,6 +1113,74 @@ internal sealed class HeapTable : SchemaObject
     }
 
     /// <summary>
+    /// Whether <paramref name="after"/>, just written over a row, gives it a key
+    /// back that an earlier write of the same transaction, which
+    /// <paramref name="superseded"/> holds the images of, had taken from it.
+    /// </summary>
+    internal bool PutsKeyBack(in SupersededRow superseded, byte[] after)
+    {
+        foreach (var key in this.KeyConstraints)
+        {
+            if (Returns(key.StorageOrdinals, superseded))
+                return true;
+        }
+        foreach (var index in this.Indexes)
+        {
+            if (Returns(index.KeyStorageOrdinals, superseded))
+                return true;
+        }
+        return false;
+
+        bool Returns(int[] ordinals, in SupersededRow row) => this.KeyDiffers(ordinals, row.Latest, after) && row.HadKey(this, ordinals, after);
+    }
+
+    /// <summary>Whether two images of a row differ in any of the <paramref name="ordinals"/> columns.</summary>
+    internal bool KeyDiffers(int[] ordinals, byte[] before, byte[] after)
+    {
+        foreach (var ordinal in ordinals)
+        {
+            if (this.ColumnDiffers(ordinal, before, after))
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>Adds the hash (<see cref="KeyHash"/>) of each of the table's keys as <paramref name="image"/> has it.</summary>
+    internal void AddKeyHashes(byte[] image, HashSet<int> hashes)
+    {
+        foreach (var key in this.KeyConstraints)
+            _ = hashes.Add(this.KeyHash(key.StorageOrdinals, image));
+        foreach (var index in this.Indexes)
+            _ = hashes.Add(this.KeyHash(index.KeyStorageOrdinals, image));
+    }
+
+    /// <summary>The hash of the <paramref name="ordinals"/> columns and their values in <paramref name="image"/>, one of a column that isn't stored being of the whole image.</summary>
+    internal int KeyHash(int[] ordinals, byte[] image)
+    {
+        var hash = new HashCode();
+        foreach (var ordinal in ordinals)
+        {
+            hash.Add(ordinal);
+            if (ordinal < 0)
+                hash.AddBytes(image);
+            else if (RowDecoder.DecodeColumn(this.StoredColumns, image, ordinal, this.Heap) is { IsNull: false } value)
+                hash.Add(value);
+        }
+        return hash.ToHashCode();
+    }
+
+    // Whether two images of a row differ in the stored column at ordinal, or at
+    // all where the column isn't stored.
+    private bool ColumnDiffers(int ordinal, byte[] before, byte[] after)
+    {
+        if (ordinal < 0)
+            return !before.AsSpan().SequenceEqual(after);
+        var old = RowDecoder.DecodeColumn(this.StoredColumns, before, ordinal, this.Heap);
+        var now = RowDecoder.DecodeColumn(this.StoredColumns, after, ordinal, this.Heap);
+        return old.IsNull != now.IsNull || (!old.IsNull && !old.IsIdenticalTo(now));
+    }
+
+    /// <summary>
     /// Whether two images of a row differ in a key column of any of the table's
     /// keys and indexes, or in one a foreign key of its refers by, which a
     /// write of the parent looks rows up by, indexed or not. A key over a computed column that isn't stored, which
@@ -1134,7 +1202,7 @@ internal sealed class HeapTable : SchemaObject
         {
             foreach (var column in foreignKey.ChildColumnOrdinals)
             {
-                if (Differs(this.StorageOrdinals[column]))
+                if (this.ColumnDiffers(this.StorageOrdinals[column], before, after))
                     return true;
             }
         }
@@ -1144,26 +1212,18 @@ internal sealed class HeapTable : SchemaObject
         {
             foreach (var ordinal in ordinals)
             {
-                if (Differs(ordinal))
+                if (this.ColumnDiffers(ordinal, before, after))
                     return true;
             }
             return false;
-        }
-
-        bool Differs(int ordinal)
-        {
-            if (ordinal < 0)
-                return !before.AsSpan().SequenceEqual(after);
-            var old = RowDecoder.DecodeColumn(this.StoredColumns, before, ordinal, this.Heap);
-            var now = RowDecoder.DecodeColumn(this.StoredColumns, after, ordinal, this.Heap);
-            return old.IsNull != now.IsNull || (!old.IsNull && !old.IsIdenticalTo(now));
         }
     }
 
     /// <summary>
     /// How many times a key a session's write took away came back while another
     /// read might have looked for it: the deleting transaction inserted a row
-    /// carrying it again (<see cref="Parser.BatchContext.NoteKeyPutBack"/>),
+    /// carrying it again (<see cref="Parser.BatchContext.NoteKeyPutBack"/>) or
+    /// gave it back to a row in place (<see cref="Parser.BatchContext.NoteRowPutBack"/>),
     /// or a rollback restored the row or its key (<see cref="UndoLog.RollbackTo"/>).
     /// A read that looked the key up
     /// while the write was in flight found it missing, and finds no

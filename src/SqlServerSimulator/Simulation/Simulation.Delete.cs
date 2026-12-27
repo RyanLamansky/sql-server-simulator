@@ -644,8 +644,11 @@ partial class Simulation
         SqlValue resolveAcrossTuple(MultiPartName name) => ResolveAcrossMutationTuple(sources, currentTuple, name, context.Batch, memo);
         var runtime = new RuntimeContext(resolveAcrossTuple, context.Batch);
 
-        if (snapshot is null && !table.SupersededKeyImages.IsEmptyLockFree())
-            _ = AwaitSupersededTargetRows(context.Batch, table, (_, prior) => Rejudge(prior, out var _), targetWait);
+        if (snapshot is null)
+        {
+            targetAddresses.Settling = new(table, (_, image) => Rejudge(image, out var _), targetWait, keysPutBack);
+            AwaitHiddenTargetRows(context.Batch, targetAddresses.Settling);
+        }
         // Locking each row it reaches, a READPAST walk stops where TOP does, so
         // that the rows past it stay free.
         var lockedCap = context.Batch.WritesPastLocks(table) ? DmlWalkCap(top, context.Batch) : int.MaxValue;
@@ -686,13 +689,7 @@ partial class Simulation
             partners?.Note(addr, currentTuple);
         }
 
-        // A target row whose key another session deleted and put back
-        // elsewhere during the walk was never paired: the statement runs
-        // again, as the plain walk's does.
-        if (snapshot is null && !table.SupersededKeyImages.IsEmptyLockFree())
-            _ = AwaitSupersededTargetRows(context.Batch, table, (_, prior) => Rejudge(prior, out var _), targetWait);
-        if (snapshot is null && Volatile.Read(ref table.KeysPutBack) != keysPutBack && !context.Batch.WritesPastLocks(table))
-            context.Batch.TargetKeyReinserted = true;
+        EndTargetWalk(context.Batch, targetAddresses.Settling);
 
         ApplyDmlTopCap(top, deleted, context.Batch);
         // A statement whose client reads its OUTPUT rows as they come deletes

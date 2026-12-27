@@ -1326,6 +1326,75 @@ internal sealed partial class BatchContext
     }
 
     /// <summary>
+    /// Readies a row of a joined write's target, <paramref name="row"/> as its
+    /// read found it, for the join: a row another session is writing is waited
+    /// for, at the turn the read comes to it, where it would qualify as it
+    /// stands or as it stood before that write, and read again as the write
+    /// leaves it, as real's read under U does; false when it is gone, or when
+    /// neither would, which real's plan passes by. Read without this, a row
+    /// whose uncommitted value joined nothing was let go, and the statement
+    /// wrote nothing though the write that hid it was then rolled back.
+    /// </summary>
+    public bool SettleTargetRow((int Page, int Slot) address, TargetSettling settling, ref byte[] row)
+    {
+        var table = settling.Table;
+        var heap = table.Heap;
+        var (page, slot) = address;
+        // Nobody writing this row, and none written since the read began.
+        if (!this.IsTargetRowContested(table, page, slot, LockMode.Shared) && Volatile.Read(ref heap.MutationGeneration) == settling.Generation)
+            return true;
+        if (table.IsMemoryOptimized || !Simulation.IsLockableTable(table) || this.WritesPastLocks(table))
+            return true;
+        for (var attempt = 1; ; attempt++)
+        {
+            RaceSchedule.Point();
+            var sequence = heap.WriteSequence;
+            var rowLock = table.RowLocks.TryGetValue(address, out var known) ? known : null;
+            var grants = rowLock is null ? 0 : Volatile.Read(ref rowLock.WriterGrants);
+            var current = heap.ReadLiveRow(page, slot);
+            // As SettleReadCommitted judges that nobody wrote the row meanwhile.
+            var untouched = !this.IsTargetRowContested(table, page, slot, LockMode.Shared)
+                && (heap.WriteSequence == sequence
+                    || (rowLock is null
+                        ? !table.RowLocks.ContainsKey(address) && !heap.IsSlotTombstoned(page, slot)
+                        : Volatile.Read(ref rowLock.WriterHolds) == 0 && Volatile.Read(ref rowLock.WriterGrants) == grants));
+            if (untouched || attempt == Simulation.MaxTargetWalks)
+            {
+                row = current ?? row;
+                return current is not null;
+            }
+            if (!this.IsTargetRowContested(table, page, slot, LockMode.Shared))
+                continue;
+            if ((current is null || !settling.Qualifies(address, current)) && !StoodQualifying())
+            {
+                // Unless its write has ended meanwhile.
+                if (rowLock is not null && Volatile.Read(ref rowLock.WriterGrants) == grants && this.IsTargetRowContested(table, page, slot, LockMode.Shared))
+                    return false;
+                continue;
+            }
+            var waited = current ?? row;
+            if (!this.AwaitTargetRowWriters(table, page, slot, ref waited, settling.Mode))
+                return false;
+        }
+
+        // Whether an image the row had before another session's write qualifies.
+        bool StoodQualifying()
+        {
+            foreach (var (owner, images) in table.SupersededKeyImages)
+            {
+                if (ReferenceEquals(owner, this.Connection.LockOwner) || !images.TryGetValue(address, out var superseded))
+                    continue;
+                foreach (var image in superseded)
+                {
+                    if (settling.Qualifies(address, image))
+                        return true;
+                }
+            }
+            return false;
+        }
+    }
+
+    /// <summary>
     /// Takes U on a row a <c>READPAST</c> write's target read reaches, or
     /// answers false at once where another session's lock on it, its key or its
     /// page refuses it, or the row is gone (probed 2026-12-25 against SQL Server
@@ -1714,6 +1783,7 @@ internal sealed partial class BatchContext
         {
             // The transaction wrote the row before: a rollback brings back the
             // image from before that write, so this one joins it.
+            this.rewritesOwnRows = true;
             var noted = images[(pageIndex, slotIndex)];
             images[(pageIndex, slotIndex)] = ReferenceEquals(noted.Lock, resource) ? noted.Then(table, image, savepoints) : new SupersededRow(image, table.Heap.UniquifierOf((pageIndex, slotIndex)), resource, savepoints);
         }
@@ -2094,6 +2164,27 @@ internal sealed partial class BatchContext
                     return;
                 }
             }
+        }
+    }
+
+    // Whether the batch has written a row its transaction had written before.
+    private bool rewritesOwnRows;
+
+    /// <summary>
+    /// Counts in <see cref="HeapTable.KeysPutBack"/> a rewrite of the row at
+    /// <paramref name="address"/> as <paramref name="image"/> that gives it a
+    /// key back which an earlier write of the transaction took from it: a read
+    /// that looked for the key in between finds neither it nor, once the
+    /// transaction has committed, anyone to wait for.
+    /// </summary>
+    public void NoteRowPutBack(HeapTable table, (int Page, int Slot) address, byte[] image)
+    {
+        if (this.rewritesOwnRows
+            && table.SupersededKeyImages.TryGetValue(this.Connection.LockOwner, out var images)
+            && images.TryGetValue(address, out var superseded)
+            && table.PutsKeyBack(superseded, image))
+        {
+            _ = Interlocked.Increment(ref table.KeysPutBack);
         }
     }
 

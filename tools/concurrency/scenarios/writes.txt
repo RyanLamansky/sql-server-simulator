@@ -221,3 +221,21 @@ A: commit
 B?
 O: select k, v from t order by k
 S: declare @s nvarchar(300) = concat('alter database ', quotename(db_name()), ' set read_committed_snapshot off with rollback immediate'); exec (@s)
+
+@ranged: an update of a join = update t set v = v + 100 from t cross apply (select x from q where q.x = t.z) a where t.k between 1 and 50; select @@rowcount n
+@ranged: an update of a table joined to another = update t set v = v + 100 from t join q on q.x = t.z where t.k between 1 and 50; select @@rowcount n
+@ranged: a delete of a join = delete t output deleted.k, deleted.v from t cross apply (select x from q where q.x = t.z) a where t.k between 1 and 50
+@ranged: an update = update t set v = v + 100 where k between 1 and 50; select @@rowcount n
+@moves: the row waited for past the next = update t set k = 40 where k = 2; update t set k = 30 where k = 3
+@moves: the next past the row waited for = update t set k = 30 where k = 2; update t set k = 40 where k = 3
+@moves: the row waited for alone = update t set k = 40 where k = 2
+## {ranged} of a key range beside a move of {moves}
+S: create table t (k int not null primary key, v int not null, z int not null default 1); insert t (k, v) select value, value from generate_series(1, 10); insert t (k, v) select value, value from generate_series(101, 2000); create table q (x int not null primary key); insert q values (1)
+C: begin tran; select k from t with (updlock) where k = 1
+A: {ranged}
+B: begin tran; update t set v = v where k = 2
+C: commit
+B: {moves}
+B: commit
+A?
+O: select k, v from t where k between 1 and 50 order by k

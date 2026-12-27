@@ -5122,6 +5122,8 @@ internal sealed partial class Selection
                 }
                 continue;
             }
+            if (addresses is { Settling: { NothingWritten: false } settling } && !batch.SettleTargetRow((page, slot), settling, ref bytes))
+                continue;
             addresses?.Record(bytes, page, slot);
             io?.Enter(page, ref lastPage);
             _ = rest?.LastRead = bytes;
@@ -5261,6 +5263,9 @@ internal sealed partial class Selection
                         batch.ReleaseRejectedRow(table, page, slot, held, ref rejected);
                     continue;
                 }
+                // Ahead of the judging below, which places the row as its wait leaves it.
+                if (addresses is { Settling: { NothingWritten: false } settling } && !batch.SettleTargetRow(address, settling, ref bytes))
+                    continue;
                 // What was written since is judged before the row counts as read.
                 var overtaken = Volatile.Read(ref heap.MutationGeneration) != (rest?.Known ?? listing.ListedAt);
                 if (overtaken)

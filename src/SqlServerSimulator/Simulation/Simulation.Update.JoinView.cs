@@ -153,13 +153,16 @@ partial class Simulation
         if (batch.IsSkipping)
             return CommitUpdate(context, table, affected, output, [.. SetColumnOrdinals(assignments)], rowsLocked: true);
         var snapshot = positionedCursor is null ? TargetSnapshot(batch, table, where: null) : null;
-        if (positionedCursor is null && snapshot is null && !table.SupersededKeyImages.IsEmptyLockFree())
-            _ = AwaitSupersededTargetRows(batch, table, (_, prior) => QualifyingTuple(prior) is not null);
+        var targetAddresses = new RowAddressMap();
+        if (positionedCursor is null && snapshot is null)
+        {
+            targetAddresses.Settling = new(table, (_, image) => QualifyingTuple(image) is not null);
+            AwaitHiddenTargetRows(batch, targetAddresses.Settling);
+        }
 
         // The target source records each row's heap address as it reads it; a
         // target under a nested join view is reached through that view's
         // rows, computed here, after the waits above.
-        var targetAddresses = new RowAddressMap();
         var rowMaps = new Dictionary<byte[], byte[]?[]>[path.Length - 1];
         sources = SourcesAlongPath(batch, chain, path, 0, original => original.AsWriteTarget(targetAddresses, snapshot), rowMaps, targetReads);
         // A target among the chain's own sources narrows, seeks and reorders
@@ -207,6 +210,7 @@ partial class Simulation
             judgedRows.Add((address.Page, address.Slot, rowBytes));
             partners?.Note(address, tuple);
         }
+        EndTargetWalk(batch, targetAddresses.Settling);
 
         ApplyDmlTopCap(top, affected, batch);
         HoldQualifyingRows(batch, table, affected, judgedRows, walkGeneration, RowLockPurpose.UpdatePreImage, (i, rowBytes) =>

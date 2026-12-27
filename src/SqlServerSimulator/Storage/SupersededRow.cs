@@ -40,8 +40,17 @@ internal readonly struct SupersededRow(byte[] image, long uniquifier, LockResour
     // chain in the registry.
     private readonly Moved? last;
 
-    private SupersededRow(byte[] image, long uniquifier, LockResource rowLock, int savepoints, Moved last)
-        : this(image, uniquifier, rowLock, savepoints) => this.last = last;
+    // Every key an image of the row has had, by its hash (HeapTable.AddKeyHashes),
+    // once there are too many images to look through at each write. The owner's
+    // alone, unlike the images.
+    private readonly HashSet<int>? keysHad;
+
+    private SupersededRow(byte[] image, long uniquifier, LockResource rowLock, int savepoints, Moved last, HashSet<int>? keysHad)
+        : this(image, uniquifier, rowLock, savepoints)
+    {
+        this.last = last;
+        this.keysHad = keysHad;
+    }
 
     /// <summary>The row before the session's last write of it: as it was deleted, for a deleted one.</summary>
     public byte[] Latest => this.last?.Image ?? this.Image;
@@ -58,7 +67,30 @@ internal readonly struct SupersededRow(byte[] image, long uniquifier, LockResour
         // it stood at or for a key the others don't hold.
         if (between is { StoodAtSavepoint: false } && (!table.KeysDiffer(between.Image, image) || this.HoldsKeysOf(table, between)))
             between = between.Earlier;
-        return new(this.Image, this.Uniquifier, this.Lock, savepoints, new Moved(image, between, savepoints != this.savepoints));
+        var moved = new Moved(image, between, savepoints != this.savepoints);
+        var keysHad = this.keysHad;
+        if (keysHad is null && moved.Count > KeysCompared)
+        {
+            keysHad = [];
+            foreach (var had in this)
+                table.AddKeyHashes(had, keysHad);
+        }
+        if (keysHad is not null)
+            table.AddKeyHashes(image, keysHad);
+        return new(this.Image, this.Uniquifier, this.Lock, savepoints, moved, keysHad);
+    }
+
+    /// <summary>Whether an image of the row had the <paramref name="ordinals"/> columns as <paramref name="after"/> does; for the owner to ask.</summary>
+    public bool HadKey(HeapTable table, int[] ordinals, byte[] after)
+    {
+        if (this.keysHad is not null)
+            return this.keysHad.Contains(table.KeyHash(ordinals, after));
+        foreach (var image in this)
+        {
+            if (!table.KeyDiffers(ordinals, image, after))
+                return true;
+        }
+        return false;
     }
 
     private bool HoldsKeysOf(HeapTable table, Moved candidate)
@@ -82,6 +114,7 @@ internal readonly struct SupersededRow(byte[] image, long uniquifier, LockResour
         public readonly bool StoodAtSavepoint = stoodAtSavepoint;
         public readonly byte[] Image = image;
         public readonly Moved? Earlier = earlier;
+        public readonly int Count = (earlier?.Count ?? 0) + 1;
     }
 
     public struct Enumerator(SupersededRow row)

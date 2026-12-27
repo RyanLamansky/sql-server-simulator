@@ -168,7 +168,8 @@ internal readonly struct DataLockPlan(
     /// <summary>
     /// Plan for a joined write's target read: the heap's live rows, every one
     /// recorded in <paramref name="addresses"/>, with no lock taken and no
-    /// snapshot consulted — the write waits in U on each row it judges
+    /// snapshot consulted, a row in flight settled as
+    /// <see cref="RowAddressMap.Settling"/> says — the write waits in U on each row it judges
     /// qualifying and X-locks the rows it keeps, as the single-table walk
     /// does, so a seek narrowing the read never changes its lock footprint. Or
     /// its rows as <paramref name="snapshot"/> sees them, for a write that is

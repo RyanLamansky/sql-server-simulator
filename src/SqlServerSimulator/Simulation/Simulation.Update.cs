@@ -1417,8 +1417,11 @@ partial class Simulation
         Func<MultiPartName, SqlValue> resolveTuple = resolveAcrossTuple;
         var runtime = new RuntimeContext(resolveTuple, context.Batch);
 
-        if (snapshot is null && !table.SupersededKeyImages.IsEmptyLockFree())
-            _ = AwaitSupersededTargetRows(context.Batch, table, (_, prior) => QualifyingTuple(prior) is not null, targetWait);
+        if (snapshot is null)
+        {
+            targetAddresses.Settling = new(table, (_, image) => QualifyingTuple(image) is not null, targetWait, keysPutBack);
+            AwaitHiddenTargetRows(context.Batch, targetAddresses.Settling);
+        }
         // Locking each row it reaches, a READPAST walk stops where TOP does, so
         // that the rows past it stay free.
         var lockedCap = context.Batch.WritesPastLocks(table) ? DmlWalkCap(top, context.Batch) : int.MaxValue;
@@ -1457,13 +1460,7 @@ partial class Simulation
             partners?.Note(addr, currentTuple);
         }
 
-        // A target row whose key another session deleted and put back
-        // elsewhere during the walk was never paired: the statement runs
-        // again, as the plain walk's does.
-        if (snapshot is null && !table.SupersededKeyImages.IsEmptyLockFree())
-            _ = AwaitSupersededTargetRows(context.Batch, table, (_, prior) => QualifyingTuple(prior) is not null, targetWait);
-        if (snapshot is null && Volatile.Read(ref table.KeysPutBack) != keysPutBack && !context.Batch.WritesPastLocks(table))
-            context.Batch.TargetKeyReinserted = true;
+        EndTargetWalk(context.Batch, targetAddresses.Settling);
 
         ApplyDmlTopCap(top, affected, context.Batch);
         int[] setOrdinals = [.. SetColumnOrdinals(assignments)];
@@ -1712,6 +1709,31 @@ partial class Simulation
             }
         }
         return matched;
+    }
+
+    /// <summary><see cref="AwaitSupersededTargetRows"/> ahead of a walk that settles its rows by <paramref name="settling"/>.</summary>
+    private static void AwaitHiddenTargetRows(BatchContext batch, TargetSettling settling)
+    {
+        if (!settling.Table.SupersededKeyImages.IsEmptyLockFree())
+            _ = AwaitSupersededTargetRows(batch, settling.Table, settling.Qualifies, settling.Mode);
+    }
+
+    /// <summary>
+    /// Ends a walk that read its target without holding what it passed: a row
+    /// whose key another session took away and put back meanwhile was never
+    /// met, so what is still in flight is waited out and, if a key was put back
+    /// since the walk began, the statement runs again
+    /// (<see cref="BatchContext.TargetKeyReinserted"/>).
+    /// <paramref name="settling"/> is null for a walk of a snapshot, which
+    /// meets no such thing.
+    /// </summary>
+    private static void EndTargetWalk(BatchContext batch, TargetSettling? settling)
+    {
+        if (settling is null)
+            return;
+        AwaitHiddenTargetRows(batch, settling);
+        if (Volatile.Read(ref settling.Table.KeysPutBack) != settling.KeysPutBack && !batch.WritesPastLocks(settling.Table))
+            batch.TargetKeyReinserted = true;
     }
 
     /// <summary>
@@ -2225,6 +2247,8 @@ partial class Simulation
                 storedValues);
             if (written == Heap.RowWrite.Done && before is not null)
                 NoteIndexedViewWrite(batch, table, (pageIndex, slotIndex), before, DecodeFullRow(table, newImage));
+            if (written == Heap.RowWrite.Done)
+                batch.NoteRowPutBack(table, (pageIndex, slotIndex), newImage);
             if (written != Heap.RowWrite.Refused)
                 return written == Heap.RowWrite.Done;
             gaps = ProbeForRewrite(batch, table, pageIndex, slotIndex, newImage);

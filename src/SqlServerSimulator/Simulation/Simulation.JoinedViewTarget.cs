@@ -214,6 +214,7 @@ partial class Simulation
                 partners?.Note(address, currentTuple);
             }
 
+            EndTargetWalk(batch, target.Settling);
             ApplyDmlTopCap(top, affected, batch);
             HoldQualifyingRows(batch, table, affected, judgedRows, walkGeneration, RowLockPurpose.UpdatePreImage, (i, rowBytes) =>
             {
@@ -376,6 +377,7 @@ partial class Simulation
                 partners?.Note(address, currentTuple);
             }
 
+            EndTargetWalk(batch, target.Settling);
             ApplyDmlTopCap(top, deleted, batch);
             HoldQualifyingRows(batch, table, deleted, judgedRows, walkGeneration, RowLockPurpose.Delete, (i, rowBytes) =>
             {
@@ -712,6 +714,9 @@ partial class Simulation
         /// <summary>Each address's view row, for the derived columns a row limit or window computed.</summary>
         public readonly Dictionary<(int Page, int Slot), SqlValue[]> Rows = [];
 
+        /// <summary>What settles the base rows as they are read; null for a snapshot's.</summary>
+        public TargetSettling? Settling;
+
         /// <summary>Reads a derived view column off a base row; built on first use.</summary>
         private Func<SqlValue[], int, BatchContext, SqlValue>? readDerived;
 
@@ -798,14 +803,15 @@ partial class Simulation
         var target = new ViewTargetRows(batch, view, table, source);
         if (target.Correlated)
             snapshot = null;
-        if (snapshot is null && !table.SupersededKeyImages.IsEmptyLockFree())
+        if (snapshot is null)
         {
-            _ = AwaitSupersededTargetRows(batch, table, (_, prior) =>
+            target.Settling = new(table, (_, image) =>
             {
-                var priorValues = DecodeFullRow(table, prior);
-                EvaluateComputedColumns(table, priorValues, batch);
-                return view.VisibilityCheck?.Invoke(priorValues, batch) != false;
+                var values = DecodeFullRow(table, image);
+                EvaluateComputedColumns(table, values, batch);
+                return view.VisibilityCheck?.Invoke(values, batch) != false;
             });
+            AwaitHiddenTargetRows(batch, target.Settling);
         }
         if (snapshot is null && !batch.WritesPastLocks(table) && (Volatile.Read(ref table.ActiveDataWriters) != 0 || Volatile.Read(ref table.ActiveUpdateLocks) != 0))
         {
@@ -836,7 +842,7 @@ partial class Simulation
         target.Computes = computes;
         foreach (var (row, address) in bodyRows)
         {
-            if (address is not { } at || ImageAt(at, snapshot) is not { } image)
+            if (address is not { } at || ImageAt(at, snapshot) is not { } image || (target.Settling is { } settling && !batch.SettleTargetRow(at, settling, ref image)))
                 continue;
             target.Rows[at] = row;
             target.Images[at] = image;
