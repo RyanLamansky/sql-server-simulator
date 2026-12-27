@@ -697,6 +697,7 @@ Measured over a tight poll of a session blocked on a row-U conflict, that window
 - **History-table writes for system-versioned UPDATE / DELETE** — per-row history-table inserts acquire row-X tx-scoped.
 - **Cascade-FK SET NULL / SET DEFAULT / CASCADE writes on child tables, and an edge constraint's cascade** — each deletes or rewrites through the path a DELETE or UPDATE of the row takes (`Simulation.DeleteRowAt` / `RewriteRowAt`): row-X, the noted pre-image, the version capture.
 - **OUTPUT INTO target / SELECT INTO destination** — per-row row-X on the destination table.
+  An OUTPUT target takes an INSERT's table IX as the statement starts, a write that finds no row included, so it waits for a `TABLOCKX` or a serializable read of the target (probed 2026-12-27, `output-into.txt`).
 - **A deleted row's lock entry** outlives the DELETE until the X that deleted it goes (`HeapTable.RetireRowLock`, from `LockManager.Release`): a rollback restores the row at that address, and a session queued on the lock then holds the row it waited for.
   Removing the entry as the delete ran let a rollback restore the row under no entry, so the next locker interned a second lock for it beside the one a waiting session had just been granted — two sessions each holding the row's U, both writing it, a lost update.
 

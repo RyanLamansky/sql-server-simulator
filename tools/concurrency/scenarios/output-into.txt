@@ -1,0 +1,59 @@
+-- What the target of OUTPUT ... INTO waits for, and what it holds.
+
+@write: delete = delete d output deleted.k, deleted.b into i
+@write: update = update d set b = 5 output inserted.k, inserted.b into i
+@write: insert = insert d output inserted.k, inserted.b into i values (7, 7)
+@write: insert select = insert d output inserted.k, inserted.b into i select 8, 8
+@write: merge = merge d using (select 1 k) s on d.k = s.k when matched then delete output deleted.k, deleted.b into i;
+@write: into a keyed table = delete d output deleted.k, deleted.b into j
+@held: table X = select top 0 * from i with (tablockx, holdlock); select top 0 * from j with (tablockx, holdlock)
+@held: table S = select top 0 * from i with (tablock, holdlock); select top 0 * from j with (tablock, holdlock)
+@held: a definition = alter table i add z int; alter table j add z int
+@held: a row = insert i values (50, 50); insert j values (50, 50)
+@held: every row read = select * from i with (serializable); select * from j with (serializable)
+@asks: table X = select count(*) from i with (tablockx)
+@asks: table S = select count(*) from i with (tablock)
+@asks: rows = select count(*) from i
+@asks: a definition = alter table i add z int
+@asks: an index = create index x on i (b)
+
+## {write} into a table under {held}
+S: create table d (k int primary key, b int); insert d values (1, 1), (2, 2); create table i (k int, b int); create table j (k int primary key, b int)
+A: begin tran; {held}
+B: begin tran; {write}
+A: rollback
+B?
+locks
+B: commit
+
+## {asks} beside an open {write}
+S: create table d (k int primary key, b int); insert d values (1, 1), (2, 2); create table i (k int, b int); create table j (k int primary key, b int)
+A: begin tran; {write}
+B: {asks}
+A: rollback
+B?
+
+## a delete that finds nothing, into a table under {held}
+S: create table d (k int primary key, b int); insert d values (1, 1), (2, 2); create table i (k int, b int); create table j (k int primary key, b int)
+A: begin tran; {held}
+B: delete d output deleted.k, deleted.b into i where k = 99
+A: rollback
+B?
+
+## {asks} beside a delete that found nothing
+S: create table d (k int primary key, b int); insert d values (1, 1), (2, 2); create table i (k int, b int); create table j (k int primary key, b int)
+A: begin tran; delete d output deleted.k, deleted.b into i where k = 99
+B: {asks}
+A: rollback
+B?
+
+-- Moving a queue's due rows under an application lock, as NServiceBus does.
+
+## a move waits for its target holding its application lock
+S: create table d (due datetime2, b int); insert d values ('2020-01-01', 1); create table i (id uniqueidentifier, b int)
+A: begin tran; select top 0 * from i with (tablockx, holdlock)
+B: set xact_abort on; declare @l int; begin transaction; exec @l = sp_getapplock @Resource = 'r', @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 0; if @l >= 0 begin with m as (select top (10) * from d with (updlock, readpast, rowlock) where due < getutcdate()) delete from m output newid(), deleted.b into i (id, b) end commit
+C: begin tran; declare @r int; exec @r = sp_getapplock @Resource = 'r', @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 0; select @r; rollback
+A: rollback
+B?
+O: select count(*) from i

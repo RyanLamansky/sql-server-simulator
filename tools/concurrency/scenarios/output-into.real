@@ -1,0 +1,971 @@
+## delete into a table under table X #1c216224
+A: begin tran; select top 0 * from i with (tablockx, holdlock); select top 0 * from j with (tablockx, holdlock)
+  A: 0 rows [] 0 rows []
+B: begin tran; delete d output deleted.k, deleted.b into i
+  B waits
+A: rollback
+  A: done
+  B: 2 affected
+B?
+locks
+  B KEY X GRANT d.1 x2
+  B OBJECT IX GRANT d
+  B OBJECT IX GRANT i
+  B PAGE IX GRANT d.1 x1
+  B PAGE IX GRANT i.0 x1
+  B RID X GRANT i.0 x2
+B: commit
+  B: done
+
+## delete into a table under table S #6ec0c6bd
+A: begin tran; select top 0 * from i with (tablock, holdlock); select top 0 * from j with (tablock, holdlock)
+  A: 0 rows [] 0 rows []
+B: begin tran; delete d output deleted.k, deleted.b into i
+  B waits
+A: rollback
+  A: done
+  B: 2 affected
+B?
+locks
+  B KEY X GRANT d.1 x2
+  B OBJECT IX GRANT d
+  B OBJECT IX GRANT i
+  B PAGE IX GRANT d.1 x1
+  B PAGE IX GRANT i.0 x1
+  B RID X GRANT i.0 x2
+B: commit
+  B: done
+
+## delete into a table under a definition #4ab9c47b
+A: begin tran; alter table i add z int; alter table j add z int
+  A: done
+B: begin tran; delete d output deleted.k, deleted.b into i
+  B waits
+A: rollback
+  A: done
+  B: 2 affected
+B?
+locks
+  B KEY X GRANT d.1 x2
+  B OBJECT IX GRANT d
+  B OBJECT IX GRANT i
+  B PAGE IX GRANT d.1 x1
+  B PAGE IX GRANT i.0 x1
+  B RID X GRANT i.0 x2
+B: commit
+  B: done
+
+## delete into a table under a row #8c2b7ae4
+A: begin tran; insert i values (50, 50); insert j values (50, 50)
+  A: 2 affected
+B: begin tran; delete d output deleted.k, deleted.b into i
+  B: 2 affected
+A: rollback
+  A: done
+B?
+locks
+  B KEY X GRANT d.1 x2
+  B OBJECT IX GRANT d
+  B OBJECT IX GRANT i
+  B PAGE IX GRANT d.1 x1
+  B PAGE IX GRANT i.0 x1
+  B RID X GRANT i.0 x2
+B: commit
+  B: done
+
+## delete into a table under every row read #87e89643
+A: begin tran; select * from i with (serializable); select * from j with (serializable)
+  A: 0 rows [] 0 rows []
+B: begin tran; delete d output deleted.k, deleted.b into i
+  B waits
+A: rollback
+  A: done
+  B: 2 affected
+B?
+locks
+  B KEY X GRANT d.1 x2
+  B OBJECT IX GRANT d
+  B OBJECT IX GRANT i
+  B PAGE IX GRANT d.1 x1
+  B PAGE IX GRANT i.0 x1
+  B RID X GRANT i.0 x2
+B: commit
+  B: done
+
+## update into a table under table X #d90e4b53
+A: begin tran; select top 0 * from i with (tablockx, holdlock); select top 0 * from j with (tablockx, holdlock)
+  A: 0 rows [] 0 rows []
+B: begin tran; update d set b = 5 output inserted.k, inserted.b into i
+  B waits
+A: rollback
+  A: done
+  B: 2 affected
+B?
+locks
+  B KEY X GRANT d.1 x2
+  B OBJECT IX GRANT d
+  B OBJECT IX GRANT i
+  B PAGE IX GRANT d.1 x1
+  B PAGE IX GRANT i.0 x1
+  B RID X GRANT i.0 x2
+B: commit
+  B: done
+
+## update into a table under table S #f90515c4
+A: begin tran; select top 0 * from i with (tablock, holdlock); select top 0 * from j with (tablock, holdlock)
+  A: 0 rows [] 0 rows []
+B: begin tran; update d set b = 5 output inserted.k, inserted.b into i
+  B waits
+A: rollback
+  A: done
+  B: 2 affected
+B?
+locks
+  B KEY X GRANT d.1 x2
+  B OBJECT IX GRANT d
+  B OBJECT IX GRANT i
+  B PAGE IX GRANT d.1 x1
+  B PAGE IX GRANT i.0 x1
+  B RID X GRANT i.0 x2
+B: commit
+  B: done
+
+## update into a table under a definition #67d7ff8a
+A: begin tran; alter table i add z int; alter table j add z int
+  A: done
+B: begin tran; update d set b = 5 output inserted.k, inserted.b into i
+  B waits
+A: rollback
+  A: done
+  B: 2 affected
+B?
+locks
+  B KEY X GRANT d.1 x2
+  B OBJECT IX GRANT d
+  B OBJECT IX GRANT i
+  B PAGE IX GRANT d.1 x1
+  B PAGE IX GRANT i.0 x1
+  B RID X GRANT i.0 x2
+B: commit
+  B: done
+
+## update into a table under a row #cf367f24
+A: begin tran; insert i values (50, 50); insert j values (50, 50)
+  A: 2 affected
+B: begin tran; update d set b = 5 output inserted.k, inserted.b into i
+  B: 2 affected
+A: rollback
+  A: done
+B?
+locks
+  B KEY X GRANT d.1 x2
+  B OBJECT IX GRANT d
+  B OBJECT IX GRANT i
+  B PAGE IX GRANT d.1 x1
+  B PAGE IX GRANT i.0 x1
+  B RID X GRANT i.0 x2
+B: commit
+  B: done
+
+## update into a table under every row read #8878ba41
+A: begin tran; select * from i with (serializable); select * from j with (serializable)
+  A: 0 rows [] 0 rows []
+B: begin tran; update d set b = 5 output inserted.k, inserted.b into i
+  B waits
+A: rollback
+  A: done
+  B: 2 affected
+B?
+locks
+  B KEY X GRANT d.1 x2
+  B OBJECT IX GRANT d
+  B OBJECT IX GRANT i
+  B PAGE IX GRANT d.1 x1
+  B PAGE IX GRANT i.0 x1
+  B RID X GRANT i.0 x2
+B: commit
+  B: done
+
+## insert into a table under table X #bf1a7099
+A: begin tran; select top 0 * from i with (tablockx, holdlock); select top 0 * from j with (tablockx, holdlock)
+  A: 0 rows [] 0 rows []
+B: begin tran; insert d output inserted.k, inserted.b into i values (7, 7)
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+B?
+locks
+  B KEY X GRANT d.1 x1
+  B OBJECT IX GRANT d
+  B OBJECT IX GRANT i
+  B PAGE IX GRANT d.1 x1
+  B PAGE IX GRANT i.0 x1
+  B RID X GRANT i.0 x1
+B: commit
+  B: done
+
+## insert into a table under table S #d0d8dc92
+A: begin tran; select top 0 * from i with (tablock, holdlock); select top 0 * from j with (tablock, holdlock)
+  A: 0 rows [] 0 rows []
+B: begin tran; insert d output inserted.k, inserted.b into i values (7, 7)
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+B?
+locks
+  B KEY X GRANT d.1 x1
+  B OBJECT IX GRANT d
+  B OBJECT IX GRANT i
+  B PAGE IX GRANT d.1 x1
+  B PAGE IX GRANT i.0 x1
+  B RID X GRANT i.0 x1
+B: commit
+  B: done
+
+## insert into a table under a definition #edf28e82
+A: begin tran; alter table i add z int; alter table j add z int
+  A: done
+B: begin tran; insert d output inserted.k, inserted.b into i values (7, 7)
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+B?
+locks
+  B KEY X GRANT d.1 x1
+  B OBJECT IX GRANT d
+  B OBJECT IX GRANT i
+  B PAGE IX GRANT d.1 x1
+  B PAGE IX GRANT i.0 x1
+  B RID X GRANT i.0 x1
+B: commit
+  B: done
+
+## insert into a table under a row #78604261
+A: begin tran; insert i values (50, 50); insert j values (50, 50)
+  A: 2 affected
+B: begin tran; insert d output inserted.k, inserted.b into i values (7, 7)
+  B: 1 affected
+A: rollback
+  A: done
+B?
+locks
+  B KEY X GRANT d.1 x1
+  B OBJECT IX GRANT d
+  B OBJECT IX GRANT i
+  B PAGE IX GRANT d.1 x1
+  B PAGE IX GRANT i.0 x1
+  B RID X GRANT i.0 x1
+B: commit
+  B: done
+
+## insert into a table under every row read #32bdf3c4
+A: begin tran; select * from i with (serializable); select * from j with (serializable)
+  A: 0 rows [] 0 rows []
+B: begin tran; insert d output inserted.k, inserted.b into i values (7, 7)
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+B?
+locks
+  B KEY X GRANT d.1 x1
+  B OBJECT IX GRANT d
+  B OBJECT IX GRANT i
+  B PAGE IX GRANT d.1 x1
+  B PAGE IX GRANT i.0 x1
+  B RID X GRANT i.0 x1
+B: commit
+  B: done
+
+## insert select into a table under table X #109d71a3
+A: begin tran; select top 0 * from i with (tablockx, holdlock); select top 0 * from j with (tablockx, holdlock)
+  A: 0 rows [] 0 rows []
+B: begin tran; insert d output inserted.k, inserted.b into i select 8, 8
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+B?
+locks
+  B KEY X GRANT d.1 x1
+  B OBJECT IX GRANT d
+  B OBJECT IX GRANT i
+  B PAGE IX GRANT d.1 x1
+  B PAGE IX GRANT i.0 x1
+  B RID X GRANT i.0 x1
+B: commit
+  B: done
+
+## insert select into a table under table S #d4475ee8
+A: begin tran; select top 0 * from i with (tablock, holdlock); select top 0 * from j with (tablock, holdlock)
+  A: 0 rows [] 0 rows []
+B: begin tran; insert d output inserted.k, inserted.b into i select 8, 8
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+B?
+locks
+  B KEY X GRANT d.1 x1
+  B OBJECT IX GRANT d
+  B OBJECT IX GRANT i
+  B PAGE IX GRANT d.1 x1
+  B PAGE IX GRANT i.0 x1
+  B RID X GRANT i.0 x1
+B: commit
+  B: done
+
+## insert select into a table under a definition #91133368
+A: begin tran; alter table i add z int; alter table j add z int
+  A: done
+B: begin tran; insert d output inserted.k, inserted.b into i select 8, 8
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+B?
+locks
+  B KEY X GRANT d.1 x1
+  B OBJECT IX GRANT d
+  B OBJECT IX GRANT i
+  B PAGE IX GRANT d.1 x1
+  B PAGE IX GRANT i.0 x1
+  B RID X GRANT i.0 x1
+B: commit
+  B: done
+
+## insert select into a table under a row #75c28169
+A: begin tran; insert i values (50, 50); insert j values (50, 50)
+  A: 2 affected
+B: begin tran; insert d output inserted.k, inserted.b into i select 8, 8
+  B: 1 affected
+A: rollback
+  A: done
+B?
+locks
+  B KEY X GRANT d.1 x1
+  B OBJECT IX GRANT d
+  B OBJECT IX GRANT i
+  B PAGE IX GRANT d.1 x1
+  B PAGE IX GRANT i.0 x1
+  B RID X GRANT i.0 x1
+B: commit
+  B: done
+
+## insert select into a table under every row read #28892670
+A: begin tran; select * from i with (serializable); select * from j with (serializable)
+  A: 0 rows [] 0 rows []
+B: begin tran; insert d output inserted.k, inserted.b into i select 8, 8
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+B?
+locks
+  B KEY X GRANT d.1 x1
+  B OBJECT IX GRANT d
+  B OBJECT IX GRANT i
+  B PAGE IX GRANT d.1 x1
+  B PAGE IX GRANT i.0 x1
+  B RID X GRANT i.0 x1
+B: commit
+  B: done
+
+## merge into a table under table X #5e469809
+A: begin tran; select top 0 * from i with (tablockx, holdlock); select top 0 * from j with (tablockx, holdlock)
+  A: 0 rows [] 0 rows []
+B: begin tran; merge d using (select 1 k) s on d.k = s.k when matched then delete output deleted.k, deleted.b into i;
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+B?
+locks
+  B KEY X GRANT d.1 x1
+  B OBJECT IX GRANT d
+  B OBJECT IX GRANT i
+  B PAGE IX GRANT d.1 x1
+  B PAGE IX GRANT i.0 x1
+  B RID X GRANT i.0 x1
+B: commit
+  B: done
+
+## merge into a table under table S #fef601ea
+A: begin tran; select top 0 * from i with (tablock, holdlock); select top 0 * from j with (tablock, holdlock)
+  A: 0 rows [] 0 rows []
+B: begin tran; merge d using (select 1 k) s on d.k = s.k when matched then delete output deleted.k, deleted.b into i;
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+B?
+locks
+  B KEY X GRANT d.1 x1
+  B OBJECT IX GRANT d
+  B OBJECT IX GRANT i
+  B PAGE IX GRANT d.1 x1
+  B PAGE IX GRANT i.0 x1
+  B RID X GRANT i.0 x1
+B: commit
+  B: done
+
+## merge into a table under a definition #1c916b49
+A: begin tran; alter table i add z int; alter table j add z int
+  A: done
+B: begin tran; merge d using (select 1 k) s on d.k = s.k when matched then delete output deleted.k, deleted.b into i;
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+B?
+locks
+  B KEY X GRANT d.1 x1
+  B OBJECT IX GRANT d
+  B OBJECT IX GRANT i
+  B PAGE IX GRANT d.1 x1
+  B PAGE IX GRANT i.0 x1
+  B RID X GRANT i.0 x1
+B: commit
+  B: done
+
+## merge into a table under a row #c8d81942
+A: begin tran; insert i values (50, 50); insert j values (50, 50)
+  A: 2 affected
+B: begin tran; merge d using (select 1 k) s on d.k = s.k when matched then delete output deleted.k, deleted.b into i;
+  B: 1 affected
+A: rollback
+  A: done
+B?
+locks
+  B KEY X GRANT d.1 x1
+  B OBJECT IX GRANT d
+  B OBJECT IX GRANT i
+  B PAGE IX GRANT d.1 x1
+  B PAGE IX GRANT i.0 x1
+  B RID X GRANT i.0 x1
+B: commit
+  B: done
+
+## merge into a table under every row read #fc738a17
+A: begin tran; select * from i with (serializable); select * from j with (serializable)
+  A: 0 rows [] 0 rows []
+B: begin tran; merge d using (select 1 k) s on d.k = s.k when matched then delete output deleted.k, deleted.b into i;
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+B?
+locks
+  B KEY X GRANT d.1 x1
+  B OBJECT IX GRANT d
+  B OBJECT IX GRANT i
+  B PAGE IX GRANT d.1 x1
+  B PAGE IX GRANT i.0 x1
+  B RID X GRANT i.0 x1
+B: commit
+  B: done
+
+## into a keyed table into a table under table X #7892ea08
+A: begin tran; select top 0 * from i with (tablockx, holdlock); select top 0 * from j with (tablockx, holdlock)
+  A: 0 rows [] 0 rows []
+B: begin tran; delete d output deleted.k, deleted.b into j
+  B waits
+A: rollback
+  A: done
+  B: 2 affected
+B?
+locks
+  B KEY X GRANT d.1 x2
+  B KEY X GRANT j.1 x2
+  B OBJECT IX GRANT d
+  B OBJECT IX GRANT j
+  B PAGE IX GRANT d.1 x1
+  B PAGE IX GRANT j.1 x1
+B: commit
+  B: done
+
+## into a keyed table into a table under table S #83238444
+A: begin tran; select top 0 * from i with (tablock, holdlock); select top 0 * from j with (tablock, holdlock)
+  A: 0 rows [] 0 rows []
+B: begin tran; delete d output deleted.k, deleted.b into j
+  B waits
+A: rollback
+  A: done
+  B: 2 affected
+B?
+locks
+  B KEY X GRANT d.1 x2
+  B KEY X GRANT j.1 x2
+  B OBJECT IX GRANT d
+  B OBJECT IX GRANT j
+  B PAGE IX GRANT d.1 x1
+  B PAGE IX GRANT j.1 x1
+B: commit
+  B: done
+
+## into a keyed table into a table under a definition #cbc98834
+A: begin tran; alter table i add z int; alter table j add z int
+  A: done
+B: begin tran; delete d output deleted.k, deleted.b into j
+  B waits
+A: rollback
+  A: done
+  B: 2 affected
+B?
+locks
+  B KEY X GRANT d.1 x2
+  B KEY X GRANT j.1 x2
+  B OBJECT IX GRANT d
+  B OBJECT IX GRANT j
+  B PAGE IX GRANT d.1 x1
+  B PAGE IX GRANT j.1 x1
+B: commit
+  B: done
+
+## into a keyed table into a table under a row #414e59c5
+A: begin tran; insert i values (50, 50); insert j values (50, 50)
+  A: 2 affected
+B: begin tran; delete d output deleted.k, deleted.b into j
+  B: 2 affected
+A: rollback
+  A: done
+B?
+locks
+  B KEY X GRANT d.1 x2
+  B KEY X GRANT j.1 x2
+  B OBJECT IX GRANT d
+  B OBJECT IX GRANT j
+  B PAGE IX GRANT d.1 x1
+  B PAGE IX GRANT j.1 x1
+B: commit
+  B: done
+
+## into a keyed table into a table under every row read #fb5ad6ae
+A: begin tran; select * from i with (serializable); select * from j with (serializable)
+  A: 0 rows [] 0 rows []
+B: begin tran; delete d output deleted.k, deleted.b into j
+  B waits
+A: rollback
+  A: done
+  B: 2 affected
+B?
+locks
+  B KEY X GRANT d.1 x2
+  B KEY X GRANT j.1 x2
+  B OBJECT IX GRANT d
+  B OBJECT IX GRANT j
+  B PAGE IX GRANT d.1 x1
+  B PAGE IX GRANT j.1 x1
+B: commit
+  B: done
+
+## table X beside an open delete #ccb6a7e7
+A: begin tran; delete d output deleted.k, deleted.b into i
+  A: 2 affected
+B: select count(*) from i with (tablockx)
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [0]
+B?
+
+## table X beside an open update #306a1e3e
+A: begin tran; update d set b = 5 output inserted.k, inserted.b into i
+  A: 2 affected
+B: select count(*) from i with (tablockx)
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [0]
+B?
+
+## table X beside an open insert #38a8e0ac
+A: begin tran; insert d output inserted.k, inserted.b into i values (7, 7)
+  A: 1 affected
+B: select count(*) from i with (tablockx)
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [0]
+B?
+
+## table X beside an open insert select #8e878931
+A: begin tran; insert d output inserted.k, inserted.b into i select 8, 8
+  A: 1 affected
+B: select count(*) from i with (tablockx)
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [0]
+B?
+
+## table X beside an open merge #25040426
+A: begin tran; merge d using (select 1 k) s on d.k = s.k when matched then delete output deleted.k, deleted.b into i;
+  A: 1 affected
+B: select count(*) from i with (tablockx)
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [0]
+B?
+
+## table X beside an open into a keyed table #ede62c54
+A: begin tran; delete d output deleted.k, deleted.b into j
+  A: 2 affected
+B: select count(*) from i with (tablockx)
+  B: 1 rows [0]
+A: rollback
+  A: done
+B?
+
+## table S beside an open delete #a7f98299
+A: begin tran; delete d output deleted.k, deleted.b into i
+  A: 2 affected
+B: select count(*) from i with (tablock)
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [0]
+B?
+
+## table S beside an open update #819f324d
+A: begin tran; update d set b = 5 output inserted.k, inserted.b into i
+  A: 2 affected
+B: select count(*) from i with (tablock)
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [0]
+B?
+
+## table S beside an open insert #6632ec89
+A: begin tran; insert d output inserted.k, inserted.b into i values (7, 7)
+  A: 1 affected
+B: select count(*) from i with (tablock)
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [0]
+B?
+
+## table S beside an open insert select #61f8f5b6
+A: begin tran; insert d output inserted.k, inserted.b into i select 8, 8
+  A: 1 affected
+B: select count(*) from i with (tablock)
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [0]
+B?
+
+## table S beside an open merge #19689e73
+A: begin tran; merge d using (select 1 k) s on d.k = s.k when matched then delete output deleted.k, deleted.b into i;
+  A: 1 affected
+B: select count(*) from i with (tablock)
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [0]
+B?
+
+## table S beside an open into a keyed table #df0934ce
+A: begin tran; delete d output deleted.k, deleted.b into j
+  A: 2 affected
+B: select count(*) from i with (tablock)
+  B: 1 rows [0]
+A: rollback
+  A: done
+B?
+
+## rows beside an open delete #a38bc638
+A: begin tran; delete d output deleted.k, deleted.b into i
+  A: 2 affected
+B: select count(*) from i
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [0]
+B?
+
+## rows beside an open update #c7ddded0
+A: begin tran; update d set b = 5 output inserted.k, inserted.b into i
+  A: 2 affected
+B: select count(*) from i
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [0]
+B?
+
+## rows beside an open insert #caf56615
+A: begin tran; insert d output inserted.k, inserted.b into i values (7, 7)
+  A: 1 affected
+B: select count(*) from i
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [0]
+B?
+
+## rows beside an open insert select #facbb992
+A: begin tran; insert d output inserted.k, inserted.b into i select 8, 8
+  A: 1 affected
+B: select count(*) from i
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [0]
+B?
+
+## rows beside an open merge #cc3b2717
+A: begin tran; merge d using (select 1 k) s on d.k = s.k when matched then delete output deleted.k, deleted.b into i;
+  A: 1 affected
+B: select count(*) from i
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [0]
+B?
+
+## rows beside an open into a keyed table #6457fc9a
+A: begin tran; delete d output deleted.k, deleted.b into j
+  A: 2 affected
+B: select count(*) from i
+  B: 1 rows [0]
+A: rollback
+  A: done
+B?
+
+## a definition beside an open delete #0ff82d23
+A: begin tran; delete d output deleted.k, deleted.b into i
+  A: 2 affected
+B: alter table i add z int
+  B waits
+A: rollback
+  A: done
+  B: done
+B?
+
+## a definition beside an open update #597d5334
+A: begin tran; update d set b = 5 output inserted.k, inserted.b into i
+  A: 2 affected
+B: alter table i add z int
+  B waits
+A: rollback
+  A: done
+  B: done
+B?
+
+## a definition beside an open insert #72952ef8
+A: begin tran; insert d output inserted.k, inserted.b into i values (7, 7)
+  A: 1 affected
+B: alter table i add z int
+  B waits
+A: rollback
+  A: done
+  B: done
+B?
+
+## a definition beside an open insert select #2173ae2d
+A: begin tran; insert d output inserted.k, inserted.b into i select 8, 8
+  A: 1 affected
+B: alter table i add z int
+  B waits
+A: rollback
+  A: done
+  B: done
+B?
+
+## a definition beside an open merge #e212d38b
+A: begin tran; merge d using (select 1 k) s on d.k = s.k when matched then delete output deleted.k, deleted.b into i;
+  A: 1 affected
+B: alter table i add z int
+  B waits
+A: rollback
+  A: done
+  B: done
+B?
+
+## a definition beside an open into a keyed table #e2197e0e
+A: begin tran; delete d output deleted.k, deleted.b into j
+  A: 2 affected
+B: alter table i add z int
+  B: done
+A: rollback
+  A: done
+B?
+
+## an index beside an open delete #6ca97413
+A: begin tran; delete d output deleted.k, deleted.b into i
+  A: 2 affected
+B: create index x on i (b)
+  B waits
+A: rollback
+  A: done
+  B: done
+B?
+
+## an index beside an open update #52f7a70d
+A: begin tran; update d set b = 5 output inserted.k, inserted.b into i
+  A: 2 affected
+B: create index x on i (b)
+  B waits
+A: rollback
+  A: done
+  B: done
+B?
+
+## an index beside an open insert #25e84682
+A: begin tran; insert d output inserted.k, inserted.b into i values (7, 7)
+  A: 1 affected
+B: create index x on i (b)
+  B waits
+A: rollback
+  A: done
+  B: done
+B?
+
+## an index beside an open insert select #3f63af56
+A: begin tran; insert d output inserted.k, inserted.b into i select 8, 8
+  A: 1 affected
+B: create index x on i (b)
+  B waits
+A: rollback
+  A: done
+  B: done
+B?
+
+## an index beside an open merge #3c35adfd
+A: begin tran; merge d using (select 1 k) s on d.k = s.k when matched then delete output deleted.k, deleted.b into i;
+  A: 1 affected
+B: create index x on i (b)
+  B waits
+A: rollback
+  A: done
+  B: done
+B?
+
+## an index beside an open into a keyed table #a808e767
+A: begin tran; delete d output deleted.k, deleted.b into j
+  A: 2 affected
+B: create index x on i (b)
+  B: done
+A: rollback
+  A: done
+B?
+
+## a delete that finds nothing, into a table under table X #1768b554
+A: begin tran; select top 0 * from i with (tablockx, holdlock); select top 0 * from j with (tablockx, holdlock)
+  A: 0 rows [] 0 rows []
+B: delete d output deleted.k, deleted.b into i where k = 99
+  B waits
+A: rollback
+  A: done
+  B: 0 affected
+B?
+
+## a delete that finds nothing, into a table under table S #c9246190
+A: begin tran; select top 0 * from i with (tablock, holdlock); select top 0 * from j with (tablock, holdlock)
+  A: 0 rows [] 0 rows []
+B: delete d output deleted.k, deleted.b into i where k = 99
+  B waits
+A: rollback
+  A: done
+  B: 0 affected
+B?
+
+## a delete that finds nothing, into a table under a definition #9a7aafc2
+A: begin tran; alter table i add z int; alter table j add z int
+  A: done
+B: delete d output deleted.k, deleted.b into i where k = 99
+  B waits
+A: rollback
+  A: done
+  B: 0 affected
+B?
+
+## a delete that finds nothing, into a table under a row #5cfa1f74
+A: begin tran; insert i values (50, 50); insert j values (50, 50)
+  A: 2 affected
+B: delete d output deleted.k, deleted.b into i where k = 99
+  B: 0 affected
+A: rollback
+  A: done
+B?
+
+## a delete that finds nothing, into a table under every row read #d77e1fe8
+A: begin tran; select * from i with (serializable); select * from j with (serializable)
+  A: 0 rows [] 0 rows []
+B: delete d output deleted.k, deleted.b into i where k = 99
+  B waits
+A: rollback
+  A: done
+  B: 0 affected
+B?
+
+## table X beside a delete that found nothing #5e0001e6
+A: begin tran; delete d output deleted.k, deleted.b into i where k = 99
+  A: 0 affected
+B: select count(*) from i with (tablockx)
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [0]
+B?
+
+## table S beside a delete that found nothing #ce523119
+A: begin tran; delete d output deleted.k, deleted.b into i where k = 99
+  A: 0 affected
+B: select count(*) from i with (tablock)
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [0]
+B?
+
+## rows beside a delete that found nothing #a709ddd3
+A: begin tran; delete d output deleted.k, deleted.b into i where k = 99
+  A: 0 affected
+B: select count(*) from i
+  B: 1 rows [0]
+A: rollback
+  A: done
+B?
+
+## a definition beside a delete that found nothing #8401a4f3
+A: begin tran; delete d output deleted.k, deleted.b into i where k = 99
+  A: 0 affected
+B: alter table i add z int
+  B waits
+A: rollback
+  A: done
+  B: done
+B?
+
+## an index beside a delete that found nothing #1f424684
+A: begin tran; delete d output deleted.k, deleted.b into i where k = 99
+  A: 0 affected
+B: create index x on i (b)
+  B waits
+A: rollback
+  A: done
+  B: done
+B?
+
+## a move waits for its target holding its application lock #e6050de4
+A: begin tran; select top 0 * from i with (tablockx, holdlock)
+  A: 0 rows []
+B: set xact_abort on; declare @l int; begin transaction; exec @l = sp_getapplock @Resource = 'r', @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 0; if @l >= 0 begin with m as (select top (10) * from d with (updlock, readpast, rowlock) where due < getutcdate()) delete from m output newid(), deleted.b into i (id, b) end commit
+  B waits
+C: begin tran; declare @r int; exec @r = sp_getapplock @Resource = 'r', @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 0; select @r; rollback
+  C: 1 rows [-1]
+A: rollback
+  A: done
+  B: 1 affected
+B?
+O: select count(*) from i
+  1 rows [1]
+

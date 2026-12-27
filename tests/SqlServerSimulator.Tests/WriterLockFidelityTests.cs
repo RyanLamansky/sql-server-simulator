@@ -805,4 +805,32 @@ public sealed class WriterLockFidelityTests
         AreEqual(0, reader.CreateCommand("select count(*) from t").ExecuteScalar());
         _ = reader.CreateCommand("commit").ExecuteNonQuery();
     }
+
+    /// <summary>
+    /// The target of an <c>OUTPUT … INTO</c> is locked as an <c>INSERT</c>'s
+    /// is, whether or not the statement writes a row (probed 2026-12-27
+    /// against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("insert s output inserted.k into i values (9)")]
+    [DataRow("update s set k = 9 output inserted.k into i")]
+    [DataRow("delete s output deleted.k into i")]
+    [DataRow("delete s output deleted.k into i where k = 99")]
+    [DataRow("delete s output deleted.k into i output deleted.k")]
+    [DataRow("delete v output deleted.k into i from s v join s w on v.k = w.k")]
+    [DataRow("merge s using (select 1 k) x on s.k = x.k when matched then delete output deleted.k into i;")]
+    public void OutputIntoTarget_WaitsForATableLock(string write)
+    {
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery("create table s (k int); insert s values (1); create table i (k int)");
+        using var holder = simulation.CreateOpenConnection();
+        using var writer = simulation.CreateOpenConnection();
+        // Compiled and cached by a run nothing holds up.
+        _ = writer.CreateCommand($"begin tran; {write}; rollback").ExecuteNonQuery();
+        _ = writer.CreateCommand("set lock_timeout 0").ExecuteNonQuery();
+        _ = holder.CreateCommand("begin tran; select top 0 * from i with (tablockx, holdlock)").ExecuteNonQuery();
+        AreEqual(1222, Throws<SimulatedSqlException>(() => writer.CreateCommand($"begin tran; {write}; rollback").ExecuteNonQuery()).Number);
+        _ = holder.CreateCommand("rollback").ExecuteNonQuery();
+        _ = writer.CreateCommand($"while @@trancount > 0 rollback; begin tran; {write}; rollback").ExecuteNonQuery();
+    }
 }

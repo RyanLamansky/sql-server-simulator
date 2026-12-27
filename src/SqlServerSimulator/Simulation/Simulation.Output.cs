@@ -392,6 +392,9 @@ partial class Simulation
         }
         RejectHistoryWrite(targetTable, context.Batch, "INSERT");
         RejectRestrictedOutputIntoTarget(context.Batch, targetTable, targetName.ToString());
+        // An INSERT's lock on its table, which the statement takes though it
+        // writes no row (probed 2026-12-27 against SQL Server 2025).
+        _ = context.Batch.AcquireDataLockIfApplicable(targetTable, default, isWrite: true, readsRows: false);
         // A table variable the batch declares is found again by name in each
         // batch that runs the statement (see OutputTarget), so naming one leaves
         // the statement's plan shareable; a parameter's rows are another matter.
