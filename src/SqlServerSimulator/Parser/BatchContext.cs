@@ -2301,50 +2301,18 @@ internal sealed partial class BatchContext
             // observable on DbParameter (the simulator doesn't expose a
             // SqlDbType property), so the value-type + TypeName combination
             // is the signal.
-            if (IsTableValuedParameterValue(parameter))
+            // A return value is no variable of the batch's: SqlClient declares
+            // none for it.
+            if (IsTableValuedParameterValue(parameter) || parameter.Direction == System.Data.ParameterDirection.ReturnValue)
                 continue;
             var name = parameter.ParameterName;
             if (name.StartsWith('@'))
                 name = name[1..];
-            // A parameter carrying a pre-built SqlValue binds it verbatim — the
-            // path the TDS listener's CLR-UDT (hierarchyid / geography /
-            // geometry) and sql_variant RPC parameters take, whose wire form
-            // decodes straight to a typed SqlValue that no DbType can express.
-            if (parameter.Value is SqlValue preBuilt)
-            {
-                dict[name] = new VariableSlot(preBuilt.Type, declaredMaxLength: null, preBuilt, parameter)
-                {
-                    SpelledNumeric = parameter is SimulatedDbParameter { SpelledNumeric: true },
-                };
-                continue;
-            }
-
-            // A MAX-typed declaration matters beyond fidelity: the TDS listener
-            // projects `select @p` with the declared type, and a MAX value over
-            // 65535 bytes cannot be represented by the bounded wire form. A
-            // decimal's declared type widens to its value's own scale, for
-            // VariableReference.GetSqlType and downstream readers not to
-            // truncate it.
-            var (type, seed) = ParameterBinding.Bind(parameter, out var isWhole);
-            var declaredType = isWhole || seed.IsNull || type is SqlVariantSqlType ? type : seed.Type;
-            dict[name] = new VariableSlot(declaredType, declaredMaxLength: null, seed, parameter);
+            var bound = parameter.Bound ?? ParameterBinding.Bind(parameter, command.Connection?.CurrentDatabase);
+            dict[name] = new VariableSlot(bound.Type, bound.MaxLength, bound.Value, parameter) { SpelledNumeric = parameter.SpelledNumeric, XmlSchemaCollection = bound.Xml?.Collection, XmlDocument = bound.Xml?.Document ?? false };
         }
         return dict;
     }
-
-    /// <summary>
-    /// The MAX-typed variant of a variable-length parameter type, or null
-    /// when the type has no MAX form. Applied when a parameter declares
-    /// SqlClient's <c>Size = -1</c> MAX convention — both the batch
-    /// variable-seed path and the direct stored-procedure binding.
-    /// </summary>
-    internal static SqlType? AsMaxVariant(SqlType dbType) => dbType switch
-    {
-        VarcharSqlType varchar => VarcharSqlType.Get(SqlType.MaxLengthSentinel, varchar.Collation ?? Collation.Baseline, varchar.Coercibility),
-        NVarcharSqlType nvarchar => NVarcharSqlType.Get(SqlType.MaxLengthSentinel, nvarchar.Collation ?? Collation.Baseline, nvarchar.Coercibility),
-        VarbinarySqlType => VarbinarySqlType.Get(SqlType.MaxLengthSentinel),
-        _ => null,
-    };
 
     /// <summary>
     /// True when <paramref name="parameter"/> looks like a table-valued

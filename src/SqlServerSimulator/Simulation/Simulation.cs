@@ -1542,6 +1542,9 @@ public sealed partial class Simulation
                 notified.EndedUnderBinding = null;
                 yield return new SimulatedInfoOutcome(SimulatedSqlException.TransactionEndedByAnotherSessionMessage(notified));
             }
+            // What the client sends is settled before its request starts, a
+            // stream among its parameters read.
+            ParameterBinding.BindAll(command);
             // The request's starting event fires once it has the session, its
             // completed event once its outcomes are through.
             var xeStarted = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -1838,9 +1841,6 @@ public sealed partial class Simulation
             requestConnection.TwoDigitYearCutoffThisRequest = this.TwoDigitYearCutoffInUse;
         }
 
-        foreach (SimulatedDbParameter parameter in command.Parameters)
-            parameter.ReadValue = ParameterBinding.Read(parameter);
-
         // CommandType.StoredProcedure: CommandText is the procedure name and
         // Parameters maps by name to the proc's declared parameters. Bypass
         // the SQL-text parser and route directly to InvokeProcedure with the
@@ -1855,7 +1855,7 @@ public sealed partial class Simulation
 
         // A declared parameter without a value is the batch's whole response,
         // raised before anything compiles.
-        if ((command.Parameters.Count != 0 || command.ParameterDeclaration is not null) && UnsuppliedParameter(command) is { } unsupplied)
+        if ((command.ParameterDeclaration is { } declaration ? DeclareParameters(command, declaration) : UnsuppliedParameter(command)) is { } unsupplied)
         {
             if (command.Connection is { } unsuppliedConnection)
                 unsuppliedConnection.LastErrorNumber = unsupplied.Number;
@@ -2254,21 +2254,7 @@ public sealed partial class Simulation
                 continue;
             }
 
-            // A parameter carrying a pre-built SqlValue (the TDS listener's
-            // CLR-UDT / sql_variant RPC parameters) binds it verbatim, its own
-            // type driving the argument and any output slot; otherwise the
-            // declared DbType converts the CLR value.
-            SqlType dbType;
-            SqlValue value;
-            if (parameter.Value is SqlValue preBuilt)
-            {
-                dbType = preBuilt.Type;
-                value = preBuilt;
-            }
-            else
-            {
-                (dbType, value) = ParameterBinding.Bind(parameter, out _);
-            }
+            var bound = parameter.Bound ?? ParameterBinding.Bind(parameter, batch.CurrentDatabase);
 
             // For OUTPUT-direction parameters we need a live VariableSlot in
             // the outer batch so InvokeProcedure can write back through it.
@@ -2276,14 +2262,14 @@ public sealed partial class Simulation
             VariableSlot? outputSlot = null;
             if (parameter.Direction is ParameterDirection.Output or ParameterDirection.InputOutput)
             {
-                outputSlot = new VariableSlot(dbType, declaredMaxLength: null, value, parameter);
+                outputSlot = new VariableSlot(bound.Type, bound.MaxLength, bound.Value, parameter);
                 batch.Variables[OutputSlotKey(argumentIndex, pname)] = outputSlot;
             }
             // A C# null (not DBNull) input is a parameter SqlClient sends with
             // its default flag and no value, which binds as an omitted
             // argument: the procedure's declared default, or Msg 201.
             var omitted = parameter.Value is null && parameter.Direction is not ParameterDirection.Output;
-            arguments.Add(new ProcArgument(argumentName, isDefault: omitted, value, outputSlot));
+            arguments.Add(new ProcArgument(argumentName, isDefault: omitted, bound.Value, outputSlot));
         }
 
         // ReturnValue slot: lives in the outer batch's Variables under an
@@ -2349,20 +2335,21 @@ public sealed partial class Simulation
     /// non-<see cref="ParameterDirection.ReturnValue"/> parameter is passed
     /// by its name when it has one and the procedure isn't an extended one
     /// (as SqlClient's <c>DeriveParameters</c> names <c>@procedure_name</c>
-    /// and <c>@procedure_schema</c> alone), positionally otherwise: an input literalized (see <see cref="LiteralizeRpcArgument"/>),
-    /// an output one as a variable of the batch the call writes back through,
-    /// as the return value is. Result sets stream back through the yielded
-    /// outcomes.
+    /// and <c>@procedure_schema</c> alone), positionally otherwise, as a
+    /// variable of the batch, which the call writes an output one back
+    /// through, as it does the return value. An input without a value is one
+    /// SqlClient leaves to its default. Result sets stream back through the
+    /// yielded outcomes.
     /// </summary>
     private IEnumerable<SimulatedStatementOutcome> InvokeSystemProcedureFromRpc(
         SimulatedDbConnection connection,
         string canonicalName,
         MultiPartName calledName,
-        DbParameterCollection parameters)
+        SimulatedDbParameterCollection parameters)
     {
         var sql = new System.Text.StringBuilder("EXEC ");
-        var slots = new List<(string Name, DbParameter Parameter, VariableSlot Slot)>();
-        foreach (DbParameter parameter in parameters)
+        var slots = new List<(string Name, SimulatedDbParameter Parameter, VariableSlot Slot)>();
+        foreach (SimulatedDbParameter parameter in parameters)
         {
             if (parameter.Direction is ParameterDirection.ReturnValue)
             {
@@ -2379,23 +2366,22 @@ public sealed partial class Simulation
         _ = sql.Append(canonicalName);
         var first = true;
         var bindsByName = !BuiltInResources.IsExtendedProcedure(canonicalName);
-        foreach (DbParameter parameter in parameters)
+        foreach (SimulatedDbParameter parameter in parameters)
         {
             if (parameter.Direction is ParameterDirection.ReturnValue)
                 continue;
+            var parameterName = bindsByName ? parameter.ParameterName : "";
+            var isOutput = parameter.Direction is ParameterDirection.Output or ParameterDirection.InputOutput;
+            if (parameter.Value is null && !isOutput && parameterName.Length != 0)
+                continue;
             _ = sql.Append(first ? " " : ", ");
             first = false;
-            if (bindsByName && parameter.ParameterName is { Length: > 0 } parameterName)
+            if (parameterName.Length != 0)
                 _ = sql.Append(parameterName[0] == '@' ? "" : "@").Append(parameterName).Append(" = ");
-            if (parameter.Direction is ParameterDirection.Output or ParameterDirection.InputOutput)
-            {
-                var (type, value) = ParameterBinding.Bind(parameter, out _);
-                var name = "__rpc_o" + slots.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
-                slots.Add((name, parameter, new VariableSlot(type, declaredMaxLength: null, value, parameter)));
-                _ = sql.Append('@').Append(name).Append(" OUTPUT");
-                continue;
-            }
-            _ = sql.Append(LiteralizeRpcArgument(parameter));
+            var bound = parameter.Bound ?? ParameterBinding.Bind(parameter, connection.CurrentDatabase);
+            var name = "__rpc_" + slots.Count.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            slots.Add((name, parameter, new VariableSlot(bound.Type, bound.MaxLength, bound.Value, parameter)));
+            _ = sql.Append('@').Append(name).Append(isOutput ? " OUTPUT" : "");
         }
 
         using var childCommand = new SimulatedDbCommand(this, connection);
@@ -2425,32 +2411,12 @@ public sealed partial class Simulation
         // variables, which go back to the parameters the call bound.
         foreach (var (_, parameter, slot) in slots)
         {
-            ParameterBinding.WriteBack(parameter, slot.Value);
+            if (parameter.Direction != ParameterDirection.Input)
+                ParameterBinding.WriteBack(parameter, slot.Value);
         }
     }
 
     private static string QuoteName(string name) => "[" + name.Replace("]", "]]", StringComparison.Ordinal) + "]";
-
-    /// <summary>
-    /// Renders one RPC parameter value as a T-SQL literal for the synthesized
-    /// system-proc EXEC: NULL as <c>NULL</c>, string-family values as an
-    /// <c>N'…'</c> literal (doubling embedded quotes), exact / approximate
-    /// numerics as a bare number, and any other type as a quoted string form.
-    /// The modeled system procs read only string / integer arguments, so the
-    /// numeric and string paths cover every realistic call.
-    /// </summary>
-    private static string LiteralizeRpcArgument(DbParameter parameter)
-    {
-        var (_, value) = ParameterBinding.Bind(parameter, out _);
-        return value.IsNull
-            ? "NULL"
-            : value.Type.Category switch
-            {
-                SqlTypeCategory.Integer or SqlTypeCategory.Decimal or SqlTypeCategory.Money or SqlTypeCategory.Approximate =>
-                    value.CoerceTo(SqlType.NVarchar).AsString,
-                _ => $"N'{value.CoerceTo(SqlType.NVarchar).AsString.Replace("'", "''", StringComparison.Ordinal)}'",
-            };
-    }
 
     /// <summary>
     /// Whether the <c>UPDATE</c> under the cursor opens <c>UPDATE STATISTICS</c>;
@@ -5008,6 +4974,12 @@ public sealed partial class Simulation
                 var value = TextSizeCursor.Apply(slot.Value, slot.DeclaredType, batch.Connection.TextSize);
                 ParameterBinding.WriteBack(parameter, value);
             }
+        }
+        // The batch runs as an sp_executesql call, whose return value is 0.
+        foreach (SimulatedDbParameter parameter in batch.Parser.Command.Parameters)
+        {
+            if (parameter.Direction == ParameterDirection.ReturnValue)
+                parameter.Value = 0;
         }
     }
 

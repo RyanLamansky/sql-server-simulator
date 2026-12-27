@@ -48,11 +48,9 @@ public sealed class RpcOutputParameterTests
     }
 
     [TestMethod]
-    public async Task DecimalOutput_Assigned_DualRead()
+    public async Task DecimalOutput_HoldsItsScale()
     {
         var simulation = new Simulation();
-        var oracle = Wire.OutputInProc(simulation, "set @out = 123.45", "@out", DbType.Decimal, ParameterDirection.Output, null);
-
         await using var listener = await simulation.ListenLocalAsync(0, TestContext.CancellationToken);
         await using var connection = await Wire.OpenAsync(listener, TestContext.CancellationToken);
 
@@ -63,7 +61,14 @@ public sealed class RpcOutputParameterTests
         output.Direction = ParameterDirection.Output;
         _ = await command.ExecuteNonQueryAsync(TestContext.CancellationToken);
 
-        AreEqual(oracle, output.Value);
+        AreEqual(123.45m, output.Value);
+
+        // Without a scale of its own it holds none.
+        output.Precision = 0;
+        output.Scale = 0;
+        _ = await command.ExecuteNonQueryAsync(TestContext.CancellationToken);
+        AreEqual(123m, output.Value);
+        AreEqual(123m, Wire.OutputInProc(simulation, "set @out = 123.45", "@out", DbType.Decimal, ParameterDirection.Output, null));
     }
 
     [TestMethod]

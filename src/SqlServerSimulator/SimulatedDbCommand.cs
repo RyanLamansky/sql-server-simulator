@@ -320,6 +320,50 @@ public sealed class SimulatedDbCommand : DbCommand
         return scalar;
     }
 
+    /// <inheritdoc/>
+    /// <remarks>
+    /// Runs as <see cref="ExecuteNonQuery"/> does, on its caller's thread, once
+    /// it has read what the parameters' streams and text readers give without
+    /// blocking.
+    /// </remarks>
+    public override Task<int> ExecuteNonQueryAsync(CancellationToken cancellationToken) =>
+        ParameterBinding.ReadsAsynchronously(this.Parameters)
+            ? this.AfterReadingAsync(base.ExecuteNonQueryAsync, cancellationToken)
+            : base.ExecuteNonQueryAsync(cancellationToken);
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// Runs as <see cref="ExecuteScalar"/> does, on its caller's thread, once
+    /// it has read what the parameters' streams and text readers give without
+    /// blocking.
+    /// </remarks>
+    public override Task<object?> ExecuteScalarAsync(CancellationToken cancellationToken) =>
+        ParameterBinding.ReadsAsynchronously(this.Parameters)
+            ? this.AfterReadingAsync(base.ExecuteScalarAsync, cancellationToken)
+            : base.ExecuteScalarAsync(cancellationToken);
+
+    /// <inheritdoc/>
+    protected override Task<DbDataReader> ExecuteDbDataReaderAsync(CommandBehavior behavior, CancellationToken cancellationToken) =>
+        ParameterBinding.ReadsAsynchronously(this.Parameters)
+            ? this.AfterReadingAsync(token => base.ExecuteDbDataReaderAsync(behavior, token), cancellationToken)
+            : base.ExecuteDbDataReaderAsync(behavior, cancellationToken);
+
+    private async Task<T> AfterReadingAsync<T>(Func<CancellationToken, Task<T>> execute, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await ParameterBinding.ReadAsync(this.Parameters, cancellationToken).ConfigureAwait(false);
+            return await execute(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            // An execution that failed before it bound them leaves nothing for
+            // the next to send in another value's place.
+            for (var i = 0; i < this.Parameters.Count; i++)
+                this.Parameters[i].ReadValue = null;
+        }
+    }
+
     /// <summary>
     /// Leaves the rest of a result set's rows, which a statement still
     /// produces as they are read, to be produced and discarded.

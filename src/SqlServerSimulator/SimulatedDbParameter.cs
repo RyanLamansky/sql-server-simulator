@@ -4,6 +4,7 @@ using System.Diagnostics.CodeAnalysis;
 using SqlServerSimulator.Storage;
 
 [module: SuppressMessage("Microsoft.Design", "CA1065:DoNotRaiseExceptionsInUnexpectedLocations", Scope = "member", Target = "~P:SqlServerSimulator.SimulatedDbParameter.DbType", Justification = "Mirrors SqlParameter inference: a CLR Value with no DbType mapping is surfaced as ArgumentException at property read, not later at command execution.")]
+[module: SuppressMessage("Microsoft.Design", "CA1065:DoNotRaiseExceptionsInUnexpectedLocations", Scope = "member", Target = "~P:SqlServerSimulator.SimulatedDbParameter.Value", Justification = "SqlParameter's getter refuses a decimal .NET's can't hold, where the execution that left it succeeded.")]
 
 namespace SqlServerSimulator;
 
@@ -48,8 +49,14 @@ public sealed class SimulatedDbParameter : DbParameter
     /// </summary>
     internal SqlValue? OutputSqlValue;
 
-    /// <summary>What the running command read from a <see cref="Value"/> that is a stream or reader (<see cref="ParameterBinding.Read"/>); null for any other.</summary>
+    /// <summary>What an asynchronous execution read ahead from a <see cref="Value"/> that is a stream or reader, for its binding to take.</summary>
     internal object? ReadValue;
+
+    /// <summary>What the running execution bound (<see cref="ParameterBinding.BindAll"/>); null for a table-valued parameter and a return value.</summary>
+    internal BoundParameter? Bound;
+
+    /// <summary>Whether the TDS endpoint made the parameter, of the type a client sent, which has passed the client's own checks.</summary>
+    internal bool FromWire;
 
     // A decimal value the linked-server provider sends as numeric, which the
     // remote parameter reports (EXEC ... AT).
@@ -72,7 +79,7 @@ public sealed class SimulatedDbParameter : DbParameter
     /// </remarks>
     public override DbType DbType
     {
-        get => this.dbType ?? ParameterBinding.Infer(this.Value);
+        get => this.dbType ?? ParameterBinding.Infer(this.HeldValue);
         set => this.dbType = value is not (DbType.SByte or DbType.UInt16 or DbType.UInt32 or DbType.UInt64 or DbType.VarNumeric) ? value
             : throw new ArgumentException($"No mapping exists from DbType {value} to a known SqlDbType.");
     }
@@ -98,11 +105,30 @@ public sealed class SimulatedDbParameter : DbParameter
     }
 
     /// <summary>
-    /// The most characters or bytes of <see cref="Value"/> that are sent, as
-    /// SqlClient sends no more of one that is longer; 0 sends it all, and -1 as
-    /// a <c>max</c> type.
+    /// The length the parameter is declared with, in characters or bytes, which
+    /// a longer <see cref="Value"/> is cut to as it is sent and an output value
+    /// as it comes back; -1, or one past what the type holds, declares a
+    /// <c>max</c> type. 0 takes the length of the value, and an output
+    /// parameter without a value is refused with an
+    /// <see cref="InvalidOperationException"/>.
     /// </summary>
     public override int Size { get; set; }
+
+    /// <summary>
+    /// The precision a <see cref="DbType.Decimal"/> parameter is declared
+    /// with, 0 taking its value's; a value of more digits is refused with an
+    /// <see cref="ArgumentException"/>.
+    /// </summary>
+    public override byte Precision { get; set; }
+
+    /// <summary>
+    /// The scale a <see cref="DbType.Decimal"/> parameter is declared with,
+    /// which its value is rounded to, or the fractional digits of a
+    /// <see cref="DbType.DateTime2"/>, <see cref="DbType.DateTimeOffset"/> or
+    /// <see cref="DbType.Time"/> one, which its value is cut to; 0 takes the
+    /// value's scale and all 7 digits.
+    /// </summary>
+    public override byte Scale { get; set; }
 
     /// <inheritdoc/>
     [AllowNull]
@@ -111,8 +137,24 @@ public sealed class SimulatedDbParameter : DbParameter
     /// <inheritdoc/>
     public override bool SourceColumnNullMapping { get; set; }
 
+    /// <summary>An output <c>decimal</c> of more digits than .NET's holds, which reading <see cref="Value"/> refuses, as SqlClient's does, rather than the execution that left it.</summary>
+    internal System.Data.SqlTypes.SqlDecimal? WideOutput;
+
+    private object? value;
+
+    /// <summary>What the parameter holds, <see cref="WideOutput"/> included, which reading <see cref="Value"/> refuses.</summary>
+    internal object? HeldValue => this.WideOutput is { } wide ? wide : this.value;
+
     /// <inheritdoc/>
-    public override object? Value { get; set; }
+    public override object? Value
+    {
+        get => this.WideOutput is null ? this.value : throw new OverflowException("Conversion overflows.");
+        set
+        {
+            this.value = value;
+            this.WideOutput = null;
+        }
+    }
 
     /// <summary>
     /// User-defined-table-type name (<c>schema.name</c>) for a table-valued

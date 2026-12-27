@@ -421,8 +421,11 @@ internal sealed partial class TdsSession
         // reads as not supplied, as SqlClient's own null Value means.
         parameter.Value = wire.IsDefault ? null : wire.Value ?? DBNull.Value;
         parameter.Direction = wire.IsOutput ? ParameterDirection.InputOutput : ParameterDirection.Input;
+        parameter.FromWire = true;
         if (wire.Size != 0)
             parameter.Size = wire.Size;
+        parameter.Precision = wire.Precision;
+        parameter.Scale = wire.Scale;
 
         _ = command.Parameters.Add(parameter);
         return parameter;

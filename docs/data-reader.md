@@ -220,19 +220,26 @@ The simulator sends each statement's kind as real does; see [`tds-endpoint.md`](
 ## Parameter values
 
 `ParameterBinding` turns what a caller puts in a parameter into what SqlClient would send, for a batch, a procedure's call and a system procedure's alike.
-Forty-odd kinds of value against twenty-nine `DbType` and size combinations were compared with SqlClient 8.0.0 over SQL Server 2025 on 2026-12-27 (`ClientValueTests` keeps a sample).
+Some 2,600 cases of kind, `DbType`, size, precision, scale and direction were compared with SqlClient 8.0.0 over SQL Server 2025 on 2026-12-27, in process and with SqlClient over the TDS endpoint (`ClientValueTests` keeps a sample).
 
 - **The type inferred** from a value alone takes in the `System.Data.SqlTypes` structs, an enum by its underlying type, a `Stream` (`varbinary(max)`), a `TextReader` (`nvarchar(max)`) and an `XmlReader` (`xml`).
 - **A value of another type is converted** as `Convert.ChangeType` does, under the invariant culture where SqlClient uses the caller's, and one that doesn't convert is the exception that raised, reworded `Failed to convert parameter value from a … to a ….`
   A `SqlTypes` value converts to its own type alone: a `SqlInt32` is no `bigint`, a `SqlDateTime` no `datetime2`; nor is a `DateOnly` anything but a `date`.
-- **`Size` cuts a longer value**, as SqlClient sends no more of it, and a fixed-length type pads to it.
+- **A parameter is declared of its `Size`, `Precision` and `Scale`, or else of its value's**, as SqlClient's `sp_executesql` call declares it, and the statement computes with that type: `1.235` is a `decimal(4,3)`, whose third is `0.411666`, and `"xy"` an `nvarchar(2)`, which keeps two characters of what the batch assigns to it.
+  `Size` cuts a longer value, and one past what the type holds declares a `max` type; an empty string, a NULL, and a value that isn't text to begin with are declared of the most the type holds, or of one character in an output parameter.
+  A decimal rounds to its `Scale` and is an `ArgumentException` past its `Precision`, while a time is cut to its `Scale`, where the server would round it: EF Core sets one for a `datetime2(3)` column.
+- **An output parameter without a size or a value** is the `InvalidOperationException` SqlClient throws for a string or binary one, so code that forgets it fails here as it would there.
 - **A stream or reader is read once an execution**, from where it stands to its end or the size, and is left there, so a second execution sends an empty value.
+  An asynchronous execution reads it asynchronously, before it runs on its caller's thread: ASP.NET Core's request body refuses to be read otherwise.
   A `TextReader` for an `xml` parameter is Msg 9420 at character 2: SqlClient sends the text without its encoding.
 - **An output parameter given a `SqlTypes` value** gets one back.
 - **`DbType.Object` is a `sql_variant`** of the type inferred for the value; `SqlBytes` and `SqlChars` arrive NULL in one and `SqlXml` empty, as they do from SqlClient.
 - A parameter's `Direction` starts as `Input`, without which a C# null in one passed for a NULL rather than raising Msg 8178.
+- **A return value of a text command** is 0, its `sp_executesql` call's, and no variable of the batch.
 
-**Divergences:** a `json` value's provider-specific form is a `SqlString`, SqlClient's `SqlJson` being its own; and a string parameter without a size is declared of no length rather than its value's, so assigning it a longer value in the batch keeps the whole of it.
+Over the TDS endpoint a statement's parameters take the types of the client's own declaration, whatever type each was sent in (`Simulation.DeclareParameters`).
+
+**Divergences:** a `json` value's provider-specific form is a `SqlString`, SqlClient's `SqlJson` being its own.
 
 ## Batch-error surfacing (positional)
 

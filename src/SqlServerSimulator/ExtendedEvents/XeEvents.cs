@@ -199,7 +199,7 @@ internal static class XeEvents
             {
                 if (parameter.Direction == System.Data.ParameterDirection.ReturnValue)
                     continue;
-                _ = builder.Append(first ? "" : ",").Append(ParameterName(parameter)).Append('=').Append(Literal(parameter.ReadValue ?? parameter.Value));
+                _ = builder.Append(first ? "" : ",").Append(ParameterName(parameter)).Append('=').Append(Literal(parameter));
                 first = false;
             }
             return builder.ToString();
@@ -207,7 +207,7 @@ internal static class XeEvents
         _ = builder.Append("sp_executesql N'").Append(command.CommandText.Replace("'", "''", StringComparison.Ordinal))
             .Append("',N'").Append(Declaration(parameters).Replace("'", "''", StringComparison.Ordinal)).Append('\'');
         foreach (SimulatedDbParameter parameter in parameters)
-            _ = builder.Append(',').Append(ParameterName(parameter)).Append('=').Append(Literal(parameter.ReadValue ?? parameter.Value));
+            _ = builder.Append(',').Append(ParameterName(parameter)).Append('=').Append(Literal(parameter));
         return builder.ToString();
     }
 
@@ -231,18 +231,22 @@ internal static class XeEvents
     private static string ParameterName(SimulatedDbParameter parameter) =>
         parameter.ParameterName.StartsWith('@') ? parameter.ParameterName : "@" + parameter.ParameterName;
 
-    /// <summary>A parameter's value as SqlClient's RPC text spells it.</summary>
-    private static string Literal(object? value) => value switch
+    /// <summary>A parameter's value as SqlClient's RPC text spells it, as sent where one was bound.</summary>
+    private static string Literal(SimulatedDbParameter parameter)
     {
-        null or DBNull => "NULL",
-        string text => "N'" + text.Replace("'", "''", StringComparison.Ordinal) + "'",
-        bool flag => flag ? "1" : "0",
-        byte[] bytes => "0x" + Convert.ToHexString(bytes),
-        DateTime time => "'" + time.ToString("yyyy-MM-dd HH:mm:ss.fffffff", CultureInfo.InvariantCulture) + "'",
-        Guid guid => "'" + guid.ToString("D").ToUpperInvariant() + "'",
-        IFormattable formattable => formattable.ToString(null, CultureInfo.InvariantCulture),
-        _ => "N'" + value.ToString()?.Replace("'", "''", StringComparison.Ordinal) + "'",
-    };
+        var value = parameter.Bound is not { } bound ? parameter.Value : bound.Value.IsNull ? null : bound.Value.ToObject();
+        return value switch
+        {
+            null or DBNull => "NULL",
+            string text => "N'" + text.Replace("'", "''", StringComparison.Ordinal) + "'",
+            bool flag => flag ? "1" : "0",
+            byte[] bytes => "0x" + Convert.ToHexString(bytes),
+            DateTime time => "'" + time.ToString("yyyy-MM-dd HH:mm:ss.fffffff", CultureInfo.InvariantCulture) + "'",
+            Guid guid => "'" + guid.ToString("D").ToUpperInvariant() + "'",
+            IFormattable formattable => formattable.ToString(null, CultureInfo.InvariantCulture),
+            _ => "N'" + value.ToString()?.Replace("'", "''", StringComparison.Ordinal) + "'",
+        };
+    }
 
     /// <summary>The event's data values in column order, from those named; the rest read as their type's zero.</summary>
     internal static XeValue[] Data(XeObject @event, params ReadOnlySpan<(string Name, XeValue Value)> values)

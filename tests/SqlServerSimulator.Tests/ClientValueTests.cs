@@ -196,11 +196,253 @@ public sealed class ClientValueTests
         AreEqual("0x020304,0x", simulation.ExecuteScalar("select string_agg(convert(varchar(20), v, 1), ',') within group (order by id) from t"));
     }
 
+    /// <summary>
+    /// A parameter is declared of its size, precision and scale, or else of
+    /// its value's, which settles the digits of a quotient, the width of a
+    /// column made from it and what an assignment keeps.
+    /// </summary>
+    [TestMethod]
+    [DataRow("1.235", DbType.Decimal, 0, 0, 0, "1.235 0.411666 decimal(4,3)")]
+    [DataRow("1.235", DbType.Decimal, 0, 0, 2, "1.24 0.413333 decimal(4,2)")]
+    [DataRow("1.235", DbType.Decimal, 0, 18, 2, "1.24 0.413333 decimal(18,2)")]
+    [DataRow("-1.245", DbType.Decimal, 0, 29, 10, "-1.2450000000 -0.415000000000 decimal(29,10)")]
+    [DataRow("0", DbType.Decimal, 0, 0, 0, "0 0.000000 decimal(1,0)")]
+    [DataRow("0.001", DbType.Decimal, 0, 0, 0, "0.001 0.000333 decimal(3,3)")]
+    [DataRow("null", DbType.Decimal, 0, 0, 0, "  decimal(29,0)")]
+    [DataRow("null", DbType.Decimal, 0, 9, 2, "  decimal(9,2)")]
+    [DataRow("7", DbType.String, 0, 0, 0, "7 2 nvarchar(1)")]
+    [DataRow("12", DbType.String, 30, 0, 0, "12 4 nvarchar(30)")]
+    [DataRow("12", DbType.String, 4001, 0, 0, "12 4 nvarchar(-1)")]
+    [DataRow("12", DbType.AnsiString, 1, 0, 0, "1 0 varchar(1)")]
+    [DataRow("null", DbType.AnsiString, 0, 0, 0, "  varchar(8000)")]
+    [DataRow("12", DbType.AnsiStringFixedLength, 5, 0, 0, "12    4 char(5)")]
+    [DataRow("", DbType.StringFixedLength, 2, 0, 0, "   0 nchar(2)")]
+    public void Parameter_IsDeclaredOfItsSizeOrItsValues(string value, DbType type, int size, int precision, int scale, string expected)
+    {
+        using var command = new Simulation().CreateOpenConnection().CreateCommand("""
+            select @p as p into #t;
+            select concat((select p from #t), ' ', @p / 3, ' ', type_name(system_type_id), '(', iif(precision = 0, concat(iif(type_name(system_type_id) like 'n%' and max_length > 0, max_length / 2, max_length), ''), concat(precision, ',', scale)), ')')
+            from tempdb.sys.columns where object_id = object_id('tempdb..#t');
+            """);
+        var parameter = Add(command, value == "null" ? DBNull.Value : type == DbType.Decimal ? decimal.Parse(value, CultureInfo.InvariantCulture) : value, type, size);
+        (parameter.Precision, parameter.Scale) = ((byte)precision, (byte)scale);
+        AreEqual(expected, command.ExecuteScalar());
+        AreEqual(((byte)precision, (byte)scale), (parameter.Precision, parameter.Scale));
+    }
+
+    /// <summary>One text run with a decimal of other digits each time takes each run's own type, though its plans are cached.</summary>
+    [TestMethod]
+    public void Parameter_OfAnotherTypeEachRun()
+    {
+        using var command = new Simulation().CreateOpenConnection().CreateCommand("select concat(@p / 3, ' ', @s + '!', ' ', datalength(@s))");
+        var number = Add(command, 1m);
+        var text = command.CreateParameter();
+        text.ParameterName = "@s";
+        _ = command.Parameters.Add(text);
+        for (var run = 0; run < 2; run++)
+        {
+            foreach (var (value, name, expected) in new (object, object, string)[] { (1m, "a", "0.333333 a! 2"), (1.2345678m, "abc", "0.411522600 abc! 6"), (20, "a", "6 a! 2"), (100.5m, DBNull.Value, "33.500000  ") })
+            {
+                number.Value = value;
+                text.Value = name;
+                AreEqual(expected, command.ExecuteScalar());
+            }
+        }
+    }
+
+    [TestMethod]
+    [DataRow("1.235", 3, 0, "Parameter value '1.235' is out of range.")]
+    [DataRow("0.5", 0, 2, "Parameter value '0.50' is out of range.")]
+    [DataRow("12345.6", 5, 2, "Parameter value '12345.60' is out of range.")]
+    public void DecimalParameter_PastItsPrecision_IsRefused(string value, int precision, int scale, string message)
+    {
+        using var command = new Simulation().CreateOpenConnection().CreateCommand("select @p");
+        var parameter = Add(command, decimal.Parse(value, CultureInfo.InvariantCulture));
+        (parameter.Precision, parameter.Scale) = ((byte)precision, (byte)scale);
+        AreEqual(message, Throws<ArgumentException>(command.ExecuteScalar).Message);
+        parameter.Value = 0m;
+        parameter.Precision = 1;
+        parameter.Scale = 2;
+        AreEqual(8017, Throws<SimulatedSqlException>(command.ExecuteScalar).Number);
+    }
+
+    /// <summary>A time is cut to its parameter's scale, where the server rounds one it converts.</summary>
+    [TestMethod]
+    [DataRow(DbType.DateTime2, 3, "2024-02-03T23:59:59.999")]
+    [DataRow(DbType.DateTime2, 0, "2024-02-03T23:59:59.9999999")]
+    [DataRow(DbType.DateTimeOffset, 1, "2024-02-03T23:59:59.9+02:00")]
+    [DataRow(DbType.Time, 2, "23:59:59.99")]
+    public void TimeParameter_IsCutToItsScale(DbType type, int scale, string expected)
+    {
+        using var command = new Simulation().CreateOpenConnection().CreateCommand("select convert(varchar(40), @p, 126)");
+        var moment = new DateTime(2024, 2, 3, 23, 59, 59).AddTicks(9999999);
+        Add(command, type switch { DbType.Time => moment.TimeOfDay, DbType.DateTimeOffset => new DateTimeOffset(moment, TimeSpan.FromHours(2)), _ => moment }, type).Scale = (byte)scale;
+        AreEqual(expected, command.ExecuteScalar());
+    }
+
+    /// <summary>What a batch or a procedure leaves in an output parameter is cut to its size, and one that says nothing of its size is refused.</summary>
+    [TestMethod]
+    [DataRow(CommandType.Text, "set @p = 'abcdefgh'")]
+    [DataRow(CommandType.StoredProcedure, "give")]
+    public void OutputParameter_HoldsItsSize(CommandType type, string text)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches("create procedure give @p nvarchar(50) output as set @p = 'abcdefgh'");
+        using var command = simulation.CreateOpenConnection().CreateCommand(text);
+        command.CommandType = type;
+        var parameter = Add(command, null, DbType.String);
+        parameter.Direction = ParameterDirection.Output;
+        AreEqual("String[0]: the Size property has an invalid size of 0.", Throws<InvalidOperationException>(() => command.ExecuteNonQuery()).Message);
+        foreach (var (size, expected) in new[] { (3, "abc"), (50, "abcdefgh"), (-1, "abcdefgh") })
+        {
+            parameter.Size = size;
+            _ = command.ExecuteNonQuery();
+            AreEqual(expected, parameter.Value);
+        }
+        parameter.DbType = DbType.StringFixedLength;
+        parameter.Size = 10;
+        _ = command.ExecuteNonQuery();
+        AreEqual("abcdefgh  ", parameter.Value);
+    }
+
+    /// <summary>
+    /// A decimal of more digits than .NET's holds is refused as the parameter
+    /// is read, the execution having succeeded, and one given as a
+    /// <see cref="SqlDecimal"/> holds it.
+    /// </summary>
+    [TestMethod]
+    public void OutputDecimal_TooWideForDotNet()
+    {
+        using var command = new Simulation().CreateOpenConnection().CreateCommand("set @p = 12345678901234567890123456789012345678");
+        var parameter = Add(command, null, DbType.Decimal);
+        parameter.Precision = 38;
+        parameter.Direction = ParameterDirection.Output;
+        for (var run = 0; run < 2; run++)
+        {
+            _ = command.ExecuteNonQuery();
+            AreEqual("Conversion overflows.", Throws<OverflowException>(() => parameter.Value).Message);
+            AreEqual(-1, command.ExecuteNonQueryAsync(TestContext.CancellationToken).GetAwaiter().GetResult());
+        }
+        parameter.Direction = ParameterDirection.InputOutput;
+        parameter.Value = new SqlDecimal(1);
+        _ = command.ExecuteNonQuery();
+        AreEqual("12345678901234567890123456789012345678", parameter.Value.ToString());
+        command.CommandText = "set @p = 5";
+        parameter.Value = 1m;
+        _ = command.ExecuteNonQuery();
+        AreEqual(5m, parameter.Value);
+    }
+
+    /// <summary>An East Asian code page's encoder keeps a look-alike of a letter it lacks, as SqlClient's does.</summary>
+    [TestMethod]
+    public void VarcharParameter_InAnEastAsianCodePage()
+    {
+        using var connection = new Simulation().CreateOpenConnection();
+        _ = connection.CreateCommand("create database j collate Japanese_CI_AS").ExecuteNonQuery();
+        connection.ChangeDatabase("j");
+        using var command = connection.CreateCommand("select concat(convert(nvarchar(9), @p), datalength(@p))");
+        _ = Add(command, "é日", DbType.AnsiString);
+        AreEqual("e日3", command.ExecuteScalar());
+    }
+
+    /// <summary>A <c>varchar</c> parameter's text is in the database's code page before the statement sees it.</summary>
+    [TestMethod]
+    [DataRow(DbType.AnsiString)]
+    [DataRow(DbType.AnsiStringFixedLength)]
+    public void VarcharParameter_LosesWhatTheCodePageLacks(DbType type)
+    {
+        using var command = new Simulation().CreateOpenConnection().CreateCommand("select concat(convert(nvarchar(9), @p), datalength(@p))");
+        _ = Add(command, "éжł", type);
+        AreEqual("é?l3", command.ExecuteScalar());
+    }
+
+    /// <summary>A batch has no variable for a return value, which is its <c>sp_executesql</c> call's.</summary>
+    [TestMethod]
+    public void ReturnValue_OfABatch_IsZero()
+    {
+        using var command = new Simulation().CreateOpenConnection().CreateCommand("select 1");
+        var parameter = Add(command, null, DbType.Int32);
+        parameter.Direction = ParameterDirection.ReturnValue;
+        _ = command.ExecuteNonQuery();
+        AreEqual(0, parameter.Value);
+        command.CommandText = "set @p = 5";
+        AreEqual(137, Throws<SimulatedSqlException>(() => command.ExecuteNonQuery()).Number);
+    }
+
+    [TestMethod]
+    [DataRow("int", "5 int")]
+    [DataRow("string", "hello nvarchar")]
+    [DataRow(nameof(SqlInt64), "5 bigint")]
+    public void VariantParameter_OfASystemProcedure_KeepsItsType(string value, string expected)
+    {
+        using var connection = new Simulation().CreateOpenConnection();
+        using var command = connection.CreateCommand("sp_set_session_context");
+        command.CommandType = CommandType.StoredProcedure;
+        Add(command, "k").ParameterName = "@key";
+        Add(command, Value(value), DbType.Object).ParameterName = "@value";
+        _ = command.ExecuteNonQuery();
+        AreEqual(expected, connection.CreateCommand("select concat(convert(varchar(9), session_context(N'k')), ' ', convert(varchar(9), sql_variant_property(session_context(N'k'), 'BaseType')))").ExecuteScalar());
+    }
+
+    private sealed class AsynchronousStream(byte[] bytes) : Stream
+    {
+        private readonly MemoryStream inner = new(bytes);
+
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override int Read(byte[] buffer, int offset, int count) => throw new InvalidOperationException("Synchronous operations are disallowed.");
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            await Task.Yield();
+            return this.inner.Read(buffer.Span[..Math.Min(buffer.Length, 3)]);
+        }
+    }
+
+    /// <summary>A web request's body is read asynchronously or not at all, so an asynchronous execution reads its streams so.</summary>
+    [TestMethod]
+    public async Task Parameter_StreamReadAsynchronously()
+    {
+        await using var command = new Simulation().CreateOpenConnection().CreateCommand("select @p");
+        var parameter = Add(command, new AsynchronousStream([1, 2, 3, 4, 5]));
+        AreEqual("Synchronous operations are disallowed.", Throws<InvalidOperationException>(command.ExecuteScalar).Message);
+        AreEqual("0x0102030405", Show((await command.ExecuteScalarAsync(TestContext.CancellationToken))!));
+        parameter.Value = new AsynchronousStream([1, 2, 3, 4, 5]);
+        parameter.Size = 4;
+        await using (var reader = await command.ExecuteReaderAsync(TestContext.CancellationToken))
+        {
+            IsTrue(await reader.ReadAsync(TestContext.CancellationToken));
+            AreEqual("0x01020304", Show(reader.GetValue(0)));
+        }
+        // One that fails before it sends anything leaves nothing it had read
+        // for the next to send.
+        parameter.Size = 0;
+        parameter.Value = new AsynchronousStream([1, 2, 3]);
+        var bad = Add(command, "no number", DbType.Int32);
+        bad.ParameterName = "@q";
+        _ = await ThrowsAsync<FormatException>(() => command.ExecuteScalarAsync(TestContext.CancellationToken));
+        command.Parameters.Remove(bad);
+        parameter.Value = new byte[] { 1, 255 };
+        AreEqual("0x01FF", Show(command.ExecuteScalar()!));
+        command.CommandText = "select @p p into #t";
+        parameter.Value = new AsynchronousStream([1, 2, 3, 4, 5]);
+        AreEqual(1, await command.ExecuteNonQueryAsync(TestContext.CancellationToken));
+    }
+
+    public TestContext TestContext { get; set; } = null!;
+
     [TestMethod]
     public void OutputParameter_KeepsTheFormItWasGiven()
     {
         using var command = new Simulation().CreateOpenConnection().CreateCommand("set @p = @p + N'!'");
-        var parameter = Add(command, new SqlString("a"));
+        var parameter = Add(command, new SqlString("a"), size: 9);
         parameter.Direction = ParameterDirection.InputOutput;
         _ = command.ExecuteNonQuery();
         AreEqual("a!", ((SqlString)parameter.Value!).Value);

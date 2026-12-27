@@ -350,8 +350,8 @@ internal sealed class StringConcat : Expression
     /// no width at all, since none is known. Real never sees this case (every
     /// operand it binds carries a declared length), but the simulator's
     /// <c>varchar</c> / <c>nvarchar</c> types have a length-0 "size from the
-    /// value" form that a bound string parameter and the string-valued
-    /// container results carry, and it must not read as a width of zero.
+    /// value" form that the string-valued container results carry, and it must
+    /// not read as a width of zero.
     /// </summary>
     private const int UnspecifiedWidth = -1;
 

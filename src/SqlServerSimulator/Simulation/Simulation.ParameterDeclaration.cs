@@ -1,6 +1,7 @@
 using System.Data;
-using System.Globalization;
 using System.Text;
+using SqlServerSimulator.Parser;
+using SqlServerSimulator.Storage;
 
 namespace SqlServerSimulator;
 
@@ -9,62 +10,40 @@ namespace SqlServerSimulator;
 partial class Simulation
 {
     /// <summary>
-    /// The first parameter <paramref name="command"/>'s declaration names
-    /// without supplying a value, as Msg 8178, or null when every one is
-    /// supplied. A parameter is unsupplied when the collection lacks it or
-    /// holds it as an input whose value is C# null rather than
-    /// <see cref="DBNull"/> — the parameter SqlClient declares and sends with
-    /// its default flag and no value — and a declared default supplies it.
-    /// The declaration is the one the client sent over the wire, or else the
-    /// one SqlClient would build from the collection; real quotes it verbatim
-    /// with the statement (probed 2026-10-09 against SQL Server 2025).
+    /// The first of <paramref name="command"/>'s parameters without a value,
+    /// as Msg 8178 quoting the declaration SqlClient would build from them, or
+    /// null when each has one (probed 2026-10-09 against SQL Server 2025).
     /// </summary>
     private static SimulatedSqlException? UnsuppliedParameter(SimulatedDbCommand command)
     {
         var parameters = command.Parameters;
-        var declaration = command.ParameterDeclaration;
-        if (declaration is null)
+        for (var i = 0; i < parameters.Count; i++)
         {
-            var anyUnsupplied = false;
-            for (var i = 0; i < parameters.Count && !anyUnsupplied; i++)
-                anyUnsupplied = IsUnsupplied(parameters[i]);
-            if (!anyUnsupplied)
-                return null;
-            declaration = SqlClientParameterDeclaration(parameters);
-        }
-
-        foreach (var (name, hasDefault) in SplitParameterDeclaration(declaration))
-        {
-            if (hasDefault)
-                continue;
-            var bare = name.AsSpan(1);
-            SimulatedDbParameter? supplied = null;
-            for (var i = 0; i < parameters.Count && supplied is null; i++)
-            {
-                var parameter = parameters[i];
-                var parameterName = parameter.ParameterName.AsSpan();
-                if (parameterName.StartsWith('@'))
-                    parameterName = parameterName[1..];
-                if (parameterName.Equals(bare, StringComparison.OrdinalIgnoreCase))
-                    supplied = parameter;
-            }
-            if (supplied is null || IsUnsupplied(supplied))
-                return SimulatedSqlException.ParameterizedQueryExpectsParameter(declaration, command.CommandText, name).PinLine(0);
+            if (IsUnsupplied(parameters[i]))
+                return SimulatedSqlException.ParameterizedQueryExpectsParameter(SqlClientParameterDeclaration(parameters), command.CommandText, "@" + BareName(parameters[i]).ToString()).PinLine(0);
         }
         return null;
-
-        static bool IsUnsupplied(SimulatedDbParameter parameter) =>
-            parameter.Value is null
-            && parameter.Direction is ParameterDirection.Input or ParameterDirection.InputOutput
-            && parameter.TypeName.Length == 0;
     }
+
+    /// <summary>
+    /// Whether <paramref name="parameter"/> is an input whose value is C# null
+    /// rather than <see cref="DBNull"/>: SqlClient declares it, and sends it
+    /// with its default flag and no value.
+    /// </summary>
+    private static bool IsUnsupplied(SimulatedDbParameter parameter) =>
+        parameter.Value is null
+        && parameter.Direction is ParameterDirection.Input or ParameterDirection.InputOutput
+        && parameter.TypeName.Length == 0;
+
+    private static ReadOnlySpan<char> BareName(SimulatedDbParameter parameter) =>
+        parameter.ParameterName.StartsWith('@') ? parameter.ParameterName.AsSpan(1) : parameter.ParameterName;
 
     /// <summary>
     /// The declaration SqlClient's <c>sp_executesql</c> call carries for
     /// <paramref name="parameters"/>: each non-return parameter in order,
-    /// comma-joined without spaces, its type spelled from the parameter's
-    /// <see cref="DbType"/> and size as SqlClient spells it — a MAX type with
-    /// a trailing space — and an output-capable one suffixed <c>output</c>
+    /// comma-joined without spaces, its type (<see cref="ParameterBinding.Bind"/>)
+    /// spelled as SqlClient spells it — a MAX type with a trailing space — and
+    /// an output-capable one suffixed <c>output</c>
     /// (probed 2026-10-09 against SQL Server 2025 through SqlClient 7).
     /// </summary>
     internal static string SqlClientParameterDeclaration(SimulatedDbParameterCollection parameters)
@@ -79,50 +58,111 @@ partial class Simulation
                 _ = declaration.Append(',');
             if (!parameter.ParameterName.StartsWith('@'))
                 _ = declaration.Append('@');
-            _ = declaration.Append(parameter.ParameterName).Append(' ').Append(SqlClientTypeName(parameter));
+            // A value of no DbType, a table's among them, has no declaration
+            // here, as its getter says by throwing.
+            _ = parameter.DbType;
+            var type = (parameter.Bound ?? ParameterBinding.Bind(parameter, database: null)).Type;
+            _ = declaration.Append(parameter.ParameterName).Append(' ').Append(type.DeclaredText);
+            if (type is NVarcharSqlType { length: SqlType.MaxLengthSentinel } or VarcharSqlType { length: SqlType.MaxLengthSentinel } or VarbinarySqlType { length: SqlType.MaxLengthSentinel })
+                _ = declaration.Append(' ');
             if (parameter.Direction is ParameterDirection.Output or ParameterDirection.InputOutput)
                 _ = declaration.Append(" output");
         }
         return declaration.ToString();
+    }
 
-        static string SqlClientTypeName(SimulatedDbParameter parameter)
+    /// <summary>
+    /// Gives each of <paramref name="command"/>'s parameters the type
+    /// <paramref name="declaration"/>, the client's own, declares it with,
+    /// whatever type it was sent in, and one without a value its declared
+    /// default. Returns the error of a declaration that doesn't parse, of a
+    /// parameter it leaves without a value — Msg 8178, which quotes it verbatim
+    /// (probed 2026-10-09 against SQL Server 2025) — of one it doesn't declare,
+    /// or of a value that won't convert.
+    /// </summary>
+    private SimulatedSqlException? DeclareParameters(SimulatedDbCommand command, string declaration)
+    {
+        try
         {
-            var size = parameter.Size;
-            return parameter.DbType switch
+            var parameters = command.Parameters;
+            var declared = this.DeclaredParameters(command.Connection!, declaration);
+            var supplied = new SimulatedDbParameter?[declared.Count];
+            Dictionary<string, SimulatedDbParameter>? byName = null;
+            for (var i = 0; i < declared.Count; i++)
             {
-                DbType.AnsiString => Sized("varchar", 8000),
-                DbType.AnsiStringFixedLength => Sized("char", 8000),
-                DbType.Binary => Sized("varbinary", 8000),
-                DbType.Boolean => "bit",
-                DbType.Byte => "tinyint",
-                DbType.Currency => "money",
-                DbType.Date => "date",
-                DbType.DateTime => "datetime",
-                DbType.DateTime2 => Scaled("datetime2"),
-                DbType.DateTimeOffset => Scaled("datetimeoffset"),
-                DbType.Decimal => string.Create(CultureInfo.InvariantCulture, $"decimal({(parameter.Precision == 0 ? 29 : parameter.Precision)},{parameter.Scale})"),
-                DbType.Double => "float",
-                DbType.Guid => "uniqueidentifier",
-                DbType.Int16 => "smallint",
-                DbType.Int32 => "int",
-                DbType.Int64 => "bigint",
-                DbType.Object => "sql_variant",
-                DbType.Single => "real",
-                DbType.StringFixedLength => Sized("nchar", 4000),
-                DbType.Time => Scaled("time"),
-                DbType.Xml => "xml",
-                _ => Sized("nvarchar", 4000),
-            };
+                // A client sends them in the order it declared them, and one
+                // that doesn't has them found by name.
+                var name = declared[i].Name;
+                if (i < parameters.Count && BareName(parameters[i]).Equals(name, StringComparison.OrdinalIgnoreCase))
+                {
+                    supplied[i] = parameters[i];
+                }
+                else
+                {
+                    if (byName is null)
+                    {
+                        byName = new(parameters.Count, StringComparer.OrdinalIgnoreCase);
+                        for (var j = 0; j < parameters.Count; j++)
+                            _ = byName.TryAdd(BareName(parameters[j]).ToString(), parameters[j]);
+                    }
+                    _ = byName.TryGetValue(name, out supplied[i]);
+                }
+                if (declared[i].Default is null && (supplied[i] is not { } found || IsUnsupplied(found)))
+                    return SimulatedSqlException.ParameterizedQueryExpectsParameter(declaration, command.CommandText, "@" + name).PinLine(0);
+            }
 
-            string Sized(string name, int limit) =>
-                size < 0 || size > limit ? $"{WholeName(name)}(max) "
-                : string.Create(CultureInfo.InvariantCulture, $"{name}({(size == 0 ? limit : size)})");
+            var sentCount = 0;
+            foreach (var found in supplied)
+                sentCount += found is null ? 0 : 1;
+            if (sentCount < parameters.Count)
+                return SimulatedSqlException.TooManyArgumentsToFunction("").PinLine(0);
 
-            // A fixed-length type has no max form.
-            static string WholeName(string name) => name switch { "char" => "varchar", "nchar" => "nvarchar", _ => name };
-
-            string Scaled(string name) => string.Create(CultureInfo.InvariantCulture, $"{name}({(parameter.Scale == 0 ? 7 : parameter.Scale)})");
+            for (var i = 0; i < declared.Count; i++)
+            {
+                var parameter = declared[i];
+                if (parameter.TableType is not null)
+                    continue;
+                if (supplied[i] is not { } sent)
+                {
+                    sent = command.CreateParameter();
+                    sent.ParameterName = parameter.Name;
+                    _ = parameters.Add(sent);
+                }
+                if (IsUnsupplied(sent))
+                    sent.Bound = new(parameter.Type, parameter.DeclaredMaxLength, parameter.Default!.Value);
+                if (sent.Bound is not { } bound)
+                    continue;
+                if (!bound.Value.IsNull)
+                    AssignmentRules.RequireAssignable(bound.Value.Type, parameter.Type);
+                if (!ReferenceEquals(bound.Value.Type, parameter.Type) || parameter.Xml is not null)
+                {
+                    var slot = parameter.NewSlot();
+                    slot.Assign(BindParameterValue(bound.Value, parameter.Type, parameter.DeclaredMaxLength, procedure: ""));
+                    sent.Bound = new(parameter.Type, parameter.DeclaredMaxLength, slot.Value, parameter.Xml);
+                }
+            }
+            return null;
         }
+        catch (SimulatedSqlException error)
+        {
+            return error;
+        }
+    }
+
+    // Declarations read before, each under the key of a batch without a text.
+    private readonly BoundedCache<PlanCacheKey, (long SchemaVersion, List<SpExecuteSqlParam> Parameters)> declarations = new(PlanCacheCapacity);
+
+    /// <summary>What <paramref name="declaration"/> declares, read once while the schema its types' names resolve in stands.</summary>
+    private List<SpExecuteSqlParam> DeclaredParameters(SimulatedDbConnection connection, string declaration)
+    {
+        var schemaVersion = Volatile.Read(ref this.SchemaVersion);
+        if (PlanCacheKeyFor(connection, "", declaration) is not { } key)
+            return ParseSpExecuteSqlParamDefinitions(declaration, connection);
+        if (this.declarations.TryGetValue(key, out var known) && known.SchemaVersion == schemaVersion)
+            return known.Parameters;
+        var parameters = ParseSpExecuteSqlParamDefinitions(declaration, connection);
+        this.declarations.Set(key, (schemaVersion, parameters));
+        return parameters;
     }
 
     /// <summary>

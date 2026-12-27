@@ -1254,6 +1254,16 @@ partial class SimulatedSqlException
         new($"The incoming tabular data stream (TDS) remote procedure call (RPC) protocol stream is incorrect. Parameter {ordinal} (\"{parameterName}\"): The supplied value is not a valid instance of data type {typeName}. Check the source data for invalid values. An example of an invalid value is data of numeric type with scale greater than precision.", 8023, 16, 4);
 
     /// <summary>
+    /// Mimics SQL Server error 8017: a parameter sent as a type whose scale
+    /// passes its precision, or a time's 7 digits, which SqlClient lets
+    /// through for a NULL and for a zero given a scale alone.
+    /// <paramref name="token"/> is the wire's type byte. Probed 2026-12-27
+    /// against SQL Server 2025 through SqlClient 8.0.0.
+    /// </summary>
+    internal static SimulatedSqlException RpcPrecisionOrScaleInvalid(int ordinal, string parameterName, byte token) =>
+        new($"The incoming tabular data stream (TDS) remote procedure call (RPC) protocol stream is incorrect. Parameter {ordinal} (\"{parameterName}\"): Data type 0x{token:X2} has an invalid precision or scale.", 8017, 16, token == 0x6C ? (byte)4 : (byte)5);
+
+    /// <summary>
     /// Returns the type name SQL Server uses in Msg 402 / 206 / 529 for a
     /// date/time type: the family root (e.g. <c>datetime2</c>,
     /// <c>datetimeoffset</c>) without a precision suffix, matching

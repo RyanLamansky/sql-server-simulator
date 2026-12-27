@@ -636,12 +636,12 @@ public sealed class SimulatedDbDataReader : DbDataReader
     [return: DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicFields | DynamicallyAccessedMemberTypes.PublicProperties)]
     [UnconditionalSuppressMessage("Trimming", "IL2073:Member return value does not satisfy 'DynamicallyAccessedMembersAttribute' requirements.", Justification = "As GetFieldType: a closed set of BCL types whose public surface is not trimmed away in practice.")]
     [UnconditionalSuppressMessage("Trimming", "IL2078:Field value does not satisfy 'DynamicallyAccessedMembersAttribute' requirements.", Justification = "As GetFieldType: a closed set of BCL types whose public surface is not trimmed away in practice.")]
-    public override Type GetProviderSpecificFieldType(int ordinal) => CurrentSchema[ordinal] is var type && type is SpatialSqlType or HierarchyIdSqlType or JsonSqlType or VectorSqlType
+    public override Type GetProviderSpecificFieldType(int ordinal) => CurrentSchema[ordinal] is var type && type is SpatialSqlType or HierarchyIdSqlType
         ? type.ClrType
         : Clr.ClrTypeMarshaller.ContextFieldTypes(type).ProviderType;
 
     /// <inheritdoc/>
-    /// <remarks>Of a binary column only, and empty for a NULL; any other is SqlClient's <see cref="InvalidCastException"/>.</remarks>
+    /// <remarks>Of a binary or CLR-typed column only, or a <c>sql_variant</c> holding bytes, and empty for a NULL; any other is SqlClient's <see cref="InvalidCastException"/>.</remarks>
     public override Stream GetStream(int ordinal) => cursor[ordinal] switch
     {
         { Type: BinarySqlType or VarbinarySqlType or ImageSqlType or SpatialSqlType or HierarchyIdSqlType or ClrUdtSqlType, IsNull: true } or { Type: SqlVariantSqlType, IsNull: true } => new MemoryStream([], writable: false),
@@ -654,7 +654,7 @@ public sealed class SimulatedDbDataReader : DbDataReader
     };
 
     /// <inheritdoc/>
-    /// <remarks>Of a character column only, and empty for a NULL; any other, <c>xml</c> among them, is SqlClient's <see cref="InvalidCastException"/>.</remarks>
+    /// <remarks>Of a character, <c>json</c> or <c>vector</c> column only, or a <c>sql_variant</c> holding text, and empty for a NULL; any other, <c>xml</c> among them, is SqlClient's <see cref="InvalidCastException"/>.</remarks>
     public override TextReader GetTextReader(int ordinal)
     {
         var v = cursor[ordinal];

@@ -16,14 +16,15 @@ Neither layer is what `sys.dm_exec_cached_plans` lists: the DMVs read a third st
 
 ## Cache key
 
-`Simulation.PlanCacheKey` holds the command text, the connection's current database, a parameter-type signature folded from each `SimulatedDbCommand.Parameters` entry's name + `DbType` + `Size` + `Precision` + `Scale` (declaration order), the session's effective `QUOTED_IDENTIFIER` setting, its `SET DATEFORMAT` order (which decides how a date string read while parsing reads), and its `ANSI_NULLS` and `CONCAT_NULL_YIELDS_NULL` settings.
+`Simulation.PlanCacheKey` holds the command text, the connection's current database, its parameters' declaration as `sp_executesql` takes it (the client's own over the TDS endpoint), the session's effective `QUOTED_IDENTIFIER` setting, its `SET DATEFORMAT` order (which decides how a date string read while parsing reads), and its `ANSI_NULLS` and `CONCAT_NULL_YIELDS_NULL` settings.
 Any of those can affect what the parse produces, so a mismatch demands a fresh parse.
 Every other session setting is read by the executing batch at run time, which `PlanCacheSessionTests` pins by differential: a replay under `DATEFIRST`, `LANGUAGE`, `ARITHABORT` / `ANSI_WARNINGS`, `NUMERIC_ROUNDABORT`, `TEXTSIZE`, `CONTEXT_INFO`, session context, an open transaction, a `#temp` table or another principal must answer what a fresh parse under that setting answers, in both directions.
 `QUOTED_IDENTIFIER` is in the key because it changes what the *same text* tokenizes to — `"x"` is a delimited identifier when on, a varchar literal when off — so a cached plan from one setting is wrong under the other.
 Backed by `ConcurrentDictionary` with the default ordinal-case-sensitive string comparer.
 
-The parameter signature is built defensively: a TVP whose `Value` is an `IDataReader` causes `SimulatedDbParameter.DbType`'s getter to throw `ArgumentException` (CA1065 — documented at the property), and the signature builder catches it and returns `null` for that command.
-A null signature means "skip the cache for this call" — caching wouldn't help anyway because structured parameters carry session-scoped data the cache doesn't model.
+So a string parameter without a `Size` has a plan for each length of value, and a decimal without a `Precision` one for each precision and scale, as they do on the server.
+That costs a parse, around 0.1 ms, for each new length `AddWithValue` code brings; EF Core and Dapper give their strings one size, 4000, for this reason.
+A command with a table-valued parameter isn't cached: its rows are session-scoped data the cache doesn't model.
 
 ## Invalidation: `Simulation.SchemaVersion`
 

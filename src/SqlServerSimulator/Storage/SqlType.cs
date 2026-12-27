@@ -16,6 +16,15 @@ internal abstract partial class SqlType
         this.PairClass = pairClass;
     }
 
+    /// <summary>The type as a declaration spells it, length, precision and scale included, built once: every execution of a parameterized command writes its parameters'.</summary>
+    public string DeclaredText => field ??= this switch
+    {
+        NVarcharSqlType { length: MaxLengthSentinel } => "nvarchar(max)",
+        VarbinarySqlType { length: MaxLengthSentinel } => "varbinary(max)",
+        VarcharSqlType { length: MaxLengthSentinel } => "varchar(max)",
+        _ => this.ToString()!,
+    };
+
     /// <summary>
     /// Coarse classification used by <see cref="Promote"/> and the binary-
     /// expression dispatchers to dispatch in a single jump-table-friendly

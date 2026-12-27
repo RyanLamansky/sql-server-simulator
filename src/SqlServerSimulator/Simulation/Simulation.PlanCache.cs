@@ -1,7 +1,6 @@
 using SqlServerSimulator.Parser;
 using SqlServerSimulator.Parser.Tokens;
 using SqlServerSimulator.Storage;
-using System.Data;
 using System.Data.Common;
 using System.Runtime.ExceptionServices;
 
@@ -292,13 +291,9 @@ public sealed partial class Simulation
     /// <summary>
     /// Builds the plan-cache key for a command, or returns <see langword="null"/>
     /// when caching can't apply (no text, no connection, no current database).
-    /// The parameter signature folds in each parameter's name, declared
-    /// <see cref="DbParameter.DbType"/>, declared
-    /// <see cref="DbParameter.Size"/> / <see cref="DbParameter.Precision"/> /
-    /// <see cref="DbParameter.Scale"/> in <see cref="DbCommand.Parameters"/>
-    /// declaration order — variations in any of those alter parse-time type
-    /// inference (e.g. result column types when the SELECT projects a
-    /// parameter) and so demand a separate cached plan.
+    /// The parameter signature is the parameters' declaration, whose types a
+    /// parse settles: a string of another length or a decimal of another scale
+    /// has a plan of its own, as on the server.
     /// </summary>
     private static PlanCacheKey? TryBuildPlanCacheKey(SimulatedDbCommand command)
         => string.IsNullOrEmpty(command.CommandText) || command.Connection is not { } connection
@@ -372,34 +367,22 @@ public sealed partial class Simulation
         var parameters = command.Parameters;
         if (parameters.Count == 0)
             return "";
-        var sb = new System.Text.StringBuilder();
-        foreach (SimulatedDbParameter p in parameters)
+        // A table-valued parameter carries session-scoped data the cache
+        // doesn't model.
+        for (var i = 0; i < parameters.Count; i++)
         {
-            if (sb.Length > 0)
-                _ = sb.Append('|');
-            // DbType is a stable shorthand that already covers the type-
-            // inference dimension parser code reads (string vs numeric vs
-            // temporal); precision / scale / size catch the
-            // decimal(p,s) / varchar(n) variants that bind through the same
-            // DbType. ParameterName is included because the parser resolves
-            // VariableReference by name. The getter raises ArgumentException
-            // for an unmapped CLR Value (the TVP IDataReader binding path is
-            // the live case) — returning null bypasses the cache for this
-            // command, which is the right behavior anyway since structured
-            // parameters carry session-scoped data the cache doesn't model.
-            DbType dbType;
-            try
-            {
-                dbType = p.DbType;
-            }
-            catch (ArgumentException)
-            {
+            if (BatchContext.IsTableValuedParameterValue(parameters[i]))
                 return null;
-            }
-            _ = sb.Append(p.ParameterName).Append(':').Append((int)dbType).Append(':')
-                .Append(p.ReadValue is null ? p.Size : SqlType.MaxLengthSentinel).Append(':').Append((int)p.Precision).Append(':').Append((int)p.Scale);
         }
-        return sb.ToString();
+        try
+        {
+            return command.ParameterDeclaration ?? SqlClientParameterDeclaration(parameters);
+        }
+        catch (ArgumentException)
+        {
+            // A value of no DbType has no declaration to key by.
+            return null;
+        }
     }
 
     /// <summary>

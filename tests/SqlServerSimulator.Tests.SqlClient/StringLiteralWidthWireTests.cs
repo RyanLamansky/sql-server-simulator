@@ -205,31 +205,22 @@ public sealed class StringLiteralWidthWireTests
         => AreEqual(int.MaxValue, await ColumnSizeAsync("select concat(cast('a' as varchar(max)), replace('aaa', 'a', 'XY')) as x"));
 
     /// <summary>
-    /// A bound string parameter reaches the expression tree with no declared
-    /// width, so a CONCAT over one has no per-argument width to sum. Summing it
-    /// as zero projected <c>nvarchar(1)</c> while the concatenation itself
-    /// produced the full value, and the resulting ROW length prefix overran the
-    /// declared maximum — "Protocol error in TDS stream" on the ODBC driver,
-    /// and a silently truncating read elsewhere.
+    /// A string parameter without a size is declared of its value's length,
+    /// which a <c>CONCAT</c> sums as any other argument's: a width that fell
+    /// short of the value would overrun the ROW length prefix — "Protocol
+    /// error in TDS stream" on the ODBC driver, and a silently truncating read
+    /// elsewhere.
     /// </summary>
     [TestMethod]
-    [DataRow("select concat(@p0, @p1) as x", "ab")]
-    [DataRow("select concat_ws('-', @p0, @p1) as x", "a-b")]
-    public async Task Concat_BoundParameterArguments_DeclareContainerWidthAndReturnWholeValue(string sql, string expected)
+    [DataRow("select concat(@p0, @p1) as x", 5, "abcde")]
+    [DataRow("select concat_ws('-', @p0, @p1) as x", 6, "ab-cde")]
+    [DataRow("select concat(@p0, 'b') as x", 3, "abb")]
+    [DataRow("select @p0 + @p1 as x", 5, "abcde")]
+    public async Task Concat_BoundParameterArguments_SumTheirDeclaredWidths(string sql, int width, string expected)
     {
-        var (columnSize, value) = await WidthAndValueAsync(sql, "a", "b");
-        AreEqual(4000, columnSize);
+        var (columnSize, value) = await WidthAndValueAsync(sql, "ab", "cde");
+        AreEqual(width, columnSize);
         AreEqual(expected, value);
-    }
-
-    /// <summary>One bound parameter beside a literal is enough — the literal's
-    /// own width alone would have declared <c>nvarchar(1)</c>.</summary>
-    [TestMethod]
-    public async Task Concat_BoundParameterBesideLiteral_DeclaresContainerWidthAndReturnsWholeValue()
-    {
-        var (columnSize, value) = await WidthAndValueAsync("select concat(@p0, 'b') as x", "a");
-        AreEqual(4000, columnSize);
-        AreEqual("ab", value);
     }
 
     /// <summary>
