@@ -243,7 +243,7 @@ partial class Simulation
         catch (SimulatedSqlException ex)
         {
             ApplyXactAbortPromotion(batch.Connection, ex);
-            if (ex.Class == 13 || ex.AbortsTransaction || CaughtByTryFrame(batch, ex)
+            if (ex.Number == 1205 || ex.AbortsTransaction || CaughtByTryFrame(batch, ex)
                 || !batch.ContinueOnError || EndsBatch(ex) || !IsStatementTerminating(ex))
             {
                 throw;

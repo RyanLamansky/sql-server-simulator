@@ -25,7 +25,7 @@ partial class Simulation
         // A function body may write a table variable but nothing persistent
         // (Msg 443). An INSERT / MERGE target is always a written name, never a
         // FROM-clause alias, so the name alone settles it.
-        var writesTableVariable = BatchContext.IsTableVariableName(destinationName.Leaf);
+        var writesTableVariable = BatchContext.IsTableVariableName(destinationName);
         // A temporary target is the binder's Msg 2772 alone (probed
         // 2026-10-04 against SQL Server 2025).
         if (!BatchContext.IsLocalTempName(destinationName.Leaf) && !BatchContext.IsGlobalTempName(destinationName.Leaf))
@@ -50,7 +50,7 @@ partial class Simulation
         }
         context.MoveNextRequired();
         Selection.TableHintInfo targetHints = default;
-        if (!BatchContext.IsTableVariableName(destinationName.Leaf))
+        if (!BatchContext.IsTableVariableName(destinationName))
         {
             targetHints = Selection.ParseOptionalTableHints(context, allowLegacyParenForm: false);
             Selection.ValidateDmlTargetHints(targetHints, destinationName.ToString(), "INSERT");

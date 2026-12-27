@@ -62,7 +62,7 @@ The set that opens one is narrower than the one `XACT_STATE()` reads above: `Bat
 - `BEGIN TRANSACTION`, which opens the implicit transaction first and then nests in it: `@@TRANCOUNT` reads 2, and it takes two `COMMIT`s to end.
 
 An `IF` or `WHILE` condition opens none, whatever it reads (`BatchContext.ConditionDepth`), nor does an `EXEC` of a procedure or dynamic SQL by itself — the statements inside do their own opening.
-Opening happens before the statement runs, so the statement's own `@@TRANCOUNT` counts it: `INSERT … SELECT @@TRANCOUNT` stores 2, the write's own transaction on top.
+Opening happens before the statement runs, so the statement's own `@@TRANCOUNT` counts it: `INSERT … SELECT @@TRANCOUNT` stores 2, the write's own transaction on top, as `SELECT @@TRANCOUNT … INTO` does in any mode.
 A statement that fails keeps the transaction it opened when its error ends only the statement (Msg 2627, Msg 515, Msg 8134, a missing object's `DROP`), and loses it to the rollback when its error rolls back (the string-conversion family, anything under `XACT_ABORT`); a compile error of a statement the batch deferred — a missing table's Msg 208 — takes back the transaction the statement opened, real opening it only once the statement compiled.
 
 The option scopes like `XACT_ABORT` — a body's `SET` applies inside it and reverts on return — and a procedure or dynamic batch that ends with the option on raises no Msg 266 for the transaction count it changed, whoever set it, while one that turned it off before returning does (probed 2026-09-28).

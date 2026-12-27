@@ -326,7 +326,7 @@ partial class Simulation
     /// have no schema), matching what real puts in the message slot.
     /// </summary>
     private static string QualifiedOutputTargetName(MultiPartName written, HeapTable table) =>
-        BatchContext.IsTableVariableName(table.Name) || table.Name.StartsWith('#')
+        table.IsTableVariable || table.Name.StartsWith('#')
             ? table.Name
             : $"{(written.Count > 1 ? written.ImmediateQualifier : Database.DefaultSchemaName)}.{table.Name}";
 
@@ -384,7 +384,7 @@ partial class Simulation
         var enteredBindings = context.Batch.StatementTempTables?.Count ?? 0;
         if (!context.Batch.TryResolveTable(targetName, out var targetTable))
         {
-            throw BatchContext.IsTableVariableName(targetName.Leaf)
+            throw BatchContext.IsTableVariableName(targetName)
                 ? SimulatedSqlException.MustDeclareTableVariable(targetName.Leaf)
                 : context.Batch.TryResolveView(targetName, out _) || context.CteBindings?.ContainsKey(targetName.Leaf) == true
                 ? SimulatedSqlException.OutputIntoViewTarget(targetName.ToString())

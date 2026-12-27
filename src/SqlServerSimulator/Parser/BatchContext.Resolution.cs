@@ -33,8 +33,13 @@ internal sealed partial class BatchContext
     /// resolution to route 1-part references with a leading <c>@</c> to
     /// <see cref="TableVariables"/> instead of the regular schema/temp lookup.
     /// </summary>
-    public static bool IsTableVariableName(string name) =>
-        name.Length >= 2 && name[0] == '@';
+    /// <remarks>
+    /// A delimited <c>[@foo]</c> is an ordinary name, a table's or a
+    /// procedure's (probed 2026-12-27 against SQL Server 2025; tSQLt names its
+    /// annotations so).
+    /// </remarks>
+    public static bool IsTableVariableName(MultiPartName name) =>
+        name is { Count: 1, LeafDelimited: false, Leaf: ['@', _, ..] };
 
     /// <summary>
     /// When non-null, every base <see cref="HeapTable"/> and every
@@ -202,13 +207,8 @@ internal sealed partial class BatchContext
         // are per-batch — no concurrency, no Sch-S. Strictly batch-scoped, so
         // any cached plan referencing one is invalid the moment it leaves the
         // owning batch.
-        if (IsTableVariableName(name.Leaf))
+        if (IsTableVariableName(name))
         {
-            if (name.Count > 1)
-            {
-                table = null;
-                return false;
-            }
             this.CurrentStatement.ReadsTemporaryObject = true;
             this.CurrentStatement.ReadsTableVariable = true;
             // Bound as a #temp table is; a parameter's rows belong to the call.
@@ -1031,6 +1031,16 @@ internal sealed partial class BatchContext
         return true;
     }
 
+    /// <summary><see cref="TryResolveCatalogView"/> for the system view a synonym names.</summary>
+    public bool TryResolveCatalogViewThroughSynonym(
+        MultiPartName name,
+        [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out CatalogView? view,
+        [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Database? targetDatabase)
+    {
+        (view, targetDatabase) = (null, null);
+        return this.TryResolveSynonym(name, out _) && this.TryResolveCatalogView(this.ExpandSynonym(name), out view, out targetDatabase);
+    }
+
     /// <summary>
     /// A compatibility view (<c>sysobjects</c>, <c>sysprocesses</c>, …) also
     /// resolves under <c>dbo</c> — <c>dbo.sysobjects</c>,
@@ -1303,7 +1313,8 @@ internal sealed partial class BatchContext
 
         if (context.Token is not Name first)
             throw SimulatedSqlException.SyntaxErrorNear(context);
-        var name = new MultiPartName(first.Value);
+        // Only a delimited name starts with an @ here.
+        var name = first.Value is ['@', ..] ? new MultiPartName(first.Value, delimited: true) : new MultiPartName(first.Value);
         while (true)
         {
             // Peek for a `.` continuation without permanently advancing — if

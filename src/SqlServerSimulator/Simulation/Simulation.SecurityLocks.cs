@@ -262,7 +262,7 @@ partial class Simulation
     }
 
     /// <summary>
-    /// For a key, certificate or credential dropped, given
+    /// For a key, certificate, credential or assembly dropped, given
     /// <paramref name="owner"/> or, with <paramref name="alters"/>, altered,
     /// ahead of the store's gate: a session waiting for a lock while it holds
     /// the gate would stop every other's keys, the one it waits for among
@@ -293,14 +293,15 @@ partial class Simulation
         }
         // One that encrypts a symmetric key isn't dropped, nor loses its
         // private key, so an open change to what does is waited for.
-        if (owner is null && securableClass != PermissionChecker.ClassScopedCredential)
+        if (owner is null && securableClass is not (PermissionChecker.ClassScopedCredential or PermissionChecker.ClassAssembly))
             _ = batch.AwaitSecurity(locks, new(SecurityThing.Keys, securableClass: PermissionChecker.ClassSymmetricKey));
-        if (owner is null && !alters)
+        // The list of assemblies shows whose each is.
+        if (!alters && (owner is null || securableClass == PermissionChecker.ClassAssembly))
             batch.LockSecurity(locks, new(SecurityThing.Keys, securableClass: securableClass), LockMode.IntentExclusive);
     }
 
     /// <summary>
-    /// For a key, certificate or credential about to be made, or a symmetric
+    /// For a key, certificate, credential or assembly about to be made, or a symmetric
     /// key encrypted differently, ahead of the store's gate: its name, what it
     /// is encrypted by, which stays, and the list it is on.
     /// </summary>
@@ -319,7 +320,7 @@ partial class Simulation
     }
 
     private static bool IsKeyClass(byte securableClass) =>
-        securableClass is PermissionChecker.ClassCertificate or PermissionChecker.ClassAsymmetricKey or PermissionChecker.ClassSymmetricKey or PermissionChecker.ClassScopedCredential;
+        securableClass is PermissionChecker.ClassCertificate or PermissionChecker.ClassAsymmetricKey or PermissionChecker.ClassSymmetricKey or PermissionChecker.ClassScopedCredential or PermissionChecker.ClassAssembly;
 
     // sys.symmetric_keys lists the master key under this name.
     private static readonly SecurityLockKey MasterKeyName = new(SecurityThing.KeyName, securableClass: PermissionChecker.ClassSymmetricKey, name: "##MS_DatabaseMasterKey##");
@@ -332,21 +333,30 @@ partial class Simulation
     }
 
     /// <summary>
-    /// Keeps the key, certificate or credential <paramref name="name"/> names
+    /// Keeps the key, certificate, credential or assembly <paramref name="name"/> names
     /// as it is to the transaction's end, once any change to it has settled;
-    /// nothing when no key answers to the name.
+    /// nothing when no key answers to the name. A module made from an assembly
+    /// holds it alone, <paramref name="mode"/> exclusive.
     /// </summary>
-    private static void HoldKey(BatchContext batch, Database database, byte securableClass, string name)
+    private static void HoldKey(BatchContext batch, Database database, byte securableClass, string name, LockMode mode = LockMode.Shared)
     {
         while (FindSettledKey(batch, database, securableClass, name) is var (id, _))
         {
             var key = new SecurityLockKey(SecurityThing.Key, id, securableClass);
-            batch.LockSecurity(database.SecurityLocks, key, LockMode.Shared);
+            batch.LockSecurity(database.SecurityLocks, key, mode);
             if (FindKey(database, securableClass, name) is var (standing, _) && standing == id)
                 return;
-            batch.ReleaseSecurity(database.SecurityLocks, key, LockMode.Shared);
+            batch.ReleaseSecurity(database.SecurityLocks, key, mode);
         }
     }
+
+    /// <summary>
+    /// For an assembly made or dropped, ahead of its own locks: either looks
+    /// at the others, for the same content or a reference, so they go one at a
+    /// time (probed 2026-12-27 against SQL Server 2025).
+    /// </summary>
+    private static void LockAssemblies(BatchContext batch, Database database) =>
+        batch.LockSecurity(database.SecurityLocks, new(SecurityThing.KeyName, securableClass: PermissionChecker.ClassAssembly, name: ""), LockMode.Exclusive);
 
     /// <summary>
     /// <see cref="FindKey"/>, once another session's open change to the key,
@@ -362,9 +372,11 @@ partial class Simulation
             : found;
     }
 
-    /// <summary>The id and owner of the key, certificate or database scoped credential <paramref name="name"/> names.</summary>
+    /// <summary>The id and owner of the key, certificate, database scoped credential or assembly <paramref name="name"/> names.</summary>
     private static (int Id, int PrincipalId)? FindKey(Database database, byte securableClass, string name)
     {
+        if (securableClass == PermissionChecker.ClassAssembly)
+            return database.Assemblies.TryGetValue(name, out var assembly) ? (assembly.AssemblyId, assembly.PrincipalId) : null;
         var store = database.EncryptionKeys;
         lock (store.Gate)
         {

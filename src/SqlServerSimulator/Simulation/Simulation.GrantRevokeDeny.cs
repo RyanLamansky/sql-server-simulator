@@ -1229,6 +1229,7 @@ partial class Simulation
         {
             case PermissionChecker.ClassAssembly:
                 // Probed 2026-10-16 against SQL Server 2025.
+                _ = FindSettledKey(batch, database, permClass, name.Leaf);
                 return name.Count == 1 && database.Assemblies.TryGetValue(name.Leaf, out var assembly)
                     ? assembly.AssemblyId
                     : throw SimulatedSqlException.CannotFindSecurable("assembly", name.ToString());

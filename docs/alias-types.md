@@ -37,6 +37,8 @@ The simulator accepts 1- or 2-part dotted type names at every consumer site:
 - `OPENJSON` columns clause
 - `sp_executesql` parameter declarations
 
+A built-in may be written under its schema at each of them, `sys.int` or `[sys].[numeric](9, 2)`, and in `CAST`, `CONVERT` and `.value()`'s type, as scripts generated from `sys.types` write it, but not in `PARSE` (Msg 10761; probed 2026-12-27 against SQL Server 2025).
+
 All route through `Simulation.ResolveTypeReference(BatchContext, MultiPartName, Name leaf, …)` which checks `Schema.AliasTypes` first and falls back to `SqlType.GetByName` for built-ins.
 
 A length parameter at an alias-usage site (`c [dbo].[Name](100)`) raises **Msg 2716 St 3** verbatim — probe-confirmed against SQL Server 2025; distinct wording from the State-1 form that built-ins raise.

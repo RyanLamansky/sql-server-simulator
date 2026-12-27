@@ -168,13 +168,16 @@ internal sealed class ClrTypeMemberCall : Expression
     /// The T-SQL type a CLR member's type reads as: the
     /// <see cref="System.Data.SqlTypes"/> structs and plain primitives as a
     /// SQLCLR routine binds them, a string as <c>nvarchar(4000)</c>, a binary
-    /// as <c>varbinary(8000)</c>, and a registered CLR type as itself.
+    /// as <c>varbinary(8000)</c>, a <c>SqlChars</c> or <c>SqlBytes</c> as the
+    /// MAX form of either (the first probed 2026-12-27 against SQL Server
+    /// 2025), and a registered CLR type as itself.
     /// </summary>
     internal static SqlType ResultTypeOf(Type clrType, string memberName, ParserContext context)
     {
         var type = Nullable.GetUnderlyingType(clrType) ?? clrType;
         var collation = context.Batch.CurrentDatabase.Collation;
-        return type == typeof(SqlString) || type == typeof(string) || type == typeof(SqlChars) ? NVarcharSqlType.Get(4000, collation, Coercibility.CoercibleDefault)
+        return type == typeof(SqlString) || type == typeof(string) ? NVarcharSqlType.Get(4000, collation, Coercibility.CoercibleDefault)
+            : type == typeof(SqlChars) ? NVarcharSqlType.Get(SqlType.MaxLengthSentinel, collation, Coercibility.CoercibleDefault)
             : type == typeof(SqlInt32) || type == typeof(int) ? SqlType.Int32
             : type == typeof(SqlInt64) || type == typeof(long) ? SqlType.BigInt
             : type == typeof(SqlInt16) || type == typeof(short) ? SqlType.SmallInt
@@ -186,7 +189,8 @@ internal sealed class ClrTypeMemberCall : Expression
             : type == typeof(SqlMoney) ? SqlType.Money
             : type == typeof(SqlDateTime) || type == typeof(DateTime) ? SqlType.DateTime
             : type == typeof(SqlGuid) || type == typeof(Guid) ? SqlType.UniqueIdentifier
-            : type == typeof(SqlBinary) || type == typeof(byte[]) || type == typeof(SqlBytes) ? VarbinarySqlType.Get(8000)
+            : type == typeof(SqlBinary) || type == typeof(byte[]) ? VarbinarySqlType.Get(8000)
+            : type == typeof(SqlBytes) ? VarbinarySqlType.Get(SqlType.MaxLengthSentinel)
             : type == typeof(SqlXml) ? SqlType.Xml
             : ClrUserDefinedType.FindByClrType(context.Batch.CurrentDatabase, type)?.SqlType
                 ?? throw new NotSupportedException($"CLR type member '{memberName}' uses {type.FullName}, which the simulator does not map to a T-SQL type.");
@@ -223,7 +227,7 @@ internal sealed class ClrTypeMemberCall : Expression
                 var values = new object?[parameters.Length];
                 for (var i = 0; i < values.Length; i++)
                     values[i] = ArgumentToClr(this.arguments[i].Run(runtime).CoerceTo(this.parameterTypes[i]), parameters[i].ParameterType);
-                result = this.udt.Invoke(method, target, values);
+                result = ClrFunctionCall.Invoke(runtime.Batch, this.udt.Name, this.udt.Assembly, ClrAttributes.DataAccess(method), method, target, values, throwState: 2);
                 break;
         }
 

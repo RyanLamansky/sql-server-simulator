@@ -1618,8 +1618,11 @@ internal sealed partial class Selection
                 // each Execute re-runs the generator and picks up CREATE /
                 // DROP changes from earlier in the same batch.
                 // A Service Broker queue reads as a rowset of its messages too.
+                // And so does one a synonym names (probed 2026-12-27 against SQL
+                // Server 2025).
                 if (context.Batch.TryResolveQueueRowset(objectName, out var catalogView, out var catalogTargetDb)
-                    || context.Batch.TryResolveCatalogView(objectName, out catalogView, out catalogTargetDb))
+                    || context.Batch.TryResolveCatalogView(objectName, out catalogView, out catalogTargetDb)
+                    || context.Batch.TryResolveCatalogViewThroughSynonym(objectName, out catalogView, out catalogTargetDb))
                 {
                     var catalogColumnNames = new string[catalogView.Columns.Length];
                     for (var ci = 0; ci < catalogColumnNames.Length; ci++)
@@ -1680,7 +1683,7 @@ internal sealed partial class Selection
                     if (catalogView.EnforcesJoinOrder)
                         context.JoinOrderEnforced = true;
                     return new FromSource(
-                        qualifier: catalogAlias ?? catalogView.Name,
+                        qualifier: catalogAlias ?? (context.Batch.TryResolveSynonym(objectName, out _) ? objectName.Leaf : catalogView.Name),
                         columnNames: catalogColumnNames,
                         columns: catalogView.ColumnsIn(catalogTargetDb),
                         storedSchema: catalogView.ColumnsIn(catalogTargetDb),

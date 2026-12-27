@@ -115,6 +115,7 @@ partial class Simulation
         var boundIsUntypedNull = new bool[procedure.Parameters.Length];
         var boundTableValues = new HeapTable?[procedure.Parameters.Length];
         var boundCursorArgNames = new string?[procedure.Parameters.Length];
+        var boundCursorOutputs = new bool[procedure.Parameters.Length];
         // A binding error reports line 0 and names the procedure as the EXEC
         // spelled it (probed 2026-09-23).
         SimulatedSqlException BindingError(SimulatedSqlException error)
@@ -161,6 +162,7 @@ partial class Simulation
             boundIsUntypedNull[paramIndex] = arg.IsUntypedNull;
             boundTableValues[paramIndex] = arg.TableValue;
             boundCursorArgNames[paramIndex] = arg.CursorVariableName;
+            boundCursorOutputs[paramIndex] = arg.CursorOutput;
         }
 
         // Apply defaults for unbound parameters; raise Msg 201 for any
@@ -173,18 +175,23 @@ partial class Simulation
         {
             var param = procedure.Parameters[i];
             // Cursor parameters carry no scalar value / default — the body
-            // assigns the cursor, and it binds back to the caller at exit. A
-            // scalar variable passed OUTPUT there is Msg 206, and a cursor
-            // variable already holding a cursor Msg 16951, either one before
-            // the body runs (probed 2026-09-29 against SQL Server 2025).
+            // reads the cursor passed, or assigns one, which binds back to the
+            // caller at exit. Anything but a cursor variable there is Msg 206,
+            // one passed OUTPUT that holds a cursor Msg 16951, and none at all
+            // Msg 201, each before the body runs (probed 2026-09-29 and
+            // 2026-12-27 against SQL Server 2025).
             if (param.IsCursor)
             {
-                if (boundOutputSlots[i] is { } scalarSlot)
-                    throw BindingError(SimulatedSqlException.OperandTypeClash(SimulatedSqlException.FamilyRootName(scalarSlot.DeclaredType), "cursor"));
-                if (boundCursorArgNames[i] is { } callerName && outerBatch.TryGetCursorVariable(callerName, out var held) && held is not null)
+                if (boundValues[i] is not { } given || boundIsDefault[i])
+                    throw BindingError(SimulatedSqlException.ProcedureExpectsParameter(procedure.Name, param.Name));
+                if (boundCursorArgNames[i] is not { } callerName)
+                    throw BindingError(SimulatedSqlException.OperandTypeClash(boundIsUntypedNull[i] ? "NULL" : SimulatedSqlException.FamilyRootName(boundOutputSlots[i]?.DeclaredType ?? given.Type), "cursor"));
+                if (boundCursorOutputs[i] && outerBatch.TryGetCursorVariable(callerName, out var held) && held is not null)
                     throw SimulatedSqlException.CursorOutputArgumentAllocated(callerName);
                 continue;
             }
+            if (boundCursorArgNames[i] is not null)
+                throw BindingError(SimulatedSqlException.OperandTypeClash("cursor", param.TableType?.Name ?? SimulatedSqlException.FamilyRootName(param.Type)));
             if (param.TableType is { } tvpType)
             {
                 if (boundValues[i] is not { } supplied || boundIsDefault[i])
@@ -326,6 +333,7 @@ partial class Simulation
         // no output-param mutations).
         var procFrame = new ProcFrame(procedure.Name);
         List<SimulatedStatementOutcome> outcomes = [];
+        var ranToTheEnd = false;
         SimulatedSqlException? bodyError = null;
         var enteredTranCount = 0;
         // A body ending under SET IMPLICIT_TRANSACTIONS ON — the caller's or
@@ -403,12 +411,10 @@ partial class Simulation
                     ModuleSchema = procedure.TemporaryBindingDatabase is null ? procedure.Schema : null,
                     ResultSetsSink = resultSetsSink,
                 };
-                // Seed cursor parameters as unallocated cursor variables in the
-                // child frame; the body SETs and OPENs a cursor on each.
-                foreach (var param in procedure.Parameters)
+                for (var i = 0; i < procedure.Parameters.Length; i++)
                 {
-                    if (param.IsCursor)
-                        innerBatch.SetCursorVariable(param.Name, null);
+                    if (procedure.Parameters[i].IsCursor)
+                        innerBatch.SeedCursorParameter(procedure.Parameters[i].Name, outerBatch.TryGetCursorVariable(boundCursorArgNames[i]!, out var passed) ? passed : null);
                 }
                 bodyEntered = true;
                 connection.NestingLevel++;
@@ -508,12 +514,15 @@ partial class Simulation
                 while (NextBodyOutcome(streamed, ref bodyError))
                     yield return streamed.Current;
             }
+            ranToTheEnd = bodyError is null;
         }
         finally
         {
             streamed?.Dispose();
             if (bodyEntered)
             {
+                if (!ranToTheEnd)
+                    TeardownFrameCursors(innerBatch!);
                 EndCachedModuleCall(innerBatch!, planCall);
                 ExtendedEvents.XeStatementEvents.ModuleEnd(outerBatch, procedure, (long)System.Diagnostics.Stopwatch.GetElapsedTime(moduleStarted).TotalMicroseconds, enclosingModuleRows);
                 if (compiles)
@@ -562,7 +571,7 @@ partial class Simulation
                 // Only an open cursor reaches the caller; one the body left
                 // closed leaves the variable unallocated (probed 2026-09-29
                 // against SQL Server 2025).
-                if (boundCursorArgNames[i] is { } callerCursorName && innerBatch is not null
+                if (boundCursorOutputs[i] && boundCursorArgNames[i] is { } callerCursorName && innerBatch is not null
                     && innerBatch.TryGetCursorVariable(param.Name, out var producedCursor)
                     && producedCursor is { IsOpen: true })
                 {

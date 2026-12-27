@@ -190,7 +190,7 @@ public sealed class SqlConnection(string? connectionString) : DbConnection, IClo
     internal void SendResultSet(object handle, int fromRow) => this.frame!.Data!.Send(handle, fromRow);
 
     /// <summary>Runs a statement the connection issues on its own behalf, raising any error it meets.</summary>
-    internal void RunChecked(string text) => ThrowIfErrors(this.Run((text, false, [], false)).Items);
+    internal void RunChecked(string text) => ThrowIfErrors(this.Run((text, false, [], false, CommandBehavior.Default)).Items);
 
     /// <summary>Raises the errors among <paramref name="items"/> as one <see cref="SqlException"/>, if there are any.</summary>
     internal static void ThrowIfErrors(object[] items)

@@ -1,0 +1,1644 @@
+## an assembly made, beside an assembly made, then rolled back #989eeae3
+A: begin tran; declare @b varbinary(max) = (select b from bytes where i = 2); create assembly n from @b
+  A: done
+B: declare @b varbinary(max) = (select b from bytes where i = 2); create assembly n from @b
+  B waits
+A: rollback
+  A: done
+  B: done
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a dbo,n dbo]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## an assembly made, beside an assembly made, then committed #5861d3d9
+A: begin tran; declare @b varbinary(max) = (select b from bytes where i = 2); create assembly n from @b
+  A: done
+B: declare @b varbinary(max) = (select b from bytes where i = 2); create assembly n from @b
+  B waits
+A: commit
+  A: done
+  B: Msg 6246 state 1: Assembly "n" already exists in database "db".
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a dbo,n dbo]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## an assembly made, beside the assembly dropped, then rolled back #c6169e5c
+A: begin tran; declare @b varbinary(max) = (select b from bytes where i = 2); create assembly n from @b
+  A: done
+B: drop assembly a
+  B waits
+A: rollback
+  A: done
+  B: done
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [NULL]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## an assembly made, beside the assembly dropped, then committed #d0e6f198
+A: begin tran; declare @b varbinary(max) = (select b from bytes where i = 2); create assembly n from @b
+  A: done
+B: drop assembly a
+  B waits
+A: commit
+  A: done
+  B: done
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [n dbo]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## an assembly made, beside the assembly given an owner, then rolled back #ef64929f
+A: begin tran; declare @b varbinary(max) = (select b from bytes where i = 2); create assembly n from @b
+  A: done
+B: alter authorization on assembly::a to u
+  B: done
+A: rollback
+  A: done
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a u]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## an assembly made, beside the assembly given an owner, then committed #87cf9b5e
+A: begin tran; declare @b varbinary(max) = (select b from bytes where i = 2); create assembly n from @b
+  A: done
+B: alter authorization on assembly::a to u
+  B: done
+A: commit
+  A: done
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a u,n dbo]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## an assembly made, beside a grant on the assembly, then rolled back #05ac2a6e
+A: begin tran; declare @b varbinary(max) = (select b from bytes where i = 2); create assembly n from @b
+  A: done
+B: grant control on assembly::a to v
+  B: done
+A: rollback
+  A: done
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a dbo]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [v]
+
+## an assembly made, beside a grant on the assembly, then committed #ff92ffc7
+A: begin tran; declare @b varbinary(max) = (select b from bytes where i = 2); create assembly n from @b
+  A: done
+B: grant control on assembly::a to v
+  B: done
+A: commit
+  A: done
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a dbo,n dbo]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [v]
+
+## an assembly made, beside another function made over it, then rolled back #8b5d3e0c
+A: begin tran; declare @b varbinary(max) = (select b from bytes where i = 2); create assembly n from @b
+  A: done
+B: exec('create function g(@v int) returns int as external name a.UserDefinedFunctions.Doubler')
+  B: done
+A: rollback
+  A: done
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a dbo]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [g a]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## an assembly made, beside another function made over it, then committed #32997aca
+A: begin tran; declare @b varbinary(max) = (select b from bytes where i = 2); create assembly n from @b
+  A: done
+B: exec('create function g(@v int) returns int as external name a.UserDefinedFunctions.Doubler')
+  B: done
+A: commit
+  A: done
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a dbo,n dbo]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [g a]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## an assembly made, beside an assembly made under the dropped one's name, then rolled back #ded59459
+A: begin tran; declare @b varbinary(max) = (select b from bytes where i = 2); create assembly n from @b
+  A: done
+B: declare @b varbinary(max) = (select b from bytes where i = 2); create assembly a from @b
+  B: Msg 6246 state 1: Assembly "a" already exists in database "db".
+A: rollback
+  A: done
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a dbo]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## an assembly made, beside an assembly made under the dropped one's name, then committed #ab078e33
+A: begin tran; declare @b varbinary(max) = (select b from bytes where i = 2); create assembly n from @b
+  A: done
+B: declare @b varbinary(max) = (select b from bytes where i = 2); create assembly a from @b
+  B: Msg 6246 state 1: Assembly "a" already exists in database "db".
+A: commit
+  A: done
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a dbo,n dbo]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## an assembly made, beside a function made over the new one, then rolled back #05de5690
+A: begin tran; declare @b varbinary(max) = (select b from bytes where i = 2); create assembly n from @b
+  A: done
+B: exec('create function g(@v int) returns int as external name n.UserDefinedFunctions.Doubler')
+  B waits
+A: rollback
+  A: done
+  B: Msg 6528 state 1: Assembly 'n' was not found in the SQL catalog of database 'db'.
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a dbo]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## an assembly made, beside a function made over the new one, then committed #64967746
+A: begin tran; declare @b varbinary(max) = (select b from bytes where i = 2); create assembly n from @b
+  A: done
+B: exec('create function g(@v int) returns int as external name n.UserDefinedFunctions.Doubler')
+  B waits
+A: commit
+  A: done
+  B: done
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a dbo,n dbo]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [g n]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## an assembly made, beside the coming owner dropped, then rolled back #680fa8ae
+A: begin tran; declare @b varbinary(max) = (select b from bytes where i = 2); create assembly n from @b
+  A: done
+B: drop user u
+  B: done
+A: rollback
+  A: done
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a dbo]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## an assembly made, beside the coming owner dropped, then committed #9e8461a8
+A: begin tran; declare @b varbinary(max) = (select b from bytes where i = 2); create assembly n from @b
+  A: done
+B: drop user u
+  B: done
+A: commit
+  A: done
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a dbo,n dbo]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## an assembly made, beside the assemblies listed, then rolled back #e179779d
+A: begin tran; declare @b varbinary(max) = (select b from bytes where i = 2); create assembly n from @b
+  A: done
+B: select count(*) from sys.assemblies where is_user_defined = 1
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1]
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a dbo]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## an assembly made, beside the assemblies listed, then committed #69a66027
+A: begin tran; declare @b varbinary(max) = (select b from bytes where i = 2); create assembly n from @b
+  A: done
+B: select count(*) from sys.assemblies where is_user_defined = 1
+  B waits
+A: commit
+  A: done
+  B: 1 rows [2]
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a dbo,n dbo]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## an assembly made, beside a property of it read, then rolled back #a41b7864
+A: begin tran; declare @b varbinary(max) = (select b from bytes where i = 2); create assembly n from @b
+  A: done
+B: select assemblyproperty('a', 'VersionMajor')
+  B: 1 rows [1]
+A: rollback
+  A: done
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a dbo]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## an assembly made, beside a property of it read, then committed #7512a90f
+A: begin tran; declare @b varbinary(max) = (select b from bytes where i = 2); create assembly n from @b
+  A: done
+B: select assemblyproperty('a', 'VersionMajor')
+  B: 1 rows [1]
+A: commit
+  A: done
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a dbo,n dbo]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## the assembly dropped, beside an assembly made, then rolled back #4ad65002
+A: begin tran; drop assembly a
+  A: done
+B: declare @b varbinary(max) = (select b from bytes where i = 2); create assembly n from @b
+  B waits
+A: rollback
+  A: done
+  B: done
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a dbo,n dbo]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## the assembly dropped, beside an assembly made, then committed #c3bad3de
+A: begin tran; drop assembly a
+  A: done
+B: declare @b varbinary(max) = (select b from bytes where i = 2); create assembly n from @b
+  B waits
+A: commit
+  A: done
+  B: done
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [n dbo]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## the assembly dropped, beside the assembly dropped, then rolled back #5e3095dd
+A: begin tran; drop assembly a
+  A: done
+B: drop assembly a
+  B waits
+A: rollback
+  A: done
+  B: done
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [NULL]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## the assembly dropped, beside the assembly dropped, then committed #29701868
+A: begin tran; drop assembly a
+  A: done
+B: drop assembly a
+  B waits
+A: commit
+  A: done
+  B: Msg 15151 state 1: Cannot drop the assembly 'a', because it does not exist or you do not have permission.
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [NULL]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## the assembly dropped, beside the assembly given an owner, then rolled back #2cb4ef93
+A: begin tran; drop assembly a
+  A: done
+B: alter authorization on assembly::a to u
+  B waits
+A: rollback
+  A: done
+  B: done
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a u]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## the assembly dropped, beside the assembly given an owner, then committed #58829885
+A: begin tran; drop assembly a
+  A: done
+B: alter authorization on assembly::a to u
+  B waits
+A: commit
+  A: done
+  B: Msg 15151 state 1: Cannot find the assembly 'a', because it does not exist or you do not have permission.
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [NULL]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## the assembly dropped, beside a grant on the assembly, then rolled back #abd9a825
+A: begin tran; drop assembly a
+  A: done
+B: grant control on assembly::a to v
+  B waits
+A: rollback
+  A: done
+  B: done
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a dbo]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [v]
+
+## the assembly dropped, beside a grant on the assembly, then committed #96e3559b
+A: begin tran; drop assembly a
+  A: done
+B: grant control on assembly::a to v
+  B waits
+A: commit
+  A: done
+  B: Msg 15151 state 1: Cannot find the assembly 'a', because it does not exist or you do not have permission.
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [NULL]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## the assembly dropped, beside another function made over it, then rolled back #ffd9c9fe
+A: begin tran; drop assembly a
+  A: done
+B: exec('create function g(@v int) returns int as external name a.UserDefinedFunctions.Doubler')
+  B waits
+A: rollback
+  A: done
+  B: done
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a dbo]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [g a]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## the assembly dropped, beside another function made over it, then committed #48c2f3bf
+A: begin tran; drop assembly a
+  A: done
+B: exec('create function g(@v int) returns int as external name a.UserDefinedFunctions.Doubler')
+  B waits
+A: commit
+  A: done
+  B: Msg 6528 state 1: Assembly 'a' was not found in the SQL catalog of database 'db'.
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [NULL]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## the assembly dropped, beside an assembly made under the dropped one's name, then rolled back #34727238
+A: begin tran; drop assembly a
+  A: done
+B: declare @b varbinary(max) = (select b from bytes where i = 2); create assembly a from @b
+  B waits
+A: rollback
+  A: done
+  B: Msg 6246 state 1: Assembly "a" already exists in database "db".
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a dbo]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## the assembly dropped, beside an assembly made under the dropped one's name, then committed #c3219148
+A: begin tran; drop assembly a
+  A: done
+B: declare @b varbinary(max) = (select b from bytes where i = 2); create assembly a from @b
+  B waits
+A: commit
+  A: done
+  B: done
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a dbo]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## the assembly dropped, beside a function made over the new one, then rolled back #462f8754
+A: begin tran; drop assembly a
+  A: done
+B: exec('create function g(@v int) returns int as external name n.UserDefinedFunctions.Doubler')
+  B: Msg 6528 state 1: Assembly 'n' was not found in the SQL catalog of database 'db'.
+A: rollback
+  A: done
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a dbo]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## the assembly dropped, beside a function made over the new one, then committed #e9acc113
+A: begin tran; drop assembly a
+  A: done
+B: exec('create function g(@v int) returns int as external name n.UserDefinedFunctions.Doubler')
+  B: Msg 6528 state 1: Assembly 'n' was not found in the SQL catalog of database 'db'.
+A: commit
+  A: done
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [NULL]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## the assembly dropped, beside the coming owner dropped, then rolled back #366bb581
+A: begin tran; drop assembly a
+  A: done
+B: drop user u
+  B: done
+A: rollback
+  A: done
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a dbo]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## the assembly dropped, beside the coming owner dropped, then committed #f435775b
+A: begin tran; drop assembly a
+  A: done
+B: drop user u
+  B: done
+A: commit
+  A: done
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [NULL]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## the assembly dropped, beside the assemblies listed, then rolled back #2ef98142
+A: begin tran; drop assembly a
+  A: done
+B: select count(*) from sys.assemblies where is_user_defined = 1
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1]
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a dbo]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## the assembly dropped, beside the assemblies listed, then committed #9d46b431
+A: begin tran; drop assembly a
+  A: done
+B: select count(*) from sys.assemblies where is_user_defined = 1
+  B waits
+A: commit
+  A: done
+  B: 1 rows [0]
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [NULL]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## the assembly dropped, beside a property of it read, then rolled back #d13f44c2
+A: begin tran; drop assembly a
+  A: done
+B: select assemblyproperty('a', 'VersionMajor')
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1]
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a dbo]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## the assembly dropped, beside a property of it read, then committed #c8f425da
+A: begin tran; drop assembly a
+  A: done
+B: select assemblyproperty('a', 'VersionMajor')
+  B waits
+A: commit
+  A: done
+  B: 1 rows [NULL]
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [NULL]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## the assembly given an owner, beside an assembly made, then rolled back #3b4a8bae
+A: begin tran; alter authorization on assembly::a to u
+  A: done
+B: declare @b varbinary(max) = (select b from bytes where i = 2); create assembly n from @b
+  B: done
+A: rollback
+  A: done
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a dbo,n dbo]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## the assembly given an owner, beside an assembly made, then committed #c199b861
+A: begin tran; alter authorization on assembly::a to u
+  A: done
+B: declare @b varbinary(max) = (select b from bytes where i = 2); create assembly n from @b
+  B: done
+A: commit
+  A: done
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a u,n dbo]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## the assembly given an owner, beside the assembly dropped, then rolled back #38c0f55a
+A: begin tran; alter authorization on assembly::a to u
+  A: done
+B: drop assembly a
+  B waits
+A: rollback
+  A: done
+  B: done
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [NULL]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## the assembly given an owner, beside the assembly dropped, then committed #307827f1
+A: begin tran; alter authorization on assembly::a to u
+  A: done
+B: drop assembly a
+  B waits
+A: commit
+  A: done
+  B: done
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [NULL]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## the assembly given an owner, beside the assembly given an owner, then rolled back #e488dc18
+A: begin tran; alter authorization on assembly::a to u
+  A: done
+B: alter authorization on assembly::a to u
+  B waits
+A: rollback
+  A: done
+  B: done
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a u]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## the assembly given an owner, beside the assembly given an owner, then committed #e312a6e0
+A: begin tran; alter authorization on assembly::a to u
+  A: done
+B: alter authorization on assembly::a to u
+  B waits
+A: commit
+  A: done
+  B: done
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a u]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## the assembly given an owner, beside a grant on the assembly, then rolled back #c2c5dd3f
+A: begin tran; alter authorization on assembly::a to u
+  A: done
+B: grant control on assembly::a to v
+  B waits
+A: rollback
+  A: done
+  B: done
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a dbo]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [v]
+
+## the assembly given an owner, beside a grant on the assembly, then committed #6a28ee37
+A: begin tran; alter authorization on assembly::a to u
+  A: done
+B: grant control on assembly::a to v
+  B waits
+A: commit
+  A: done
+  B: done
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a u]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [v]
+
+## the assembly given an owner, beside another function made over it, then rolled back #1249e224
+A: begin tran; alter authorization on assembly::a to u
+  A: done
+B: exec('create function g(@v int) returns int as external name a.UserDefinedFunctions.Doubler')
+  B waits
+A: rollback
+  A: done
+  B: done
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a dbo]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [g a]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## the assembly given an owner, beside another function made over it, then committed #fda26fcd
+A: begin tran; alter authorization on assembly::a to u
+  A: done
+B: exec('create function g(@v int) returns int as external name a.UserDefinedFunctions.Doubler')
+  B waits
+A: commit
+  A: done
+  B: done
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a u]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [g a]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## the assembly given an owner, beside an assembly made under the dropped one's name, then rolled back #6b764723
+A: begin tran; alter authorization on assembly::a to u
+  A: done
+B: declare @b varbinary(max) = (select b from bytes where i = 2); create assembly a from @b
+  B waits
+A: rollback
+  A: done
+  B: Msg 6246 state 1: Assembly "a" already exists in database "db".
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a dbo]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## the assembly given an owner, beside an assembly made under the dropped one's name, then committed #ab35abd4
+A: begin tran; alter authorization on assembly::a to u
+  A: done
+B: declare @b varbinary(max) = (select b from bytes where i = 2); create assembly a from @b
+  B waits
+A: commit
+  A: done
+  B: Msg 6246 state 1: Assembly "a" already exists in database "db".
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a u]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## the assembly given an owner, beside a function made over the new one, then rolled back #097e3cb8
+A: begin tran; alter authorization on assembly::a to u
+  A: done
+B: exec('create function g(@v int) returns int as external name n.UserDefinedFunctions.Doubler')
+  B: Msg 6528 state 1: Assembly 'n' was not found in the SQL catalog of database 'db'.
+A: rollback
+  A: done
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a dbo]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## the assembly given an owner, beside a function made over the new one, then committed #dfeda37d
+A: begin tran; alter authorization on assembly::a to u
+  A: done
+B: exec('create function g(@v int) returns int as external name n.UserDefinedFunctions.Doubler')
+  B: Msg 6528 state 1: Assembly 'n' was not found in the SQL catalog of database 'db'.
+A: commit
+  A: done
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a u]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## the assembly given an owner, beside the coming owner dropped, then rolled back #1200c7b1
+A: begin tran; alter authorization on assembly::a to u
+  A: done
+B: drop user u
+  B waits
+A: rollback
+  A: done
+  B: done
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a dbo]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## the assembly given an owner, beside the coming owner dropped, then committed #2b14b205
+A: begin tran; alter authorization on assembly::a to u
+  A: done
+B: drop user u
+  B waits
+A: commit
+  A: done
+  B: Msg 15154 state 1: The database principal owns an assembly and cannot be dropped.
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a u]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## the assembly given an owner, beside the assemblies listed, then rolled back #cbe6ca75
+A: begin tran; alter authorization on assembly::a to u
+  A: done
+B: select count(*) from sys.assemblies where is_user_defined = 1
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1]
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a dbo]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## the assembly given an owner, beside the assemblies listed, then committed #1d5cd95c
+A: begin tran; alter authorization on assembly::a to u
+  A: done
+B: select count(*) from sys.assemblies where is_user_defined = 1
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1]
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a u]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## the assembly given an owner, beside a property of it read, then rolled back #26d3445b
+A: begin tran; alter authorization on assembly::a to u
+  A: done
+B: select assemblyproperty('a', 'VersionMajor')
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1]
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a dbo]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## the assembly given an owner, beside a property of it read, then committed #0a3b440c
+A: begin tran; alter authorization on assembly::a to u
+  A: done
+B: select assemblyproperty('a', 'VersionMajor')
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1]
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a u]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## a grant on the assembly, beside an assembly made, then rolled back #4e69edd9
+A: begin tran; grant control on assembly::a to v
+  A: done
+B: declare @b varbinary(max) = (select b from bytes where i = 2); create assembly n from @b
+  B: done
+A: rollback
+  A: done
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a dbo,n dbo]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## a grant on the assembly, beside an assembly made, then committed #177df6e2
+A: begin tran; grant control on assembly::a to v
+  A: done
+B: declare @b varbinary(max) = (select b from bytes where i = 2); create assembly n from @b
+  B: done
+A: commit
+  A: done
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a dbo,n dbo]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [v]
+
+## a grant on the assembly, beside the assembly dropped, then rolled back #e3f5fbe8
+A: begin tran; grant control on assembly::a to v
+  A: done
+B: drop assembly a
+  B waits
+A: rollback
+  A: done
+  B: done
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [NULL]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## a grant on the assembly, beside the assembly dropped, then committed #e27b2b9e
+A: begin tran; grant control on assembly::a to v
+  A: done
+B: drop assembly a
+  B waits
+A: commit
+  A: done
+  B: done
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [NULL]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## a grant on the assembly, beside the assembly given an owner, then rolled back #07a0a564
+A: begin tran; grant control on assembly::a to v
+  A: done
+B: alter authorization on assembly::a to u
+  B waits
+A: rollback
+  A: done
+  B: done
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a u]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## a grant on the assembly, beside the assembly given an owner, then committed #d2a474f9
+A: begin tran; grant control on assembly::a to v
+  A: done
+B: alter authorization on assembly::a to u
+  B waits
+A: commit
+  A: done
+  B: done
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a u]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## a grant on the assembly, beside a grant on the assembly, then rolled back #b45093b9
+A: begin tran; grant control on assembly::a to v
+  A: done
+B: grant control on assembly::a to v
+  B waits
+A: rollback
+  A: done
+  B: done
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a dbo]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [v]
+
+## a grant on the assembly, beside a grant on the assembly, then committed #8fa6c29f
+A: begin tran; grant control on assembly::a to v
+  A: done
+B: grant control on assembly::a to v
+  B waits
+A: commit
+  A: done
+  B: done
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a dbo]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [v]
+
+## a grant on the assembly, beside another function made over it, then rolled back #b0cd421c
+A: begin tran; grant control on assembly::a to v
+  A: done
+B: exec('create function g(@v int) returns int as external name a.UserDefinedFunctions.Doubler')
+  B waits
+A: rollback
+  A: done
+  B: done
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a dbo]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [g a]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## a grant on the assembly, beside another function made over it, then committed #c5e95aef
+A: begin tran; grant control on assembly::a to v
+  A: done
+B: exec('create function g(@v int) returns int as external name a.UserDefinedFunctions.Doubler')
+  B waits
+A: commit
+  A: done
+  B: done
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a dbo]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [g a]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [v]
+
+## a grant on the assembly, beside an assembly made under the dropped one's name, then rolled back #f36f68b0
+A: begin tran; grant control on assembly::a to v
+  A: done
+B: declare @b varbinary(max) = (select b from bytes where i = 2); create assembly a from @b
+  B: Msg 6246 state 1: Assembly "a" already exists in database "db".
+A: rollback
+  A: done
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a dbo]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## a grant on the assembly, beside an assembly made under the dropped one's name, then committed #2ed1fa94
+A: begin tran; grant control on assembly::a to v
+  A: done
+B: declare @b varbinary(max) = (select b from bytes where i = 2); create assembly a from @b
+  B: Msg 6246 state 1: Assembly "a" already exists in database "db".
+A: commit
+  A: done
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a dbo]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [v]
+
+## a grant on the assembly, beside a function made over the new one, then rolled back #405bc95a
+A: begin tran; grant control on assembly::a to v
+  A: done
+B: exec('create function g(@v int) returns int as external name n.UserDefinedFunctions.Doubler')
+  B: Msg 6528 state 1: Assembly 'n' was not found in the SQL catalog of database 'db'.
+A: rollback
+  A: done
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a dbo]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## a grant on the assembly, beside a function made over the new one, then committed #61f4ef0f
+A: begin tran; grant control on assembly::a to v
+  A: done
+B: exec('create function g(@v int) returns int as external name n.UserDefinedFunctions.Doubler')
+  B: Msg 6528 state 1: Assembly 'n' was not found in the SQL catalog of database 'db'.
+A: commit
+  A: done
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a dbo]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [v]
+
+## a grant on the assembly, beside the coming owner dropped, then rolled back #c0fe64b7
+A: begin tran; grant control on assembly::a to v
+  A: done
+B: drop user u
+  B waits
+A: rollback
+  A: done
+  B: done
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a dbo]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## a grant on the assembly, beside the coming owner dropped, then committed #77b05b54
+A: begin tran; grant control on assembly::a to v
+  A: done
+B: drop user u
+  B waits
+A: commit
+  A: done
+  B: done
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a dbo]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [v]
+
+## a grant on the assembly, beside the assemblies listed, then rolled back #4d3de49b
+A: begin tran; grant control on assembly::a to v
+  A: done
+B: select count(*) from sys.assemblies where is_user_defined = 1
+  B: 1 rows [1]
+A: rollback
+  A: done
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a dbo]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## a grant on the assembly, beside the assemblies listed, then committed #6bae764c
+A: begin tran; grant control on assembly::a to v
+  A: done
+B: select count(*) from sys.assemblies where is_user_defined = 1
+  B: 1 rows [1]
+A: commit
+  A: done
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a dbo]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [v]
+
+## a grant on the assembly, beside a property of it read, then rolled back #e215d80b
+A: begin tran; grant control on assembly::a to v
+  A: done
+B: select assemblyproperty('a', 'VersionMajor')
+  B: 1 rows [1]
+A: rollback
+  A: done
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a dbo]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## a grant on the assembly, beside a property of it read, then committed #4661b21a
+A: begin tran; grant control on assembly::a to v
+  A: done
+B: select assemblyproperty('a', 'VersionMajor')
+  B: 1 rows [1]
+A: commit
+  A: done
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a dbo]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [v]
+
+## a function made over it, beside an assembly made, then rolled back #6cc9c0bc
+A: begin tran; exec('create function f(@v int) returns int as external name a.UserDefinedFunctions.Doubler')
+  A: done
+B: declare @b varbinary(max) = (select b from bytes where i = 2); create assembly n from @b
+  B: done
+A: rollback
+  A: done
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a dbo,n dbo]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## a function made over it, beside an assembly made, then committed #07b3346a
+A: begin tran; exec('create function f(@v int) returns int as external name a.UserDefinedFunctions.Doubler')
+  A: done
+B: declare @b varbinary(max) = (select b from bytes where i = 2); create assembly n from @b
+  B: done
+A: commit
+  A: done
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a dbo,n dbo]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [f a]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## a function made over it, beside the assembly dropped, then rolled back #188dad73
+A: begin tran; exec('create function f(@v int) returns int as external name a.UserDefinedFunctions.Doubler')
+  A: done
+B: drop assembly a
+  B waits
+A: rollback
+  A: done
+  B: done
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [NULL]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## a function made over it, beside the assembly dropped, then committed #31210b06
+A: begin tran; exec('create function f(@v int) returns int as external name a.UserDefinedFunctions.Doubler')
+  A: done
+B: drop assembly a
+  B waits
+A: commit
+  A: done
+  B: Msg 6590 state 1: DROP ASSEMBLY failed because 'a' is referenced by object 'f'.
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a dbo]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [f a]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## a function made over it, beside the assembly given an owner, then rolled back #2096bcdc
+A: begin tran; exec('create function f(@v int) returns int as external name a.UserDefinedFunctions.Doubler')
+  A: done
+B: alter authorization on assembly::a to u
+  B waits
+A: rollback
+  A: done
+  B: done
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a u]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## a function made over it, beside the assembly given an owner, then committed #5085c35d
+A: begin tran; exec('create function f(@v int) returns int as external name a.UserDefinedFunctions.Doubler')
+  A: done
+B: alter authorization on assembly::a to u
+  B waits
+A: commit
+  A: done
+  B: done
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a u]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [f a]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## a function made over it, beside a grant on the assembly, then rolled back #b2b22e33
+A: begin tran; exec('create function f(@v int) returns int as external name a.UserDefinedFunctions.Doubler')
+  A: done
+B: grant control on assembly::a to v
+  B waits
+A: rollback
+  A: done
+  B: done
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a dbo]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [v]
+
+## a function made over it, beside a grant on the assembly, then committed #b3aac523
+A: begin tran; exec('create function f(@v int) returns int as external name a.UserDefinedFunctions.Doubler')
+  A: done
+B: grant control on assembly::a to v
+  B waits
+A: commit
+  A: done
+  B: done
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a dbo]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [f a]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [v]
+
+## a function made over it, beside another function made over it, then rolled back #c0660ae1
+A: begin tran; exec('create function f(@v int) returns int as external name a.UserDefinedFunctions.Doubler')
+  A: done
+B: exec('create function g(@v int) returns int as external name a.UserDefinedFunctions.Doubler')
+  B waits
+A: rollback
+  A: done
+  B: done
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a dbo]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [g a]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## a function made over it, beside another function made over it, then committed #2a2450fa
+A: begin tran; exec('create function f(@v int) returns int as external name a.UserDefinedFunctions.Doubler')
+  A: done
+B: exec('create function g(@v int) returns int as external name a.UserDefinedFunctions.Doubler')
+  B waits
+A: commit
+  A: done
+  B: done
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a dbo]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [f a,g a]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## a function made over it, beside an assembly made under the dropped one's name, then rolled back #949bb606
+A: begin tran; exec('create function f(@v int) returns int as external name a.UserDefinedFunctions.Doubler')
+  A: done
+B: declare @b varbinary(max) = (select b from bytes where i = 2); create assembly a from @b
+  B waits
+A: rollback
+  A: done
+  B: Msg 6246 state 1: Assembly "a" already exists in database "db".
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a dbo]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## a function made over it, beside an assembly made under the dropped one's name, then committed #732199ea
+A: begin tran; exec('create function f(@v int) returns int as external name a.UserDefinedFunctions.Doubler')
+  A: done
+B: declare @b varbinary(max) = (select b from bytes where i = 2); create assembly a from @b
+  B waits
+A: commit
+  A: done
+  B: Msg 6246 state 1: Assembly "a" already exists in database "db".
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a dbo]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [f a]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## a function made over it, beside a function made over the new one, then rolled back #820fa8d4
+A: begin tran; exec('create function f(@v int) returns int as external name a.UserDefinedFunctions.Doubler')
+  A: done
+B: exec('create function g(@v int) returns int as external name n.UserDefinedFunctions.Doubler')
+  B: Msg 6528 state 1: Assembly 'n' was not found in the SQL catalog of database 'db'.
+A: rollback
+  A: done
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a dbo]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## a function made over it, beside a function made over the new one, then committed #add5d2a7
+A: begin tran; exec('create function f(@v int) returns int as external name a.UserDefinedFunctions.Doubler')
+  A: done
+B: exec('create function g(@v int) returns int as external name n.UserDefinedFunctions.Doubler')
+  B: Msg 6528 state 1: Assembly 'n' was not found in the SQL catalog of database 'db'.
+A: commit
+  A: done
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a dbo]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [f a]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## a function made over it, beside the coming owner dropped, then rolled back #88065f63
+A: begin tran; exec('create function f(@v int) returns int as external name a.UserDefinedFunctions.Doubler')
+  A: done
+B: drop user u
+  B: done
+A: rollback
+  A: done
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a dbo]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## a function made over it, beside the coming owner dropped, then committed #35b7a1a4
+A: begin tran; exec('create function f(@v int) returns int as external name a.UserDefinedFunctions.Doubler')
+  A: done
+B: drop user u
+  B: done
+A: commit
+  A: done
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a dbo]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [f a]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## a function made over it, beside the assemblies listed, then rolled back #a74a9b90
+A: begin tran; exec('create function f(@v int) returns int as external name a.UserDefinedFunctions.Doubler')
+  A: done
+B: select count(*) from sys.assemblies where is_user_defined = 1
+  B: 1 rows [1]
+A: rollback
+  A: done
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a dbo]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## a function made over it, beside the assemblies listed, then committed #4ae80ba8
+A: begin tran; exec('create function f(@v int) returns int as external name a.UserDefinedFunctions.Doubler')
+  A: done
+B: select count(*) from sys.assemblies where is_user_defined = 1
+  B: 1 rows [1]
+A: commit
+  A: done
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a dbo]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [f a]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## a function made over it, beside a property of it read, then rolled back #c3d42c9e
+A: begin tran; exec('create function f(@v int) returns int as external name a.UserDefinedFunctions.Doubler')
+  A: done
+B: select assemblyproperty('a', 'VersionMajor')
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1]
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a dbo]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [NULL]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## a function made over it, beside a property of it read, then committed #05975466
+A: begin tran; exec('create function f(@v int) returns int as external name a.UserDefinedFunctions.Doubler')
+  A: done
+B: select assemblyproperty('a', 'VersionMajor')
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1]
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a dbo]
+O: select string_agg(concat(o.name, ' ', a.name), ',') within group (order by o.name) from sys.assembly_modules m join sys.objects o on o.object_id = m.object_id join sys.assemblies a on a.assembly_id = m.assembly_id
+  1 rows [f a]
+O: select string_agg(user_name(grantee_principal_id), ',') from sys.database_permissions where class = 5
+  1 rows [NULL]
+
+## a drop of nothing holds nothing: none there #a4fd84b4
+A: exec('create function f(@v int) returns int as external name a.UserDefinedFunctions.Doubler')
+  A: done
+A: begin tran; drop assembly if exists z
+  A: done
+B: select count(*) from sys.assemblies where is_user_defined = 1
+  B: 1 rows [1]
+B: declare @b varbinary(max) = (select b from bytes where i = 2); create assembly n from @b
+  B: done
+B: drop assembly if exists z
+  B: done
+A: rollback
+  A: done
+
+## a drop of nothing holds nothing: refused #0bd2be1f
+A: exec('create function f(@v int) returns int as external name a.UserDefinedFunctions.Doubler')
+  A: done
+A: begin tran; begin try drop assembly z end try begin catch end catch
+  A: done
+B: select count(*) from sys.assemblies where is_user_defined = 1
+  B: 1 rows [1]
+B: declare @b varbinary(max) = (select b from bytes where i = 2); create assembly n from @b
+  B: done
+B: drop assembly if exists z
+  B: done
+A: rollback
+  A: done
+
+## a drop of nothing holds nothing: depended on #47e90897
+A: exec('create function f(@v int) returns int as external name a.UserDefinedFunctions.Doubler')
+  A: done
+A: begin tran; begin try drop assembly a end try begin catch end catch
+  A: done
+B: select count(*) from sys.assemblies where is_user_defined = 1
+  B: 1 rows [1]
+B: declare @b varbinary(max) = (select b from bytes where i = 2); create assembly n from @b
+  B: done
+B: drop assembly if exists z
+  B: done
+A: rollback
+  A: done
+
+## the assembly dropped, beside the assembly read by name #71d22735
+A: begin tran; drop assembly a
+  A: done
+B: select count(*) from sys.assemblies where name = 'a'
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [1]
+B?
+
+## a grant on the assembly, beside the assembly read by name #1144622b
+A: begin tran; grant control on assembly::a to v
+  A: done
+B: select count(*) from sys.assemblies where name = 'a'
+  B: 1 rows [1]
+A: rollback
+  A: done
+B?
+
+## the coming owner dropped, beside the assembly read by name #51b68a17
+A: begin tran; drop user u
+  A: done
+B: select count(*) from sys.assemblies where name = 'a'
+  B: 1 rows [1]
+A: rollback
+  A: done
+B?
+
+## an assembly made takes the bytes of a variable, an expression or a literal #3a758485
+A: declare @b varbinary(8000) = (select b from bytes where i = 2); create assembly n from substring(@b, 1, 8000) with permission_set = safe
+  A: done
+A: declare @b varbinary(8000); create assembly m from @b
+  A: Msg 6503 state 11: Assembly 'm' was not found in the SQL catalog.
+A: declare @i int = 5; create assembly m from @i
+  A: Msg 6566 state 3: CREATE ASSEMBLY failed because the assembly source parameter 1 is not a valid expression.
+A: drop assembly n, nosuch
+  A: Msg 15151 state 1: Cannot drop the assembly 'nosuch', because it does not exist or you do not have permission.
+O: select string_agg(name, ',') within group (order by name) from sys.assemblies where is_user_defined = 1
+  1 rows [a,n]
+

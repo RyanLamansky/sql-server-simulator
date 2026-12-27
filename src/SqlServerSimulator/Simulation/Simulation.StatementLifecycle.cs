@@ -806,12 +806,13 @@ partial class Simulation
                 connection.AttentionEndedWrite = batch.CurrentStatement.WritesRows && !batch.IsSkipping
                     && batch.TriggerFrame is null && !connection.XactAbort;
             }
-            // Class 13 = deadlock victim. Real undoes the victim's work and
+            // A deadlock victim, by its number: RAISERROR may raise any error
+            // at its severity, 13. Real undoes the victim's work and
             // releases its locks before the error reaches anyone; a TRY that
             // will catch it finds the transaction open and doomed, while
             // uncaught it ends the transaction (probed 2026-10-03 against
             // SQL Server 2025).
-            if (ex.Class == 13 && connection.CurrentTransaction is { } victim)
+            if (ex.Number == 1205 && connection.CurrentTransaction is { } victim)
             {
                 if (connection.OpenTryFrames > 0 && !victim.Doomed)
                     victim.UndoAsDeadlockVictim();

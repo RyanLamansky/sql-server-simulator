@@ -385,7 +385,8 @@ internal sealed class StatementContext
     /// inside the transaction real opens for it: <c>@@TRANCOUNT</c> read
     /// there counts that one too, so an auto-commit <c>INSERT … VALUES
     /// (@@TRANCOUNT)</c> stores 2 and one under a single <c>BEGIN TRAN</c>
-    /// stores 2 as well (probed 2026-09-26 against SQL Server 2025).
+    /// stores 2 as well, and so does a <c>SELECT @@TRANCOUNT … INTO</c>
+    /// (probed 2026-09-26 and 2026-12-27 against SQL Server 2025).
     /// </summary>
     public bool TransactedWrite;
 

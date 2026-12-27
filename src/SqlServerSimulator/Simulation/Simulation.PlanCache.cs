@@ -202,7 +202,7 @@ public sealed partial class Simulation
             ex.AttentionSettled = true;
             connection.AttentionEndedWrite = false;
         }
-        if (ex.Class == 13 && connection.CurrentTransaction is { } victim)
+        if (ex.Number == 1205 && connection.CurrentTransaction is { } victim)
         {
             if (connection.OpenTryFrames > 0 && !victim.Doomed)
                 victim.UndoAsDeadlockVictim();

@@ -163,7 +163,7 @@ partial class Simulation
     /// for a queue, otherwise the batch's Msg 208 (or a synonym's Msg 5313) for <paramref name="name"/>.
     /// </summary>
     private static SimulatedSqlException MissingDmlTargetError(BatchContext batch, MultiPartName name) =>
-        BatchContext.IsTableVariableName(name.Leaf)
+        BatchContext.IsTableVariableName(name)
             ? SimulatedSqlException.MustDeclareTableVariable(name.Leaf)
             : batch.TryResolveQueue(name, out var queue)
             ? SimulatedSqlException.QueueCannotBeUpdated(queue.Name)
@@ -180,7 +180,7 @@ partial class Simulation
     /// </summary>
     private static void NoteWriteTable(BatchContext batch, MultiPartName name, HeapTable table, string verb, bool persistent = false)
     {
-        if (BatchContext.IsTableVariableName(name.Leaf))
+        if (BatchContext.IsTableVariableName(name))
             batch.CurrentStatement.TransactedWrite = false;
         if (table.IsTableValuedParameter)
             throw SimulatedSqlException.TableValuedParameterIsReadOnly(name.Leaf);

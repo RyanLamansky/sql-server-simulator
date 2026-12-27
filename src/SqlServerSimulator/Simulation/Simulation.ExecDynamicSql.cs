@@ -260,7 +260,7 @@ partial class Simulation
         }
 
         // Remaining args: positional/named values bound to declared params.
-        var argumentValues = new List<(string? Name, SqlValue Value, VariableSlot? OutputSlot, bool IsUntypedNull, HeapTable? Table, bool IsDefault)>();
+        var argumentValues = new List<(string? Name, SqlValue Value, VariableSlot? OutputSlot, bool IsUntypedNull, HeapTable? Table, bool IsDefault, (string Name, bool Output)? Cursor)>();
         while (hasMoreArgs)
         {
             context.MoveNextRequired();
@@ -274,8 +274,8 @@ partial class Simulation
             else if (sawNamedArgument)
                 throw SimulatedSqlException.MustPassParameterAsNamed(3 + argumentValues.Count);
             var isUntypedNull = context.Token is ReservedKeyword { Keyword: Keyword.Null };
-            var (argValue, argOutputSlot) = ParseSpExecuteSqlValueArg(context, batch, out var argTable, out var argIsDefault);
-            argumentValues.Add((argName, argValue, argOutputSlot, isUntypedNull, argTable, argIsDefault));
+            var (argValue, argOutputSlot) = ParseSpExecuteSqlValueArg(context, batch, out var argTable, out var argIsDefault, out var argCursor);
+            argumentValues.Add((argName, argValue, argOutputSlot, isUntypedNull, argTable, argIsDefault, argCursor));
             hasMoreArgs = context.Token is Operator { Character: ',' };
         }
 
@@ -336,6 +336,7 @@ partial class Simulation
             error.PinLine(argumentValues.Count > 0 ? 0 : 1);
         var preDeclared = new Dictionary<string, VariableSlot>(BatchContext.VariableNameComparer);
         Dictionary<string, HeapTable>? tableArguments = null;
+        List<CursorArgument>? cursorArguments = null;
         var outputBindings = new List<(SpExecuteSqlParam Param, VariableSlot CallerSlot)>();
         try
         {
@@ -346,6 +347,7 @@ partial class Simulation
                 var boundOutputSlots = new VariableSlot?[declaredParams.Count];
                 var boundIsUntypedNull = new bool[declaredParams.Count];
                 var boundTables = new HeapTable?[declaredParams.Count];
+                var boundCursors = new (string Name, bool Output)?[declaredParams.Count];
                 // Real checks the declarations for completeness *before* it
                 // complains about a name it doesn't recognize, so an unknown name
                 // alongside a missing declared one reports the missing one
@@ -354,7 +356,7 @@ partial class Simulation
                 var sawUnknownName = false;
                 if (declaredParams.Count == 0 && argumentValues.Count > 0)
                     throw SimulatedSqlException.ArgumentsSuppliedToParameterlessRoutine("").PinLine(0);
-                foreach (var (name, value, outputSlot, isUntypedNull, table, isDefault) in argumentValues)
+                foreach (var (name, value, outputSlot, isUntypedNull, table, isDefault, cursor) in argumentValues)
                 {
                     int idx;
                     if (name is null)
@@ -387,6 +389,7 @@ partial class Simulation
                         continue;
                     bound[idx] = table is null ? value : null;
                     boundTables[idx] = table;
+                    boundCursors[idx] = cursor;
                     boundOutputSlots[idx] = outputSlot;
                     boundIsUntypedNull[idx] = isUntypedNull;
                 }
@@ -407,6 +410,18 @@ partial class Simulation
                             CloneTableValuedArgument(tableType, param.Name, batch, boundTables[i]);
                         continue;
                     }
+                    if (param.IsCursor && (bound[i] is not null || boundTables[i] is not null))
+                    {
+                        if (boundCursors[i] is not var (callerCursor, takesBack))
+                            throw SimulatedSqlException.OperandTypeClash(boundIsUntypedNull[i] ? "NULL" : boundTables[i]?.DeclaredTableType?.Name ?? SimulatedSqlException.FamilyRootName(bound[i]!.Value.Type), "cursor").PinLine(0);
+                        _ = batch.TryGetCursorVariable(callerCursor, out var held);
+                        if (takesBack && held is not null)
+                            throw SimulatedSqlException.CursorOutputArgumentAllocated(callerCursor);
+                        (cursorArguments ??= []).Add(new(param.Name, held, takesBack ? callerCursor : null));
+                        continue;
+                    }
+                    if (boundCursors[i] is not null)
+                        throw SimulatedSqlException.OperandTypeClash("cursor", SimulatedSqlException.FamilyRootName(param.Type)).PinLine(0);
                     if (boundTables[i] is { } misplacedTable)
                         throw SimulatedSqlException.OperandTypeClash(misplacedTable.DeclaredTableType?.Name ?? "table", SimulatedSqlException.FamilyRootName(param.Type)).PinLine(0);
                     // Every declared parameter without a default has to be
@@ -474,7 +489,8 @@ partial class Simulation
                 : throw SimulatedSqlException.DatabaseDoesNotExist(calledInDatabase),
             streams: streams,
             declarations: "sp_executesql " + paramDefsText,
-            resultSetsSink: resultSetsSink);
+            resultSetsSink: resultSetsSink,
+            cursorArguments: cursorArguments);
         List<SimulatedStatementOutcome> outcomes = [];
         SimulatedSqlException? failure = null;
         using (var sent = (resultSets?.Shapes is null ? dynamicBatch : ApplyResultSetsContract(dynamicBatch, resultSetsSink)).GetEnumerator())
@@ -600,19 +616,22 @@ partial class Simulation
     /// position rule — sp_executesql's grammar is more permissive.
     /// </summary>
     private static (SqlValue Value, VariableSlot? OutputSlot) ParseSpExecuteSqlValueArg(ParserContext context, BatchContext batch) =>
-        ParseSpExecuteSqlValueArg(context, batch, out _, out _);
+        ParseSpExecuteSqlValueArg(context, batch, out _, out _, out _);
 
     /// <summary>
     /// <see cref="ParseSpExecuteSqlValueArg(ParserContext, BatchContext)"/>
     /// for a trailing value argument, which may also be a table variable — a
     /// table-valued parameter's value, reported through
-    /// <paramref name="table"/> — or <c>DEFAULT</c>, which leaves the
-    /// parameter unsupplied (probed 2026-10-04 against SQL Server 2025).
+    /// <paramref name="table"/> — a cursor variable, by its name and whether it
+    /// is written <c>OUTPUT</c>, or <c>DEFAULT</c>, which leaves the
+    /// parameter unsupplied (probed 2026-10-04 and 2026-12-27 against SQL
+    /// Server 2025).
     /// </summary>
-    private static (SqlValue Value, VariableSlot? OutputSlot) ParseSpExecuteSqlValueArg(ParserContext context, BatchContext batch, out HeapTable? table, out bool isDefault)
+    private static (SqlValue Value, VariableSlot? OutputSlot) ParseSpExecuteSqlValueArg(ParserContext context, BatchContext batch, out HeapTable? table, out bool isDefault, out (string Name, bool Output)? cursor)
     {
         table = null;
         isDefault = false;
+        cursor = null;
         if (context.Token is ReservedKeyword { Keyword: Keyword.Default })
         {
             isDefault = true;
@@ -630,6 +649,15 @@ partial class Simulation
         }
         if (context.Token is AtPrefixedString varRef)
         {
+            if (batch.HasCursorVariable(varRef.Value))
+            {
+                context.MoveNextOptional();
+                var output = context.Token is UnquotedString { ContextualKeyword: ContextualKeyword.Output or ContextualKeyword.Out };
+                if (output)
+                    context.MoveNextOptional();
+                cursor = (varRef.Value, output);
+                return (SqlValue.Null(SqlType.Int32), null);
+            }
             var slot = batch.GetVariableSlot(varRef.Value);
             context.MoveNextOptional();
             VariableSlot? outputSlot = null;
@@ -790,6 +818,29 @@ partial class Simulation
                 return declarationErrors.Count == 0 ? parameters : throw SimulatedSqlException.Aggregate(declarationErrors);
             }
 
+            // A cursor is CURSOR alone, a procedure's VARYING being Msg 10725
+            // here (probed 2026-12-27 against SQL Server 2025).
+            if (defContext.Token is ReservedKeyword { Keyword: Keyword.Cursor })
+            {
+                if (defContext.GetNextOptional() is ReservedKeyword { Keyword: Keyword.Varying })
+                    throw SimulatedSqlException.VaryingNotAllowed();
+                var takesBack = defContext.Token is UnquotedString { ContextualKeyword: ContextualKeyword.Output or ContextualKeyword.Out };
+                if (takesBack)
+                    defContext.MoveNextOptional();
+                parameters.Add(new SpExecuteSqlParam(name.Value, SqlType.Int32, null, takesBack, defaultValue: null, isCursor: true));
+                if (defContext.Token is Operator { Character: ',' })
+                {
+                    committed?.Add(parameters[^1]);
+                    defContext.MoveNextRequired();
+                    continue;
+                }
+                if (defContext.Token is not Operator { Character: ')' })
+                    throw SimulatedSqlException.SyntaxErrorNear(defContext);
+                if (defContext.GetNextOptional() is not null)
+                    throw SimulatedSqlException.BatchParametersNotValid();
+                return declarationErrors.Count == 0 ? parameters : throw SimulatedSqlException.Aggregate(declarationErrors);
+            }
+
             // Type parsing reuses the procedure-parameter type grammar.
             SqlType type;
             int? declaredMaxLength;
@@ -933,7 +984,8 @@ partial class Simulation
         string? declarations = null,
         ResultSetsSink? resultSetsSink = null,
         bool apiServerCursor = false,
-        UndeclaredParameterDeduction? describedParameters = null)
+        UndeclaredParameterDeduction? describedParameters = null,
+        List<CursorArgument>? cursorArguments = null)
     {
         var nestingLevels = viaSystemProcedure ? 2 : 1;
         var connection = outerBatch.Connection;
@@ -959,6 +1011,8 @@ partial class Simulation
             ApiServerCursor = apiServerCursor,
             DescribedParameters = describedParameters,
         };
+        foreach (var argument in cursorArguments ?? [])
+            innerBatch.SeedCursorParameter(argument.Name, argument.Passed);
 
         connection.NestingLevel += nestingLevels;
         var enteredDatabase = connection.CurrentDatabase;
@@ -1056,10 +1110,17 @@ partial class Simulation
                 while (NextBodyOutcome(streamed, ref batchError))
                     yield return streamed.Current;
             }
+            // A cursor the batch opened goes back as a procedure's does.
+            foreach (var argument in batchError is null && cursorArguments is not null ? cursorArguments : [])
+            {
+                if (argument.CallerVariable is { } caller && innerBatch.TryGetCursorVariable(argument.Name, out var produced) && produced is { IsOpen: true })
+                    RebindCursorVariable(outerBatch, caller, produced);
+            }
         }
         finally
         {
             streamed?.Dispose();
+            TeardownFrameCursors(innerBatch);
             EndCachedPlanBatch(innerBatch);
             connection.NestingLevel -= nestingLevels;
             // A USE inside the dynamic batch binds for that batch only — the
@@ -1129,13 +1190,28 @@ partial class Simulation
     }
 
     /// <summary>
+    /// A cursor argument of <c>sp_executesql</c>: the parameter, the cursor the
+    /// caller's variable holds, and that variable where it was written
+    /// <c>OUTPUT</c>, which takes back the cursor the batch opened.
+    /// </summary>
+    private readonly struct CursorArgument(string name, Cursor? passed, string? callerVariable)
+    {
+        public readonly string Name = name;
+        public readonly Cursor? Passed = passed;
+        public readonly string? CallerVariable = callerVariable;
+    }
+
+    /// <summary>
     /// One parameter declared in an sp_executesql parameter-declaration
     /// string. Distinct from <see cref="ProcedureParameter"/> because
     /// sp_executesql params have no defaults — every declared param must be
     /// bound by a positional/named arg.
     /// </summary>
-    private readonly struct SpExecuteSqlParam(string name, SqlType type, int? declaredMaxLength, bool isOutput, SqlValue? defaultValue, TableType? tableType = null, (XmlSchemaCollection Collection, bool Document)? xml = null)
+    private readonly struct SpExecuteSqlParam(string name, SqlType type, int? declaredMaxLength, bool isOutput, SqlValue? defaultValue, TableType? tableType = null, (XmlSchemaCollection Collection, bool Document)? xml = null, bool isCursor = false)
     {
+        /// <summary>Whether it is declared <c>CURSOR</c>, <see cref="Type"/> then standing for nothing.</summary>
+        public readonly bool IsCursor = isCursor;
+
         public readonly string Name = name;
         public readonly SqlType Type = type;
 

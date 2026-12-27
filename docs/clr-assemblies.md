@@ -62,11 +62,15 @@ CREATE TRIGGER <name> ON { <table> | <view> | DATABASE } [WITH <options>] { AFTE
 
 `PERMISSION_SET` defaults to `SAFE`.
 `CREATE ASSEMBLY`'s `AUTHORIZATION` names the assembly's owner, `dbo` without it, and a principal that isn't there is Msg 6242 (probed 2026-12-27 against SQL Server 2025) → [`permissions.md`](permissions.md#ownership).
-`FROM '<path>'` raises `NotSupportedException`: it doesn't read the simulation's server disk yet.
+The bytes are any scalar expression of a binary type, a variable say; NULL is Msg 6503 naming the assembly being made and another type Msg 6566 (probed 2026-12-27).
+Text is a path, which raises `NotSupportedException`: it doesn't read the simulation's server disk yet, nor take a second assembly's bytes after a comma, unless they are the first's again.
 
 The class segment is commonly bracketed (`asm.[Namespace.Class].Method`) because a namespace-qualified name contains dots; the object-name parser keeps a bracketed segment whole, so both spellings resolve.
 
 `CREATE AGGREGATE` is the odd one out: its parameter list needs its parentheses (`@v int` bare is Msg 102), `EXTERNAL NAME` follows `RETURNS` with no `AS` (Msg 156 at `AS`), and it names a class alone — a method segment is Msg 102 at its dot.
+
+`DROP ASSEMBLY` naming one that isn't there is Msg 15151 and drops none of its list.
+Both statements roll back, the modules' code with them, and hold what they changed to the transaction's end: two of them go one at a time, a module or type made from an assembly holds it alone, and `sys.assemblies` and `ASSEMBLYPROPERTY` wait for them (`scenarios/assemblies.txt`, captured 2026-12-27) → [`locking.md`](locking.md#security-changes-across-transactions).
 
 Assemblies are **database-scoped**, living in `Database.Assemblies` rather than on a `Schema`, and carry an `assembly_id` rather than an `object_id`.
 User assembly ids start at 65536, a fresh database's first on real (probed 2026-09-28; a server that has seen other assemblies was observed handing out 65538).
@@ -273,9 +277,12 @@ Real's report also shows `SmiEventSink_Default.DispatchMessages` under the pipe'
 The keyword and its value are case-insensitive; any other keyword but `Type System Version` beside it is the provider's `InvalidOperationException`, and any other connection string is the code-access-security `SecurityException` in a `SAFE` assembly.
 Who may open it:
 
-- A procedure or trigger always; a function or a table-valued function's init method only when its `SqlFunction` attribute sets `DataAccess` or `SystemDataAccess` to `Read` — otherwise `Open` throws the no-data-access refusal — and `FillRow`, an aggregate and a type's members never.
+- A procedure or trigger always; a function, a table-valued function's init method or a CLR type's method only when its `SqlFunction` or `SqlMethod` attribute sets `DataAccess` or `SystemDataAccess` to `Read` (a type's method probed 2026-12-27, tSQLt's `Private::TableToString` being one) — otherwise `Open` throws the no-data-access refusal — and `FillRow`, an aggregate and a type's properties never.
 - A function marked so reads `SqlContext.Pipe` and `TriggerContext` as null; one marked `SystemDataAccessKind.Read` alone reads the catalog but no user table, view or function (**Msg 589** state 3), and a function's command that writes — DML to a table, `SELECT … INTO`, `CREATE TABLE`, the transaction statements, `PRINT` — is **Msg 443** at state 2, raised as the command reaches that statement and ending its batch there, so `SELECT 7; INSERT …; SELECT 8` reads 7 and then the error (probed 2026-10-06 against SQL Server 2025).
 - One per routine at a time ("The context connection is already in use."), one reader at a time on it, and a command on a connection holding a `SqlTransaction` must name it; `PacketSize` and `WorkstationId` refuse, and an open connection reports the session's database, an empty data source and the server version.
+
+`GetSchemaTable` answers the table a client's reader does ([`data-reader.md`](data-reader.md#getschematable-answers-sqlclients-table)), under `CommandBehavior.KeyInfo` with the key columns the query left out, hidden.
+A `hierarchyid` or spatial value is an object that writes itself as real's `Microsoft.SqlServer.Types` instance does, and is nothing more.
 
 A command's outcomes follow the provider:
 
@@ -342,10 +349,13 @@ The strong-named case is unprobed.
 - Auto-generated `assembly_id` values start at 65536 and increment, which is what a fresh database showed (probed 2026-09-28); a server that has seen other assemblies hands out later ids.
 - The `Microsoft.SqlServer.Types` system row reports a fixed SQL Server 2025 RTM `create_date` / `modify_date` rather than a resource-database build stamp.
 
+**Divergence**: a routine's `Environment.NewLine`, and with it `StringBuilder.AppendLine` and `TextWriter.WriteLine`, is the host's, so `\n` where the simulator runs on Linux or macOS and `\r\n` on real, whose CLR is Windows' on every platform.
+Of tSQLt 1.0.8083's own tests, run here on Linux and on real, 39 of 1,070 differ for that alone, one for a message text `sys.messages` lacks here, and one for a record's CLR type column (2026-12-27).
+
 ## Not modeled yet
 
 - A CLR parameter, return value, UDT member or `SqlMetaData` column of a type the marshaller doesn't map raises `NotSupportedException` when called.
-- **Context-connection shapes**: a function's `SELECT` over a side-effecting built-in (real's Msg 443 names it `SELECT WITHOUT QUERY`) and its `EXEC sp_executesql` (Msg 557) run; `GetSchemaTable`, `ExecuteXmlReader`, the async methods and `FireInfoMessageEventOnUserErrors`; a `SqlTransaction` the server's own rollback ended; a type's members and an aggregate marked to read data; and the `hierarchyid` and spatial columns as their `Microsoft.SqlServer.Types` instances (a reader serves their bytes).
+- **Context-connection shapes**: a function's `SELECT` over a side-effecting built-in (real's Msg 443 names it `SELECT WITHOUT QUERY`) and its `EXEC sp_executesql` (Msg 557) run; `ExecuteXmlReader`, the async methods and `FireInfoMessageEventOnUserErrors`; a `SqlTransaction` the server's own rollback ended; a type's properties and an aggregate marked to read data; and the `hierarchyid` and spatial columns as their `Microsoft.SqlServer.Types` instances, or a `SqlDataRecord`'s of any CLR type, so `GetSqlBytes` over such a column and a parameter made from its value fail.
 - **Connections other than the context connection** from an `EXTERNAL_ACCESS` or `UNSAFE` assembly throw `NotSupportedException` inside Msg 6522 rather than connecting.
 - CLR type members beyond the modeled shapes: a member through a three-part column name, an `UPDATE … FROM` alias target's mutator, `SqlMethod(OnNullCall = false)` / `InvokeIfReceiverIsNull`, `SqlFacet` on a member, `ValidationMethodName`, and the `IsDeterministic` / `IsPrecise` flags a persisted computed column or index would read.
 - A CLR type as `sql_variant`'s base, in a partition function or an index's `INCLUDE`, an `ALTER ASSEMBLY` that re-shapes a registered class, and a client-side materialized instance (`GetValue` returns the bytes).

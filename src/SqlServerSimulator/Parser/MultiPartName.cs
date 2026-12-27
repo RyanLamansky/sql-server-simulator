@@ -113,7 +113,7 @@ internal readonly struct MultiPartName
     /// SQL Server 2025).
     /// </summary>
     public MultiPartName WithoutOmittedLeading() =>
-        new(this.p1, this.p2!, this.p3, this.p4, this.Count, 0, this.SchemaOmitted);
+        new(this.p1, this.p2!, this.p3, this.p4, this.Count, 0, this.SchemaOmitted, this.LeafDelimited, this.FromText);
 
     /// <summary>
     /// Returns a new <see cref="MultiPartName"/> with <paramref name="next"/>

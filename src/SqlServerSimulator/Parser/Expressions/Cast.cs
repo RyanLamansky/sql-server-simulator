@@ -51,7 +51,7 @@ internal sealed class Cast : Expression
         var typeName = TypeNameSynonyms.TryFoldMultiWordType(context)
             ?? context.Token as Name
             ?? throw SimulatedSqlException.SyntaxErrorNear(context);
-        this.targetReportsNumeric = ReportsNumeric(typeName);
+        this.targetReportsNumeric = ReportsNumeric(typeName) || Simulation.IsNumericTypeWord(context);
         if (Simulation.TryParseXmlCastTarget(context, typeName) is var (collection, document))
             (this.targetType, this.targetMaxLength, this.TargetCollection, this.targetDocument) = (SqlType.Xml, null, collection, document);
         else
@@ -477,6 +477,10 @@ internal sealed class Cast : Expression
                 var written = string.Join('.', parts);
                 throw SimulatedSqlException.CannotFindDataTypeInCast(written, state: context.Batch.TryResolveAliasType(new MultiPartName(parts[0]).WithAddedPart(parts[1]), out _) ? (byte)2 : (byte)1);
             }
+            // A vector named so needs no dimension count, and gets 30, where
+            // one named alone does (probed 2026-12-27 against SQL Server 2025).
+            if (context.Token is not Operator { Character: '(' } && BuiltInToken.Equals(typeName.Value, "vector"))
+                declaredMaxLength = 30;
         }
         else if (context.Batch.TryResolveAliasType(new MultiPartName(typeName.Value), out var alias))
         {

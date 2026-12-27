@@ -110,6 +110,7 @@ internal static partial class BuiltInResources
         ("sys.symmetric_keys", false, [new(SecurityThing.Keys, securableClass: PermissionChecker.ClassSymmetricKey)]),
         ("sys.key_encryptions", false, [new(SecurityThing.Keys, securableClass: PermissionChecker.ClassSymmetricKey)]),
         ("sys.database_scoped_credentials", false, [new(SecurityThing.Keys, securableClass: PermissionChecker.ClassScopedCredential)]),
+        ("sys.assemblies", false, [new(SecurityThing.Keys, securableClass: PermissionChecker.ClassAssembly)]),
         ("sys.sysusers", false, [new(SecurityThing.Principals)]),
         ("sys.syspermissions", false, [new(SecurityThing.Permissions, 0), new(SecurityThing.Permissions, 1)]),
         ("sys.sysprotects", false, [new(SecurityThing.Permissions, 0), new(SecurityThing.Permissions, 1)]),

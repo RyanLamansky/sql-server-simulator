@@ -28,6 +28,7 @@ public sealed class SqlDataReader : DbDataReader
     private ContextResultSet? current;
     private int row = -1;
     private bool closed;
+    private DataTable? schemaTable;
 
     internal SqlDataReader(SqlConnection connection, object[] items, int recordsAffected, bool closeConnection)
     {
@@ -43,7 +44,21 @@ public sealed class SqlDataReader : DbDataReader
         ? throw new InvalidOperationException("Invalid attempt to call FieldCount when reader is closed.")
         : this.current?.Names.Length ?? 0;
 
-    public override int VisibleFieldCount => this.FieldCount;
+    // CommandBehavior.KeyInfo adds the keys it has to, hidden, after the rest.
+    public override int VisibleFieldCount
+    {
+        get
+        {
+            var visible = this.FieldCount;
+            if (visible != 0)
+            {
+                foreach (DataRow column in this.GetSchemaTable().Rows)
+                    visible -= column["IsHidden"] is true ? 1 : 0;
+            }
+
+            return visible;
+        }
+    }
 
     public override bool HasRows => this.current is { Rows.Length: > 0 };
 
@@ -261,7 +276,8 @@ public sealed class SqlDataReader : DbDataReader
 
     public override IEnumerator GetEnumerator() => new DbEnumerator(this, this.closeConnection);
 
-    public override DataTable GetSchemaTable() => throw new NotSupportedException("SqlDataReader.GetSchemaTable over the context connection is not modeled by the simulator.");
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    public override DataTable GetSchemaTable() => this.schemaTable ??= this.Current.SchemaTable();
 
     protected override void Dispose(bool disposing)
     {
@@ -278,6 +294,7 @@ public sealed class SqlDataReader : DbDataReader
     internal bool MoveToNextResultSet()
     {
         this.current = null;
+        this.schemaTable = null;
         this.row = -1;
         List<SqlError>? errors = null;
         while (this.nextItem < this.items.Length)

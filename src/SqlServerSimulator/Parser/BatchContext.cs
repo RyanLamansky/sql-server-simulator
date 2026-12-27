@@ -2083,6 +2083,23 @@ internal sealed partial class BatchContext
     public void SetCursorVariable(string name, Cursor? cursor) =>
         (this.CursorVariables ??= new(TableVariableNameComparer))[name] = cursor;
 
+    /// <summary>
+    /// Seeds the cursor parameter <paramref name="name"/> with the cursor the
+    /// caller passed, if any, which the frame then refers to as well.
+    /// </summary>
+    public void SeedCursorParameter(string name, Cursor? passed)
+    {
+        if (passed is not null)
+            passed.VariableRefCount++;
+        this.SetCursorVariable(name, passed);
+        _ = (this.cursorParameters ??= new(TableVariableNameComparer)).Add(name);
+    }
+
+    /// <summary>Whether the cursor variable <paramref name="name"/> is a parameter, which <c>CURSOR_STATUS</c> knows nothing of (probed 2026-12-27 against SQL Server 2025).</summary>
+    public bool IsCursorParameter(string name) => this.cursorParameters?.Contains(name) == true;
+
+    private HashSet<string>? cursorParameters;
+
     /// <summary>The frame's LOCAL cursor <paramref name="name"/>, when it declares one.</summary>
     public bool TryGetLocalCursor(string name, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Cursor? cursor)
     {

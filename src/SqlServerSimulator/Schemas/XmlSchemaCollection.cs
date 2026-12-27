@@ -221,6 +221,7 @@ internal sealed class XmlSchemaCollection(
             var settings = new System.Xml.XmlReaderSettings { ConformanceLevel = System.Xml.ConformanceLevel.Fragment };
             using var reader = System.Xml.XmlReader.Create(new System.IO.StringReader(xsdText), settings);
             _ = reader.Read();
+            var unread = false;
             while (!reader.EOF)
             {
                 if (reader.NodeType != System.Xml.XmlNodeType.Element)
@@ -230,9 +231,12 @@ internal sealed class XmlSchemaCollection(
                 }
                 if (ReadSchemaDocument(reader) is { } schema)
                     _ = set.Add(schema);
+                else
+                    unread = true;
             }
 
-            if (set.Count == 0)
+            // An empty collection declares nothing, so validates nothing.
+            if (set.Count == 0 && unread)
                 return null;
             set.Compile();
             return set;
@@ -248,8 +252,10 @@ internal sealed class XmlSchemaCollection(
     /// <summary>
     /// The schema documents <paramref name="text"/> holds, for a <c>CREATE</c>
     /// or an <c>ALTER … ADD</c>: text holding an element that is no
-    /// <c>xsd:schema</c> document, or none at all, is Msg 2378 (probed
-    /// 2026-10-21 against SQL Server 2025 for both statements). Null when the
+    /// <c>xsd:schema</c> document, or characters outside one, is Msg 2378,
+    /// where nothing but blanks, comments and processing instructions is an
+    /// empty collection (probed 2026-10-21 and 2026-12-27 against SQL Server
+    /// 2025 for both statements). Null when the
     /// object model can't read a schema document there, which the compile
     /// checks refuse as real does.
     /// </summary>
@@ -263,6 +269,8 @@ internal sealed class XmlSchemaCollection(
             _ = reader.Read();
             while (!reader.EOF)
             {
+                if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA)
+                    throw SimulatedSqlException.XmlSchemaDocumentExpected();
                 if (reader.NodeType != XmlNodeType.Element)
                 {
                     _ = reader.Read();
@@ -282,7 +290,7 @@ internal sealed class XmlSchemaCollection(
         {
             return null;
         }
-        return documents.Count == 0 ? throw SimulatedSqlException.XmlSchemaDocumentExpected() : documents;
+        return documents;
     }
 
     /// <summary>

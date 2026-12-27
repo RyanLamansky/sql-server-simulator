@@ -58,8 +58,23 @@ internal sealed class ClrFunctionCall(ClrScalarFunction function, Expression?[] 
         }
 
         var entry = this.function.Entry;
-        var contextConnection = entry.Assembly.UsesServerContext && this.function.ReadsData
-            ? new Simulation.ClrContextConnection(runtime.Batch, this.function.Name, entry.Assembly, pipe: null, triggerFrame: null, isFunction: true, restrictsUserData: !this.function.DataAccess.User)
+        var result = Invoke(runtime.Batch, this.function.Name, entry.Assembly, this.function.DataAccess, entry.Method!, target: null, values, this.function.ThrowState);
+        var returned = ClrTypeMarshaller.FromClr(result, this.function.ReturnType);
+        return ClrTypeMarshaller.OverflowedWidth(returned, this.function.ReturnType) is { } width
+            ? throw SimulatedSqlException.ClrRoutineThrew(this.function.Name, ClrExceptionReport.Truncation(returned.AsString.Length, width), state: 2)
+            : returned;
+    }
+
+    /// <summary>
+    /// Calls a function, or a CLR type's method, under the routine context it
+    /// gets: with a context connection when it is marked to read data
+    /// (<paramref name="access"/>), and a throw reported as Msg 6522 at
+    /// <paramref name="throwState"/> naming <paramref name="routineName"/>.
+    /// </summary>
+    internal static object? Invoke(BatchContext batch, string routineName, SqlAssembly assembly, (bool User, bool System) access, MethodBase method, object? target, object?[]? values, byte throwState)
+    {
+        var contextConnection = assembly.UsesServerContext && (access.User || access.System)
+            ? new Simulation.ClrContextConnection(batch, routineName, assembly, pipe: null, triggerFrame: null, isFunction: true, restrictsUserData: !access.User)
             : null;
         object? result = null;
         string? report = null;
@@ -67,12 +82,12 @@ internal sealed class ClrFunctionCall(ClrScalarFunction function, Expression?[] 
         try
         {
             using (CultureScope.Clr())
-            using (entry.Assembly.UsesServerContext ? ClrHost.Enter(pipe: null, contextConnection: contextConnection) : default(ClrHost.RoutineScope?))
-                result = entry.Method!.Invoke(null, values);
+            using (assembly.UsesServerContext ? ClrHost.Enter(pipe: null, contextConnection: contextConnection) : default(ClrHost.RoutineScope?))
+                result = method.Invoke(target, values);
         }
         catch (TargetInvocationException ex) when (ex.InnerException is not null)
         {
-            report = ClrExceptionReport.Describe(ex.InnerException, entry.Method);
+            report = ClrExceptionReport.Describe(ex.InnerException, method);
         }
         finally
         {
@@ -80,14 +95,8 @@ internal sealed class ClrFunctionCall(ClrScalarFunction function, Expression?[] 
         }
 
         if (report is not null)
-            throw ending ?? SimulatedSqlException.ClrRoutineThrew(this.function.Name, report, this.function.ThrowState);
-        if (ending is not null)
-            throw ending;
-
-        var returned = ClrTypeMarshaller.FromClr(result, this.function.ReturnType);
-        return ClrTypeMarshaller.OverflowedWidth(returned, this.function.ReturnType) is { } width
-            ? throw SimulatedSqlException.ClrRoutineThrew(this.function.Name, ClrExceptionReport.Truncation(returned.AsString.Length, width), state: 2)
-            : returned;
+            throw ending ?? SimulatedSqlException.ClrRoutineThrew(routineName, report, throwState);
+        return ending is null ? result : throw ending;
     }
 
     internal override string DebugDisplay() =>

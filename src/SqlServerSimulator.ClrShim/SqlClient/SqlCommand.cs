@@ -129,7 +129,7 @@ public sealed class SqlCommand : DbCommand, ICloneable
     [MethodImpl(MethodImplOptions.NoInlining)]
     public new SqlDataReader ExecuteReader(CommandBehavior behavior)
     {
-        var (items, recordsAffected, _) = this.Run(nameof(this.ExecuteReader), toPipe: false);
+        var (items, recordsAffected, _) = this.Run(nameof(this.ExecuteReader), toPipe: false, behavior);
         var reader = new SqlDataReader(this.Connection!, items, recordsAffected, (behavior & CommandBehavior.CloseConnection) != 0);
         this.Connection!.OpenReader = reader;
         try
@@ -152,7 +152,7 @@ public sealed class SqlCommand : DbCommand, ICloneable
     /// <summary><c>SqlPipe.ExecuteAndSend</c>: runs the command with its outcomes going straight to the routine's client, raising its errors after.</summary>
     internal void ExecuteToPipe() => SqlConnection.ThrowIfErrors(this.Run(nameof(this.ExecuteNonQuery), toPipe: true).Items);
 
-    private ContextResult Run(string method, bool toPipe)
+    private ContextResult Run(string method, bool toPipe, CommandBehavior behavior = CommandBehavior.Default)
     {
         var open = this.Connection ?? throw new InvalidOperationException($"{method}: Connection property has not been initialized.");
         if (open.State != ConnectionState.Open)
@@ -176,7 +176,7 @@ public sealed class SqlCommand : DbCommand, ICloneable
         for (var i = 0; i < parameters.Length; i++)
             described[i] = parameters[i].Describe();
 
-        var result = open.Run((this.commandText, this.CommandType == CommandType.StoredProcedure, described, toPipe));
+        var result = open.Run((this.commandText, this.CommandType == CommandType.StoredProcedure, described, toPipe, behavior));
         var outputValues = result.OutputValues;
         for (var i = 0; i < parameters.Length; i++)
         {

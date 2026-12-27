@@ -331,7 +331,7 @@ partial class Simulation
             return null;
         if (batch.TryResolveView(name, out var view))
             return view.OutputColumns;
-        if (batch.TryResolveTable(name, out var table) && !BatchContext.IsTableVariableName(table.Name))
+        if (batch.TryResolveTable(name, out var table) && !table.IsTableVariable)
             return table.Columns;
         var qualified = name.Count == 1 ? new MultiPartName(Database.DefaultSchemaName).WithAddedPart(name.Leaf) : name;
         return batch.TryResolveFunction(qualified, out var function)

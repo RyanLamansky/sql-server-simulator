@@ -2815,6 +2815,8 @@ internal sealed partial class Selection
                     context.MoveNextRequired();
                     intoTarget = BatchContext.TableDefinitionName(context, BatchContext.ParseObjectName(context));
                     intoDataSpace = ParseOptionalIntoDataSpace(context);
+                    // A row of constants is computed before the write starts.
+                    context.Batch.CurrentStatement.TransactedWrite = true;
                     continue;
 
                 // WHERE / GROUP BY / HAVING with no FROM clause. All three are
@@ -4306,7 +4308,12 @@ internal sealed partial class Selection
         // `SELECT CAST('a' AS int)` where running it raises Msg 245.
         var referencesOuterColumns = containsSubquery || parseBatch.IsSkipping || parseBatch.Connection.FmtOnly;
         foreach (var expression in expressions)
+        {
             expression.VisitColumnReferences(_ => referencesOuterColumns = true);
+            // @@TRANCOUNT counts the write of a SELECT … INTO, whose INTO may
+            // come after this.
+            expression.Walk(ref referencesOuterColumns, static (node, _, ref deferred) => !(deferred |= node is TranCountExpression));
+        }
 
         // A FROM-less SELECT holds no sources, so every name it can't hand to an
         // enclosing scope is unbindable — which makes a *qualified* one Msg 4104

@@ -618,6 +618,7 @@ partial class Simulation
     private static void ChangeAssemblyOwner(ParserContext context, string assemblyName, string? ownerName)
     {
         var database = context.CurrentDatabase;
+        LockKeyToChange(context.Batch, database, PermissionChecker.ClassAssembly, assemblyName, ownerName);
         if (!database.Assemblies.TryGetValue(assemblyName, out var assembly))
             throw SimulatedSqlException.CannotFindSecurable("assembly", assemblyName);
         RejectUnknownNewOwner(database, ownerName);

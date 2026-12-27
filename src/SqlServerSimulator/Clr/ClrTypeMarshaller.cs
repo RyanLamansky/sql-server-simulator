@@ -381,11 +381,23 @@ internal static class ClrTypeMarshaller
             DateTimeOffsetSqlType => value.AsDateTimeOffset,
             VectorSqlType => ToSqlString(SimulatedDbDataReader.ClientString(value), fallback),
             JsonSqlType => ToSqlString(value.AsString, fallback),
-            HierarchyIdSqlType or SpatialSqlType or RowVersionSqlType or ImageSqlType or BinarySqlType or VarbinarySqlType => new SqlBinary(value.AsBytes),
+            HierarchyIdSqlType => new SystemTypeValue(HierarchyIdSqlType.PathToString(value.AsHierarchyId)),
+            SpatialSqlType => new SystemTypeValue(value.AsString),
+            RowVersionSqlType or ImageSqlType or BinarySqlType or VarbinarySqlType => new SqlBinary(value.AsBytes),
             VarcharSqlType or NVarcharSqlType or CharSqlType or NCharSqlType or TextSqlType or NTextSqlType or SystemNameSqlType
                 => ToSqlString(value.AsString, type.Collation ?? fallback),
             _ => ToClr(value, providerType),
         };
+    }
+
+    /// <summary>
+    /// A <c>hierarchyid</c> or spatial value as a routine reads it, standing
+    /// for the <c>Microsoft.SqlServer.Types</c> object real hands out, which
+    /// writes itself as this does.
+    /// </summary>
+    private sealed class SystemTypeValue(string text)
+    {
+        public override string ToString() => text;
     }
 
     /// <summary>

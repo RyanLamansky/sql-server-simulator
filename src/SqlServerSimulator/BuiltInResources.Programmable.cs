@@ -1318,7 +1318,7 @@ internal static partial class BuiltInResources
                         SqlValue.FromByte(precision),
                         SqlValue.FromByte(scale),
                         SqlValue.FromBoolean(param.IsOutput),
-                        falseBit,
+                        SqlValue.FromBoolean(param.IsCursor),
                         // Only a CLR module reports its parameters' defaults
                         // (probed 2026-09-28 against SQL Server 2025).
                         proc.ClrEntry is not null && param.Default is not null ? trueBit : falseBit,

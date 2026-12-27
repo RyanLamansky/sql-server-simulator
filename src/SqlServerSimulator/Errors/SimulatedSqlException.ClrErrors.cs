@@ -51,8 +51,12 @@ partial class SimulatedSqlException
     /// <c>AssemblyRef</c> against its own catalog of .NET Framework
     /// assemblies plus the registered user assemblies.
     /// </summary>
-    internal static SimulatedSqlException ReferencedAssemblyNotInCatalog(string referenceName) =>
-        new($"Assembly '{referenceName}' was not found in the SQL catalog.", 6503, 16, 12);
+    internal static SimulatedSqlException ReferencedAssemblyNotInCatalog(string referenceName, byte state = 12) =>
+        new($"Assembly '{referenceName}' was not found in the SQL catalog.", 6503, 16, state);
+
+    /// <summary>Mimics SQL Server error 6566: what <c>CREATE ASSEMBLY</c> reads its bytes from holds neither bytes nor a path.</summary>
+    internal static SimulatedSqlException AssemblySourceNotValid(int position) =>
+        new($"CREATE ASSEMBLY failed because the assembly source parameter {position} is not a valid expression.", 6566, 16, 3);
 
     /// <summary>
     /// Msg 10342: an <c>EXTERNAL_ACCESS</c> or <c>UNSAFE</c> assembly, which

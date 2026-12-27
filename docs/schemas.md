@@ -177,6 +177,8 @@ A missing schema, or one the principal can't alter, is Msg 2760 ending only the 
 `ExpandSynonym` rewrites a name to its base ahead of resolution at the two EXEC entry points, and `RemoteWrite.ForTarget` expands before testing the server segment so a write through a synonym whose base is four-part lands on the linked server, as does an `EXEC` of one naming a remote procedure.
 Reference sites that ship, all probe-confirmed against real: FROM-source table / view, INSERT / UPDATE / DELETE / MERGE targets, `EXEC syn` (procedure base), `SELECT dbo.syn(1)` (scalar-function base), `FROM dbo.syn(1)` (TVF base), and cross-database bases for both reads and writes.
 
+- **A system object's base**: a catalog view, DMV or `INFORMATION_SCHEMA` view reads under the synonym's name, and a system procedure runs (probed 2026-12-27 against SQL Server 2025).
+  Not modeled yet: one over a system table-valued function, `sys.dm_exec_sql_text` for instance, which is Msg 5313 here.
 - **Missing base at first use** → **Msg 5313** ("Synonym '<n>' refers to an invalid object."), the name rendered as written at the use site.
   State 1 when the base names nothing, State 224 when it names an object the reference can't use (a procedure or sequence in a FROM clause).
   Raised from `BatchContext.UnresolvableObjectName`, which the FROM and DML sites throw in place of the plain Msg 208.

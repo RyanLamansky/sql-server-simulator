@@ -192,13 +192,13 @@ partial class Simulation
         var returnArgument = bound[0]!.Value;
         if (returnArgument.OutputSlot is { } scalar)
             throw SimulatedSqlException.OperandTypeClash(SimulatedSqlException.FamilyRootName(scalar.DeclaredType), "cursor").PinLine(0);
-        if (returnArgument.CursorVariableName is { } variable && batch.TryGetCursorVariable(variable, out var held) && held is not null)
+        if (returnArgument is { CursorOutput: true, CursorVariableName: { } variable } && batch.TryGetCursorVariable(variable, out var held) && held is not null)
             throw SimulatedSqlException.CursorOutputArgumentAllocated(variable);
 
         var values = new SqlValue?[parameters.Length];
         for (var i = 0; i < parameters.Length; i++)
             values[i] = bound[i + 1]!.Value.Value;
-        return (returnArgument.CursorVariableName, values);
+        return (returnArgument.CursorOutput ? returnArgument.CursorVariableName : null, values);
     }
 
     /// <summary>1 local, 2 global, 3 variable, or -1 for anything else.</summary>

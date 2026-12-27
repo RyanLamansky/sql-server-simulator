@@ -5049,7 +5049,7 @@ public sealed partial class Simulation
     private static string? TransactionNameFromVariable(BatchContext batch, string variable)
     {
         var slot = batch.GetVariableSlot(variable);
-        if (slot.DeclaredType is not (VarcharSqlType or NVarcharSqlType or CharSqlType or NCharSqlType))
+        if (slot.DeclaredType is not (VarcharSqlType or NVarcharSqlType or CharSqlType or NCharSqlType or SystemNameSqlType))
             throw SimulatedSqlException.TransactionNameTypeInvalid(SimulatedSqlException.FamilyRootName(slot.DeclaredType));
         if (slot.Value.IsNull)
             return null;

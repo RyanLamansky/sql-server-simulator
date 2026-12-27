@@ -243,7 +243,7 @@ partial class Simulation
     private static void ParseMissingMergeTail(ParserContext context, MultiPartName targetName)
     {
         context.MoveNextRequired();
-        if (!BatchContext.IsTableVariableName(targetName.Leaf))
+        if (!BatchContext.IsTableVariableName(targetName))
             Selection.ValidateDmlTargetHints(Selection.ParseOptionalTableHints(context, allowLegacyParenForm: false), targetName.ToString(), "MERGE");
         if (context.Token is ReservedKeyword { Keyword: Keyword.As })
             context.MoveNextRequired();

@@ -55,7 +55,7 @@ internal sealed class ConvertExpression : Expression
         var typeName = TypeNameSynonyms.TryFoldMultiWordType(context)
             ?? context.Token as Name
             ?? throw SimulatedSqlException.SyntaxErrorNear(context);
-        this.targetReportsNumeric = Cast.ReportsNumeric(typeName);
+        this.targetReportsNumeric = Cast.ReportsNumeric(typeName) || Simulation.IsNumericTypeWord(context);
         if (Simulation.TryParseXmlCastTarget(context, typeName) is var (collection, document))
             (this.targetType, this.targetMaxLength, this.TargetCollection, this.targetDocument) = (SqlType.Xml, null, collection, document);
         else

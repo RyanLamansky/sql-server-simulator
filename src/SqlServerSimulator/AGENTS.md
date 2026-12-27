@@ -150,6 +150,7 @@ Each names what to go through; the linked doc has the why.
 - A new way into a session's engine first waits out background production (`SimulatedDbConnection.JoinBackgroundProduction`) → [`data-reader.md`](../../docs/data-reader.md).
 - A loop over a streaming command's outcomes passes over `SimulatedRowsProduced`, and a body run by gathering its outcomes into a list is one no request pauses inside → [`control-flow.md`](../../docs/control-flow.md).
 - A path that runs a module body sets `BatchContext.ModuleSchema` and enters `ModuleDatabaseScope` → [`schemas.md`](../../docs/schemas.md).
+  Whatever runs a body, a dynamic batch's too, releases its cursors as it leaves (`TeardownFrameCursors`), by an error or not → [`cursors.md`](../../docs/cursors.md#scope-global-vs-local).
 
 ### Events, audits and messages
 

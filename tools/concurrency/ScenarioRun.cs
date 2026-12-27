@@ -25,10 +25,11 @@ internal sealed partial class ScenarioRun(string connectionString, string databa
     private const string DropEverything = """
         declare @sql nvarchar(max) = '';
         select @sql += concat('alter table ', quotename(object_schema_name(parent_object_id)), '.', quotename(object_name(parent_object_id)), ' drop constraint ', quotename(name), ';') from sys.foreign_keys;
-        select @sql += concat('drop ', case type when 'V' then 'view ' when 'P' then 'procedure ' when 'SN' then 'synonym ' when 'SO' then 'sequence ' else 'function ' end, quotename(schema_name(schema_id)), '.', quotename(name), ';') from sys.objects where type in ('V', 'P', 'FN', 'IF', 'TF', 'SN', 'SO');
+        select @sql += concat('drop ', case type when 'V' then 'view ' when 'P' then 'procedure ' when 'SN' then 'synonym ' when 'SO' then 'sequence ' else 'function ' end, quotename(schema_name(schema_id)), '.', quotename(name), ';') from sys.objects where type in ('V', 'P', 'FN', 'IF', 'TF', 'FS', 'SN', 'SO');
         select @sql += isnull((select string_agg(concat('drop table ', quotename(schema_name(schema_id)), '.', quotename(name)), ';') within group (order by is_edge desc) from sys.tables), '');
         select @sql += concat(';drop type ', quotename(schema_name(schema_id)), '.', quotename(name)) from sys.types where is_user_defined = 1;
         select @sql += concat(';drop symmetric key ', quotename(name)) from sys.symmetric_keys where name not like '#%';
+        select @sql += concat(';drop assembly ', quotename(name)) from sys.assemblies where is_user_defined = 1;
         select @sql += concat(';drop certificate ', quotename(name)) from sys.certificates where name not like '#%';
         select @sql += concat(';drop asymmetric key ', quotename(name)) from sys.asymmetric_keys;
         select @sql += concat(';drop database scoped credential ', quotename(name)) from sys.database_scoped_credentials;

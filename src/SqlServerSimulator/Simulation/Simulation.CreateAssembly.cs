@@ -11,7 +11,8 @@ partial class Simulation
 {
     /// <summary>
     /// Parses
-    /// <c>CREATE ASSEMBLY name [AUTHORIZATION owner] FROM 0x… [WITH PERMISSION_SET = {SAFE|EXTERNAL_ACCESS|UNSAFE}]</c>.
+    /// <c>CREATE ASSEMBLY name [AUTHORIZATION owner] FROM bytes [, …] [WITH PERMISSION_SET = {SAFE|EXTERNAL_ACCESS|UNSAFE}]</c>,
+    /// the bytes any scalar expression of a binary type.
     /// Cursor on entry: the <c>ASSEMBLY</c> word (matched by the CREATE
     /// dispatcher).
     /// </summary>
@@ -23,9 +24,8 @@ partial class Simulation
     /// all — that happens lazily on first invocation.
     /// </para>
     /// <para>
-    /// Real SQL Server accepts <c>FROM '&lt;path&gt;'</c> as well; the
-    /// simulator has no server-side filesystem to read from, so only the
-    /// binary-literal form is modeled.
+    /// Real SQL Server reads text there as a path; the simulator has no
+    /// server-side filesystem to read from, so only bytes are modeled.
     /// </para>
     /// <para>
     /// <c>clr enabled</c> does <em>not</em> gate this statement on real SQL
@@ -52,16 +52,20 @@ partial class Simulation
         if (context.Token is not ReservedKeyword { Keyword: Keyword.From })
             throw SimulatedSqlException.SyntaxErrorNear(context);
 
-        var contentToken = context.GetNextRequired();
-        if (contentToken is not Literal { Value: { IsNull: false } content } || content.Type is not VarbinarySqlType)
+        var sources = new List<Expression>();
+        do
         {
-            throw contentToken is Literal
-                ? new NotSupportedException("CREATE ASSEMBLY ... FROM '<path>' is not modeled — the simulator has no server-side filesystem. Supply the assembly as a binary literal (FROM 0x...).")
-                : SimulatedSqlException.SyntaxErrorNear(context);
+            context.MoveNextRequired();
+            using (context.EnterScalarOnlyOperand())
+            {
+                sources.Add(Expression.Parse(context));
+                if (context.ScalarOnlyColumnReference is not null)
+                    throw Expression.ScalarOnlyOperandError(context);
+            }
         }
+        while (context.Token is Operator { Character: ',' });
 
         var permissionSet = AssemblyPermissionSet.Safe;
-        context.MoveNextOptional();
         if (context.Token is ReservedKeyword { Keyword: Keyword.With })
         {
             if (context.GetNextRequired() is not Name permissionWord
@@ -97,8 +101,36 @@ partial class Simulation
         if (ownerName is not null && !context.CurrentDatabase.Principals.ContainsKey(ownerName))
             throw SimulatedSqlException.AssemblyOwnerNotFound(ownerName);
         var owner = ownerName is null ? Database.DboPrincipalId : ResolveNewOwner(context, context.CurrentDatabase, ownerName, acceptsSchemaOwner: false)!.Value;
-        RegisterAssembly(context, assemblyName, content.AsBytes, permissionSet, owner);
+        RegisterAssembly(context, assemblyName, AssemblyBytes(context.Batch, assemblyName, sources), permissionSet, owner);
         return true;
+    }
+
+    /// <summary>
+    /// The bytes <c>CREATE ASSEMBLY</c>'s <paramref name="sources"/> hold: the
+    /// first the assembly, any other one it needs, which is taken when it says
+    /// the same (probed 2026-12-27 against SQL Server 2025).
+    /// </summary>
+    private static byte[] AssemblyBytes(BatchContext batch, string assemblyName, List<Expression> sources)
+    {
+        byte[]? content = null;
+        for (var i = 0; i < sources.Count; i++)
+        {
+            var value = sources[i].Run(new RuntimeContext(static column => throw SimulatedSqlException.InvalidColumnName(column), batch));
+            var bytes = value.Type switch
+            {
+                BinarySqlType or VarbinarySqlType => value.IsNull ? throw SimulatedSqlException.ReferencedAssemblyNotInCatalog(assemblyName, state: 11) : value.AsBytes,
+                CharSqlType or NCharSqlType or NVarcharSqlType or SystemNameSqlType or VarcharSqlType when !value.IsNull =>
+                    throw new NotSupportedException("CREATE ASSEMBLY ... FROM '<path>' is not modeled — the simulator has no server-side filesystem. Supply the assembly's bytes (FROM 0x... or a varbinary expression)."),
+                _ => throw SimulatedSqlException.AssemblySourceNotValid(i + 1),
+            };
+            content ??= bytes;
+            if (!bytes.AsSpan().SequenceEqual(content))
+            {
+                _ = ClrAssemblyMetadata.VerifyImage(bytes, assemblyName, "CREATE");
+                throw new NotSupportedException("CREATE ASSEMBLY from the bytes of several assemblies is not modeled.");
+            }
+        }
+        return content!;
     }
 
     /// <summary>
@@ -114,6 +146,11 @@ partial class Simulation
         }
 
         var database = context.CurrentDatabase;
+        if (FindSettledKey(context.Batch, database, PermissionChecker.ClassAssembly, assemblyName) is null)
+        {
+            LockAssemblies(context.Batch, database);
+            LockKeyToMake(context.Batch, database, PermissionChecker.ClassAssembly, assemblyName);
+        }
         if (database.Assemblies.ContainsKey(assemblyName))
             throw SimulatedSqlException.AssemblyAlreadyExists(assemblyName, database.Name);
 
@@ -156,6 +193,7 @@ partial class Simulation
             permissionSet,
             principalId,
             context.Batch.CurrentStatement.UtcNow));
+        RecordSlotUndo<SqlAssembly>(context, database.Assemblies, assemblyName, null);
     }
 
     /// <summary>
@@ -273,6 +311,7 @@ partial class Simulation
     private static (SqlAssembly Assembly, Type Type) ResolveClrClass(ParserContext context, string assemblyName, string className, bool forAggregate = false)
     {
         var database = context.CurrentDatabase;
+        HoldKey(context.Batch, database, PermissionChecker.ClassAssembly, assemblyName, LockMode.Exclusive);
         if (!database.Assemblies.TryGetValue(assemblyName, out var assembly))
             throw SimulatedSqlException.AssemblyNotFoundInDatabase(assemblyName, database.Name);
 
@@ -349,25 +388,48 @@ partial class Simulation
         // Real refuses ahead of the name lookup — a DROP naming no assembly in
         // a read-only database still reports Msg 3906 (probe-confirmed).
         database.RejectWriteWhenReadOnly();
+        // Every one is judged before any goes, and before any is locked: a
+        // statement that drops nothing holds nothing (probed 2026-12-27 against
+        // SQL Server 2025).
+        var found = new List<SqlAssembly>();
         foreach (var name in names)
         {
-            if (!database.Assemblies.TryGetValue(name, out var assembly))
-            {
-                if (ifExists)
-                    continue;
-                throw SimulatedSqlException.AssemblyNotFoundInDatabase(name, database.Name);
-            }
+            _ = FindSettledKey(context.Batch, database, PermissionChecker.ClassAssembly, name);
+            if (Judge(name) is { } standing)
+                found.Add(standing);
+        }
+        if (found.Count == 0)
+            return true;
+        LockAssemblies(context.Batch, database);
+        for (var i = 0; i < found.Count; i++)
+        {
+            LockKeyToChange(context.Batch, database, PermissionChecker.ClassAssembly, found[i].Name);
+            if (Judge(found[i].Name) is { } locked)
+                found[i] = locked;
+        }
 
-            if (checkDependents && FindClrDependent(database, assembly) is string dependent)
-                throw SimulatedSqlException.DropAssemblyHasDependent(name, dependent);
-            if (FindClrTypeDependent(database, assembly) is string dependentType)
-                throw SimulatedSqlException.DropAssemblyReferencedByType(name, dependentType);
-
-            if (database.Assemblies.TryRemove(name, out var removed))
-                removed.Unload();
+        foreach (var assembly in found)
+        {
+            if (!database.Assemblies.TryRemove(assembly.Name, out _))
+                continue;
+            DropSecurablePermissions(context, database, PermissionChecker.ClassAssembly, assembly.AssemblyId);
+            // A rollback brings back its modules' code with it, so it is left
+            // to the collector where one may come.
+            if (LogsDdlUndo(context.Batch))
+                RecordSlotUndo(context, database.Assemblies, assembly.Name, assembly);
+            else
+                assembly.Unload();
         }
 
         return true;
+
+        // The assembly a name stands for, null for one IF EXISTS passes over.
+        SqlAssembly? Judge(string name) =>
+            !database.Assemblies.TryGetValue(name, out var assembly)
+                ? ifExists ? null : throw SimulatedSqlException.CannotDropSecurable("assembly", name, state: 1)
+            : checkDependents && FindClrDependent(database, assembly) is { } dependent ? throw SimulatedSqlException.DropAssemblyHasDependent(name, dependent)
+            : FindClrTypeDependent(database, assembly) is { } dependentType ? throw SimulatedSqlException.DropAssemblyReferencedByType(name, dependentType)
+            : assembly;
     }
 
     /// <summary>

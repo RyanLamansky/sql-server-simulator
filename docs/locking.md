@@ -1200,7 +1200,7 @@ A change that comes to nothing, by finding nothing to drop or by its error, keep
 A change to a principal, a role's members, a permission, a schema or an owner keeps what it changed from other sessions to its transaction's end, as a definition's does.
 Without that, a rollback or a commit beside another session's change left members of a role that was gone, things owned by nobody, a role that couldn't be dropped, or a `REVOKE` undone.
 
-What waits for what was probed 2026-12-27 against SQL Server 2025 as matrices of open changes by others, 300 pairs of principals and permissions (`scenarios/principals.txt`), 480 of owners, schemas and grantees (`scenarios/owners.txt`) and 371 of keys, certificates and credentials (`scenarios/keys.txt`), and all but the divergences below answer the same here:
+What waits for what was probed 2026-12-27 against SQL Server 2025 as matrices of open changes by others, 300 pairs of principals and permissions (`scenarios/principals.txt`), 480 of owners, schemas and grantees (`scenarios/owners.txt`), 371 of keys, certificates and credentials (`scenarios/keys.txt`) and 100 of assemblies (`scenarios/assemblies.txt`), and all but the divergences below answer the same here:
 - principals are made one transaction at a time, and only once no other has a principal or a permission changed;
 - a membership change holds the role and the member, so another of the same role waits and one of another role and member doesn't;
 - a `GRANT`, `DENY` or `REVOKE` holds the securable's permissions alone and its grantees shared, so one to another principal on the same object waits, and one on another object doesn't;
@@ -1233,7 +1233,7 @@ Random statements over few principals, against the same replayed one at a time i
 
 **Divergences**:
 - Logins, server roles and server permissions follow the same rules by analogy: the server's own matrix wasn't probed.
-- `sys.certificates` read by name waits for one of another name being made; `sys.symmetric_keys` doesn't wait for a credential, nor `DROP USER` for a master key being made, as they do on real.
+- `sys.certificates` and `sys.assemblies` read by name wait for one of another name being made; `sys.symmetric_keys` doesn't wait for a credential, nor `DROP USER` for a master key being made, as they do on real.
 - `sys.database_permissions` read by class, and `sys.database_principals` by name, wait for changes of every other row, where real seeks past them, as it does counting `sys.schemas` by name beside a change of owner.
 - `sys.dm_tran_locks` doesn't list these locks, where real lists `METADATA` and `KEY` rows.
 

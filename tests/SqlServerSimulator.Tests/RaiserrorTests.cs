@@ -632,4 +632,12 @@ public sealed class RaiserrorTests
         simulation.ExecuteBatches("create procedure p @a int, @b int = 3 as select concat(@a, ' ', @b)");
         AreEqual("4 1", simulation.ExecuteScalar("begin tran; exec p @b = @@trancount, @a = 4"));
     }
+
+    /// <summary>Severity 13 is a deadlock's too, but only a deadlock takes the transaction with it (probed 2026-12-27 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("raiserror('m', 13, 10)")]
+    [DataRow("exec('raiserror(''m'', 13, 10)')")]
+    [DataRow("exec sp_executesql N'raiserror(''m'', 13, 10)'")]
+    public void Severity13_LeavesTheTransaction(string raise)
+        => AreEqual("1 1 13", new Simulation().ExecuteScalar($"create table t (i int); begin tran; insert t values (1); begin try {raise} end try begin catch select concat(@@trancount, ' ', xact_state(), ' ', error_severity()) end catch"));
 }

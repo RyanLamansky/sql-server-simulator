@@ -46,6 +46,7 @@ internal sealed class AssemblyProperty : Expression
             return SqlValue.Null(SqlType.SqlVariant);
 
         var assemblyName = assemblyValue.CoerceTo(SqlType.NVarchar).AsString;
+        _ = Simulation.FindSettledKey(runtime.Batch, runtime.Batch.CurrentDatabase, PermissionChecker.ClassAssembly, assemblyName);
         if (!runtime.Batch.CurrentDatabase.Assemblies.TryGetValue(assemblyName, out var assembly))
             return SqlValue.Null(SqlType.SqlVariant);
 

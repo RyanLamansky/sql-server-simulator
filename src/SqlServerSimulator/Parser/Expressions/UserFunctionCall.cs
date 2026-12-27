@@ -132,10 +132,7 @@ internal sealed class UserFunctionCall(ScalarFunction function, Expression?[] ar
     /// Cursor on exit: the closing <c>)</c>.
     /// </summary>
     /// <exception cref="SimulatedSqlException">
-    /// Msg 313 when too few args are supplied (or a parameter has no default
-    /// to back a DEFAULT keyword) or when a <c>DEFAULT</c> keyword lands at
-    /// a parameter without a declared default. Msg 8144 when too many args
-    /// are supplied.
+    /// Msg 313 when too few args are supplied, Msg 8144 when too many are.
     /// </exception>
     public static UserFunctionCall ParseCall(ScalarFunction function, ParserContext context)
     {
@@ -170,10 +167,7 @@ internal sealed class UserFunctionCall(ScalarFunction function, Expression?[] ar
     /// on exit: the closing <c>)</c>.
     /// </summary>
     /// <exception cref="SimulatedSqlException">
-    /// Msg 313 when too few args are supplied (or a parameter has no default
-    /// to back a DEFAULT keyword) or when a <c>DEFAULT</c> keyword lands at
-    /// a parameter without a declared default. Msg 8144 when too many args
-    /// are supplied.
+    /// Msg 313 when too few args are supplied, Msg 8144 when too many are.
     /// </exception>
     public static Expression?[] ParseFunctionArguments(UserDefinedFunction function, ParserContext context, MultiPartName? writtenName = null)
     {
@@ -202,11 +196,9 @@ internal sealed class UserFunctionCall(ScalarFunction function, Expression?[] ar
                     // (probed 2026-10-04 against SQL Server 2025).
                     if (tableType is not null && function is InlineTableValuedFunction)
                         throw SimulatedSqlException.InvalidDefaultForParameter(slot + 1);
-                    // A scalar function's DEFAULT for a parameter declaring
-                    // none passes NULL (probed 2026-10-04 against SQL Server
-                    // 2025); a table-valued function's is Msg 313.
-                    if (tableType is null && function.Parameters[slot].Default is null && function is not ScalarFunction)
-                        throw SimulatedSqlException.InsufficientArgumentsToFunction(declaredName);
+                    // DEFAULT for a parameter declaring none passes NULL
+                    // (probed 2026-10-04 and 2026-12-27 against SQL Server
+                    // 2025, a scalar and a table-valued function's).
                     arguments.Add(null); // DEFAULT marker
                     context.MoveNextRequired();
                 }

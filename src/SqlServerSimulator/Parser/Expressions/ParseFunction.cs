@@ -31,6 +31,12 @@ internal sealed class ParseFunction : Expression
         this.source = Parse(Cast.RequireSourceBeforeAs(context, tryMode ? "try_parse" : "parse"));
         Cast.RequireAs(context, tryMode ? "try_parse" : "parse");
         var typeName = context.GetNextRequired<Tokens.Name>();
+        // No qualified type is one it takes, a system type's sys included
+        // (probed 2026-12-27 against SQL Server 2025).
+        var checkpoint = context.SaveCheckpoint();
+        if (context.GetNextRequired() is Tokens.Operator { Character: '.' })
+            throw SimulatedSqlException.InvalidParseTargetType($"{typeName.Value}.{context.GetNextRequired<Tokens.Name>().Value}", tryMode ? "TRY_PARSE" : "PARSE");
+        context.RestoreCheckpoint(checkpoint);
         (this.targetType, _) = Cast.ParseTargetTypeSpec(context, typeName);
         if (!IsParseTarget(this.targetType))
             throw SimulatedSqlException.InvalidParseTargetType(this.targetType.SqlServerName ?? this.targetType.ToString()!, tryMode ? "TRY_PARSE" : "PARSE");

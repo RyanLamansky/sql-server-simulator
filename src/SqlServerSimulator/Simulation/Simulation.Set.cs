@@ -1323,12 +1323,12 @@ partial class Simulation
             throw SimulatedSqlException.IdentityInsertDenied(tableName.ToString()).EndingBatch();
         }
 
+        // A table with no identity column can't be an IDENTITY_INSERT target,
+        // on or off — Msg 8106 (probe-confirmed against SQL Server 2025).
+        if (heapTable.IdentityOrdinal < 0)
+            throw SimulatedSqlException.TableHasNoIdentityForSet(tableName.ToString()).EndingBatch();
         if (onOff == Keyword.On)
         {
-            // A table with no identity column can't be an IDENTITY_INSERT
-            // target — Msg 8106 (probe-confirmed against SQL Server 2025).
-            if (heapTable.IdentityOrdinal < 0)
-                throw SimulatedSqlException.TableHasNoIdentityForSet(tableName.ToString()).EndingBatch();
             // Msg 8107 names the held table three-part and the requested one
             // as written.
             if (context.Connection.IdentityInsertTable is string held && !context.Batch.CurrentDatabase.Collation.Equals(held, heapTable.Name))

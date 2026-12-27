@@ -211,8 +211,8 @@ public class ClrAssemblyTests
             "drop assembly if exists nosuch; select count(*) from sys.assemblies where is_user_defined = 1"));
 
     [TestMethod]
-    public void DropAssembly_Missing_RaisesMsg6528()
-        => ClrSimulation().AssertSqlError("drop assembly nosuch", 6528);
+    public void DropAssembly_Missing_RaisesMsg15151()
+        => ClrSimulation().AssertSqlError("drop assembly nosuch", 15151);
 
     [TestMethod]
     [Description("Dropping then recreating under the same name works — the load context is released.")]
@@ -1000,4 +1000,30 @@ public class ClrAssemblyTests
         _ = sim.ExecuteNonQuery("drop function dbo.Boom; drop assembly sim_safe");
         AreEqual(0, sim.ExecuteScalar("select count(*) from sys.database_permissions where class = 5 and grantee_principal_id = user_id('u')"));
     }
+
+    /// <summary><c>CREATE ASSEMBLY</c> reads its bytes from any binary expression, and a <c>DROP ASSEMBLY</c> naming one that is missing drops none (probed 2026-12-27 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("from @b")]
+    [DataRow("from (@b) with permission_set = safe")]
+    [DataRow("from convert(varbinary(max), convert(varchar(max), @b, 1), 1)")]
+    [DataRow("from isnull(@b, 0x), @b")]
+    public void AssemblyBytes_FromAnExpression(string source)
+    {
+        var sim = ClrSimulation();
+        var create = $"declare @b varbinary(max) = {ClrAssemblyFixture.HexLiteral(ClrAssemblyFixture.Safe("sim_safe"))}; create assembly sim_safe {source}";
+        AreEqual(1, sim.ExecuteScalar(create + "; select count(*) from sys.assemblies where name = 'sim_safe'"));
+        _ = sim.AssertSqlError("drop assembly sim_safe, nosuch", 15151);
+        AreEqual(1, sim.ExecuteScalar("select count(*) from sys.assemblies where name = 'sim_safe'; drop assembly sim_safe, sim_safe"));
+        AreEqual(0, sim.ExecuteScalar("select count(*) from sys.assemblies where name = 'sim_safe'"));
+    }
+
+    [TestMethod]
+    [DataRow("declare @b varbinary(max); create assembly a from @b", 6503)]
+    [DataRow("declare @b varbinary(max) = 0x; create assembly a from @b", 6544)]
+    [DataRow("declare @i int = 5; create assembly a from @i", 6566)]
+    [DataRow("create assembly a from null", 6566)]
+    [DataRow("create assembly a from (select 0x)", 1046)]
+    [DataRow("create assembly a from @nosuch", 137)]
+    public void AssemblyBytes_Refused(string sql, int number)
+        => _ = ClrSimulation().AssertSqlError(sql, number);
 }

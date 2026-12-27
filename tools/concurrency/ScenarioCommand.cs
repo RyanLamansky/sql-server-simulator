@@ -35,7 +35,7 @@ internal static class ScenarioCommand
                 answers.Save(ScenarioFile.Read(file));
                 Console.WriteLine($"{Path.GetFileName(file)}: {scenarios.Count} answers captured");
             }
-            await using var listener = await new Simulation().ListenLocalAsync(0);
+            await using var listener = await new Simulation { EnableClr = true }.ListenLocalAsync(0);
             var played = await PlayAll(scenarios, $"Server=127.0.0.1,{listener.Port};User ID=sa;Password=x;TrustServerCertificate=True;Pooling=False");
             var (same, known) = (0, 0);
             foreach (var (scenario, simulated) in scenarios.Zip(played))

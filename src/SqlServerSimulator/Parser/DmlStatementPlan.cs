@@ -166,7 +166,7 @@ internal sealed class StatementPlanEntry(StatementPlanRecording recording, long 
     {
         foreach (var (name, table) in this.TempTables ?? [])
         {
-            var found = BatchContext.IsTableVariableName(name)
+            var found = table.IsTableVariable
                 ? batch.TryGetTableVariable(name[1..], out var variable) ? variable : null
                 : batch.Connection.TempTables.GetValueOrDefault(name);
             if (!ReferenceEquals(found, table))

@@ -46,6 +46,7 @@ partial class Simulation
             throw SimulatedSqlException.TypeAlreadyExists(typeName.ToString());
 
         var database = schema.Database;
+        HoldKey(context.Batch, database, PermissionChecker.ClassAssembly, assemblyToken.Value, LockMode.Exclusive);
         if (!database.Assemblies.TryGetValue(assemblyToken.Value, out var assembly))
             throw SimulatedSqlException.AssemblyNotFoundForType(assemblyToken.Value);
         var type = assembly.Load().GetType(classToken.Value)

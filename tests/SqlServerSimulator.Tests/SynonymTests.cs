@@ -501,4 +501,14 @@ public sealed class SynonymTests
         AreEqual(3, sim.ExecuteScalar("select sv.id from t join sv on sv.id = t.id"));
         _ = sim.AssertSqlError("select v.id from sv", 4104);
     }
+
+    /// <summary>A synonym may name a system view or procedure, and stands for it under its own name (probed 2026-12-27 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("sys.schemas", "select y.name from y where y.schema_id = 1", "dbo")]
+    [DataRow("sys.schemas", "select a.name from dbo.y a join sys.schemas s on s.schema_id = a.schema_id where a.schema_id = 1", "dbo")]
+    [DataRow("master.sys.databases", "select name from y where database_id = 1", "master")]
+    [DataRow("information_schema.schemata", "select schema_name from y where schema_name = 'dbo'", "dbo")]
+    [DataRow("sys.sp_executesql", "exec y N'select @a', N'@a varchar(9)', 'x'", "x")]
+    public void Synonym_ForASystemObject(string target, string query, string expected)
+        => Assert.AreEqual(expected, new Simulation().ExecuteScalar($"create synonym y for {target}; {query}"));
 }

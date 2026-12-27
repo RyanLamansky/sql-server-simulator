@@ -45,13 +45,14 @@ internal static class ClrAttributes
     }
 
     /// <summary>
-    /// Whether <paramref name="method"/>'s <c>SqlFunction</c> attribute sets
+    /// Whether <paramref name="method"/>'s <c>SqlFunction</c> attribute, or the
+    /// <c>SqlMethod</c> one a CLR type's method carries, sets
     /// <c>DataAccess</c> and <c>SystemDataAccess</c> to <c>Read</c>.
     /// </summary>
     public static (bool User, bool System) DataAccess(MemberInfo method)
     {
         var access = (User: false, System: false);
-        if (Find(method, SqlFunction) is not { } attribute)
+        if ((Find(method, SqlFunction) ?? Find(method, SqlMethod)) is not { } attribute)
             return access;
         foreach (var argument in attribute.NamedArguments)
         {

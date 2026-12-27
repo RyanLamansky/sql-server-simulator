@@ -129,6 +129,7 @@ partial class Simulation
         finally
         {
             EndCachedModuleCall(innerBatch, planCall);
+            TeardownFrameCursors(innerBatch);
             connection.LastStatementRowCount = savedRowCount;
             connection.NestingLevel--;
             connection.QuotedIdentifiers = savedQuotedIdentifiers;

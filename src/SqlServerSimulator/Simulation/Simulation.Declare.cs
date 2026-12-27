@@ -123,7 +123,7 @@ partial class Simulation
                     continue;
                 }
 
-                spelledNumeric = IsNumericTypeWord(context.Token);
+                spelledNumeric = IsNumericTypeWord(context);
                 (declaredType, declaredMaxLength, xmlSchemaCollection) = ParseDeclareTypeSpec(context, variableName, out aliasType, out xmlDocument);
                 spelledNumeric = aliasType?.SpelledNumeric ?? spelledNumeric;
                 // A variable typed by a collection takes EXECUTE on it: Msg
@@ -365,12 +365,22 @@ partial class Simulation
     }
 
     /// <summary>
-    /// Whether the type about to be parsed is written <c>numeric</c> — the
-    /// spelling a variable, parameter or return type keeps though it shares
-    /// <c>decimal</c>'s type.
+    /// Whether the type about to be parsed is written <c>numeric</c>, or
+    /// <c>sys.numeric</c> — the spelling a variable, parameter or return type
+    /// keeps though it shares <c>decimal</c>'s type. The cursor stays.
     /// </summary>
-    internal static bool IsNumericTypeWord(Token? token) =>
-        token is Name { Value: var word } && string.Equals(word, "numeric", StringComparison.OrdinalIgnoreCase);
+    internal static bool IsNumericTypeWord(ParserContext context)
+    {
+        if (context.Token is not Name { Value: var word })
+            return false;
+        if (!string.Equals(word, "sys", StringComparison.OrdinalIgnoreCase))
+            return string.Equals(word, "numeric", StringComparison.OrdinalIgnoreCase);
+        var checkpoint = context.SaveCheckpoint();
+        var numeric = context.GetNextOptional() is Operator { Character: '.' }
+            && context.GetNextOptional() is Name { Value: var leaf } && string.Equals(leaf, "numeric", StringComparison.OrdinalIgnoreCase);
+        context.RestoreCheckpoint(checkpoint);
+        return numeric;
+    }
 
     /// <summary>
     /// Column resolver passed when running an expression that has no FROM
@@ -447,8 +457,8 @@ partial class Simulation
     /// </summary>
     private static bool TryParseDeclareTableTypeVariable(ParserContext context, Name firstNameToken, string variableName, int variableIndex, bool reExecution)
     {
-        // Peek for `.` continuation. Multi-part means user-defined type
-        // (built-in scalars are always 1-part).
+        // Peek for `.` continuation. Multi-part means a user-defined type, or a
+        // built-in one of the sys schema.
         var checkpoint = context.SaveCheckpoint();
         var sawDot = context.MoveNext() && context.Token is Operator { Character: '.' };
         context.RestoreCheckpoint(checkpoint);
@@ -469,7 +479,8 @@ partial class Simulation
             // Multi-part may also resolve to an alias type — fall through to
             // the scalar parser when so. ParseDeclareTypeSpec re-parses the
             // multi-part name itself (cursor restored).
-            if (context.Batch.TryResolveAliasType(objectName, out _))
+            // So may a system type's, under sys.
+            if (context.Batch.TryResolveAliasType(objectName, out _) || BuiltInToken.Equals(objectName.ImmediateQualifier ?? "", "sys"))
             {
                 context.RestoreCheckpoint(checkpoint);
                 return false;

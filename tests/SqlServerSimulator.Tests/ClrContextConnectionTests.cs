@@ -335,4 +335,57 @@ public class ClrContextConnectionTests
         => CollectionAssert.AreEqual(
             new[] { "String:zz" },
             Messages(Sim("create trigger td on database for create_table as external name simclr.Ctx.TrigDdl"), "create table zz (a int)"));
+
+    /// <summary>
+    /// A type's method marked to read data has the context connection a
+    /// function's has, its reader describes its columns — a key KeyInfo adds,
+    /// hidden, included — and a <c>SqlChars</c> is <c>nvarchar(max)</c>
+    /// (probed 2026-12-27 against SQL Server 2025, as tSQLt's
+    /// <c>Private::TableToString</c>).
+    /// </summary>
+    [TestMethod]
+    public void TypeMethod_MarkedToReadData_ReadsThroughTheContextConnection()
+    {
+        var assembly = ClrFrameworkFixture.Compile("sim_reads", """
+            using System; using System.Data; using System.Data.SqlClient; using System.Data.SqlTypes; using System.Text; using Microsoft.SqlServer.Server;
+            [SqlUserDefinedType(Format.UserDefined, MaxByteSize = 1, IsFixedLength = true)]
+            public struct Reads : INullable, IBinarySerialize
+            {
+                [SqlMethod(DataAccess = DataAccessKind.Read)]
+                public static SqlChars Columns(SqlString query)
+                {
+                    using (var connection = new SqlConnection("context connection=true"))
+                    {
+                        connection.Open();
+                        using (var command = new SqlCommand(query.Value, connection))
+                        using (var reader = command.ExecuteReader(CommandBehavior.KeyInfo))
+                        {
+                            var text = new StringBuilder();
+                            foreach (DataRow row in reader.GetSchemaTable().Rows)
+                                text.Append(row["ColumnName"]).Append(' ').Append((SqlDbType)row["ProviderType"]).Append(true.Equals(row["IsHidden"]) ? " hidden," : ",");
+                            while (reader.Read())
+                                text.Append(reader.GetValue(0)).Append(';');
+                            return new SqlChars(text.ToString());
+                        }
+                    }
+                }
+                public static SqlString Refused() { using (var connection = new SqlConnection("context connection=true")) { connection.Open(); return "open"; } }
+                public bool IsNull { get { return true; } }
+                public static Reads Null { get { return new Reads(); } }
+                public static Reads Parse(SqlString text) { return new Reads(); }
+                public override string ToString() { return "NULL"; }
+                public void Read(System.IO.BinaryReader reader) { reader.ReadByte(); }
+                public void Write(System.IO.BinaryWriter writer) { writer.Write((byte)0); }
+            }
+            """);
+        var simulation = ClrAssemblyFixture.TrustingSimulation();
+        simulation.ExecuteBatches(
+            $"create assembly sim_reads from {ClrAssemblyFixture.HexLiteral(assembly)}",
+            "create type reads external name sim_reads.Reads",
+            "create table t (id int primary key, a varchar(9), h hierarchyid); insert t values (1, 'x', '/1/'), (2, 'y', '/2/3/')");
+        AreEqual("a VarChar,id Int hidden,x;y;", simulation.ExecuteScalar("select dbo.reads::Columns('select a from t')"));
+        AreEqual("h Udt,id Int hidden,/1/;/2/3/;", simulation.ExecuteScalar("select dbo.reads::Columns('select h from t order by id')"));
+        AreEqual("nvarchar(max)", simulation.ExecuteScalar("select system_type_name from sys.dm_exec_describe_first_result_set('select dbo.reads::Columns(''select 1'') c', null, 0)"));
+        StartsWith("A .NET Framework error occurred", simulation.AssertSqlError("select dbo.reads::Refused()", 6522).Message);
+    }
 }

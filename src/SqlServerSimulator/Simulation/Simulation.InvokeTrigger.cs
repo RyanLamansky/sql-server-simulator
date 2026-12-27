@@ -627,7 +627,10 @@ partial class Simulation
         finally
         {
             if (innerBatch is not null)
+            {
                 EndCachedModuleCall(innerBatch, planCall);
+                TeardownFrameCursors(innerBatch);
+            }
             moduleScope.Exit();
             connection.QuotedIdentifiers = savedQuotedIdentifiers;
             connection.AnsiNulls = savedAnsiNulls;

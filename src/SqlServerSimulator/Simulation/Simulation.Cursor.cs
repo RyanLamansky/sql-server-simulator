@@ -120,6 +120,10 @@ partial class Simulation
             context.MoveNextRequired();
         }
 
+        // A function's cursor is LOCAL, written or not, which GLOBAL contradicts
+        // (Msg 1048, probed 2026-12-27 against SQL Server 2025).
+        if (batch.UdfFrame is not null || batch.CalledFunctionBody || batch.FunctionBodyShape is not null)
+            options |= CursorOptions.Local;
         var reqDynamic = (options & CursorOptions.Dynamic) != 0;
         var reqFastForward = (options & CursorOptions.FastForward) != 0;
         var forwardOnly = (options & CursorOptions.ForwardOnly) != 0;

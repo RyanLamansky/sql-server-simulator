@@ -171,6 +171,7 @@ partial class Simulation
         finally
         {
             EndCachedModuleCall(innerBatch, planCall);
+            TeardownFrameCursors(innerBatch);
             connection.Security.RevertTo(savedImpersonationDepth);
             connection.StatementIo = callerIo;
             connection.NestingLevel--;

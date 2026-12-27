@@ -874,4 +874,98 @@ public sealed class CursorTests
     [DataRow("fetch absolute 1 c", 102, "Incorrect syntax near 'c'.")]
     public void Fetch_DirectionWithoutFrom_RefusesAsRealDoes(string batch, int number, string message)
         => new Simulation().AssertSqlError(batch, number, message);
+
+    /// <summary>
+    /// A local cursor and a cursor variable go with the frame that made them,
+    /// whichever kind it is and however it ends, and one passed out stays
+    /// (probed 2026-12-27 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("exec('declare c cursor local for select 1; open c; declare @v cursor; set @v = cursor for select 2; open @v')", 0)]
+    [DataRow("exec sp_executesql N'declare c cursor local for select 1; open c'", 0)]
+    [DataRow("exec p", 0)]
+    [DataRow("begin try exec e end try begin catch end catch", 0)]
+    [DataRow("declare @f int = dbo.f()", 0)]
+    [DataRow("declare @f int; select @f = i from dbo.m()", 0)]
+    [DataRow("insert t values (1)", 0)]
+    [DataRow("exec('declare g cursor global for select 1; open g')", 1)]
+    [DataRow("declare @x cursor; exec sp_executesql N'set @c = cursor for select 7; open @c', N'@c cursor output', @x output", 1)]
+    public void FrameCursors_GoWithTheirFrame(string sql, int left)
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches(
+            "create table t (i int)",
+            "create trigger tr on t after insert as declare c cursor local for select i from inserted; open c",
+            "create procedure p as declare c cursor local for select 1; open c; exec('declare d cursor local for select 1; open d')",
+            "create procedure e as declare c cursor local for select 1; open c; throw 50000, 'x', 1",
+            "create function f() returns int as begin declare @i int; declare c cursor for select 42; open c; fetch next from c into @i; return @i end",
+            "create function m() returns @r table (i int) as begin declare c cursor for select 42; open c; insert @r values (1); return end");
+        AreEqual(left, sim.ExecuteScalar(sql + "; select count(*) from sys.dm_exec_cursors(@@spid)"));
+    }
+
+    /// <summary>A function's cursor is LOCAL, so GLOBAL contradicts it (probed 2026-12-27 against SQL Server 2025).</summary>
+    [TestMethod]
+    public void GlobalCursorInAFunction_Msg1048()
+        => _ = new Simulation().AssertSqlError("create function f() returns int as begin declare c cursor global for select 42; return 1 end", 1048);
+
+    /// <summary>A cursor variable goes into a cursor parameter with the cursor it holds, a procedure's or a dynamic batch's (probed 2026-12-27 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("exec p @x, 5")]
+    [DataRow("exec q @x, 5")]
+    [DataRow("exec sp_executesql N'declare @i int; open @c; fetch next from @c into @i; select @i + @n', N'@c cursor, @n int', @x, 5")]
+    [DataRow("exec sp_executesql N'declare @i int; open @c; fetch next from @c into @i; select @i + @n', N'@n int, @c cursor output', @c = @x, @n = 5")]
+    public void CursorParameter_TakesTheCursorPassed(string sql)
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches(
+            "create procedure p @c cursor varying output, @n int as declare @i int; open @c; fetch next from @c into @i; select @i + @n",
+            "create procedure q @c cursor varying output, @n int as exec p @c, @n");
+        AreEqual(41, sim.ExecuteScalar("declare @x cursor; set @x = cursor for select 36; " + sql));
+    }
+
+    /// <summary>The dynamic cursor idiom: <c>sp_executesql</c> hands back the cursor its batch opened.</summary>
+    [TestMethod]
+    public void SpExecuteSql_ReturnsACursor()
+    {
+        AreEqual(7, new Simulation().ExecuteScalar("declare @x cursor, @i int; exec sp_executesql N'set @c = cursor for select @n; open @c', N'@n int, @c cursor output', 7, @x output; fetch next from @x into @i; select @i"));
+        AreEqual((short)-2, new Simulation().ExecuteScalar("declare @x cursor; exec sp_executesql N'set @c = cursor for select 7', N'@c cursor output', @x output; select cursor_status('variable', '@x')"));
+    }
+
+    /// <summary>What can't be a cursor parameter's argument, or a cursor's parameter (probed 2026-12-27 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("exec p", 201)]
+    [DataRow("exec p default", 201)]
+    [DataRow("exec p null", 206)]
+    [DataRow("exec p 5", 206)]
+    [DataRow("declare @i int; exec p @i", 206)]
+    [DataRow("declare @x cursor; exec n @x", 206)]
+    [DataRow("declare @x cursor; set @x = cursor for select 1; exec p @x output", 16951)]
+    [DataRow("exec sp_executesql N'select 1', N'@c cursor'", 8178)]
+    [DataRow("exec sp_executesql N'select 1', N'@c cursor', 5", 206)]
+    [DataRow("exec sp_executesql N'select 1', N'@c cursor varying output', null", 10725)]
+    [DataRow("declare @x cursor; exec sp_executesql N'select 1', N'@c int', @x", 206)]
+    [DataRow("declare @x cursor; set @x = cursor for select 1; exec sp_executesql N'select 1', N'@c cursor output', @x output", 16951)]
+    public void CursorArguments_Refused(string sql, int number)
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches("create procedure p @c cursor varying output as select 1", "create procedure n @i int as select 1");
+        _ = sim.AssertSqlError(sql, number);
+    }
+
+    [TestMethod]
+    public void CursorParameter_InTheCatalog()
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches("create procedure p @c cursor varying output, @i int output as select cursor_status('variable', '@c')");
+        AreEqual("@c 1,@i 0", sim.ExecuteScalar("select string_agg(concat(name, ' ', is_cursor_ref), ',') within group (order by parameter_id) from sys.parameters where object_id = object_id('p')"));
+        AreEqual((short)-3, sim.ExecuteScalar("declare @x cursor, @i int; set @x = cursor for select 1; open @x; exec p @x, @i"));
+    }
+
+    /// <summary>A cursor procedure hands its cursor to a variable passed <c>OUTPUT</c> alone (probed 2026-12-27 against SQL Server 2025).</summary>
+    [TestMethod]
+    public void CursorProcedures_LeaveAVariablePassedWithoutOutput()
+    {
+        AreEqual("-2 1", new Simulation().ExecuteScalar("declare a cursor global for select 1; open a; declare @c cursor, @d cursor; exec sp_describe_cursor @c, N'global', N'a'; exec sp_describe_cursor @d output, N'global', N'a'; select concat(cursor_status('variable', '@c'), ' ', cursor_status('variable', '@d'))"));
+        AreEqual(42, new Simulation().ExecuteScalar("declare @c cursor, @i int; set @c = cursor for select 42; open @c; exec sp_cursor_list @c, 3; fetch @c into @i; select @i"));
+    }
 }

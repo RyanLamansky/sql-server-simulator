@@ -90,4 +90,20 @@ public sealed class TransactionScalarTests
             "SELECT|2|0|0|same",
             connection.CreateCommand("select concat(name, '|', transaction_type, '|', transaction_status2, '|', dtc_isolation_level, '|', iif(transaction_id = current_transaction_id(), 'same', 'other')) from sys.dm_tran_active_transactions").ExecuteScalar());
     }
+
+    /// <summary>The write of a <c>SELECT … INTO</c> counts its own transaction, as an <c>INSERT</c>'s does (probed 2026-12-27 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("select @@trancount a into #a; insert #a values (@@trancount); insert #a select @@trancount", "2 2 2")]
+    [DataRow("begin tran; select @@trancount a into #a; insert #a values (@@trancount); insert #a select @@trancount", "2 2 2")]
+    [DataRow("begin tran; begin tran; select @@trancount a into #a from (values (1), (2)) v(i)", "3 3")]
+    [DataRow("select (select @@trancount) a into #a from (values (1)) v(i)", "2")]
+    [DataRow("select a into #a from (select @@trancount a) q", "2")]
+    [DataRow("with q as (select @@trancount a) select * into #a from q", "2")]
+    public void TranCount_InsideSelectInto(string sql, string expected)
+        => Assert.AreEqual(expected, new Simulation().ExecuteScalar(sql + "; select string_agg(a, ' ') from #a"));
+
+    /// <summary>A name a <c>sysname</c> or alias variable holds (probed 2026-12-27 against SQL Server 2025).</summary>
+    [TestMethod]
+    public void TransactionName_FromASysnameVariable()
+        => Assert.AreEqual(0, new Simulation().ExecuteScalar("declare @t sysname = 'tran1'; begin tran @t with mark @t; save tran @t; rollback tran @t; commit tran @t; select @@trancount"));
 }

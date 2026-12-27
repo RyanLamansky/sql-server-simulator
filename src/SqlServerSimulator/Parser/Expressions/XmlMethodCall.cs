@@ -514,6 +514,14 @@ internal sealed class XmlMethodCall : Expression
         var invalid = SimulatedSqlException.XmlValueTypeInvalid(spec);
         if (NextToken() is not Name typeName)
             throw invalid;
+        // A system type may be written with its schema (probed 2026-12-27
+        // against SQL Server 2025).
+        if (typeName.Span.Equals("sys", StringComparison.OrdinalIgnoreCase))
+        {
+            if (NextToken() is not Operator { Character: '.' } || NextToken() is not Name leaf)
+                throw invalid;
+            typeName = leaf;
+        }
         if (typeName.Span.Equals("integer", StringComparison.OrdinalIgnoreCase))
             return NextToken() is null ? (SqlType.Int32, null) : throw invalid;
 

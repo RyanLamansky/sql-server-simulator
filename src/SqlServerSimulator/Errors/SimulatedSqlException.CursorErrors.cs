@@ -93,6 +93,10 @@ partial class SimulatedSqlException
     internal static SimulatedSqlException UseNotAllowedInModule() =>
         new("a USE database statement is not allowed in a procedure, function or trigger.", 154, 15, 1);
 
+    /// <summary>Msg 10725: <c>VARYING</c> on a cursor parameter that isn't a procedure's (probed 2026-12-27 against SQL Server 2025).</summary>
+    internal static SimulatedSqlException VaryingNotAllowed() =>
+        new("Cannot use the VARYING option in a DECLARE, CREATE AGGREGATE or CREATE FUNCTION statement.", 10725, 15, 1);
+
     /// <summary>
     /// Msg 16949: a cursor variable read or assigned as a scalar —
     /// <c>SELECT @c = 1</c> (probed 2026-10-02 against SQL Server 2025).

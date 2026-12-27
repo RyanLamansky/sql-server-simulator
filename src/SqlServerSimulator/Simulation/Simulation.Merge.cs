@@ -132,7 +132,7 @@ partial class Simulation
         context.MoveNextRequired();
         var serializableHint = false;
         var targetHints = default(Selection.TableHintInfo);
-        if (!BatchContext.IsTableVariableName(destinationName.Leaf))
+        if (!BatchContext.IsTableVariableName(destinationName))
         {
             targetHints = Selection.ParseOptionalTableHints(context, allowLegacyParenForm: false);
             Selection.ValidateDmlTargetHints(targetHints, destinationName.ToString(), "MERGE");
@@ -1195,7 +1195,7 @@ partial class Simulation
         }
         else
         {
-            throw BatchContext.IsTableVariableName(objectName.Leaf)
+            throw BatchContext.IsTableVariableName(objectName)
                 ? SimulatedSqlException.MustDeclareTableVariable(objectName.Leaf)
                 : SimulatedSqlException.InvalidObjectName(objectName);
         }

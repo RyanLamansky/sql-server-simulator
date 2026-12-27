@@ -268,8 +268,12 @@ partial class Simulation
             }
         }
 
-        // A four-part name calls a linked server's procedure.
-        if (batch.ExpandSynonym(procName) is { Count: 4 } remoteProcedure)
+        // A four-part name calls a linked server's procedure, and a synonym's
+        // base of the sys schema a system one.
+        var called = batch.ExpandSynonym(procName);
+        if (BuiltInToken.Equals(called.ImmediateQualifier ?? "", "sys") && batch.TryResolveSynonym(procName, out _))
+            procName = called;
+        if (called is { Count: 4 } remoteProcedure)
         {
             var remoteArguments = ParseExecArguments(context, batch);
             var remoteResultSets = ParseExecuteOptions(batch, insertExecSource);
@@ -966,18 +970,16 @@ partial class Simulation
             // carry the caller's variable name so the invocation can bind the
             // proc's assigned cursor back into it. The trailing OUTPUT keyword
             // is consumed like the scalar path.
-            // Without OUTPUT the procedure's cursor never reaches the variable
-            // (probed 2026-09-29 against SQL Server 2025).
+            // Without OUTPUT the cursor it holds goes in, and the procedure's
+            // never reaches the variable (probed 2026-09-29 and 2026-12-27
+            // against SQL Server 2025).
             if (batch.HasCursorVariable(varRef.Value))
             {
                 context.MoveNextOptional();
-                string? boundName = null;
-                if (context.Token is UnquotedString { ContextualKeyword: ContextualKeyword.Output or ContextualKeyword.Out })
-                {
-                    boundName = varRef.Value;
+                var output = context.Token is UnquotedString { ContextualKeyword: ContextualKeyword.Output or ContextualKeyword.Out };
+                if (output)
                     context.MoveNextOptional();
-                }
-                return new ProcArgument(name, isDefault: false, value: SqlValue.Null(SqlType.Int32), outputSlot: null, cursorVariableName: boundName);
+                return new ProcArgument(name, isDefault: false, value: SqlValue.Null(SqlType.Int32), outputSlot: null, cursorVariableName: varRef.Value, cursorOutput: output);
             }
             var slot = batch.GetVariableSlot(varRef.Value);
             context.MoveNextOptional();
@@ -1072,7 +1074,7 @@ partial class Simulation
 /// invocation writes the proc's final parameter value back into this slot
 /// at exit.
 /// </summary>
-internal readonly struct ProcArgument(string? name, bool isDefault, SqlValue value, VariableSlot? outputSlot, HeapTable? tableValue = null, string? cursorVariableName = null, bool isUntypedNull = false, bool isNumericLiteral = false)
+internal readonly struct ProcArgument(string? name, bool isDefault, SqlValue value, VariableSlot? outputSlot, HeapTable? tableValue = null, string? cursorVariableName = null, bool isUntypedNull = false, bool isNumericLiteral = false, bool cursorOutput = false)
 {
     /// <summary>
     /// The argument is a literal with a decimal point, whose type a conversion
@@ -1094,12 +1096,16 @@ internal readonly struct ProcArgument(string? name, bool isDefault, SqlValue val
     public readonly VariableSlot? OutputSlot = outputSlot;
 
     /// <summary>
-    /// Non-null when the caller passed a cursor variable (<c>@c OUTPUT</c>) as
-    /// the argument for a cursor parameter — the caller's cursor-variable name
-    /// (leading <c>@</c> stripped). The invocation binds the cursor the proc
-    /// body assigned to its cursor parameter back into this variable at exit.
+    /// Non-null when the caller passed a cursor variable as the argument for a
+    /// cursor parameter — the caller's cursor-variable name (leading <c>@</c>
+    /// stripped). With <see cref="CursorOutput"/> (<c>@c OUTPUT</c>) the
+    /// invocation binds the cursor the proc body assigned to its cursor
+    /// parameter back into this variable at exit.
     /// </summary>
     public readonly string? CursorVariableName = cursorVariableName;
+
+    /// <summary>Whether the cursor variable was written <c>OUTPUT</c>.</summary>
+    public readonly bool CursorOutput = cursorOutput;
 
     /// <summary>
     /// Non-null when the caller passed a table variable (or, eventually, an

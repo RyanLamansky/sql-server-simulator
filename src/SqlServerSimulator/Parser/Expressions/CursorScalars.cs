@@ -86,11 +86,12 @@ internal sealed class CursorStatusFunction : Expression
             throw SimulatedSqlException.CursorStatusInvalidParameter("cursor_identity", 43);
 
         // 'variable' scope: @name is a cursor variable. -2 = declared but no
-        // cursor allocated; -3 = not a declared cursor variable at all.
+        // cursor allocated; -3 = not a declared cursor variable at all, which
+        // a parameter isn't.
         if (isVariable)
         {
             var varName = name.StartsWith('@') ? name[1..] : name;
-            return SqlValue.FromInt16((short)(batch.TryGetCursorVariable(varName, out var bound)
+            return SqlValue.FromInt16((short)(!batch.IsCursorParameter(varName) && batch.TryGetCursorVariable(varName, out var bound)
                 ? bound?.StatusValue ?? -2
                 : -3));
         }

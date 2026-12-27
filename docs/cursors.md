@@ -302,9 +302,11 @@ A cursor reading a partitioned view is a read-only snapshot, and a positioned wr
 Two independent cursor namespaces, both probe-confirmed against SQL Server 2025:
 
 - **GLOBAL** cursors live on `SimulatedDbConnection.Cursors` and persist for the connection (visible across GO-separated batches).
-- **LOCAL** cursors live on `BatchContext.LocalCursors` and are implicitly deallocated when the frame (batch / procedure / trigger body) exits — `DeclareCursorInScope` picks the map, `TeardownFrameCursors` (called in the batch `finally` and after proc invocation) releases them.
+- **LOCAL** cursors live on `BatchContext.LocalCursors` and are implicitly deallocated, as cursor variables are, when the frame exits, however it ends: a batch, a procedure, a trigger, a function, an `EXEC('…')` or `sp_executesql` batch.
+  `DeclareCursorInScope` picks the map and `TeardownFrameCursors` releases them; whatever runs a body calls it on the way out.
 
 Default scope is the database's `CURSOR_DEFAULT` option — **GLOBAL** as installed (`is_local_cursor_default = 0` for every system and freshly-created database), LOCAL once `ALTER DATABASE … SET CURSOR_DEFAULT LOCAL` sets it (probed 2026-10-02 against SQL Server 2025).
+A function's cursor is LOCAL whatever that says, so `GLOBAL` there is **Msg 1048** at `CREATE` (probed 2026-12-27).
 A name may exist in **both** scopes at once.
 Resolution at a use site (`OPEN` / `CLOSE` / `DEALLOCATE` / `FETCH … FROM` / `WHERE CURRENT OF`):
 
@@ -334,9 +336,10 @@ Probe-confirmed matrix:
 `SET @c = CURSOR …` reuses the shared `BuildCursorDefinition` parser (the same one `DECLARE name CURSOR` uses).
 Refcount changes flow through `RebindCursorVariable` (release old, increment new) and `ReleaseVariableReference` (decrement, destroy unnamed-at-zero).
 
-**Cursor OUTPUT parameters** (`CREATE PROC p @c CURSOR VARYING OUTPUT AS …`): the parameter parses as `IsCursor` (output-only), seeds an unallocated cursor variable in the proc's child frame, and — after the body `SET`s + `OPEN`s a cursor on it — the invocation binds that cursor back into the caller's cursor variable (refcounted, so it survives the proc frame's `TeardownFrameCursors`).
-The EXEC `@c OUTPUT` argument carries the caller's variable name through `ProcArgument.CursorVariableName`.
-Probed 2026-09-29 against SQL Server 2025: the parameter must be written `CURSOR VARYING OUTPUT`, in that order (**Msg 1051**, at CREATE, which leaves it and every later parameter undeclared, so the body's uses of them follow as Msg 137; probed 2026-10-19); only an argument written `OUTPUT` receives the cursor, and only an open one; a scalar variable passed there is **Msg 206** and a cursor variable already holding a cursor **Msg 16951**, both before the body runs.
+**Cursor parameters** (`CREATE PROC p @c CURSOR VARYING OUTPUT AS …`, or `@c CURSOR [OUTPUT]` in `sp_executesql`'s declarations, where `VARYING` is **Msg 10725**) seed a cursor variable in the called frame (`BatchContext.SeedCursorParameter`), of which `CURSOR_STATUS` answers -3 there.
+Passed without `OUTPUT`, the caller's variable goes in with the cursor it holds, for the body to open, fetch and close; passed with it, it has to hold none, and takes back the one the body `SET` and opened (refcounted, so it survives the frame's `TeardownFrameCursors`) — with `sp_executesql` the usual way to a cursor over a dynamic query.
+Anything else for a cursor parameter is **Msg 206**, as is a cursor for any other parameter, and nothing at all, `DEFAULT` included, **Msg 201**, or `sp_executesql`'s **Msg 8178** (probed 2026-12-27 against SQL Server 2025).
+Probed 2026-09-29 against SQL Server 2025: the parameter must be written `CURSOR VARYING OUTPUT`, in that order (**Msg 1051**, at CREATE, which leaves it and every later parameter undeclared, so the body's uses of them follow as Msg 137; probed 2026-10-19); only an argument written `OUTPUT` receives the cursor, and only an open one; a cursor variable already holding a cursor is **Msg 16951** there, before the body runs.
 `DEALLOCATE` of an unallocated cursor variable is Msg 16950, as `OPEN` and `FETCH` of one are.
 
 ## Declaration grammar refusals

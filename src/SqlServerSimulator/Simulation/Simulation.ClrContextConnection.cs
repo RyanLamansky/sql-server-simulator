@@ -148,7 +148,20 @@ partial class Simulation
             }
 
             var text = command.Procedure ? ExecText(command) : command.Text;
-            var recordsAffected = this.Run(text, variables, command.ToPipe, items);
+            // KeyInfo runs the batch in browse mode and SchemaOnly under
+            // FMTONLY, as they do for a client's command.
+            var (browsed, schemaOnly) = (this.connection.NoBrowseTable, this.connection.FmtOnly);
+            this.connection.NoBrowseTable |= command.Behavior.HasFlag(CommandBehavior.KeyInfo);
+            this.connection.FmtOnly |= command.Behavior.HasFlag(CommandBehavior.SchemaOnly);
+            int recordsAffected;
+            try
+            {
+                recordsAffected = this.Run(text, variables, command.ToPipe, items);
+            }
+            finally
+            {
+                (this.connection.NoBrowseTable, this.connection.FmtOnly) = (browsed, schemaOnly);
+            }
 
             var outputs = new object?[parameters.Length];
             for (var i = 0; i < parameters.Length; i++)
@@ -242,7 +255,6 @@ partial class Simulation
         private int Run(string text, Dictionary<string, VariableSlot> variables, bool toPipe, List<object> items)
         {
             var connection = this.connection;
-            var collation = connection.CurrentDatabase.Collation;
             using var command = new SimulatedDbCommand(this.simulation, connection);
 #pragma warning disable CA2100 // the routine's own command text, as a client batch's is the client's
             command.CommandText = text;
@@ -280,6 +292,7 @@ partial class Simulation
                 finally
                 {
                     connection.NestingLevel--;
+                    TeardownFrameCursors(batch);
                 }
             }
 
@@ -299,7 +312,7 @@ partial class Simulation
                 switch (outcome)
                 {
                     case SimulatedSqlResultSet resultSet:
-                        items.Add(ToItem(resultSet, collation));
+                        items.Add(ToItem(resultSet, connection.CurrentDatabase));
                         break;
                     case SimulatedInfoOutcome info:
                         items.Add(ToItem(info.Message));
@@ -391,8 +404,9 @@ partial class Simulation
         private static ContextMessage ToItem(SimulatedError error) =>
             (error.Number, error.Class, error.State, 0, error.Procedure, error.Message, error.Server);
 
-        private static ContextResultSet ToItem(SimulatedSqlResultSet resultSet, Collation collation)
+        private static ContextResultSet ToItem(SimulatedSqlResultSet resultSet, Database database)
         {
+            var collation = database.Collation;
             var schema = resultSet.Schema;
             var typeNames = new string[schema.Length];
             var fieldTypes = new Type[schema.Length];
@@ -414,7 +428,23 @@ partial class Simulation
                 rows.Add(values);
             }
 
-            return (resultSet.ColumnNames, typeNames, fieldTypes, sqlFieldTypes, [.. rows], resultSet.EndedByError, resultSet);
+            return (resultSet.ColumnNames, typeNames, fieldTypes, sqlFieldTypes, [.. rows], resultSet.EndedByError, resultSet, () => SchemaTable(resultSet, database.Name));
+        }
+
+        /// <summary>The result's schema table, a system CLR type's cell holding the type its values come as here.</summary>
+        private static DataTable SchemaTable(SimulatedSqlResultSet resultSet, string databaseName)
+        {
+            var table = ResultSchemaTable.Build(resultSet, databaseName);
+            foreach (DataRow column in table.Rows)
+            {
+                foreach (var cell in (ReadOnlySpan<string>)["DataType", "ProviderSpecificDataType"])
+                {
+                    if (column[cell] is DBNull)
+                        column[cell] = typeof(object);
+                }
+            }
+
+            return table;
         }
     }
 }

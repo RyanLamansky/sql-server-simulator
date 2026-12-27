@@ -511,7 +511,7 @@ partial class Simulation
             return new ProcedureParameter(name, SqlType.Int32, declaredMaxLength: null, defaultExpression: null, isOutput: false, tableType: tableType);
         }
 
-        var spelledNumeric = IsNumericTypeWord(context.Token);
+        var spelledNumeric = IsNumericTypeWord(context);
         SqlType paramType;
         int? declaredMaxLength;
         AliasType? aliasType;

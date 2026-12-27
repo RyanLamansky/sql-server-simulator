@@ -408,7 +408,7 @@ partial class Simulation
     /// </summary>
     private static bool ParseScalarTail(ParserContext context, Schema schema, MultiPartName functionName, List<UdfParameter> parameters, List<SimulatedSqlException> declarationErrors, bool isAlter, bool createOrAlter)
     {
-        var returnSpelledNumeric = IsNumericTypeWord(context.Token);
+        var returnSpelledNumeric = IsNumericTypeWord(context);
         var returnType = ParseFunctionReturnType(context, ordinal: 0, parameterName: "", out var returnMaxLength, out var returnAliasType, out var returnXmlType);
         returnSpelledNumeric = returnAliasType?.SpelledNumeric ?? returnSpelledNumeric;
 
@@ -983,7 +983,7 @@ partial class Simulation
             return new UdfParameter(name, SqlType.Int32, null) { TableType = tableType, TableTypeNamedOnePart = onePart, LineNumber = variable.LineNumber };
         }
 
-        var spelledNumeric = IsNumericTypeWord(context.Token);
+        var spelledNumeric = IsNumericTypeWord(context);
         SqlType paramType;
         int? paramMaxLength;
         AliasType? aliasType;
