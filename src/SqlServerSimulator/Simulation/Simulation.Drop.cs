@@ -659,7 +659,7 @@ partial class Simulation
         {
             schema.Database.RejectWriteWhenReadOnly();
             RejectUnauthorizedTypeDrop(context, schema, name, alias.UserTypeId);
-            if (FirstAliasTypeReference(schema.Database, alias) is { } referencing)
+            if (FirstAliasTypeReference(context.Simulation, schema.Database, alias) is { } referencing)
                 throw SimulatedSqlException.CannotDropTypeBecauseReferenced(name.ToString(), referencing);
             if (schema.AliasTypes.TryRemove(name.Leaf, out var droppedAlias))
             {
@@ -686,18 +686,14 @@ partial class Simulation
 
         RejectUnauthorizedTypeDrop(context, schema, name, tableType.UserTypeId);
         context.Batch.LockDefinition(schema, tableType, types: true);
-        // Scan every procedure and function in every schema of the current
-        // database for a parameter that references this table type.
-        foreach (var (_, s) in context.CurrentDatabase.Schemas)
+        // Any parameter of the type keeps it, a temporary procedure's too.
+        foreach (var proc in ProceduresOver(context.Simulation, schema.Database))
         {
-            foreach (var (_, proc) in s.Procedures)
-            {
-                foreach (var param in proc.Parameters)
-                {
-                    if (ReferenceEquals(param.TableType, tableType))
-                        throw SimulatedSqlException.CannotDropTypeBecauseReferenced(name.ToString(), proc.Name);
-                }
-            }
+            if (Array.Exists(proc.Parameters, param => ReferenceEquals(param.TableType, tableType)))
+                throw SimulatedSqlException.CannotDropTypeBecauseReferenced(name.ToString(), proc.Name);
+        }
+        foreach (var (_, s) in schema.Database.Schemas)
+        {
             foreach (var (_, function) in s.Functions)
             {
                 foreach (var param in function.Parameters)
@@ -717,13 +713,31 @@ partial class Simulation
         RecordDdlEvent(context, "DROP_TYPE", schema.Name, name.Leaf, "TYPE");
     }
 
+    /// <summary>The procedures whose names resolve in <paramref name="database"/>, the temporary ones created there included, which live in <c>tempdb</c>.</summary>
+    private static IEnumerable<Procedure> ProceduresOver(Simulation simulation, Database database)
+    {
+        foreach (var (_, schema) in database.Schemas)
+        {
+            foreach (var (_, procedure) in schema.Procedures)
+            {
+                if (procedure.TemporaryBindingDatabase is null)
+                    yield return procedure;
+            }
+        }
+        foreach (var (_, procedure) in simulation.TempdbDbo.Procedures)
+        {
+            if (ReferenceEquals(procedure.TemporaryBindingDatabase, database))
+                yield return procedure;
+        }
+    }
+
     /// <summary>
     /// The object an alias type still types a column or parameter of — a
     /// table, a table type (by its backing name), a procedure or a function —
     /// which <c>DROP TYPE</c>'s Msg 3732 names; real names the one of lowest
     /// object id when several do (probed 2026-09-26 against SQL Server 2025).
     /// </summary>
-    private static string? FirstAliasTypeReference(Database database, AliasType alias)
+    private static string? FirstAliasTypeReference(Simulation simulation, Database database, AliasType alias)
     {
         (int Id, string Name)? first = null;
         void Consider(int id, string name)
@@ -734,6 +748,11 @@ partial class Simulation
         static bool Types(HeapColumn[] columns, AliasType alias) =>
             Array.Exists(columns, column => ReferenceEquals(column.AliasType, alias));
 
+        foreach (var procedure in ProceduresOver(simulation, database))
+        {
+            if (Array.Exists(procedure.Parameters, parameter => ReferenceEquals(parameter.AliasType, alias)))
+                Consider(procedure.ObjectId, procedure.Name);
+        }
         foreach (var (_, schema) in database.Schemas)
         {
             foreach (var (_, table) in schema.HeapTables)
@@ -745,11 +764,6 @@ partial class Simulation
             {
                 if (Types(tableType.Columns, alias))
                     Consider(tableType.ObjectId, tableType.BackingTableName);
-            }
-            foreach (var (_, procedure) in schema.Procedures)
-            {
-                if (Array.Exists(procedure.Parameters, parameter => ReferenceEquals(parameter.AliasType, alias)))
-                    Consider(procedure.ObjectId, procedure.Name);
             }
             foreach (var (_, function) in schema.Functions)
             {

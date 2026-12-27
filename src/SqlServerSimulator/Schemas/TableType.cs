@@ -130,7 +130,7 @@ internal sealed class TableType(
     /// (same as inline-form <c>@t TABLE</c>). Each call allocates a fresh
     /// <c>object_id</c> and regenerates constraint names embedding
     /// <paramref name="fullName"/>; the column shape is shared by reference
-    /// (immutable post-CREATE TYPE).
+    /// (immutable post-CREATE TYPE), an identity column's apart.
     /// </summary>
     public HeapTable Clone(string fullName, BatchContext batch, bool isTableValuedParameter = false)
     {
@@ -138,13 +138,17 @@ internal sealed class TableType(
         // Msg 2628, by its name inside tempdb, as for DECLARE @t TABLE
         // (probed 2026-09-28 against SQL Server 2025).
         var (objectId, internalName) = batch.Connection.Simulation.AllocateTableVariableIdentity();
+        // Each variable's identity counts from its seed.
+        var columns = Array.Exists(this.Columns, static column => column.Identity is not null)
+            ? Array.ConvertAll(this.Columns, static column => column.WithFreshIdentity())
+            : this.Columns;
         var table = new HeapTable(
             fullName,
-            this.Columns,
+            columns,
             objectId,
             schemaId: Database.DboSchemaId,
             createDate: batch.CurrentStatement.UtcNow,
-            keyConstraints: Simulation.ResolveKeyConstraints(internalName, this.Columns, this.PendingKeys, batch.CurrentDatabase, batch.CurrentStatement.UtcNow),
+            keyConstraints: Simulation.ResolveKeyConstraints(internalName, columns, this.PendingKeys, batch.CurrentDatabase, batch.CurrentStatement.UtcNow),
             checkConstraints: Simulation.ResolveCheckConstraints(internalName, this.PendingChecks, batch.CurrentDatabase, batch.CurrentStatement.UtcNow, tempNamePadding: internalName.Length),
             isTableVariable: true,
             isTableValuedParameter: isTableValuedParameter)

@@ -3,7 +3,6 @@ using System.Data.SqlTypes;
 using System.Globalization;
 using System.Text;
 using System.Xml;
-using SqlServerSimulator.Parser;
 using SqlServerSimulator.Schemas;
 using SqlServerSimulator.Storage;
 
@@ -37,7 +36,8 @@ internal static class ParameterBinding
             // holds it, or not at all.
             if (parameter.WideOutput is { } wide)
                 parameter.Value = parameter.Direction == ParameterDirection.Output ? null : wide;
-            parameter.Bound = BatchContext.IsTableValuedParameterValue(parameter) || parameter.Direction == ParameterDirection.ReturnValue
+            TableValuedParameterBinding.CheckAsClient(parameter, command.CommandType);
+            parameter.Bound = TableValuedParameterBinding.CarriesTable(parameter) || parameter.Direction == ParameterDirection.ReturnValue
                 ? null
                 : Bind(parameter, database, i);
         }

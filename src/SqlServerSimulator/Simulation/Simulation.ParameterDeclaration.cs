@@ -58,8 +58,13 @@ partial class Simulation
                 _ = declaration.Append(',');
             if (!parameter.ParameterName.StartsWith('@'))
                 _ = declaration.Append('@');
-            // A value of no DbType, a table's among them, has no declaration
-            // here, as its getter says by throwing.
+            if (TableValuedParameterBinding.CarriesTable(parameter))
+            {
+                _ = declaration.Append(parameter.ParameterName).Append(' ').Append(TableValuedParameterBinding.DeclaredType(parameter)).Append(" READONLY");
+                continue;
+            }
+            // A value of no DbType has no declaration here, as its getter says
+            // by throwing.
             _ = parameter.DbType;
             var type = (parameter.Bound ?? ParameterBinding.Bind(parameter, database: null)).Type;
             _ = declaration.Append(parameter.ParameterName).Append(' ').Append(type.DeclaredText);
@@ -120,8 +125,12 @@ partial class Simulation
             for (var i = 0; i < declared.Count; i++)
             {
                 var parameter = declared[i];
-                if (parameter.TableType is not null)
+                if (parameter.TableType is { } tableType)
+                {
+                    if (supplied[i] is { TypeName.Length: 0 } untyped)
+                        untyped.TypeName = $"{QuoteName(tableType.Schema.Name)}.{QuoteName(tableType.Name)}";
                     continue;
+                }
                 if (supplied[i] is not { } sent)
                 {
                     sent = command.CreateParameter();
@@ -206,7 +215,7 @@ partial class Simulation
                 continue;
 
             var end = 0;
-            while (end < segment.Length && !char.IsWhiteSpace(segment[end]))
+            while (end < segment.Length && !Tokenizer.IsBlank(segment[end]))
                 end++;
 
             declared.Add((segment[..end].ToString(), segmentHasDefault));

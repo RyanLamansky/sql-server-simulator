@@ -1511,12 +1511,14 @@ partial class SimulatedSqlException
     /// empty, index 0) or an <c>sp_executesql</c> declaration: a type name
     /// that doesn't resolve. Real follows it with an informational Msg 2724
     /// naming the variable (probed 2026-09-30 against SQL Server 2025); a
-    /// column's 2715 is state 6 and alone (<see cref="CannotFindDataType(ReadOnlySpan{char}, int)"/>).
+    /// column's 2715 is state 6 and alone (<see cref="CannotFindDataType(ReadOnlySpan{char}, int)"/>),
+    /// and so is a procedure call's table (<paramref name="parameterName"/>
+    /// null), whose client named the type.
     /// </summary>
-    internal static SimulatedSqlException CannotFindDataType(int parameterIndex, string typeFullName, string parameterName) =>
+    internal static SimulatedSqlException CannotFindDataType(int parameterIndex, string typeFullName, string? parameterName) =>
         Aggregate(
             [new($"Column, parameter, or variable #{parameterIndex}: Cannot find data type {typeFullName}.", 2715, 16, 3)],
-            [new SimulatedError(@class: 0, lineNumber: 0, $"Parameter or variable '{parameterName}' has an invalid data type.", 2724, procedure: "", server: SimulatedDbConnection.DataSourceName, source: SourceName, state: 2)]);
+            parameterName is null ? null : [new SimulatedError(@class: 0, lineNumber: 0, $"Parameter or variable '{parameterName}' has an invalid data type.", 2724, procedure: "", server: SimulatedDbConnection.DataSourceName, source: SourceName, state: 2)]);
 
     /// <summary>
     /// Mimics SQL Server error 2724 state 3: a function parameter declared
@@ -1575,24 +1577,60 @@ partial class SimulatedSqlException
         new($"The table-valued parameter \"{parameterName}\" is READONLY and cannot be modified.", 10700, 16, 1);
 
     /// <summary>
-    /// Mimics SQL Server error 500: a TVP value supplied via ADO.NET (a
-    /// <see cref="System.Data.DataTable"/> or <see cref="System.Data.IDataReader"/>)
-    /// has a column count that doesn't match the target table type's column
-    /// count. Probe-confirmed verbatim wording against SQL Server 2025: the
-    /// real server raises this from the client-side batch encoder when the
-    /// row schema mismatch is detected before the command reaches the
-    /// engine; the simulator mirrors the wording at parameter materialization.
+    /// Msg 349: a client calling a procedure passed it a table under a name
+    /// that is none of its parameters', where any other value is Msg 8145.
+    /// </summary>
+    internal static SimulatedSqlException ProcedureHasNoParameterNamed(string procedureName, string parameterName) =>
+        new($"The procedure \"{procedureName}\" has no parameter named \"@{parameterName}\".", 349, 16, 1);
+
+    /// <summary>
+    /// Msg 206 as a client's call of a procedure gets it, state 3: the table
+    /// it passed is of <paramref name="given"/>, or goes to a parameter that
+    /// is no table. Real names the procedure's own type first.
+    /// </summary>
+    internal static SimulatedSqlException TableTypeClash(string declared, string given) =>
+        new($"Operand type clash: {declared} is incompatible with {given}", 206, 16, 3);
+
+    /// <summary>
+    /// Msg 8047: the type a client named for a table has a database in its
+    /// name, or a server.
+    /// </summary>
+    internal static SimulatedSqlException TableTypeNamesDatabase(int position, string parameterName) =>
+        new($"The incoming tabular data stream (TDS) remote procedure call (RPC) protocol stream is incorrect. Table-valued parameter {position} (\"{parameterName}\"), row 0, column 0: Data type 0xF3 (user-defined table type) has a non-zero length database name specified.  Database name is not allowed with a table-valued parameter, only schema name and type name are valid.", 8047, 16, 1);
+
+    /// <summary>
+    /// <paramref name="refused"/>, which filling the table a client passed as
+    /// <paramref name="parameterName"/> raised, as the client gets it: at line
+    /// 0, followed by Msg 8061 when it called a procedure
+    /// (<paramref name="calls"/>), and by Msg 3621 when a row was refused
+    /// rather than a column.
+    /// </summary>
+    internal static SimulatedSqlException TableValuedParameterRefused(SimulatedSqlException refused, string parameterName, bool calls)
+    {
+        var column = refused.Number is 271 or 273 or 1077;
+        refused.PreserveDiagnostics(0, null);
+        var errors = new List<SimulatedSqlException> { refused };
+        if (calls)
+        {
+            var (number, state) = column ? (200, 7) : (refused.Number, refused.State);
+            var described = new SimulatedSqlException($"The data for table-valued parameter \"{parameterName}\" doesn't conform to the table type of the parameter. SQL Server error is: {number}, state: {state}", 8061, 16, 1);
+            described.PreserveDiagnostics(1, null);
+            errors.Add(described);
+        }
+        return Aggregate(errors, column ? null : [new(@class: 0, lineNumber: 1, message: "The statement has been terminated.", number: 3621, procedure: "", server: refused.Errors[0].Server, source: "SqlServerSimulator", state: 0)]);
+    }
+
+    /// <summary>
+    /// Msg 500: a table a client passed has another number of columns than its
+    /// type.
     /// </summary>
     internal static SimulatedSqlException TableValuedParameterColumnCountMismatch(int suppliedColumns, int requiredColumns) =>
         new($"Trying to pass a table-valued parameter with {suppliedColumns} column(s) where the corresponding user-defined table type requires {requiredColumns} column(s).", 500, 16, 1);
 
     /// <summary>
-    /// Mimics SQL Server error 1077: a TVP value supplied via ADO.NET
-    /// included an explicit value for an identity column on the target
-    /// table type. Probe-confirmed verbatim wording against SQL Server 2025
-    /// — real SQL Server rejects this because <c>SET IDENTITY_INSERT @t</c>
-    /// is not a legal statement (the only path to insert explicit identity
-    /// values into a table variable / TVP).
+    /// Msg 1077: a table a client passed describes values for its type's
+    /// identity column, NULLs or no rows included, rather than leaving it to
+    /// the server's default.
     /// </summary>
     internal static SimulatedSqlException InsertIntoIdentityColumnNotAllowedOnTableVariables() =>
         new("INSERT into an identity column not allowed on table variables.", 1077, 16, 1);

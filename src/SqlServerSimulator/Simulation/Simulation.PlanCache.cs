@@ -371,7 +371,7 @@ public sealed partial class Simulation
         // doesn't model.
         for (var i = 0; i < parameters.Count; i++)
         {
-            if (BatchContext.IsTableValuedParameterValue(parameters[i]))
+            if (TableValuedParameterBinding.CarriesTable(parameters[i]))
                 return null;
         }
         try

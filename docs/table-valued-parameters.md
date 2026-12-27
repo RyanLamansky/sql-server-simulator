@@ -51,7 +51,7 @@ Existence checks (probe-confirmed):
   `IF EXISTS` suppresses silently.
 - **`DROP TYPE` while referenced by a procedure or function** → **Msg 3732** ("Cannot drop type 'X' because it is being referenced by object 'Y'.
   There may be other objects that reference this type."), naming the type as the `DROP` wrote it.
-  The simulator scans every procedure and function in every schema of the current database and names the first one found (real SQL Server emits a single name even when more than one referencer exists).
+  The simulator names the first one found, of the database's procedures and functions and the temporary procedures created there, by their names inside `tempdb` (real names a single one too, however many there are).
   It behaves as under `SET XACT_ABORT ON` whatever the option, as real's does: uncaught it ends the batch and rolls back an open transaction, while a `CATCH` takes it (probed 2026-10-06 against SQL Server 2025, an alias type a column uses alike).
 
 ## `DECLARE @t MyType` binding
@@ -115,50 +115,41 @@ Two-shape recognition in `ParseExecArgument`:
   When the type has any off-row-capable column (`Heap.ReclaimColumns` non-null — a LOB-typed column or any variable-length column, since bounded var columns overflow-push past 8060 bytes), each row decodes from the source heap and re-encodes against the clone's heap so LOB chains are re-homed; raw row bytes would carry pointers into the *source* heap's `LobPages` and dangle.
   Pointer-free schemas keep the raw byte copy.
 - Unsupplied TVP parameters get an empty clone (probe-confirmed: `EXEC p` with the TVP arg omitted is legal).
-- Scalar argument passed to a TVP parameter raises **Msg 206** ("Operand type clash: int is incompatible with `<typeleaf>`") — probe-confirmed wording, with the table-type leaf name (no schema qualifier).
+- Anything but a table of the parameter's own type is Msg 206 naming what was passed: a scalar's type, `NULL`, another table type, or `table` for one declared inline (probed 2026-12-27 against SQL Server 2025).
 
 The child `BatchContext` is constructed via a new ctor overload that accepts the seeded `tableVariables` dict alongside `variables`.
 
-## ADO.NET Structured parameter surface
+## A client's parameter
 
-`SimulatedDbParameter.TypeName` provides the `SqlParameter.TypeName`-shaped API.
-The ADO.NET concrete-pipeline chain is strongly typed end-to-end (`SimulatedDbConnection.CreateCommand()` → `SimulatedDbCommand`; `SimulatedDbCommand.CreateParameter()` → `SimulatedDbParameter`; `Parameters` → `SimulatedDbParameterCollection`), so no downcast is needed when the variables are typed concretely:
+`TableValuedParameterBinding` binds a command's parameter that carries a table: a `DataTable`, an `IDataReader`, a sequence of `IDataRecord` (which an `IEnumerable<SqlDataRecord>` is), or no value at all but a `TypeName`, which is a table of no rows.
+`SqlDbType` has no counterpart on `SimulatedDbParameter`, so the value and `TypeName` are what say so.
 
 ```csharp
-using var con = simulation.CreateDbConnection();
-using var cmd = con.CreateCommand();
 var p = cmd.CreateParameter();
 p.ParameterName = "@rows";
-p.Value = dataTable;        // or any IDataReader
+p.Value = dataTable;
 p.TypeName = "dbo.MyType";
 cmd.Parameters.Add(p);
 ```
 
-`TypeName` is a plain `[AllowNull] string TypeName { get; set; } = ""` on `SimulatedDbParameter`.
-`SimulatedDbParameterCollection` implements `IReadOnlyList<SimulatedDbParameter>` and ships strongly-typed indexers + an `Add(SimulatedDbParameter)` overload returning the parameter — mirroring the `SqlParameterCollection` shape.
+A text command's becomes a read-only table variable of the batch (`Seed`); a procedure call's is bound to the parameter of its name (`ForProcedure`).
+All of the following was probed 2026-12-27 against SQL Server 2025 with SqlClient 7.0:
 
-`BatchContext` constructor seeds TVP-shaped parameters into `TableVariables` (via `SeedTableVariablesFromStructuredParameters`) before the dispatch loop runs.
-Detection is value-type-based: `Value is DataTable or IDataReader`.
-Missing `TypeName` on such a value raises `ArgumentException` from the seeding path (mirroring the `Microsoft.Data.SqlClient`-side check); unknown `TypeName` raises Msg 2715.
+- **`TypeName` may be left out of a procedure call**, whose own declaration says what the table is, as Dapper's `AsTableValuedParameter()` does.
+  A text command without one is the `ArgumentException` SqlClient raises before it sends anything, as `DBNull` for a value and any direction but `Input` are its `NotSupportedException`.
+- A type name of the procedure's that isn't the parameter's own type is Msg 206 state 3 whatever the two have in common, one that doesn't exist Msg 2715, one naming a database Msg 8047.
+  A table for a name the procedure doesn't have is Msg 349, where any other value is Msg 8145.
+- **Columns bind by position**, whatever a `DataTable` calls them; another number of them is Msg 500.
+- **A column that takes no value** — identity (Msg 1077), computed (Msg 271), rowversion (Msg 273) — is refused whatever its rows hold, NULLs or no rows included, unless the client leaves it to the server, as only a `SqlMetaData` with `useServerDefault` can.
+  A value set on such a record all the same is never sent, and a column with a `DEFAULT` takes it.
+  In process a record's own `GetSqlMetaData` is asked, by reflection, since the library doesn't reference SqlClient; a record without one is taken to leave such a column to the server.
+- An identity column counts from its seed in each variable and parameter of the type.
+- The rows meet the type's NOT NULL, CHECK, keys, unique indexes and lengths.
+  Real reports a refusal at line 0, followed by Msg 8061 where a procedure was called and by Msg 3621 where it was a row rather than a column.
 
-Row binding is positional (probe-confirmed F2 / F2b): column names on a `DataTable` source are ignored entirely — column N → target column N.
-Column-count mismatch raises **Msg 500** ("Trying to pass a table-valued parameter with N column(s) where the corresponding user-defined table type requires M column(s).").
-Identity columns receive auto-generated values; supplying a non-null value for an identity column raises **Msg 1077** ("INSERT into an identity column not allowed on table variables.") — probe-confirmed F8.
+The locks the type's name takes are given back once the rows are in; a refused parameter or text once kept them for the life of the session, and an `sp_executesql` declaration naming the type did every time, so that another session's `DROP TYPE` waited for good.
 
-`IDataReader` is the System.Data interface (not `DbDataReader` specifically) so any implementation works; `Microsoft.Data.SqlClient`'s `SqlDataReader` (the documented TVP source) flows through naturally.
-Over SqlClient, reading the parameter source on the consuming command's own connection needs MARS.
-
-Not modeled **in-process**: `IEnumerable<SqlDataRecord>` (the third documented TVP value type).
-`SqlDataRecord` lives in `Microsoft.Data.SqlClient.Server`; adding it in-process would require either a SqlClient dependency (load-bearing-no) or a reflection-based duck-typed path.
-**Over the TDS wire it works**: SqlClient serializes an `IEnumerable<SqlDataRecord>` (and a `DbDataReader`) to the same TVP wire form a `DataTable` produces, so all three documented source shapes bind through the listener — see the wire path below.
-
-## TDS wire path
-
-The TDS network endpoint decodes a `SqlDbType.Structured` parameter (RPC TYPE_INFO `0xF3`) and **feeds the same structured-parameter binding described above**: the decoded rows become a `TableValuedParameterData` carrier (a third source shape alongside `DataTable` / `IDataReader` in `IsTableValuedParameterValue`), the parameter's `TypeName` comes from the wire TVP_TYPENAME, and `MaterializeTvpRows` resolves + clones + inserts positionally exactly as the in-process path does.
-Wire form, sources, and error parity live in [`tds-endpoint.md`](tds-endpoint.md#tvp-parameters-sqldbtypestructured).
-
-Constraint enforcement is shared by both entry points via `Simulation.InsertTableValuedParameterRow`: each row evaluates computed columns then enforces NOT NULL (Msg 515), CHECK (Msg 547), PRIMARY KEY / UNIQUE (Msg 2627), and UNIQUE indexes (Msg 2601) against the rows inserted so far before the heap write.
-The structured path routes through the constraint-enforcing insert rather than a direct `Heap.Insert` (probe-confirmed real SQL Server raises these against TVP rows).
+Over the network endpoint the same class takes what `TdsTableValuedParameterReader` decoded (`TableValuedParameterData`); its wire form is in [`tds-endpoint.md`](tds-endpoint.md#tvp-parameters-sqldbtypestructured).
 
 ## Catalog views
 
@@ -182,11 +173,9 @@ The common idiom `IF type_id('dbo.MyType') IS NOT NULL DROP TYPE dbo.MyType` wor
 
 ## Fidelity gaps remaining
 
-- **`IEnumerable<SqlDataRecord>`** as a TVP value source isn't accepted (SqlClient dependency / reflection path).
+- **Msg 2812 for a procedure that doesn't exist** has state 1 and no procedure name where the call passes a table, and is reported here as for any other call.
 - **Constraint-name hashes** — clones embed the @t name in the hash.
   Real SQL Server's table-type clone names differ in suffix derivation; constraint-violation error wording follows the other [generated names](constraints.md#generated-constraint-names) (the `PK__#<hex>__<8hex>` shape uses the simulator's FNV-1a convention).
-- **TVP value-source column-name matching** — the simulator follows real SQL Server's positional binding (column names ignored) verbatim.
-  No fidelity gap there.
 - **`ALTER TYPE`** — doesn't exist in real SQL Server for table types (must DROP + CREATE).
   Not modeled, matching that.
 
@@ -203,7 +192,5 @@ The common idiom `IF type_id('dbo.MyType') IS NOT NULL DROP TYPE dbo.MyType` wor
 - **Row copy at TVP binding**: real SQL Server's TVP semantics are pass-by-value (the proc body's modifications don't affect the caller).
   Since Msg 10700 already blocks all body-side modifications, pass-by-reference would be observably equivalent — but the simulator does a row-copy for clarity, and to keep the documented semantics true independently of where the gate fires.
   The per-row insert routes through `Simulation.InsertTableValuedParameterRow`, which enforces the table type's NOT NULL / CHECK / PK / UNIQUE constraints (shared with the TDS-wire TVP path).
-- **`SeedTableVariablesFromStructuredParameters` runs after `Parser` is initialized**: needs `BatchContext.CurrentDatabase` (which routes through `Parser.CurrentDatabase`).
-  Constructor ordering matters.
 - **The ADO.NET concrete-pipeline classes (`SimulatedDbConnection` / `SimulatedDbCommand` / `SimulatedDbParameter` / `SimulatedDbParameterCollection` / `SimulatedDbDataReader` / `SimulatedDbTransaction`) are all public** with `new`-shadowed strongly-typed return shapes (`CreateCommand` → `SimulatedDbCommand`, `CreateParameter` → `SimulatedDbParameter`, `Parameters` → `SimulatedDbParameterCollection`, `ExecuteReader` → `SimulatedDbDataReader`, `BeginTransaction` → `SimulatedDbTransaction`).
   `TypeName` rides as an ordinary `SimulatedDbParameter` property; consumers never need a downcast when the variables are typed concretely.

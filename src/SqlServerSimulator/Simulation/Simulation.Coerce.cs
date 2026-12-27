@@ -267,6 +267,10 @@ partial class Simulation
         }
     }
 
+    /// <summary><paramref name="source"/> as a row of the table-valued parameter <paramref name="table"/> takes it in <paramref name="column"/>, too long a value being Msg 2628.</summary>
+    internal static SqlValue CoerceForParameterRow(SqlValue source, HeapColumn column, HeapTable table, BatchContext batch) =>
+        source.IsNull ? SqlValue.Null(column.Type) : CoerceForWrite(EnforceMaxLength(source, column, table, batch.Connection), column, batch);
+
     /// <summary>
     /// Materializes one row into a table-valued-parameter / structured-parameter
     /// clone: evaluates computed columns, enforces NOT NULL (Msg 515), CHECK

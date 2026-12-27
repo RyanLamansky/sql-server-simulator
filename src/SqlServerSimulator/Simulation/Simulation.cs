@@ -2181,6 +2181,22 @@ public sealed partial class Simulation
         // on past a statement-terminating error as one a batch's EXEC calls
         // does (probed 2026-09-28 against SQL Server 2025 over RPC).
         var batch = new BatchContext(command) { ContinueOnError = continueOnError, InRpcProcedure = true };
+        // The Sch-S its name took holds the procedure for the call, and those
+        // of its tables' types them, and this batch, which no dispatch loop
+        // ends, gives them back as the call ends or is refused.
+        try
+        {
+            foreach (var outcome in InvokeFromCommandTypeStoredProcedure(command, batch))
+                yield return outcome;
+        }
+        finally
+        {
+            batch.ReleaseStatementSchemaLocks();
+        }
+    }
+
+    private IEnumerable<SimulatedStatementOutcome> InvokeFromCommandTypeStoredProcedure(SimulatedDbCommand command, BatchContext batch)
+    {
         var context = batch.Parser;
         context.MoveNextOptional();
         if (context.Token is not Name)
@@ -2242,15 +2258,13 @@ public sealed partial class Simulation
             // to the ordinal when the name is empty so writeback stays unique.
             var argumentName = pname.Length == 0 ? null : pname;
 
-            // Table-valued parameters are already materialized into the batch's
-            // TableVariables by the BatchContext ctor (the Structured-parameter
-            // seeding). Bind the live clone as a TVP argument by name — the same
-            // ProcArgument shape EXEC's `@local_t` table-variable arg produces.
-            if (parameter is SimulatedDbParameter structured
-                && BatchContext.IsTableValuedParameterValue(structured)
-                && batch.TryGetTableVariable(pname, out var tvpClone))
+            if (TableValuedParameterBinding.CarriesTable(parameter))
             {
-                arguments.Add(new ProcArgument(argumentName, isDefault: false, value: SqlValue.Null(SqlType.Int32), outputSlot: null, tableValue: tvpClone));
+                var declared = argumentName is null
+                    ? arguments.Count < procedure.Parameters.Length ? procedure.Parameters[arguments.Count] : null
+                    : Array.Find(procedure.Parameters, declared => batch.CurrentDatabase.Collation.Equals(declared.Name, argumentName));
+                var table = TableValuedParameterBinding.ForProcedure(batch, parameter, procedure, declared);
+                arguments.Add(new ProcArgument(argumentName, isDefault: false, value: SqlValue.Null(SqlType.Int32), outputSlot: null, tableValue: table));
                 continue;
             }
 
@@ -2283,17 +2297,8 @@ public sealed partial class Simulation
         }
 
         var attributionName = rpcSynonym is null ? writtenName : $"{procedure.Schema.Name}.{procedure.Name}";
-        // The Sch-S the name took holds the procedure for the call, and this
-        // batch, which no dispatch loop ends, gives it back as the call ends.
-        try
-        {
-            foreach (var outcome in InvokeProcedure(batch, procedure, arguments, returnCodeVarName, attributionName, rpcSynonym, streams: batch.SendsAsStatementsEnd))
-                yield return outcome;
-        }
-        finally
-        {
-            batch.ReleaseStatementSchemaLocks();
-        }
+        foreach (var outcome in InvokeProcedure(batch, procedure, arguments, returnCodeVarName, attributionName, rpcSynonym, streams: batch.SendsAsStatementsEnd))
+            yield return outcome;
 
         // Output param writeback: the per-argument OutputSlot.Value was
         // updated by InvokeProcedure. Copy back to each DbParameter.Value. The
@@ -2416,7 +2421,7 @@ public sealed partial class Simulation
         }
     }
 
-    private static string QuoteName(string name) => "[" + name.Replace("]", "]]", StringComparison.Ordinal) + "]";
+    internal static string QuoteName(string name) => "[" + name.Replace("]", "]]", StringComparison.Ordinal) + "]";
 
     /// <summary>
     /// Whether the <c>UPDATE</c> under the cursor opens <c>UPDATE STATISTICS</c>;

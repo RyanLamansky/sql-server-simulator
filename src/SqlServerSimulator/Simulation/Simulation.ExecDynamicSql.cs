@@ -676,21 +676,6 @@ partial class Simulation
         if (string.IsNullOrWhiteSpace(source))
             return [];
 
-        // Real reads the declarations at line 1 of its own text, wherever the
-        // call sits (probed 2026-09-29 against SQL Server 2025).
-        try
-        {
-            return ParseSpExecuteSqlParamDefinitionsCore(source, connection, committed);
-        }
-        catch (SimulatedSqlException error)
-        {
-            // A READONLY parameter's Msg 346 carries its own line.
-            throw error.PinLine(1, keepStamped: error.Number == 346);
-        }
-    }
-
-    private static List<SpExecuteSqlParam> ParseSpExecuteSqlParamDefinitionsCore(string source, SimulatedDbConnection connection, List<SpExecuteSqlParam>? committed)
-    {
         // Real parses the definitions as the parenthesized list it prints in
         // Msg 8178 — `(@p int)` — so a list that ends early is a syntax error
         // near that closing `)`, and text after it is Msg 4124. A synthetic
@@ -700,6 +685,27 @@ partial class Simulation
         defCommand.CommandText = "(" + source + ")";
 #pragma warning restore CA2100
         var defBatch = new BatchContext(defCommand);
+        // Real reads the declarations at line 1 of its own text, wherever the
+        // call sits (probed 2026-09-29 against SQL Server 2025).
+        try
+        {
+            return ParseSpExecuteSqlParamDefinitions(defBatch, committed);
+        }
+        catch (SimulatedSqlException error)
+        {
+            // A READONLY parameter's Msg 346 carries its own line.
+            throw error.PinLine(1, keepStamped: error.Number == 346);
+        }
+        finally
+        {
+            // The Sch-S of the types it names, which no statement of its own
+            // gives back.
+            defBatch.ReleaseStatementSchemaLocks();
+        }
+    }
+
+    private static List<SpExecuteSqlParam> ParseSpExecuteSqlParamDefinitions(BatchContext defBatch, List<SpExecuteSqlParam>? committed)
+    {
         var defContext = defBatch.Parser;
         defContext.MoveNextOptional();
         var open = defContext.SaveCheckpoint();

@@ -3,32 +3,23 @@ using SqlServerSimulator.Storage;
 namespace SqlServerSimulator;
 
 /// <summary>
-/// A decoded table-valued-parameter value carried on a
-/// <see cref="SimulatedDbParameter.Value"/> when a TVP arrives over the TDS
-/// wire (RPC parameter type <c>0xF3</c>). It joins <c>DataTable</c> and
-/// <c>IDataReader</c> as a third recognized structured-parameter source shape:
-/// the engine's structured-parameter binding
-/// (<c>BatchContext.SeedTableVariablesFromStructuredParameters</c>) reads the
-/// parameter's <see cref="SimulatedDbParameter.TypeName"/>, resolves the table
-/// type, and materializes these already-decoded rows through the same clone +
-/// positional-insert path the in-process ADO.NET path uses. Each cell is a
-/// <see cref="SqlValue"/> typed at its wire type and coerced to the destination
-/// column on insert (a string-into-int mismatch raises Msg 245 just as a
-/// reordered <c>DataTable</c> source does on real SQL Server).
+/// A table-valued parameter as the TDS endpoint decoded it (RPC parameter type
+/// <c>0xF3</c>), carried on <see cref="SimulatedDbParameter.Value"/> for
+/// <see cref="TableValuedParameterBinding"/>. Each cell has the type the client
+/// declared its column with, and is converted to the table type's column as its
+/// row goes in, so text under an <c>int</c> column is Msg 245.
 /// </summary>
-internal sealed class TableValuedParameterData(string typeName, int columnCount, List<SqlValue[]> rows)
+internal sealed class TableValuedParameterData(string typeName, bool isNull, bool[] defaulted, List<SqlValue[]> rows)
 {
-    /// <summary>The schema-qualified table-type name from the wire TVP_TYPENAME (empty db segment dropped).</summary>
+    /// <summary>The table type's name as the client sent it, each part bracketed; empty where it left that to the procedure.</summary>
     public readonly string TypeName = typeName;
 
-    /// <summary>
-    /// The column count the client declared in TVP_COLMETADATA, used for the
-    /// Msg 500 arity check even when zero rows were sent. <c>-1</c> marks a
-    /// TVP_NULL value (whole parameter NULL), which binds an empty table
-    /// variable and skips the arity check.
-    /// </summary>
-    public readonly int ColumnCount = columnCount;
+    /// <summary>Whether the client sent NULL, which describes no columns and is a table of no rows.</summary>
+    public readonly bool IsNull = isNull;
 
-    /// <summary>The decoded rows, each a positional value array in wire-column order.</summary>
+    /// <summary>For each column, whether the client leaves its values to the server's default.</summary>
+    public readonly bool[] Defaulted = defaulted;
+
+    /// <summary>The rows, each a value for every column the client declared, a defaulted one's unset.</summary>
     public readonly List<SqlValue[]> Rows = rows;
 }

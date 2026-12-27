@@ -1,66 +1,69 @@
 namespace SqlServerSimulator.Network;
 
 /// <summary>
-/// Decodes a table-valued-parameter value (the RPC parameter TYPE_INFO token
-/// <c>0xF3</c>, MS-TDS §2.2.5.5.5 TVP_TYPE_INFO): a TVP_TYPENAME (db / schema /
-/// type, each B_VARCHAR), TVP_COLMETADATA (a column count then per-column
-/// UserType / Flags / TYPE_INFO / ColName), optional ordering/unique metadata,
-/// the TVP_END_TOKEN, then TVP_ROW (<c>0x01</c>) tokens each carrying every
-/// column's value in the same wire encoding <see cref="TdsColumnDecoder"/>
-/// decodes for bulk-load rows, terminated by a final <c>0x00</c>. The decoded
-/// rows are handed to the engine's structured-parameter binding, which
-/// resolves the named table type, materializes the clone, and inserts the rows
-/// exactly as the in-process ADO.NET Structured parameter path does.
+/// Decodes a table-valued parameter (RPC parameter type <c>0xF3</c>, MS-TDS
+/// §2.2.5.5.5): the type's name in three parts, the columns as the client
+/// declares them or the mark of a NULL table, metadata about how the rows are
+/// sorted, and the rows, each holding a value in the encoding
+/// <see cref="TdsColumnDecoder"/> reads for every column but those left to the
+/// server's default.
 /// </summary>
 internal static class TdsTableValuedParameterReader
 {
-    /// <summary>The TVP_NULL column-count sentinel: the whole value is NULL.</summary>
-    private const ushort TvpNull = 0xFFFF;
+    /// <summary>In place of a column count: the table is NULL, and no columns follow.</summary>
+    private const ushort NullTable = 0xFFFF;
+
+    /// <summary>The column flag of one whose values the client leaves out, for the server's default.</summary>
+    private const ushort DefaultColumn = 0x200;
 
     private const byte TvpEndToken = 0x00;
     private const byte TvpRowToken = 0x01;
     private const byte TvpOrderUnique = 0x10;
     private const byte TvpColumnOrdering = 0x11;
 
-    /// <summary>
-    /// Reads the TVP body that follows the <c>0xF3</c> parameter type token
-    /// from <paramref name="reader"/>, leaving it positioned after the value's
-    /// terminating TVP_END_TOKEN.
-    /// </summary>
+    /// <summary>Reads what follows the parameter's type token, up to and including the token that ends its rows.</summary>
     public static TableValuedParameterData Read(TdsValueReader reader)
     {
-        var databaseName = ReadBVarchar(reader);
-        var schemaName = ReadBVarchar(reader);
-        var typeName = ReadBVarchar(reader);
-        var qualifiedTypeName = schemaName.Length == 0 ? typeName : $"{schemaName}.{typeName}";
-        _ = databaseName;
-
-        var columnCount = reader.ReadUInt16();
-        if (columnCount == TvpNull)
-            return new TableValuedParameterData(qualifiedTypeName, columnCount: -1, rows: []);
-
-        var columns = new TdsColumnDecoder.Column[columnCount];
-        for (var i = 0; i < columnCount; i++)
+        var typeName = "";
+        for (var part = 0; part < 3; part++)
         {
-            _ = reader.ReadUInt32(); // UserType
-            _ = reader.ReadUInt16(); // Flags (fDefault-driven column omission is not sent by DataTable / SqlDataReader sources)
-            columns[i] = TdsColumnDecoder.ReadColumnMetadata(reader);
-            _ = ReadBVarchar(reader); // ColName (empty; TVP binding is positional)
+            var name = ReadBVarchar(reader);
+            if (name.Length != 0 || typeName.Length != 0)
+                typeName += (typeName.Length == 0 ? "" : ".") + (name.Length == 0 ? "" : Simulation.QuoteName(name));
         }
 
-        // Optional ordering / unique metadata precedes the TVP_END_TOKEN.
-        // DataTable / SqlDataReader sources never emit it; a SqlMetaData-driven
-        // source that does is rejected with a clear error rather than a
-        // stream-desyncing guessed parse.
+        var columnCount = reader.ReadUInt16();
+        var isNull = columnCount == NullTable;
+        var columns = new TdsColumnDecoder.Column[isNull ? 0 : columnCount];
+        var defaulted = new bool[columns.Length];
+        for (var i = 0; i < columns.Length; i++)
+        {
+            _ = reader.ReadUInt32(); // UserType
+            defaulted[i] = (reader.ReadUInt16() & DefaultColumn) != 0;
+            columns[i] = TdsColumnDecoder.ReadColumnMetadata(reader);
+            _ = ReadBVarchar(reader); // ColName: columns bind by position
+        }
+
         byte token;
         while ((token = reader.ReadByte()) != TvpEndToken)
         {
-            throw token switch
+            switch (token)
             {
-                TvpOrderUnique or TvpColumnOrdering => new NotSupportedException(
-                    "The network listener does not decode table-valued-parameter ordering / unique metadata (TVP_ORDER_UNIQUE / TVP_COLUMN_ORDERING)."),
-                _ => new InvalidDataException($"Unexpected token 0x{token:X2} in table-valued-parameter column metadata."),
-            };
+                case TvpOrderUnique:
+                    // How a SqlMetaData says the rows are sorted, or a column's
+                    // values distinct. Real takes rows that aren't (probed
+                    // 2026-12-27 against SQL Server 2025), so nothing rests on it.
+                    for (var left = reader.ReadUInt16(); left > 0; left--)
+                    {
+                        _ = reader.ReadUInt16(); // column
+                        _ = reader.ReadByte(); // direction and uniqueness
+                    }
+                    break;
+                case TvpColumnOrdering:
+                    throw new NotSupportedException("The network listener doesn't decode a table-valued parameter whose columns come in another order than its type's (TVP_COLUMN_ORDERING).");
+                default:
+                    throw new InvalidDataException($"Unexpected token 0x{token:X2} in table-valued-parameter column metadata.");
+            }
         }
 
         var rows = new List<Storage.SqlValue[]>();
@@ -69,13 +72,16 @@ internal static class TdsTableValuedParameterReader
             if (token != TvpRowToken)
                 throw new InvalidDataException($"Unexpected token 0x{token:X2} in a table-valued-parameter ROW stream.");
 
-            var row = new Storage.SqlValue[columnCount];
-            for (var i = 0; i < columnCount; i++)
-                row[i] = columns[i].ReadValue(reader);
+            var row = new Storage.SqlValue[columns.Length];
+            for (var i = 0; i < columns.Length; i++)
+            {
+                if (!defaulted[i])
+                    row[i] = columns[i].ReadValue(reader);
+            }
             rows.Add(row);
         }
 
-        return new TableValuedParameterData(qualifiedTypeName, columnCount, rows);
+        return new TableValuedParameterData(typeName, isNull, defaulted, rows);
     }
 
     private static string ReadBVarchar(TdsValueReader reader) => reader.ReadUcs2(reader.ReadByte());

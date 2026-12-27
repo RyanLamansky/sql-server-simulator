@@ -112,6 +112,7 @@ partial class Simulation
         var boundValues = new SqlValue?[procedure.Parameters.Length];
         var boundOutputSlots = new VariableSlot?[procedure.Parameters.Length];
         var boundIsDefault = new bool[procedure.Parameters.Length];
+        var boundIsUntypedNull = new bool[procedure.Parameters.Length];
         var boundTableValues = new HeapTable?[procedure.Parameters.Length];
         var boundCursorArgNames = new string?[procedure.Parameters.Length];
         // A binding error reports line 0 and names the procedure as the EXEC
@@ -157,6 +158,7 @@ partial class Simulation
             boundValues[paramIndex] = arg.Value;
             boundOutputSlots[paramIndex] = arg.OutputSlot;
             boundIsDefault[paramIndex] = arg.IsDefault;
+            boundIsUntypedNull[paramIndex] = arg.IsUntypedNull;
             boundTableValues[paramIndex] = arg.TableValue;
             boundCursorArgNames[paramIndex] = arg.CursorVariableName;
         }
@@ -185,8 +187,12 @@ partial class Simulation
             }
             if (param.TableType is { } tvpType)
             {
-                if (boundValues[i] is not null && boundTableValues[i] is null && !boundIsDefault[i])
-                    throw SimulatedSqlException.OperandTypeClashScalarVsTableType(boundValues[i]!.Value.Type, tvpType.Name);
+                if (boundValues[i] is not { } supplied || boundIsDefault[i])
+                    continue;
+                if (boundTableValues[i] is not { } passed)
+                    throw BindingError(SimulatedSqlException.OperandTypeClash(boundIsUntypedNull[i] ? "NULL" : SimulatedSqlException.FamilyRootName(supplied.Type), tvpType.Name));
+                if (!ReferenceEquals(passed.DeclaredTableType, tvpType))
+                    throw BindingError(SimulatedSqlException.OperandTypeClash(passed.DeclaredTableType?.Name ?? "table", tvpType.Name));
                 continue;
             }
             if (boundValues[i] is not null && !boundIsDefault[i])

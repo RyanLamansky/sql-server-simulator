@@ -2151,7 +2151,7 @@ internal sealed partial class BatchContext
         this.Variables = SeedVariables(command);
         this.Parser = new ParserContext(command, this);
         this.XmlSchemaAlterationsAtStart = Volatile.Read(ref this.Connection.Simulation.XmlSchemaCollectionAlterations);
-        SeedTableVariablesFromStructuredParameters(this, command);
+        TableValuedParameterBinding.Seed(this, command);
     }
 
     /// <summary>
@@ -2294,16 +2294,10 @@ internal sealed partial class BatchContext
         var dict = new Dictionary<string, VariableSlot>(command.Parameters.Count, BatchContext.VariableNameComparer);
         foreach (SimulatedDbParameter parameter in command.Parameters)
         {
-            // Skip structured / table-valued parameters here — they land in
-            // TableVariables via SeedTableVariablesFromStructuredParameters.
-            // Detection: a DataTable or IDataReader value combined with a
-            // non-empty TypeName. SqlDbType.Structured itself isn't directly
-            // observable on DbParameter (the simulator doesn't expose a
-            // SqlDbType property), so the value-type + TypeName combination
-            // is the signal.
-            // A return value is no variable of the batch's: SqlClient declares
+            // A table goes to TableVariables (TableValuedParameterBinding), and
+            // a return value is no variable of the batch's: SqlClient declares
             // none for it.
-            if (IsTableValuedParameterValue(parameter) || parameter.Direction == System.Data.ParameterDirection.ReturnValue)
+            if (TableValuedParameterBinding.CarriesTable(parameter) || parameter.Direction == System.Data.ParameterDirection.ReturnValue)
                 continue;
             var name = parameter.ParameterName;
             if (name.StartsWith('@'))
@@ -2312,162 +2306,6 @@ internal sealed partial class BatchContext
             dict[name] = new VariableSlot(bound.Type, bound.MaxLength, bound.Value, parameter) { SpelledNumeric = parameter.SpelledNumeric, XmlSchemaCollection = bound.Xml?.Collection, XmlDocument = bound.Xml?.Document ?? false };
         }
         return dict;
-    }
-
-    /// <summary>
-    /// True when <paramref name="parameter"/> looks like a table-valued
-    /// parameter: a <see cref="System.Data.DataTable"/> or
-    /// <see cref="System.Data.IDataReader"/>-typed <see cref="DbParameter.Value"/>.
-    /// <c>TypeName</c> presence is required for a valid TVP but isn't
-    /// gated here — a missing <c>TypeName</c> raises an explicit
-    /// <see cref="ArgumentException"/> at materialization (mirroring
-    /// <c>Microsoft.Data.SqlClient</c>'s client-side check).
-    /// </summary>
-    internal static bool IsTableValuedParameterValue(SimulatedDbParameter parameter) =>
-        parameter.Value is System.Data.DataTable or System.Data.IDataReader or TableValuedParameterData;
-
-    /// <summary>
-    /// Materializes each TVP-shaped <see cref="SimulatedDbParameter"/> into the
-    /// batch's <see cref="TableVariables"/> dict. Reads
-    /// <see cref="SimulatedDbParameter.TypeName"/> off the parameter to look up
-    /// the registered <see cref="TableType"/>;
-    /// resolves the value source (<see cref="System.Data.DataTable"/> or
-    /// <see cref="System.Data.IDataReader"/>) into rows via the type's
-    /// <see cref="TableType.Clone"/> + per-row INSERT path. The clone is
-    /// flagged as a TVP (<see cref="HeapTable.IsTableValuedParameter"/>)
-    /// so any downstream DML attempt against the bound name raises Msg 10700.
-    /// </summary>
-    private static void SeedTableVariablesFromStructuredParameters(BatchContext batch, SimulatedDbCommand command)
-    {
-        foreach (SimulatedDbParameter parameter in command.Parameters)
-        {
-            if (!IsTableValuedParameterValue(parameter))
-                continue;
-            var typeName = parameter.TypeName;
-            if (string.IsNullOrEmpty(typeName))
-                throw new ArgumentException($"The table type parameter '{parameter.ParameterName}' must have a valid type name.", parameter.ParameterName);
-
-            var parsedTypeName = ParseSimpleQualifiedName(typeName);
-            if (!batch.TryResolveTableType(parsedTypeName, out var tableType))
-                throw SimulatedSqlException.CannotFindDataType(parameterIndex: 1, typeName, parameter.ParameterName);
-
-            var paramName = parameter.ParameterName;
-            if (paramName.StartsWith('@'))
-                paramName = paramName[1..];
-            var clone = tableType.Clone("@" + paramName, batch, isTableValuedParameter: true);
-            MaterializeTvpRows(parameter.Value!, tableType, clone, batch);
-            batch.SetTableVariable(paramName, clone);
-        }
-    }
-
-    private static MultiPartName ParseSimpleQualifiedName(string typeName)
-    {
-        var trimmed = typeName.Trim();
-        var firstDot = trimmed.IndexOf('.', StringComparison.Ordinal);
-        if (firstDot < 0)
-            return new MultiPartName(trimmed);
-        var schema = trimmed[..firstDot].Trim();
-        var leaf = trimmed[(firstDot + 1)..].Trim();
-        return new MultiPartName(schema).WithAddedPart(leaf);
-    }
-
-    private static void MaterializeTvpRows(object source, TableType tableType, HeapTable destination, BatchContext batch)
-    {
-        // A rowversion column takes nothing from a parameter, not even a
-        // NULL, and real refuses the parameter however many rows it carries
-        // (probed 2026-10-07 against SQL Server 2025 over SqlClient 7.0).
-        if (source is not TableValuedParameterData { ColumnCount: < 0 } && Array.Exists(tableType.Columns, static column => column.Type is RowVersionSqlType))
-            throw SimulatedSqlException.CannotInsertExplicitTimestamp();
-        switch (source)
-        {
-            case System.Data.DataTable dt:
-                if (dt.Columns.Count != tableType.Columns.Length)
-                    throw SimulatedSqlException.TableValuedParameterColumnCountMismatch(dt.Columns.Count, tableType.Columns.Length);
-                foreach (System.Data.DataRow row in dt.Rows)
-                    InsertOneRowFromValueArray(row.ItemArray, tableType, destination, batch);
-                break;
-            case System.Data.IDataReader reader:
-                if (reader.FieldCount != tableType.Columns.Length)
-                    throw SimulatedSqlException.TableValuedParameterColumnCountMismatch(reader.FieldCount, tableType.Columns.Length);
-                var buffer = new object?[reader.FieldCount];
-                while (reader.Read())
-                {
-                    for (var i = 0; i < buffer.Length; i++)
-                        buffer[i] = reader.IsDBNull(i) ? null : reader.GetValue(i);
-                    InsertOneRowFromValueArray(buffer, tableType, destination, batch);
-                }
-                break;
-            case TableValuedParameterData wire:
-                // A TVP decoded over the TDS wire. ColumnCount -1 marks a
-                // TVP_NULL value (whole parameter NULL): it binds an empty table
-                // variable and skips the arity check, matching an unsupplied
-                // TVP. Otherwise the client-declared column count drives the
-                // Msg 500 arity check even when zero rows were sent.
-                if (wire.ColumnCount >= 0 && wire.ColumnCount != tableType.Columns.Length)
-                    throw SimulatedSqlException.TableValuedParameterColumnCountMismatch(wire.ColumnCount, tableType.Columns.Length);
-                foreach (var row in wire.Rows)
-                    InsertOneRowFromSqlValues(row, tableType, destination, batch);
-                break;
-        }
-    }
-
-    private static void InsertOneRowFromValueArray(object?[] sourceValues, TableType tableType, HeapTable destination, BatchContext batch)
-    {
-        // Build a SqlValue[] matching the destination's stored column order.
-        // Identity columns are not allowed to receive caller-supplied values
-        // through a TVP (probe-confirmed: real SQL Server raises Msg 1077).
-        // Position-based mapping: source column N → destination column N.
-        // Real SQL Server ignores DataTable column names entirely (probe-
-        // confirmed F2 / F2b — reversing the order with matching names
-        // reverses the values).
-        var fullValues = new SqlValue[tableType.Columns.Length];
-        for (var i = 0; i < tableType.Columns.Length; i++)
-        {
-            var column = tableType.Columns[i];
-            if (column.Identity is not null && sourceValues[i] is not null and not DBNull)
-                throw SimulatedSqlException.InsertIntoIdentityColumnNotAllowedOnTableVariables();
-            // Identity columns get the next auto-allocated value.
-            if (column.Identity is not null)
-            {
-                fullValues[i] = Simulation.CoerceForIdentity(Simulation.GenerateIdentity(column), column);
-                continue;
-            }
-            fullValues[i] = sourceValues[i] is null or DBNull
-                ? SqlValue.Null(column.Type)
-                : column.Type.ConvertParameter(sourceValues[i]!);
-        }
-        // Evaluate computed columns, enforce NOT NULL / CHECK / PK / UNIQUE, and
-        // insert through the shared engine path so a TVP whose rows violate the
-        // table type's constraints raises the same Msg 515 / 547 / 2627 / 2601
-        // real SQL Server raises (probe-confirmed 2026-07-18 over the wire).
-        Simulation.InsertTableValuedParameterRow(destination, fullValues, batch);
-    }
-
-    /// <summary>
-    /// The <see cref="Storage.SqlValue"/>-typed sibling of
-    /// <see cref="InsertOneRowFromValueArray"/> for TVP rows decoded off the TDS
-    /// wire, where each cell already carries its wire type. Coercion to the
-    /// destination column runs through <see cref="Storage.SqlValue.CoerceTo"/>,
-    /// so a type mismatch (e.g. a reordered column putting an nvarchar value
-    /// under an int column) raises Msg 245 with the correct source-type name,
-    /// matching real SQL Server's wire behavior.
-    /// </summary>
-    private static void InsertOneRowFromSqlValues(SqlValue[] sourceValues, TableType tableType, HeapTable destination, BatchContext batch)
-    {
-        var fullValues = new SqlValue[tableType.Columns.Length];
-        for (var i = 0; i < tableType.Columns.Length; i++)
-        {
-            var column = tableType.Columns[i];
-            if (column.Identity is not null && !sourceValues[i].IsNull)
-                throw SimulatedSqlException.InsertIntoIdentityColumnNotAllowedOnTableVariables();
-            if (column.Identity is not null)
-            {
-                fullValues[i] = Simulation.CoerceForIdentity(Simulation.GenerateIdentity(column), column);
-                continue;
-            }
-            fullValues[i] = sourceValues[i].IsNull ? SqlValue.Null(column.Type) : sourceValues[i].CoerceTo(column.Type);
-        }
-        Simulation.InsertTableValuedParameterRow(destination, fullValues, batch);
     }
 
     /// <summary>
