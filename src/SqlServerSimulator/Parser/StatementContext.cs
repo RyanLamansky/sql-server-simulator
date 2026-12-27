@@ -285,6 +285,22 @@ internal sealed class StatementContext
     public bool NullEliminated;
 
     /// <summary>
+    /// Set as the statement parses where its errors go out around its rows
+    /// (<see cref="ErrorsBehind"/>), which it then sends as it ends rather than
+    /// as its client reads them.
+    /// </summary>
+    public bool SendsWhole;
+
+    /// <summary>Errors the statement sends ahead of what it produces without failing.</summary>
+    public List<SimulatedSqlException>? ErrorsAhead;
+
+    /// <summary>Errors the statement sends behind its rows without failing.</summary>
+    public List<SimulatedSqlException>? ErrorsBehind;
+
+    /// <summary>What <c>@@ERROR</c> reads after the statement, which succeeds all the same; 0 as after any other.</summary>
+    public int ErrorLeft;
+
+    /// <summary>
     /// The class-0 notices an absorbed arithmetic fault owes this statement
     /// (<see cref="BatchContext.AbsorbsArithmeticFault"/>) — Msg 3606 for an
     /// overflow, 3607 for a division by zero, each once. Real sends them after
@@ -674,6 +690,10 @@ internal sealed class StatementContext
         this.ReportedIgnoredDuplicate = false;
         this.ReportedNoiseWords = false;
         this.NullEliminated = false;
+        this.SendsWhole = false;
+        this.ErrorsAhead = null;
+        this.ErrorsBehind = null;
+        this.ErrorLeft = 0;
         this.OwesOverflowNotice = this.OwesDivideByZeroNotice = false;
         this.WritesRows = false;
         this.CountsNoRows = false;

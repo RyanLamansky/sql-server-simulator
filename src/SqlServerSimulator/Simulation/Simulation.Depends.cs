@@ -159,13 +159,13 @@ partial class Simulation
                 // as selected, where a computed column or CHECK doesn't
                 // (probed 2026-10-07 against SQL Server 2025).
                 var boundModule = reference.IsSchemaBound && entity.ObjectTypeCode.TrimEnd() is "V" or "FN" or "IF" or "TF";
-                if (reference.Columns.Count == 0 || reference.WholeSelected || reference.WholeUpdated || boundModule)
+                if (reference.Columns.Count == 0 || reference.IsUsedWhole || boundModule)
                 {
                     rows.Add([
                         name,
                         type,
-                        reference.WholeUpdated ? SpDependsYes : SpDependsNo,
-                        reference.WholeSelected || boundModule ? SpDependsSelected : SpDependsNotSelected,
+                        reference.IsUpdated ? SpDependsYes : SpDependsNo,
+                        reference.IsSelected || reference.IsSelectAll || boundModule ? SpDependsSelected : SpDependsNotSelected,
                         SqlValue.Null(SqlType.SystemName),
                     ]);
                     if (reference.Columns.Count == 0)

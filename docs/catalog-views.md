@@ -1172,7 +1172,7 @@ Every one of those falls out of recomputing from definition text, which is what 
 ### What contributes a row
 
 Extraction is a token walk over the stored definition — the same shape `SchemaBinding` and `ModuleDeterminism` use, and for the same reason (scalar-function, procedure and trigger bodies are stored as source, so there is no expression tree at CREATE).
-The walk splits a definition into statement frames, classifies each dotted name chain by the keyword introducing it — a comma in a `FROM` list introducing the next source, as the `FROM` did — and resolves the result against the live schema.
+The walk splits a definition into statements, each of one frame or several (an `INSERT` and its `SELECT`, a `WITH` and what follows it, the arms of a `UNION`), classifies each dotted name chain by the keyword introducing it — a comma in a `FROM` list introducing the next source, as the `FROM` did — and resolves the result against the live schema.
 
 Referencing kinds, all probe-confirmed to record:
 
@@ -1182,17 +1182,25 @@ Referencing kinds, all probe-confirmed to record:
 - a **CHECK** or **DEFAULT** constraint — under the constraint's own object id (the column rows of all three carry no use flags, real's `is_selected` / `is_updated` / `is_select_all` being 0 for that referencing kind — probed 2026-09-29 against SQL Server 2025);
 - a **filtered index** — `referencing_class` **7** / `INDEX` under its table's object id with the `index_id` as `referencing_minor_id`, one schema-bound row per column its filter reads; only `sys.sql_expression_dependencies` lists it — the legacy views, the referencing-entities DMVs and `sp_depends` don't (probed 2026-09-26).
 
-Referenced kinds: tables, views, synonyms (recorded as the synonym, never the base behind it), sequences reached through `NEXT VALUE FOR`, functions, procedures reached through `EXEC`, and a procedure's **table-valued parameter** — the one `referenced_class` **6** / `TYPE` row, carrying the type's `user_type_id` and taken off the parameter declaration rather than the body.
+Referenced kinds:
 
-Recording **nothing**, all probe-confirmed: dynamic SQL (`EXEC('…')` is invisible to real too), `#temp` tables, table variables, a trigger's `INSERTED` / `DELETED`, and system objects (`sys.*` / `INFORMATION_SCHEMA.*`, in this database or another).
+- tables, views, synonyms (recorded as the synonym, never the base behind it), sequences reached through `NEXT VALUE FOR`, functions, procedures reached through `EXEC`, and a trigger's `inserted` and `deleted`, which have its table's columns and no id;
+- `referenced_class` **6** / `TYPE`, an alias or table type a parameter, a variable, a table variable's column or a function's result is declared with, under its `user_type_id`; a `#temp` table's column types aren't recorded;
+- **10** / `XML_SCHEMA_COLLECTION`, a declared `xml(…)`'s, and **21** / `PARTITION_FUNCTION`, reached through `$PARTITION`.
+
+Recording **nothing**: dynamic SQL, `#temp` tables, table variables, cursors, system objects (`sys.*`, `INFORMATION_SCHEMA.*`, the compatibility views, a system procedure called by its bare name or through `sys`), and every statement that changes a definition or a permission, `UPDATE STATISTICS` among them, though a `TRUNCATE`'s table is recorded without a flag.
+A name is kept as written, `db..t` with an empty schema, and one without a schema is looked for in the module's own before `dbo` (all probed 2026-12-27 against SQL Server 2025).
+
+**A statement binds whole or not at all**, which real settles as it creates the module for the stored rows and afresh for `sys.dm_sql_referenced_entities`.
+One that names a `#temp` table or something missing lists what it names, the alias an `UPDATE` or `DELETE` writes among them, with no use flag and no column, and the legacy pair stores nothing of it.
 
 ### The flag rules
 
 - **`is_schema_bound_reference`** — 1 for a `WITH SCHEMABINDING` module body and for every computed-column / CHECK / DEFAULT expression.
-- **`is_caller_dependent`** — 1 for a one-part `EXEC` name, whose row carries a NULL schema *and* a NULL id even when a procedure of that name exists.
+- **`is_caller_dependent`** — 1 for an `EXEC` name without its schema (`p`, `db..p`), whose row carries a NULL id even when a procedure of that name exists.
   An unqualified name in a **FROM** clause is the opposite: NULL schema, resolved id.
-- **`is_ambiguous`** — 1 for a two-part call whose qualifier names no schema, since the binder can't tell `schema.function()` from an XML or UDT method on a column.
-  Probe-confirmed in both directions: an unresolvable `mystery.value('…')` and a genuine `doc.value('…')` over a real `xml` column both report it, with the qualifier as `referenced_schema_name`.
+- **`is_ambiguous`** — 1 for a function called only where rows are in scope (a statement with a `FROM`, an `UPDATE`, a `DELETE`, a `MERGE`), since `dbo.f(…)` could be a method of a column named `dbo`, and for a genuine method, `doc.value('…')`, with the column as `referenced_schema_name`.
+  `sys.dm_sql_referenced_entities` clears it for a function it finds; a method written by `SET doc.modify('…')` is not recorded, its column being updated (probed 2026-12-27 against SQL Server 2025).
 - **Cross-database / cross-server** — the leading segments are kept and `referenced_id` is NULL (ids are database-local); `sys.dm_sql_referenced_entities` alone resolves another database's object, reporting its id and the columns the body reaches (probed 2026-10-06 against SQL Server 2025).
 
 ### Column rows
@@ -1215,10 +1223,16 @@ Two shapes real folds:
 - A `MERGE`'s `WHEN NOT MATCHED THEN INSERT (…)` column list records nothing: the insert writes the target whole (probed 2026-10-06).
 
 An `UPDATE` or `DELETE` target written as an alias the statement's `FROM` introduces (`UPDATE x … FROM dbo.t x`) writes that table, which reports `is_updated` and not `is_selected`.
+One that names a common table expression or a derived table writes the source behind it, whose columns are read, not written, but by an `INSERT`.
 
-`is_all_columns_found` is 1 when the reference has an id and nothing is missing behind it.
-A reference real can't find — a missing table, view, function or sequence, one-part or not (a one-part one with a NULL schema), another database's missing object, a synonym over nothing — marks its rows `is_incomplete`, carries no use flags, and makes the DMV raise **Msg 2020**; real hands back the rows it found and *then* raises.
-An `EXEC` target, found or not, a caller-dependent name and an ambiguous method call never do (probed 2026-10-06 against SQL Server 2025).
+`is_all_columns_found` is 1 where a statement that binds reads or writes the object: 0 for a scalar function, a procedure, a sequence, a type or a truncated table.
+
+**An incomplete report** has every row of the module `is_incomplete`.
+A name that finds nothing makes one — a missing table, view, function or sequence, another database's missing object, a synonym over nothing — but not an `EXEC` or a `TRUNCATE` of a missing object.
+So does a statement the binder refuses, over a column dropped since: the DMV binds the module again (`Simulation.RebindErrors`), and then no statement of it carries a flag or a column.
+Real sends the module's own binder errors (Msg 207 at the module's line) ahead of the rows and **Msg 2020** behind them; none ends the statement, its batch or, under `XACT_ABORT`, its transaction, `@@ERROR` reads 2020 after it and `@@ROWCOUNT` its rows.
+A reader that stops short of the end isn't told, and inside a `TRY` neither is sent.
+FluentMigrator's module checker, which reads all of this after a migration, answers here as over real (probed 2026-12-27 against SQL Server 2025).
 
 ### The legacy pair: `sys.sql_dependencies` and `sysdepends`
 
@@ -1242,7 +1256,7 @@ Two things the legacy pair does that the modern surfaces don't:
 - **It stores ids, not names.**
   So a reference whose id the analysis can't produce contributes nothing at all — another database or server, and an object that doesn't exist.
   A procedure's table-valued parameter is absent too: its `TYPE` class is outside a domain that is object-or-column only.
-  Conversely the id is the one the reference actually binds to, so a one-part `EXEC` name reports the procedure the default schema holds where `sys.sql_expression_dependencies` reports NULL and `is_caller_dependent`.
+  Conversely the id is the one the reference actually binds to, so a one-part `EXEC` name reports the procedure the default schema holds where `sys.sql_expression_dependencies` reports NULL and `is_caller_dependent`, and an object named two ways is one.
 - **The `referenced_minor_id = 0` row is narrower.**
   Real records the object itself only where a statement reaches none of its columns in its role — a whole-object read (`SELECT 1 FROM t`), a `DELETE` or a `MERGE` insert (whose `WHERE` / `ON` columns still read as columns), an `INSERT` carrying no column list, an `EXEC` or a function call — beside the column rows the body's other statements reach, plus every schema-bound reference, which binds the object as well as its columns (probed 2026-10-06 against SQL Server 2025: `DELETE t; INSERT t (a) …` reports the object updated and column `a` updated).
   A plain `SELECT a FROM t` reports column `a` and nothing else, where `sys.sql_expression_dependencies` reports the object row instead.
@@ -1276,7 +1290,9 @@ The "referenced by" set lists a table whose computed columns read it against its
   A source's alias is skipped unless it spells a contextual keyword, which still reads as a mention.
 - **Row order.** Real orders `sys.dm_sql_referenced_entities`' rows — and `sys.sql_expression_dependencies`' rows per referencing entity — by no rule the probes pin: not written, statement, name, schema-then-name or object-id order, over a comma list, a join and separate statements alike (`SELECT … FROM dbo.zz; SELECT … FROM dbo.aa` reads `zz` first while `FROM dbo.zz JOIN dbo.aa` reads `aa` first, `b1` precedes `b_` between `Zz` and `aa`, and a cross-database row sits between two local ones), which looks like an internal hash order (probed 2026-10-06 against SQL Server 2025).
   The simulator reports definition order; not chased.
-- **Msg 2020 under a sort.** The rows arrive ahead of Msg 2020 as on real, but a query that sorts the DMV (`ORDER BY`) gets the error and no rows here, where real sends the error first and then the sorted rows (probed 2026-10-06).
+- **Where an incomplete report's errors fall.** Real sends them within the result, once its columns are described: the binder's before the rows, so `ExecuteReader` hands out a reader whose `Read` throws them one by one, and Msg 2020 as the DMV's last row is read, ahead of the rows a sort or an aggregate still holds back (probed 2026-12-27 against SQL Server 2025).
+  Here the binder's go out ahead of the result, where `ExecuteReader` throws them, and Msg 2020 behind it; `ExecuteNonQuery` throws the same exception over both.
+- **What a dropped column leaves behind.** Real's stored rows are of the module as it was created, so the legacy pair keeps none for a statement's lost column; here the walk finds the table used without a column and lists it whole.
 - **Ambiguous method calls are deduplicated by name**: real lists `x.value(…)` and `t.x.value(…)` as two rows, the simulator as one per name written.
 - **A cross-database reference to a system object** (`master.dbo.spt_values`) reads as missing and makes the report incomplete, where real resolves its id and columns.
 

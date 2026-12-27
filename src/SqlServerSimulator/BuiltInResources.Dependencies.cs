@@ -50,8 +50,6 @@ internal static partial class BuiltInResources
     {
         var objectClass = SqlValue.FromByte(ModuleDependencies.ObjectOrColumnClass);
         var objectClassDesc = SqlValue.FromNVarchar(nvarchar60Catalog, "OBJECT_OR_COLUMN");
-        var typeClass = SqlValue.FromByte(ModuleDependencies.TypeClass);
-        var typeClassDesc = SqlValue.FromNVarchar(nvarchar60Catalog, "TYPE");
         var ddlTriggerClass = SqlValue.FromByte(ModuleDependencies.DatabaseDdlTriggerClass);
         var ddlTriggerClassDesc = SqlValue.FromNVarchar(nvarchar60Catalog, "DATABASE_DDL_TRIGGER");
         var minorZero = SqlValue.FromInt32(0);
@@ -71,7 +69,6 @@ internal static partial class BuiltInResources
 
             foreach (var reference in entity.References)
             {
-                var isType = reference.ReferencedClass == ModuleDependencies.TypeClass;
                 var referencedId = reference.ReferencedId is { } id ? SqlValue.FromInt32(id) : SqlValue.Null(SqlType.Int32);
                 SqlValue[] Row(SqlValue referencedMinor) =>
                 [
@@ -80,8 +77,8 @@ internal static partial class BuiltInResources
                     referencingClass,
                     referencingClassDesc,
                     SqlValue.FromBoolean(reference.IsSchemaBound),
-                    isType ? typeClass : objectClass,
-                    isType ? typeClassDesc : objectClassDesc,
+                    SqlValue.FromByte(reference.ReferencedClass),
+                    SqlValue.FromNVarchar(nvarchar60Catalog, ModuleDependencies.ClassDescription(reference.ReferencedClass)),
                     reference.ServerName is { } server ? SqlValue.FromSystemName(server) : SqlValue.Null(SqlType.SystemName),
                     reference.DatabaseName is { } db ? SqlValue.FromSystemName(db) : SqlValue.Null(SqlType.SystemName),
                     reference.SchemaName is { } schema ? SqlValue.FromSystemName(schema) : SqlValue.Null(SqlType.SystemName),
@@ -246,6 +243,8 @@ internal static partial class BuiltInResources
     {
         foreach (var entity in ModuleDependencies.Enumerate(database))
         {
+            // One object under two spellings is one.
+            var rows = new List<(ModuleDependencies.Reference Reference, int ReferencedId, int MinorId, bool Selected, bool Updated, bool SelectAll, SchemaObject Referenced)>();
             foreach (var reference in entity.References)
             {
                 // The id is the one the reference actually binds to, not the
@@ -255,14 +254,13 @@ internal static partial class BuiltInResources
                 // is_caller_dependent (probe-confirmed against a procedure
                 // calling `EXEC sfx_p`).
                 if (reference.ReferencedClass != ModuleDependencies.ObjectOrColumnClass
-                    || reference.DatabaseName is not null || reference.ServerName is not null
                     || ModuleDependencies.ResolveForStoredId(database, reference) is not { } resolvedObject)
                 {
                     continue;
                 }
 
                 List<(int ColumnId, ModuleDependencies.ColumnUse Use)> columnRows = [];
-                if (ModuleDependencies.ColumnsOf(reference.Resolved) is { } columns)
+                if (ModuleDependencies.ColumnsOf(resolvedObject) is { } columns)
                 {
                     // Column rows follow the referenced object's own column
                     // order, which is the order real reports them in.
@@ -271,19 +269,32 @@ internal static partial class BuiltInResources
                         var use = reference.Columns.Find(c => string.Equals(c.Name, column.Name, StringComparison.OrdinalIgnoreCase));
                         if (use is null)
                             continue;
-                        var columnId = ModuleDependencies.ColumnIdOf(reference.Resolved, column.Name);
+                        var columnId = ModuleDependencies.ColumnIdOf(resolvedObject, column.Name);
                         if (columnId != 0)
                             columnRows.Add((columnId, use));
                     }
                 }
 
                 var referencedId = resolvedObject.ObjectId;
-                if (reference.HasObjectReference && (columnRows.Count == 0 || reference.IsSchemaBound))
-                    yield return (entity, reference, referencedId, 0, reference.IsSelected, reference.IsUpdated, reference.IsSelectAll, resolvedObject);
-                else if (reference.WholeSelected || reference.WholeUpdated)
-                    yield return (entity, reference, referencedId, 0, reference.WholeSelected, reference.WholeUpdated, false, resolvedObject);
+                if (reference.HasObjectReference && (columnRows.Count == 0 || reference.IsSchemaBound || reference.IsUsedWhole))
+                    Add(reference, referencedId, 0, reference.IsSelected, reference.IsUpdated, reference.IsSelectAll, resolvedObject);
                 foreach (var (columnId, use) in columnRows)
-                    yield return (entity, reference, referencedId, columnId, use.Selected, use.Updated, use.SelectAll, resolvedObject);
+                    Add(reference, referencedId, columnId, use.Selected, use.Updated, use.SelectAll, resolvedObject);
+            }
+
+            foreach (var (reference, referencedId, minorId, selected, updated, selectAll, referenced) in rows)
+                yield return (entity, reference, referencedId, minorId, selected, updated, selectAll, referenced);
+
+            void Add(ModuleDependencies.Reference reference, int referencedId, int minorId, bool selected, bool updated, bool selectAll, SchemaObject referenced)
+            {
+                var same = rows.FindIndex(row => row.ReferencedId == referencedId && row.MinorId == minorId);
+                if (same < 0)
+                {
+                    rows.Add((reference, referencedId, minorId, selected, updated, selectAll, referenced));
+                    return;
+                }
+                var (first, _, _, isSelected, isUpdated, isSelectAll, _) = rows[same];
+                rows[same] = (first, referencedId, minorId, isSelected || selected, isUpdated || updated, isSelectAll || selectAll, referenced);
             }
         }
     }

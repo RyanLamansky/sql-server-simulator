@@ -1399,7 +1399,7 @@ partial class Simulation
             // wrote its own number and asked us not to clobber it). One holding
             // the statement whose error ended the batch leaves its number.
             if (!batch.IsSkipping && !batch.CurrentStatement.SuppressErrorReset && !batch.BatchAborted)
-                connection.LastErrorNumber = 0;
+                connection.LastErrorNumber = batch.CurrentStatement.ErrorLeft;
 
             // Stamp the session TEXTSIZE in effect when this statement produced
             // its rows: client-boundary cursors truncate under the producing

@@ -2818,6 +2818,8 @@ public sealed partial class Simulation
         // iterator of its own, which every statement would allocate.
         var connection = batch.Connection;
         lifecycle.Complete(batch, outcomes);
+        if (batch.CurrentStatement.ErrorsAhead is not null || batch.CurrentStatement.ErrorsBehind is not null)
+            SendErrorsAroundRows(batch, outcomes);
 
         // A statement calling a user function compiles it as it runs, and a
         // simply parameterized one compiles its parameterized form, which
@@ -2937,6 +2939,33 @@ public sealed partial class Simulation
             foreach (var outcome in this.DispatchFramedStatement(batch, afterUnterminatedStatement, atBatchStart))
                 yield return outcome;
         }
+    }
+
+    /// <summary>
+    /// Puts the errors a statement sends without failing
+    /// (<see cref="StatementContext.ErrorsAhead"/>,
+    /// <see cref="StatementContext.ErrorsBehind"/>) among its outcomes: ahead of
+    /// all of them, and behind its rows or, where it returns none, ahead of its
+    /// count.
+    /// </summary>
+    private static void SendErrorsAroundRows(BatchContext batch, List<SimulatedStatementOutcome> outcomes)
+    {
+        var statement = batch.CurrentStatement;
+        var ahead = (statement.ErrorsAhead ?? []).ConvertAll(static SimulatedStatementOutcome (error) => new SimulatedErrorOutcome(error, raisedWhileCompiling: true));
+        var behind = statement.ErrorsBehind ?? [];
+        if (outcomes is [.., SimulatedSqlResultSet rows])
+        {
+            rows.EndedByError = behind.Count != 0;
+            foreach (var error in behind)
+                outcomes.Add(new SimulatedErrorOutcome(error) { DoneKind = statement.DoneKind });
+        }
+        else
+        {
+            foreach (var error in behind)
+                ahead.Add(new SimulatedErrorOutcome(error, raisedWhileCompiling: true));
+        }
+        outcomes.InsertRange(0, ahead);
+        statement.ErrorsAhead = statement.ErrorsBehind = null;
     }
 
     /// <summary>
@@ -4487,6 +4516,7 @@ public sealed partial class Simulation
         batch.StreamsResultRows
         && batch.StreamingFrames == batch.FramedStatementDepth - 1
         && !selection.IsAssignmentOnly
+        && !batch.CurrentStatement.SendsWhole
         && batch.BindErrors is null
         && !batch.CreateTimeBinding
         && batch.Connection.InsertExecTarget is null;

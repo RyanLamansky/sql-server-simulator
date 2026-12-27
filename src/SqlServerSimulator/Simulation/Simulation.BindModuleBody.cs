@@ -299,26 +299,7 @@ partial class Simulation
         int bodyLineOffset,
         bool nativelyCompiled)
     {
-        var outerBatch = outerContext.Batch;
-        var variables = new Dictionary<string, VariableSlot>(BatchContext.VariableNameComparer);
-        var tableVariables = new Dictionary<string, HeapTable>(BatchContext.VariableNameComparer);
-        foreach (var param in parameters)
-        {
-            if (param.IsCursor)
-                continue;
-            if (param.TableType is { } tvpType)
-            {
-                tableVariables[param.Name] = tvpType.Clone("@" + param.Name, outerBatch, isTableValuedParameter: true);
-                continue;
-            }
-            variables[param.Name] = new VariableSlot(param.Type, param.DeclaredMaxLength, SqlValue.Null(param.Type), parameter: null)
-            {
-                SpelledNumeric = param.SpelledNumeric,
-                XmlSchemaCollection = param.XmlSchemaCollection,
-                XmlDocument = param.XmlDocument,
-            };
-        }
-
+        var (variables, tableVariables) = SeedProcedureParameters(CollectionsMarshal.AsSpan(parameters), outerContext.Batch);
         BindModuleBodyAtCreate(outerContext, bodyText, procedureName, bodyLineOffset, bodyCommand =>
         {
             var batch = new BatchContext(bodyCommand, variables, new ProcFrame(procedureName), tableVariables)
@@ -428,6 +409,95 @@ partial class Simulation
             bodyCommand => new BatchContext(bodyCommand, frame) { NativelyCompiledBody = nativelyCompiled });
 
     /// <summary>
+    /// The binder errors <paramref name="module"/>'s stored body has against
+    /// the objects as they are, as creating it again would report them; empty
+    /// where it binds, or defers to what is missing.
+    /// </summary>
+    internal List<SimulatedSqlException> RebindErrors(BatchContext batch, SchemaObject module)
+    {
+        var connection = batch.Connection;
+        var (bodyText, lineOffset) = module switch
+        {
+            Procedure procedure => (procedure.BodyText, procedure.BodyLineOffset),
+            UserDefinedFunction function => (function.BodyText, function.BodyLineOffset),
+            Trigger trigger => (trigger.BodyText, trigger.BodyLineOffset),
+            DdlTrigger ddlTrigger => (ddlTrigger.BodyText, ddlTrigger.BodyLineOffset),
+            View view => (view.BodyText, view.BodyLineOffset),
+            _ => ("", 0),
+        };
+        if (bodyText.Length == 0)
+            return [];
+        using var bodyCommand = new SimulatedDbCommand(this, connection);
+#pragma warning disable CA2100 // a module's own stored body
+        bodyCommand.CommandText = bodyText;
+#pragma warning restore CA2100
+        var savedQuotedIdentifiers = connection.QuotedIdentifiers;
+        var savedAnsiNulls = connection.AnsiNulls;
+        connection.QuotedIdentifiers = module.UsesQuotedIdentifier;
+        connection.AnsiNulls = module.UsesAnsiNulls;
+        var errors = new List<SimulatedSqlException>();
+        try
+        {
+            var bind = module switch
+            {
+                Procedure procedure => ProcedureBody(procedure),
+                UserDefinedFunction function => FunctionBody(function),
+                Trigger trigger => new BatchContext(bodyCommand, new TriggerFrame(
+                    trigger,
+                    MaterializePseudoTable(PseudoColumns(trigger), "inserted", [], batch),
+                    MaterializePseudoTable(PseudoColumns(trigger), "deleted", [], batch),
+                    columnsUpdatedMask: [])),
+                DdlTrigger ddlTrigger => new BatchContext(bodyCommand, new TriggerFrame(ddlTrigger, eventData: "")),
+                _ => new BatchContext(bodyCommand, new Dictionary<string, VariableSlot>(BatchContext.VariableNameComparer)),
+            };
+            bind.NativelyCompiledBody = module.IsNativelyCompiled;
+            if (batch.CurrentDatabase.Schemas.EnumerateValues().FirstOrDefault(schema => schema.SchemaId == module.SchemaId) is { } moduleSchema)
+                bind.ModuleSchema = moduleSchema;
+            bind.LineOffset = lineOffset;
+            bind.ErrorProcedureName = module.Name;
+            bind.AdoptStatementFreezeFrom(batch);
+            bind.MissingProcedureReferences = [];
+            _ = this.BindWithoutRunning(bind, errors);
+        }
+        catch (SimulatedSqlException error) when (!error.EndedLockWait)
+        {
+            errors.Add(error);
+        }
+        finally
+        {
+            connection.QuotedIdentifiers = savedQuotedIdentifiers;
+            connection.AnsiNulls = savedAnsiNulls;
+        }
+        return errors;
+
+        static HeapColumn[] PseudoColumns(Trigger trigger) => trigger.Parent is View view ? view.OutputColumns : ((HeapTable)trigger.Parent).Columns;
+
+        BatchContext ProcedureBody(Procedure procedure)
+        {
+            var (variables, tableVariables) = SeedProcedureParameters(procedure.Parameters, batch);
+            var body = new BatchContext(bodyCommand, variables, new ProcFrame(procedure.Name), tableVariables);
+            foreach (var parameter in procedure.Parameters)
+            {
+                if (parameter.IsCursor)
+                    body.SetCursorVariable(parameter.Name, null);
+            }
+            return body;
+        }
+
+        BatchContext FunctionBody(UserDefinedFunction function)
+        {
+            var variables = SeedFunctionParameters(function.Parameters);
+            var body = function is MultiStatementTableValuedFunction
+                ? new BatchContext(bodyCommand, variables)
+                : new BatchContext(bodyCommand, variables, new UdfFrame(function is ScalarFunction scalar ? scalar.ReturnType : SqlType.Int32));
+            if (function is MultiStatementTableValuedFunction filled)
+                body.SetTableVariable(filled.ReturnVariableName, filled.CatalogShape());
+            SeedTableValuedParameters(body, batch, function.Parameters);
+            return body;
+        }
+    }
+
+    /// <summary>
     /// The masked columns <paramref name="function"/>'s result reads, which a
     /// principal without <c>UNMASK</c> reads as <c>default()</c> of the return
     /// type wherever a query projects the call — a select list, a
@@ -495,6 +565,33 @@ partial class Simulation
             Volatile.Write(ref function.ReturnMaskSchemaVersion, version);
             return mask;
         }
+    }
+
+    /// <summary>
+    /// A procedure's declared parameters as its body binds against them: typed
+    /// NULL variable slots, and read-only empty tables for the table-valued.
+    /// </summary>
+    private static (Dictionary<string, VariableSlot> Variables, Dictionary<string, HeapTable> TableVariables) SeedProcedureParameters(ReadOnlySpan<ProcedureParameter> parameters, BatchContext outerBatch)
+    {
+        var variables = new Dictionary<string, VariableSlot>(BatchContext.VariableNameComparer);
+        var tableVariables = new Dictionary<string, HeapTable>(BatchContext.VariableNameComparer);
+        foreach (var param in parameters)
+        {
+            if (param.IsCursor)
+                continue;
+            if (param.TableType is { } tvpType)
+            {
+                tableVariables[param.Name] = tvpType.Clone("@" + param.Name, outerBatch, isTableValuedParameter: true);
+                continue;
+            }
+            variables[param.Name] = new VariableSlot(param.Type, param.DeclaredMaxLength, SqlValue.Null(param.Type), parameter: null)
+            {
+                SpelledNumeric = param.SpelledNumeric,
+                XmlSchemaCollection = param.XmlSchemaCollection,
+                XmlDocument = param.XmlDocument,
+            };
+        }
+        return (variables, tableVariables);
     }
 
     /// <summary>

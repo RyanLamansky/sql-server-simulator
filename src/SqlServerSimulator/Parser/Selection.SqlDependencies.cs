@@ -82,15 +82,21 @@ partial class Selection
     /// object row beside it (probed 2026-09-30 against SQL Server 2025).
     /// </summary>
     /// <remarks>
-    /// A reference the analysis can't resolve marks its rows
-    /// <c>is_incomplete</c> and makes the DMV raise <strong>Msg 2020</strong>
-    /// after handing the rows back — probe-confirmed ordering: the rows arrive,
-    /// then the error. A name that carries no expression or doesn't exist
-    /// yields zero rows and no error.
+    /// A name that finds nothing leaves the report incomplete, each of its rows
+    /// marked <c>is_incomplete</c>, and so does a statement the binder
+    /// refuses, which leaves none of the module's telling how it uses what it
+    /// names. Real then sends the module's own binder errors ahead of the rows
+    /// and <strong>Msg 2020</strong> behind them, the statement succeeding all
+    /// the same — and sends neither inside a <c>TRY</c>
+    /// (<see cref="SendBesideRows"/>). A name that carries no expression
+    /// or doesn't exist yields zero rows and no error.
     /// </remarks>
     public static Selection ParseSqlReferencedEntities(ParserContext context, string functionName)
     {
         var (nameArg, classArg) = ParseDependencyDmvArguments(context, functionName);
+        // Its errors go out around the statement's rows.
+        context.Batch.CurrentStatement.SendsWhole = true;
+        context.Batch.HasSessionScopedReference = true;
         return new Selection(ReferencedEntitiesSchema, ReferencedEntitiesColumnNames,
             hasOrderBy: false,
             hasTopOrOffsetOrFetch: false,
@@ -126,7 +132,7 @@ partial class Selection
         Expression nameExpr, Expression classExpr, BatchContext batch, Func<MultiPartName, SqlValue>? outerResolver)
     {
         var database = batch.CurrentDatabase;
-        if (ResolveDependencyDmvTarget(nameExpr, classExpr, batch, outerResolver, database) is not { } targetId)
+        if (ResolveDependencyDmvTarget(nameExpr, classExpr, batch, outerResolver, database) is not var (targetId, _, _))
             yield break;
 
         var objectClassDesc = SqlValue.FromNVarchar(
@@ -176,7 +182,7 @@ partial class Selection
         Expression nameExpr, Expression classExpr, BatchContext batch, Func<MultiPartName, SqlValue>? outerResolver)
     {
         var database = batch.CurrentDatabase;
-        if (ResolveDependencyDmvTarget(nameExpr, classExpr, batch, outerResolver, database) is not { } targetId)
+        if (ResolveDependencyDmvTarget(nameExpr, classExpr, batch, outerResolver, database) is not var (targetId, module, schemaName))
             yield break;
         // What an entity references is part of its definition, so a principal
         // that may not read the definition reads no rows (probed 2026-10-04
@@ -187,16 +193,18 @@ partial class Selection
         {
             yield break;
         }
-        var databases = batch.Connection.Simulation.Databases;
-        var entities = ModuleDependencies.ForObject(database, targetId, name => databases.TryGetValue(name, out var other) ? other : null);
+        var simulation = batch.Connection.Simulation;
+        var errors = module is null ? [] : simulation.RebindErrors(batch, module);
+        var databases = simulation.Databases;
+        var entities = ModuleDependencies.ForObject(database, targetId, module, schemaName, name => databases.TryGetValue(name, out var other) ? other : null, nothingBinds: errors.Count != 0);
         if (entities.Count == 0)
             yield break;
+        var incomplete = errors.Count != 0 || entities.Exists(static entity => entity.References.Exists(static reference => reference.IsGap));
+        foreach (var error in errors)
+            SendBesideRows(batch, error, ahead: true);
 
         var classType = (NVarcharSqlType)ReferencedEntitiesSchema[9];
-        var objectClassDesc = SqlValue.FromNVarchar(classType, "OBJECT_OR_COLUMN");
-        var typeClassDesc = SqlValue.FromNVarchar(classType, "TYPE");
         var nullName = SqlValue.Null(SqlType.SystemName);
-        var incomplete = false;
 
         var pairs = new List<(ModuleDependencies.Entity Entity, ModuleDependencies.Reference Reference)>();
         foreach (var entity in entities)
@@ -207,14 +215,11 @@ partial class Selection
 
         foreach (var (entity, reference) in pairs)
         {
-            var isType = reference.ReferencedClass == ModuleDependencies.TypeClass;
             // The DMV resolves another database's object, which the catalog
             // view leaves without an id (probed 2026-10-06 against SQL Server 2025).
             var referencedId = reference.ReferencedId
-                ?? (reference is { ServerName: null, DatabaseName: not null } ? reference.CrossDatabaseResolved?.ObjectId : null);
-            var gap = reference.IsIncomplete;
-            var resolved = referencedId is not null && !gap;
-            incomplete |= gap;
+                ?? (reference is { ServerName: null, DatabaseName: not null, IsCallerDependent: false } ? reference.CrossDatabaseResolved?.ObjectId : null)
+                ?? reference.PseudoTableOf?.ObjectId;
             var columns = ModuleDependencies.ColumnsOf(reference.Bound);
 
             SqlValue[] Row(int minorId, string? minorName, bool selected, bool updated, bool selectAll) =>
@@ -227,16 +232,18 @@ partial class Selection
                 minorName is null ? nullName : SqlValue.FromNVarchar(ReferencedName, minorName),
                 referencedId is { } id ? SqlValue.FromInt32(id) : SqlValue.Null(SqlType.Int32),
                 SqlValue.FromInt32(minorId),
-                SqlValue.FromByte(isType ? ModuleDependencies.TypeClass : ModuleDependencies.ObjectOrColumnClass),
-                isType ? typeClassDesc : objectClassDesc,
+                SqlValue.FromByte(reference.ReferencedClass),
+                SqlValue.FromNVarchar(classType, ModuleDependencies.ClassDescription(reference.ReferencedClass)),
                 SqlValue.FromBoolean(reference.IsCallerDependent),
-                SqlValue.FromBoolean(reference.IsAmbiguous),
+                // A function found is a function (probed 2026-12-27).
+                SqlValue.FromBoolean(reference.IsAmbiguous && (reference.IsMethodCall || reference.Bound is null)),
                 SqlValue.FromBoolean(selected),
                 SqlValue.FromBoolean(updated),
                 SqlValue.FromBoolean(selectAll),
-                SqlValue.FromBoolean(resolved),
-                SqlValue.FromBoolean(reference.IsInsertAll),
-                SqlValue.FromBoolean(gap),
+                // An expression's own columns come without how it uses them.
+                SqlValue.FromBoolean(!reference.HasObjectReference || (reference.IsUsed && (minorId != 0 || !reference.UsedUnbound))),
+                SqlValue.FromBoolean(minorId == 0 && reference.IsInsertAll),
+                SqlValue.FromBoolean(incomplete),
             ];
 
             // A computed column, CHECK or DEFAULT reaches its own table's
@@ -266,11 +273,34 @@ partial class Selection
             }
         }
 
-        // Real reports the rows it did find and then complains that the set may
-        // be short of columns — the error follows the rowset rather than
-        // replacing it.
+        // A reader that stops short of the end isn't told.
         if (incomplete)
-            throw SimulatedSqlException.DependencyReportMayBeIncomplete($"{entities[0].SchemaName}.{entities[0].EntityName}");
+            SendBesideRows(batch, SimulatedSqlException.DependencyReportMayBeIncomplete($"{schemaName}.{entities[0].EntityName}"), ahead: false);
+    }
+
+    /// <summary>
+    /// Queues <paramref name="error"/> of an incomplete report to go out ahead
+    /// of the statement's rows, or behind them. It ends neither the statement
+    /// nor its batch or transaction, whatever <c>XACT_ABORT</c> says, though
+    /// <c>@@ERROR</c> reads it after the statement; inside a <c>TRY</c> it is
+    /// not sent at all, and in a batch called from one it only leaves
+    /// <c>@@ERROR</c> (probed 2026-12-27 against SQL Server 2025).
+    /// </summary>
+    private static void SendBesideRows(BatchContext batch, SimulatedSqlException error, bool ahead)
+    {
+        if (batch.TryFrameDepth > 0)
+            return;
+        var statement = batch.CurrentStatement;
+        statement.ErrorLeft = error.Number;
+        if (batch.Connection.OpenTryFrames > 0)
+            return;
+        if (ahead)
+        {
+            (statement.ErrorsAhead ??= []).Add(error);
+            return;
+        }
+        error.ResolveDiagnostics(statement.StartLine, batch.LineOffset, batch.ErrorProcedureName);
+        (statement.ErrorsBehind ??= []).Add(error);
     }
 
     /// <summary>
@@ -280,9 +310,11 @@ partial class Selection
     /// CHECK or DEFAULT constraint's included — or null when the pair names
     /// nothing they can answer for. Every miss is silent by design: real
     /// returns an empty rowset for an unrecognized class string, a NULL name, a
-    /// one-part name, and a name no object carries.
+    /// name of one part or three, and a name no object carries. A module comes with
+    /// itself and its schema's name; a database's DDL trigger, a class of its
+    /// own, is named without one.
     /// </summary>
-    private static int? ResolveDependencyDmvTarget(
+    private static (int Id, SchemaObject? Module, string SchemaName)? ResolveDependencyDmvTarget(
         Expression nameExpr, Expression classExpr, BatchContext batch,
         Func<MultiPartName, SqlValue>? outerResolver, Database database)
     {
@@ -292,28 +324,28 @@ partial class Selection
         var classValue = classExpr.Run(runtime);
         if (nameValue.IsNull || classValue.IsNull)
             return null;
-        if (!BuiltInToken.Equals(classValue.AsString, "OBJECT")
-            && !BuiltInToken.Equals(classValue.AsString, "TYPE")
-            && !BuiltInToken.Equals(classValue.AsString, "XML_SCHEMA_COLLECTION")
-            && !BuiltInToken.Equals(classValue.AsString, "PARTITION_FUNCTION"))
-        {
+        if (!Expressions.ObjectId.TryParseObjectName(nameValue.AsString, out var name))
             return null;
-        }
-
-        var parts = nameValue.AsString.Split('.');
-        if (parts.Length is not (2 or 3) || !database.Schemas.TryGetValue(parts[^2].Trim('[', ']'), out var schema))
+        if (BuiltInToken.Equals(classValue.AsString, "DATABASE_DDL_TRIGGER"))
+            return name.Count == 1 && database.DdlTriggers.TryGetValue(name.Leaf, out var ddlTrigger) ? (ddlTrigger.ObjectId, ddlTrigger, Database.DefaultSchemaName) : null;
+        var isType = BuiltInToken.Equals(classValue.AsString, "TYPE");
+        if (!isType && !BuiltInToken.EqualsAny(classValue.AsString, "OBJECT", "XML_SCHEMA_COLLECTION", "PARTITION_FUNCTION"))
             return null;
-        var leaf = parts[^1].Trim('[', ']');
-        return BuiltInToken.Equals(classValue.AsString, "TYPE")
-            ? schema.TableTypes.TryGetValue(leaf, out var tableType) ? tableType.UserTypeId : null
-            : schema.HeapTables.TryGetValue(leaf, out var table) ? table.ObjectId
-            : schema.Views.TryGetValue(leaf, out var view) ? view.ObjectId
-            : schema.Functions.TryGetValue(leaf, out var function) ? function.ObjectId
-            : schema.Procedures.TryGetValue(leaf, out var procedure) ? procedure.ObjectId
-            : schema.Triggers.TryGetValue(leaf, out var trigger) ? trigger.ObjectId
-            : schema.Synonyms.TryGetValue(leaf, out var synonym) ? synonym.ObjectId
-            : schema.Sequences.TryGetValue(leaf, out var sequence) ? sequence.ObjectId
-            : schema.SecurityPolicies.TryGetValue(leaf, out var policy) ? policy.ObjectId
-            : ModuleDependencies.ExpressionConstraintId(database, schema, leaf);
+        if (name.Count != 2 || !database.Schemas.TryGetValue(name.ImmediateQualifier!, out var schema))
+            return null;
+        var leaf = name.Leaf;
+        if (isType)
+            return (schema.TableTypes.GetValueOrDefault(leaf)?.UserTypeId ?? schema.AliasTypes.GetValueOrDefault(leaf)?.UserTypeId) is { } typeId ? (typeId, null, schema.Name) : null;
+        SchemaObject? module = schema.Views.TryGetValue(leaf, out var view) ? view
+            : schema.Functions.TryGetValue(leaf, out var function) ? function
+            : schema.Procedures.TryGetValue(leaf, out var procedure) ? procedure
+            : schema.Triggers.TryGetValue(leaf, out var trigger) ? trigger
+            : null;
+        return module is not null ? (module.ObjectId, module, schema.Name)
+            : (schema.HeapTables.TryGetValue(leaf, out var table) ? table.ObjectId
+                : schema.Synonyms.TryGetValue(leaf, out var synonym) ? synonym.ObjectId
+                : schema.Sequences.TryGetValue(leaf, out var sequence) ? sequence.ObjectId
+                : schema.SecurityPolicies.TryGetValue(leaf, out var policy) ? policy.ObjectId
+                : ModuleDependencies.ExpressionConstraintId(database, schema, leaf)) is { } id ? (id, null, schema.Name) : null;
     }
 }
