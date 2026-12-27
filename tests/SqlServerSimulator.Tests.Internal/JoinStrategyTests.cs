@@ -518,6 +518,72 @@ public sealed class JoinStrategyTests
             "declare @ids table (id int not null); insert @ids values (2999), (17), (1234); select o.amt from o join @ids i on i.id = o.id")));
 
     /// <summary>
+    /// So do rows already in hand, a <c>VALUES</c>' or a derived table's, and
+    /// a joined write's partner, whose target is then sought by the few rows
+    /// it names rather than read whole.
+    /// </summary>
+    [TestMethod]
+    [DataRow("select o.amt from o join (values (3), (7)) i (id) on i.id = o.id")]
+    [DataRow("select o.amt from o join (select top 2 id from #ids order by id) i on i.id = o.id")]
+    [DataRow("with i as (select distinct id from #ids) select o.amt from o join i on i.id = o.id")]
+    [DataRow("select o.amt from o join openjson('[3,7]') with (id int '$') i on i.id = o.id")]
+    [DataRow("select o.amt from o join #ids i on i.id = o.id where o.amt >= 0")]
+    [DataRow("select o.amt from o join (values (3), (7)) i (id) on i.id = o.id where o.amt >= 0")]
+    [DataRow("update o set amt = 0 from o join #ids i on i.id = o.id")]
+    [DataRow("update o set amt = 0 from o join (values (3), (7)) i (id) on i.id = o.id where o.amt >= 0")]
+    [DataRow("update o set amt = 0 from o join #ids i on i.id = o.id where i.id % 2 = 1")]
+    [DataRow("delete o from o join #ids i on i.id = o.id")]
+    public void SmallSourceOfAnyKindWrittenSecond_DrivesReadsAndWrites(string statement)
+    {
+        var trace = CaptureStrategies(SmallSecondSetup, statement);
+        Contains("Reorder(1,0)", trace);
+        Contains("Inner:NestedLoopIndexSeek(keys=1)", trace);
+    }
+
+    /// <summary>
+    /// A seek of the large source's own that still leaves many times the small
+    /// one's rows gives way to it, on whichever side it is written, and one that
+    /// leaves few drives itself. It stays where the order can't change, as with
+    /// a subquery in the ON.
+    /// </summary>
+    [TestMethod]
+    [DataRow("select o.amt from o join #ids i on i.id = o.id where o.amt = 1", true, "Reorder(1,0)")]
+    [DataRow("select o.amt from #ids i join o on i.id = o.id where o.amt = 1", true, null)]
+    [DataRow("select o.amt from #ids i, o where i.id = o.id and o.amt = 1", true, null)]
+    [DataRow("select o.amt from #ids i join o on i.id = o.id and o.c > i.id - 5 where o.amt = 1", true, null)]
+    [DataRow("update o set c = 0 from o join #ids i on i.id = o.id where o.amt = 1", true, "Reorder(1,0)")]
+    [DataRow("update o set c = 0 from #ids i join o on i.id = o.id where o.amt = 1", true, null)]
+    [DataRow("select o.amt from o join #ids i on i.id = o.id where o.c between 10 and 12", false, null)]
+    [DataRow("select o.amt from o join #ids i on i.id = o.id and exists (select * from #ids j where j.id = i.id) where o.amt = 1", false, null)]
+    [DataRow("select o.amt from #ids i join o on i.id = o.id and exists (select * from #ids j where j.id = i.id) where o.amt = 1", false, null)]
+    public void SmallSourceBesideASeek(string statement, bool byKey, string? reorder)
+    {
+        var trace = CaptureStrategies(
+            "create table o (id int not null primary key, amt int, c int, index ia (amt), index ic (c)); insert o select value, value % 2, value from generate_series(1, 3000); create table #ids (id int not null); insert #ids values (2999), (17), (1233);",
+            statement);
+        AreEqual(reorder, ReorderOf(trace));
+        AreEqual(byKey, trace.Contains("Inner:NestedLoopIndexSeek(keys=1)"));
+    }
+
+    /// <summary>
+    /// A seek stays where the small source's values can't seek the key in its
+    /// place, compared as another type than the key's own.
+    /// </summary>
+    [TestMethod]
+    [DataRow("varchar(10)", "varchar(10)", true)]
+    [DataRow("int", "bigint", true)]
+    [DataRow("int", "varchar(10)", true)]
+    [DataRow("varchar(10)", "int", false)]
+    [DataRow("int", "sql_variant", false)]
+    public void SmallSourceOfAnotherType_BesideASeek(string key, string small, bool byKey)
+    {
+        var trace = CaptureStrategies(
+            $"create table o (id {key} not null primary key, amt int, index ia (amt)); insert o select value, value % 2 from generate_series(1, 3000); create table #ids (id {small} not null); insert #ids values (17);",
+            "select o.amt from o join #ids i on i.id = o.id where o.amt = 1");
+        AreEqual(byKey, trace.Contains("Inner:NestedLoopIndexSeek(keys=1)"), string.Join(' ', trace));
+    }
+
+    /// <summary>
     /// A large source no key or index on the joined column lets the small one
     /// seek keeps the written order: driving would only trade one hash for
     /// another.

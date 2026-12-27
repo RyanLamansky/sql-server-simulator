@@ -3031,9 +3031,11 @@ internal sealed partial class Selection
         var writtenDriverRows = seekedCandidates is { } counts && counts[0] >= 0 ? counts[0]
             : ReferenceEquals(current[0], sources[0]) && IsSeekNarrowingTarget(sources[0]) ? sources[0].BackingTable!.Heap.RowCount
             : -1;
-        if (filtered is not null && writtenDriverRows > SeekOuterRowCap && !batch.IsSkipping)
-            SampleFilteredCounts(current, joins, conjuncts, filtered, ref seekedCandidates, writtenDriverRows, batch);
-        CountSmallSources(current, sources, joins, conjuncts, ref seekedCandidates, writtenDriverRows, batch);
+        if (filtered is not null && RowsReadToDrive(sources[0], writtenDriverRows) > SeekOuterRowCap && !batch.IsSkipping)
+            SampleFilteredCounts(current, joins, conjuncts, filtered, ref seekedCandidates, RowsReadToDrive(sources[0], writtenDriverRows), batch);
+        if (DriveIntoWideSeek(current, sources, joins, conjuncts, seekedCandidates, writtenDriverRows, batch) is var (driven, drivenJoins, _))
+            return (driven, drivenJoins);
+        CountSmallSources(current, sources, joins, conjuncts, ref seekedCandidates, RowsReadToDrive(sources[0], writtenDriverRows), batch);
         return ReorderJoinChain(current, joins, conjuncts, seekedCandidates, writtenDriverRows) ?? (current, joins);
     }
 
@@ -3098,7 +3100,7 @@ internal sealed partial class Selection
     /// <c>#temp</c> of a few ids, written after the table it picks rows of —
     /// so one can drive the chain as a narrowed source does: a base table
     /// (one the pushdown could seek, or a table variable, which takes no
-    /// locks) of
+    /// locks), or a derived table, CTE or generator whose rows are in hand, of
     /// at most <see cref="SeekOuterRowCap"/> rows, the written driver at least
     /// <see cref="SmallSourceDriverRatio"/> times larger, joined to a partner
     /// the join from it can seek per row (<see cref="SeeksAPartner"/>).
@@ -3120,8 +3122,7 @@ internal sealed partial class Selection
         {
             if ((seekedCandidates is not null && seekedCandidates[i] >= 0)
                 || !ReferenceEquals(current[i], written[i])
-                || !(IsSeekNarrowingTarget(current[i]) || current[i] is { BackingTable.IsTableVariable: true, LateralPlan: null })
-                || (current[i].BackingTable!.Heap.RowCount is var rows && (rows > SeekOuterRowCap || (long)rows * ratio > writtenDriverRows))
+                || RowsInAll(current[i]) is not { } rows || rows > SeekOuterRowCap || (long)rows * ratio > writtenDriverRows
                 || !SeeksAPartner(i, edges ??= PrefixEdges(current[..count], joins, whereConjuncts, hasCross), current))
             {
                 continue;
@@ -3134,7 +3135,94 @@ internal sealed partial class Selection
             }
             seekedCandidates[i] = rows;
         }
+
     }
+
+    /// <summary>The rows of a source small enough to count whole: a base table, or a derived table, CTE or generator in hand. Null for any other.</summary>
+    private static int? RowsInAll(FromSource source) =>
+        source is { MaterializedRows: { } inHand, LateralPlan: null } ? inHand.Count
+        : IsSeekNarrowingTarget(source) || source is { BackingTable.IsTableVariable: true, LateralPlan: null } ? source.BackingTable!.Heap.RowCount
+        : null;
+
+    /// <summary>
+    /// The chain driven from a source small on its own whose partner by a
+    /// unique key a seek of the partner's own has listed many times as many
+    /// rows of, the partner given back whole to be sought by that key instead:
+    /// <c>WHERE o.status = 1</c> of half the table says little beside the three
+    /// ids it is joined to. Null, with nothing given back, where the chain can't
+    /// be driven from the one straight into the other. <c>From</c> is the
+    /// written slots' sources as they then are.
+    /// </summary>
+    private static (FromSource[] Sources, JoinSpec[] Joins, FromSource[] From)? DriveIntoWideSeek(
+        FromSource[] current, FromSource[] written, JoinSpec[] joins, List<BooleanExpression> whereConjuncts, int[]? seekedCandidates, long writtenDriverRows, BatchContext batch)
+    {
+        if (seekedCandidates is null || batch.IndexedViewReads is not null)
+            return null;
+        var count = CommutingPrefixLength(joins, out var hasCross);
+        List<JoinEdge>? edges = null;
+        for (var small = 0; small < count; small++)
+        {
+            if (!ReferenceEquals(current[small], written[small]) || RowsInAll(current[small]) is not { } rows || rows > SeekOuterRowCap)
+                continue;
+            var wide = Math.Max(SeekOuterRowCap, (long)rows * SmallSourceDriverRatio);
+            foreach (var edge in edges ??= PrefixEdges(current[..count], joins, whereConjuncts, hasCross))
+            {
+                var (partner, column) = edge.LeftSource == small ? (edge.RightSource, edge.RightColumn)
+                    : edge.RightSource == small ? (edge.LeftSource, edge.LeftColumn)
+                    : (-1, null!);
+                // A key compared as another type than its own may have no seek
+                // by it, where the whole table would be read; and a range a
+                // SERIALIZABLE read owes was fenced by the seek given back.
+                if (partner < 0 || seekedCandidates[partner] <= wide
+                    || written[partner] is not { BackingTable: { } table, LateralPlan: null, HeapPlan.SerializableRangeMode: null } whole
+                    || !TryIdentifyIndexableColumn(whole, column, out var ordinal) || !HoldsUniqueKey(table, [ordinal])
+                    || !TryPromoteEquiKeyTypes(current, edge.LeftColumn, edge.RightColumn, out var compared)
+                    || !SqlType.KeepsKeyOrder(whole.StoredSchema[ordinal].Type, compared))
+                {
+                    continue;
+                }
+
+                var given = (FromSource[])current.Clone();
+                given[partner] = whole;
+                var counts = (int[])seekedCandidates.Clone();
+                (counts[partner], counts[small]) = (-1, rows);
+                if (small == 0 && partner == 1 && DrivesAsWritten(given, joins, counts, count))
+                    return (given, joins, given);
+                if (ReorderJoinChain(given, joins, whereConjuncts, counts, writtenDriverRows) is var (sources, reordered)
+                    && ReferenceEquals(sources[0], given[small]) && ReferenceEquals(sources[1], whole))
+                {
+                    return (sources, reordered, given);
+                }
+            }
+        }
+        return null;
+    }
+
+    // Whether the first two sources join as they are written by an equality
+    // the seek can read, nothing narrower waiting to drive.
+    private static bool DrivesAsWritten(FromSource[] sources, JoinSpec[] joins, int[] counts, int count)
+    {
+        for (var i = 2; i < count; i++)
+        {
+            if (counts[i] >= 0 && counts[i] < counts[0])
+                return false;
+        }
+        if (joins[0].OnPredicate is not { } on)
+            return false;
+        var conjuncts = new List<BooleanExpression>();
+        on.CollectConjuncts(conjuncts);
+        var pair = sources[..2];
+        return conjuncts.Exists(conjunct => TryExtractEquiEdge(conjunct, pair, out _))
+            && conjuncts.TrueForAll(conjunct => TryExtractEquiEdge(conjunct, pair, out _) || SourcesReadByMovableConjunct(conjunct, pair) is not null);
+    }
+
+    /// <summary>
+    /// The rows the written order reads to drive the chain:
+    /// <paramref name="known"/>, or the whole of a table whose filter is applied
+    /// to each row as it is read, however few it then keeps.
+    /// </summary>
+    private static long RowsReadToDrive(FromSource driver, long known) =>
+        known < 0 && IsSeekNarrowingTarget(driver) ? driver.BackingTable!.Heap.RowCount : known;
 
     /// <summary>
     /// The equi-join edges of a commuting <paramref name="prefix"/>: its ON
@@ -3239,7 +3327,7 @@ internal sealed partial class Selection
         // A lone target narrows too: EF Core's ExecuteUpdate / ExecuteDelete
         // write `UPDATE [b] … FROM [Blogs] AS [b] WHERE [b].[Id] = @p`, which
         // otherwise read the whole table to write one row.
-        if (narrowing.Count == 0)
+        if (narrowing.Count == 0 && !reorder)
             return (sources, joins, target);
 
         var conjuncts = new List<BooleanExpression>();
@@ -3247,6 +3335,8 @@ internal sealed partial class Selection
             predicate.CollectConjuncts(conjuncts);
         FromSource[]? narrowed = null;
         int[]? seekedCandidates = null;
+        // The slots whose rows reach the join through a lazy filter.
+        bool[]? filtered = null;
         for (var i = 0; i < sources.Length; i++)
         {
             if (!IsSeekNarrowingTarget(sources[i]))
@@ -3263,7 +3353,12 @@ internal sealed partial class Selection
             narrowed ??= (FromSource[])sources.Clone();
             narrowed[i] = replacement;
             if (candidates < 0)
+            {
+                // The target is read by the walk alone, which settles its rows.
+                if (!ReferenceEquals(replacement, target))
+                    (filtered ??= new bool[sources.Length])[i] = true;
                 continue;
+            }
             if (seekedCandidates is null)
             {
                 seekedCandidates = new int[sources.Length];
@@ -3280,6 +3375,11 @@ internal sealed partial class Selection
         var writtenDriverRows = seekedCandidates is { } counts && counts[0] >= 0 ? counts[0]
             : ReferenceEquals(current[0], sources[0]) && IsSeekNarrowingTarget(sources[0]) ? sources[0].BackingTable!.Heap.RowCount
             : -1;
+        if (filtered is not null && RowsReadToDrive(sources[0], writtenDriverRows) > SeekOuterRowCap)
+            SampleFilteredCounts(current, joins, conjuncts, filtered, ref seekedCandidates, RowsReadToDrive(sources[0], writtenDriverRows), batch);
+        if (DriveIntoWideSeek(current, sources, joins, conjuncts, seekedCandidates, writtenDriverRows, batch) is var (driven, drivenJoins, from))
+            return (driven, drivenJoins, from[Array.IndexOf(current, target)]);
+        CountSmallSources(current, sources, joins, conjuncts, ref seekedCandidates, RowsReadToDrive(sources[0], writtenDriverRows), batch);
         return ReorderJoinChain(current, joins, conjuncts, seekedCandidates, writtenDriverRows) is var (reorderedSources, reorderedJoins)
             ? (reorderedSources, reorderedJoins, target)
             : (current, joins, target);
