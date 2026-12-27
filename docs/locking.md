@@ -468,6 +468,8 @@ A procedure call lets its procedure's go once the body has compiled (`BatchConte
 
 **Sch-M** — every DDL site: the object a `CREATE`, `ALTER`, `DROP` or rename changes and the name it changes it under, to the transaction's end (`BatchContext.LockDefinitionName` / `LockDefinition`, see [Definition changes across transactions](#definition-changes-across-transactions)); `TRUNCATE TABLE`; `ALTER TABLE`; `DROP INDEX` and a clustered `CREATE INDEX`, while a nonclustered `CREATE INDEX` takes the table's S (see [Table-level and schema-lock behaviors](#table-level-and-schema-lock-behaviors)).
 A change to a table — `ALTER TABLE`, `DROP TABLE`, `sp_rename`, an index build, rebuild, change or drop, a trigger's create, drop or toggle — takes the table's lock first and its name once it holds that (`Simulation.HoldChangedTableName`), so a change still waiting for its table keeps no other session from `sys.objects`: the session it waited for read the catalog, deadlocked with it and lost its transaction when the name came first (probed 2026-12-25 against SQL Server 2025, `scenarios/catalog-names.txt`).
+It asks for the table's lock without holding its own lookup's Sch-S (`BatchContext.TryFindTableToLock`), as real does, for two statements each holding one waited for the other: each of the 28 pairs of a rebuild and the adding and dropping of a check, a key, a foreign key, an index, a column and a trigger, single autocommitted statements two sessions run over and over, deadlocked that way, and none does on real (2026-12-27).
+What the change depends on, its indexes and constraints among it, is read once the lock is held (`Simulation.TryResolveTableToChange`), since another session's change may have been waited for; that one may also have replaced the table, whose successor an `ALTER TABLE` changes and any other statement calls missing (`scenarios/definitions.txt`, probed 2026-12-27 against SQL Server 2025).
 
 **Data locks** — `BatchContext.AcquireDataLockIfApplicable(table, hints, isWrite)` from FROM-source resolution in `Selection.FromClause.cs` and INSERT / UPDATE / DELETE / MERGE target / MERGE bare-table-source sites.
 
@@ -492,7 +494,7 @@ A global temp table locks as a user table, shared across sessions, and `sys.dm_t
 ## Request queue
 
 Requests for one resource are granted in arrival order (`LockResource.Queue`): a request compatible with every holder still waits behind an earlier queued request it conflicts with, unless it converts a lock its own session already holds, so a stream of shared readers can't starve a writer (probed 2026-10-03 against SQL Server 2025: a `TABLOCK` read behind a waiting `TABLOCKX` waits for it, as does a plain read behind a waiting Sch-M).
-A statement's own Sch-S is no such conversion (`LockManager.Converts`): real holds Sch-S only while it compiles and takes its IS or S afresh, so that request keeps its turn — except behind a queued Sch-M, which waits for that Sch-S itself and could never go first.
+A statement's own Sch-S is no such conversion (`LockManager.Converts`): real holds Sch-S only while it compiles and takes its IS or S afresh, so that request keeps its turn — except behind a queued Sch-M, which waits for that Sch-S itself and could never go first, nor could what is queued behind it: a writer waiting there for an index build's S deadlocked with both.
 Granting whatever was compatible with the holders, as it once did, starved an X or Sch-M waiter for as long as readers kept arriving.
 A waiter blocked on a session that was abandoned rather than closed sweeps the abandoned sessions between its wait slices (see [the sweep](#the-sweep)), so the abandoned transaction's locks don't hold it for the life of the process.
 
@@ -1145,7 +1147,7 @@ Retained at table / schema granularity:
   Taking it on the schema lock alone, as it once did, let a `TRUNCATE` swap the pages out from under an open insert, whose rollback then failed on pages that were gone; taking the two halves on two resources let the redefinition hold the schema half while it waited for the data half, so the open writer's next statement deadlocked with it, where on real that writer converts the object lock it holds and carries on while a newcomer's Sch-S waits behind the redefinition (`ObjectLockTests`).
 - A nonclustered index builds under the table's S, to the transaction's end (probed 2026-10-07 against SQL Server 2025: `LCK_M_S` behind an open insert, a reader going on beside it, and the S held by a build in an open transaction), so it waits out an open writer and holds writers off while readers read on.
   A second build of one waits for the first's transaction, by the table's name, and a read or `CREATE STATISTICS` compiled meanwhile waits for it too on real, which meets the uncommitted index, where here it reads on (probed 2026-12-25, `scenarios/index-builds.txt`).
-  Building under no lock, as it once did, changed the table's index list under a concurrent read, which failed with "Collection was modified"; the list (`HeapTable.Indexes`) is now published whole on every change, since a read may still walk it beside the build, and so is the statistics list (`HeapTable.UserStatistics`), which a `CREATE STATISTICS` changes under no blocking lock, as real's does, and a query's read changes too by auto-creating one.
+  A read may still walk the table's index list as the build adds to it, which is why a table's lists are each a `CopyOnWriteList`.
 - A batch compiles under Sch-S on everything it names, so a table another session holds in Sch-M holds the whole batch before any of it runs, and a lock timeout there is Msg 1222 state 56 at the statement's line with nothing run, no `CATCH` reached and an open transaction left as it was — a statement in an untaken branch included (probed 2026-10-03 and 2026-10-07 against SQL Server 2025).
   A batch whose text compiled before under the current schema runs on its kept plan, as real's cached one does: the statements ahead run and the one reading the table waits where it stands.
   The table's own Sch-M once lasted only the redefining statement, the transaction's hold being the data half's, so the walk passed it and the statements ahead ran.
@@ -1185,5 +1187,53 @@ Two transactions each changing the object the other changed deadlock, the victim
 **Divergences**:
 - A statement waiting on another's change to the name waits in Sch-M or S on the name, where real waits on the object (`LCK_M_SCH_M`) or on the name's catalog key (`LCK_M_S`); `sys.dm_os_waiting_tasks` describes the name's lock as `KEY: <name>`.
 - `sys.dm_tran_locks` lists the Sch-M of the objects still in the catalog — an altered or created one — but not a dropped object's, nor the name's lock and the catalog `KEY` and `METADATA` rows real lists beside them.
+- A view real waits on for some changes alone waits for none here: `sys.stats` for an index's or a foreign key's, `sys.partitions` for a column's or an index's, `INFORMATION_SCHEMA.KEY_COLUMN_USAGE` for all but a module's (each view read beside six kinds of open change, probed 2026-12-27 against SQL Server 2025).
+- Real can deadlock a `DROP TABLE` or `DROP TRIGGER` with another change to the table it waits behind, where here it waits its turn (probed 2026-12-27 against SQL Server 2025).
+- A statement waiting for its table's data lock holds the Sch-S of its lookup meanwhile, where real has let that go, so a transaction that holds the table in S or X, having built an index say, and then alters it deadlocks with the statement waiting for it.
 - A catalog read's predicate seeks only through an equality the pushdown recognizes, so a `LIKE` prefix or a `parent_object_id` seek waits on every change as a scan does, where real seeks past a name outside its range.
+- Renaming an index that isn't there leaves the table's name locked on real, and rebuilding one waits here for a transaction writing to the table, where real says at once that it is missing (`scenarios/definitions-of-nothing.txt`).
+
+A change that comes to nothing, by finding nothing to drop or by its error, keeps the table's Sch-M to the transaction's end but not its name (`Simulation.LetChangedTableNameGo`), so a read of `sys.tables` goes on beside it.
+
+## Security changes across transactions
+
+A change to a principal, a role's members, a permission, a schema or an owner keeps what it changed from other sessions to its transaction's end, as a definition's does.
+Without that, a rollback or a commit beside another session's change left members of a role that was gone, things owned by nobody, a role that couldn't be dropped, or a `REVOKE` undone.
+
+What waits for what was probed 2026-12-27 against SQL Server 2025 as matrices of open changes by others, 300 pairs of principals and permissions (`scenarios/principals.txt`), 480 of owners, schemas and grantees (`scenarios/owners.txt`) and 371 of keys, certificates and credentials (`scenarios/keys.txt`), and all but the divergences below answer the same here:
+- principals are made one transaction at a time, and only once no other has a principal or a permission changed;
+- a membership change holds the role and the member, so another of the same role waits and one of another role and member doesn't;
+- a `GRANT`, `DENY` or `REVOKE` holds the securable's permissions alone and its grantees shared, so one to another principal on the same object waits, and one on another object doesn't;
+- a dropped principal holds the roles it was a member of and everything it was granted something on, and a drop waits for every permission change;
+- a rename waits for a change to the permissions on the database, which every new and dropped user has one of;
+- an owner stays, new or former, while something is given to it, taken from it or dropped, but may be granted things meanwhile;
+- so does whoever is granted something on what is dropped, moved or given another owner, since the grant goes with it and comes back with a rollback;
+- a schema dropped or given another owner keeps everything that changes a table or type of it out, an `INSERT` included, which a grant on it doesn't, and any of them open keeps it from both, where a `DROP SCHEMA` that didn't wait took along a table whose drop then rolled back;
+- altering a module leaves its schema free;
+- `ALTER SCHEMA … TRANSFER` holds both schemas, and waits for a grant on the one it moves into, but leaves the owner of what it moves alone: a `DROP USER` of it is refused at once, as it is without the transfer;
+- a key, certificate or credential is one transaction's to make, alter, drop, own or grant on, under a name nobody else may take meanwhile, and what a key is encrypted by, or opened from, stays;
+- dropping a key or certificate, or its private key, waits for every open change to a symmetric key, which it might encrypt;
+- a name another session has given or taken away is waited for before it is called missing;
+- `sys.database_principals`, `sys.database_permissions`, `sys.database_role_members`, `sys.schemas` and the key views wait for any change to their own list, but under `READ UNCOMMITTED`;
+- a statement by a restricted principal waits while its own, a role of its or the object's permissions are being changed, for what it may do isn't settled, where `dbo` never does.
+
+The model is a lock per thing named there (`SecurityLock`, `SecurityThing`), registered only while held and taken in `Simulation.SecurityLocks.cs` before a statement looks at what it changes.
+These rules keep it sound:
+- **Principals are locked in the order of their ids**, whatever each is to the statement, then the schema (`BatchContext.HoldSchema`), then a table and its name or another object's name and the object, then what is granted on it, so that two statements alone never deadlock; transactions of several can.
+  A statement that finds out only later which principals it needed, an owner given or a permission granted while it waited, lets go of what comes after them and starts over.
+- **What is granted on a thing is locked from before it can be found** (`LockNewSecurable`), or a grant on a schema another transaction made outlived that schema's rollback.
+- **A dropped principal locks what is granted on itself even if it finds nothing there**, since another transaction's open `DROP USER` may have taken the grant away and give it back.
+- **An object or type changes its name or schema in one step** (`Ownership.MoveName`) for whoever counts what a principal owns, who found a table on its way in neither schema, and dropped its owner.
+- **Nothing waits for a lock inside the key store's gate**: the session it waited for may need the gate, and no deadlock detector sees a monitor.
+  So a statement locks a key's name first even when no key has it (`LockKeyToChange`), or one made between the look and the gate would be found inside, locked by its maker.
+- **A name looked up after a wait counts only if the statement holds what it names** (`TryTakePrincipal`): a `DENY` that waited for its table found a role made meanwhile, unlocked, and its row outlived that role's rollback.
+- **A look waits for the changes open as it asks, and no later one** (`LockManager.AwaitHolders`), as real passes from row to row: queued like any S it kept every new change waiting, and granted only once no change was open it starved behind a stream of short grants.
+
+Random statements over few principals, against the same replayed one at a time in commit order, are what found the last faults; `ConcurrentDefinitionTests` keeps a small run of them.
+
+**Divergences**:
+- Logins, server roles and server permissions follow the same rules by analogy: the server's own matrix wasn't probed.
+- `sys.certificates` read by name waits for one of another name being made; `sys.symmetric_keys` doesn't wait for a credential, nor `DROP USER` for a master key being made, as they do on real.
+- `sys.database_permissions` read by class, and `sys.database_principals` by name, wait for changes of every other row, where real seeks past them, as it does counting `sys.schemas` by name beside a change of owner.
+- `sys.dm_tran_locks` doesn't list these locks, where real lists `METADATA` and `KEY` rows.
 

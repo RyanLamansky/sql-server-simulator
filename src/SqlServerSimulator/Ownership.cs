@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using SqlServerSimulator.Schemas;
 
 namespace SqlServerSimulator;
@@ -54,6 +55,25 @@ internal static class Ownership
     internal static int EffectiveOwnerId(AliasType type) =>
         type.OwnerPrincipalId ?? type.Schema.PrincipalId;
 
+    /// <summary>The principal that owns the alias or table type with id <paramref name="userTypeId"/>, null when none has it.</summary>
+    internal static int? TypeOwnerId(Database database, int userTypeId)
+    {
+        foreach (var (_, schema) in database.Schemas)
+        {
+            foreach (var (_, type) in schema.AliasTypes)
+            {
+                if (type.UserTypeId == userTypeId)
+                    return EffectiveOwnerId(type);
+            }
+            foreach (var (_, type) in schema.TableTypes)
+            {
+                if (type.UserTypeId == userTypeId)
+                    return type.OwnerPrincipalId ?? schema.PrincipalId;
+            }
+        }
+        return null;
+    }
+
     /// <summary>
     /// The owner of the schema with id <paramref name="schemaId"/>: a
     /// materialized schema's own owner, a fixed-role schema's moved owner or
@@ -72,6 +92,20 @@ internal static class Ownership
     }
 
     /// <summary>
+    /// Puts <paramref name="moved"/> under another name or in another schema's
+    /// dictionary, or both, in one step for <see cref="RejectDropOfOwner"/>,
+    /// which could find it in neither place on the way and drop its owner.
+    /// </summary>
+    internal static void MoveName<T>(Database database, ConcurrentDictionary<string, T> from, string name, ConcurrentDictionary<string, T> to, string newName, T moved)
+    {
+        lock (database.NameMoves)
+        {
+            _ = from.TryRemove(name, out _);
+            to[newName] = moved;
+        }
+    }
+
+    /// <summary>
     /// Refuses to drop a principal that still owns something, in real's order
     /// (probed 2026-09-27 and, from the assembly on, 2026-10-16 against SQL
     /// Server 2025): an object, then a type, a schema, a role (itself
@@ -83,25 +117,28 @@ internal static class Ownership
     /// </summary>
     internal static void RejectDropOfOwner(Database database, int principalId)
     {
-        foreach (var (_, schema) in database.Schemas)
+        lock (database.NameMoves)
         {
-            foreach (var obj in schema.SchemaObjects())
+            foreach (var (_, schema) in database.Schemas)
             {
-                if (obj.OwnerPrincipalId == principalId)
-                    throw SimulatedSqlException.PrincipalOwnsObjects();
+                foreach (var obj in schema.SchemaObjects())
+                {
+                    if (obj.OwnerPrincipalId == principalId)
+                        throw SimulatedSqlException.PrincipalOwnsObjects();
+                }
             }
-        }
-        foreach (var (_, schema) in database.Schemas)
-        {
-            foreach (var (_, type) in schema.TableTypes)
+            foreach (var (_, schema) in database.Schemas)
             {
-                if (type.OwnerPrincipalId == principalId)
-                    throw SimulatedSqlException.PrincipalOwnsTypes();
-            }
-            foreach (var (_, type) in schema.AliasTypes)
-            {
-                if (type.OwnerPrincipalId == principalId)
-                    throw SimulatedSqlException.PrincipalOwnsTypes();
+                foreach (var (_, type) in schema.TableTypes)
+                {
+                    if (type.OwnerPrincipalId == principalId)
+                        throw SimulatedSqlException.PrincipalOwnsTypes();
+                }
+                foreach (var (_, type) in schema.AliasTypes)
+                {
+                    if (type.OwnerPrincipalId == principalId)
+                        throw SimulatedSqlException.PrincipalOwnsTypes();
+                }
             }
         }
         foreach (var (_, schema) in database.Schemas)
@@ -123,6 +160,27 @@ internal static class Ownership
         {
             if (assembly.PrincipalId == principalId)
                 throw SimulatedSqlException.PrincipalOwnsAssembly();
+        }
+        var keys = database.EncryptionKeys;
+        foreach (var (_, key) in keys.SymmetricKeys)
+        {
+            if (key.PrincipalId == principalId)
+                throw SimulatedSqlException.PrincipalOwnsA("a symmetric key");
+        }
+        foreach (var (_, certificate) in keys.Certificates)
+        {
+            if (certificate.PrincipalId == principalId)
+                throw SimulatedSqlException.PrincipalOwnsA("a certificate");
+        }
+        foreach (var (_, key) in keys.AsymmetricKeys)
+        {
+            if (key.PrincipalId == principalId)
+                throw SimulatedSqlException.PrincipalOwnsAn("an asymmetric key");
+        }
+        foreach (var (_, credential) in keys.ScopedCredentials)
+        {
+            if (credential.PrincipalId == principalId)
+                throw SimulatedSqlException.PrincipalOwnsAn("an database scoped credential");
         }
         if (database.ServiceBrokerIfUsed is { } broker)
         {

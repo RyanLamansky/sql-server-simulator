@@ -57,7 +57,7 @@ public sealed class ServerRoleAndScopeTests
         _ = sim.ExecuteNonQuery("create login m with password = 'P@ss1word'; create server role customsrv");
         _ = sim.ExecuteNonQuery("alter server role customsrv add member m");
         AreEqual(1, sim.ExecuteScalar("select is_srvrolemember('customsrv', 'm')"));
-        _ = sim.ExecuteNonQuery("drop server role customsrv");
+        _ = sim.ExecuteNonQuery("alter server role customsrv drop member m; drop server role customsrv");
         AreEqual(0, sim.ExecuteScalar("select count(*) from sys.server_principals where name = 'customsrv'"));
     }
 
@@ -595,5 +595,39 @@ public sealed class ServerRoleAndScopeTests
         AreEqual(1, sim.ExecuteScalar("select count(*) from sys.server_principals where name = 'r2'"));
         sim.AssertSqlError("alter server role r2 with name = l", 15023, "User, group, or role 'l' already exists in the current database.");
         _ = sim.AssertSqlError("drop server role if exists q", 156);
+    }
+
+    /// <summary>
+    /// A dropped login takes its memberships and permissions along, and one
+    /// that granted something isn't dropped: what is granted on a login is its
+    /// own grant, and on a server role its owner's, until the role goes to
+    /// another (probed 2026-12-27 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    public void ADroppedLogin_LeavesNothing_AndMayNotHaveGranted()
+    {
+        const string Password = " with password = 'P@ss1word', check_policy = off";
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery($"create login l{Password}; create login m{Password}; create server role r authorization l");
+        _ = sim.ExecuteNonQuery("use master; alter server role dbcreator add member l; grant view server state to l; grant view definition on login::l to m; grant view definition on server role::r to m");
+        AreEqual("l", sim.ExecuteScalar("select string_agg(name, ',') from (select distinct suser_name(grantor_principal_id) name from sys.server_permissions where class = 101) g"));
+        sim.AssertSqlError("drop login l", 15173, "Server principal 'l' has granted one or more permission(s). Revoke the permission(s) before dropping the server principal.");
+        _ = sim.ExecuteNonQuery("use master; revoke view definition on login::l from m; alter authorization on server role::r to m");
+        AreEqual(0, sim.ExecuteScalar("select count(*) from sys.server_permissions where class = 101"));
+
+        _ = sim.ExecuteNonQuery("begin tran; drop login l; rollback");
+        AreEqual("2 1", sim.ExecuteScalar("select concat((select count(*) from sys.server_permissions where grantee_principal_id = suser_id('l')), ' ', (select count(*) from sys.server_role_members where member_principal_id = suser_id('l')))"));
+        _ = sim.ExecuteNonQuery("drop login l");
+        AreEqual(0, sim.ExecuteScalar("select count(*) from sys.server_permissions where suser_name(grantee_principal_id) is null"));
+        AreEqual(0, sim.ExecuteScalar("select count(*) from sys.server_role_members where suser_name(member_principal_id) is null"));
+    }
+
+    [TestMethod]
+    public void AServerRole_WithMembers_IsNotDropped()
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("create login l with password = 'P@ss1word'; create server role r; alter server role r add member l");
+        sim.AssertSqlError("drop server role r", 15144, "The role has members. It must be empty before it can be dropped.");
+        _ = sim.ExecuteNonQuery("alter server role r drop member l; drop server role r");
     }
 }

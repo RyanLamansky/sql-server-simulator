@@ -1744,7 +1744,7 @@ internal sealed partial class Selection
                     // way the write and XML-method gates are. The simulator
                     // always expands, so the hint has no other effect.
                     if (viewHints.NoExpand
-                        && resolvedView.Indexes.Count > 0
+                        && !resolvedView.Indexes.IsEmpty
                         && !context.Batch.CreateTimeBinding
                         && Simulation.IncorrectSetOptionNames(context) is { } noExpandSetOptions)
                     {

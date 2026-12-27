@@ -74,16 +74,8 @@ partial class DatabaseImage
                 LoginSid = principal.LoginSid,
             };
         }
-        lock (database.Permissions)
-        {
-            database.Permissions.Clear();
-            database.Permissions.AddRange([.. this.Permissions]);
-        }
-        lock (database.RoleMembers)
-        {
-            database.RoleMembers.Clear();
-            database.RoleMembers.AddRange(this.RoleMembers);
-        }
+        database.Permissions.Refill([.. this.Permissions]);
+        database.RoleMembers.Refill([.. this.RoleMembers]);
         this.ApplyKeys(database);
         this.ApplyPlanGuides(database);
         this.ApplyAuditSpecifications(database);
@@ -457,11 +449,11 @@ partial class DatabaseImage
         }
         if (statistics is not null)
         {
-            table.UserStatistics = statistics;
+            table.UserStatistics.Refill([.. statistics]);
         }
         else if (image.Statistics.Count != 0)
         {
-            statistics = new List<UserStatistic>(table.UserStatistics.Count);
+            statistics = new List<UserStatistic>(table.UserStatistics.Items.Length);
             foreach (var state in image.Statistics)
             {
                 var created = table.UserStatistics.Find(candidate => collation.Equals(candidate.Name, state.Name))
@@ -472,7 +464,7 @@ partial class DatabaseImage
                 statistic.Statistics.HasPersistedSample = state.HasPersistedSample;
                 statistics.Add(statistic);
             }
-            table.UserStatistics = statistics;
+            table.UserStatistics.Refill([.. statistics]);
         }
         table.ModifyDate = image.ModifyDate;
     }

@@ -47,11 +47,11 @@ partial class Simulation
             throw SimulatedSqlException.UserDoesNotHavePermission();
         if (provider is not null)
             throw SimulatedSqlException.CannotCreateCredentialForProvider(provider);
-        RecordServerSecurityUndo(context.Batch);
         var id = Interlocked.Increment(ref simulation.lastCredentialId);
         var now = context.Batch.CurrentStatement.UtcNow;
         if (!simulation.Credentials.TryAdd(name, new ServerCredential(id, name, identity, now, now)))
             throw SimulatedSqlException.CredentialAlreadyExists(name);
+        RecordSlotUndo(context, simulation.Credentials, name, null);
         return true;
     }
 
@@ -72,8 +72,7 @@ partial class Simulation
         {
             throw SimulatedSqlException.CannotAlterOrDropCredential("alter", name);
         }
-        RecordServerSecurityUndo(context.Batch);
-        simulation.Credentials[name] = new ServerCredential(existing.Id, existing.Name, identity, existing.CreateDate, context.Batch.CurrentStatement.UtcNow);
+        StoreLogged(context.Batch, simulation.Credentials, name, new ServerCredential(existing.Id, existing.Name, identity, existing.CreateDate, context.Batch.CurrentStatement.UtcNow));
         return true;
     }
 
@@ -101,8 +100,7 @@ partial class Simulation
             if (credentialId == existing.Id)
                 throw SimulatedSqlException.CredentialUsedByServerPrincipal(name);
         }
-        RecordServerSecurityUndo(context.Batch);
-        _ = simulation.Credentials.TryRemove(name, out _);
+        StoreLogged(context.Batch, simulation.Credentials, name, null);
         return true;
     }
 
@@ -128,6 +126,7 @@ partial class Simulation
             throw SimulatedSqlException.ScopedCredentialProviderNotSupported();
         database.RejectWriteWhenReadOnly();
         var store = database.EncryptionKeys;
+        LockKeyToMake(batch, database, PermissionChecker.ClassScopedCredential, name, byMasterKey: hasSecret);
         lock (store.Gate)
         {
             var id = ++store.LastScopedCredentialId;
@@ -135,9 +134,9 @@ partial class Simulation
                 RequireScopedCredentialMasterKey(context.Connection, database);
             if (store.ScopedCredentials.ContainsKey(name))
                 throw SimulatedSqlException.CredentialAlreadyExists(name);
-            RecordKeyStoreUndo(context, store);
+            RecordSlotUndo<Schemas.DatabaseScopedCredential>(context, store.ScopedCredentials, name, null);
             var now = batch.CurrentStatement.UtcNow;
-            store.ScopedCredentials[name] = new Schemas.DatabaseScopedCredential(id, name, KeyCreatorId(batch), identity, now, now);
+            store.ScopedCredentials[name] = new Schemas.DatabaseScopedCredential(LockNewSecurable(batch, database, PermissionChecker.ClassScopedCredential, id), name, KeyCreatorId(batch), identity, now, now);
         }
         return true;
     }
@@ -156,6 +155,9 @@ partial class Simulation
             return true;
         var database = context.CurrentDatabase;
         var store = database.EncryptionKeys;
+        LockKeyToChange(batch, database, PermissionChecker.ClassScopedCredential, name, alters: true);
+        if (hasSecret)
+            batch.LockSecurity(database.SecurityLocks, MasterKeyName, LockMode.Shared);
         lock (store.Gate)
         {
             if (!store.ScopedCredentials.TryGetValue(name, out var existing)
@@ -166,7 +168,7 @@ partial class Simulation
             database.RejectWriteWhenReadOnly();
             if (hasSecret)
                 RequireScopedCredentialMasterKey(context.Connection, database);
-            RecordKeyStoreUndo(context, store);
+            RecordSlotUndo(context, store.ScopedCredentials, name, existing);
             store.ScopedCredentials[name] = existing.WithIdentity(identity, batch.CurrentStatement.UtcNow);
         }
         return true;
@@ -194,6 +196,7 @@ partial class Simulation
             return true;
         var database = context.CurrentDatabase;
         var store = database.EncryptionKeys;
+        LockKeyToChange(batch, database, PermissionChecker.ClassScopedCredential, name);
         lock (store.Gate)
         {
             if (!store.ScopedCredentials.TryGetValue(name, out var existing)
@@ -202,7 +205,7 @@ partial class Simulation
                 throw SimulatedSqlException.CannotAlterOrDropCredential("drop", name);
             }
             database.RejectWriteWhenReadOnly();
-            RecordKeyStoreUndo(context, store);
+            RecordSlotUndo(context, store.ScopedCredentials, name, existing);
             _ = store.ScopedCredentials.TryRemove(name, out _);
             DropSecurablePermissions(context, database, PermissionChecker.ClassScopedCredential, existing.Id);
         }
@@ -246,12 +249,19 @@ partial class Simulation
     /// Maps the login <paramref name="principalId"/> to the credential
     /// <paramref name="credentialId"/>, or clears its mapping for null.
     /// </summary>
-    private void MapLoginCredential(int principalId, int? credentialId)
+    private void MapLoginCredential(BatchContext batch, int principalId, int? credentialId)
     {
-        if (credentialId is { } id)
-            this.LoginCredentials[principalId] = id;
-        else
-            _ = this.LoginCredentials.TryRemove(principalId, out _);
+        int? previous = this.LoginCredentials.TryGetValue(principalId, out var mapped) ? mapped : null;
+        Map(credentialId);
+        RecordDdlUndo(batch, () => Map(previous));
+
+        void Map(int? to)
+        {
+            if (to is { } id)
+                this.LoginCredentials[principalId] = id;
+            else
+                _ = this.LoginCredentials.TryRemove(principalId, out _);
+        }
     }
 
     /// <summary>

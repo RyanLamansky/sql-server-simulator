@@ -45,11 +45,12 @@ partial class Simulation
             throw SimulatedSqlException.UserDoesNotHavePermission();
         ValidateKeyPassword(password);
         var store = database.EncryptionKeys;
+        LockMasterKey(context.Batch, database);
         lock (store.Gate)
         {
             if (store.MasterKey is not null)
                 throw SimulatedSqlException.MasterKeyAlreadyExists();
-            RecordKeyStoreUndo(context, store);
+            RecordMasterKeyUndo(context, store);
             var now = context.Batch.CurrentStatement.UtcNow;
             store.MasterKey = new(NewKeyGuid(), now, now,
             [
@@ -122,6 +123,7 @@ partial class Simulation
             return true;
 
         var store = context.CurrentDatabase.EncryptionKeys;
+        LockMasterKey(context.Batch, context.CurrentDatabase);
         lock (store.Gate)
             AlterMasterKey(context, store, password, regenerate, add, serviceMasterKey);
         RecordKeyDdlEvent(context, "ALTER_MASTER_KEY", "MASTER KEY", null, null, masks);
@@ -141,7 +143,7 @@ partial class Simulation
         {
             _ = encryptions.RemoveAll(static encryption => encryption.Kind == KeyEncryptionKind.Password);
             encryptions.Add(PasswordEncryption(password!, 32));
-            RecordKeyStoreUndo(context, store);
+            RecordMasterKeyUndo(context, store);
             store.MasterKey = new(NewKeyGuid(), masterKey.CreateDate, now, [.. encryptions]);
             return;
         }
@@ -171,7 +173,7 @@ partial class Simulation
                 encryptions.RemoveAt(index);
             }
         }
-        RecordKeyStoreUndo(context, store);
+        RecordMasterKeyUndo(context, store);
         store.MasterKey = masterKey.With([.. encryptions], now);
     }
 
@@ -191,6 +193,7 @@ partial class Simulation
 
         var database = context.CurrentDatabase;
         var store = database.EncryptionKeys;
+        LockMasterKey(context.Batch, database);
         lock (store.Gate)
         {
             _ = VisibleMasterKey(context.Batch, database);
@@ -200,7 +203,7 @@ partial class Simulation
                 if (keyPair is { HasPrivateKey: true, Password: null })
                     throw SimulatedSqlException.MasterKeyInUse($"{keyPair.ClassName} '{keyPair.Name}'");
             }
-            RecordKeyStoreUndo(context, store);
+            RecordMasterKeyUndo(context, store);
             store.MasterKey = null;
         }
         RecordKeyDdlEvent(context, "DROP_MASTER_KEY", "MASTER KEY", null, null, null);
@@ -330,6 +333,7 @@ partial class Simulation
         var database = context.CurrentDatabase;
         if (!PermissionEnforcement.HoldsDatabasePermission(batch, database, "CREATE CERTIFICATE"))
             throw SimulatedSqlException.UserDoesNotHavePermission();
+        LockOwner(batch, database, owner);
         var principalId = owner is null ? KeyCreatorId(batch) : ResolveNewOwner(context, database, owner, acceptsSchemaOwner: false)!.Value;
         if (password is not null)
             ValidateKeyPassword(password);
@@ -343,15 +347,16 @@ partial class Simulation
             throw SimulatedSqlException.CertificateDataInvalid(45);
 
         var store = database.EncryptionKeys;
+        LockKeyToMake(batch, database, ClassCertificate, name, byMasterKey: password is null);
         lock (store.Gate)
         {
             if (store.Certificates.ContainsKey(name))
                 throw SimulatedSqlException.CertificateAlreadyExists(name);
             if (password is null)
                 RequireMasterKey(context.Connection, database);
-            RecordKeyStoreUndo(context, store);
+            RecordSlotUndo<Certificate>(context, store.Certificates, name, null);
             var serial = RandomNumberGenerator.GetBytes(20);
-            store.Certificates[name] = new(++store.LastCertificateId, name, principalId, displaySubject,
+            store.Certificates[name] = new(LockNewSecurable(batch, database, ClassCertificate, ++store.LastCertificateId), name, principalId, displaySubject,
                 string.Join(' ', Array.ConvertAll(serial, static b => b.ToString("x2", CultureInfo.InvariantCulture))),
                 RandomNumberGenerator.GetBytes(20), startDate, expiryDate, password, hasPrivateKey: true, activeForBeginDialog);
         }
@@ -377,6 +382,7 @@ partial class Simulation
 
         var database = context.CurrentDatabase;
         var store = database.EncryptionKeys;
+        LockKeyToChange(context.Batch, database, ClassCertificate, name);
         lock (store.Gate)
         {
             if (!store.Certificates.TryGetValue(name, out var certificate)
@@ -386,7 +392,7 @@ partial class Simulation
             }
             if (EncryptsAKey(store, certificate))
                 throw SimulatedSqlException.KeyInUse("certificate");
-            RecordKeyStoreUndo(context, store);
+            RecordSlotUndo(context, store.Certificates, name, certificate);
             _ = store.Certificates.TryRemove(name, out _);
             DropSecurablePermissions(context, database, ClassCertificate, certificate.Id);
             RecordKeyDdlEvent(context, "DROP_CERTIFICATE", "CERTIFICATE", name, certificate.PrincipalId, null);
@@ -473,6 +479,7 @@ partial class Simulation
         var database = context.CurrentDatabase;
         if (!PermissionEnforcement.HoldsDatabasePermission(batch, database, "ALTER ANY SYMMETRIC KEY"))
             throw SimulatedSqlException.UserDoesNotHavePermission();
+        LockOwner(batch, database, owner);
         var principalId = owner is null ? KeyCreatorId(batch) : ResolveNewOwner(context, database, owner, acceptsSchemaOwner: false)!.Value;
         foreach (var protector in protectors)
         {
@@ -483,6 +490,7 @@ partial class Simulation
             throw SimulatedSqlException.KeyAlgorithmMissing();
 
         var store = database.EncryptionKeys;
+        LockKeyToMake(batch, database, ClassSymmetricKey, name, protectors);
         lock (store.Gate)
         {
             // A protector named twice encrypts the key twice, as real's two
@@ -496,9 +504,9 @@ partial class Simulation
             var material = keySource is null
                 ? RandomNumberGenerator.GetBytes(bits / 8)
                 : SHA512.HashData(Encoding.Unicode.GetBytes(keySource)).AsSpan(0, bits / 8).ToArray();
-            RecordKeyStoreUndo(context, store);
+            RecordSlotUndo<SymmetricKey>(context, store.SymmetricKeys, name, null);
             var now = batch.CurrentStatement.UtcNow;
-            store.SymmetricKeys[name] = new(++store.LastSymmetricKeyId, name, principalId, bits, keyGuid, material, now, now, encryptions);
+            store.SymmetricKeys[name] = new(LockNewSecurable(batch, database, ClassSymmetricKey, ++store.LastSymmetricKeyId), name, principalId, bits, keyGuid, material, now, now, encryptions);
         }
         RecordKeyDdlEvent(context, "CREATE_SYMMETRIC_KEY", "SYMMETRIC KEY", name, principalId, masks);
         return true;
@@ -529,6 +537,8 @@ partial class Simulation
         var batch = context.Batch;
         var database = context.CurrentDatabase;
         var store = database.EncryptionKeys;
+        LockKeyToChange(batch, database, ClassSymmetricKey, name, alters: true);
+        LockKeyToMake(batch, database, ClassSymmetricKey, name, protectors);
         lock (store.Gate)
         {
             if (!store.SymmetricKeys.TryGetValue(name, out var key)
@@ -566,7 +576,7 @@ partial class Simulation
                     encryptions.RemoveAt(index);
                 }
             }
-            RecordKeyStoreUndo(context, store);
+            RecordSlotUndo(context, store.SymmetricKeys, name, key);
             store.SymmetricKeys[name] = key.With([.. encryptions], batch.CurrentStatement.UtcNow);
             RecordKeyDdlEvent(context, "ALTER_SYMMETRIC_KEY", "SYMMETRIC KEY", name, key.PrincipalId, masks);
         }
@@ -595,6 +605,7 @@ partial class Simulation
 
         var database = context.CurrentDatabase;
         var store = database.EncryptionKeys;
+        LockKeyToChange(context.Batch, database, ClassSymmetricKey, name);
         lock (store.Gate)
         {
             if (!store.SymmetricKeys.TryGetValue(name, out var key)
@@ -607,7 +618,7 @@ partial class Simulation
                 if (Array.Exists(other.Encryptions, encryption => encryption.SymmetricKey?.Id == key.Id))
                     throw SimulatedSqlException.KeyInUse("symmetric key");
             }
-            RecordKeyStoreUndo(context, store);
+            RecordSlotUndo(context, store.SymmetricKeys, name, key);
             _ = store.SymmetricKeys.TryRemove(name, out _);
             DropSecurablePermissions(context, database, ClassSymmetricKey, key.Id);
             RecordKeyDdlEvent(context, "DROP_SYMMETRIC_KEY", "SYMMETRIC KEY", name, key.PrincipalId, null);
@@ -644,6 +655,7 @@ partial class Simulation
         var batch = context.Batch;
         var database = context.CurrentDatabase;
         var store = database.EncryptionKeys;
+        HoldKey(batch, database, ClassSymmetricKey, name);
         if (!store.SymmetricKeys.TryGetValue(name, out var key) || !PermissionEnforcement.SeesKey(batch, database, ClassSymmetricKey, key.Id, key.PrincipalId))
             throw SimulatedSqlException.CannotFindKey("find", "symmetric key", name);
         KeyEncryption? match;
@@ -769,18 +781,20 @@ partial class Simulation
         var database = context.CurrentDatabase;
         if (!PermissionEnforcement.HoldsDatabasePermission(batch, database, "CREATE ASYMMETRIC KEY"))
             throw SimulatedSqlException.UserDoesNotHavePermission();
+        LockOwner(batch, database, owner);
         var principalId = owner is null ? KeyCreatorId(batch) : ResolveNewOwner(context, database, owner, acceptsSchemaOwner: false)!.Value;
         if (password is not null)
             ValidateKeyPassword(password);
         var store = database.EncryptionKeys;
+        LockKeyToMake(batch, database, ClassAsymmetricKey, name, byMasterKey: password is null);
         lock (store.Gate)
         {
             if (store.AsymmetricKeys.ContainsKey(name))
                 throw SimulatedSqlException.AsymmetricKeyAlreadyExists(name);
             if (password is null)
                 RequireMasterKey(context.Connection, database);
-            RecordKeyStoreUndo(context, store);
-            store.AsymmetricKeys[name] = new(++store.LastAsymmetricKeyId, name, principalId, keyLength, RandomNumberGenerator.GetBytes(8), password, hasPrivateKey: true);
+            RecordSlotUndo<AsymmetricKey>(context, store.AsymmetricKeys, name, null);
+            store.AsymmetricKeys[name] = new(LockNewSecurable(batch, database, ClassAsymmetricKey, ++store.LastAsymmetricKeyId), name, principalId, keyLength, RandomNumberGenerator.GetBytes(8), password, hasPrivateKey: true);
         }
         RecordKeyDdlEvent(context, "CREATE_ASYMMETRIC_KEY", "ASYMMETRIC KEY", name, principalId, masks);
         return true;
@@ -807,6 +821,7 @@ partial class Simulation
 
         var database = context.CurrentDatabase;
         var store = database.EncryptionKeys;
+        LockKeyToChange(context.Batch, database, ClassAsymmetricKey, name);
         lock (store.Gate)
         {
             if (!store.AsymmetricKeys.TryGetValue(name, out var key)
@@ -816,7 +831,7 @@ partial class Simulation
             }
             if (EncryptsAKey(store, key))
                 throw SimulatedSqlException.KeyInUse("asymmetric key");
-            RecordKeyStoreUndo(context, store);
+            RecordSlotUndo(context, store.AsymmetricKeys, name, key);
             _ = store.AsymmetricKeys.TryRemove(name, out _);
             DropSecurablePermissions(context, database, ClassAsymmetricKey, key.Id);
             RecordKeyDdlEvent(context, "DROP_ASYMMETRIC_KEY", "ASYMMETRIC KEY", name, key.PrincipalId, null);
@@ -932,6 +947,7 @@ partial class Simulation
         var database = context.CurrentDatabase;
         var store = database.EncryptionKeys;
         var kind = certificate ? "certificate" : "asymmetric key";
+        LockKeyToChange(batch, database, certificate ? ClassCertificate : ClassAsymmetricKey, name, alters: true);
         lock (store.Gate)
         {
             KeyPair? keyPair = certificate
@@ -981,11 +997,16 @@ partial class Simulation
                     RequireMasterKey(context.Connection, database);
                 altered = keyPair.With(keyPair.PrincipalId, encryptionPassword, hasPrivateKey: true);
             }
-            RecordKeyStoreUndo(context, store);
             if (altered is Certificate alteredCertificate)
+            {
+                RecordSlotUndo(context, store.Certificates, name, (Certificate)keyPair);
                 store.Certificates[name] = alteredCertificate;
+            }
             else
+            {
+                RecordSlotUndo(context, store.AsymmetricKeys, name, (AsymmetricKey)keyPair);
                 store.AsymmetricKeys[name] = (AsymmetricKey)altered;
+            }
             RecordKeyDdlEvent(context, certificate ? "ALTER_CERTIFICATE" : "ALTER_ASYMMETRIC_KEY", certificate ? "CERTIFICATE" : "ASYMMETRIC KEY", name, keyPair.PrincipalId, masks);
         }
         return true;
@@ -1217,10 +1238,10 @@ partial class Simulation
             throw SimulatedSqlException.PasswordNotComplex();
     }
 
-    private static void RecordKeyStoreUndo(ParserContext context, EncryptionKeyStore store)
+    private static void RecordMasterKeyUndo(ParserContext context, EncryptionKeyStore store)
     {
-        if (LogsDdlUndo(context.Batch))
-            RecordDdlUndo(context, store.Snapshot());
+        var previous = store.MasterKey;
+        RecordDdlUndo(context, () => store.MasterKey = previous);
     }
 
     /// <summary>Whether the two tokens after the cursor are <paramref name="first"/> and <paramref name="second"/>, so <c>OPEN</c> / <c>CLOSE</c> name a key rather than a cursor.</summary>

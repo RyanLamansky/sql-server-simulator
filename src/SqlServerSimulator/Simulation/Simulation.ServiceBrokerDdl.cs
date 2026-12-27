@@ -168,7 +168,8 @@ partial class Simulation
         context.MoveNextOptional();
         if (context.Batch.IsSkipping)
             return Database.DboPrincipalId;
-        return context.CurrentDatabase.Principals.TryGetValue(ownerName, out var owner)
+        LockOwner(context.Batch, context.CurrentDatabase, ownerName);
+        return TryTakePrincipal(context.Batch, context.CurrentDatabase, ownerName, out var owner)
             ? owner.PrincipalId
             : throw SimulatedSqlException.CannotFindUser(ownerName);
     }

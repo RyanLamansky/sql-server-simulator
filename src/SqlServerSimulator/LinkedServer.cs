@@ -79,7 +79,7 @@ internal sealed class LinkedServer(string name, Simulation target, string srvPro
     {
         // A server mapping no login lets no one in (probed 2026-10-05 against
         // SQL Server 2025).
-        if (this.Logins.Count == 0)
+        if (this.Logins.IsEmpty)
             throw SimulatedSqlException.NoLoginMapping();
         var connection = this.TakeIdleSession();
         if (connection is null)
@@ -226,7 +226,7 @@ internal sealed class LinkedServer(string name, Simulation target, string srvPro
     /// remove entries. A server whose list is empty refuses every access with
     /// Msg 7416.
     /// </summary>
-    public readonly List<LinkedLogin> Logins = [new LinkedLogin(0, usesSelf: true, remoteName: null, createDate)];
+    public readonly CopyOnWriteList<LinkedLogin> Logins = [new LinkedLogin(0, usesSelf: true, remoteName: null, createDate)];
 
     /// <summary>
     /// A loopback: the server names the <see cref="Simulation"/> that defines

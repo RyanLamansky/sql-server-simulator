@@ -2139,10 +2139,11 @@ partial class SimulatedSqlException
     /// an auto-named PK / UNIQUE / CHECK constraint rather than the table
     /// itself); the simulator picks a representative name from the same
     /// dict scan. Probe-confirmed verbatim wording against SQL Server 2025;
-    /// it ends the batch (probed 2026-10-04).
+    /// it ends the batch and rolls the transaction back (probed 2026-10-04
+    /// and 2026-12-27).
     /// </summary>
     internal static SimulatedSqlException CannotDropSchemaBecauseNotEmpty(string schemaName, string objectName) =>
-        new($"Cannot drop schema '{schemaName}' because it is being referenced by object '{objectName}'.", 3729, 16, 1) { TerminatesBatch = true };
+        new SimulatedSqlException($"Cannot drop schema '{schemaName}' because it is being referenced by object '{objectName}'.", 3729, 16, 1).AbortingAsUnderXactAbort();
 
     /// <summary>
     /// Mimics SQL Server error 3729: a <c>DROP</c> targeted an object that a
@@ -2973,12 +2974,13 @@ partial class SimulatedSqlException
         new($"There are already statistics on table '{tableName}' named '{statisticsName}'.", 1927, 16, 2);
 
     /// <summary>
-    /// Mimics SQL Server error 3701 state 7: <c>DROP STATISTICS</c> named one
-    /// the table doesn't carry. Severity 11, unlike the severity-14 DROP
+    /// Mimics SQL Server error 3701: <c>DROP STATISTICS</c> named one the table
+    /// doesn't carry, or, at state 6, a table that doesn't exist (probed
+    /// 2026-12-27 against SQL Server 2025). Severity 11, unlike the severity-14 DROP
     /// refusals in the permission family (probe-confirmed).
     /// </summary>
-    internal static SimulatedSqlException CannotDropStatistics(string qualifiedName) =>
-        new($"Cannot drop the statistics '{qualifiedName}', because it does not exist or you do not have permission.", 3701, 11, 7);
+    internal static SimulatedSqlException CannotDropStatistics(string qualifiedName, byte state = 7) =>
+        new($"Cannot drop the statistics '{qualifiedName}', because it does not exist or you do not have permission.", 3701, 11, state);
 
     /// <summary>
     /// Mimics SQL Server error 3728: <c>ALTER TABLE … DROP CONSTRAINT</c>

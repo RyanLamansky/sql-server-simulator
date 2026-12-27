@@ -345,8 +345,9 @@ public sealed partial class SimulatedSqlException
         new($"Cannot use the special principal '{name}'.", 15405, 16, 1);
 
     /// <summary>
-    /// Mimics SQL Server error 15144: <c>DROP ROLE</c> of a role that still has
-    /// members (probed 2026-09-25).
+    /// Mimics SQL Server error 15144: <c>DROP ROLE</c> or <c>DROP SERVER
+    /// ROLE</c> of a role that still has members (probed 2026-09-25 and
+    /// 2026-12-27).
     /// </summary>
     internal static SimulatedSqlException RoleHasMembers() =>
         new("The role has members. It must be empty before it can be dropped.", 15144, 16, 1);
@@ -533,6 +534,15 @@ public sealed partial class SimulatedSqlException
     /// <summary>Mimics SQL Server error 15539: <c>DROP USER guest</c> (probed 2026-10-04 against SQL Server 2025).</summary>
     internal static SimulatedSqlException GuestCannotBeDropped() =>
         new("User 'guest' cannot be dropped, it can only be disabled. The user is already disabled in the current database.", 15539, 16, 1);
+
+    /// <summary>
+    /// Mimics SQL Server error 15173: dropping a login that is the grantor of a
+    /// permission, as one is of what is granted on the login itself or on a
+    /// server role it owned at the time (probed 2026-12-27 against SQL Server
+    /// 2025).
+    /// </summary>
+    internal static SimulatedSqlException ServerPrincipalHasGranted(string name) =>
+        new($"Server principal '{name}' has granted one or more permission(s). Revoke the permission(s) before dropping the server principal.", 15173, 16, 1);
 
     /// <summary>Mimics SQL Server error 15284: dropping a principal that is the grantor of a permission (probed 2026-10-04 against SQL Server 2025).</summary>
     internal static SimulatedSqlException PrincipalHasGrantedPermissions() =>

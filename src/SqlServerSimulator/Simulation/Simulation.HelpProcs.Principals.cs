@@ -208,11 +208,8 @@ partial class Simulation
 
     // dbo's db_owner membership is one no statement made, which real lists
     // as sys.database_role_members does.
-    private static (int RoleId, int MemberId)[] HelpUserRoleMembers(Database database)
-    {
-        lock (database.RoleMembers)
-            return [(Database.DbOwnerRoleId, Database.DboPrincipalId), .. database.RoleMembers];
-    }
+    private static (int RoleId, int MemberId)[] HelpUserRoleMembers(Database database) =>
+        [(Database.DbOwnerRoleId, Database.DboPrincipalId), .. database.RoleMembers];
 
     private static SimulatedSqlResultSet HelpUserResultSet(Database database, List<(string User, string Role, string? Login, DatabasePrincipal Principal)> rows)
     {

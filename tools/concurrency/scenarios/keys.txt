@@ -1,0 +1,133 @@
+-- What each statement on a key, a certificate or a credential waits for among
+-- the others open in another transaction. Every key has a password, so that no
+-- master key is needed.
+
+@held: a certificate made = create certificate n encryption by password = 'P@ss1word!' with subject = 's'
+@held: the certificate dropped = drop certificate c
+@held: the certificate given an owner = alter authorization on certificate::c to u
+@held: the certificate altered = alter certificate c remove private key
+@held: a grant on the certificate = grant control on certificate::c to v
+@held: a symmetric key made = create symmetric key m with algorithm = aes_256 encryption by password = 'P@ss1word!'
+@held: a symmetric key made by the certificate = create symmetric key m with algorithm = aes_256 encryption by certificate c
+@held: the symmetric key dropped = drop symmetric key k
+@held: the symmetric key given an owner = alter authorization on symmetric key::k to u
+@held: a grant on the symmetric key = grant control on symmetric key::k to v
+@held: the symmetric key opened = open symmetric key k decryption by password = 'P@ss1word!'
+@held: an asymmetric key made = create asymmetric key b with algorithm = rsa_2048 encryption by password = 'P@ss1word!'
+@held: the asymmetric key dropped = drop asymmetric key a
+@held: a credential made = create database scoped credential e with identity = 'x'
+@held: the credential dropped = drop database scoped credential d
+@held: the credential altered = alter database scoped credential d with identity = 'y'
+@held: the coming owner dropped = drop user u
+@asks: a certificate made = create certificate n encryption by password = 'P@ss1word!' with subject = 's'
+@asks: the certificate dropped = drop certificate c
+@asks: the certificate given an owner = alter authorization on certificate::c to u
+@asks: the certificate altered = alter certificate c remove private key
+@asks: a grant on the certificate = grant control on certificate::c to v
+@asks: a symmetric key made = create symmetric key m with algorithm = aes_256 encryption by password = 'P@ss1word!'
+@asks: a symmetric key made by the certificate = create symmetric key m with algorithm = aes_256 encryption by certificate c
+@asks: the symmetric key dropped = drop symmetric key k
+@asks: the symmetric key given an owner = alter authorization on symmetric key::k to u
+@asks: a grant on the symmetric key = grant control on symmetric key::k to v
+@asks: the symmetric key opened = open symmetric key k decryption by password = 'P@ss1word!'
+@asks: an asymmetric key made = create asymmetric key b with algorithm = rsa_2048 encryption by password = 'P@ss1word!'
+@asks: the asymmetric key dropped = drop asymmetric key a
+@asks: the master key made = create master key encryption by password = 'P@ss1word!'
+@asks: a credential made = create database scoped credential e with identity = 'x'
+@asks: the credential dropped = drop database scoped credential d
+@asks: the credential altered = alter database scoped credential d with identity = 'y'
+@asks: the coming owner dropped = drop user u
+@asks: the certificates read = select string_agg(name, ',') within group (order by name) from sys.certificates where name not like '#%'
+@asks: the certificate's id = select sign(cert_id('c'))
+@asks: a value encrypted = select sign(datalength(encryptbycert(cert_id('c'), 'x')))
+@reader: the certificate dropped = drop certificate c
+@reader: the certificate altered = alter certificate c remove private key
+@lister: a symmetric key made = create symmetric key m with algorithm = aes_256 encryption by password = 'P@ss1word!'
+@lister: the symmetric key dropped = drop symmetric key k
+@lister: the master key made = create master key encryption by password = 'P@ss1word!'
+@lister: the symmetric key given an owner = alter authorization on symmetric key::k to u
+@barred: the certificate dropped = drop certificate c
+@barred: the certificate altered = alter certificate c remove private key
+@barred: the symmetric key dropped = drop symmetric key k
+@barred: the asymmetric key dropped = drop asymmetric key a
+@barred: a second master key = create master key encryption by password = 'P@ss1word!'
+
+## {held}, beside {asks}
+S: create user u without login; create user v without login; create certificate c encryption by password = 'P@ss1word!' with subject = 's'; create symmetric key k with algorithm = aes_256 encryption by password = 'P@ss1word!'; create asymmetric key a with algorithm = rsa_2048 encryption by password = 'P@ss1word!'; create database scoped credential d with identity = 'x'
+A: begin tran; {held}
+B: {asks}
+A: rollback
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id), ' ', pvt_key_encryption_type collate database_default), ',') within group (order by name) from sys.certificates where name not like '#%'
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.symmetric_keys
+O: select string_agg(concat(name, ' ', credential_identity), ',') within group (order by name) from sys.database_scoped_credentials
+O: select string_agg(concat(class_desc, ' ', user_name(grantee_principal_id)), ',') within group (order by class_desc) from sys.database_permissions where class in (24, 25, 26)
+
+## {reader}, beside a certificate read by name
+S: create user u without login; create user v without login; create certificate c encryption by password = 'P@ss1word!' with subject = 's'; create symmetric key k with algorithm = aes_256 encryption by password = 'P@ss1word!'; create asymmetric key a with algorithm = rsa_2048 encryption by password = 'P@ss1word!'; create database scoped credential d with identity = 'x'
+A: begin tran; {reader}
+B: select count(*) from sys.certificates where name = 'c'
+A: rollback
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id), ' ', pvt_key_encryption_type collate database_default), ',') within group (order by name) from sys.certificates where name not like '#%'
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.symmetric_keys
+O: select string_agg(concat(name, ' ', credential_identity), ',') within group (order by name) from sys.database_scoped_credentials
+O: select string_agg(concat(class_desc, ' ', user_name(grantee_principal_id)), ',') within group (order by class_desc) from sys.database_permissions where class in (24, 25, 26)
+
+## {lister}, beside the symmetric keys read
+S: create user u without login; create user v without login; create certificate c encryption by password = 'P@ss1word!' with subject = 's'; create symmetric key k with algorithm = aes_256 encryption by password = 'P@ss1word!'; create asymmetric key a with algorithm = rsa_2048 encryption by password = 'P@ss1word!'; create database scoped credential d with identity = 'x'
+A: begin tran; {lister}
+B: select string_agg(name, ',') within group (order by name) from sys.symmetric_keys
+A: rollback
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id), ' ', pvt_key_encryption_type collate database_default), ',') within group (order by name) from sys.certificates where name not like '#%'
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.symmetric_keys
+O: select string_agg(concat(name, ' ', credential_identity), ',') within group (order by name) from sys.database_scoped_credentials
+O: select string_agg(concat(class_desc, ' ', user_name(grantee_principal_id)), ',') within group (order by class_desc) from sys.database_permissions where class in (24, 25, 26)
+
+## the master key made, beside {barred}
+S: create user u without login; create user v without login; create certificate c encryption by password = 'P@ss1word!' with subject = 's'; create symmetric key k with algorithm = aes_256 encryption by password = 'P@ss1word!'; create asymmetric key a with algorithm = rsa_2048 encryption by password = 'P@ss1word!'; create database scoped credential d with identity = 'x'
+A: begin tran; create master key encryption by password = 'P@ss1word!'
+B: {barred}
+A: rollback
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id), ' ', pvt_key_encryption_type collate database_default), ',') within group (order by name) from sys.certificates where name not like '#%'
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.symmetric_keys
+O: select string_agg(concat(name, ' ', credential_identity), ',') within group (order by name) from sys.database_scoped_credentials
+O: select string_agg(concat(class_desc, ' ', user_name(grantee_principal_id)), ',') within group (order by class_desc) from sys.database_permissions where class in (24, 25, 26)
+
+## a certificate made, beside another read by name
+known: the list of certificates is one lock here (docs/locking.md, Security changes across transactions)
+S: create user u without login; create user v without login; create certificate c encryption by password = 'P@ss1word!' with subject = 's'; create symmetric key k with algorithm = aes_256 encryption by password = 'P@ss1word!'; create asymmetric key a with algorithm = rsa_2048 encryption by password = 'P@ss1word!'; create database scoped credential d with identity = 'x'
+A: begin tran; create certificate n encryption by password = 'P@ss1word!' with subject = 's'
+B: select count(*) from sys.certificates where name = 'c'
+A: rollback
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id), ' ', pvt_key_encryption_type collate database_default), ',') within group (order by name) from sys.certificates where name not like '#%'
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.symmetric_keys
+O: select string_agg(concat(name, ' ', credential_identity), ',') within group (order by name) from sys.database_scoped_credentials
+O: select string_agg(concat(class_desc, ' ', user_name(grantee_principal_id)), ',') within group (order by class_desc) from sys.database_permissions where class in (24, 25, 26)
+
+## a credential made, beside a read of the symmetric keys
+known: a credential is on a list of its own here (docs/locking.md, Security changes across transactions)
+S: create user u without login; create user v without login; create certificate c encryption by password = 'P@ss1word!' with subject = 's'; create symmetric key k with algorithm = aes_256 encryption by password = 'P@ss1word!'; create asymmetric key a with algorithm = rsa_2048 encryption by password = 'P@ss1word!'; create database scoped credential d with identity = 'x'
+A: begin tran; create database scoped credential e with identity = 'x'
+B: select string_agg(name, ',') within group (order by name) from sys.symmetric_keys
+A: rollback
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id), ' ', pvt_key_encryption_type collate database_default), ',') within group (order by name) from sys.certificates where name not like '#%'
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.symmetric_keys
+O: select string_agg(concat(name, ' ', credential_identity), ',') within group (order by name) from sys.database_scoped_credentials
+O: select string_agg(concat(class_desc, ' ', user_name(grantee_principal_id)), ',') within group (order by class_desc) from sys.database_permissions where class in (24, 25, 26)
+
+## the master key made, beside a user dropped
+known: a user is dropped beside a new master key here (docs/locking.md, Security changes across transactions)
+S: create user u without login; create user v without login; create certificate c encryption by password = 'P@ss1word!' with subject = 's'; create symmetric key k with algorithm = aes_256 encryption by password = 'P@ss1word!'; create asymmetric key a with algorithm = rsa_2048 encryption by password = 'P@ss1word!'; create database scoped credential d with identity = 'x'
+A: begin tran; create master key encryption by password = 'P@ss1word!'
+B: drop user u
+A: rollback
+B?
+O: select string_agg(concat(name, ' ', user_name(principal_id), ' ', pvt_key_encryption_type collate database_default), ',') within group (order by name) from sys.certificates where name not like '#%'
+O: select string_agg(concat(name, ' ', user_name(principal_id)), ',') within group (order by name) from sys.symmetric_keys
+O: select string_agg(concat(name, ' ', credential_identity), ',') within group (order by name) from sys.database_scoped_credentials
+O: select string_agg(concat(class_desc, ' ', user_name(grantee_principal_id)), ',') within group (order by class_desc) from sys.database_permissions where class in (24, 25, 26)

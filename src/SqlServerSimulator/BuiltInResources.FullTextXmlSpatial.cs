@@ -637,7 +637,7 @@ internal static partial class BuiltInResources
         {
             foreach (var table in CatalogTables(schema, batch))
             {
-                if (table.XmlIndexes.Count == 0)
+                if (table.XmlIndexes.IsEmpty)
                     continue;
                 // Build a quick name→objectId map so secondary indexes can
                 // resolve their using_xml_index_id from the recorded
@@ -724,7 +724,7 @@ internal static partial class BuiltInResources
         {
             foreach (var table in CatalogTables(schema, batch))
             {
-                if (table.SpatialIndexes.Count == 0)
+                if (table.SpatialIndexes.IsEmpty)
                     continue;
                 foreach (var ix in table.SpatialIndexes)
                 {
@@ -775,7 +775,7 @@ internal static partial class BuiltInResources
         {
             foreach (var table in CatalogTables(schema, batch))
             {
-                if (table.SpatialIndexes.Count == 0)
+                if (table.SpatialIndexes.IsEmpty)
                     continue;
                 foreach (var ix in table.SpatialIndexes)
                 {

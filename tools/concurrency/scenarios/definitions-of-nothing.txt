@@ -1,0 +1,59 @@
+-- Changes that come to nothing, by finding nothing to drop or by an error, and
+-- what they keep locked all the same: the table, but not its name.
+
+@read: a missing index = drop index if exists nope on t
+@read: a missing index without IF = drop index nope on t
+@read: a missing statistic = drop statistics t.nope
+@read: a missing constraint = alter table t drop constraint if exists nope
+@read: a missing column = alter table t drop column if exists nope
+@read: a missing trigger = drop trigger if exists nope
+@read: a missing table = drop table if exists nope
+@read: an index there already = create index i1 on t (a)
+@read: a missing index rebuilt = alter index nope on t rebuild
+@read: a missing trigger disabled = disable trigger nope on t
+@write: a missing index = drop index if exists nope on t
+@write: a missing index without IF = drop index nope on t
+@write: a missing statistic = drop statistics t.nope
+@write: a missing constraint = alter table t drop constraint if exists nope
+@write: a missing column = alter table t drop column if exists nope
+@write: a missing trigger = drop trigger if exists nope
+@write: a missing table = drop table if exists nope
+@write: an index there already = create index i1 on t (a)
+@write: a missing index renamed = exec sp_rename 't.nope', 'x', 'INDEX'
+@write: a missing trigger disabled = disable trigger nope on t
+
+## {read}, then a read
+S: create table t (a int); create index i1 on t (a)
+A: begin tran; {read}
+B: select count(*) from t
+C: select count(*) from sys.tables
+A: select @@trancount
+A: if @@trancount > 0 rollback
+B?
+C?
+
+## a writer first, then {write}
+S: create table t (a int); create index i1 on t (a)
+A: begin tran; insert t values (1)
+B: {write}
+A: rollback
+B?
+
+## a missing index renamed, then a read
+known: real keeps the name of the table (docs/locking.md, Definition changes across transactions)
+S: create table t (a int); create index i1 on t (a)
+A: begin tran; exec sp_rename 't.nope', 'x', 'INDEX'
+B: select count(*) from t
+C: select count(*) from sys.tables
+A: select @@trancount
+A: if @@trancount > 0 rollback
+B?
+C?
+
+## a writer first, then a missing index rebuilt
+known: real finds the index missing without waiting for the table (docs/locking.md, Definition changes across transactions)
+S: create table t (a int); create index i1 on t (a)
+A: begin tran; insert t values (1)
+B: alter index nope on t rebuild
+A: rollback
+B?

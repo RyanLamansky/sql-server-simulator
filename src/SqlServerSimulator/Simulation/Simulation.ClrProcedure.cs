@@ -52,7 +52,7 @@ partial class Simulation
         if (groupNumber > 1 && !isAlter && !createOrAlter && schema.HasNameInSharedNamespace(procName.Leaf))
             throw SimulatedSqlException.ThereIsAlreadyAnObject(procName.Leaf, state: 51);
 
-        context.Batch.LockDefinitionName(schema, procName.Leaf);
+        context.Batch.LockDefinitionName(schema, procName.Leaf, DefinitionNameUse.Alters);
         CheckModuleDdlPermission(
             context, "CREATE PROCEDURE", procName, schema, isAlter, createOrAlter,
             schema.Procedures.GetValueOrDefault(procName.Leaf));

@@ -669,11 +669,11 @@ internal static partial class BuiltInResources
         foreach (var scheme in database.PartitionSchemes.EnumerateValues().OrderBy(scheme => scheme.DataSpaceId))
         {
             var schemeId = SqlValue.FromInt32(scheme.DataSpaceId);
-            var destinations = scheme.Destinations;
-            for (var i = 0; i < destinations.Count; i++)
+            var destinations = scheme.Destinations.Items;
+            for (var i = 0; i < destinations.Length; i++)
                 yield return [schemeId, SqlValue.FromInt32(i + 1), SqlValue.FromInt32(destinations[i])];
             if (scheme.NextUsed is { } nextUsed)
-                yield return [schemeId, SqlValue.FromInt32(destinations.Count + 1), SqlValue.FromInt32(nextUsed)];
+                yield return [schemeId, SqlValue.FromInt32(destinations.Length + 1), SqlValue.FromInt32(nextUsed)];
         }
     }
 
@@ -819,7 +819,7 @@ internal static partial class BuiltInResources
             // clustered unique index lands at index_id = 1 / CLUSTERED.
             foreach (var (_, view) in schema.Views)
             {
-                if (view.Indexes.Count == 0)
+                if (view.Indexes.IsEmpty)
                     continue;
                 if (hasIdFilter && view.ObjectId != wantObjectId)
                     continue;
@@ -1301,7 +1301,9 @@ internal static partial class BuiltInResources
                 // maps it to (probed 2026-09-27 against SQL Server 2025), an
                 // unpartitioned index's on its own filegroup and the LOB data
                 // on TEXTIMAGE_ON's (probed 2026-09-28).
-                var dataSpaceId = placement is null ? Simulation.FilegroupOf(table, identity) : placement.Scheme.Destinations[unit.Number - 1];
+                var dataSpaceId = placement is null ? Simulation.FilegroupOf(table, identity) : placement.Scheme.Destinations.Items.ElementAtOrDefault(unit.Number - 1);
+                if (unit.Number > figures.Length)
+                    break; // Another session has split the partitions since.
                 var rowset = figures[unit.Number - 1];
                 var id = unit.PartitionId;
                 yield return (id, PartitionCensus.AllocationUnitId(id, 1), identity.IndexId, 1, rowset.InRowReserved, rowset.InRowUsedPages, rowset.InRowDataPages, dataSpaceId);
@@ -1371,6 +1373,8 @@ internal static partial class BuiltInResources
             var figures = StorageLayout.Of(batch, table, identity, placement);
             foreach (var unit in census.Units(table, identity.IndexId, placement))
             {
+                if (unit.Number > figures.Length)
+                    break; // Another session has split the partitions since.
                 var rowset = figures[unit.Number - 1];
                 yield return
                 [
@@ -1712,7 +1716,7 @@ internal static partial class BuiltInResources
         {
             foreach (var (_, view) in schema.Views)
             {
-                if (view.Indexes.Count == 0)
+                if (view.Indexes.IsEmpty)
                     continue;
                 var viewObjectId = SqlValue.FromInt32(view.ObjectId);
                 foreach (var identity in view.IndexIdentities())
@@ -1843,7 +1847,7 @@ internal static partial class BuiltInResources
             // (column_id = view OUTPUT ordinal + 1). No INCLUDE columns.
             foreach (var (_, view) in schema.Views)
             {
-                if (view.Indexes.Count == 0)
+                if (view.Indexes.IsEmpty)
                     continue;
                 var viewObjectId = SqlValue.FromInt32(view.ObjectId);
                 foreach (var identity in view.IndexIdentities())
@@ -2016,7 +2020,7 @@ internal static partial class BuiltInResources
             // ordinal (column_id = ordinal + 1, matching sys.columns of views).
             foreach (var (_, view) in schema.Views)
             {
-                if (view.Indexes.Count == 0)
+                if (view.Indexes.IsEmpty)
                     continue;
                 if (hasIdFilter && view.ObjectId != wantObjectId)
                     continue;

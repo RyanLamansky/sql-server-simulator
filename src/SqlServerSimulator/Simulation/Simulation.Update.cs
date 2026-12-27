@@ -1861,7 +1861,7 @@ partial class Simulation
         || HasInsteadOfTrigger(batch, table, TriggerActions.Update)
         || ViewWithInsteadOf(batch, sourceView, TriggerActions.Update) is not null
         || table.SystemVersioning is not null
-        || table.IncomingForeignKeys.Count > 0;
+        || !table.IncomingForeignKeys.IsEmpty;
 
     /// <summary>
     /// Phase 2 (PK / UNIQUE validation) + phase 3 (tombstone old, insert
@@ -1994,7 +1994,7 @@ partial class Simulation
         }
         // Outgoing FK check on the post-update rows (UPDATE may have rewritten
         // the child's FK columns to point at a parent that doesn't exist).
-        if (table.OutgoingForeignKeys.Count > 0)
+        if (!table.OutgoingForeignKeys.IsEmpty)
         {
             var newRows = new List<SqlValue[]>(affected.Count);
             foreach (var (_, _, fullNew, _) in affected)
@@ -2008,7 +2008,7 @@ partial class Simulation
         // referenced key, fire the matching FK's UPDATE action against the
         // child tables. Filters internally on actually-changed referenced
         // columns so an UPDATE that doesn't touch a key is a no-op.
-        if (table.IncomingForeignKeys.Count > 0)
+        if (!table.IncomingForeignKeys.IsEmpty)
         {
             var pairs = new List<(SqlValue[] OldFull, SqlValue[] NewFull)>(affected.Count);
             foreach (var (_, _, fullNew, fullOld) in affected)
@@ -2113,8 +2113,8 @@ partial class Simulation
                 NoteInsertedViewRow(batch, table, unlocked, image);
                 IndexUsageAccounting.NoteWrite(batch, table, WriteKind.Insert, 1);
                 NoteInsertedRow(batch, table, unlocked);
-                if (table.FullTextIndex is not null)
-                    Selection.NoteFullTextDocument(table, image);
+                if (table.FullTextIndex is { } fullText)
+                    Selection.NoteFullTextDocument(table, fullText, image);
             }
             return unlocked;
         }
@@ -2152,8 +2152,8 @@ partial class Simulation
             NoteInsertedViewRow(batch, table, address, image);
             IndexUsageAccounting.NoteWrite(batch, table, WriteKind.Insert, 1);
             NoteInsertedRow(batch, table, address);
-            if (table.FullTextIndex is not null)
-                Selection.NoteFullTextDocument(table, image);
+            if (table.FullTextIndex is { } fullText)
+                Selection.NoteFullTextDocument(table, fullText, image);
             batch.NoteKeyPutBack(table, image);
             // The page the row landed on, while some read or write locks
             // pages of the table whole.
@@ -2165,7 +2165,7 @@ partial class Simulation
 
     private static void NoteInsertedViewRow(BatchContext batch, HeapTable table, (int PageIndex, int SlotIndex) address, ReadOnlySpan<byte> image)
     {
-        if (table.DependentIndexedViews.Count != 0)
+        if (!table.DependentIndexedViews.IsEmpty)
             NoteIndexedViewWrite(batch, table, address, before: null, DecodeFullRow(table, image.ToArray()));
     }
 
@@ -2232,7 +2232,7 @@ partial class Simulation
         SqlValue[]? storedValues,
         ref KeyGapTest? gaps)
     {
-        var before = table.DependentIndexedViews.Count != 0 && table.Heap.ReadSlotBytes(pageIndex, slotIndex) is { } old ? DecodeFullRow(table, old) : null;
+        var before = !table.DependentIndexedViews.IsEmpty && table.Heap.ReadSlotBytes(pageIndex, slotIndex) is { } old ? DecodeFullRow(table, old) : null;
         for (var tests = 1; ; tests++)
         {
             var written = table.Heap.TryUpdateAt(
@@ -3334,7 +3334,7 @@ partial class Simulation
             for (var i = Math.Max(onlyRow, 0); i < (onlyRow < 0 ? affected.Count : onlyRow + 1); i++)
                 EnforceIndexKeyLength(table, affected[i].FullNew);
         }
-        if (table.KeyConstraints.Count == 0)
+        if (table.KeyConstraints.IsEmpty)
             return;
 
         // A row checked alone needs only its own stored values, and the
@@ -3344,16 +3344,17 @@ partial class Simulation
         var storedSnapshots = onlyRow < 0 ? StoredSnapshots(table, affected) : null;
         HashSet<(int, int)>? affectedAddrs = null;
 
-        var affectedKeys = new AffectedKeyIndex?[table.KeyConstraints.Count];
-        var existingComputedKeys = new ComputedKeySet?[table.KeyConstraints.Count];
+        var constraints = table.KeyConstraints.Items;
+        var affectedKeys = new AffectedKeyIndex?[constraints.Length];
+        var existingComputedKeys = new ComputedKeySet?[constraints.Length];
 
         for (var i = Math.Max(onlyRow, 0); i < (onlyRow < 0 ? affected.Count : onlyRow + 1); i++)
         {
             var myStored = storedSnapshots?[i] ?? ProjectStoredValues(table, affected[i].FullNew);
 
-            for (var c = 0; c < table.KeyConstraints.Count; c++)
+            for (var c = 0; c < constraints.Length; c++)
             {
-                var constraint = table.KeyConstraints[c];
+                var constraint = constraints[c];
                 if (constraint.IsDisabled || violations?.Settles(i, constraint.IndexId) == true)
                     continue;
 
@@ -3410,7 +3411,7 @@ partial class Simulation
     /// </summary>
     private static void EnforceUniqueIndexesForUpdate(HeapTable table, List<(int PageIndex, int SlotIndex, SqlValue[] FullNew, SqlValue[]? FullOld)> affected, BatchContext batch, int onlyRow, List<(int Page, int Slot)>? leaving, ref UpdateKeyViolations? violations)
     {
-        if (table.Indexes.Count == 0)
+        if (table.Indexes.IsEmpty)
             return;
 
         var hasUnique = false;
@@ -3430,17 +3431,18 @@ partial class Simulation
         HashSet<(int, int)>? affectedAddrs = null;
 
         var qualifiedTableName = QualifiedForViolation(table);
-        var affectedKeys = new AffectedKeyIndex?[table.Indexes.Count];
-        var existingComputedKeys = new ComputedKeySet?[table.Indexes.Count];
+        var indexes = table.Indexes.Items;
+        var affectedKeys = new AffectedKeyIndex?[indexes.Length];
+        var existingComputedKeys = new ComputedKeySet?[indexes.Length];
 
         for (var i = Math.Max(onlyRow, 0); i < (onlyRow < 0 ? affected.Count : onlyRow + 1); i++)
         {
             var myStored = storedSnapshots?[i] ?? ProjectStoredValues(table, affected[i].FullNew);
             var myFull = affected[i].FullNew;
 
-            for (var x = 0; x < table.Indexes.Count; x++)
+            for (var x = 0; x < indexes.Length; x++)
             {
-                var index = table.Indexes[x];
+                var index = indexes[x];
                 if (!index.IsUnique || index.IsDisabled || violations?.Settles(i, index.IndexId) == true)
                     continue;
                 if (index.Filter is { } rowFilter)

@@ -28,13 +28,37 @@ partial class Simulation
     /// Whether a DDL change <paramref name="batch"/> makes is logged for undo:
     /// inside a transaction, or outside one while a database or server DDL
     /// trigger exists that could roll it back
-    /// (<see cref="Parser.StatementContext.AutocommitDdlUndo"/>).
+    /// (<see cref="Parser.StatementContext.AutocommitDdlUndo"/>) or the
+    /// statement asked for it (<see cref="DdlUndoMark"/>).
     /// </summary>
     private static bool LogsDdlUndo(BatchContext batch) =>
-        batch.Connection.CurrentTransaction is not null
+        batch.Connection.CurrentTransaction is not null || batch.CurrentStatement.AutocommitDdlUndo is not null
         || (!batch.IsSkipping && (!batch.CurrentDatabase.DdlTriggers.IsEmptyLockFree() || batch.Connection.Simulation.ServerTriggers.All.Length != 0));
 
     internal static void RecordDdlUndo(ParserContext context, Action undo) => RecordDdlUndo(context.Batch, undo);
+
+    /// <summary>
+    /// Where a statement made of several changes began, to undo those made so
+    /// far when a later one fails, inside a transaction or not.
+    /// </summary>
+    private readonly struct DdlUndoMark(BatchContext batch)
+    {
+        private readonly UndoLog? log = batch.Connection.CurrentTransaction?.UndoLog;
+        private readonly int position = batch.Connection.CurrentTransaction?.UndoLog.Position ?? (batch.CurrentStatement.AutocommitDdlUndo ??= []).Count;
+
+        public void Undo()
+        {
+            if (this.log is { } transactionLog)
+            {
+                transactionLog.RollbackTo(this.position);
+                return;
+            }
+            var changes = batch.CurrentStatement.AutocommitDdlUndo!;
+            for (var i = changes.Count - 1; i >= this.position; i--)
+                changes[i]();
+            changes.RemoveRange(this.position, changes.Count - this.position);
+        }
+    }
 
     /// <summary>
     /// <see cref="RecordDdlUndo(BatchContext, Action)"/> for a catalog slot the statement stored or
@@ -43,13 +67,7 @@ partial class Simulation
     /// </summary>
     internal static void RecordSlotUndo<T>(ParserContext context, ConcurrentDictionary<string, T> owner, string name, T? previous)
         where T : class =>
-        RecordDdlUndo(context, () =>
-        {
-            if (previous is null)
-                _ = owner.TryRemove(name, out _);
-            else
-                owner[name] = previous;
-        });
+        RecordDdlUndo(context, () => Store(owner, name, previous));
 
     /// <summary>
     /// <see cref="RecordDdlUndo(BatchContext, Action)"/> for a statement about to change
@@ -71,89 +89,61 @@ partial class Simulation
     internal static void RecordTableDdlUndo(ParserContext context, HeapTable table) => RecordTableDdlUndo(context.Batch, table);
 
     /// <summary>
-    /// <see cref="RecordDdlUndo(BatchContext, Action)"/> for a security
-    /// statement about to change <paramref name="database"/>'s principals, role
-    /// memberships or permissions — <c>CREATE</c> / <c>ALTER</c> / <c>DROP</c>
-    /// <c>USER</c> or <c>ROLE</c>, a membership change, <c>GRANT</c> /
-    /// <c>REVOKE</c> / <c>DENY</c> — capturing all three first, since real
-    /// rolls each back with the transaction (probed 2026-09-25).
+    /// Changes <paramref name="list"/>, one of the lists of principals'
+    /// permissions and memberships several sessions change at once, as
+    /// <paramref name="edit"/> says (<see cref="CopyOnWriteList{T}.Edit"/>),
+    /// and logs how to take back that change alone (probed 2026-09-25), leaving
+    /// what other sessions changed meanwhile beside it, which the statement's
+    /// locks let be only what has no bearing on it (<see cref="SecurityLock"/>).
     /// </summary>
-    internal static void RecordSecurityUndo(BatchContext batch, Database database)
+    internal static void EditLogged<T>(BatchContext batch, CopyOnWriteList<T> list, Action<List<T>> edit)
     {
-        if (!LogsDdlUndo(batch))
-            return;
-        var principals = database.Principals.ToArray();
-        var principalState = Array.ConvertAll(principals, entry => (entry.Value.Name, entry.Value.DefaultSchemaName, entry.Value.PasswordHash));
-        (int RoleId, int MemberId)[] members;
-        lock (database.RoleMembers)
-            members = [.. database.RoleMembers];
-        DatabasePermission[] permissions = [.. database.Permissions];
-        RecordDdlUndo(batch, () =>
-        {
-            database.Principals.Clear();
-            for (var i = 0; i < principals.Length; i++)
-            {
-                var principal = principals[i].Value;
-                (principal.Name, principal.DefaultSchemaName, principal.PasswordHash) = principalState[i];
-                database.Principals[principals[i].Key] = principal;
-            }
-            lock (database.RoleMembers)
-            {
-                database.RoleMembers.Clear();
-                database.RoleMembers.AddRange(members);
-            }
-            database.Permissions.Clear();
-            database.Permissions.AddRange(permissions);
-        });
+        var edited = list.Edit(edit);
+        RecordDdlUndo(batch, () => list.TakeBack(edited));
     }
 
-    internal static void RecordSecurityUndo(ParserContext context, Database database) => RecordSecurityUndo(context.Batch, database);
+    /// <summary>
+    /// Stores <paramref name="entry"/> under <paramref name="key"/>, or removes
+    /// what is there for null, logging how to put back what was.
+    /// </summary>
+    internal static void StoreLogged<TKey, T>(BatchContext batch, ConcurrentDictionary<TKey, T> entries, TKey key, T? entry)
+        where TKey : notnull
+        where T : class
+    {
+        _ = entries.TryGetValue(key, out var previous);
+        Store(entries, key, entry);
+        RecordDdlUndo(batch, () => Store(entries, key, previous));
+    }
+
+    private static void Store<TKey, T>(ConcurrentDictionary<TKey, T> entries, TKey key, T? entry)
+        where TKey : notnull
+        where T : class
+    {
+        if (entry is null)
+            _ = entries.TryRemove(key, out _);
+        else
+            entries[key] = entry;
+    }
 
     /// <summary>
-    /// <see cref="RecordSecurityUndo(BatchContext, Database)"/> one scope out,
-    /// for a statement about to change the server's logins, server roles, their
-    /// memberships, server permissions or credentials — real rolls a <c>CREATE LOGIN</c>
-    /// back with the transaction too (probed 2026-09-25).
+    /// Logs the name, default schema, password and login of
+    /// <paramref name="principal"/>, which a statement is about to change in
+    /// place.
     /// </summary>
-    internal static void RecordServerSecurityUndo(BatchContext batch)
+    internal static void RecordPrincipalUndo(BatchContext batch, Database database, DatabasePrincipal principal)
     {
-        if (!LogsDdlUndo(batch))
-            return;
-        var simulation = batch.Connection.Simulation;
-        var logins = simulation.Logins.ToArray();
-        var roles = simulation.ServerRoles.ToArray();
-        var credentials = simulation.Credentials.ToArray();
-        var loginCredentials = simulation.LoginCredentials.ToArray();
-        (int RoleId, int MemberId)[] members;
-        lock (simulation.ServerRoleMembers)
-            members = [.. simulation.ServerRoleMembers];
-        ServerPermission[] permissions;
-        lock (simulation.ServerPermissions)
-            permissions = [.. simulation.ServerPermissions];
+        var (name, schemaName, passwordHash) = (principal.Name, principal.DefaultSchemaName, principal.PasswordHash);
+        var (loginName, loginId, loginSid) = (principal.LoginName, principal.LoginPrincipalId, principal.LoginSid);
         RecordDdlUndo(batch, () =>
         {
-            simulation.Logins.Clear();
-            foreach (var (name, login) in logins)
-                simulation.Logins[name] = login;
-            simulation.ServerRoles.Clear();
-            foreach (var (name, role) in roles)
-                simulation.ServerRoles[name] = role;
-            simulation.Credentials.Clear();
-            foreach (var (name, credential) in credentials)
-                simulation.Credentials[name] = credential;
-            simulation.LoginCredentials.Clear();
-            foreach (var (principalId, credentialId) in loginCredentials)
-                simulation.LoginCredentials[principalId] = credentialId;
-            lock (simulation.ServerRoleMembers)
+            if (principal.Name != name)
             {
-                simulation.ServerRoleMembers.Clear();
-                simulation.ServerRoleMembers.AddRange(members);
+                _ = database.Principals.TryRemove(principal.Name, out _);
+                principal.Name = name;
+                database.Principals[name] = principal;
             }
-            lock (simulation.ServerPermissions)
-            {
-                simulation.ServerPermissions.Clear();
-                simulation.ServerPermissions.AddRange(permissions);
-            }
+            (principal.DefaultSchemaName, principal.PasswordHash) = (schemaName, passwordHash);
+            (principal.LoginName, principal.LoginPrincipalId, principal.LoginSid) = (loginName, loginId, loginSid);
         });
     }
 }

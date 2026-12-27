@@ -155,6 +155,7 @@ The levels describe the catalog only: rows are stored the same either way, and a
 ## Errors end the batch
 
 Every partitioning refusal above ends its batch, whatever `SET XACT_ABORT` says — including the SWITCH and TRUNCATE ones and the `$PARTITION` conversion failure — and rolls back an open transaction (probed for a `CREATE PARTITION FUNCTION`; the factories carry it as one class).
+A split or merge holds the function and every table on a scheme of it to the transaction's end, and `NEXT USED` its function, so another session's waits for it.
 The DDL itself rolls back with a transaction (function, scheme, split / merge and next-used state), and raises the six `*_PARTITION_FUNCTION` / `*_PARTITION_SCHEME` DDL events with no schema name.
 
 ## BACPAC

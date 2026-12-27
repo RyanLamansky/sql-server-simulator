@@ -1,0 +1,49 @@
+-- One transaction's change to a database's users, roles and permissions beside
+-- another's: which waits for which, and what the rollback of the first leaves.
+@first: a new user = create user w without login
+@first: a dropped user = drop user u
+@first: a renamed user = alter user u with name = v
+@first: a new role = create role q
+@first: a dropped role = drop role e
+@first: a new member = alter role r add member x
+@first: a member taken out = alter role r drop member u
+@first: a grant = grant select on t to u
+@first: a grant again = grant insert on t to u
+@first: a deny = deny insert on t to u
+@first: a revoke = revoke insert on t from u
+@first: a grant on the database = grant create table to u
+@second: a new user = create user w without login
+@second: another new user = create user w2 without login
+@second: a dropped user = drop user u
+@second: another dropped user = drop user x
+@second: a renamed user = alter user u with name = v
+@second: another role = create role q2
+@second: a dropped role = drop role r
+@second: a new member = alter role r add member x
+@second: a member of another role = alter role e add member x
+@second: a member taken out = alter role r drop member u
+@second: a grant = grant select on t to u
+@second: a grant to another = grant select on t to x
+@second: a grant to another on another table = grant select on o to x
+@second: a deny = deny insert on t to u
+@second: a revoke = revoke insert on t from u
+@second: a grant on the database = grant create table to x
+@second: the list of principals = select count(*) from sys.database_principals where name not like 'db[_]%'
+@second: the list of permissions = select count(*) from sys.database_permissions
+@second: the list of members = select count(*) from sys.database_role_members
+@second: a grant to the new user = grant select on o to w
+@second: the new user made a member = alter role e add member w
+@second: the new user dropped = drop user w
+@second: a read by the new user = execute as user = 'w'; begin try select count(*) from o end try begin catch select error_number() end catch; revert
+@second: a read by that user = execute as user = 'u'; begin try select count(*) from t end try begin catch select error_number() end catch; revert
+@second: a read by another user = execute as user = 'x'; begin try select count(*) from o end try begin catch select error_number() end catch; revert
+
+## {first}, beside {second}
+S: create table t (i int); create table o (i int); create user u without login; create user x without login; create role r; create role e; alter role r add member u; grant insert on t to u; grant select on o to x
+A: begin tran; {first}
+B: {second}
+A: rollback
+B?
+O: select string_agg(name, ',') within group (order by name) from sys.database_principals where name in ('u', 'v', 'w', 'w2', 'x', 'r', 'e', 'q', 'q2')
+O: select string_agg(concat(user_name(role_principal_id), ':', isnull(user_name(member_principal_id), '?')), ',') within group (order by role_principal_id, member_principal_id) from sys.database_role_members where role_principal_id between 5 and 16000
+O: select string_agg(concat(isnull(user_name(grantee_principal_id), '?'), ' ', state, ' ', permission_name, ' ', isnull(object_name(major_id), '')), ',') within group (order by class, major_id, grantee_principal_id, permission_name) from sys.database_permissions where grantee_principal_id between 5 and 16000

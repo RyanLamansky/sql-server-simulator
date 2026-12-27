@@ -227,7 +227,7 @@ partial class Simulation
         // creates (Msg 262 state 18 / Msg 2760), object ALTER when it replaces
         // an existing proc (Msg 3701 state 20). Any session may create a
         // temporary procedure (probed 2026-10-16 against SQL Server 2025).
-        context.Batch.LockDefinitionName(schema, key);
+        context.Batch.LockDefinitionName(schema, key, DefinitionNameUse.Alters);
         if (!temporary)
         {
             CheckModuleDdlPermission(

@@ -1,0 +1,385 @@
+-- One open transaction changing who owns something, or a permission on a
+-- schema or a principal, and another session's statement beside it.
+@first: a schema given an owner = alter authorization on schema::s to u
+@first: a role given an owner = alter authorization on role::e to u
+@first: a table given an owner = alter authorization on t to u
+@first: a type given an owner = alter authorization on type::ty to u
+@first: a new role with an owner = create role q authorization u
+@first: a new schema with an owner = exec('create schema z authorization u')
+@first: a schema dropped = drop schema s
+@first: a new schema = exec('create schema z')
+@first: a table made in the schema = create table s.n (i int)
+@first: a grant on a schema = grant select on schema::s to u
+@first: a grant on a user = grant impersonate on user::x to u
+@first: a user dropped = drop user x
+@second: the owner dropped = drop user u
+@second: another owner for the schema = alter authorization on schema::s to x
+@second: another owner for the role = alter authorization on role::e to x
+@second: another owner for the table = alter authorization on t to x
+@second: another owner for the type = alter authorization on type::ty to x
+@second: a new role with the same owner = create role q2 authorization u
+@second: a new schema with the same owner = exec('create schema z2 authorization u')
+@second: the schema dropped = drop schema s
+@second: the role dropped = drop role e
+@second: a grant on the schema = grant insert on schema::s to x
+@second: a grant on the owner = grant impersonate on user::u to x
+@second: a grant on the role = grant alter on role::e to x
+@second: a grant on the table = grant insert on t to x
+@second: a member of the owned role = alter role e add member x
+@second: a new user = create user w without login
+@second: the owner renamed = alter user u with name = v
+@second: a user given the schema = alter user x with default_schema = s
+@second: a table made in the schema = create table s.n (i int)
+@second: the same new schema = exec('create schema z')
+@second: a table made in the new schema = create table z.n (i int)
+@second: a user given the owner's name = create user v without login
+@second: the schema's owner read = select user_name(principal_id) from sys.schemas where name = 's'
+@second: every schema = select count(*) from sys.schemas
+@second: a read of the table by another user = execute as user = 'x'; begin try select count(*) from o end try begin catch select error_number() end catch; revert
+
+## {first}, beside {second}
+S: create user u without login; create user x without login; create role e; create table t (i int); create table o (i int); create type ty from int; grant select on o to x; exec('create schema s')
+A: begin tran; {first}
+B: {second}
+A: rollback
+B?
+O: select string_agg(concat(name, ':', user_name(principal_id)), ',') within group (order by name) from sys.schemas where name in ('s', 'z', 'z2')
+O: select string_agg(concat(schema_name(schema_id), '.', name), ',') within group (order by name) from sys.tables
+O: select string_agg(concat(name, ':', user_name(owning_principal_id)), ',') within group (order by name) from sys.database_principals where name in ('u', 'v', 'w', 'x', 'e', 'q', 'q2')
+O: select concat((select user_name(principal_id) from sys.tables where name = 't'), ',', (select user_name(principal_id) from sys.types where name = 'ty'))
+O: select string_agg(concat(isnull(user_name(grantee_principal_id), '?'), ' ', class, ' ', permission_name, ' by ', isnull(user_name(grantor_principal_id), '?')), ',') within group (order by class, major_id, grantee_principal_id, permission_name) from sys.database_permissions where major_id > 0
+
+@schemataken: a schema taken from its owner = alter authorization on schema::s to dbo
+@schemataken: a schema dropped = drop schema s
+@roletaken: a role taken from its owner = alter authorization on role::e to dbo
+@roletaken: a role dropped = drop role e
+@tabletaken: a table taken from its owner = alter authorization on t to schema owner
+@tabletaken: a table dropped = drop table t
+@typetaken: a type taken from its owner = alter authorization on type::ty to schema owner
+@typetaken: a type dropped = drop type ty
+@former: the owner dropped = drop user u
+@former: the owner renamed = alter user u with name = v
+@former: a grant to the owner = grant select on o to u
+
+## {schemataken}, beside {former}
+S: create user u without login; create user x without login; create table o (i int); exec('create schema s authorization u')
+A: begin tran; {schemataken}
+B: {former}
+A: rollback
+B?
+O: select string_agg(concat(name, ':', user_name(principal_id)), ',') within group (order by name) from sys.schemas where name in ('s', 'z', 'z2')
+O: select string_agg(concat(schema_name(schema_id), '.', name), ',') within group (order by name) from sys.tables
+O: select string_agg(concat(name, ':', user_name(owning_principal_id)), ',') within group (order by name) from sys.database_principals where name in ('u', 'v', 'w', 'x', 'e', 'q', 'q2')
+O: select concat((select user_name(principal_id) from sys.tables where name = 't'), ',', (select user_name(principal_id) from sys.types where name = 'ty'))
+O: select string_agg(concat(isnull(user_name(grantee_principal_id), '?'), ' ', class, ' ', permission_name, ' by ', isnull(user_name(grantor_principal_id), '?')), ',') within group (order by class, major_id, grantee_principal_id, permission_name) from sys.database_permissions where major_id > 0
+
+## {schemataken}, beside a grant on it
+S: create user u without login; create user x without login; create table o (i int); exec('create schema s authorization u')
+A: begin tran; {schemataken}
+B: grant select on schema::s to x
+A: rollback
+B?
+O: select string_agg(concat(name, ':', user_name(principal_id)), ',') within group (order by name) from sys.schemas where name in ('s', 'z', 'z2')
+O: select string_agg(concat(schema_name(schema_id), '.', name), ',') within group (order by name) from sys.tables
+O: select string_agg(concat(name, ':', user_name(owning_principal_id)), ',') within group (order by name) from sys.database_principals where name in ('u', 'v', 'w', 'x', 'e', 'q', 'q2')
+O: select concat((select user_name(principal_id) from sys.tables where name = 't'), ',', (select user_name(principal_id) from sys.types where name = 'ty'))
+O: select string_agg(concat(isnull(user_name(grantee_principal_id), '?'), ' ', class, ' ', permission_name, ' by ', isnull(user_name(grantor_principal_id), '?')), ',') within group (order by class, major_id, grantee_principal_id, permission_name) from sys.database_permissions where major_id > 0
+
+## a grant on it, beside {schemataken}
+S: create user u without login; create user x without login; create table o (i int); exec('create schema s authorization u')
+A: begin tran; grant select on schema::s to x
+B: {schemataken}
+A: rollback
+B?
+O: select string_agg(concat(name, ':', user_name(principal_id)), ',') within group (order by name) from sys.schemas where name in ('s', 'z', 'z2')
+O: select string_agg(concat(schema_name(schema_id), '.', name), ',') within group (order by name) from sys.tables
+O: select string_agg(concat(name, ':', user_name(owning_principal_id)), ',') within group (order by name) from sys.database_principals where name in ('u', 'v', 'w', 'x', 'e', 'q', 'q2')
+O: select concat((select user_name(principal_id) from sys.tables where name = 't'), ',', (select user_name(principal_id) from sys.types where name = 'ty'))
+O: select string_agg(concat(isnull(user_name(grantee_principal_id), '?'), ' ', class, ' ', permission_name, ' by ', isnull(user_name(grantor_principal_id), '?')), ',') within group (order by class, major_id, grantee_principal_id, permission_name) from sys.database_permissions where major_id > 0
+
+## {roletaken}, beside {former}
+S: create user u without login; create user x without login; create table o (i int); create role e authorization u
+A: begin tran; {roletaken}
+B: {former}
+A: rollback
+B?
+O: select string_agg(concat(name, ':', user_name(principal_id)), ',') within group (order by name) from sys.schemas where name in ('s', 'z', 'z2')
+O: select string_agg(concat(schema_name(schema_id), '.', name), ',') within group (order by name) from sys.tables
+O: select string_agg(concat(name, ':', user_name(owning_principal_id)), ',') within group (order by name) from sys.database_principals where name in ('u', 'v', 'w', 'x', 'e', 'q', 'q2')
+O: select concat((select user_name(principal_id) from sys.tables where name = 't'), ',', (select user_name(principal_id) from sys.types where name = 'ty'))
+O: select string_agg(concat(isnull(user_name(grantee_principal_id), '?'), ' ', class, ' ', permission_name, ' by ', isnull(user_name(grantor_principal_id), '?')), ',') within group (order by class, major_id, grantee_principal_id, permission_name) from sys.database_permissions where major_id > 0
+
+## {roletaken}, beside a grant on it
+S: create user u without login; create user x without login; create table o (i int); create role e authorization u
+A: begin tran; {roletaken}
+B: grant alter on role::e to x
+A: rollback
+B?
+O: select string_agg(concat(name, ':', user_name(principal_id)), ',') within group (order by name) from sys.schemas where name in ('s', 'z', 'z2')
+O: select string_agg(concat(schema_name(schema_id), '.', name), ',') within group (order by name) from sys.tables
+O: select string_agg(concat(name, ':', user_name(owning_principal_id)), ',') within group (order by name) from sys.database_principals where name in ('u', 'v', 'w', 'x', 'e', 'q', 'q2')
+O: select concat((select user_name(principal_id) from sys.tables where name = 't'), ',', (select user_name(principal_id) from sys.types where name = 'ty'))
+O: select string_agg(concat(isnull(user_name(grantee_principal_id), '?'), ' ', class, ' ', permission_name, ' by ', isnull(user_name(grantor_principal_id), '?')), ',') within group (order by class, major_id, grantee_principal_id, permission_name) from sys.database_permissions where major_id > 0
+
+## a grant on it, beside {roletaken}
+S: create user u without login; create user x without login; create table o (i int); create role e authorization u
+A: begin tran; grant alter on role::e to x
+B: {roletaken}
+A: rollback
+B?
+O: select string_agg(concat(name, ':', user_name(principal_id)), ',') within group (order by name) from sys.schemas where name in ('s', 'z', 'z2')
+O: select string_agg(concat(schema_name(schema_id), '.', name), ',') within group (order by name) from sys.tables
+O: select string_agg(concat(name, ':', user_name(owning_principal_id)), ',') within group (order by name) from sys.database_principals where name in ('u', 'v', 'w', 'x', 'e', 'q', 'q2')
+O: select concat((select user_name(principal_id) from sys.tables where name = 't'), ',', (select user_name(principal_id) from sys.types where name = 'ty'))
+O: select string_agg(concat(isnull(user_name(grantee_principal_id), '?'), ' ', class, ' ', permission_name, ' by ', isnull(user_name(grantor_principal_id), '?')), ',') within group (order by class, major_id, grantee_principal_id, permission_name) from sys.database_permissions where major_id > 0
+
+## {tabletaken}, beside {former}
+S: create user u without login; create user x without login; create table o (i int); create table t (i int); alter authorization on t to u
+A: begin tran; {tabletaken}
+B: {former}
+A: rollback
+B?
+O: select string_agg(concat(name, ':', user_name(principal_id)), ',') within group (order by name) from sys.schemas where name in ('s', 'z', 'z2')
+O: select string_agg(concat(schema_name(schema_id), '.', name), ',') within group (order by name) from sys.tables
+O: select string_agg(concat(name, ':', user_name(owning_principal_id)), ',') within group (order by name) from sys.database_principals where name in ('u', 'v', 'w', 'x', 'e', 'q', 'q2')
+O: select concat((select user_name(principal_id) from sys.tables where name = 't'), ',', (select user_name(principal_id) from sys.types where name = 'ty'))
+O: select string_agg(concat(isnull(user_name(grantee_principal_id), '?'), ' ', class, ' ', permission_name, ' by ', isnull(user_name(grantor_principal_id), '?')), ',') within group (order by class, major_id, grantee_principal_id, permission_name) from sys.database_permissions where major_id > 0
+
+## {tabletaken}, beside a grant on it
+S: create user u without login; create user x without login; create table o (i int); create table t (i int); alter authorization on t to u
+A: begin tran; {tabletaken}
+B: grant select on t to x
+A: rollback
+B?
+O: select string_agg(concat(name, ':', user_name(principal_id)), ',') within group (order by name) from sys.schemas where name in ('s', 'z', 'z2')
+O: select string_agg(concat(schema_name(schema_id), '.', name), ',') within group (order by name) from sys.tables
+O: select string_agg(concat(name, ':', user_name(owning_principal_id)), ',') within group (order by name) from sys.database_principals where name in ('u', 'v', 'w', 'x', 'e', 'q', 'q2')
+O: select concat((select user_name(principal_id) from sys.tables where name = 't'), ',', (select user_name(principal_id) from sys.types where name = 'ty'))
+O: select string_agg(concat(isnull(user_name(grantee_principal_id), '?'), ' ', class, ' ', permission_name, ' by ', isnull(user_name(grantor_principal_id), '?')), ',') within group (order by class, major_id, grantee_principal_id, permission_name) from sys.database_permissions where major_id > 0
+
+## a grant on it, beside {tabletaken}
+S: create user u without login; create user x without login; create table o (i int); create table t (i int); alter authorization on t to u
+A: begin tran; grant select on t to x
+B: {tabletaken}
+A: rollback
+B?
+O: select string_agg(concat(name, ':', user_name(principal_id)), ',') within group (order by name) from sys.schemas where name in ('s', 'z', 'z2')
+O: select string_agg(concat(schema_name(schema_id), '.', name), ',') within group (order by name) from sys.tables
+O: select string_agg(concat(name, ':', user_name(owning_principal_id)), ',') within group (order by name) from sys.database_principals where name in ('u', 'v', 'w', 'x', 'e', 'q', 'q2')
+O: select concat((select user_name(principal_id) from sys.tables where name = 't'), ',', (select user_name(principal_id) from sys.types where name = 'ty'))
+O: select string_agg(concat(isnull(user_name(grantee_principal_id), '?'), ' ', class, ' ', permission_name, ' by ', isnull(user_name(grantor_principal_id), '?')), ',') within group (order by class, major_id, grantee_principal_id, permission_name) from sys.database_permissions where major_id > 0
+
+## {typetaken}, beside {former}
+S: create user u without login; create user x without login; create table o (i int); create type ty from int; alter authorization on type::ty to u
+A: begin tran; {typetaken}
+B: {former}
+A: rollback
+B?
+O: select string_agg(concat(name, ':', user_name(principal_id)), ',') within group (order by name) from sys.schemas where name in ('s', 'z', 'z2')
+O: select string_agg(concat(schema_name(schema_id), '.', name), ',') within group (order by name) from sys.tables
+O: select string_agg(concat(name, ':', user_name(owning_principal_id)), ',') within group (order by name) from sys.database_principals where name in ('u', 'v', 'w', 'x', 'e', 'q', 'q2')
+O: select concat((select user_name(principal_id) from sys.tables where name = 't'), ',', (select user_name(principal_id) from sys.types where name = 'ty'))
+O: select string_agg(concat(isnull(user_name(grantee_principal_id), '?'), ' ', class, ' ', permission_name, ' by ', isnull(user_name(grantor_principal_id), '?')), ',') within group (order by class, major_id, grantee_principal_id, permission_name) from sys.database_permissions where major_id > 0
+
+## {typetaken}, beside a grant on it
+S: create user u without login; create user x without login; create table o (i int); create type ty from int; alter authorization on type::ty to u
+A: begin tran; {typetaken}
+B: grant references on type::ty to x
+A: rollback
+B?
+O: select string_agg(concat(name, ':', user_name(principal_id)), ',') within group (order by name) from sys.schemas where name in ('s', 'z', 'z2')
+O: select string_agg(concat(schema_name(schema_id), '.', name), ',') within group (order by name) from sys.tables
+O: select string_agg(concat(name, ':', user_name(owning_principal_id)), ',') within group (order by name) from sys.database_principals where name in ('u', 'v', 'w', 'x', 'e', 'q', 'q2')
+O: select concat((select user_name(principal_id) from sys.tables where name = 't'), ',', (select user_name(principal_id) from sys.types where name = 'ty'))
+O: select string_agg(concat(isnull(user_name(grantee_principal_id), '?'), ' ', class, ' ', permission_name, ' by ', isnull(user_name(grantor_principal_id), '?')), ',') within group (order by class, major_id, grantee_principal_id, permission_name) from sys.database_permissions where major_id > 0
+
+## a grant on it, beside {typetaken}
+S: create user u without login; create user x without login; create table o (i int); create type ty from int; alter authorization on type::ty to u
+A: begin tran; grant references on type::ty to x
+B: {typetaken}
+A: rollback
+B?
+O: select string_agg(concat(name, ':', user_name(principal_id)), ',') within group (order by name) from sys.schemas where name in ('s', 'z', 'z2')
+O: select string_agg(concat(schema_name(schema_id), '.', name), ',') within group (order by name) from sys.tables
+O: select string_agg(concat(name, ':', user_name(owning_principal_id)), ',') within group (order by name) from sys.database_principals where name in ('u', 'v', 'w', 'x', 'e', 'q', 'q2')
+O: select concat((select user_name(principal_id) from sys.tables where name = 't'), ',', (select user_name(principal_id) from sys.types where name = 'ty'))
+O: select string_agg(concat(isnull(user_name(grantee_principal_id), '?'), ' ', class, ' ', permission_name, ' by ', isnull(user_name(grantor_principal_id), '?')), ',') within group (order by class, major_id, grantee_principal_id, permission_name) from sys.database_permissions where major_id > 0
+
+@inside: a table dropped = drop table s.t
+@inside: a table altered = alter table s.t add z int null
+@inside: a table transferred = alter schema dbo transfer s.t
+@inside: a table brought in = alter schema s transfer dbo.o
+@inside: a view dropped = drop view s.v
+@inside: a view transferred = alter schema dbo transfer s.v
+@inside: a view altered = alter view s.v as select 2 y
+@inside: a type dropped = drop type s.ty
+@inside: a type made = create type s.tz from int
+@inside: a type transferred = alter schema dbo transfer type::s.ty
+@whole: the schema dropped = drop schema s
+@whole: the schema given an owner = alter authorization on schema::s to u
+@whole: a grant on the schema = grant select on schema::s to u
+
+## {inside} in a schema, beside {whole}
+S: create user u without login; exec('create schema s'); create table s.t (i int); create table o (i int); create type s.ty from int; exec('create view s.v as select 1 x')
+A: begin tran; {inside}
+B: {whole}
+A: rollback
+B?
+O: select string_agg(concat(schema_name(schema_id), '.', name), ',') within group (order by name) from sys.objects where name in ('t', 'o', 'v')
+O: select concat((select string_agg(name, ',') from sys.types where is_user_defined = 1), '|', (select concat(name, ':', user_name(principal_id)) from sys.schemas where name = 's'))
+
+## {whole}, beside {inside} in it
+S: create user u without login; exec('create schema s'); create table s.t (i int); create table o (i int); create type s.ty from int; exec('create view s.v as select 1 x')
+A: begin tran; {whole}
+B: {inside}
+A: rollback
+B?
+O: select string_agg(concat(schema_name(schema_id), '.', name), ',') within group (order by name) from sys.objects where name in ('t', 'o', 'v')
+O: select concat((select string_agg(name, ',') from sys.types where is_user_defined = 1), '|', (select concat(name, ':', user_name(principal_id)) from sys.schemas where name = 's'))
+
+-- (Beside DROP SCHEMA, refused for the table either way, real waits for the
+-- writer in some runs and not in others.)
+@settled: the schema given an owner = alter authorization on schema::s to u
+@settled: a grant on the schema = grant select on schema::s to u
+## a row written in a schema, beside {settled}
+S: create user u without login; exec('create schema s'); create table s.t (i int)
+A: begin tran; insert s.t values (1)
+B: {settled}
+A: rollback
+B?
+O: select concat(name, ':', user_name(principal_id)) from sys.schemas where name = 's'
+
+## {settled}, beside a row written in it
+S: create user u without login; exec('create schema s'); create table s.t (i int)
+A: begin tran; {settled}
+B: insert s.t values (1)
+A: rollback
+B?
+O: select concat(name, ':', user_name(principal_id)) from sys.schemas where name = 's'
+
+## a thing's last transfer out of a schema, then the schema dropped beside it
+S: exec('create schema s'); create table s.t (i int)
+A: begin tran; alter schema dbo transfer s.t
+B: drop schema s
+A: rollback
+B?
+O: select string_agg(concat(schema_name(schema_id), '.', name), ',') from sys.tables
+
+## a schema's last table dropped, then the schema dropped beside it
+S: exec('create schema s'); create table s.t (i int)
+A: begin tran; drop table s.t
+B: drop schema s
+A: rollback
+B?
+O: select string_agg(concat(schema_name(schema_id), '.', name), ',') from sys.tables
+
+## a schema's last table dropped, then the schema dropped beside it, for good
+S: exec('create schema s'); create table s.t (i int)
+A: begin tran; drop table s.t
+B: drop schema s
+A: commit
+B?
+O: select count(*) from sys.schemas where name = 's'
+
+## a table dropped by a transaction that then drops its schema
+S: exec('create schema s'); create table s.t (i int)
+A: begin tran; drop table s.t; drop schema s
+B: create table s.u (i int)
+A: rollback
+B?
+O: select string_agg(concat(schema_name(schema_id), '.', name), ',') within group (order by name) from sys.tables
+
+@granted: a table with a grant on it dropped = drop table o
+@granted: a schema with a grant on it dropped = drop schema s
+@granted: a type with a grant on it dropped = drop type ty
+@granted: a role with a grant on it dropped = drop role e
+@granted: a table with a grant on it given an owner = alter authorization on o to u
+@granted: a grant taken back = revoke select on o from x
+@grantee: the grantee dropped = drop user x
+@grantee: the grantee renamed = alter user x with name = v
+@grantee: the grantee in another role = alter role r add member x
+@grantee: another grant to the grantee = grant select on t to x
+@grantee: the grantee given another schema = alter user x with default_schema = dbo
+
+## {granted}, beside {grantee}
+S: create user u without login; create user x without login; create role r; create role e; create table t (i int); create table o (i int); create type ty from int; exec('create schema s'); grant select on o to x; grant select on schema::s to x; grant references on type::ty to x; grant alter on role::e to x
+A: begin tran; {granted}
+B: {grantee}
+A: rollback
+B?
+O: select string_agg(name, ',') within group (order by name) from sys.database_principals where name in ('u', 'v', 'x', 'r', 'e')
+O: select string_agg(concat(isnull(user_name(grantee_principal_id), '?'), ' ', class, ' ', permission_name), ',') within group (order by class, major_id, grantee_principal_id) from sys.database_permissions where major_id > 0
+
+## {grantee}, beside {granted}
+S: create user u without login; create user x without login; create role r; create role e; create table t (i int); create table o (i int); create type ty from int; exec('create schema s'); grant select on o to x; grant select on schema::s to x; grant references on type::ty to x; grant alter on role::e to x
+A: begin tran; {grantee}
+B: {granted}
+A: rollback
+B?
+O: select string_agg(name, ',') within group (order by name) from sys.database_principals where name in ('u', 'v', 'x', 'r', 'e')
+O: select string_agg(concat(isnull(user_name(grantee_principal_id), '?'), ' ', class, ' ', permission_name), ',') within group (order by class, major_id, grantee_principal_id) from sys.database_permissions where major_id > 0
+
+@moved: a table of its own moved = alter schema s transfer o
+@moved: a type of its own moved = alter schema s transfer type::ty
+@moved: a view of its own moved = alter schema s transfer w
+@its: the owner dropped = drop user x
+@its: the owner renamed = alter user x with name = v
+@its: a grant to the owner = grant select on t to x
+@its: the owner given something else = alter authorization on t to x
+
+## {moved}, beside {its}
+S: create user x without login; create table t (i int); create table o (i int); create type ty from int; exec('create view w as select 1 i'); exec('create schema s'); alter authorization on o to x; alter authorization on w to x; alter authorization on type::ty to x
+A: begin tran; {moved}
+B: {its}
+A: rollback
+B?
+O: select string_agg(name, ',') within group (order by name) from sys.database_principals where name in ('v', 'x')
+O: select concat(name, ' ', schema_name(schema_id), ' ', user_name(principal_id)) from sys.objects where name in ('o', 'w', 't') union all select concat(name, ' ', schema_name(schema_id), ' ', user_name(principal_id)) from sys.types where name = 'ty' order by 1
+
+## {its}, beside {moved}
+S: create user x without login; create table t (i int); create table o (i int); create type ty from int; exec('create view w as select 1 i'); exec('create schema s'); alter authorization on o to x; alter authorization on w to x; alter authorization on type::ty to x
+A: begin tran; {its}
+B: {moved}
+A: rollback
+B?
+O: select string_agg(name, ',') within group (order by name) from sys.database_principals where name in ('v', 'x')
+O: select concat(name, ' ', schema_name(schema_id), ' ', user_name(principal_id)) from sys.objects where name in ('o', 'w', 't') union all select concat(name, ' ', schema_name(schema_id), ' ', user_name(principal_id)) from sys.types where name = 'ty' order by 1
+
+## a schema given an owner, beside a count of schemas by name
+known: real seeks the name in an index of its own, which the change left alone (docs/locking.md, Security changes across transactions)
+S: create user u without login; create user x without login; create role e; create table t (i int); create table o (i int); create type ty from int; grant select on o to x; exec('create schema s')
+A: begin tran; alter authorization on schema::s to u
+B: select count(*) from sys.schemas where name = 's'
+A: rollback
+B?
+O: select string_agg(concat(name, ':', user_name(principal_id)), ',') within group (order by name) from sys.schemas where name in ('s', 'z', 'z2')
+O: select string_agg(concat(schema_name(schema_id), '.', name), ',') within group (order by name) from sys.tables
+O: select string_agg(concat(name, ':', user_name(owning_principal_id)), ',') within group (order by name) from sys.database_principals where name in ('u', 'v', 'w', 'x', 'e', 'q', 'q2')
+O: select concat((select user_name(principal_id) from sys.tables where name = 't'), ',', (select user_name(principal_id) from sys.types where name = 'ty'))
+O: select string_agg(concat(isnull(user_name(grantee_principal_id), '?'), ' ', class, ' ', permission_name, ' by ', isnull(user_name(grantor_principal_id), '?')), ',') within group (order by class, major_id, grantee_principal_id, permission_name) from sys.database_permissions where major_id > 0
+
+## a new role, beside a read of another
+known: real seeks the name in an index of its own, which the change left alone (docs/locking.md, Security changes across transactions)
+S: create user u without login; create user x without login; create role e; create table t (i int); create table o (i int); create type ty from int; grant select on o to x; exec('create schema s')
+A: begin tran; create role q authorization u
+B: select count(*) from sys.database_principals where name = 'e'
+A: rollback
+B?
+O: select string_agg(concat(name, ':', user_name(principal_id)), ',') within group (order by name) from sys.schemas where name in ('s', 'z', 'z2')
+O: select string_agg(concat(schema_name(schema_id), '.', name), ',') within group (order by name) from sys.tables
+O: select string_agg(concat(name, ':', user_name(owning_principal_id)), ',') within group (order by name) from sys.database_principals where name in ('u', 'v', 'w', 'x', 'e', 'q', 'q2')
+O: select concat((select user_name(principal_id) from sys.tables where name = 't'), ',', (select user_name(principal_id) from sys.types where name = 'ty'))
+O: select string_agg(concat(isnull(user_name(grantee_principal_id), '?'), ' ', class, ' ', permission_name, ' by ', isnull(user_name(grantor_principal_id), '?')), ',') within group (order by class, major_id, grantee_principal_id, permission_name) from sys.database_permissions where major_id > 0
+
+## a dropped user, beside a read of a role
+known: real seeks the name in an index of its own, which the change left alone (docs/locking.md, Security changes across transactions)
+S: create user u without login; create user x without login; create role e; create table t (i int); create table o (i int); create type ty from int; grant select on o to x; exec('create schema s')
+A: begin tran; drop user x
+B: select count(*) from sys.database_principals where name = 'e'
+A: rollback
+B?
+O: select string_agg(concat(name, ':', user_name(principal_id)), ',') within group (order by name) from sys.schemas where name in ('s', 'z', 'z2')
+O: select string_agg(concat(schema_name(schema_id), '.', name), ',') within group (order by name) from sys.tables
+O: select string_agg(concat(name, ':', user_name(owning_principal_id)), ',') within group (order by name) from sys.database_principals where name in ('u', 'v', 'w', 'x', 'e', 'q', 'q2')
+O: select concat((select user_name(principal_id) from sys.tables where name = 't'), ',', (select user_name(principal_id) from sys.types where name = 'ty'))
+O: select string_agg(concat(isnull(user_name(grantee_principal_id), '?'), ' ', class, ' ', permission_name, ' by ', isnull(user_name(grantor_principal_id), '?')), ',') within group (order by class, major_id, grantee_principal_id, permission_name) from sys.database_permissions where major_id > 0

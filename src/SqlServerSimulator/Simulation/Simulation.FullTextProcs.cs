@@ -86,7 +86,7 @@ partial class Simulation
             var tables = 0;
             foreach (var (_, table) in FullTextIndexedTables(database))
             {
-                if (table.FullTextIndex!.CatalogId == catalog.Id)
+                if (table.FullTextIndex?.CatalogId == catalog.Id)
                     tables++;
             }
             rows.Add([
@@ -119,8 +119,7 @@ partial class Simulation
         {
             foreach (var (schemaName, table) in FullTextIndexedTables(database))
             {
-                var index = table.FullTextIndex!;
-                if ((only is not null && table != only) || (catalog is not null && index.CatalogId != catalog.Id))
+                if (table.FullTextIndex is not { } index || (only is not null && table != only) || (catalog is not null && index.CatalogId != catalog.Id))
                     continue;
                 rows.Add([
                     SqlValue.FromSystemName(schemaName),
@@ -156,9 +155,9 @@ partial class Simulation
         {
             foreach (var (schemaName, table) in FullTextIndexedTables(database))
             {
-                if (only is not null && table != only)
+                if (table.FullTextIndex is not { } index || (only is not null && table != only))
                     continue;
-                foreach (var indexed in table.FullTextIndex!.Columns)
+                foreach (var indexed in index.Columns)
                 {
                     var column = Array.Find(table.Columns, candidate => candidate.ColumnId == indexed.ColumnId)!;
                     if (columnName is not null && !database.Collation.Equals(column.Name, columnName))

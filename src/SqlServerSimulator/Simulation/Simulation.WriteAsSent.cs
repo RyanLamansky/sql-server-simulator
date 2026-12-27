@@ -52,7 +52,7 @@ partial class Simulation
     private static WriteOrder UpdateWriteOrder(BatchContext batch, HeapTable table, IReadOnlyList<int> setOrdinals, bool readsSubquery, Selection.DmlTopLimit? top)
     {
         if (table.SystemVersioning is not null
-            || table.DependentIndexedViews.Count != 0
+            || !table.DependentIndexedViews.IsEmpty
             || table.IsMemoryOptimized
             || HasAfterTrigger(batch, table, TriggerActions.Update)
             || HasInsteadOfTrigger(batch, table, TriggerActions.Update))
@@ -80,7 +80,7 @@ partial class Simulation
                 order = WriteOrder.ReadsFirst;
             }
         }
-        if (table.XmlIndexes.Count != 0 || table.SpatialIndexes.Count != 0 || table.JsonIndexes.Count != 0 || table.VectorIndexes.Count != 0)
+        if (!table.XmlIndexes.IsEmpty || !table.SpatialIndexes.IsEmpty || !table.JsonIndexes.IsEmpty || !table.VectorIndexes.IsEmpty)
             return WriteOrder.WholeFirst;
         return order == WriteOrder.AsRead && (top is { Percent: true } || readsSubquery) ? WriteOrder.ReadsFirst : order;
     }
@@ -116,7 +116,7 @@ partial class Simulation
     private static WriteOrder DeleteWriteOrder(BatchContext batch, HeapTable table, bool readsSubquery, Selection.DmlTopLimit? top)
     {
         if (table.SystemVersioning is not null
-            || table.DependentIndexedViews.Count != 0
+            || !table.DependentIndexedViews.IsEmpty
             || table.IsMemoryOptimized
             || table.GraphKind == GraphTableKind.Node
             || HasAfterTrigger(batch, table, TriggerActions.Delete)
@@ -169,7 +169,7 @@ partial class Simulation
     /// </summary>
     private static void CheckBeforeSending(ParserContext context, HeapTable table, SqlValue[]? fullOld)
     {
-        if (table.IncomingForeignKeys.Count != 0 && fullOld is not null)
+        if (!table.IncomingForeignKeys.IsEmpty && fullOld is not null)
             EnforceIncomingForeignKeysOnDelete(table, [fullOld], context, "DELETE", depth: 0);
     }
 

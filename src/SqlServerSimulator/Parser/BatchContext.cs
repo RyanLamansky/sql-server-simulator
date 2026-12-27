@@ -1833,7 +1833,7 @@ internal sealed partial class BatchContext
     {
         foreach (var foreignKey in table.IncomingForeignKeys)
         {
-            if (foreignKey.DeleteAction != ReferentialAction.NoAction && foreignKey.ChildTable.VectorIndexes.Count > 0)
+            if (foreignKey.DeleteAction != ReferentialAction.NoAction && !foreignKey.ChildTable.VectorIndexes.IsEmpty)
                 this.RejectOptimizedWrite(SimulatedSqlException.VectorIndexedTableIsReadOnly(foreignKey.ChildTable.Name, state: 3));
         }
     }

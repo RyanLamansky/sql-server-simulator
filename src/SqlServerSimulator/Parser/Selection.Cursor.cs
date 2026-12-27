@@ -418,7 +418,7 @@ internal sealed class CursorSourcePlan
     {
         // PRIMARY KEY / UNIQUE are unique and unfiltered by construction, so
         // any one of them qualifies the table.
-        if (table.KeyConstraints.Count > 0)
+        if (!table.KeyConstraints.IsEmpty)
             return true;
 
         foreach (var index in table.Indexes)
@@ -646,7 +646,7 @@ internal sealed class CursorSourcePlan
     /// </summary>
     private static List<OrderingKey> OrderingKeys(HeapTable table)
     {
-        var keys = new List<OrderingKey>(table.KeyConstraints.Count + table.Indexes.Count);
+        var keys = new List<OrderingKey>(table.KeyConstraints.Items.Length + table.Indexes.Items.Length);
         foreach (var constraint in table.KeyConstraints)
         {
             var descending = new bool[constraint.StorageOrdinals.Length];

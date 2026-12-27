@@ -309,9 +309,9 @@ partial class Simulation
         }
 
         var undo = new AddedColumnsUndo(table);
-        var originalKeyCount = table.KeyConstraints.Count;
-        var originalCheckCount = table.CheckConstraints.Count;
-        var originalFkCount = table.OutgoingForeignKeys.Count;
+        var originalKeyCount = table.KeyConstraints.Items.Length;
+        var originalCheckCount = table.CheckConstraints.Items.Length;
+        var originalFkCount = table.OutgoingForeignKeys.Items.Length;
 
         var combined = new HeapColumn[existingCount + newColumns.Length];
         Array.Copy(table.Columns, combined, existingCount);
@@ -362,12 +362,12 @@ partial class Simulation
             // a NOT NULL default a CHECK refuses is Msg 547, and a UNIQUE over
             // a column every row fills alike — NULL included — Msg 1505
             // (probed 2026-10-01 against SQL Server 2025).
-            for (var i = originalKeyCount; i < table.KeyConstraints.Count; i++)
-                ValidateExistingRowsForKeyConstraint(table, table.KeyConstraints[i], context.Batch);
-            for (var i = originalCheckCount; i < table.CheckConstraints.Count; i++)
-                ValidateExistingRowsForCheckConstraint(context, table, table.CheckConstraints[i]);
-            for (var i = originalFkCount; i < table.OutgoingForeignKeys.Count; i++)
-                ValidateExistingRowsForForeignKey(context, table, table.OutgoingForeignKeys[i]);
+            for (var i = originalKeyCount; i < table.KeyConstraints.Items.Length; i++)
+                ValidateExistingRowsForKeyConstraint(table, table.KeyConstraints.Items[i], context.Batch);
+            for (var i = originalCheckCount; i < table.CheckConstraints.Items.Length; i++)
+                ValidateExistingRowsForCheckConstraint(context, table, table.CheckConstraints.Items[i]);
+            for (var i = originalFkCount; i < table.OutgoingForeignKeys.Items.Length; i++)
+                ValidateExistingRowsForForeignKey(context, table, table.OutgoingForeignKeys.Items[i]);
             if (history is not null)
                 undo.History = AddHistoryColumns(context, history, newColumns, added.WithValuesColumns);
         }
@@ -376,14 +376,14 @@ partial class Simulation
             // Roll back partial schema mutation on any post-mutate failure —
             // including the watermark, so a failed ADD doesn't consume ids.
             undo.Restore();
-            while (table.KeyConstraints.Count > originalKeyCount)
-                table.KeyConstraints.RemoveAt(table.KeyConstraints.Count - 1);
-            while (table.CheckConstraints.Count > originalCheckCount)
-                table.CheckConstraints.RemoveAt(table.CheckConstraints.Count - 1);
-            while (table.OutgoingForeignKeys.Count > originalFkCount)
+            while (table.KeyConstraints.Items.Length > originalKeyCount)
+                table.KeyConstraints.RemoveAt(table.KeyConstraints.Items.Length - 1);
+            while (table.CheckConstraints.Items.Length > originalCheckCount)
+                table.CheckConstraints.RemoveAt(table.CheckConstraints.Items.Length - 1);
+            while (table.OutgoingForeignKeys.Items.Length > originalFkCount)
             {
-                var stale = table.OutgoingForeignKeys[^1];
-                table.OutgoingForeignKeys.RemoveAt(table.OutgoingForeignKeys.Count - 1);
+                var stale = table.OutgoingForeignKeys.Items[^1];
+                table.OutgoingForeignKeys.RemoveAt(table.OutgoingForeignKeys.Items.Length - 1);
                 _ = stale.ReferencedTable.IncomingForeignKeys.Remove(stale);
             }
             throw;
@@ -759,7 +759,10 @@ partial class Simulation
         }
 
         if (toDropOrdinals.Count == 0)
+        {
+            LetChangedTableNameGo(context.Batch);
             return true;
+        }
 
         // A system-versioned table's history drops the same columns, and what
         // depends on them there blocks the drop as well — the cleanup index on
@@ -830,7 +833,7 @@ partial class Simulation
     private static void DropAutoStatisticsOn(HeapTable table, int ordinal)
     {
         if (table.UserStatistics.Exists(statistic => statistic.AutoCreated && statistic.DependsOn(ordinal)))
-            table.UserStatistics = table.UserStatistics.FindAll(statistic => !(statistic.AutoCreated && statistic.DependsOn(ordinal)));
+            _ = table.UserStatistics.RemoveAll(statistic => statistic.AutoCreated && statistic.DependsOn(ordinal));
     }
 
     /// <summary>
@@ -933,8 +936,7 @@ partial class Simulation
         }
         // A statistic on a surviving column follows it to its new position;
         // replaced rather than edited so the table's DDL undo snapshot keeps the old.
-        for (var i = 0; i < table.UserStatistics.Count; i++)
-            table.UserStatistics[i] = table.UserStatistics[i].Remapped(oldFullToNew);
+        table.UserStatistics.Refill(Array.ConvertAll(table.UserStatistics.Items, statistic => statistic.Remapped(oldFullToNew)));
 
         // Rewrite heap rows projecting surviving storage slots.
         RewriteHeapForDropColumns(table, oldStorageColumns, oldStorageToNew, newStorageIndex);

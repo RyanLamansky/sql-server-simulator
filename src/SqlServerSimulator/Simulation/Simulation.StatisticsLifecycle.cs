@@ -419,9 +419,7 @@ partial class Simulation
             {
                 RaceSchedule.LetTurnGo();
             }
-            // A new list rather than an append, so a reader enumerating the
-            // old one meanwhile isn't disturbed.
-            table.UserStatistics = [.. table.UserStatistics, created];
+            table.UserStatistics.Add(created);
         }
         batch.Connection.Simulation.CatalogRows.Invalidate();
         // The statistic is an object of its own, made outside the query's

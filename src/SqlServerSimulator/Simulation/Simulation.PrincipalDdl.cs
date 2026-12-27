@@ -51,6 +51,7 @@ partial class Simulation
         }
         if (options.Sid && !withoutLogin)
             throw SimulatedSqlException.SidForLoginMappedUser();
+        LockNewPrincipal(context.Batch, context.CurrentDatabase.SecurityLocks, name, PermissionChecker.ClassDatabase, connects: true);
         // guest can't be mapped (Msg 15062); a bare CREATE USER's missing
         // login is reported ahead of a taken name (probed 2026-10-04 against
         // SQL Server 2025).
@@ -88,9 +89,8 @@ partial class Simulation
         // SQL Server 2025).
         if (options.DefaultLanguage)
             throw SimulatedSqlException.ParameterForNonAuthenticatingUser("DEFAULT_LANGUAGE");
-        var id = context.CurrentDatabase.AllocatePrincipalId();
-        RecordSecurityUndo(context, context.CurrentDatabase);
-        context.CurrentDatabase.Principals[name] = new DatabasePrincipal(
+        var id = LockNewId(context.Batch, context.CurrentDatabase.SecurityLocks, context.CurrentDatabase.AllocatePrincipalId());
+        StoreLogged(context.Batch, context.CurrentDatabase.Principals, name, new DatabasePrincipal(
             id, name, "S", "SQL_USER", isFixedRole: false, context.Batch.CurrentStatement.UtcNow,
             loginName: loginLink,
             securityIdentifierString: withoutLogin ? DeriveSyntheticUserSid(name) : null)
@@ -98,13 +98,13 @@ partial class Simulation
             DefaultSchemaName = options.DefaultSchema,
             LoginPrincipalId = loginLink is not null && context.Simulation.TryResolveServerPrincipalId(loginLink, out var linkedId) ? linkedId : 0,
             LoginSid = loginLink is null ? null : LoginSid(context.Simulation, loginLink),
-        };
+        });
         // CREATE USER auto-seeds a CONNECT grant (class 0 DATABASE, grantor dbo,
         // state G) — probe-confirmed against sys.database_permissions.
-        context.CurrentDatabase.Permissions.Add(new DatabasePermission(
+        EditLogged(context.Batch, context.CurrentDatabase.Permissions.Rows, rows => rows.Add(new DatabasePermission(
             PermissionChecker.ClassDatabase, majorId: 0, minorId: 0,
             granteePrincipalId: id, grantorPrincipalId: Database.DboPrincipalId,
-            permission: Permission.Connect, state: PermissionState.Grant));
+            permission: Permission.Connect, state: PermissionState.Grant)));
         // Real emits no SchemaName for a principal event; ObjectType names the
         // user kind (the simulator models only the SQL flavor).
         RecordDdlEvent(context, "CREATE_USER", null, name, "SQL USER", principalElements: PrincipalEventElements(context.CurrentDatabase, context.CurrentDatabase.Principals[name]));
@@ -321,6 +321,7 @@ partial class Simulation
 
         var database = context.CurrentDatabase;
         database.RejectWriteWhenReadOnly();
+        LockChangedPrincipal(context.Batch, database, userName, options.NewName);
         if (!database.Principals.TryGetValue(userName, out var user)
             || user.TypeCode == "R"
             || !PermissionEnforcement.HoldsPermission(context.Batch, database, Permission.Alter, PermissionChecker.ClassDatabasePrincipal, user.PrincipalId, 0))
@@ -342,7 +343,7 @@ partial class Simulation
             throw SimulatedSqlException.ParameterForNonAuthenticatingUser("PASSWORD");
         if (options.Login is { } login)
             RequireRemappableLogin(context, user, login);
-        RecordSecurityUndo(context, database);
+        RecordPrincipalUndo(context.Batch, database, user);
         if (options.NewName is { } newName)
             RenamePrincipal(database, user, newName);
         if (options.DefaultSchema is { } defaultSchema)
@@ -446,6 +447,8 @@ partial class Simulation
         // without it (probed 2026-10-04 against SQL Server 2025).
         if (!PermissionEnforcement.HoldsDatabasePermission(context.Batch, context.CurrentDatabase, "CREATE ROLE"))
             throw SimulatedSqlException.UserDoesNotHavePermission();
+        LockNewPrincipal(context.Batch, context.CurrentDatabase.SecurityLocks, name, PermissionChecker.ClassDatabase, connects: false,
+            ownerName is null ? null : () => PrincipalsNamed(context.Batch, context.CurrentDatabase, ownerName));
         if (context.CurrentDatabase.Principals.ContainsKey(name))
             throw SimulatedSqlException.PrincipalAlreadyExists(name, state: 8);
         // A role belongs to the principal that creates it unless
@@ -454,17 +457,16 @@ partial class Simulation
         var owner = context.Connection.Security.Effective.DatabasePrincipalId;
         if (ownerName is not null)
         {
-            owner = context.CurrentDatabase.Principals.TryGetValue(ownerName, out var ownerPrincipal)
+            owner = TryTakePrincipal(context.Batch, context.CurrentDatabase, ownerName, out var ownerPrincipal)
                 ? ownerPrincipal.PrincipalId
                 : throw SimulatedSqlException.CannotFindUser(ownerName);
         }
-        var id = context.CurrentDatabase.AllocatePrincipalId();
-        RecordSecurityUndo(context, context.CurrentDatabase);
-        context.CurrentDatabase.Principals[name] = new DatabasePrincipal(
+        var id = LockNewId(context.Batch, context.CurrentDatabase.SecurityLocks, context.CurrentDatabase.AllocatePrincipalId());
+        StoreLogged(context.Batch, context.CurrentDatabase.Principals, name, new DatabasePrincipal(
             id, name, "R", "DATABASE_ROLE", isFixedRole: false, context.Batch.CurrentStatement.UtcNow)
         {
             OwningPrincipalId = owner,
-        };
+        });
         RecordDdlEvent(context, "CREATE_ROLE", null, name, "ROLE", principalElements: PrincipalEventElements(context.CurrentDatabase, context.CurrentDatabase.Principals[name]));
         return true;
     }
@@ -482,10 +484,11 @@ partial class Simulation
     {
         var database = context.CurrentDatabase;
         database.RejectWriteWhenReadOnly();
+        LockMembership(context.Batch, database, roleName, memberName);
         // sp_addrolemember looks the member up itself before its inner ALTER
         // ROLE reads the role, so a missing member outranks a missing role
         // there (probed 2026-09-26 against SQL Server 2025).
-        if (isAdd && viaProcedure && !database.Principals.ContainsKey(memberName))
+        if (isAdd && viaProcedure && !TryTakePrincipal(context.Batch, database, memberName, out _))
             throw SimulatedSqlException.UserOrRoleDoesNotExist(memberName);
         // Membership changes need ALTER ANY ROLE (or ALTER / CONTROL on the
         // role, which the covering walk folds in). db_ddladmin does NOT
@@ -495,13 +498,13 @@ partial class Simulation
         // A name that is no role is state 1 whoever asks; the denial is state
         // 2, and the role's owner needs no grant (probed 2026-10-04 against
         // SQL Server 2025).
-        if (!database.Principals.TryGetValue(roleName, out var role) || role.TypeCode != "R")
+        if (!TryTakePrincipal(context.Batch, database, roleName, out var role) || role.TypeCode != "R")
             throw SimulatedSqlException.CannotAlterRole(roleName, state: 1);
         if (!PermissionEnforcement.HoldsPermission(context.Batch, database, Permission.Alter, PermissionChecker.ClassDatabasePrincipal, role.PrincipalId, 0))
             throw SimulatedSqlException.CannotAlterRole(roleName);
         if (role.PrincipalId == 0)
             throw SimulatedSqlException.PublicRoleMembershipFixed();
-        if (!database.Principals.TryGetValue(memberName, out var member))
+        if (!TryTakePrincipal(context.Batch, database, memberName, out var member))
         {
             throw isAdd && viaProcedure
                 ? SimulatedSqlException.UserOrRoleDoesNotExist(memberName)
@@ -523,16 +526,7 @@ partial class Simulation
         // however deep (probed 2026-10-04 against SQL Server 2025).
         if (isAdd && (member.PrincipalId == role.PrincipalId || (member.TypeCode == "R" && PermissionChecker.BuildPrincipalClosure(database, role.PrincipalId).Contains(member.PrincipalId))))
             throw SimulatedSqlException.RoleMemberOfItself();
-        RecordSecurityUndo(context, database);
-        if (isAdd)
-        {
-            if (!database.RoleMembers.Contains((role.PrincipalId, member.PrincipalId)))
-                database.RoleMembers.Add((role.PrincipalId, member.PrincipalId));
-        }
-        else
-        {
-            _ = database.RoleMembers.Remove((role.PrincipalId, member.PrincipalId));
-        }
+        EditLogged(context.Batch, database.RoleMembers, members => ChangeMembership(members, isAdd, (role.PrincipalId, member.PrincipalId)));
         // Through sp_addrolemember / sp_droprolemember the event reports the
         // ALTER ROLE the procedure runs (probed 2026-10-21 against SQL Server
         // 2025).
@@ -664,6 +658,7 @@ partial class Simulation
             if (context.Batch.IsSkipping || newName is null)
                 return true;
             context.CurrentDatabase.RejectWriteWhenReadOnly();
+            LockChangedPrincipal(context.Batch, context.CurrentDatabase, roleName, newName);
             if (!context.CurrentDatabase.Principals.TryGetValue(roleName, out var renamed)
                 || renamed.TypeCode != "R"
                 || !PermissionEnforcement.HoldsPermission(context.Batch, context.CurrentDatabase, Permission.Alter, PermissionChecker.ClassDatabasePrincipal, renamed.PrincipalId, 0))
@@ -673,7 +668,7 @@ partial class Simulation
             // A fixed role keeps its name (Msg 15150).
             if (renamed.IsFixedRole)
                 throw SimulatedSqlException.CannotAlterFixedRole(roleName);
-            RecordSecurityUndo(context, context.CurrentDatabase);
+            RecordPrincipalUndo(context.Batch, context.CurrentDatabase, renamed);
             RenamePrincipal(context.CurrentDatabase, renamed, newName);
             RecordDdlEvent(context, "ALTER_ROLE", null, newName, "ROLE", principalElements: PrincipalEventElements(context.CurrentDatabase, context.CurrentDatabase.Principals[newName]));
             return true;
@@ -723,6 +718,7 @@ partial class Simulation
         {
             throw SimulatedSqlException.CannotDropUser(name);
         }
+        LockDroppedPrincipal(context.Batch, context.CurrentDatabase, name);
         // DROP USER and DROP ROLE each see only their own kind: a role named to
         // DROP USER, or a user to DROP ROLE, is as missing as any other name
         // (probed 2026-09-29 against SQL Server 2025).
@@ -754,16 +750,28 @@ partial class Simulation
                     throw SimulatedSqlException.PrincipalIsExecutionContext();
             }
         }
-        RecordSecurityUndo(context, context.CurrentDatabase);
-        _ = context.CurrentDatabase.Principals.TryRemove(name, out _);
-        // Cascade: drop role memberships that reference the removed principal,
-        // and the permissions it held or that were granted on it.
-        _ = context.CurrentDatabase.RoleMembers.RemoveAll(rm =>
-            rm.RoleId == removed.PrincipalId || rm.MemberId == removed.PrincipalId);
-        _ = context.CurrentDatabase.Permissions.RemoveAll(p =>
-            p.GranteePrincipalId == removed.PrincipalId || (p.Class == PermissionChecker.ClassDatabasePrincipal && p.MajorId == removed.PrincipalId));
+        RemovePrincipal(context.Batch, context.CurrentDatabase, removed);
         RecordDdlEvent(context, isRole ? "DROP_ROLE" : "DROP_USER", null, name, isRole ? "ROLE" : "SQL USER", principalElements: PrincipalEventElements(context.CurrentDatabase, removed, dropped: true));
         return true;
+    }
+
+    /// <summary>Removes <paramref name="principal"/>, its role memberships and the permissions it held or that were granted on it.</summary>
+    private static void RemovePrincipal(BatchContext batch, Database database, DatabasePrincipal principal)
+    {
+        var id = principal.PrincipalId;
+        StoreLogged(batch, database.Principals, principal.Name, null);
+        EditLogged(batch, database.RoleMembers, members => members.RemoveAll(m => m.RoleId == id || m.MemberId == id));
+        EditLogged(batch, database.Permissions.Rows, rows => rows.RemoveAll(p =>
+            p.GranteePrincipalId == id || (p.Class == PermissionChecker.ClassDatabasePrincipal && p.MajorId == id)));
+    }
+
+    /// <summary>Adds <paramref name="membership"/> to a list that doesn't hold it, or removes it.</summary>
+    private static void ChangeMembership(List<(int RoleId, int MemberId)> members, bool isAdd, (int RoleId, int MemberId) membership)
+    {
+        if (!isAdd)
+            _ = members.Remove(membership);
+        else if (!members.Contains(membership))
+            members.Add(membership);
     }
 
     /// <summary>

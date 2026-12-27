@@ -100,7 +100,7 @@ partial class Simulation
             return true;
 
         var written = targetTableName.ToString();
-        if (!context.Batch.TryResolveTable(targetTableName, out var table))
+        if (!TryResolveTableToChange(context.Batch, targetTableName, AdmitsIndex(context.Batch, targetTableName, state: 202), out var table))
         {
             throw context.Batch.TryResolveView(targetTableName, out _)
                 ? SimulatedSqlException.XmlOrSpatialIndexOnNonTable(written)
@@ -204,17 +204,16 @@ partial class Simulation
             options.BoundingBox?[0], options.BoundingBox?[1], options.BoundingBox?[2], options.BoundingBox?[3],
             levels?[0], levels?[1], levels?[2], levels?[3],
             cellsPerObject);
-        var position = replaced is null ? table.SpatialIndexes.Count : table.SpatialIndexes.IndexOf(replaced);
         if (replaced is null)
             table.SpatialIndexes.Add(created);
         else
-            table.SpatialIndexes[position] = created;
+            table.SpatialIndexes.Replace(replaced, created);
         RecordDdlUndo(context, () =>
         {
             if (replaced is null)
                 _ = table.SpatialIndexes.Remove(created);
-            else if (table.SpatialIndexes.IndexOf(created) is var slot and >= 0)
-                table.SpatialIndexes[slot] = replaced;
+            else if (table.SpatialIndexes.Contains(created))
+                table.SpatialIndexes.Replace(created, replaced);
         });
         return true;
     }

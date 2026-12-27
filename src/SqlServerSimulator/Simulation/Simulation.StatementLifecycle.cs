@@ -852,6 +852,7 @@ partial class Simulation
         {
             var connection = batch.Connection;
             this.Error = ex;
+            LetChangedTableNameGo(batch);
             // Deferred name resolution: real SQL Server binds object /
             // column names lazily, so an un-taken IF / WHILE branch (or a
             // block skipped after BREAK / CONTINUE / RETURN) that names a

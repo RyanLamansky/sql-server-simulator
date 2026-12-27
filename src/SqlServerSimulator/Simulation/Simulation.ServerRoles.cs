@@ -72,7 +72,7 @@ partial class Simulation
     /// Populated by <c>ALTER SERVER ROLE … ADD MEMBER</c>; drained by
     /// <c>… DROP MEMBER</c>; surfaced by <c>sys.server_role_members</c>.
     /// </summary>
-    internal readonly List<(int RoleId, int MemberId)> ServerRoleMembers =
+    internal readonly CopyOnWriteList<(int RoleId, int MemberId)> ServerRoleMembers =
         [(SysadminRoleId, 1), (SysadminRoleId, AdministratorsPrincipalId), (SysadminRoleId, NetworkServicePrincipalId)];
 
     /// <summary>
@@ -87,7 +87,7 @@ partial class Simulation
     /// <c>REVOKE</c>; surfaced by <c>sys.server_permissions</c>. Server scope
     /// outlives any database, hence the <see cref="Simulation"/>-level home.
     /// </summary>
-    internal readonly List<ServerPermission> ServerPermissions =
+    internal readonly CopyOnWriteList<ServerPermission> ServerPermissions =
     [
         new(1, 1, "CONNECT SQL", Permission.ConnectSql.CanonicalTypeCode, PermissionState.Grant),
         new(2, 1, "VIEW ANY DATABASE", Permission.ViewAnyDatabase.CanonicalTypeCode, PermissionState.Grant),
@@ -189,19 +189,16 @@ partial class Simulation
         if (throughWindowsGroups)
             this.AddWindowsGroupLogins(closure);
         bool grew;
-        lock (this.ServerRoleMembers)
+        do
         {
-            do
+            grew = false;
+            foreach (var (role, member) in this.ServerRoleMembers)
             {
-                grew = false;
-                foreach (var (role, member) in this.ServerRoleMembers)
-                {
-                    if (closure.Contains(member) && closure.Add(role))
-                        grew = true;
-                }
+                if (closure.Contains(member) && closure.Add(role))
+                    grew = true;
             }
-            while (grew);
         }
+        while (grew);
         return closure.Contains(roleId);
     }
 
@@ -219,19 +216,16 @@ partial class Simulation
             _ = closure.Add(id);
         this.AddWindowsGroupLogins(closure);
         bool grew;
-        lock (this.ServerRoleMembers)
+        do
         {
-            do
+            grew = false;
+            foreach (var (role, member) in this.ServerRoleMembers)
             {
-                grew = false;
-                foreach (var (role, member) in this.ServerRoleMembers)
-                {
-                    if (closure.Contains(member) && closure.Add(role))
-                        grew = true;
-                }
+                if (closure.Contains(member) && closure.Add(role))
+                    grew = true;
             }
-            while (grew);
         }
+        while (grew);
         return closure;
     }
 
@@ -293,15 +287,12 @@ partial class Simulation
         if (this.IsLoginSysadmin(loginName))
             return false;
         var closure = this.BuildServerPrincipalClosure(loginName);
-        lock (this.ServerPermissions)
+        foreach (var row in this.ServerPermissions)
         {
-            foreach (var row in this.ServerPermissions)
+            if (row.State == PermissionState.Deny && closure.Contains(row.GranteeId)
+                && Satisfies(row, targetPrincipalId: 0, permission, permission))
             {
-                if (row.State == PermissionState.Deny && closure.Contains(row.GranteeId)
-                    && Satisfies(row, targetPrincipalId: 0, permission, permission))
-                {
-                    return true;
-                }
+                return true;
             }
         }
         return false;
@@ -313,27 +304,24 @@ partial class Simulation
         // 2026-10-21 against SQL Server 2025).
         if (targetPrincipalId != 0 && this.ServerRoleOwnerId(targetPrincipalId) is { } ownerId && closure.Contains(ownerId))
             return true;
-        lock (this.ServerPermissions)
+        // DENY binds first, over both classes — CONTROL SERVER included
+        // (probe-confirmed: a DENY VIEW SERVER STATE refuses a CONTROL
+        // SERVER grantee the DMVs); a fixed role's grants can't be denied.
+        foreach (var row in this.ServerPermissions)
         {
-            // DENY binds first, over both classes — CONTROL SERVER included
-            // (probe-confirmed: a DENY VIEW SERVER STATE refuses a CONTROL
-            // SERVER grantee the DMVs); a fixed role's grants can't be denied.
-            foreach (var row in this.ServerPermissions)
+            if (row.State == PermissionState.Deny && closure.Contains(row.GranteeId)
+                && Satisfies(row, targetPrincipalId, permission, blanketEquivalent))
             {
-                if (row.State == PermissionState.Deny && closure.Contains(row.GranteeId)
-                    && Satisfies(row, targetPrincipalId, permission, blanketEquivalent))
-                {
-                    return false;
-                }
+                return false;
             }
-            foreach (var row in this.ServerPermissions)
+        }
+        foreach (var row in this.ServerPermissions)
+        {
+            if (row.State is PermissionState.Grant or PermissionState.GrantWithGrantOption
+                && closure.Contains(row.GranteeId)
+                && Satisfies(row, targetPrincipalId, permission, blanketEquivalent))
             {
-                if (row.State is PermissionState.Grant or PermissionState.GrantWithGrantOption
-                    && closure.Contains(row.GranteeId)
-                    && Satisfies(row, targetPrincipalId, permission, blanketEquivalent))
-                {
-                    return true;
-                }
+                return true;
             }
         }
         foreach (var roleId in closure)
@@ -460,16 +448,17 @@ partial class Simulation
         var simulation = context.Batch.Connection.Simulation;
         if (!simulation.SessionHoldsServerPermission(context.Connection, Permission.CreateServerRole))
             throw SimulatedSqlException.UserDoesNotHavePermission();
-        RecordServerSecurityUndo(context.Batch);
+        LockNewPrincipal(context.Batch, simulation.SecurityLocks, name, PermissionChecker.ClassServer, connects: false,
+            ownerName is null ? null : () => simulation.ServerPrincipalsNamed(context.Batch, ownerName));
         if (simulation.TryResolveServerPrincipalId(name, out _))
             throw SimulatedSqlException.ServerPrincipalAlreadyExists(name);
         int ownerId;
         if (ownerName is null)
             _ = simulation.TryResolveServerPrincipalId(context.Connection.Security.Effective.LoginName, out ownerId);
-        else if (!simulation.TryResolveServerPrincipalId(ownerName, out ownerId))
+        else if (!simulation.TryTakeServerPrincipal(context.Batch, ownerName, out ownerId))
             throw SimulatedSqlException.CannotFindSecurable("server principal", ownerName);
-        _ = simulation.ServerRoles.TryAdd(name,
-            new ServerRole(simulation.AllocatePrincipalId(), name, context.Batch.CurrentStatement.UtcNow, ownerId));
+        StoreLogged(context.Batch, simulation.ServerRoles, name,
+            new ServerRole(LockNewId(context.Batch, simulation.SecurityLocks, simulation.AllocatePrincipalId()), name, context.Batch.CurrentStatement.UtcNow, ownerId));
         return true;
     }
 
@@ -506,8 +495,8 @@ partial class Simulation
 
         if (context.Batch.IsSkipping)
             return true;
-        RecordServerSecurityUndo(context.Batch);
         var simulation = context.Batch.Connection.Simulation;
+        simulation.LockServerMembership(context.Batch, roleName, memberName);
         // public's membership is fixed, and sa is a member none may change (probed 2026-09-30).
         if (BuiltInToken.Comparer.Equals(roleName, "public"))
             throw SimulatedSqlException.PublicRoleMembershipFixed();
@@ -518,20 +507,9 @@ partial class Simulation
         }
         if (BuiltInToken.Comparer.Equals(memberName, "sa"))
             throw SimulatedSqlException.CannotUseSpecialPrincipal(memberName);
-        if (!simulation.TryResolveServerPrincipalId(memberName, out var memberId))
+        if (!simulation.TryTakeServerPrincipal(context.Batch, memberName, out var memberId))
             throw isAdd ? SimulatedSqlException.CannotAddServerPrincipal(memberName) : SimulatedSqlException.CannotDropServerPrincipal(memberName);
-        lock (simulation.ServerRoleMembers)
-        {
-            if (isAdd)
-            {
-                if (!simulation.ServerRoleMembers.Contains((roleId, memberId)))
-                    simulation.ServerRoleMembers.Add((roleId, memberId));
-            }
-            else
-            {
-                _ = simulation.ServerRoleMembers.Remove((roleId, memberId));
-            }
-        }
+        EditLogged(context.Batch, simulation.ServerRoleMembers, members => ChangeMembership(members, isAdd, (roleId, memberId)));
         return true;
     }
 
@@ -567,16 +545,18 @@ partial class Simulation
         if (context.Batch.IsSkipping)
             return true;
         var simulation = context.Batch.Connection.Simulation;
-        if (!simulation.ServerRoles.TryGetValue(roleName, out var role)
+        if (!simulation.ServerRoles.ContainsKey(roleName)
             || !simulation.SessionHoldsServerPermission(context.Connection, Permission.AlterAnyServerRole))
         {
             throw SimulatedSqlException.CannotAlterServerRole(roleName);
         }
+        simulation.LockServerPrincipal(context.Batch, roleName, dropped: false, newName);
+        if (!simulation.ServerRoles.TryGetValue(roleName, out var role))
+            throw SimulatedSqlException.CannotAlterServerRole(roleName);
         if (simulation.TryResolveServerPrincipalId(newName, out var taken) && taken != role.PrincipalId)
             throw SimulatedSqlException.PrincipalAlreadyExists(newName, state: 14);
-        RecordServerSecurityUndo(context.Batch);
-        _ = simulation.ServerRoles.TryRemove(roleName, out _);
-        simulation.ServerRoles[newName] = new ServerRole(role.PrincipalId, newName, role.CreateDate, role.OwnerId);
+        StoreLogged(context.Batch, simulation.ServerRoles, roleName, null);
+        StoreLogged(context.Batch, simulation.ServerRoles, newName, new ServerRole(role.PrincipalId, newName, role.CreateDate, role.OwnerId));
         return true;
     }
 
@@ -598,26 +578,34 @@ partial class Simulation
         context.MoveNextOptional();
         if (context.Batch.IsSkipping)
             return true;
-        RecordServerSecurityUndo(context.Batch);
         var simulation = context.Batch.Connection.Simulation;
         if (FixedServerRoleIds.ContainsKey(name))
             throw SimulatedSqlException.CannotDropFixedServerRole(name);
+        simulation.LockServerPrincipal(context.Batch, name, dropped: true);
         if (simulation.ServerRoles.ContainsKey(name) && !simulation.SessionHoldsServerPermission(context.Connection, Permission.AlterAnyServerRole))
             throw SimulatedSqlException.CannotDropServerRole(name);
         if (simulation.ServerRoles.TryGetValue(name, out var owning) && simulation.OwnsServerRole(owning.PrincipalId))
             throw SimulatedSqlException.ServerPrincipalOwnsServerRoles();
+        if (owning is not null && simulation.ServerRoleMembers.Exists(member => member.RoleId == owning.PrincipalId))
+            throw SimulatedSqlException.RoleHasMembers();
         if (!simulation.ServerRoles.TryRemove(name, out var removed))
             throw SimulatedSqlException.CannotDropServerRole(name);
-        lock (simulation.ServerRoleMembers)
-            _ = simulation.ServerRoleMembers.RemoveAll(m => m.RoleId == removed.PrincipalId || m.MemberId == removed.PrincipalId);
-        // The permissions granted on it and to it go with it (probed
-        // 2026-10-21 against SQL Server 2025).
-        lock (simulation.ServerPermissions)
-        {
-            _ = simulation.ServerPermissions.RemoveAll(p =>
-                p.GranteeId == removed.PrincipalId || (p.Class == PermissionChecker.ClassServerPrincipal && p.MajorId == removed.PrincipalId));
-        }
+        RecordSlotUndo(context, simulation.ServerRoles, name, removed);
+        simulation.ForgetServerPrincipal(context.Batch, removed.PrincipalId);
         return true;
+    }
+
+    /// <summary>
+    /// The memberships of a dropped login or server role, and the permissions
+    /// granted on it and to it, go with it (probed 2026-10-21 and 2026-12-27
+    /// against SQL Server 2025).
+    /// </summary>
+    private void ForgetServerPrincipal(BatchContext batch, int principalId)
+    {
+        if (this.ServerRoleMembers.Exists(member => member.MemberId == principalId))
+            EditLogged(batch, this.ServerRoleMembers, members => members.RemoveAll(member => member.MemberId == principalId));
+        EditLogged(batch, this.ServerPermissions, rows => rows.RemoveAll(row =>
+            row.GranteeId == principalId || (row.Class == PermissionChecker.ClassServerPrincipal && row.MajorId == principalId)));
     }
 
     /// <summary>
@@ -723,6 +711,19 @@ partial class Simulation
             permClass = PermissionChecker.ClassServerPrincipal;
         }
 
+        LockGrant(context.Batch, simulation.SecurityLocks, () => simulation.ServerPrincipalsNamed(context.Batch, [.. granteeNames]), permClass, majorId);
+        // Another session may have dropped it while this one waited.
+        if (loginSecurableName is not null && !(simulation.TryResolveServerPrincipalId(loginSecurableName, out var login) && login == majorId))
+            throw SimulatedSqlException.CannotFindLogin(loginSecurableName);
+        if (serverRoleSecurableName is not null && !(simulation.TryResolveServerRole(serverRoleSecurableName, out var role, out _) && role == majorId))
+            throw SimulatedSqlException.CannotFindSecurable("server role", serverRoleSecurableName);
+        // What is granted on a login is recorded as its own grant, and on a
+        // server role as its owner's (probed 2026-12-27 against SQL Server
+        // 2025).
+        if (loginSecurableName is not null)
+            grantorId = majorId;
+        else if (serverRoleSecurableName is not null)
+            grantorId = simulation.ServerRoleOwnerId(majorId) ?? grantorId;
         var grantee = new List<int>(granteeNames.Count);
         var callerLogin = context.Connection.Security.Effective.LoginName;
         foreach (var granteeName in granteeNames)
@@ -737,12 +738,11 @@ partial class Simulation
                     message: "Cannot grant, deny, or revoke permissions to sa, dbo, entity owner, information_schema, sys, or yourself.");
                 return;
             }
-            if (!simulation.TryResolveServerPrincipalId(granteeName, out var id))
+            if (!simulation.TryTakeServerPrincipal(context.Batch, granteeName, out var id))
                 throw SimulatedSqlException.CannotFindLogin(granteeName);
             grantee.Add(id);
         }
-        RecordServerSecurityUndo(context.Batch);
-        lock (simulation.ServerPermissions)
+        EditLogged(context.Batch, simulation.ServerPermissions, rows =>
         {
             foreach (var granteeId in grantee)
             {
@@ -766,21 +766,21 @@ partial class Simulation
                     switch (kind)
                     {
                         case PermissionStatementKind.Grant:
-                            _ = simulation.ServerPermissions.RemoveAll(p => Same(p) && p.State is PermissionState.Grant or PermissionState.GrantWithGrantOption or PermissionState.Deny);
-                            simulation.ServerPermissions.Add(new ServerPermission(granteeId, grantorId, canonical, code, PermissionState.Grant, permClass, majorId));
+                            _ = rows.RemoveAll(p => Same(p) && p.State is PermissionState.Grant or PermissionState.GrantWithGrantOption or PermissionState.Deny);
+                            rows.Add(new ServerPermission(granteeId, grantorId, canonical, code, PermissionState.Grant, permClass, majorId));
                             break;
                         case PermissionStatementKind.Deny:
                             // Server-scope DENY replaces the prior G row.
-                            _ = simulation.ServerPermissions.RemoveAll(Same);
-                            simulation.ServerPermissions.Add(new ServerPermission(granteeId, grantorId, canonical, code, PermissionState.Deny, permClass, majorId));
+                            _ = rows.RemoveAll(Same);
+                            rows.Add(new ServerPermission(granteeId, grantorId, canonical, code, PermissionState.Deny, permClass, majorId));
                             break;
                         default:
-                            _ = simulation.ServerPermissions.RemoveAll(Same);
+                            _ = rows.RemoveAll(Same);
                             break;
                     }
                 }
             }
-        }
+        });
     }
 }
 

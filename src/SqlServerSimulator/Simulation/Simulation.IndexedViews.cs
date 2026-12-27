@@ -148,10 +148,10 @@ partial class Simulation
                 throw SimulatedSqlException.DuplicateKeyOnCreate(qualifiedViewName, indexName, FormatIndexKeyValues(dupKey));
         }
 
-        StoredIndex[] before = [.. view.Indexes];
+        var before = view.Indexes.Items;
         var bases = view.ReferencedBaseTables;
         if (replaced is not null)
-            view.Indexes[view.Indexes.IndexOf(replaced)] = index;
+            view.Indexes.Replace(replaced, index);
         else
             view.Indexes.Add(index);
         this.RegisterViewDependencies(context.Batch, view);
@@ -160,8 +160,7 @@ partial class Simulation
         // against SQL Server 2025).
         RecordDdlUndo(context, () =>
         {
-            view.Indexes.Clear();
-            view.Indexes.AddRange(before);
+            view.Indexes.Refill(before);
             if (before.Length == 0)
                 DetachIndexedViewDependencies(view);
             else
@@ -189,9 +188,9 @@ partial class Simulation
     /// <paramref name="view"/> about to be enabled again, that the rows
     /// written while it was disabled leave a duplicate key in.
     /// </summary>
-    private void RequireUniqueViewKeys(BatchContext batch, View view, List<StoredIndex> indexes)
+    private void RequireUniqueViewKeys(BatchContext batch, View view, StoredIndex[] indexes)
     {
-        if (!indexes.Exists(static index => index is { IsUnique: true, IsDisabled: true }))
+        if (!Array.Exists(indexes, static index => index is { IsUnique: true, IsDisabled: true }))
             return;
         var (schema, rows) = this.MaterializeViewForEnforcement(batch, view);
         foreach (var index in indexes)

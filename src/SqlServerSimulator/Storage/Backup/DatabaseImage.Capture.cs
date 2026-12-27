@@ -85,13 +85,9 @@ partial class DatabaseImage
                 LoginSid = principal.LoginSid,
             });
         }
-        lock (database.Permissions)
-        {
-            foreach (var permission in database.Permissions)
-                image.Permissions.Add(permission);
-        }
-        lock (database.RoleMembers)
-            image.RoleMembers.AddRange(database.RoleMembers);
+        foreach (var permission in database.Permissions)
+            image.Permissions.Add(permission);
+        image.RoleMembers.AddRange(database.RoleMembers);
         foreach (var (key, value) in database.ExtendedProperties)
             image.ExtendedProperties.Add((key, value));
         image.CaptureKeys(database);
@@ -178,11 +174,11 @@ partial class DatabaseImage
             throw unsupported($"the full-text index on '{name}'");
         if (table.ChangeTracking is not null)
             throw unsupported($"change tracking on '{name}'");
-        if (table.XmlIndexes.Count != 0 || table.SpatialIndexes.Count != 0 || table.JsonIndexes.Count != 0 || table.VectorIndexes.Count != 0)
+        if (!table.XmlIndexes.IsEmpty || !table.SpatialIndexes.IsEmpty || !table.JsonIndexes.IsEmpty || !table.VectorIndexes.IsEmpty)
             throw unsupported($"an XML, spatial, JSON or vector index on '{name}'");
-        if (table.HypotheticalIndexes.Count != 0)
+        if (!table.HypotheticalIndexes.IsEmpty)
             throw unsupported($"a hypothetical index on '{name}'");
-        if (table.EdgeConstraints.Count != 0)
+        if (!table.EdgeConstraints.IsEmpty)
             throw unsupported($"an edge constraint on '{name}'");
         foreach (var column in table.Columns)
         {
@@ -721,7 +717,7 @@ partial class DatabaseImage
         void AddKey(int position)
         {
             var (kind, _, _, clustered, _, _) = type.PendingKeys[position];
-            var resolved = shape.KeyConstraints[position];
+            var resolved = shape.KeyConstraints.Items[position];
             sequence.Add((false, position, clustered ?? (kind == KeyConstraintKind.PrimaryKey && !type.PendingIndexes.Any(static index => index.IsClustered)), resolved.ObjectId));
         }
     }

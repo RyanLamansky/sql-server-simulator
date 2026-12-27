@@ -394,6 +394,12 @@ partial class Simulation
         // nothing state 8.
         if (obj is null)
             throw SimulatedSqlException.ExtendedPropertyTargetMissing(level1Label, state: schema.TryFindInSharedNamespace(level1Name, out _) ? (byte)9 : (byte)8);
+        // The property is a change to the object, held to the transaction's end,
+        // which may have gone while the statement waited for it (both probed
+        // 2026-12-27 against SQL Server 2025, a table's Sch-M).
+        batch.AcquireTransactionLock(obj.SchemaLock, LockMode.SchemaModification);
+        if (!schema.TryFindInSharedNamespace(level1Name, out var standing) || !ReferenceEquals(standing, obj))
+            throw SimulatedSqlException.ExtendedPropertyTargetMissing(level1Label, state: 8);
 
         var objLabel = $"{schema.Name}.{obj.Name}";
         if (level2Type is null)

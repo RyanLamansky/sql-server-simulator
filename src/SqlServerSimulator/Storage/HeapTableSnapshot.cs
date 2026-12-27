@@ -93,15 +93,15 @@ internal sealed class HeapTableSnapshot
         this.historyRetentionUnit = table.HistoryRetentionUnit;
         this.fullTextIndex = table.FullTextIndex;
         this.changeTracking = table.ChangeTracking;
-        this.keyConstraints = [.. table.KeyConstraints];
+        this.keyConstraints = table.KeyConstraints.Items;
         this.keyState = Array.ConvertAll(this.keyConstraints, key => (key.Name, key.IsDisabled, StorageOptions.Of(key)));
-        this.checkConstraints = [.. table.CheckConstraints];
+        this.checkConstraints = table.CheckConstraints.Items;
         this.checkState = Array.ConvertAll(this.checkConstraints, check => (check.Name, check.IsNotTrusted, check.IsDisabled, check.Definition, check.IsSystemNamed));
-        this.outgoingForeignKeys = [.. table.OutgoingForeignKeys];
-        this.incomingForeignKeys = [.. table.IncomingForeignKeys];
+        this.outgoingForeignKeys = table.OutgoingForeignKeys.Items;
+        this.incomingForeignKeys = table.IncomingForeignKeys.Items;
         this.foreignKeyState = [.. this.outgoingForeignKeys.Concat(this.incomingForeignKeys).Distinct()
             .Select(key => (key, key.Name, key.IsNotTrusted, key.IsDisabled))];
-        this.indexes = [.. table.Indexes];
+        this.indexes = table.Indexes.Items;
         this.indexState = Array.ConvertAll(this.indexes, index => (index.Name, index.IgnoreDupKey, index.IsDisabled, StorageOptions.Of(index), index.CompressionDelay, index.ColumnstoreArchive));
         this.indexKeyColumns = Array.ConvertAll(this.indexes, static index => (index.KeyColumns, (IndexKeyColumn[])index.KeyColumns.Clone()));
         List<int[]> positions = [];
@@ -115,21 +115,21 @@ internal sealed class HeapTableSnapshot
             Array.ConvertAll(state.Key.ChildColumnOrdinals, ordinal => state.Key.ChildTable.Columns[ordinal].ColumnId),
             Array.ConvertAll(state.Key.ReferencedColumnOrdinals, ordinal => state.Key.ReferencedTable.Columns[ordinal].ColumnId)));
         this.ordinals = [.. positions.Select(static live => (live, (int[])live.Clone()))];
-        this.userStatistics = [.. table.UserStatistics];
-        this.xmlIndexes = [.. table.XmlIndexes];
+        this.userStatistics = table.UserStatistics.Items;
+        this.xmlIndexes = table.XmlIndexes.Items;
         this.xmlOrdinals = Array.ConvertAll(this.xmlIndexes, static index => index.ColumnOrdinal);
-        this.spatialIndexes = [.. table.SpatialIndexes];
+        this.spatialIndexes = table.SpatialIndexes.Items;
         this.spatialOrdinals = Array.ConvertAll(this.spatialIndexes, static index => index.ColumnOrdinal);
-        this.jsonIndexes = [.. table.JsonIndexes];
+        this.jsonIndexes = table.JsonIndexes.Items;
         this.jsonIndexState = [.. table.JsonIndexes.Select(static index => (index.Name, index.ColumnOrdinal, index.IsDisabled))];
-        this.vectorIndexes = [.. table.VectorIndexes];
+        this.vectorIndexes = table.VectorIndexes.Items;
         this.vectorIndexState = [.. table.VectorIndexes.Select(static index => (index.Name, index.ColumnOrdinal))];
         this.triggers = database is null
             ? []
             : [.. database.Schemas.EnumerateValues().SelectMany(schema => schema.Triggers.EnumerateValues())
                 .Where(trigger => ReferenceEquals(trigger.Parent, table))
                 .Select(trigger => (trigger, trigger.IsDisabled))];
-        this.edgeConstraints = [.. table.EdgeConstraints];
+        this.edgeConstraints = table.EdgeConstraints.Items;
         this.periodColumns = table.PeriodColumns;
         this.heapOptions = StorageOptions.OfHeap(table);
         this.pageCompressed = table.PageCompressed;
@@ -175,14 +175,14 @@ internal sealed class HeapTableSnapshot
         table.FullTextIndex = this.fullTextIndex;
         table.ChangeTracking = this.changeTracking;
 
-        Refill(table.KeyConstraints, this.keyConstraints);
+        table.KeyConstraints.Refill(this.keyConstraints);
         for (var i = 0; i < this.keyConstraints.Length; i++)
         {
             var key = this.keyConstraints[i];
             (key.Name, key.IsDisabled, var options) = this.keyState[i];
             options.RestoreTo(key);
         }
-        Refill(table.CheckConstraints, this.checkConstraints);
+        table.CheckConstraints.Refill(this.checkConstraints);
         for (var i = 0; i < this.checkConstraints.Length; i++)
         {
             var check = this.checkConstraints[i];
@@ -199,17 +199,17 @@ internal sealed class HeapTableSnapshot
             if (!dropped.ReferencedTable.IncomingForeignKeys.Contains(dropped))
                 dropped.ReferencedTable.IncomingForeignKeys.Add(dropped);
         }
-        Refill(table.OutgoingForeignKeys, this.outgoingForeignKeys);
+        table.OutgoingForeignKeys.Refill(this.outgoingForeignKeys);
         foreach (var dropped in this.incomingForeignKeys.Except(table.IncomingForeignKeys))
         {
             if (!dropped.ChildTable.OutgoingForeignKeys.Contains(dropped))
                 dropped.ChildTable.OutgoingForeignKeys.Add(dropped);
         }
-        Refill(table.IncomingForeignKeys, this.incomingForeignKeys);
+        table.IncomingForeignKeys.Refill(this.incomingForeignKeys);
         foreach (var (key, keyName, isNotTrusted, isDisabled) in this.foreignKeyState)
             (key.Name, key.IsNotTrusted, key.IsDisabled) = (keyName, isNotTrusted, isDisabled);
 
-        table.Indexes = [.. this.indexes];
+        table.Indexes.Refill(this.indexes);
         for (var i = 0; i < this.indexes.Length; i++)
         {
             var index = this.indexes[i];
@@ -226,22 +226,22 @@ internal sealed class HeapTableSnapshot
             Find(key.ReferencedColumnOrdinals, key.ReferencedTable, referencedIds);
         }
         KeyLockGroup.FollowMovedColumns(table);
-        table.UserStatistics = [.. this.userStatistics];
-        Refill(table.XmlIndexes, this.xmlIndexes);
+        table.UserStatistics.Refill(this.userStatistics);
+        table.XmlIndexes.Refill(this.xmlIndexes);
         for (var i = 0; i < this.xmlIndexes.Length; i++)
             this.xmlIndexes[i].ColumnOrdinal = this.xmlOrdinals[i];
-        Refill(table.SpatialIndexes, this.spatialIndexes);
+        table.SpatialIndexes.Refill(this.spatialIndexes);
         for (var i = 0; i < this.spatialIndexes.Length; i++)
             this.spatialIndexes[i].ColumnOrdinal = this.spatialOrdinals[i];
-        Refill(table.JsonIndexes, this.jsonIndexes);
+        table.JsonIndexes.Refill(this.jsonIndexes);
         for (var i = 0; i < this.jsonIndexes.Length; i++)
             (this.jsonIndexes[i].Name, this.jsonIndexes[i].ColumnOrdinal, this.jsonIndexes[i].IsDisabled) = this.jsonIndexState[i];
-        Refill(table.VectorIndexes, this.vectorIndexes);
+        table.VectorIndexes.Refill(this.vectorIndexes);
         for (var i = 0; i < this.vectorIndexes.Length; i++)
             (this.vectorIndexes[i].Name, this.vectorIndexes[i].ColumnOrdinal) = this.vectorIndexState[i];
         foreach (var (trigger, isDisabled) in this.triggers)
             trigger.IsDisabled = isDisabled;
-        Refill(table.EdgeConstraints, this.edgeConstraints);
+        table.EdgeConstraints.Refill(this.edgeConstraints);
         table.PeriodColumns = this.periodColumns;
         this.heapOptions.RestoreToHeap(table);
         table.PageCompressed = this.pageCompressed;
@@ -343,11 +343,5 @@ internal sealed class HeapTableSnapshot
         }
 
         private static List<byte>? Copy(List<byte>? list) => list is null ? null : [.. list];
-    }
-
-    private static void Refill<T>(List<T> list, T[] contents)
-    {
-        list.Clear();
-        list.AddRange(contents);
     }
 }

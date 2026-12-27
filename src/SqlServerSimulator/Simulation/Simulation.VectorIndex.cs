@@ -77,7 +77,7 @@ partial class Simulation
             throw SimulatedSqlException.IncorrectSetOptions("CREATE VECTOR INDEX", setOptions);
         if (tableName.Leaf.StartsWith('#'))
             throw SimulatedSqlException.VectorIndexOnTempObject(tableName.Leaf);
-        if (!context.Batch.TryResolveTable(tableName, out var table) || table.IsTableVariable)
+        if (!TryResolveTableToChange(context.Batch, tableName, AdmitsIndex(context.Batch, tableName, state: 1), out var table) || table.IsTableVariable)
             throw SimulatedSqlException.CannotFindObjectForCreateIndex(tableName.ToString(), state: 1);
 
         var collation = context.Batch.CurrentDatabase.Collation;

@@ -172,17 +172,17 @@ partial class Simulation
             filterOrdinals);
         created.Statistics.HasPersistedSample = options.PersistSample;
         created.Statistics.AutoDrop = options.AutoDrop;
-        // A new list rather than an append, so a reader enumerating the old
-        // one meanwhile — CREATE STATISTICS takes no lock that keeps one off,
-        // as real's doesn't — isn't disturbed; a statistic a query
-        // auto-creates is added under the same lock.
-        lock (table)
-            table.UserStatistics = [.. table.UserStatistics, created];
-        RecordDdlUndo(context, () =>
+        // The table stays to the transaction's end (probed 2026-12-27 against
+        // SQL Server 2025: Sch-S), and another statement may have made a
+        // statistic of the name since the look above.
+        context.Batch.AcquireTransactionLock(table.SchemaLock, LockMode.SchemaStability);
+        _ = table.UserStatistics.Edit(statistics =>
         {
-            lock (table)
-                table.UserStatistics = table.UserStatistics.FindAll(statistic => statistic != created);
+            if (statistics.Exists(existing => collation.Equals(existing.Name, statisticsName)))
+                throw SimulatedSqlException.StatisticsAlreadyExist(table.Name, statisticsName);
+            statistics.Add(created);
         });
+        RecordDdlUndo(context, () => table.UserStatistics.Remove(created));
         table.NoteStatisticsCreated(statisticsName, context.CurrentDatabase.Collation);
 
         // Building the statistic evaluates a computed column over every row
@@ -226,33 +226,27 @@ partial class Simulation
             if (written.Count < 2)
                 throw SimulatedSqlException.CannotDropStatistics(written.ToString());
             var tableName = QualifierOf(written);
-            if (!context.Batch.TryResolveTable(tableName, out var table))
-                throw SimulatedSqlException.CannotDropStatistics(written.ToString());
-
-            table.OwningDatabase?.RejectWriteWhenReadOnly();
-            if (!PermissionEnforcement.HasObjectAlter(context.Batch, context.Batch.DatabaseFor(table), table.ObjectId, table.SchemaId))
-                throw SimulatedSqlException.CannotDropStatistics(written.ToString());
+            void admit(HeapTable target)
+            {
+                target.OwningDatabase?.RejectWriteWhenReadOnly();
+                if (!PermissionEnforcement.HasObjectAlter(context.Batch, context.Batch.DatabaseFor(target), target.ObjectId, target.SchemaId))
+                    throw SimulatedSqlException.CannotDropStatistics(written.ToString());
+            }
+            if (!TryResolveTableToChange(context.Batch, tableName, admit, out var table))
+                throw SimulatedSqlException.CannotDropStatistics(written.ToString(), state: 6);
 
             var collation = context.Batch.CurrentDatabase.Collation;
-            var index = table.UserStatistics.FindIndex(s => collation.Equals(s.Name, written.Leaf));
+            var statistics = table.UserStatistics.Items;
+            var index = Array.FindIndex(statistics, s => collation.Equals(s.Name, written.Leaf));
             // An index's statistic goes only with its index (Msg 3739, probed
             // 2026-10-05 against SQL Server 2025).
             if (index < 0 && table.IndexIdentities().Exists(identity => identity.Name is { } name && collation.Equals(name, written.Leaf)))
                 throw SimulatedSqlException.CannotDropIndexStatistics(written.ToString());
             if (index < 0)
                 throw SimulatedSqlException.CannotDropStatistics(written.ToString());
-            var dropped = table.UserStatistics[index];
-            lock (table)
-                table.UserStatistics = table.UserStatistics.FindAll(statistic => statistic != dropped);
-            RecordDdlUndo(context, () =>
-            {
-                lock (table)
-                {
-                    var restored = new List<UserStatistic>(table.UserStatistics);
-                    restored.Insert(Math.Min(index, restored.Count), dropped);
-                    table.UserStatistics = restored;
-                }
-            });
+            var dropped = statistics[index];
+            _ = table.UserStatistics.Remove(dropped);
+            RecordDdlUndo(context, () => table.UserStatistics.Insert(index, dropped));
             ExtendedEvents.XeObjectEvents.NoteIndex(context.Batch, ExtendedEvents.XeEventKind.ObjectDeleted, ExtendedEvents.XeObjectEvents.DatabaseOf(context.Batch, table), table.ObjectId, dropped.StatsId, dropped.Name, statistics: true);
             RecordDdlEvent(context, "DROP_STATISTICS", EventSchemaName(tableName), written.Leaf, "STATISTICS", table.Name, "TABLE");
         }

@@ -130,7 +130,9 @@ Each names what to go through; the linked doc has the why.
 
 - A lock belongs to `connection.LockOwner`, never `Session`, unless it is the whole session's (`SessionScope`) → [`locking.md`](../../docs/locking.md).
 - Request it through `LockManager.TryAcquire` and report a finished wait through `Simulation.RecordWait`, which are all the wait statistics and performance counters see.
-- A DDL statement takes `BatchContext.LockDefinitionName` and `LockDefinition` before it looks the name up → [`locking.md`](../../docs/locking.md).
+- A DDL statement takes `BatchContext.LockDefinitionName` and `LockDefinition` before it looks the name up, and one changing a table finds and locks it through `Simulation.TryResolveTableToChange` before it reads the table's indexes, constraints or columns → [`locking.md`](../../docs/locking.md#acquisition-sites).
+- A statement changing a principal, a membership or a permission locks it through `Simulation.SecurityLocks.cs` before it looks at it → [`locking.md`](../../docs/locking.md#security-changes-across-transactions).
+- A list on a table, view, database or the server that DDL changes is a `CopyOnWriteList<T>`, since metadata views and other sessions' statements read it under no lock.
 - A change to what a metadata view projects invalidates the cached rows (`Simulation.CatalogRows`) unless `BumpSchemaVersion` already does → [`catalog-views.md`](../../docs/catalog-views.md#cross-statement-row-cache-and-indexes).
 - New database or object state is captured in `DatabaseImage`, or refused there, or a restore silently drops it → [`backup-restore.md`](../../docs/backup-restore.md).
 

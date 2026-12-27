@@ -627,7 +627,7 @@ partial class Simulation
             if (pendingIndexes.Count > 0)
                 AddInlineIndexes(context.Batch, heapTable, tableName.ToString(), pendingIndexes, indexObjectIds);
             if (pendingEdgeConstraints.Count > 0)
-                heapTable.EdgeConstraints.AddRange(ResolveEdgeConstraints(context, heapTable, pendingEdgeConstraints));
+                heapTable.EdgeConstraints.AddRange([.. ResolveEdgeConstraints(context, heapTable, pendingEdgeConstraints)]);
         }
         catch
         {
@@ -1130,11 +1130,11 @@ partial class Simulation
         var qualifiedHistory = QualifyTableName(history, context.CurrentDatabase);
         if (history.PeriodColumns is not null && !history.PeriodInheritedFromBase)
             throw SimulatedSqlException.HistoryTableContainsPeriod(qualifiedHistory);
-        if (history.KeyConstraints.Count > 0 || history.Indexes.Any(i => i.IsUnique))
+        if (!history.KeyConstraints.IsEmpty || history.Indexes.Any(i => i.IsUnique))
             throw SimulatedSqlException.HistoryTableHasUniqueKeys(qualifiedHistory);
-        if (history.OutgoingForeignKeys.Count > 0)
+        if (!history.OutgoingForeignKeys.IsEmpty)
             throw SimulatedSqlException.HistoryTableHasForeignKeys(qualifiedHistory);
-        if (history.CheckConstraints.Count > 0)
+        if (!history.CheckConstraints.IsEmpty)
             throw SimulatedSqlException.HistoryTableHasConstraints(qualifiedHistory);
         if (history.Columns.Any(c => c.Identity is not null))
             throw SimulatedSqlException.HistoryTableHasIdentityColumn(qualifiedHistory);

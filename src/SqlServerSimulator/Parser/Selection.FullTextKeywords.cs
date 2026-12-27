@@ -91,10 +91,9 @@ partial class Selection
     /// key doesn't serve as its document ids: its rows take document ids in
     /// key order.
     /// </summary>
-    internal static void CrawlFullTextDocuments(HeapTable table)
+    internal static void CrawlFullTextDocuments(HeapTable table, Schemas.FullTextIndex index)
     {
-        var index = table.FullTextIndex!;
-        var keyStorageOrdinal = ResolveFullTextKeyOrdinal(table);
+        var keyStorageOrdinal = ResolveFullTextKeyOrdinal(table, index);
         if (Schemas.FullTextIndex.KeysItsDocuments(table.StoredColumns[keyStorageOrdinal].Type))
             return;
         List<SqlValue> keys = [];
@@ -111,10 +110,9 @@ partial class Selection
     /// that doesn't serve as its document ids its document id, in write order
     /// as real's crawl does.
     /// </summary>
-    internal static void NoteFullTextDocument(HeapTable table, ReadOnlySpan<byte> image)
+    internal static void NoteFullTextDocument(HeapTable table, Schemas.FullTextIndex index, ReadOnlySpan<byte> image)
     {
-        var index = table.FullTextIndex!;
-        var keyStorageOrdinal = ResolveFullTextKeyOrdinal(table);
+        var keyStorageOrdinal = ResolveFullTextKeyOrdinal(table, index);
         if (!Schemas.FullTextIndex.KeysItsDocuments(table.StoredColumns[keyStorageOrdinal].Type))
             _ = index.DocumentIdFor(RowDecoder.DecodeColumn(table.StoredColumns.AsSpan(), image, keyStorageOrdinal, table.Heap));
     }
@@ -170,7 +168,7 @@ partial class Selection
             if (catalog.Id == index.CatalogId)
                 accentSensitive = catalog.IsAccentSensitive;
         }
-        var keyStorageOrdinal = ResolveFullTextKeyOrdinal(table);
+        var keyStorageOrdinal = ResolveFullTextKeyOrdinal(table, index);
         var keyType = table.StoredColumns[keyStorageOrdinal].Type;
         var integerKey = Schemas.FullTextIndex.KeysItsDocuments(keyType);
         List<(SqlValue Key, byte[] Row)> rows = [];

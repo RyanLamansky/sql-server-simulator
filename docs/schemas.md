@@ -160,10 +160,9 @@ Routes through `Simulation.Drop.cs` alongside DROP TABLE / VIEW / FUNCTION / PRO
   Reuses `IsReservedSchemaName` from CreateSchema.
 - **Missing schema, no `IF EXISTS`** → **Msg 15151** (`"Cannot drop the schema '<n>', because it does not exist or you do not have permission."`).
   With `IF EXISTS`, the miss is silent (same shape as the temp-table / function / procedure variants).
-- **Non-empty schema** → **Msg 3729** (`"Cannot drop schema '<n>' because it is being referenced by object '<obj>'."`), which ends the batch (probed 2026-10-04 against SQL Server 2025).
-  Real SQL Server names the first dependent object the engine encounters in its dependency walk — often a PK / UNIQUE / CHECK constraint name rather than the table itself.
-  The simulator's `FirstSchemaResident` walks `Schema.SchemaObjects()` first (heap tables / views / functions / procedures / sequences / triggers) and falls through to `Schema.TableTypes` (which occupies the separate type namespace); it names the table (or first-found object) rather than a constraint, since auto-named constraints aren't tracked as standalone `SchemaObject`s.
-  Same Msg / wording prefix as the probe; the specific object-name suffix is a minor fidelity gap.
+- **Non-empty schema** → **Msg 3729** (`"Cannot drop schema '<n>' because it is being referenced by object '<obj>'."`), which ends the batch and dooms a transaction a `TRY` holds open (probed 2026-10-04 and 2026-12-27 against SQL Server 2025).
+  An object, a table type, an alias type or an XML schema collection keeps the schema, and is named in that order (`FirstSchemaResident`).
+  **Divergence**: real often names a table's key or `CHECK` constraint, where the table is named here.
 
 ## Synonyms (`CREATE SYNONYM` / `DROP SYNONYM`)
 
@@ -254,7 +253,7 @@ Any database principal will do, roles included.
 A principal the database doesn't carry is **Msg 15151**'s *user* variant (`Cannot find the user 'nobody', …`, distinct from the object variant a `GRANT` element reports), and a principal that owns a schema cannot be dropped — `DROP USER` / `DROP ROLE` is **Msg 15138** (`The database principal owns a schema in the database, and cannot be dropped.`).
 Written without a schema name the statement creates no schema and checks no owner — `CREATE SCHEMA AUTHORIZATION dbo` and `… AUTHORIZATION nobody` both succeed with `sys.schemas` unchanged — and its elements are created as they would be outside it, a `CREATE TABLE t` in `dbo` (probed 2026-10-21 against SQL Server 2025).
 
-**Every failure the statement meets as it runs carries a trailing Msg 2759** (`CREATE SCHEMA failed due to previous errors.`) — the duplicate-name Msg 2714, the owner's Msg 15151 and an element's own error alike — and the statement is **atomic**: an element that raises leaves neither the schema, its earlier elements nor the permission rows an earlier `GRANT` / `DENY` element wrote behind.
+**Every failure the statement meets as it runs carries a trailing Msg 2759** (`CREATE SCHEMA failed due to previous errors.`) — the duplicate-name Msg 2714, the owner's Msg 15151 and an element's own error alike — and the statement is **atomic**: an element that raises leaves neither the schema, its earlier elements nor the permission rows an earlier `GRANT` / `DENY` element wrote behind, and a statement refused for its name or owner makes no element.
 A syntax error inside the element list is the batch's parse failing instead, and stands alone (probed 2026-09-26).
 
 **`CREATE SCHEMA` is its batch's only statement**, not merely its first: a `;` ends the element list, and anything after it — a `SELECT`, a `CREATE TABLE`, a second `CREATE SCHEMA` — is Msg 156 (Msg 102 at a non-keyword) at its first token, failing the whole batch so the schema isn't created either (probed 2026-09-26).

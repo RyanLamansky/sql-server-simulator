@@ -151,6 +151,24 @@ internal static class LockDmvs
         var locks = batch.Connection.Simulation.LockManager;
         foreach (var row in EmitRowsForResource(locks, "OBJECT", dbId, string.Empty, table.ObjectId, table.ObjectId, 0, table.TableDataLock, waits.ByResource, FoldObjectModes(locks, table.TableDataLock)))
             yield return row;
+        List<LockRow> below;
+        try
+        {
+            below = PageRowAndKeyLocks(batch, table, dbId, waits);
+        }
+        catch (Exception torn) when (StorageLayout.IsTorn(torn))
+        {
+            // The session holding the table's row locks is changing its
+            // columns, and the view holds no lock to keep it from that.
+            below = [];
+        }
+        foreach (var row in below)
+            yield return row;
+    }
+
+    private static List<LockRow> PageRowAndKeyLocks(BatchContext batch, HeapTable table, int dbId, Waits waits)
+    {
+        var locks = batch.Connection.Simulation.LockManager;
         // A key or page lock names its index by id, which the catalog settles
         // when it first lists the table's indexes.
         table.SettleIndexIds();
@@ -174,10 +192,7 @@ internal static class LockDmvs
                     rows.Add((row, pages.PageOfAnchor(group, kv.Key)));
             }
         }
-        foreach (var row in PageRows(locks, table, dbId, waits, rows, pages, insertedPast))
-            yield return row;
-        foreach (var (row, _) in rows)
-            yield return row;
+        return [.. PageRows(locks, table, dbId, waits, rows, pages, insertedPast), .. rows.Select(static found => found.Row)];
     }
 
     /// <summary>

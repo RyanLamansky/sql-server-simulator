@@ -186,7 +186,7 @@ partial class Selection
     /// </summary>
     private static SimulatedSqlException? SpatialIndexHintRefusal(BatchContext batch, FromSource source, int index, FromSource[] sources, HeapTable table, List<BooleanExpression> conjuncts)
     {
-        if (source.WrittenHints?.IndexArguments is not { } arguments || table.SpatialIndexes.Count == 0)
+        if (source.WrittenHints?.IndexArguments is not { } arguments || table.SpatialIndexes.IsEmpty)
             return null;
         var collation = batch.CurrentDatabase.Collation;
         var spatial = table.SpatialIndexes.Find(candidate => arguments.Exists(argument => argument.Name is { } name ? collation.Equals(candidate.Name, name) : argument.Id == candidate.IndexId));

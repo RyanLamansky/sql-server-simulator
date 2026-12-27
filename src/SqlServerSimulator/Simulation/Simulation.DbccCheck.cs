@@ -527,9 +527,9 @@ partial class Simulation
             var tableText = $"{QuoteDbccName(SchemaNameOf(database, table))}.{QuoteDbccName(table.Name)}";
             var foreignKeys = table.OutgoingForeignKeys.FindAll(fk => namedConstraint is null ? allConstraints || !fk.IsDisabled : ReferenceEquals(fk, namedConstraint));
             var checks = table.CheckConstraints.FindAll(ck => namedConstraint is null ? allConstraints || !ck.IsDisabled : ReferenceEquals(ck, namedConstraint));
-            if (foreignKeys.Count > 0)
+            if (foreignKeys.Length > 0)
                 AddConstraintGroup(found, tableText, CollectForeignKeyViolations(table, foreignKeys), collation, cap);
-            if (checks.Count > 0)
+            if (checks.Length > 0)
                 AddConstraintGroup(found, tableText, CollectCheckViolations(batch, table, checks), collation, cap);
         }
 
@@ -583,7 +583,7 @@ partial class Simulation
     }
 
     /// <summary>Each row's first violated foreign key among <paramref name="foreignKeys"/>, over its child columns in key order.</summary>
-    private static List<(string Constraint, string? Where)> CollectForeignKeyViolations(HeapTable table, List<ForeignKey> foreignKeys)
+    private static List<(string Constraint, string? Where)> CollectForeignKeyViolations(HeapTable table, ForeignKey[] foreignKeys)
     {
         var violations = new List<(string, string?)>();
         foreach (var rowBytes in table.Heap.EnumerateRows())
@@ -607,11 +607,11 @@ partial class Simulation
     }
 
     /// <summary>Each row's first violated check constraint among <paramref name="checks"/>, over the columns it names in table order.</summary>
-    private static List<(string Constraint, string? Where)> CollectCheckViolations(BatchContext batch, HeapTable table, List<CheckConstraint> checks)
+    private static List<(string Constraint, string? Where)> CollectCheckViolations(BatchContext batch, HeapTable table, CheckConstraint[] checks)
     {
         var collation = batch.CurrentDatabase.Collation;
-        var referenced = new int[checks.Count][];
-        for (var c = 0; c < checks.Count; c++)
+        var referenced = new int[checks.Length][];
+        for (var c = 0; c < checks.Length; c++)
         {
             var ordinals = new SortedSet<int>();
             checks[c].Predicate.VisitOperandExpressions(operand => operand.VisitColumnReferences(name =>
@@ -634,7 +634,7 @@ partial class Simulation
         {
             for (var c = 0; c < values.Length; c++)
                 values[c] = ReadFullColumn(table, rowBytes, c);
-            for (var c = 0; c < checks.Count; c++)
+            for (var c = 0; c < checks.Length; c++)
             {
                 if (checks[c].Predicate.Run(runtime) != false)
                     continue;

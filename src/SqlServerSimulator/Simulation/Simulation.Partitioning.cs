@@ -411,6 +411,7 @@ partial class Simulation
             throw SimulatedSqlException.DataspacePermissionDenied();
         if (!database.PartitionFunctions.TryGetValue(name, out var function))
             throw SimulatedSqlException.PartitionObjectNotFound("alter", "function", name);
+        LockPartitionFunction(context.Batch, database, function);
         var boundary = ConvertPartitionBoundary(context.Batch, value, function.ParameterType, function.DeclaredMaxLength, 1);
         var boundaries = function.Boundaries;
         var position = Array.FindIndex(boundaries, existing => PartitionFunction.Compare(existing, boundary) >= 0);
@@ -466,9 +467,25 @@ partial class Simulation
     }
 
     /// <summary>
+    /// Holds <paramref name="function"/>, and every table on a scheme of it, to
+    /// the transaction's end, as real holds each in Sch-M while a split or
+    /// merge moves its rows.
+    /// </summary>
+    private static void LockPartitionFunction(BatchContext batch, Database database, PartitionFunction function)
+    {
+        batch.AcquireTransactionLock(function.ChangeLock, LockMode.SchemaModification);
+        bool OnFunction(PartitionPlacement? placement) => ReferenceEquals(placement?.Scheme.Function, function);
+        foreach (var table in database.Schemas.EnumerateValues().SelectMany(static schema => schema.HeapTables.EnumerateValues()).OrderBy(static table => table.ObjectId))
+        {
+            if (OnFunction(table.Partitioning) || table.KeyConstraints.Exists(key => OnFunction(key.Partitioning)) || table.Indexes.Exists(index => OnFunction(index.Partitioning)))
+                batch.AcquireTableRedefinitionLock(table);
+        }
+    }
+
+    /// <summary>
     /// Follows a split or merge of <paramref name="function"/> through the
     /// per-partition compression levels of every rowset placed on it
-    /// (<see cref="PartitionCompression.Reshape"/>).
+    /// (<see cref="PartitionCompression.Reshaped"/>).
     /// </summary>
     private static void ReshapePartitionCompression(Database database, PartitionFunction function, bool split, int slot, int splitPartition)
     {
@@ -479,23 +496,23 @@ partial class Simulation
             {
                 if (OnFunction(table.Partitioning))
                 {
-                    PartitionCompression.Reshape(table.HeapPartitionDataCompression, split, slot, splitPartition);
-                    PartitionCompression.Reshape(table.HeapPartitionXmlCompression, split, slot, splitPartition);
+                    table.HeapPartitionDataCompression = PartitionCompression.Reshaped(table.HeapPartitionDataCompression, split, slot, splitPartition);
+                    table.HeapPartitionXmlCompression = PartitionCompression.Reshaped(table.HeapPartitionXmlCompression, split, slot, splitPartition);
                 }
                 foreach (var key in table.KeyConstraints)
                 {
                     if (OnFunction(key.IsClustered ? table.Partitioning : key.Partitioning))
                     {
-                        PartitionCompression.Reshape(key.PartitionDataCompression, split, slot, splitPartition);
-                        PartitionCompression.Reshape(key.PartitionXmlCompression, split, slot, splitPartition);
+                        key.PartitionDataCompression = PartitionCompression.Reshaped(key.PartitionDataCompression, split, slot, splitPartition);
+                        key.PartitionXmlCompression = PartitionCompression.Reshaped(key.PartitionXmlCompression, split, slot, splitPartition);
                     }
                 }
                 foreach (var index in table.Indexes)
                 {
                     if (OnFunction(index.IsClustered ? table.Partitioning : index.Partitioning))
                     {
-                        PartitionCompression.Reshape(index.PartitionDataCompression, split, slot, splitPartition);
-                        PartitionCompression.Reshape(index.PartitionXmlCompression, split, slot, splitPartition);
+                        index.PartitionDataCompression = PartitionCompression.Reshaped(index.PartitionDataCompression, split, slot, splitPartition);
+                        index.PartitionXmlCompression = PartitionCompression.Reshaped(index.PartitionXmlCompression, split, slot, splitPartition);
                     }
                 }
             }
@@ -509,15 +526,14 @@ partial class Simulation
             return;
         var boundaries = function.Boundaries;
         var modifyDate = function.ModifyDate;
-        var schemeState = Array.ConvertAll(schemes, scheme => (scheme, Destinations: scheme.Destinations.ToArray(), scheme.NextUsed));
+        var schemeState = Array.ConvertAll(schemes, scheme => (scheme, Destinations: scheme.Destinations.Items, scheme.NextUsed));
         RecordDdlUndo(context, () =>
         {
             function.Boundaries = boundaries;
             function.ModifyDate = modifyDate;
             foreach (var (scheme, destinations, nextUsed) in schemeState)
             {
-                scheme.Destinations.Clear();
-                scheme.Destinations.AddRange(destinations);
+                scheme.Destinations.Refill(destinations);
                 scheme.NextUsed = nextUsed;
             }
         });
@@ -652,6 +668,7 @@ partial class Simulation
             throw SimulatedSqlException.DataspacePermissionDenied();
         if (!database.PartitionSchemes.TryGetValue(name, out var scheme))
             throw SimulatedSqlException.PartitionObjectNotFound("alter", "scheme", name);
+        context.Batch.AcquireTransactionLock(scheme.Function.ChangeLock, LockMode.SchemaModification);
         int? nextUsed = null;
         if (filegroup is not null)
         {

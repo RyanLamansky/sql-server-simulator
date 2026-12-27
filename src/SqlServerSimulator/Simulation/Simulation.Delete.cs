@@ -801,7 +801,7 @@ partial class Simulation
         || HasInsteadOfTrigger(batch, table, TriggerActions.Delete)
         || ViewWithInsteadOf(batch, sourceView, TriggerActions.Delete) is not null
         || table.SystemVersioning is not null
-        || table.IncomingForeignKeys.Count > 0
+        || !table.IncomingForeignKeys.IsEmpty
         || table.GraphKind == GraphTableKind.Node;
 
     /// <summary>The logical column values of the live row at an address, computed columns included.</summary>
@@ -880,7 +880,7 @@ partial class Simulation
         // DELETE action on every child table whose FK columns reference one
         // of the deleted rows. NO ACTION raises Msg 547; CASCADE recurses;
         // SET NULL / SET DEFAULT rewrite the child's FK columns.
-        if (table.IncomingForeignKeys.Count > 0 || table.GraphKind == GraphTableKind.Node)
+        if (!table.IncomingForeignKeys.IsEmpty || table.GraphKind == GraphTableKind.Node)
         {
             var oldRows = new List<SqlValue[]>(deleted.Count);
             foreach (var (_, _, oldFull) in deleted)
@@ -922,7 +922,7 @@ partial class Simulation
     internal static void DeleteRowAt(ParserContext context, HeapTable table, int pageIndex, int slotIndex, SqlValue[]? fullOld, UndoLog? undoLog, bool rowLocked = false)
     {
         table.OwningDatabase?.RejectWriteWhenReadOnly();
-        if (table.DependentIndexedViews.Count != 0)
+        if (!table.DependentIndexedViews.IsEmpty)
             NoteIndexedViewWrite(context.Batch, table, (pageIndex, slotIndex), fullOld ?? DecodeFullRow(table, table.Heap.ReadSlotBytes(pageIndex, slotIndex)!), after: null);
         table.ChangeTracking?.RecordRow(context.Batch, table, fullOld ?? DecodeFullRow(table, table.Heap.ReadSlotBytes(pageIndex, slotIndex)!), ChangeTrackingOperation.Delete);
         var lockable = IsLockableTable(table);

@@ -39,6 +39,7 @@ partial class Simulation
         if (!PermissionEnforcement.HoldsDatabasePermission(context.Batch, context.CurrentDatabase, "ALTER ANY APPLICATION ROLE"))
             throw SimulatedSqlException.UserDoesNotHavePermission();
         var database = context.CurrentDatabase;
+        LockNewPrincipal(context.Batch, database.SecurityLocks, name, PermissionChecker.ClassDatabase, connects: false);
         if (database.Principals.ContainsKey(name))
             throw SimulatedSqlException.PrincipalAlreadyExists(name, state: 11);
         if (password!.Length > PasswordHash.MaxClearTextChars)
@@ -47,14 +48,13 @@ partial class Simulation
         // (probed 2026-10-04 against SQL Server 2025: 'x' is Msg 33062).
         ValidateLoginPassword(name, password);
 
-        RecordSecurityUndo(context, database);
-        database.Principals[name] = new DatabasePrincipal(
-            database.AllocatePrincipalId(), name, ApplicationRoleTypeCode, "APPLICATION_ROLE",
+        StoreLogged(context.Batch, database.Principals, name, new DatabasePrincipal(
+            LockNewId(context.Batch, database.SecurityLocks, database.AllocatePrincipalId()), name, ApplicationRoleTypeCode, "APPLICATION_ROLE",
             isFixedRole: false, context.Batch.CurrentStatement.UtcNow)
         {
             DefaultSchemaName = defaultSchema ?? Database.DefaultSchemaName,
             PasswordHash = PasswordHash.EncryptLegacy(password),
-        };
+        });
         RecordDdlEvent(context, "CREATE_APPLICATION_ROLE", schemaName: null, name, "APPLICATION ROLE", masks: PasswordMask(passwordStart, passwordEnd),
             principalElements: PrincipalEventElements(database, database.Principals[name]));
         return true;
@@ -76,12 +76,13 @@ partial class Simulation
         context.CurrentDatabase.RejectWriteWhenReadOnly();
 
         var database = context.CurrentDatabase;
+        LockChangedPrincipal(context.Batch, database, name, newName);
         if (!PermissionEnforcement.HoldsDatabasePermission(context.Batch, database, "ALTER ANY APPLICATION ROLE")
             || !TryGetApplicationRole(database, name, out var role))
         {
             throw SimulatedSqlException.CannotAlterApplicationRole(name);
         }
-        RecordSecurityUndo(context, database);
+        RecordPrincipalUndo(context.Batch, database, role);
         if (password is not null)
         {
             if (password.Length > PasswordHash.MaxClearTextChars)
@@ -101,8 +102,8 @@ partial class Simulation
                 DefaultSchemaName = role.DefaultSchemaName,
                 PasswordHash = role.PasswordHash,
             };
-            _ = database.Principals.TryRemove(name, out _);
-            database.Principals[newName] = renamed;
+            StoreLogged(context.Batch, database.Principals, name, null);
+            StoreLogged(context.Batch, database.Principals, newName, renamed);
         }
         // The event names the role as the statement leaves it (probed
         // 2026-09-28 against SQL Server 2025).
@@ -127,17 +128,12 @@ partial class Simulation
         if (!PermissionEnforcement.HoldsDatabasePermission(context.Batch, context.CurrentDatabase, "ALTER ANY APPLICATION ROLE"))
             throw SimulatedSqlException.CannotDropApplicationRole(name);
         var database = context.CurrentDatabase;
+        LockDroppedPrincipal(context.Batch, database, name);
         if (!TryGetApplicationRole(database, name, out var role))
             throw SimulatedSqlException.CannotDropApplicationRole(name);
         Ownership.RejectDropOfOwner(database, role.PrincipalId);
         RejectDropOfGrantor(database, role.PrincipalId);
-        RecordSecurityUndo(context, database);
-        _ = database.Principals.TryRemove(name, out _);
-        lock (database.RoleMembers)
-            _ = database.RoleMembers.RemoveAll(m => m.RoleId == role.PrincipalId || m.MemberId == role.PrincipalId);
-        // The permissions it held go with it, as a user's do.
-        _ = database.Permissions.RemoveAll(p =>
-            p.GranteePrincipalId == role.PrincipalId || (p.Class == PermissionChecker.ClassDatabasePrincipal && p.MajorId == role.PrincipalId));
+        RemovePrincipal(context.Batch, database, role);
         RecordDdlEvent(context, "DROP_APPLICATION_ROLE", schemaName: null, name, "APPLICATION ROLE", principalElements: PrincipalEventElements(database, role, dropped: true));
         return true;
     }

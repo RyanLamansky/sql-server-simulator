@@ -1,6 +1,7 @@
 using SqlServerSimulator.Parser;
 using SqlServerSimulator.Parser.Tokens;
 using SqlServerSimulator.Schemas;
+using SqlServerSimulator.Storage;
 
 namespace SqlServerSimulator;
 
@@ -361,7 +362,7 @@ partial class Simulation
             // Server 2025: USER::[dbo].u is Msg 15151 naming 'dbo.u').
             if (targetName.Count > 1)
                 throw SimulatedSqlException.CannotFindSecurable(principalClassWord, targetName.ToString());
-            if (!database.Principals.TryGetValue(targetName.Leaf, out var targetPrincipal))
+            if (!TryFindPrincipal(context.Batch, database, targetName.Leaf, out var targetPrincipal))
                 throw SimulatedSqlException.CannotFindSecurable(principalClassWord, targetName.Leaf);
             if (principalClassWord == "application role")
             {
@@ -389,7 +390,7 @@ partial class Simulation
         // major_id). An unknown securable raises the 15151 object-variant.
         else if (permClass == PermissionChecker.ClassSchema)
         {
-            if (!database.Schemas.TryGetValue(objectSecurableName!.Value.Leaf, out var schema))
+            if (!context.Batch.TryFindSchema(database, objectSecurableName!.Value.Leaf, out var schema))
                 throw SimulatedSqlException.CannotFindSecurable("schema", objectSecurableName.Value.Leaf);
             permMajorId = schema.SchemaId;
         }
@@ -486,6 +487,32 @@ partial class Simulation
         // self, state 3 for the owner (probed 2026-10-04 against SQL Server
         // 2025).
         var effectivePrincipalId = context.Connection.Security.Effective.DatabasePrincipalId;
+        // The object stays, too, to the transaction's end (probed 2026-12-27
+        // against SQL Server 2025: a table's Sch-S).
+        if (securableObject is not null)
+            context.Batch.AcquireTransactionLock(securableObject.SchemaLock, LockMode.SchemaStability);
+        LockGrant(context.Batch, database.SecurityLocks,
+            () => cascade ? PrincipalsNamed(context.Batch, database, [.. granteeNames]).Concat(GranteesOn(database, permClass, permMajorId)) : PrincipalsNamed(context.Batch, database, [.. granteeNames]),
+            permClass, permMajorId);
+        // Another session may have dropped the securable while this one waited
+        // for it or for a grantee.
+        if (securableObject is not null && !StillStands(database, securableObject))
+            throw SimulatedSqlException.CannotFindObject(objectSecurableName!.Value.Leaf);
+        if (securablePrincipal is not null && !(database.Principals.TryGetValue(userSecurableName!.Value.Leaf, out var standing) && standing.PrincipalId == permMajorId))
+            throw SimulatedSqlException.CannotFindSecurable(principalClassWord, userSecurableName.Value.Leaf);
+        if (permClass == PermissionChecker.ClassSchema && !(database.Schemas.TryGetValue(objectSecurableName!.Value.Leaf, out var granted) && granted.SchemaId == permMajorId))
+            throw SimulatedSqlException.CannotFindSecurable("schema", objectSecurableName.Value.Leaf);
+        // A type by its id: a look at its name could wait for a DROP TYPE that
+        // waits for what is granted on it.
+        if (permClass == PermissionChecker.ClassType)
+        {
+            if (Ownership.TypeOwnerId(database, permMajorId) is null)
+                throw SimulatedSqlException.CannotFindType(objectSecurableName!.Value.Leaf);
+        }
+        else if (IsDerivedSecurableClass(permClass) && ResolveDerivedSecurable(context, database, permClass, objectSecurableName!.Value) != permMajorId)
+        {
+            throw SimulatedSqlException.CannotFindObject(objectSecurableName.Value.Leaf);
+        }
         var securableOwnerId = SecurableOwnerId(database, permClass, permMajorId, securableObject, securablePrincipal);
         var grantees = new List<DatabasePrincipal>(granteeNames.Count);
         foreach (var granteeName in granteeNames)
@@ -496,7 +523,7 @@ partial class Simulation
                     message: "Cannot grant, deny, or revoke permissions to sa, dbo, entity owner, information_schema, sys, or yourself.");
                 return true;
             }
-            if (!database.Principals.TryGetValue(granteeName, out var grantee))
+            if (!TryTakePrincipal(context.Batch, database, granteeName, out var grantee))
                 throw SimulatedSqlException.CannotFindUser(granteeName);
             if (grantee.IsFixedRole && grantee.PrincipalId != Database.PublicPrincipalId)
                 throw SimulatedSqlException.GrantToSpecialRole();
@@ -598,27 +625,29 @@ partial class Simulation
             ? RenderPermissionEvent(context, database, kind, permissions, granteeNames, permClass, permMajorId, securableObject, objectSecurableName,
                 revokeGrantOptionOnly, withGrantOption, cascade, asGrantor)
             : null;
-        RecordSecurityUndo(context, database);
-        foreach (var grantee in grantees)
+        EditLogged(context.Batch, database.Permissions.Rows, rows =>
         {
-            foreach (var (permName, columns) in permissions)
+            foreach (var grantee in grantees)
             {
-                if (columns is null)
+                foreach (var (permName, columns) in permissions)
                 {
-                    ApplyOnePermission(database, kind, revokeGrantOptionOnly, cascade, withGrantOption,
-                        permClass, permMajorId, minorId: 0, CanonicalPermissionName(permName), grantee.PrincipalId, recordedGrantor);
-                    continue;
-                }
-                // Column-level grant: one row per named column, minor_id =
-                // 1-based column ordinal (sys.columns.column_id).
-                foreach (var columnName in columns)
-                {
-                    var minorId = ResolveColumnMinorId(securableObject, columnName);
-                    ApplyOnePermission(database, kind, revokeGrantOptionOnly, cascade, withGrantOption,
-                        permClass, permMajorId, minorId, CanonicalPermissionName(permName), grantee.PrincipalId, recordedGrantor);
+                    if (columns is null)
+                    {
+                        ApplyOnePermission(database, rows, kind, revokeGrantOptionOnly, cascade, withGrantOption,
+                            permClass, permMajorId, minorId: 0, CanonicalPermissionName(permName), grantee.PrincipalId, recordedGrantor);
+                        continue;
+                    }
+                    // Column-level grant: one row per named column, minor_id =
+                    // 1-based column ordinal (sys.columns.column_id).
+                    foreach (var columnName in columns)
+                    {
+                        var minorId = ResolveColumnMinorId(securableObject, columnName);
+                        ApplyOnePermission(database, rows, kind, revokeGrantOptionOnly, cascade, withGrantOption,
+                            permClass, permMajorId, minorId, CanonicalPermissionName(permName), grantee.PrincipalId, recordedGrantor);
+                    }
                 }
             }
-        }
+        });
         if (context.Simulation.RunningAudits is not null)
         {
             var verb = kind switch
@@ -806,6 +835,7 @@ partial class Simulation
     {
         PermissionChecker.ClassObject when securableObject is not null => Ownership.EffectiveOwnerId(database, securableObject),
         PermissionChecker.ClassSchema => Ownership.SchemaOwnerId(database, permMajorId),
+        PermissionChecker.ClassType => Ownership.TypeOwnerId(database, permMajorId) ?? Database.DboPrincipalId,
         PermissionChecker.ClassDatabasePrincipal when securablePrincipal is not null =>
             securablePrincipal.TypeCode == "R" ? securablePrincipal.OwningPrincipalId : securablePrincipal.PrincipalId,
         PermissionChecker.ClassSymmetricKey => database.EncryptionKeys.SymmetricKeyById(permMajorId)?.PrincipalId ?? Database.DboPrincipalId,
@@ -903,7 +933,7 @@ partial class Simulation
     /// without CASCADE (probed 2026-09-29 against SQL Server 2025, delegations or
     /// none, table, column, schema and type scope alike).
     /// </summary>
-    private static void ApplyOnePermission(Database database, PermissionStatementKind kind, bool revokeGrantOptionOnly, bool cascade, bool withGrantOption,
+    private static void ApplyOnePermission(Database database, List<DatabasePermission> rows, PermissionStatementKind kind, bool revokeGrantOptionOnly, bool cascade, bool withGrantOption,
         byte permClass, int permMajorId, int minorId, string permName, int granteeId, int grantorId)
     {
         var permEnum = Permission.Resolve(permName);
@@ -931,7 +961,7 @@ partial class Simulation
         // GRANT OPTION under its WITH GRANT OPTION, a DENY under its DENY —
         // and an object-wide GRANT keeps the column grant options it doesn't
         // reach (probed 2026-10-15 against SQL Server 2025).
-        bool ObjectStateIs(params PermissionState[] states) => minorId != 0 && database.Permissions.Exists(p =>
+        bool ObjectStateIs(params PermissionState[] states) => minorId != 0 && rows.Exists(p =>
             p.MinorId == 0 && p.GranteePrincipalId == granteeId && Array.IndexOf(states, p.State) >= 0
             && p.IsFor(permClass, permMajorId, permEnum, permName, database));
 
@@ -943,11 +973,11 @@ partial class Simulation
                 // row had — a DENY included, and a plain GRANT after a WITH
                 // GRANT OPTION downgrades W→G (probed 2026-09-28 against SQL
                 // Server 2025).
-                _ = database.Permissions.RemoveAll(p => FromGrantor(p, PermissionState.Grant) || FromGrantor(p, PermissionState.Deny) || FromGrantor(p, PermissionState.Revoke)
+                _ = rows.RemoveAll(p => FromGrantor(p, PermissionState.Grant) || FromGrantor(p, PermissionState.Deny) || FromGrantor(p, PermissionState.Revoke)
                     || (FromGrantor(p, PermissionState.GrantWithGrantOption) && (withGrantOption || p.MinorId == minorId)));
                 if (withGrantOption ? ObjectStateIs(PermissionState.GrantWithGrantOption) : ObjectStateIs(PermissionState.Grant, PermissionState.GrantWithGrantOption))
                     break;
-                database.Permissions.Add(new DatabasePermission(
+                rows.Add(new DatabasePermission(
                     permClass, permMajorId, minorId, granteePrincipalId: granteeId,
                     grantorPrincipalId: grantorId, permission: permEnum,
                     state: withGrantOption ? PermissionState.GrantWithGrantOption : PermissionState.Grant, permissionName: storedName));
@@ -959,55 +989,55 @@ partial class Simulation
                 // CASCADE it also takes back what the grantee granted on. An
                 // object-wide DENY over a column's grant option needs CASCADE
                 // as a REVOKE of it would (probed 2026-10-15).
-                if (minorId == 0 && !cascade && database.Permissions.Exists(p => p.MinorId != 0 && FromGrantor(p, PermissionState.GrantWithGrantOption)))
+                if (minorId == 0 && !cascade && rows.Exists(p => p.MinorId != 0 && FromGrantor(p, PermissionState.GrantWithGrantOption)))
                     throw SimulatedSqlException.RevokeRequiresCascade();
-                _ = database.Permissions.RemoveAll(p => FromGrantor(p, PermissionState.Grant) || FromGrantor(p, PermissionState.GrantWithGrantOption) || FromGrantor(p, PermissionState.Deny) || FromGrantor(p, PermissionState.Revoke));
+                _ = rows.RemoveAll(p => FromGrantor(p, PermissionState.Grant) || FromGrantor(p, PermissionState.GrantWithGrantOption) || FromGrantor(p, PermissionState.Deny) || FromGrantor(p, PermissionState.Revoke));
                 if (ObjectStateIs(PermissionState.Deny))
                     break;
-                database.Permissions.Add(new DatabasePermission(
+                rows.Add(new DatabasePermission(
                     permClass, permMajorId, minorId, granteePrincipalId: granteeId,
                     grantorPrincipalId: grantorId, permission: permEnum, state: PermissionState.Deny, permissionName: storedName));
                 if (cascade)
-                    CascadeRemoveDelegations(database, granteeId, permClass, permMajorId, permName);
+                    CascadeRemoveDelegations(database, rows, granteeId, permClass, permMajorId, permName);
                 break;
 
             case PermissionStatementKind.Revoke when revokeGrantOptionOnly:
                 // REVOKE GRANT OPTION FOR: downgrade W→G. With CASCADE, also
                 // remove the rows this grantee delegated. Without CASCADE, a
                 // W row with delegations raises Msg 4611.
-                var wRow = database.Permissions.Find(p => FromGrantor(p, PermissionState.GrantWithGrantOption));
+                var wRow = rows.Find(p => FromGrantor(p, PermissionState.GrantWithGrantOption));
                 if (wRow is null)
                     return;
                 if (!cascade)
                     throw SimulatedSqlException.RevokeRequiresCascade();
-                _ = database.Permissions.Remove(wRow);
-                database.Permissions.Add(new DatabasePermission(
+                _ = rows.Remove(wRow);
+                rows.Add(new DatabasePermission(
                     permClass, permMajorId, minorId, granteePrincipalId: granteeId,
                     grantorPrincipalId: grantorId, permission: permEnum, state: PermissionState.Grant, permissionName: storedName));
                 if (cascade)
-                    CascadeRemoveDelegations(database, granteeId, permClass, permMajorId, permName);
+                    CascadeRemoveDelegations(database, rows, granteeId, permClass, permMajorId, permName);
                 break;
 
             default:
                 // Plain REVOKE removes both G/W and D rows for the triple.
-                var grantable = database.Permissions.Find(p => FromGrantor(p, PermissionState.GrantWithGrantOption));
+                var grantable = rows.Find(p => FromGrantor(p, PermissionState.GrantWithGrantOption));
                 if (grantable is not null && !cascade)
                     throw SimulatedSqlException.RevokeRequiresCascade();
-                _ = database.Permissions.RemoveAll(p => FromGrantor(p, PermissionState.Grant) || FromGrantor(p, PermissionState.GrantWithGrantOption) || FromGrantor(p, PermissionState.Deny) || Matches(p, PermissionState.Revoke));
+                _ = rows.RemoveAll(p => FromGrantor(p, PermissionState.Grant) || FromGrantor(p, PermissionState.GrantWithGrantOption) || FromGrantor(p, PermissionState.Deny) || Matches(p, PermissionState.Revoke));
                 // A column revoked out of the same grantee's table-level grant
                 // is remembered as an R row, which keeps that grant (and the
                 // grantee's schema and database ones) off the column (probed
                 // 2026-10-04 against SQL Server 2025).
-                if (minorId != 0 && database.Permissions.Exists(p =>
+                if (minorId != 0 && rows.Exists(p =>
                     p.MinorId == 0 && p.GranteePrincipalId == granteeId && p.State is PermissionState.Grant or PermissionState.GrantWithGrantOption
                     && p.IsFor(permClass, permMajorId, permEnum, permName, database)))
                 {
-                    database.Permissions.Add(new DatabasePermission(
+                    rows.Add(new DatabasePermission(
                         permClass, permMajorId, minorId, granteePrincipalId: granteeId,
                         grantorPrincipalId: grantorId, permission: permEnum, state: PermissionState.Revoke, permissionName: storedName));
                 }
                 if (cascade)
-                    CascadeRemoveDelegations(database, granteeId, permClass, permMajorId, permName);
+                    CascadeRemoveDelegations(database, rows, granteeId, permClass, permMajorId, permName);
                 break;
         }
     }
@@ -1016,7 +1046,7 @@ partial class Simulation
     /// Removes the whole delegation subtree rooted at <paramref name="granteeId"/>:
     /// every row this grantee granted for the permission, transitively.
     /// </summary>
-    private static void CascadeRemoveDelegations(Database database, int granteeId, byte permClass, int permMajorId, string permName)
+    private static void CascadeRemoveDelegations(Database database, List<DatabasePermission> rows, int granteeId, byte permClass, int permMajorId, string permName)
     {
         var permEnum = Permission.Resolve(permName);
         var frontier = new Queue<int>();
@@ -1025,14 +1055,14 @@ partial class Simulation
         while (frontier.Count > 0)
         {
             var grantor = frontier.Dequeue();
-            var delegated = database.Permissions.FindAll(p =>
+            var delegated = rows.FindAll(p =>
                 p.GrantorPrincipalId == grantor && p.IsFor(permClass, permMajorId, permEnum, permName, database));
             foreach (var row in delegated)
             {
                 if (visited.Add(row.GranteePrincipalId))
                     frontier.Enqueue(row.GranteePrincipalId);
             }
-            _ = database.Permissions.RemoveAll(p =>
+            _ = rows.RemoveAll(p =>
                 p.GrantorPrincipalId == grantor && p.IsFor(permClass, permMajorId, permEnum, permName, database));
         }
     }
@@ -1173,6 +1203,18 @@ partial class Simulation
             or PermissionChecker.ClassSymmetricKey or PermissionChecker.ClassCertificate or PermissionChecker.ClassAsymmetricKey
             or PermissionChecker.ClassScopedCredential;
 
+    // Whether the object is still in its schema, asked without its name's lock,
+    // which a session dropping it may hold while it waits for this one.
+    private static bool StillStands(Database database, SchemaObject target)
+    {
+        foreach (var (_, schema) in database.Schemas)
+        {
+            if (schema.SchemaId == target.SchemaId)
+                return schema.TryFindInSharedNamespace(target.Name, out var standing) && ReferenceEquals(standing, target);
+        }
+        return false;
+    }
+
     /// <summary>
     /// Resolves a <c>TYPE::</c>, <c>XML SCHEMA COLLECTION::</c> or
     /// <c>FULLTEXT CATALOG::</c> securable to the id its permission rows key on
@@ -1231,22 +1273,26 @@ partial class Simulation
                     ? route.Id
                     : throw SimulatedSqlException.BrokerObjectNotFound("find", "route", name.Leaf);
             case PermissionChecker.ClassSymmetricKey:
+                _ = FindSettledKey(batch, database, permClass, name.Leaf);
                 return database.EncryptionKeys.SymmetricKeys.TryGetValue(name.Leaf, out var key)
                     && PermissionEnforcement.SeesKey(batch, database, PermissionChecker.ClassSymmetricKey, key.Id, key.PrincipalId)
                     ? key.Id
                     : throw SimulatedSqlException.CannotFindKey("find", "symmetric key", name.Leaf);
             case PermissionChecker.ClassCertificate:
+                _ = FindSettledKey(batch, database, permClass, name.Leaf);
                 return database.EncryptionKeys.Certificates.TryGetValue(name.Leaf, out var certificate)
                     && PermissionEnforcement.SeesKey(batch, database, PermissionChecker.ClassCertificate, certificate.Id, certificate.PrincipalId)
                     ? certificate.Id
                     : throw SimulatedSqlException.CannotFindKey("find", "certificate", name.Leaf);
             case PermissionChecker.ClassAsymmetricKey:
+                _ = FindSettledKey(batch, database, permClass, name.Leaf);
                 return database.EncryptionKeys.AsymmetricKeys.TryGetValue(name.Leaf, out var asymmetricKey)
                     && PermissionEnforcement.SeesKey(batch, database, PermissionChecker.ClassAsymmetricKey, asymmetricKey.Id, asymmetricKey.PrincipalId)
                     ? asymmetricKey.Id
                     : throw SimulatedSqlException.CannotFindKey("find", "asymmetric key", name.Leaf);
             case PermissionChecker.ClassScopedCredential:
                 // Probed 2026-10-21 against SQL Server 2025.
+                _ = FindSettledKey(batch, database, permClass, name.Leaf);
                 return database.EncryptionKeys.ScopedCredentials.TryGetValue(name.Leaf, out var credential)
                     && PermissionEnforcement.SeesKey(batch, database, PermissionChecker.ClassScopedCredential, credential.Id, credential.PrincipalId)
                     ? credential.Id

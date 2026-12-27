@@ -222,6 +222,16 @@ internal sealed class CatalogView(
     internal bool ListsObjects;
 
     /// <summary>
+    /// The lists of principals, memberships or permissions this view reads,
+    /// whose rows another transaction's uncommitted change to one holds as
+    /// <see cref="ListsObjects"/>' does; empty for a view of anything else.
+    /// Those of the server where <see cref="ListsServerSecurity"/> is set.
+    /// </summary>
+    internal SecurityLockKey[] ListsSecurity = [];
+
+    internal bool ListsServerSecurity;
+
+    /// <summary>
     /// How a restricted session's server-state gate treats this DMV;
     /// <see langword="null"/> for every non-DMV view and the three ungated DMVs
     /// (<c>sys.dm_os_host_info</c> / <c>sys.fn_helpcollations</c> /

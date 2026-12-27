@@ -177,7 +177,7 @@ partial class Simulation
             return true;
 
         RejectFullTextDdlInTransaction(context, "ALTER FULLTEXT INDEX");
-        if (!context.Batch.TryResolveTable(tableName, out var table))
+        if (!TryResolveTableToChange(context.Batch, tableName, static _ => { }, out var table))
             throw SimulatedSqlException.InvalidObjectName(tableName, state: 52);
         if (table.FullTextIndex is not { } index)
             throw SimulatedSqlException.FullTextIndexMissing(tableName.ToString(), state: 2);
@@ -188,7 +188,7 @@ partial class Simulation
         switch (action)
         {
             case AlterFullTextIndexAction.Enable:
-                if (index.Columns.Count == 0)
+                if (index.Columns.IsEmpty)
                     throw SimulatedSqlException.FullTextIndexHasNoColumns(table.Name);
                 index.IsEnabled = true;
                 break;
@@ -225,16 +225,16 @@ partial class Simulation
                 if (noPopulation && tracking != FullTextChangeTracking.Off)
                     throw SimulatedSqlException.FullTextNoPopulationWithChangeTracking();
                 var added = ResolveFullTextColumns(context, table, addSpecs, index.Columns, missingState: 4);
-                if (index.Columns.Count == 0)
+                if (index.Columns.IsEmpty)
                     index.IsEnabled = true;
-                index.Columns.AddRange(added);
+                index.Columns.AddRange([.. added]);
                 break;
             case AlterFullTextIndexAction.Drop:
                 if (noPopulation && tracking != FullTextChangeTracking.Off)
                     throw SimulatedSqlException.FullTextNoPopulationWithChangeTracking();
                 var dropped = IndexedColumnIds(context, table, index, dropNames);
                 _ = index.Columns.RemoveAll(c => dropped.Contains(c.ColumnId));
-                if (index.Columns.Count == 0)
+                if (index.Columns.IsEmpty)
                     index.IsEnabled = false;
                 break;
             case AlterFullTextIndexAction.AlterColumn:

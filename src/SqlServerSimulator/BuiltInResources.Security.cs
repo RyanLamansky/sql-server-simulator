@@ -971,12 +971,8 @@ internal static partial class BuiltInResources
     /// </summary>
     private static IEnumerable<SqlValue[]> EnumerateSysServerRoleMembers(Parser.BatchContext batch, Database database)
     {
-        (int RoleId, int MemberId)[] snapshot;
-        var members = batch.Connection.Simulation.ServerRoleMembers;
-        lock (members)
-            snapshot = [.. members];
         var visibility = ServerPrincipalVisibility(batch);
-        foreach (var (roleId, memberId) in snapshot)
+        foreach (var (roleId, memberId) in batch.Connection.Simulation.ServerRoleMembers)
         {
             if (visibility is null || roleId <= Simulation.FixedServerPrincipalIdMax || (visibility(roleId) && visibility(memberId)))
                 yield return [SqlValue.FromInt32(roleId), SqlValue.FromInt32(memberId)];
@@ -998,15 +994,11 @@ internal static partial class BuiltInResources
         var serverDesc = SqlValue.FromNVarchar("SERVER");
         var principalDesc = SqlValue.FromNVarchar("SERVER_PRINCIPAL");
         var zeroMajor = SqlValue.FromInt32(0);
-        ServerPermission[] snapshot;
-        var permissions = batch.Connection.Simulation.ServerPermissions;
-        lock (permissions)
-            snapshot = [.. permissions];
         // A restricted session sees the rows granted to a principal it can
         // see — sa's, public's and its own for a bare login (probed 2026-09-29
         // against SQL Server 2025).
         var visibility = ServerPrincipalVisibility(batch);
-        foreach (var perm in snapshot)
+        foreach (var perm in batch.Connection.Simulation.ServerPermissions)
         {
             if (visibility is not null && !visibility(perm.GranteeId))
                 continue;

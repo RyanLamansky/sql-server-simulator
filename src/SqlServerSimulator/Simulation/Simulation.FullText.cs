@@ -212,7 +212,7 @@ partial class Simulation
                 existing.IsDefault = false;
         }
 
-        var id = context.CurrentDatabase.AllocateFullTextCatalogId();
+        var id = LockNewSecurable(context.Batch, context.CurrentDatabase, PermissionChecker.ClassFulltextCatalog, context.CurrentDatabase.AllocateFullTextCatalogId());
         context.CurrentDatabase.FullTextCatalogs[name] = new FullTextCatalog(
             id, name, asDefault, accentSensitive, ownerId,
             context.Batch.CurrentStatement.UtcNow);
@@ -310,7 +310,7 @@ partial class Simulation
         // Real splits the refusal by state: 49 for a name that resolves to
         // nothing, 48 for a temporary table (probed 2026-09-26). A view that
         // isn't indexed is Msg 9960 (probed 2026-10-05).
-        if (!context.Batch.TryResolveTable(tableName, out var table))
+        if (!TryResolveTableToChange(context.Batch, tableName, static _ => { }, out var table))
         {
             throw context.Batch.TryResolveView(tableName, out _)
                 ? SimulatedSqlException.FullTextViewNotIndexed(tableName.ToString())
@@ -351,7 +351,7 @@ partial class Simulation
         if (options.NoPopulation && options.ChangeTracking != FullTextChangeTracking.Off)
             throw SimulatedSqlException.FullTextNoPopulationWithChangeTracking(state: 1);
 
-        table.FullTextIndex = new FullTextIndex(catalog.Id, keyIndexName, uniqueIndexId, columns)
+        var index = new FullTextIndex(catalog.Id, keyIndexName, uniqueIndexId, columns)
         {
             ChangeTracking = options.ChangeTracking,
             StoplistOff = options.StoplistOff,
@@ -360,7 +360,8 @@ partial class Simulation
             InternalTableObjectIds = [.. Enumerable.Range(0, 5).Select(_ => context.CurrentDatabase.AllocateObjectId())],
             CreateDate = context.Batch.CurrentStatement.UtcNow,
         };
-        Selection.CrawlFullTextDocuments(table);
+        table.FullTextIndex = index;
+        Selection.CrawlFullTextDocuments(table, index);
         // Change tracking can't follow WRITETEXT / UPDATETEXT into a legacy
         // LOB column, which real warns about as the index is created.
         if (options.ChangeTracking != FullTextChangeTracking.Off
@@ -383,9 +384,10 @@ partial class Simulation
     private static int ResolveFullTextKeyIndex(ParserContext context, HeapTable table, string keyIndexName)
     {
         var collation = context.Batch.CurrentDatabase.Collation;
-        for (var ki = 0; ki < table.KeyConstraints.Count; ki++)
+        var constraints = table.KeyConstraints.Items;
+        for (var ki = 0; ki < constraints.Length; ki++)
         {
-            var constraint = table.KeyConstraints[ki];
+            var constraint = constraints[ki];
             if (!collation.Equals(constraint.Name, keyIndexName))
                 continue;
             if (constraint.FullOrdinals.Length != 1 || constraint.IsDisabled)
@@ -394,16 +396,17 @@ partial class Simulation
                 throw SimulatedSqlException.FullTextKeyIndexInvalid(keyIndexName, state: 3);
             return ki + 1;
         }
-        for (var ii = 0; ii < table.Indexes.Count; ii++)
+        var indexes = table.Indexes.Items;
+        for (var ii = 0; ii < indexes.Length; ii++)
         {
-            var index = table.Indexes[ii];
+            var index = indexes[ii];
             if (!collation.Equals(index.Name, keyIndexName))
                 continue;
             if (!index.IsUnique || index.KeyColumns.Length != 1 || index.Filter is not null || index.IsDisabled)
                 throw SimulatedSqlException.FullTextKeyIndexInvalid(keyIndexName, state: 2);
             if (table.Columns[index.KeyFullOrdinals[0]].Nullable)
                 throw SimulatedSqlException.FullTextKeyIndexInvalid(keyIndexName, state: 3);
-            return table.KeyConstraints.Count + ii + 1;
+            return table.KeyConstraints.Items.Length + ii + 1;
         }
         throw SimulatedSqlException.FullTextKeyIndexInvalid(keyIndexName, state: 1);
     }
@@ -511,7 +514,7 @@ partial class Simulation
     /// <paramref name="existing"/> Msg 7672, and <c>STATISTICAL_SEMANTICS</c>
     /// Msg 41209.
     /// </summary>
-    private static List<FullTextIndexColumn> ResolveFullTextColumns(ParserContext context, HeapTable table, List<FullTextColumnSpec> specs, List<FullTextIndexColumn> existing, byte missingState)
+    private static List<FullTextIndexColumn> ResolveFullTextColumns(ParserContext context, HeapTable table, List<FullTextColumnSpec> specs, CopyOnWriteList<FullTextIndexColumn> existing, byte missingState)
     {
         var collation = context.Batch.CurrentDatabase.Collation;
         var columns = new List<FullTextIndexColumn>(specs.Count);
@@ -768,15 +771,18 @@ partial class Simulation
         RejectFullTextDdlInTransaction(context, "DROP FULLTEXT INDEX");
         context.CurrentDatabase.RejectFullTextWriteWhenReadOnly(state: 105);
 
-        if (!context.Batch.TryResolveTable(tableName, out var table))
-            throw SimulatedSqlException.InvalidObjectName(tableName);
-        if (table.FullTextIndex is null)
-            throw SimulatedSqlException.FullTextIndexMissing(tableName.ToString(), state: 5);
         // Dropping the index takes ALTER on the table; real answers a denial
         // as though the index were missing, at state 3 (probed 2026-10-05
         // against SQL Server 2025).
-        if (PermissionEnforcement.SchemaObjectDenial(context.Batch, "ALTER", table) is not null)
-            throw SimulatedSqlException.FullTextIndexMissing(tableName.ToString(), state: 3);
+        void admit(HeapTable target)
+        {
+            if (target.FullTextIndex is not null && PermissionEnforcement.SchemaObjectDenial(context.Batch, "ALTER", target) is not null)
+                throw SimulatedSqlException.FullTextIndexMissing(tableName.ToString(), state: 3);
+        }
+        if (!TryResolveTableToChange(context.Batch, tableName, admit, out var table))
+            throw SimulatedSqlException.InvalidObjectName(tableName);
+        if (table.FullTextIndex is null)
+            throw SimulatedSqlException.FullTextIndexMissing(tableName.ToString(), state: 5);
         table.FullTextIndex = null;
         RecordDdlEvent(context, "DROP_FULLTEXT_INDEX", EventSchemaName(tableName), tableName.Leaf, "TABLE");
         return true;

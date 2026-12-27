@@ -155,6 +155,44 @@ public sealed class LockResourceTests
         await holderTask;
     }
 
+    /// <summary>
+    /// A statement that holds its Sch-S goes ahead of a queued Sch-M, which
+    /// waits for it, and of whatever is queued behind that: a writer that
+    /// waited for an index build's S there deadlocked with both.
+    /// </summary>
+    [TestMethod]
+    public async Task HolderOfSchS_GoesAheadOfWhatWaitsBehindASchM()
+    {
+        var sim = new Simulation();
+        var resource = new LockResource();
+        var writer = sim.CreateDbConnection();
+        var alters = sim.CreateDbConnection();
+        var builds = sim.CreateDbConnection();
+        writer.CurrentExecutingThreadId = -1;
+        alters.CurrentExecutingThreadId = -1;
+        builds.CurrentExecutingThreadId = -1;
+        sim.LockManager.Acquire(resource, LockMode.SchemaStability, writer.Session, 0);
+        Task Queued(SimulatedDbConnection connection, LockMode mode, int length)
+        {
+            var waits = Task.Run(() =>
+            {
+                sim.LockManager.Acquire(resource, mode, connection.Session, 10_000);
+                sim.LockManager.Release(resource, mode, connection.Session);
+            }, TestContext.CancellationToken);
+            IsTrue(SpinWait.SpinUntil(() => sim.LockManager.QueuedAheadOf(resource, writer.Session).Count == length, 10_000));
+            return waits;
+        }
+        var altering = Queued(alters, LockMode.SchemaModification, 1);
+        var building = Queued(builds, LockMode.Shared, 2);
+
+        sim.LockManager.Acquire(resource, LockMode.IntentExclusive, writer.Session, 0);
+
+        sim.LockManager.Release(resource, LockMode.IntentExclusive, writer.Session);
+        sim.LockManager.Release(resource, LockMode.SchemaStability, writer.Session);
+        await altering;
+        await building;
+    }
+
     [TestMethod]
     public void SameThreadConflict_RaisesMsg1205Immediately()
     {

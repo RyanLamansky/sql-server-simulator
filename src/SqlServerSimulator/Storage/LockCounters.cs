@@ -40,7 +40,7 @@ internal sealed class LockCounters
     public static Kind Of(LockResource resource) => resource switch
     {
         { KeyGroup: not null } => Kind.Key,
-        { Definition: not null } => Kind.Metadata,
+        { Definition: not null } or { Security: not null } => Kind.Metadata,
         { PageOfTable: not null } or { Visit: not null } => Kind.Page,
         { RowAddress: not null, OwningTable: { } table } => table.HasClusteredIndex() ? Kind.Key : Kind.Rid,
         { IsApplicationLock: true } => Kind.Application,

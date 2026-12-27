@@ -1,0 +1,56 @@
+-- Two changes to one table's definition, waiting for a writer: the second
+-- finds the table as the first left it, and neither waits for the other's
+-- look at the table's name. (A DROP TABLE or DROP TRIGGER as the second takes
+-- its locks in another order on real, which deadlocks it with the first more
+-- often than not, and which error a CREATE TRIGGER meets once its table is
+-- gone varies, so there is no answer to capture.)
+@change: an added column = alter table t add c int
+@change: a dropped column = alter table t drop column w
+@change: a retyped column = alter table t alter column w bigint
+@change: a renamed column = exec sp_rename 't.w', 'w2', 'COLUMN'
+@change: an added check = alter table t add constraint ck2 check (v > -1)
+@change: a dropped check = alter table t drop constraint ck
+@change: a renamed check = exec sp_rename 'ck', 'ck3'
+@change: an added key = alter table t add constraint uq unique (v)
+@change: an added foreign key = alter table t add constraint fk foreign key (v) references p (id)
+@change: a create index = create index i4 on t (v)
+@change: a clustered index = create clustered index cx on t (v)
+@change: a drop of the first index = drop index i1 on t
+@change: a drop of the second index = drop index i2 on t
+@change: a rebuild = alter index all on t rebuild
+@change: a disabled index = alter index i2 on t disable
+@change: a renamed index = exec sp_rename 't.i2', 'i5', 'INDEX'
+@change: a dropped statistic = drop statistics t.st
+@change: a trigger = exec('create trigger tr on t after insert as return')
+@change: a disabled trigger = disable trigger tt on t
+@change: a truncate = truncate table t
+@change: a rename = exec sp_rename 't', 't2'
+@change: a move to another schema = alter schema s transfer t
+@change: a drop = drop table t
+@change: a drop and a new one = begin tran; drop table t; create table t (id int not null, v int not null, w int null, n int); commit
+@change: a property = exec sp_addextendedproperty 'd', 1, 'schema', 'dbo', 'table', 't'
+@second: an added column = alter table t add c int
+@second: a dropped column = alter table t drop column w
+@second: an added check = alter table t add constraint ck2 check (v > -1)
+@second: a dropped check = alter table t drop constraint ck
+@second: a create index = create index i6 on t (v)
+@second: a drop of the first index = drop index i1 on t
+@second: a drop of the second index = drop index i2 on t
+@second: a rebuild = alter index i3 on t rebuild
+@second: a renamed index = exec sp_rename 't.i3', 'i5', 'INDEX'
+@second: a dropped statistic = drop statistics t.st
+@second: a disabled trigger = disable trigger tt on t
+@second: a truncate = truncate table t
+@second: a rename = exec sp_rename 't', 't2'
+@second: a move to another schema = alter schema s transfer t
+@second: a property = exec sp_addextendedproperty 'd', 1, 'schema', 'dbo', 'table', 't'
+
+## {change}, then {second}
+S: create table p (id int not null primary key); insert p values (0), (1); create table t (id int not null, v int not null, w int null, constraint ck check (v > -2)); insert t values (1, 0, 0); create index i1 on t (id); create index i2 on t (id, v); create index i3 on t (v, id); create statistics st on t (w); exec('create trigger tt on t after delete as return'); exec('create schema s')
+A: begin tran; update t set v = 1
+B: {change}
+C: {second}
+A: rollback
+B?
+C?
+O: select concat(schema_name(o.schema_id), '.', o.name) t, (select string_agg(name, ',') within group (order by column_id) from sys.columns where object_id = o.object_id) c, (select string_agg(concat(name, iif(is_disabled = 1, '-', '')), ',') within group (order by name) from sys.indexes where object_id = o.object_id and index_id > 0) i, (select string_agg(name, ',') within group (order by name) from sys.objects where parent_object_id = o.object_id) o, (select string_agg(name, ',') within group (order by name) from sys.stats where object_id = o.object_id and user_created = 1) s, (select count(*) from sys.extended_properties where major_id = o.object_id) p from sys.tables o where o.name like 't%'

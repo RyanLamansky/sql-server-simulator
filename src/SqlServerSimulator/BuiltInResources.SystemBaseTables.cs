@@ -81,19 +81,19 @@ internal static partial class BuiltInResources
         spatialIndexed.Sort(static (x, y) => x.Index.ObjectId.CompareTo(y.Index.ObjectId));
         foreach (var (table, index) in spatialIndexed)
             yield return SpatialIndexTable(table, index);
-        var fullTextIndexed = new List<HeapTable>();
+        var fullTextIndexed = new List<(HeapTable Table, FullTextIndex Index)>();
         foreach (var (_, schema) in database.Schemas)
         {
             foreach (var (_, table) in schema.HeapTables)
             {
-                if (table.FullTextIndex is { InternalTableObjectIds.Length: 5 })
-                    fullTextIndexed.Add(table);
+                if (table.FullTextIndex is { InternalTableObjectIds.Length: 5 } index)
+                    fullTextIndexed.Add((table, index));
             }
         }
-        fullTextIndexed.Sort(static (x, y) => x.FullTextIndex!.InternalTableObjectIds[0].CompareTo(y.FullTextIndex!.InternalTableObjectIds[0]));
-        foreach (var table in fullTextIndexed)
+        fullTextIndexed.Sort(static (x, y) => x.Index.InternalTableObjectIds[0].CompareTo(y.Index.InternalTableObjectIds[0]));
+        foreach (var (table, index) in fullTextIndexed)
         {
-            foreach (var fullTextTable in FullTextIndexTables(table, table.FullTextIndex!))
+            foreach (var fullTextTable in FullTextIndexTables(table, index))
                 yield return fullTextTable;
         }
     }
@@ -122,7 +122,7 @@ internal static partial class BuiltInResources
         yield return FullTextTable("fulltext_avdl_" + suffix, ids[0], 211,
             [Column(1, "colid", 56, 4, 10), Column(2, "pid", 56, 4, 10), Column(3, "doc_cnt", 127, 8, 19), Column(4, "ave_doc_len", 56, 4, 10)], [Unique(1, "clust", 1, 2)]);
         yield return FullTextTable("fulltext_docidfilter_" + suffix, ids[1], 215, [docid, status, ts], [Unique(1, "i1", 1, 3)]);
-        var key = table.StoredColumns[Parser.Selection.ResolveFullTextKeyOrdinal(table)];
+        var key = table.StoredColumns[Parser.Selection.ResolveFullTextKeyOrdinal(table, index)];
         if (!FullTextIndex.KeysItsDocuments(key.Type))
         {
             var (maxLength, precision, scale) = GetSysColumnMetadata(key);
@@ -211,7 +211,7 @@ internal static partial class BuiltInResources
     {
         var collation = table.OwningDatabase?.Collation ?? Collation.Baseline;
         var secondaries = table.XmlIndexes.FindAll(index => !index.IsPrimary && collation.Equals(index.UsingPrimaryIndexName, primary.Name));
-        secondaries.Sort(static (x, y) => x.NodeIndexId.CompareTo(y.NodeIndexId));
+        Array.Sort(secondaries, static (x, y) => x.NodeIndexId.CompareTo(y.NodeIndexId));
         var columns = new List<SystemTableColumn>
         {
             new(1, "id", 165, 900, 0, 0, nullable: false, hidden: false, null, 0, null),
@@ -537,7 +537,7 @@ internal static partial class BuiltInResources
         {
             foreach (var table in CatalogTables(schema, batch))
             {
-                statistics += table.UserStatistics.Count;
+                statistics += table.UserStatistics.Items.Length;
                 foreach (var statistic in table.UserStatistics)
                     statisticColumns += statistic.ColumnFullOrdinals.Length;
             }

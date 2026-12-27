@@ -79,7 +79,7 @@ partial class Simulation
     {
         if (Array.Exists(TriggersAttachedTo(batch, target), static trigger => !trigger.IsDisabled))
             throw SimulatedSqlException.NestedWriteTargetHasTriggers(target.Name);
-        if (target.OutgoingForeignKeys.Count != 0 || target.IncomingForeignKeys.Count != 0)
+        if (!target.OutgoingForeignKeys.IsEmpty || !target.IncomingForeignKeys.IsEmpty)
             throw SimulatedSqlException.NestedWriteTargetInForeignKey(target.Name);
     }
 

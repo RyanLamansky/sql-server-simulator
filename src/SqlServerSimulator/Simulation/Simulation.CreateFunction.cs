@@ -334,7 +334,7 @@ partial class Simulation
         // creates (Msg 262 state 18 with the function as Procedure attribution,
         // else Msg 2760), object ALTER when it replaces an existing function
         // (Msg 3701 state 20).
-        context.Batch.LockDefinitionName(schema, functionName.Leaf);
+        context.Batch.LockDefinitionName(schema, functionName.Leaf, DefinitionNameUse.Alters);
         CheckModuleDdlPermission(
             context, "CREATE FUNCTION", functionName, schema, isAlter, createOrAlter,
             schema.Functions.GetValueOrDefault(functionName.Leaf),
@@ -506,7 +506,7 @@ partial class Simulation
         // creates (Msg 262 state 18 with the function as Procedure attribution,
         // else Msg 2760), object ALTER when it replaces an existing function
         // (Msg 3701 state 20).
-        context.Batch.LockDefinitionName(schema, functionName.Leaf);
+        context.Batch.LockDefinitionName(schema, functionName.Leaf, DefinitionNameUse.Alters);
         CheckModuleDdlPermission(
             context, "CREATE FUNCTION", functionName, schema, isAlter, createOrAlter,
             schema.Functions.GetValueOrDefault(functionName.Leaf),
@@ -653,7 +653,7 @@ partial class Simulation
         // creates (Msg 262 state 18 with the function as Procedure attribution,
         // else Msg 2760), object ALTER when it replaces an existing function
         // (Msg 3701 state 20).
-        context.Batch.LockDefinitionName(schema, functionName.Leaf);
+        context.Batch.LockDefinitionName(schema, functionName.Leaf, DefinitionNameUse.Alters);
         CheckModuleDdlPermission(
             context, "CREATE FUNCTION", functionName, schema, isAlter, createOrAlter,
             schema.Functions.GetValueOrDefault(functionName.Leaf),

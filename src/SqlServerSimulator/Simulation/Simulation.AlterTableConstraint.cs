@@ -248,9 +248,8 @@ partial class Simulation
     /// </summary>
     private static void ValidateExistingEdges(ParserContext context, HeapTable table, EdgeConstraint constraint)
     {
-        var saved = table.EdgeConstraints.ToArray();
-        table.EdgeConstraints.Clear();
-        table.EdgeConstraints.Add(constraint);
+        var saved = table.EdgeConstraints.Items;
+        table.EdgeConstraints.Refill([constraint]);
         var wasDisabled = constraint.IsDisabled;
         constraint.IsDisabled = false;
         try
@@ -261,8 +260,7 @@ partial class Simulation
         finally
         {
             constraint.IsDisabled = wasDisabled;
-            table.EdgeConstraints.Clear();
-            table.EdgeConstraints.AddRange(saved);
+            table.EdgeConstraints.Refill(saved);
         }
     }
 
@@ -288,21 +286,21 @@ partial class Simulation
             for (var i = 0; i < defaults.Length; i++)
                 defaults[i] = (table.Columns[i], table.Columns[i].Default, table.Columns[i].DefaultConstraint);
             return new AlterTableAddUndo(
-                table, table.KeyConstraints.Count, table.CheckConstraints.Count, table.OutgoingForeignKeys.Count, defaults);
+                table, table.KeyConstraints.Items.Length, table.CheckConstraints.Items.Length, table.OutgoingForeignKeys.Items.Length, defaults);
         }
 
         internal void Restore()
         {
             if (table is null)
                 return;
-            while (table.KeyConstraints.Count > keyCount)
-                table.KeyConstraints.RemoveAt(table.KeyConstraints.Count - 1);
-            while (table.CheckConstraints.Count > checkCount)
-                table.CheckConstraints.RemoveAt(table.CheckConstraints.Count - 1);
-            while (table.OutgoingForeignKeys.Count > foreignKeyCount)
+            while (table.KeyConstraints.Items.Length > keyCount)
+                table.KeyConstraints.RemoveAt(table.KeyConstraints.Items.Length - 1);
+            while (table.CheckConstraints.Items.Length > checkCount)
+                table.CheckConstraints.RemoveAt(table.CheckConstraints.Items.Length - 1);
+            while (table.OutgoingForeignKeys.Items.Length > foreignKeyCount)
             {
-                var stale = table.OutgoingForeignKeys[^1];
-                table.OutgoingForeignKeys.RemoveAt(table.OutgoingForeignKeys.Count - 1);
+                var stale = table.OutgoingForeignKeys.Items[^1];
+                table.OutgoingForeignKeys.RemoveAt(table.OutgoingForeignKeys.Items.Length - 1);
                 _ = stale.ReferencedTable.IncomingForeignKeys.Remove(stale);
             }
             foreach (var (column, defaultExpression, constraint) in defaults)
@@ -363,7 +361,7 @@ partial class Simulation
         BindCheckConstraint(context.Batch, table.Columns, predicate, table.Name);
         RejectCheckOverNonPersistedComputedColumn(context.Batch.CurrentDatabase.Collation, table.Name, table.Columns, predicate);
         var column = SingleCheckedColumn(context.Batch.CurrentDatabase.Collation, predicate);
-        var name = explicitName ?? AutoCheckName(table.Name, column, table.CheckConstraints.Count);
+        var name = explicitName ?? AutoCheckName(table.Name, column, table.CheckConstraints.Items.Length);
         var constraint = new CheckConstraint(name, predicate, column, context.CurrentDatabase.AllocateObjectId(), context.Batch.CurrentStatement.UtcNow)
         {
             IsSystemNamed = explicitName is null,
@@ -462,9 +460,9 @@ partial class Simulation
             updAction,
             notForReplication);
 
-        var beforeCount = table.OutgoingForeignKeys.Count;
+        var beforeCount = table.OutgoingForeignKeys.Items.Length;
         ResolveForeignKeys(table, [pending], context);
-        var newFk = table.OutgoingForeignKeys[beforeCount];
+        var newFk = table.OutgoingForeignKeys.Items[beforeCount];
         newFk.IsNotTrusted |= withNoCheck;
         if (!withNoCheck)
             ValidateExistingRowsForForeignKey(context, table, newFk);
@@ -1013,17 +1011,19 @@ partial class Simulation
             }
             if (action.Key is { Kind: KeyConstraintKind.PrimaryKey } && table.ChangeTracking is not null)
                 throw SimulatedSqlException.ChangeTrackedPrimaryKeyDrop(action.Key.Name, table.Name);
-            if (action.Key is { Kind: KeyConstraintKind.PrimaryKey } && (table.XmlIndexes.Count > 0 || table.SpatialIndexes.Count > 0))
+            if (action.Key is { Kind: KeyConstraintKind.PrimaryKey } && (!table.XmlIndexes.IsEmpty || !table.SpatialIndexes.IsEmpty))
                 throw SimulatedSqlException.PrimaryKeyDropBlockedByXmlOrSpatialIndex(action.Key.Name);
-            if (action.Key is { Kind: KeyConstraintKind.PrimaryKey } && table.JsonIndexes.Count > 0)
+            if (action.Key is { Kind: KeyConstraintKind.PrimaryKey } && !table.JsonIndexes.IsEmpty)
                 throw SimulatedSqlException.PrimaryKeyDropBlockedByJsonIndex(action.Key.Name);
-            if (action.Key is { Kind: KeyConstraintKind.PrimaryKey } && table.VectorIndexes.Count > 0)
+            if (action.Key is { Kind: KeyConstraintKind.PrimaryKey } && !table.VectorIndexes.IsEmpty)
                 throw SimulatedSqlException.PrimaryKeyDropBlockedByVectorIndex(action.Key.Name);
             if (withOptions && action.Family == DropConstraintFamily.Key && !action.Key!.IsClustered)
                 throw SimulatedSqlException.DropNonClusteredWithClusteredClause(action.Key.Name);
             planned.Add(action);
         }
 
+        if (planned.Count == 0 && !columnsFollow)
+            LetChangedTableNameGo(context.Batch);
         foreach (var a in planned)
             ApplyDropConstraint(table, a);
         context.AlterTableActions?.DroppedConstraints.AddRange(names);

@@ -81,8 +81,19 @@ partial class Simulation
         if (ReferenceEquals(source, target))
             throw SimulatedSqlException.SwitchSameTable(source.Name, targetName.ToString());
         target.OwningDatabase?.RejectWriteWhenReadOnly();
-        batch.AcquireTableRedefinitionLock(source);
-        batch.AcquireTableRedefinitionLock(target);
+        while (true)
+        {
+            batch.AcquireTableRedefinitionLock(source);
+            batch.AcquireTableRedefinitionLock(target);
+            // Either may be another table since the statement waited.
+            var (lockedSource, lockedTarget) = (source, target);
+            if (!batch.TryResolveTable(sourceName, out source))
+                throw SimulatedSqlException.CannotFindObjectForAlterTable(sourceName.ToString());
+            if (!batch.TryResolveTable(targetName, out target))
+                throw SimulatedSqlException.SwitchTargetNotFound(targetName.ToString());
+            if (ReferenceEquals(source, lockedSource) && ReferenceEquals(target, lockedTarget))
+                break;
+        }
 
         var sourceText = SwitchTableName(batch, source);
         var targetText = SwitchTableName(batch, target);
@@ -340,12 +351,12 @@ partial class Simulation
                     throw SimulatedSqlException.SwitchIndexedViewUnpartitioned(text, unpartitioned.Name, view.Name);
             }
         }
-        if (target.DependentIndexedViews.Count > source.DependentIndexedViews.Count)
-            throw SimulatedSqlException.SwitchIndexedViewsMissing(targetText, target.DependentIndexedViews.Count, sourceText, source.DependentIndexedViews.Count);
+        if (target.DependentIndexedViews.Items.Length > source.DependentIndexedViews.Items.Length)
+            throw SimulatedSqlException.SwitchIndexedViewsMissing(targetText, target.DependentIndexedViews.Items.Length, sourceText, source.DependentIndexedViews.Items.Length);
         var matching = target.DependentIndexedViews.Count(wanted =>
             source.DependentIndexedViews.Exists(candidate => MatchesForSwitch(batch, candidate, source, wanted, target)));
-        if (matching < target.DependentIndexedViews.Count)
-            throw SimulatedSqlException.SwitchIndexedViewsUnmatched(targetText, target.DependentIndexedViews.Count, sourceText, matching);
+        if (matching < target.DependentIndexedViews.Items.Length)
+            throw SimulatedSqlException.SwitchIndexedViewsUnmatched(targetText, target.DependentIndexedViews.Items.Length, sourceText, matching);
 
         if (source.IncomingForeignKeys.Find(key => !ReferenceEquals(key.ChildTable, source)) is { } referencing)
             throw SimulatedSqlException.SwitchSourceReferenced(sourceText, referencing.Name);
@@ -398,7 +409,7 @@ partial class Simulation
     /// </summary>
     private static bool MatchesForSwitch(BatchContext batch, View candidate, HeapTable source, View wanted, HeapTable target) =>
         DefinitionTokens(batch, candidate, source).SequenceEqual(DefinitionTokens(batch, wanted, target), StringComparer.Ordinal)
-        && wanted.Indexes.TrueForAll(index => index.IsDisabled || candidate.Indexes.Exists(like =>
+        && Array.TrueForAll(wanted.Indexes.Items, index => index.IsDisabled || candidate.Indexes.Exists(like =>
             !like.IsDisabled && like.IsClustered == index.IsClustered && like.IsUnique == index.IsUnique
             && like.KeyColumns.Select(static column => (column.StorageOrdinal, column.IsDescending)).SequenceEqual(index.KeyColumns.Select(static column => (column.StorageOrdinal, column.IsDescending)))
             && like.IncludedColumnOrdinals.Order().SequenceEqual(index.IncludedColumnOrdinals.Order())));
@@ -465,7 +476,7 @@ partial class Simulation
 
     /// <summary>The filegroup the rowset a SWITCH moves sits on: the partition's, or the table's.</summary>
     private static int SwitchFilegroup(HeapTable table, int partition) =>
-        table.Partitioning is { } placement ? placement.Scheme.Destinations[partition - 1] : table.FilegroupId;
+        table.Partitioning is { } placement ? placement.Scheme.Destinations.Items[partition - 1] : table.FilegroupId;
 
     /// <summary>
     /// Reads <c>SWITCH</c>'s <c>WITH (WAIT_AT_LOW_PRIORITY (…))</c> option list,

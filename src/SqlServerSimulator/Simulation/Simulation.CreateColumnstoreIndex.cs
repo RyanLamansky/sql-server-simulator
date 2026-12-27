@@ -60,7 +60,14 @@ partial class Simulation
         if (context.Batch.IsSkipping)
             return true;
 
-        if (!context.Batch.TryResolveTable(targetTableName, out var table))
+        var admits = AdmitsIndex(context.Batch, targetTableName);
+        void admit(HeapTable target)
+        {
+            RejectOnMemoryOptimized(target, "The operation 'CREATE INDEX'", 7);
+            target.OwningDatabase?.RejectWriteWhenReadOnly();
+            admits(target);
+        }
+        if (!TryResolveTableToChange(context.Batch, targetTableName, admit, out var table, buildsNonclustered: !isClustered))
         {
             // A view refuses a clustered one outright, and a nonclustered one
             // until a unique clustered index stands, schema bound or not
@@ -76,11 +83,7 @@ partial class Simulation
             throw SimulatedSqlException.CannotFindObjectForCreateIndex(targetTableName.ToString());
         }
 
-        RejectOnMemoryOptimized(table, "The operation 'CREATE INDEX'", 7);
         RecordTableDdlUndo(context, table);
-        table.OwningDatabase?.RejectWriteWhenReadOnly();
-        if (!PermissionEnforcement.HasObjectAlter(context.Batch, context.Batch.DatabaseFor(table), table.ObjectId, table.SchemaId))
-            throw SimulatedSqlException.CannotFindObjectForCreateIndex(targetTableName.ToString());
 
         var collation = context.Batch.CurrentDatabase.Collation;
         if (filter is not null)
@@ -160,16 +163,15 @@ partial class Simulation
             index.Partitioning = PlacementFor(context.Batch, table, index.WrittenDataSpace);
             index.FilegroupId = FilegroupFor(context.Batch, table, index.WrittenDataSpace);
         }
-        LockTableForIndexBuild(context.Batch, table, isClustered);
         if (replaced is not null)
         {
             index.IndexId = replaced.IndexId;
-            table.ReplaceIndex(replaced, index);
+            table.Indexes.Replace(replaced, index);
         }
         else
         {
             table.SettleIndexIds();
-            table.AddIndex(index);
+            table.Indexes.Add(index);
         }
         table.NoteStatisticsCreated(index.Name, context.CurrentDatabase.Collation);
         ExtendedEvents.XeObjectEvents.NoteIndexNamed(context.Batch, ExtendedEvents.XeEventKind.ObjectCreated, table, indexName);

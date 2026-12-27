@@ -32,7 +32,7 @@ internal sealed class FullTextIndex(
     /// </summary>
     public readonly int UniqueIndexId = uniqueIndexId;
 
-    public readonly List<FullTextIndexColumn> Columns = columns;
+    public readonly CopyOnWriteList<FullTextIndexColumn> Columns = new([.. columns]);
 
     /// <summary>
     /// Whether a key of <paramref name="keyType"/> serves as its row's document

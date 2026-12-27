@@ -1,0 +1,268 @@
+## a missing index, then a read #19dc01e7
+A: begin tran; drop index if exists nope on t
+  A: done
+B: select count(*) from t
+  B waits
+C: select count(*) from sys.tables
+  C: 1 rows [1]
+A: select @@trancount
+  A: 1 rows [1]
+A: if @@trancount > 0 rollback
+  A: done
+  B: 1 rows [0]
+B?
+C?
+
+## a missing index without IF, then a read #68879595
+A: begin tran; drop index nope on t
+  A: Msg 3701 state 7: Cannot drop the index 't.nope', because it does not exist or you do not have permission.
+B: select count(*) from t
+  B waits
+C: select count(*) from sys.tables
+  C: 1 rows [1]
+A: select @@trancount
+  A: 1 rows [1]
+A: if @@trancount > 0 rollback
+  A: done
+  B: 1 rows [0]
+B?
+C?
+
+## a missing statistic, then a read #3d5f7c84
+A: begin tran; drop statistics t.nope
+  A: Msg 3701 state 7: Cannot drop the statistics 't.nope', because it does not exist or you do not have permission.
+B: select count(*) from t
+  B waits
+C: select count(*) from sys.tables
+  C: 1 rows [1]
+A: select @@trancount
+  A: 1 rows [1]
+A: if @@trancount > 0 rollback
+  A: done
+  B: 1 rows [0]
+B?
+C?
+
+## a missing constraint, then a read #cfeb269e
+A: begin tran; alter table t drop constraint if exists nope
+  A: done
+B: select count(*) from t
+  B waits
+C: select count(*) from sys.tables
+  C: 1 rows [1]
+A: select @@trancount
+  A: 1 rows [1]
+A: if @@trancount > 0 rollback
+  A: done
+  B: 1 rows [0]
+B?
+C?
+
+## a missing column, then a read #8260efe5
+A: begin tran; alter table t drop column if exists nope
+  A: done
+B: select count(*) from t
+  B waits
+C: select count(*) from sys.tables
+  C: 1 rows [1]
+A: select @@trancount
+  A: 1 rows [1]
+A: if @@trancount > 0 rollback
+  A: done
+  B: 1 rows [0]
+B?
+C?
+
+## a missing trigger, then a read #332c1ed9
+A: begin tran; drop trigger if exists nope
+  A: done
+B: select count(*) from t
+  B: 1 rows [0]
+C: select count(*) from sys.tables
+  C: 1 rows [1]
+A: select @@trancount
+  A: 1 rows [1]
+A: if @@trancount > 0 rollback
+  A: done
+B?
+C?
+
+## a missing table, then a read #7984dd58
+A: begin tran; drop table if exists nope
+  A: done
+B: select count(*) from t
+  B: 1 rows [0]
+C: select count(*) from sys.tables
+  C: 1 rows [1]
+A: select @@trancount
+  A: 1 rows [1]
+A: if @@trancount > 0 rollback
+  A: done
+B?
+C?
+
+## an index there already, then a read #e92d9ecd
+A: begin tran; create index i1 on t (a)
+  A: Msg 1913 state 1: The operation failed because an index or statistics with name 'i1' already exists on table 't'.
+B: select count(*) from t
+  B: 1 rows [0]
+C: select count(*) from sys.tables
+  C: 1 rows [1]
+A: select @@trancount
+  A: 1 rows [0]
+A: if @@trancount > 0 rollback
+  A: done
+B?
+C?
+
+## a missing index rebuilt, then a read #e33b2af1
+A: begin tran; alter index nope on t rebuild
+  A: Msg 2727 state 1: Cannot find index 'nope'.
+B: select count(*) from t
+  B: 1 rows [0]
+C: select count(*) from sys.tables
+  C: 1 rows [1]
+A: select @@trancount
+  A: 1 rows [0]
+A: if @@trancount > 0 rollback
+  A: done
+B?
+C?
+
+## a missing trigger disabled, then a read #9852cc14
+A: begin tran; disable trigger nope on t
+  A: Msg 1088 state 119: Cannot find the object "nope" because it does not exist or you do not have permissions.
+B: select count(*) from t
+  B: 1 rows [0]
+C: select count(*) from sys.tables
+  C: 1 rows [1]
+A: select @@trancount
+  A: 1 rows [0]
+A: if @@trancount > 0 rollback
+  A: done
+B?
+C?
+
+## a writer first, then a missing index #df64072d
+A: begin tran; insert t values (1)
+  A: 1 affected
+B: drop index if exists nope on t
+  B waits
+A: rollback
+  A: done
+  B: done
+B?
+
+## a writer first, then a missing index without IF #d310d43c
+A: begin tran; insert t values (1)
+  A: 1 affected
+B: drop index nope on t
+  B waits
+A: rollback
+  A: done
+  B: Msg 3701 state 7: Cannot drop the index 't.nope', because it does not exist or you do not have permission.
+B?
+
+## a writer first, then a missing statistic #06d73d76
+A: begin tran; insert t values (1)
+  A: 1 affected
+B: drop statistics t.nope
+  B waits
+A: rollback
+  A: done
+  B: Msg 3701 state 7: Cannot drop the statistics 't.nope', because it does not exist or you do not have permission.
+B?
+
+## a writer first, then a missing constraint #103862ca
+A: begin tran; insert t values (1)
+  A: 1 affected
+B: alter table t drop constraint if exists nope
+  B waits
+A: rollback
+  A: done
+  B: done
+B?
+
+## a writer first, then a missing column #cda63530
+A: begin tran; insert t values (1)
+  A: 1 affected
+B: alter table t drop column if exists nope
+  B waits
+A: rollback
+  A: done
+  B: done
+B?
+
+## a writer first, then a missing trigger #bc8a3f24
+A: begin tran; insert t values (1)
+  A: 1 affected
+B: drop trigger if exists nope
+  B: done
+A: rollback
+  A: done
+B?
+
+## a writer first, then a missing table #f4103208
+A: begin tran; insert t values (1)
+  A: 1 affected
+B: drop table if exists nope
+  B: done
+A: rollback
+  A: done
+B?
+
+## a writer first, then an index there already #80c0d094
+A: begin tran; insert t values (1)
+  A: 1 affected
+B: create index i1 on t (a)
+  B waits
+A: rollback
+  A: done
+  B: Msg 1913 state 1: The operation failed because an index or statistics with name 'i1' already exists on table 't'.
+B?
+
+## a writer first, then a missing index renamed #16020d12
+A: begin tran; insert t values (1)
+  A: 1 affected
+B: exec sp_rename 't.nope', 'x', 'INDEX'
+  B waits
+A: rollback
+  A: done
+  B: Msg 15248 state 1: Either the parameter @objname is ambiguous or the claimed @objtype (INDEX) is wrong.
+B?
+
+## a writer first, then a missing trigger disabled #630df4e8
+A: begin tran; insert t values (1)
+  A: 1 affected
+B: disable trigger nope on t
+  B waits
+A: rollback
+  A: done
+  B: Msg 1088 state 119: Cannot find the object "nope" because it does not exist or you do not have permissions.
+B?
+
+## a missing index renamed, then a read #e160829d
+A: begin tran; exec sp_rename 't.nope', 'x', 'INDEX'
+  A: Msg 15248 state 1: Either the parameter @objname is ambiguous or the claimed @objtype (INDEX) is wrong.
+B: select count(*) from t
+  B waits
+C: select count(*) from sys.tables
+  C waits
+A: select @@trancount
+  A: 1 rows [1]
+A: if @@trancount > 0 rollback
+  A: done
+  B: 1 rows [0]
+  C: 1 rows [1]
+B?
+C?
+
+## a writer first, then a missing index rebuilt #f8c1282b
+A: begin tran; insert t values (1)
+  A: 1 affected
+B: alter index nope on t rebuild
+  B: Msg 2727 state 1: Cannot find index 'nope'.
+A: rollback
+  A: done
+B?
+

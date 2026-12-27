@@ -596,6 +596,9 @@ internal sealed class StatementContext
     /// </summary>
     public List<Action>? AutocommitDdlUndo;
 
+    /// <summary>The table whose name the statement holds as the one it changes, let go where it comes to change nothing (<c>Simulation.LetChangedTableNameGo</c>).</summary>
+    public HeapTable? ChangedTable;
+
     /// <summary>
     /// A refusal real settles as it compiles the statement — a DML
     /// <c>TOP</c>'s of its written constant, a <c>NEXT VALUE FOR</c>'s in a
@@ -691,6 +694,7 @@ internal sealed class StatementContext
         this.TransactionMark = null;
         this.PendingDdlEvents = null;
         this.AutocommitDdlUndo = null;
+        this.ChangedTable = null;
         this.PendingCompileRefusal = null;
         this.DdlTriggerCreatedThisStatement = null;
         this.ProbedTable = null;

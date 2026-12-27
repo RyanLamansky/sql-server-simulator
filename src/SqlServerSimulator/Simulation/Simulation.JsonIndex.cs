@@ -61,7 +61,7 @@ partial class Simulation
 
         // A temp name that names no table is the missing object's error
         // (probed 2026-10-20 against SQL Server 2025).
-        if (!context.Batch.TryResolveTable(tableName, out var table) || table.IsTableVariable)
+        if (!TryResolveTableToChange(context.Batch, tableName, AdmitsIndex(context.Batch, tableName, state: 3), out var table) || table.IsTableVariable)
             throw SimulatedSqlException.CannotFindObjectForCreateIndex(tableName.ToString(), state: 3);
         if (tableName.Leaf.StartsWith('#'))
             throw SimulatedSqlException.JsonIndexOnTempObject(tableName.Leaf);
@@ -106,7 +106,7 @@ partial class Simulation
 
         table.OwningDatabase?.RejectWriteWhenReadOnly();
         var indexId = replaced?.IndexId ?? NextJsonIndexId(table);
-        var position = replaced is null ? table.JsonIndexes.Count : table.JsonIndexes.IndexOf(replaced);
+        var position = replaced is null ? table.JsonIndexes.Items.Length : table.JsonIndexes.IndexOf(replaced);
         if (replaced is not null)
             _ = table.JsonIndexes.Remove(replaced);
         var created = new JsonIndex(

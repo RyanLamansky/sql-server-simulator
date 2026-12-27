@@ -206,6 +206,9 @@ internal sealed class LockResource
     /// <summary>The key of an indexed view this resource locks, for an <see cref="IndexedViewKeyLock"/>, whose final release takes it out of its registry; <c>null</c> otherwise.</summary>
     public IndexedViewKeyLock? ViewKey;
 
+    /// <summary>The principal, membership or permission this resource locks, for a <see cref="SecurityLock"/>, whose final release takes it out of its registry; <c>null</c> otherwise.</summary>
+    public SecurityLock? Security;
+
     /// <summary>Whether this resource locks a key of an indexed view, or its every key (<see cref="LockManager.ReleaseAll"/>).</summary>
     public bool GuardsViewKeys;
 
@@ -218,11 +221,14 @@ internal sealed class LockResource
     /// acquires bump <see cref="Count"/> instead of appending a second
     /// entry.
     /// </summary>
-    public struct Hold(SessionToken owner, LockMode mode, int count)
+    public struct Hold(SessionToken owner, LockMode mode, int count, long since = 0)
     {
         public readonly SessionToken Owner = owner;
         public readonly LockMode Mode = mode;
         public int Count = count;
+
+        /// <summary>When a <see cref="SecurityLock"/> was granted, by <see cref="LockManager"/>'s count of such grants; 0 for any other.</summary>
+        public readonly long Since = since;
     }
 }
 
@@ -470,6 +476,42 @@ internal sealed class LockManager
     };
 
     /// <summary>
+    /// Waits for whoever holds the <see cref="SecurityLock"/>
+    /// <paramref name="resource"/> in a mode against S as the call is made,
+    /// and for nobody after: real reads the catalog's rows one by one, so a
+    /// change made while a reader waits for another neither waits for the
+    /// reader nor keeps it waiting.
+    /// </summary>
+    public void AwaitHolders(LockResource resource, SessionToken owner, int timeoutMillis)
+    {
+        lock (this.gate)
+            owner.AwaitsHoldsSince = this.securityGrants;
+        try
+        {
+            this.Acquire(resource, LockMode.Shared, owner, timeoutMillis);
+            this.Release(resource, LockMode.Shared, owner);
+        }
+        finally
+        {
+            lock (this.gate)
+                owner.AwaitsHoldsSince = long.MaxValue;
+        }
+    }
+
+    // Counts the grants of security locks, which AwaitHolders tells apart.
+    private long securityGrants;
+
+    /// <summary>Takes a lock registered only while in use out of its registry once nothing holds or awaits it. Under the gate.</summary>
+    private static void UnregisterUnused(LockResource resource)
+    {
+        if (resource.Holders.Count != 0 || resource.Queue is { Count: > 0 })
+            return;
+        resource.Definition?.Unregister();
+        resource.ViewKey?.Unregister();
+        resource.Security?.Unregister();
+    }
+
+    /// <summary>
     /// Non-throwing acquire core. Identical semantics to
     /// <see cref="Acquire"/>, but reports the terminal condition as a
     /// <see cref="LockAcquireOutcome"/> instead of raising Msg 1222 / 1205 —
@@ -711,6 +753,8 @@ internal sealed class LockManager
                     owner.ChosenAsDeadlockVictim = false;
                     var queue = resource.Queue!;
                     _ = queue.Remove((owner, mode));
+                    // The holder may have let go while this request was queued.
+                    UnregisterUnused(resource);
                     // Those queued behind this request may go now.
                     Monitor.PulseAll(this.gate);
                     RaceSchedule.LockReleased();
@@ -859,10 +903,7 @@ internal sealed class LockManager
                                 _ = Interlocked.Decrement(ref table.ActiveKeyRangeLocks);
                             }
                         }
-                        if (resource.Definition is { } definition && resource.Holders.Count == 0 && resource.Queue is not { Count: > 0 })
-                            definition.Unregister();
-                        if (resource.ViewKey is { } viewKey && resource.Holders.Count == 0 && resource.Queue is not { Count: > 0 })
-                            viewKey.Unregister();
+                        UnregisterUnused(resource);
                         Monitor.PulseAll(this.gate);
                         RaceSchedule.LockReleased();
                     }
@@ -902,10 +943,10 @@ internal sealed class LockManager
                 held |= hold.Mode == LockMode.SchemaStability ? HeldBy.SchemaStability : HeldBy.Other;
                 continue;
             }
-            if (!IsCompatible(hold.Mode, mode))
+            if (!IsCompatible(hold.Mode, mode) && hold.Since <= owner.AwaitsHoldsSince)
                 return false;
         }
-        if ((held & HeldBy.Other) == 0 && resource.Queue is { Count: > 0 } queue)
+        if ((held & HeldBy.Other) == 0 && owner.AwaitsHoldsSince == long.MaxValue && resource.Queue is { Count: > 0 } queue)
         {
             foreach (var (waiter, waiting) in queue)
             {
@@ -915,11 +956,13 @@ internal sealed class LockManager
                         break;
                     continue;
                 }
-                if (!IsCompatible(waiting, mode) && !Converts(held, waiting))
+                if (Converts(held, waiting))
+                    break;
+                if (!IsCompatible(waiting, mode) && waiter.AwaitsHoldsSince == long.MaxValue)
                     return false;
             }
         }
-        resource.Holders.Add(new LockResource.Hold(owner, mode, 1));
+        resource.Holders.Add(new LockResource.Hold(owner, mode, 1, resource.Security is null ? 0 : ++this.securityGrants));
         this.CountBlockingHold(owner, mode, +1);
         if (resource.PageOfTable is { } paged && mode is LockMode.Shared or LockMode.Update or LockMode.Exclusive)
             _ = Interlocked.Increment(ref paged.ActivePageLocks);
@@ -1064,6 +1107,13 @@ internal sealed class LockManager
             }
             return false;
         }
+    }
+
+    /// <summary>Whether <paramref name="owner"/> holds <paramref name="resource"/> in any mode.</summary>
+    public bool IsHeldBy(LockResource resource, SessionToken owner)
+    {
+        lock (this.gate)
+            return resource.Holders.Exists(hold => ReferenceEquals(hold.Owner, owner));
     }
 
     /// <summary>
@@ -1254,16 +1304,18 @@ internal sealed class LockManager
         {
             if (ReferenceEquals(hold.Owner, requester) || SharesSessionScope(hold.Owner, requester))
                 held |= hold.Mode == LockMode.SchemaStability ? HeldBy.SchemaStability : HeldBy.Other;
-            else if (!IsCompatible(hold.Mode, mode))
+            else if (!IsCompatible(hold.Mode, mode) && hold.Since <= requester.AwaitsHoldsSince)
                 blockers.Add(hold.Owner);
         }
-        if ((held & HeldBy.Other) == 0 && resource.Queue is { Count: > 0 } queue)
+        if ((held & HeldBy.Other) == 0 && requester.AwaitsHoldsSince == long.MaxValue && resource.Queue is { Count: > 0 } queue)
         {
             foreach (var (waiter, waiting) in queue)
             {
                 if (ReferenceEquals(waiter, requester))
                     break;
-                if (!IsCompatible(waiting, mode) && !Converts(held, waiting))
+                if (Converts(held, waiting))
+                    break;
+                if (!IsCompatible(waiting, mode) && waiter.AwaitsHoldsSince == long.MaxValue)
                     blockers.Add(waiter);
             }
         }

@@ -10,9 +10,9 @@ namespace SqlServerSimulator;
 /// <c>SELECT</c> on the system objects — so a check that walked the list paid
 /// for all of them on each statement a restricted principal ran, several
 /// times over when it checked columns. The index is rebuilt on the first read
-/// after a change, and every change goes through this class, which is what
-/// keeps it exact: a mutation bumps <see cref="version"/>, and a lookup that
-/// finds the built index naming an older one builds it again.
+/// after a change, which it knows by the rows' array
+/// (<see cref="CopyOnWriteList{T}.Items"/>) no longer being the one it was
+/// built from.
 /// <para>
 /// The seeded rows are the same immutable instances in every database, so
 /// they stay the shared arrays they were seeded from (<see cref="Seed"/>)
@@ -24,34 +24,29 @@ internal sealed class PermissionRows
 {
     private readonly List<DatabasePermission[]> seeds = [];
 
-    private List<DatabasePermission>? rows;
+    private CopyOnWriteList<DatabasePermission>? rows;
 
-    private List<DatabasePermission> Rows => Volatile.Read(ref this.rows) ?? this.Materialize();
+    /// <summary>The rows themselves, for a statement that edits them (<see cref="Simulation.EditLogged"/>).</summary>
+    public CopyOnWriteList<DatabasePermission> Rows => Volatile.Read(ref this.rows) ?? this.Materialize();
 
     // Racing first reads settle on one copy, which a change then lands in.
-    private List<DatabasePermission> Materialize()
+    private CopyOnWriteList<DatabasePermission> Materialize()
     {
-        var count = 0;
-        foreach (var segment in this.seeds)
-            count += segment.Length;
-        var built = new List<DatabasePermission>(count);
-        foreach (var segment in this.seeds)
-            built.AddRange(segment);
+        CopyOnWriteList<DatabasePermission> built = new([.. this.seeds.SelectMany(static segment => segment)]);
         return Interlocked.CompareExchange(ref this.rows, built, null) ?? built;
     }
 
-    /// <summary>Bumped by every mutation; the index records the one it was built from.</summary>
-    private int version;
-
     private Index? index;
 
-    private sealed class Index(int version, Dictionary<long, DatabasePermission[]> bySecurable)
+    private sealed class Index(DatabasePermission[] rows)
     {
-        public readonly int Version = version;
-        public readonly Dictionary<long, DatabasePermission[]> BySecurable = bySecurable;
+        public readonly DatabasePermission[] Rows = rows;
+
+        public readonly Dictionary<long, DatabasePermission[]> BySecurable =
+            rows.GroupBy(static row => Key(row.Class, row.MajorId)).ToDictionary(static on => on.Key, static on => on.ToArray());
     }
 
-    public List<DatabasePermission>.Enumerator GetEnumerator() => this.Rows.GetEnumerator();
+    public CopyOnWriteList<DatabasePermission>.Enumerator GetEnumerator() => this.Rows.GetEnumerator();
 
     /// <summary>
     /// The rows stored on the (<paramref name="securableClass"/>,
@@ -59,34 +54,14 @@ internal sealed class PermissionRows
     /// </summary>
     public DatabasePermission[] On(byte securableClass, int majorId)
     {
+        var rows = this.Rows.Items;
         var current = this.index;
-        if (current is null || current.Version != Volatile.Read(ref this.version))
-            this.index = current = this.Build();
+        if (current is null || !ReferenceEquals(current.Rows, rows))
+            this.index = current = new(rows);
         return current.BySecurable.TryGetValue(Key(securableClass, majorId), out var found) ? found : [];
     }
 
     private static long Key(byte securableClass, int majorId) => ((long)securableClass << 32) | (uint)majorId;
-
-    private Index Build()
-    {
-        // The version is read ahead of the rows, so a change racing the build
-        // leaves an index naming the older version, which the next read rebuilds.
-        var builtFrom = Volatile.Read(ref this.version);
-        var lists = new Dictionary<long, List<DatabasePermission>>();
-        foreach (var row in this.Rows)
-        {
-            var key = Key(row.Class, row.MajorId);
-            if (!lists.TryGetValue(key, out var list))
-                lists[key] = list = [];
-            list.Add(row);
-        }
-        var bySecurable = new Dictionary<long, DatabasePermission[]>(lists.Count);
-        foreach (var (key, list) in lists)
-            bySecurable[key] = [.. list];
-        return new(builtFrom, bySecurable);
-    }
-
-    private void Changed() => Interlocked.Increment(ref this.version);
 
     /// <summary>
     /// Appends rows a database starts with, held as the shared array itself
@@ -98,40 +73,18 @@ internal sealed class PermissionRows
             list.AddRange(shared);
         else
             this.seeds.Add(shared);
-        this.Changed();
     }
 
-    public void Add(DatabasePermission row)
-    {
-        this.Rows.Add(row);
-        this.Changed();
-    }
+    public void Add(DatabasePermission row) => this.Rows.Add(row);
 
-    public void AddRange(DatabasePermission[] added)
-    {
-        this.Rows.AddRange(added);
-        this.Changed();
-    }
+    public void AddRange(DatabasePermission[] added) => this.Rows.AddRange(added);
 
-    public bool Remove(DatabasePermission row)
-    {
-        var removed = this.Rows.Remove(row);
-        this.Changed();
-        return removed;
-    }
+    public bool Remove(DatabasePermission row) => this.Rows.Remove(row);
 
-    public int RemoveAll(Predicate<DatabasePermission> match)
-    {
-        var removed = this.Rows.RemoveAll(match);
-        this.Changed();
-        return removed;
-    }
+    public int RemoveAll(Predicate<DatabasePermission> match) => this.Rows.RemoveAll(match);
 
-    public void Clear()
-    {
-        this.Rows.Clear();
-        this.Changed();
-    }
+    /// <summary>Holds <paramref name="replacement"/> alone.</summary>
+    public void Refill(DatabasePermission[] replacement) => this.Rows.Refill(replacement);
 
     public bool Contains(DatabasePermission row) => this.Rows.Contains(row);
 
@@ -139,5 +92,5 @@ internal sealed class PermissionRows
 
     public DatabasePermission? Find(Predicate<DatabasePermission> match) => this.Rows.Find(match);
 
-    public List<DatabasePermission> FindAll(Predicate<DatabasePermission> match) => this.Rows.FindAll(match);
+    public DatabasePermission[] FindAll(Predicate<DatabasePermission> match) => this.Rows.FindAll(match);
 }

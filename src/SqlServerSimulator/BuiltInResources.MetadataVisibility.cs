@@ -64,6 +64,63 @@ internal static partial class BuiltInResources
         ("INFORMATION_SCHEMA.VIEWS", "TABLE_SCHEMA", "TABLE_NAME"),
     ];
 
+    // The other views real reads from the catalog rows every definition change
+    // locks (probed 2026-12-27 against SQL Server 2025: each view read beside
+    // an open transaction that added a column, a constraint, a foreign key or an
+    // index, or created a table or a procedure). A view that waits on some of
+    // those changes alone waits on none here.
+    private static readonly string[] OtherObjectListingViews =
+    [
+        "INFORMATION_SCHEMA.CHECK_CONSTRAINTS",
+        "INFORMATION_SCHEMA.CONSTRAINT_COLUMN_USAGE",
+        "INFORMATION_SCHEMA.CONSTRAINT_TABLE_USAGE",
+        "INFORMATION_SCHEMA.REFERENTIAL_CONSTRAINTS",
+        "INFORMATION_SCHEMA.ROUTINE_COLUMNS",
+        "INFORMATION_SCHEMA.SEQUENCES",
+        "INFORMATION_SCHEMA.TABLE_CONSTRAINTS",
+        "sys.column_store_dictionaries",
+        "sys.column_store_segments",
+        "sys.edge_constraints",
+        "sys.event_notifications",
+        "sys.extended_procedures",
+        "sys.external_stream_columns",
+        "sys.external_streaming_jobs",
+        "sys.external_streams",
+        "sys.filetable_system_defined_objects",
+        "sys.service_queues",
+        "sys.syscomments",
+        "sys.sysconstraints",
+        "sys.sysreferences",
+        "sys.system_sql_modules",
+        "sys.system_views",
+    ];
+
+    // The views over principals, memberships and permissions, and which of
+    // their lists each reads (the first three probed 2026-12-27 against SQL
+    // Server 2025; the rest are the same rows, or the server's).
+    private static readonly (string Key, bool Server, SecurityLockKey[] Lists)[] SecurityListingViews =
+    [
+        ("sys.database_principals", false, [new(SecurityThing.Principals)]),
+        ("sys.database_permissions", false, [new(SecurityThing.Permissions, 0), new(SecurityThing.Permissions, 1)]),
+        ("sys.database_role_members", false, [new(SecurityThing.Memberships)]),
+        ("sys.schemas", false, [new(SecurityThing.Schemas)]),
+        ("INFORMATION_SCHEMA.SCHEMATA", false, [new(SecurityThing.Schemas)]),
+        ("sys.certificates", false, [new(SecurityThing.Keys, securableClass: PermissionChecker.ClassCertificate)]),
+        ("sys.asymmetric_keys", false, [new(SecurityThing.Keys, securableClass: PermissionChecker.ClassAsymmetricKey)]),
+        ("sys.symmetric_keys", false, [new(SecurityThing.Keys, securableClass: PermissionChecker.ClassSymmetricKey)]),
+        ("sys.key_encryptions", false, [new(SecurityThing.Keys, securableClass: PermissionChecker.ClassSymmetricKey)]),
+        ("sys.database_scoped_credentials", false, [new(SecurityThing.Keys, securableClass: PermissionChecker.ClassScopedCredential)]),
+        ("sys.sysusers", false, [new(SecurityThing.Principals)]),
+        ("sys.syspermissions", false, [new(SecurityThing.Permissions, 0), new(SecurityThing.Permissions, 1)]),
+        ("sys.sysprotects", false, [new(SecurityThing.Permissions, 0), new(SecurityThing.Permissions, 1)]),
+        ("sys.sysmembers", false, [new(SecurityThing.Memberships)]),
+        ("sys.server_principals", true, [new(SecurityThing.Principals)]),
+        ("sys.sql_logins", true, [new(SecurityThing.Principals)]),
+        ("sys.syslogins", true, [new(SecurityThing.Principals)]),
+        ("sys.server_permissions", true, [new(SecurityThing.Permissions, 0), new(SecurityThing.Permissions, 1)]),
+        ("sys.server_role_members", true, [new(SecurityThing.Memberships)]),
+    ];
+
     /// <summary>
     /// Stamps each object-scoped catalog view with the row-column geometry its
     /// metadata-visibility filter reads. Called once at catalog-view build time.
@@ -87,6 +144,16 @@ internal static partial class BuiltInResources
                 view.MetadataKey = new MetadataVisibilityKey(-1, OrdinalOf(view, schemaColumn), OrdinalOf(view, objectColumn), DefinitionOrdinal(key, view));
                 view.ListsObjects = true;
             }
+        }
+        foreach (var key in OtherObjectListingViews)
+        {
+            if (views.TryGetValue(key, out var view))
+                view.ListsObjects = true;
+        }
+        foreach (var (key, server, lists) in SecurityListingViews)
+        {
+            if (views.TryGetValue(key, out var view))
+                (view.ListsSecurity, view.ListsServerSecurity) = (lists, server);
         }
         // A restricted principal sees the fixed principals, itself, the roles
         // it belongs to, what it owns and what it holds a permission on; a

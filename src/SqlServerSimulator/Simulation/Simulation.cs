@@ -1742,7 +1742,7 @@ public sealed partial class Simulation
     /// </summary>
     private static bool WritesAsItSends(BatchContext batch, OutputProjection? output, HeapTable table) =>
         output is { HasTarget: false }
-        && table.DependentIndexedViews.Count == 0
+        && table.DependentIndexedViews.IsEmpty
         && !output.LogsUnderIndexedView(batch)
         && !batch.CurrentStatement.RunsNestedWrite
         && StreamsWrittenRows(batch)

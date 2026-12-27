@@ -166,7 +166,7 @@ partial class Simulation
         for (var i = 0; i < pending.Count; i++)
         {
             var declaration = pending[i];
-            var name = declaration.Name ?? AutoEdgeConstraintName(table.Name, table.EdgeConstraints.Count + i);
+            var name = declaration.Name ?? AutoEdgeConstraintName(table.Name, table.EdgeConstraints.Items.Length + i);
             if (table.GraphKind != GraphTableKind.Edge)
                 throw SimulatedSqlException.FollowedByConstraintNotCreated(SimulatedSqlException.EdgeConstraintOnNonEdgeTable(table.Name, state: 1), state: 0);
             var clauses = new (HeapTable From, HeapTable To)[declaration.Clauses.Count];
@@ -303,7 +303,7 @@ partial class Simulation
     /// </summary>
     internal static void EnforceEdgeConstraints(HeapTable table, SqlValue[] row, ParserContext context, string verb)
     {
-        if (table.EdgeConstraints.Count == 0)
+        if (table.EdgeConstraints.IsEmpty)
             return;
         var database = context.Batch.DatabaseFor(table);
         var fromObject = row[GraphColumns.OrdinalOf(table, GraphColumnKind.FromObjId)];
@@ -420,7 +420,7 @@ partial class Simulation
                         context.Batch.AcquireStatementLock(resource, LockMode.Shared);
                     var stands = edge.Heap.ReadLiveRow(pageIndex, slotIndex) is not null;
                     if (resource is not null)
-                        context.Batch.ReleaseStatementLock(resource, LockMode.Shared);
+                        _ = context.Batch.ReleaseStatementLock(resource, LockMode.Shared);
                     if (stands)
                         throw SimulatedSqlException.EdgeReferenceConflict("DELETE", constraint.Name, database.Name, QualifiedEdgeName(database, edge));
                 }

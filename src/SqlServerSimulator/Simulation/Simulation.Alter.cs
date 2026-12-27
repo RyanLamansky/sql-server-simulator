@@ -1752,17 +1752,17 @@ partial class Simulation
         // is its own Msg 15151 wording.
         RejectUnauthorizedSchemaTransfer(context, sourceSchema, sourceName, classIsType || classIsXmlSchemaCollection);
 
+        if (!ReferenceEquals(sourceSchema, destSchema))
+            LockTransfer(context.Batch, sourceSchema, destSchema, sourceName.Leaf, classIsType, classIsXmlSchemaCollection);
         var objectType = classIsType ? TransferType(sourceSchema, destSchema, sourceName.Leaf, context.Batch)
             : classIsXmlSchemaCollection ? TransferXmlSchemaCollection(sourceSchema, destSchema, sourceName.Leaf, context.Batch)
             : TransferObject(sourceSchema, destSchema, sourceName.Leaf, context.Batch);
         // An object moved to another schema leaves its permissions behind
         // (probed 2026-10-04 against SQL Server 2025).
         if (!classIsType && !classIsXmlSchemaCollection && !ReferenceEquals(sourceSchema, destSchema)
-            && destSchema.TryFindInSharedNamespace(sourceName.Leaf, out var moved)
-            && context.CurrentDatabase.Permissions.Exists(p => p.Class == PermissionChecker.ClassObject && p.MajorId == moved.ObjectId))
+            && destSchema.TryFindInSharedNamespace(sourceName.Leaf, out var moved))
         {
-            RecordSecurityUndo(context, context.CurrentDatabase);
-            _ = context.CurrentDatabase.Permissions.RemoveAll(p => p.Class == PermissionChecker.ClassObject && p.MajorId == moved.ObjectId);
+            DropSecurablePermissions(context, context.CurrentDatabase, PermissionChecker.ClassObject, moved.ObjectId);
         }
         // Real reports the transferred object, not the schema — SchemaName is
         // the destination, ObjectName the object and ObjectType its kind
@@ -1770,6 +1770,53 @@ partial class Simulation
         ExtendedEvents.XeObjectEvents.Note(context.Batch, ExtendedEvents.XeEventKind.ObjectAltered, context.CurrentDatabase, destSchema.SchemaId, "SC", 0, destSchema.Name);
         RecordDdlEvent(context, "ALTER_SCHEMA", destSchemaName, sourceName.Leaf, objectType);
         return true;
+    }
+
+    /// <summary>
+    /// Holds both schemas of a transfer, then the object, what is granted on
+    /// it and its name in each, to the transaction's end, and the grants on the
+    /// destination, which let it in. An object that is another by then is
+    /// missing.
+    /// </summary>
+    private static void LockTransfer(BatchContext batch, Schema source, Schema destination, string leaf, bool isType, bool isXmlSchemaCollection)
+    {
+        // Principals come ahead of anything granted, the schema moved into
+        // among it. The owner is free, as it is on real: it still owns what
+        // was moved.
+        if (!isType && source.TryFindInSharedNamespace(leaf, out var asked))
+            LockHolders(batch, source.Database, PermissionChecker.ClassObject, asked.ObjectId, former: null);
+        Schema[] schemas = source.SchemaId < destination.SchemaId ? [source, destination] : [destination, source];
+        foreach (var schema in schemas)
+            batch.HoldSchema(schema);
+        // One another transaction had only created may be gone by now.
+        if (!(destination.Database.Schemas.TryGetValue(destination.Name, out var stands) && ReferenceEquals(stands, destination)))
+            throw SimulatedSqlException.CannotAlterSchemaDoesNotExist(destination.Name);
+        batch.LockSecurity(destination.Database.SecurityLocks, new(SecurityThing.Securable, destination.SchemaId, PermissionChecker.ClassSchema), LockMode.Shared);
+        if (isXmlSchemaCollection)
+            return;
+        while (true)
+        {
+            var moving = !isType && source.TryFindInSharedNamespace(leaf, out var found) ? found : null;
+            // A table ahead of its names, anything else after them, as every
+            // change to one takes them.
+            if (moving is HeapTable table)
+                batch.AcquireTableRedefinitionLock(table);
+            foreach (var schema in schemas)
+                batch.LockDefinitionName(schema, leaf, ReferenceEquals(schema, destination) ? DefinitionNameUse.Creates : DefinitionNameUse.Changes, types: isType, abortsTransaction: false);
+            if (moving is not (null or HeapTable))
+                batch.AcquireTransactionLock(moving.SchemaLock, LockMode.SchemaModification);
+            if (isType || ReferenceEquals(source.TryFindInSharedNamespace(leaf, out var standing) ? standing : null, moving))
+            {
+                if (moving is not null)
+                    LockSecurableOwner(batch, source.Database, PermissionChecker.ClassObject, moving.ObjectId);
+                return;
+            }
+            if (moving is not null)
+                throw SimulatedSqlException.CannotFindObject(leaf);
+            // It came after the look, and may be a table.
+            foreach (var schema in schemas)
+                batch.ReleaseDefinitionName(schema, leaf);
+        }
     }
 
     /// <summary>
@@ -1816,14 +1863,12 @@ partial class Simulation
             if (collides)
                 throw SimulatedSqlException.ObjectAlreadyExistsInDestination(leafName, "type");
             batch.AcquireStatementLock(tableType.SchemaLock, LockMode.SchemaModification);
-            _ = sourceSchema.TableTypes.TryRemove(leafName, out _);
-            destSchema.TableTypes[leafName] = tableType;
+            Ownership.MoveName(sourceSchema.Database, sourceSchema.TableTypes, leafName, destSchema.TableTypes, leafName, tableType);
             tableType.Schema = destSchema;
             tableType.SchemaId = destSchema.SchemaId;
             RecordDdlUndo(batch, () =>
             {
-                _ = destSchema.TableTypes.TryRemove(leafName, out _);
-                sourceSchema.TableTypes[leafName] = tableType;
+                Ownership.MoveName(sourceSchema.Database, destSchema.TableTypes, leafName, sourceSchema.TableTypes, leafName, tableType);
                 tableType.Schema = sourceSchema;
                 tableType.SchemaId = sourceSchema.SchemaId;
             });
@@ -1835,13 +1880,11 @@ partial class Simulation
             return "TYPE";
         if (collides)
             throw SimulatedSqlException.ObjectAlreadyExistsInDestination(leafName, "type");
-        _ = sourceSchema.AliasTypes.TryRemove(leafName, out _);
-        destSchema.AliasTypes[leafName] = aliasType;
+        Ownership.MoveName(sourceSchema.Database, sourceSchema.AliasTypes, leafName, destSchema.AliasTypes, leafName, aliasType);
         aliasType.Schema = destSchema;
         RecordDdlUndo(batch, () =>
         {
-            _ = destSchema.AliasTypes.TryRemove(leafName, out _);
-            sourceSchema.AliasTypes[leafName] = aliasType;
+            Ownership.MoveName(sourceSchema.Database, destSchema.AliasTypes, leafName, sourceSchema.AliasTypes, leafName, aliasType);
             aliasType.Schema = sourceSchema;
         });
         return "TYPE";
@@ -1859,13 +1902,11 @@ partial class Simulation
             return "XML SCHEMA COLLECTION";
         if (destSchema.XmlSchemaCollections.ContainsKey(leafName))
             throw SimulatedSqlException.ObjectAlreadyExistsInDestination(leafName, "xml schema collection");
-        _ = sourceSchema.XmlSchemaCollections.TryRemove(leafName, out _);
-        destSchema.XmlSchemaCollections[leafName] = collection;
+        Ownership.MoveName(sourceSchema.Database, sourceSchema.XmlSchemaCollections, leafName, destSchema.XmlSchemaCollections, leafName, collection);
         collection.SchemaId = destSchema.SchemaId;
         RecordDdlUndo(batch, () =>
         {
-            _ = destSchema.XmlSchemaCollections.TryRemove(leafName, out _);
-            sourceSchema.XmlSchemaCollections[leafName] = collection;
+            Ownership.MoveName(sourceSchema.Database, destSchema.XmlSchemaCollections, leafName, sourceSchema.XmlSchemaCollections, leafName, collection);
             collection.SchemaId = sourceSchema.SchemaId;
         });
         return "XML SCHEMA COLLECTION";
@@ -1892,16 +1933,16 @@ partial class Simulation
             if (destSchema.HasNameInSharedNamespace(leafName))
                 throw SimulatedSqlException.ObjectAlreadyExistsInDestination(leafName);
             RejectTransferOfSchemaBoundReferent(batch, heap);
-            batch.AcquireStatementLock(heap.SchemaLock, LockMode.SchemaModification);
-            _ = sourceSchema.HeapTables.TryRemove(leafName, out _);
-            destSchema.HeapTables[leafName] = heap;
+            batch.AcquireTableRedefinitionLock(heap);
+            if (!sourceSchema.HeapTables.TryGetValue(leafName, out var standing) || !ReferenceEquals(standing, heap))
+                throw SimulatedSqlException.CannotFindObject(leafName);
+            Ownership.MoveName(sourceSchema.Database, sourceSchema.HeapTables, leafName, destSchema.HeapTables, leafName, heap);
             heap.SchemaId = destSchema.SchemaId;
             heap.OwningDatabase = destSchema.Database;
             ReseatAttachedTriggers(sourceSchema, destSchema, heap);
             RecordDdlUndo(batch, () =>
             {
-                _ = destSchema.HeapTables.TryRemove(leafName, out _);
-                sourceSchema.HeapTables[leafName] = heap;
+                Ownership.MoveName(sourceSchema.Database, destSchema.HeapTables, leafName, sourceSchema.HeapTables, leafName, heap);
                 heap.SchemaId = sourceSchema.SchemaId;
                 heap.OwningDatabase = sourceSchema.Database;
                 ReseatAttachedTriggers(destSchema, sourceSchema, heap);
@@ -1915,15 +1956,13 @@ partial class Simulation
                 throw SimulatedSqlException.ObjectAlreadyExistsInDestination(leafName);
             RejectTransferOfSchemaBoundReferent(batch, view);
             batch.AcquireStatementLock(view.SchemaLock, LockMode.SchemaModification);
-            _ = sourceSchema.Views.TryRemove(leafName, out _);
-            destSchema.Views[leafName] = view;
+            Ownership.MoveName(sourceSchema.Database, sourceSchema.Views, leafName, destSchema.Views, leafName, view);
             view.Schema = destSchema;
             view.SchemaId = destSchema.SchemaId;
             ReseatAttachedTriggers(sourceSchema, destSchema, view);
             RecordDdlUndo(batch, () =>
             {
-                _ = destSchema.Views.TryRemove(leafName, out _);
-                sourceSchema.Views[leafName] = view;
+                Ownership.MoveName(sourceSchema.Database, destSchema.Views, leafName, sourceSchema.Views, leafName, view);
                 view.Schema = sourceSchema;
                 view.SchemaId = sourceSchema.SchemaId;
                 ReseatAttachedTriggers(destSchema, sourceSchema, view);
@@ -1987,14 +2026,12 @@ partial class Simulation
         if (destSchema.HasNameInSharedNamespace(leafName))
             throw SimulatedSqlException.ObjectAlreadyExistsInDestination(leafName);
         batch.AcquireStatementLock(moving.SchemaLock, LockMode.SchemaModification);
-        _ = source.TryRemove(leafName, out _);
-        destination[leafName] = moving;
+        Ownership.MoveName(sourceSchema.Database, source, leafName, destination, leafName, moving);
         repoint(moving, destSchema);
         moving.SchemaId = destSchema.SchemaId;
         RecordDdlUndo(batch, () =>
         {
-            _ = destination.TryRemove(leafName, out _);
-            source[leafName] = moving;
+            Ownership.MoveName(sourceSchema.Database, destination, leafName, source, leafName, moving);
             repoint(moving, sourceSchema);
             moving.SchemaId = sourceSchema.SchemaId;
         });
@@ -2079,21 +2116,22 @@ partial class Simulation
         // Skip the early acquire when the table doesn't exist — the sub-
         // parser's TryResolveTable then raises the right error code without
         // having acquired anything.
-        if (!context.Batch.IsSkipping && context.Batch.TryResolveTable(tableName, out var alterTarget))
+        void admit(HeapTable target)
         {
             // ALTER TABLE needs ALTER on the object (object-scope suffices,
             // probe-confirmed); a non-privileged principal gets Msg 1088 state 13.
             // Temp tables / table variables are session-owned and exempt.
-            alterTarget.OwningDatabase?.RejectWriteWhenReadOnly(state: 12);
-            if (!alterTarget.IsTableVariable
-                && !BatchContext.IsLocalTempName(alterTarget.Name)
-                && !BatchContext.IsGlobalTempName(alterTarget.Name)
-                && !PermissionEnforcement.HasObjectAlter(context.Batch, context.Batch.DatabaseFor(alterTarget), alterTarget.ObjectId, alterTarget.SchemaId))
+            target.OwningDatabase?.RejectWriteWhenReadOnly(state: 12);
+            if (!target.IsTableVariable
+                && !BatchContext.IsLocalTempName(target.Name)
+                && !BatchContext.IsGlobalTempName(target.Name)
+                && !PermissionEnforcement.HasObjectAlter(context.Batch, context.Batch.DatabaseFor(target), target.ObjectId, target.SchemaId))
             {
                 throw SimulatedSqlException.AlterTablePermissionDenied(tableName.Leaf);
             }
-            context.Batch.AcquireTableRedefinitionLock(alterTarget);
-            HoldChangedTableName(context.Batch, alterTarget);
+        }
+        if (!context.Batch.IsSkipping && TryResolveTableToChange(context.Batch, tableName, admit, out var alterTarget, followsName: true))
+        {
             RecordTableDdlUndo(context, alterTarget);
         }
         else if (!context.Batch.IsSkipping && (context.Batch.TryResolveView(tableName, out _) || context.Batch.TryResolveQueue(tableName, out _)))
@@ -2617,7 +2655,7 @@ partial class Simulation
             // partition number is checked against by name.
             var number = ReadPartitionNumber(context.Batch, partitionNumber, "ALTER TABLE", "table", table.Name);
             rebuiltPartition = number;
-            var clusteredName = table.KeyConstraints.Count > 0 ? table.KeyConstraints[0].Name : null;
+            var clusteredName = table.KeyConstraints.FirstOrDefault()?.Name;
             if (clusteredName is not null)
                 RejectPartitionNumber(number, table.Partitioning, clusteredName, table.Name);
             else if (table.Partitioning is not { } heapPlacement)

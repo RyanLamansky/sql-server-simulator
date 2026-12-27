@@ -197,29 +197,29 @@ partial class Simulation
         if (context.Batch.IsSkipping)
             return true;
 
-        if (!context.Batch.TryResolveTable(tableName, out var table))
+        // ALTER INDEX is gated on ALTER of the parent table — the same Msg 1088
+        // state 9 a missing table earns (probe-confirmed).
+        void admit(HeapTable target)
         {
-            if (context.Batch.TryResolveView(tableName, out var indexedView) && indexedView.Indexes.Count > 0)
+            RejectOnMemoryOptimized(target, "The operation 'ALTER INDEX'", 8);
+            target.OwningDatabase?.RejectWriteWhenReadOnly();
+            if (!PermissionEnforcement.HasObjectAlter(context.Batch, context.Batch.DatabaseFor(target), target.ObjectId, target.SchemaId))
+                throw SimulatedSqlException.CannotFindObjectForAlterIndex(tableName.ToString());
+        }
+        // Every form but REORGANIZE changes the table's definition, waiting
+        // out its readers too (probed 2026-12-25 against SQL Server 2025).
+        if (form == AlterIndexForm.Reorganize ? !context.Batch.TryResolveTable(tableName, out var table) : !TryResolveTableToChange(context.Batch, tableName, admit, out table))
+        {
+            if (context.Batch.TryResolveView(tableName, out var indexedView) && !indexedView.Indexes.IsEmpty)
             {
                 AlterViewIndexes(context, indexedView, alterAll ? null : indexName, form, tableName);
                 return true;
             }
             throw SimulatedSqlException.CannotFindObjectForAlterIndex(tableName.ToString());
         }
-        RejectOnMemoryOptimized(table, "The operation 'ALTER INDEX'", 8);
-        table.OwningDatabase?.RejectWriteWhenReadOnly();
-        RecordTableDdlUndo(context, table);
-        // ALTER INDEX is gated on ALTER of the parent table — the same Msg 1088
-        // state 9 a missing table earns (probe-confirmed).
-        if (!PermissionEnforcement.HasObjectAlter(context.Batch, context.Batch.DatabaseFor(table), table.ObjectId, table.SchemaId))
-            throw SimulatedSqlException.CannotFindObjectForAlterIndex(tableName.ToString());
-        // Every form but REORGANIZE changes the table's definition, waiting
-        // out its readers too (probed 2026-12-25 against SQL Server 2025).
-        if (form != AlterIndexForm.Reorganize)
-        {
-            context.Batch.AcquireTableRedefinitionLock(table);
-            HoldChangedTableName(context.Batch, table);
-        }
+        if (form == AlterIndexForm.Reorganize)
+            admit(table!);
+        RecordTableDdlUndo(context, table!);
 
         // A named index has to resolve against the table's own indexes or its
         // key constraints — a constraint name is a legal ALTER INDEX target,
@@ -335,7 +335,7 @@ partial class Simulation
             throw SimulatedSqlException.NoPendingResumableIndexOperationForAll(FormName(form), table.Name);
 
         // ALTER INDEX ALL reaches a table's vector index too, and refuses it.
-        if (table.VectorIndexes.Count > 0)
+        if (!table.VectorIndexes.IsEmpty)
             throw SimulatedSqlException.VectorIndexAlterUnsupported();
         long? allPartition = null;
         if (partitionNumber is not null)
@@ -358,7 +358,7 @@ partial class Simulation
         // A rebuild of every index can't reach a spatial or JSON index while
         // the clustered one is disabled, and rebuilds nothing (probed
         // 2026-10-20 against SQL Server 2025).
-        if (form == AlterIndexForm.Rebuild && DisabledClusteredName(table) is { } disabledClustered && (table.SpatialIndexes.Count > 0 || table.JsonIndexes.Count > 0))
+        if (form == AlterIndexForm.Rebuild && DisabledClusteredName(table) is { } disabledClustered && (!table.SpatialIndexes.IsEmpty || !table.JsonIndexes.IsEmpty))
             throw SimulatedSqlException.QueryProcessorDisabledIndex(disabledClustered, table.Name);
 
         // ALL: constraints first, matching real's abort-on-first-refusal — a
@@ -387,7 +387,7 @@ partial class Simulation
             table.HeapAllowPageLocks = rebuildOptions.AllowPageLocks ?? table.HeapAllowPageLocks;
         }
         // A JSON index takes no SET, and ALL reaches it after the relational ones.
-        if (form == AlterIndexForm.Set && table.JsonIndexes.Count > 0)
+        if (form == AlterIndexForm.Set && !table.JsonIndexes.IsEmpty)
             throw SimulatedSqlException.JsonIndexAlterOptionsInvalid();
         // A rebuild of every index brings the XML, spatial and JSON ones back
         // into service with the rest (probed 2026-10-20 against SQL Server 2025).
@@ -504,14 +504,14 @@ partial class Simulation
         if (!PermissionEnforcement.HasObjectAlter(context.Batch, context.Batch.DatabaseFor(view), view.ObjectId, view.SchemaId))
             throw SimulatedSqlException.CannotFindObjectForAlterIndex(writtenName.ToString());
         var targets = indexName is null
-            ? view.Indexes
+            ? view.Indexes.Items
             : view.Indexes.FindAll(index => context.Batch.CurrentDatabase.Collation.Equals(index.Name, indexName));
-        if (targets.Count == 0)
+        if (targets.Length == 0)
             throw SimulatedSqlException.CannotFindObjectForAlterIndex(writtenName.ToString());
-        var before = view.Indexes.ConvertAll(static index => (index, index.IsDisabled));
+        var before = Array.ConvertAll(view.Indexes.Items, static index => (index, index.IsDisabled));
         if (form == AlterIndexForm.Disable)
         {
-            foreach (var index in targets.Exists(static index => index.IsClustered) ? view.Indexes : targets)
+            foreach (var index in Array.Exists(targets, static index => index.IsClustered) ? view.Indexes.Items : targets)
                 index.IsDisabled = true;
         }
         else if (form == AlterIndexForm.Rebuild)
@@ -973,7 +973,7 @@ partial class Simulation
     /// </summary>
     private static bool? TargetsColumnstoreIndex(ParserContext context, MultiPartName tableName, string? indexName)
     {
-        if (context.Batch.IsSkipping || !context.Batch.TryResolveTable(tableName, out var table))
+        if (context.Batch.IsSkipping || !context.Batch.TryFindTableToLock(tableName, out var table))
             return null;
         var collation = context.Batch.CurrentDatabase.Collation;
         if (indexName is null)
@@ -989,7 +989,7 @@ partial class Simulation
     /// <summary>Whether the named index is an XML index; false while the batch is skipping or the table doesn't resolve.</summary>
     private static bool TargetsXmlIndex(ParserContext context, MultiPartName tableName, string indexName)
     {
-        if (context.Batch.IsSkipping || !context.Batch.TryResolveTable(tableName, out var table))
+        if (context.Batch.IsSkipping || !context.Batch.TryFindTableToLock(tableName, out var table))
             return false;
         var collation = context.Batch.CurrentDatabase.Collation;
         return table.XmlIndexes.Exists(index => collation.Equals(index.Name, indexName));
@@ -1001,10 +1001,10 @@ partial class Simulation
     /// </summary>
     private static bool TargetsJsonIndex(ParserContext context, MultiPartName tableName, string? indexName)
     {
-        if (context.Batch.IsSkipping || !context.Batch.TryResolveTable(tableName, out var table))
+        if (context.Batch.IsSkipping || !context.Batch.TryFindTableToLock(tableName, out var table))
             return false;
         var collation = context.Batch.CurrentDatabase.Collation;
-        return indexName is null ? table.JsonIndexes.Count > 0 : table.JsonIndexes.Exists(index => collation.Equals(index.Name, indexName));
+        return indexName is null ? !table.JsonIndexes.IsEmpty : table.JsonIndexes.Exists(index => collation.Equals(index.Name, indexName));
     }
 
     /// <summary>

@@ -474,7 +474,7 @@ partial class Simulation
                     // included, holds none, and another session drops or
                     // alters the procedure meanwhile (probed 2026-10-09
                     // against SQL Server 2025).
-                    outerBatch.ReleaseStatementLock(procedure.SchemaLock, LockMode.SchemaStability);
+                    _ = outerBatch.ReleaseStatementLock(procedure.SchemaLock, LockMode.SchemaStability);
                     // A procedure compiled afresh for every call keeps no plan
                     // (probed 2026-10-15 against SQL Server 2025: neither one
                     // created WITH RECOMPILE nor EXEC … WITH RECOMPILE leaves one).

@@ -90,7 +90,8 @@ internal sealed class FullTextCatalogProperty : Expression
         var terms = new HashSet<string>(StringComparer.Ordinal);
         foreach (var table in IndexedTables(runtime, catalog.Id))
         {
-            var index = table.FullTextIndex!;
+            if (table.FullTextIndex is not { } index)
+                continue;
             terms.Clear();
             var endOfFile = 0;
             foreach (var bytes in table.Heap.EnumerateRows())

@@ -254,9 +254,9 @@ internal sealed class ColumnProperty : Expression
 
     private static int FullTextTypeColumn(FoundColumn found)
     {
-        var entries = found.Table?.FullTextIndex?.Columns;
-        var at = entries?.FindIndex(entry => entry.ColumnId == found.Column.ColumnId) ?? -1;
-        return at < 0 ? 0 : entries![at].TypeColumnId ?? -1;
+        var entries = found.Table?.FullTextIndex?.Columns.Items ?? [];
+        var at = Array.FindIndex(entries, entry => entry.ColumnId == found.Column.ColumnId);
+        return at < 0 ? 0 : entries[at].TypeColumnId ?? -1;
     }
 
     /// <summary>

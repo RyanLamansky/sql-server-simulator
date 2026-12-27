@@ -43,7 +43,7 @@ partial class Simulation
         public readonly Action<bool> SetNoRecompute = setNoRecompute;
     }
 
-    private static List<ReportedStatistic> StatisticsOf(List<IndexIdentity> identities, List<UserStatistic>? userStatistics)
+    private static List<ReportedStatistic> StatisticsOf(List<IndexIdentity> identities, CopyOnWriteList<UserStatistic>? userStatistics)
     {
         var list = new List<ReportedStatistic>();
         foreach (var identity in identities)
@@ -215,7 +215,7 @@ partial class Simulation
         if (found is null && parts is { Length: <= 3 })
         {
             var schemaName = parts.Length == 1 ? Database.DefaultSchemaName : parts[^2];
-            if (database.Schemas.TryGetValue(schemaName, out var schema) && schema.Views.TryGetValue(parts[^1], out var candidate) && candidate.Indexes.Count > 0)
+            if (database.Schemas.TryGetValue(schemaName, out var schema) && schema.Views.TryGetValue(parts[^1], out var candidate) && !candidate.Indexes.IsEmpty)
                 view = candidate;
         }
         if (found is null && view is null)

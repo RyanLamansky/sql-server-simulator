@@ -295,6 +295,34 @@ internal static class PermissionEnforcement
     /// </remarks>
     private static bool TryResolveScope(BatchContext batch, Database target, out int principalId)
     {
+        if (!TryResolveScopeCore(batch, target, out principalId))
+            return false;
+        AwaitSecurityChanges(batch, target, principalId, objectId: 0);
+        return true;
+    }
+
+    /// <summary>
+    /// Waits while another transaction's change holds what
+    /// <paramref name="principalId"/>, a role it belongs to, or the database
+    /// or <paramref name="objectId"/> is granted: the answer isn't settled
+    /// (probed 2026-12-27 against SQL Server 2025).
+    /// </summary>
+    private static void AwaitSecurityChanges(BatchContext batch, Database target, int principalId, int objectId)
+    {
+        var locks = target.SecurityLocks;
+        // Nor for anybody while it holds the keys' gate, which the session it
+        // would wait for may ask for.
+        if (locks.IsEmptyLockFree() || target.EncryptionKeys.Gate.IsHeldByCurrentThread)
+            return;
+        _ = batch.AwaitSecurity(locks, new(Storage.SecurityThing.Securable, 0, PermissionChecker.ClassDatabase));
+        if (objectId != 0)
+            _ = batch.AwaitSecurity(locks, new(Storage.SecurityThing.Securable, objectId, PermissionChecker.ClassObject));
+        foreach (var id in PermissionChecker.BuildPrincipalClosure(target, principalId))
+            _ = batch.AwaitSecurity(locks, new(Storage.SecurityThing.Principal, id));
+    }
+
+    private static bool TryResolveScopeCore(BatchContext batch, Database target, out int principalId)
+    {
         if (Bypasses(batch.Connection, target) || batch.CreateTimeBinding)
         {
             principalId = 0;
@@ -317,6 +345,14 @@ internal static class PermissionEnforcement
     /// caller as though no module intervened.
     /// </summary>
     private static bool TryResolveScope(BatchContext batch, Database target, int objectId, out int principalId, Schemas.SchemaObject? securable = null)
+    {
+        if (!TryResolveScopeCore(batch, target, objectId, out principalId, securable))
+            return false;
+        AwaitSecurityChanges(batch, target, principalId, objectId);
+        return true;
+    }
+
+    private static bool TryResolveScopeCore(BatchContext batch, Database target, int objectId, out int principalId, Schemas.SchemaObject? securable)
     {
         if (objectId != 0 && BreaksOwnershipChain(batch, target, objectId, securable))
         {

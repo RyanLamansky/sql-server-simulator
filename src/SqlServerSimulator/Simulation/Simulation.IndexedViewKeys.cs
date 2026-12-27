@@ -21,7 +21,7 @@ partial class Simulation
     /// </summary>
     private static void NoteIndexedViewWrite(BatchContext batch, HeapTable table, (int Page, int Slot) address, SqlValue[]? before, SqlValue[]? after)
     {
-        if (table.DependentIndexedViews.Count == 0)
+        if (table.DependentIndexedViews.IsEmpty)
             return;
         var writes = batch.IndexedViewWrites ??= new(ReferenceEqualityComparer.Instance);
         if (!writes.TryGetValue(table, out var rows))
@@ -56,7 +56,7 @@ partial class Simulation
     private void JudgeIndexedView(BatchContext batch, View view, Dictionary<HeapTable, Dictionary<(int Page, int Slot), (SqlValue[]? Before, SqlValue[]? After)>> writes)
     {
         var indexes = view.Indexes.FindAll(static index => index is { IsUnique: true, IsDisabled: false });
-        if (indexes.Count == 0)
+        if (indexes.Length == 0)
             return;
         List<HeapTable> written = [];
         foreach (var (table, _) in writes)
@@ -89,10 +89,10 @@ partial class Simulation
         if (given.Count + taken.Count == 0)
             return;
 
-        var keyed = indexes.FindAll(index => !HoldsGroupValue(view, index));
+        var keyed = Array.FindAll(indexes, index => !HoldsGroupValue(view, index));
         LockViewKeys(batch, view, keyed, schema, [.. given, .. taken]);
-        var valued = indexes.FindAll(index => HoldsGroupValue(view, index));
-        if (valued.Count != 0)
+        var valued = Array.FindAll(indexes, index => HoldsGroupValue(view, index));
+        if (valued.Length != 0)
         {
             // Nobody else settles a change of these groups any more, so what
             // they came from and to is there to read.
@@ -271,7 +271,7 @@ partial class Simulation
         _ = taken.RemoveAll(row => Convert.ToBase64String(row) is var bytes && both.GetValueOrDefault(bytes) != 0 && both[bytes]-- > 0);
     }
 
-    private static void LockViewKeys(BatchContext batch, View view, List<StoredIndex> indexes, SqlType[] schema, List<byte[]> rows)
+    private static void LockViewKeys(BatchContext batch, View view, StoredIndex[] indexes, SqlType[] schema, List<byte[]> rows)
     {
         foreach (var index in indexes)
         {

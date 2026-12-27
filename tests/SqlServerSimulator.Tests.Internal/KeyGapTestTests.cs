@@ -145,7 +145,7 @@ public sealed class KeyGapTestTests
     {
         var (writer, table, _) = this.Writer();
         using var fenced = this.FencingReader("k = 25");
-        var index = KeyLockGroup.For(table, table.Indexes[0])!;
+        var index = KeyLockGroup.For(table, table.Indexes.Items[0])!;
         var test = new KeyGapTest(table);
         foreach (var (_, group) in table.KeyLockGroups)
             test.Note(group);

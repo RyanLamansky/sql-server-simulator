@@ -437,4 +437,37 @@ public sealed class PermissionStatementTests
             "All permissions in a grant/deny/revoke statement should be at the same scope (e.g., server or database)");
         AreEqual(0, sim.ExecuteScalar("select count(*) from sys.tables where name = 't'"));
     }
+
+    /// <summary>What is granted on an object, type or schema goes as it is dropped, and comes back with it (probed 2026-12-27 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("create table t (i int)", "select on t", "drop table t")]
+    [DataRow("create view v as select 1 x", "select on v", "drop view v")]
+    [DataRow("create procedure p as select 1", "execute on p", "drop procedure p")]
+    [DataRow("create function f () returns int as begin return 1 end", "execute on f", "drop function f")]
+    [DataRow("create sequence q", "update on q", "drop sequence q")]
+    [DataRow("create synonym y for sys.tables", "select on y", "drop synonym y")]
+    [DataRow("create type ty from int", "references on type::ty", "drop type ty")]
+    [DataRow("create schema s", "select on schema::s", "drop schema s")]
+    public void Drop_TakesItsPermissionsAlong(string create, string grant, string drop)
+    {
+        const string Granted = "select count(*) from sys.database_permissions where grantee_principal_id = user_id('u') and class <> 0";
+        var sim = new Simulation();
+        sim.ExecuteBatches(create, $"create user u without login; grant {grant} to u");
+        using var connection = sim.CreateOpenConnection();
+        _ = connection.CreateCommand("begin tran; " + drop).ExecuteNonQuery();
+        Assert.AreEqual(0, connection.CreateCommand(Granted).ExecuteScalar());
+        _ = connection.CreateCommand("rollback").ExecuteNonQuery();
+        Assert.AreEqual(1, connection.CreateCommand(Granted).ExecuteScalar());
+        _ = connection.CreateCommand(drop).ExecuteNonQuery();
+        Assert.AreEqual(0, connection.CreateCommand(Granted).ExecuteScalar());
+    }
+
+    /// <summary>A type's grants are its owner's (probed 2026-12-27 against SQL Server 2025).</summary>
+    [TestMethod]
+    public void GrantOnAType_IsItsOwners()
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("create user u without login; create user v without login; create type ty from int; alter authorization on type::ty to v; grant references on type::ty to u");
+        Assert.AreEqual("v", sim.ExecuteScalar("select user_name(grantor_principal_id) from sys.database_permissions where class = 6"));
+    }
 }

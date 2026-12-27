@@ -14,7 +14,9 @@ internal sealed partial class ScenarioRun(string connectionString, string databa
     // How long a statement that neither finishes nor waits on a lock is given
     // before it is reported as still running, and how long a cycle of waits is
     // given to be broken: real's deadlock monitor looks every five seconds.
+    // Real takes most of a second to generate a certificate's key pair.
     private static readonly TimeSpan Unfinished = TimeSpan.FromMilliseconds(700);
+    private static readonly TimeSpan KeyGenerated = TimeSpan.FromSeconds(8);
     private static readonly TimeSpan DeadlockBroken = TimeSpan.FromSeconds(12);
 
     // How long a step is given before the scenario is given up as hung.
@@ -22,15 +24,25 @@ internal sealed partial class ScenarioRun(string connectionString, string databa
 
     private const string DropEverything = """
         declare @sql nvarchar(max) = '';
-        select @sql += concat('alter table ', quotename(object_name(parent_object_id)), ' drop constraint ', quotename(name), ';') from sys.foreign_keys;
-        select @sql += concat('drop ', case type when 'V' then 'view ' when 'P' then 'procedure ' when 'SN' then 'synonym ' when 'SO' then 'sequence ' else 'function ' end, quotename(name), ';') from sys.objects where type in ('V', 'P', 'FN', 'IF', 'TF', 'SN', 'SO');
-        select @sql += isnull((select string_agg(concat('drop table ', quotename(name)), ';') within group (order by is_edge desc) from sys.tables), '');
+        select @sql += concat('alter table ', quotename(object_schema_name(parent_object_id)), '.', quotename(object_name(parent_object_id)), ' drop constraint ', quotename(name), ';') from sys.foreign_keys;
+        select @sql += concat('drop ', case type when 'V' then 'view ' when 'P' then 'procedure ' when 'SN' then 'synonym ' when 'SO' then 'sequence ' else 'function ' end, quotename(schema_name(schema_id)), '.', quotename(name), ';') from sys.objects where type in ('V', 'P', 'FN', 'IF', 'TF', 'SN', 'SO');
+        select @sql += isnull((select string_agg(concat('drop table ', quotename(schema_name(schema_id)), '.', quotename(name)), ';') within group (order by is_edge desc) from sys.tables), '');
+        select @sql += concat(';drop type ', quotename(schema_name(schema_id)), '.', quotename(name)) from sys.types where is_user_defined = 1;
+        select @sql += concat(';drop symmetric key ', quotename(name)) from sys.symmetric_keys where name not like '#%';
+        select @sql += concat(';drop certificate ', quotename(name)) from sys.certificates where name not like '#%';
+        select @sql += concat(';drop asymmetric key ', quotename(name)) from sys.asymmetric_keys;
+        select @sql += concat(';drop database scoped credential ', quotename(name)) from sys.database_scoped_credentials;
+        if exists (select 1 from sys.symmetric_keys where symmetric_key_id = 101) set @sql += ';drop master key';
+        select @sql += concat(';drop schema ', quotename(name)) from sys.schemas where schema_id between 5 and 16383;
+        select @sql += concat(';alter role ', quotename(user_name(role_principal_id)), ' drop member ', quotename(user_name(member_principal_id))) from sys.database_role_members where member_principal_id > 1;
+        select @sql += concat(';drop ', iif(type = 'R', 'role ', 'user '), quotename(name)) from sys.database_principals where principal_id between 5 and 16383 order by type;
         exec (@sql);
         """;
 
     private readonly SortedDictionary<char, Session> sessions = [];
     private readonly List<string> transcript = [];
     private SqlConnection observer = null!;
+    private TimeSpan unfinished;
 
     private sealed class Session(SqlConnection connection, int id)
     {
@@ -43,6 +55,7 @@ internal sealed partial class ScenarioRun(string connectionString, string databa
     /// <summary>The transcript of <paramref name="scenario"/>'s steps, one entry per line.</summary>
     public async Task<List<string>> Play(Scenario scenario)
     {
+        this.unfinished = scenario.Steps.Any(static step => step.Contains("create certificate", StringComparison.Ordinal) || step.Contains("create asymmetric key", StringComparison.Ordinal)) ? KeyGenerated : Unfinished;
         this.observer = new SqlConnection(connectionString);
         await this.observer.OpenAsync();
         await Must($"if db_id('{database}') is null create database {database}");
@@ -181,7 +194,7 @@ internal sealed partial class ScenarioRun(string connectionString, string databa
             before = now;
             if (running.TrueForAll(session => blockers.ContainsKey(session.Id)) && steady >= 2 && !(Cycles(blockers) && elapsed < DeadlockBroken))
                 return;
-            if (elapsed >= Unfinished && !Cycles(blockers))
+            if (elapsed >= this.unfinished && !Cycles(blockers))
                 return;
             await Task.WhenAny([Task.Delay(10), .. running.Select(session => session.Running!)]);
         }

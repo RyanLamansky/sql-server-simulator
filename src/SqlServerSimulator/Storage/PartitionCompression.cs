@@ -70,13 +70,16 @@ internal static class PartitionCompression
     /// a copy of the level of <paramref name="splitPartition"/> (0-based, as it
     /// stood), and a merge removes <paramref name="slot"/>.
     /// </summary>
-    public static void Reshape(List<byte>? partitions, bool split, int slot, int splitPartition)
+    public static List<byte>? Reshaped(List<byte>? partitions, bool split, int slot, int splitPartition)
     {
         if (partitions is null || slot < 0 || slot > partitions.Count)
-            return;
+            return partitions;
+        // A list of its own, for a metadata view may be reading the other.
+        var reshaped = new List<byte>(partitions);
         if (split)
-            partitions.Insert(slot, partitions[Math.Clamp(splitPartition, 0, partitions.Count - 1)]);
+            reshaped.Insert(slot, partitions[Math.Clamp(splitPartition, 0, partitions.Count - 1)]);
         else if (slot < partitions.Count)
-            partitions.RemoveAt(slot);
+            reshaped.RemoveAt(slot);
+        return reshaped;
     }
 }

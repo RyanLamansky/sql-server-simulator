@@ -112,7 +112,7 @@ partial class Simulation
             return ifExists ? true : throw SimulatedSqlException.CannotDropSynonymDoesNotExist(written);
         }
         RecordSlotUndo(context, schema.Synonyms, leaf, dropped);
-        ExtendedEvents.XeObjectEvents.Note(context.Batch, ExtendedEvents.XeEventKind.ObjectDeleted, schema.Database, dropped);
+        NoteDroppedObject(context, schema, dropped);
         RecordDdlEvent(context, "DROP_SYNONYM", schema.Name, leaf, "SYNONYM", dropped.BaseObject.Leaf, targetQualifierElements: SynonymTargetElements(dropped));
         return true;
     }

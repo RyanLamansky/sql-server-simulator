@@ -94,7 +94,7 @@ internal sealed partial class Selection
 
         var binding = FullTextColumnSpec.Bind(
             spec, table, tableName.ToString(), context.Batch.CurrentDatabase, context.Batch.CurrentDatabase.Collation, qualifier: null);
-        var keyStorageOrdinal = ResolveFullTextKeyOrdinal(table);
+        var keyStorageOrdinal = ResolveFullTextKeyOrdinal(table, table.FullTextIndex!);
         var keyType = table.StoredColumns[keyStorageOrdinal].Type;
 
         SqlType[] schema = [keyType, SqlType.Int32];
@@ -112,14 +112,13 @@ internal sealed partial class Selection
     }
 
     /// <summary>
-    /// Finds the storage ordinal of the single column the index's
-    /// <c>KEY INDEX</c> names, falling back to the table's primary key when the
+    /// Finds the storage ordinal of the single column the <c>KEY INDEX</c> of
+    /// <paramref name="index"/> names, falling back to the table's primary key when the
     /// index was created without one (the BACPAC path can leave the name
     /// empty).
     /// </summary>
-    internal static int ResolveFullTextKeyOrdinal(HeapTable table)
+    internal static int ResolveFullTextKeyOrdinal(HeapTable table, Schemas.FullTextIndex index)
     {
-        var index = table.FullTextIndex!;
         foreach (var keyConstraint in table.KeyConstraints)
         {
             if (keyConstraint.StorageOrdinals.Length > 0

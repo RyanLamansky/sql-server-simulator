@@ -89,6 +89,27 @@ internal sealed partial class BatchContext
     }
 
     /// <summary>
+    /// <see cref="TryResolveTable"/> without the lookup's Sch-S, for a
+    /// statement that locks the table it finds for a change, as real asks for
+    /// the change's lock alone: it waits for the table, not for the name, and
+    /// looks again at what the name means once it has the lock.
+    /// </summary>
+    public bool TryFindTableToLock(MultiPartName name, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out HeapTable? table)
+    {
+        this.locksWhatItFinds = true;
+        try
+        {
+            return this.TryResolveTable(name, out table);
+        }
+        finally
+        {
+            this.locksWhatItFinds = false;
+        }
+    }
+
+    private bool locksWhatItFinds;
+
+    /// <summary>
     /// Notes that the statement parsing binds <paramref name="frame"/>'s
     /// <c>inserted</c> or <c>deleted</c>: a kept pair the firing holds, whose
     /// statement plans the next firing holding it replays
@@ -510,8 +531,17 @@ internal sealed partial class BatchContext
         database.EnsureSeeded();
         return name.Count == 1 || name.SchemaOmitted
             ? this.TryResolveUnqualified(database, name.Leaf, holds, callerScope, types, out schema)
-            : database.Schemas.TryGetValue(name.ImmediateQualifier!, out schema);
+            : this.TryFindSchema(database, name.ImmediateQualifier!, out schema);
     }
+
+    /// <summary>
+    /// Finds the schema <paramref name="name"/> names, or waits for the
+    /// transaction whose uncommitted <c>DROP SCHEMA</c> or rolled-back
+    /// <c>CREATE SCHEMA</c> holds the name, and looks again.
+    /// </summary>
+    public bool TryFindSchema(Database database, string name, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Schema? schema) =>
+        database.Schemas.TryGetValue(name, out schema)
+        || (this.AwaitSecurity(database.SecurityLocks, new(SecurityThing.SchemaName, name: name)) && database.Schemas.TryGetValue(name, out schema));
 
     /// <summary>
     /// The schema of <paramref name="database"/> an unqualified
@@ -565,6 +595,8 @@ internal sealed partial class BatchContext
     private bool LockResolved<T>(ConcurrentDictionary<string, T> slots, string leaf, T found)
         where T : SchemaObject
     {
+        if (this.locksWhatItFinds)
+            return true;
         // The compile walk waits on a name's Sch-S as it binds the name, so its
         // parse for the run takes the lock too, besides logging it for the run.
         var defers = this.ParsesForRun;
@@ -579,7 +611,7 @@ internal sealed partial class BatchContext
         }
         if (slots.TryGetValue(leaf, out var current) && ReferenceEquals(current, found))
             return true;
-        this.ReleaseStatementLock(found.SchemaLock, LockMode.SchemaStability);
+        _ = this.ReleaseStatementLock(found.SchemaLock, LockMode.SchemaStability);
         return false;
     }
 
@@ -597,9 +629,20 @@ internal sealed partial class BatchContext
     public bool TryResolveCreateSchema(MultiPartName name, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Schema? schema, byte missingDefaultState = 1, bool statementOnly = false)
     {
         // The CREATE locks the name itself (LockDefinitionName), so the schema
-        // lookup doesn't wait on another transaction's change to it.
+        // lookup doesn't wait on another transaction's change to it; the
+        // schema stays, dbo aside, which nothing drops.
         if (name.Count != 1 && !name.SchemaOmitted)
-            return this.TryResolveSchemaOf(name, static (candidate, leaf) => candidate.HoldsObjectNamed(leaf), callerScope: false, types: false, out schema);
+        {
+            while (this.TryResolveSchemaOf(name, static (candidate, leaf) => candidate.HoldsObjectNamed(leaf), callerScope: false, types: false, out schema))
+            {
+                if (schema.SchemaId == Database.DboSchemaId || this.IsSkipping)
+                    return true;
+                this.HoldSchema(schema);
+                if (schema.Database.Schemas.TryGetValue(schema.Name, out var standing) && ReferenceEquals(standing, schema))
+                    return true;
+            }
+            return false;
+        }
         var database = name.Count == 3 && this.Connection.Simulation.Databases.TryGetValue(name[0], out var named) ? named : this.CurrentDatabase;
         if (!this.IsSkipping)
             database.RejectWhenOffline(this.Connection);

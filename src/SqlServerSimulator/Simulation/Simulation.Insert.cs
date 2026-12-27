@@ -950,7 +950,7 @@ partial class Simulation
         // referencing the table itself or an indexed view settles once every
         // row is in writes them all first.
         if (output is not null && triggerRows is null && destinationView is null && joinViewPlan is null && selfReferencingRows is null
-            && destinationTable.DependentIndexedViews.Count == 0 && !context.Batch.IsSkipping && WritesAsItSends(context.Batch, output, destinationTable))
+            && destinationTable.DependentIndexedViews.IsEmpty && !context.Batch.IsSkipping && WritesAsItSends(context.Batch, output, destinationTable))
         {
             // The rows go out one at a time, each taken as it is written.
             outputRows = [];

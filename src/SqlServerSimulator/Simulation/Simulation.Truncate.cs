@@ -83,7 +83,7 @@ partial class Simulation
         // when the table already holds no rows (probe-confirmed).
         RejectOnMemoryOptimized(table, "The statement 'TRUNCATE TABLE'", 88);
         table.OwningDatabase?.RejectWriteWhenReadOnly();
-        if (table.VectorIndexes.Count > 0)
+        if (!table.VectorIndexes.IsEmpty)
             throw SimulatedSqlException.VectorIndexedTableTruncate(table.Name);
         // A system-versioned table and its history can't be truncated while
         // linked (probed 2026-10-04 against SQL Server 2025).
@@ -108,9 +108,9 @@ partial class Simulation
         // An indexed view reading the table blocks it too, where a plain
         // schema-bound one doesn't (probed 2026-10-04 against SQL Server
         // 2025).
-        if (table.DependentIndexedViews.Count > 0)
+        if (!table.DependentIndexedViews.IsEmpty)
         {
-            var oldest = table.DependentIndexedViews[0];
+            var oldest = table.DependentIndexedViews.Items[0];
             foreach (var view in table.DependentIndexedViews)
             {
                 if (view.ObjectId < oldest.ObjectId)
@@ -123,6 +123,13 @@ partial class Simulation
         // writer to drain before the destructive page-swap and identity
         // reset proceed.
         batch.AcquireTableRedefinitionLock(table);
+        if (!destination.TryGetValue(name.Leaf, out var standing) || !ReferenceEquals(standing, table))
+        {
+            // No table answers to the name since the statement waited, or
+            // another, which real doesn't truncate either (probed 2026-12-27
+            // against SQL Server 2025).
+            throw SimulatedSqlException.CannotTruncateObjectDoesNotExist(name.Leaf);
+        }
         VersionStore.NoteDefinitionChange(batch, table);
 
         // WITH (PARTITIONS …) deletes the listed partitions' rows instead.

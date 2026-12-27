@@ -595,7 +595,7 @@ partial class Simulation
         }
 
         /// <summary>Whether what it writes feeds an indexed view, to be judged once the statement has written every row.</summary>
-        public bool FeedsIndexedView(BatchContext batch) => this.TargetIn(batch).DependentIndexedViews.Count != 0;
+        public bool FeedsIndexedView(BatchContext batch) => !this.TargetIn(batch).DependentIndexedViews.IsEmpty;
 
         /// <summary>The table this target writes in <paramref name="batch"/>.</summary>
         private HeapTable TargetIn(BatchContext batch) =>

@@ -95,7 +95,7 @@ partial class Simulation
             ? value.CoerceTo(Storage.SqlType.NVarchar).AsString
             : throw SimulatedSqlException.CannotExecuteAsDatabasePrincipal("");
         var cookie = cookieSlot is null ? null : System.Security.Cryptography.RandomNumberGenerator.GetBytes(ApplicationRoleCookieLength);
-        ApplyExecuteAs(context.Connection, context.CurrentDatabase, isLogin, targetName, new ExecuteAsGuard(context.CurrentDatabase.Name, noRevert, cookie));
+        ApplyExecuteAs(context.Batch, context.CurrentDatabase, isLogin, targetName, new ExecuteAsGuard(context.CurrentDatabase.Name, noRevert, cookie));
         NoteSecurityContextChanged(context.Connection);
         if (cookieSlot is { } slot && cookie is not null)
             slot.Value = Storage.SqlValue.FromVarbinary(cookie).CoerceTo(slot.DeclaredType);
@@ -110,8 +110,9 @@ partial class Simulation
     /// impersonation by a non-dbo principal requires IMPERSONATE on the target,
     /// <c>dbo</c> included — see <see cref="RequireImpersonatePermission"/>.
     /// </summary>
-    private static void ApplyExecuteAs(SimulatedDbConnection connection, Database database, bool isLogin, string targetName, ExecuteAsGuard guard)
+    private static void ApplyExecuteAs(BatchContext batch, Database database, bool isLogin, string targetName, ExecuteAsGuard guard)
     {
+        var connection = batch.Connection;
         var security = connection.Security;
         if (isLogin)
         {
@@ -133,7 +134,7 @@ partial class Simulation
 
         // The two catalog principals can't be impersonated (probed 2026-10-04
         // against SQL Server 2025).
-        if (!database.Principals.TryGetValue(targetName, out var target) || target.TypeCode != "S"
+        if (!TryFindSettledPrincipal(batch, database, targetName, out var target) || target.TypeCode != "S"
             || target.PrincipalId is Database.InformationSchemaPrincipalId or Database.SysPrincipalId)
         {
             throw SimulatedSqlException.CannotExecuteAsDatabasePrincipal(targetName);
@@ -318,7 +319,7 @@ partial class Simulation
             NoteSecurityContextChanged(context.Connection);
             return;
         }
-        ApplyExecuteAs(context.Connection, context.CurrentDatabase, isLogin: false, targetName, default);
+        ApplyExecuteAs(context.Batch, context.CurrentDatabase, isLogin: false, targetName, default);
         NoteSecurityContextChanged(context.Connection);
     }
 

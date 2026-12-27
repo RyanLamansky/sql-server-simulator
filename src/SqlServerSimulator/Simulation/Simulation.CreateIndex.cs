@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using System.Text;
 using SqlServerSimulator.Parser;
 using SqlServerSimulator.Parser.Expressions;
@@ -10,30 +11,66 @@ namespace SqlServerSimulator;
 partial class Simulation
 {
     /// <summary>
-    /// The lock an index build takes on its table: a nonclustered index's S,
-    /// which waits out an open writer and holds new writers off to the
-    /// transaction's end while readers go on, and a clustered one's Sch-M,
-    /// which rebuilds the table (probed 2026-10-07 against SQL Server 2025:
-    /// <c>LCK_M_S</c> and <c>LCK_M_SCH_M</c> behind an open insert, a reader
-    /// in an open transaction delaying neither nonclustered build). Taking
-    /// none, as once, let the build change the table's index list under a
-    /// concurrent read.
+    /// Resolves <paramref name="name"/> to the table a statement changes, and
+    /// takes the lock the change needs, with the table's name, to the
+    /// transaction's end. <paramref name="admit"/> refuses the statement first,
+    /// so one without permission waits for nobody. What the change depends on,
+    /// the table's indexes and constraints above all, is read only past this,
+    /// for another session's change the statement waited for may have changed
+    /// it. It may have dropped the table, too: with another in its place, an
+    /// <c>ALTER TABLE</c> changes that one (<paramref name="followsName"/>),
+    /// where any other statement finds no table (probed 2026-12-27 against SQL
+    /// Server 2025).
     /// </summary>
-    private static void LockTableForIndexBuild(BatchContext batch, HeapTable table, bool clustered)
+    /// <remarks>
+    /// The lock is the table's Sch-M, for its XML, spatial, JSON and vector
+    /// indexes, statistics and columns' names too, or, building a nonclustered
+    /// index (<paramref name="buildsNonclustered"/>), S, which waits out an open
+    /// writer and holds new writers off while readers go on (probed 2026-10-07
+    /// and 2026-12-27 against SQL Server 2025).
+    /// </remarks>
+    private static bool TryResolveTableToChange(
+        BatchContext batch, MultiPartName name, Action<HeapTable> admit, [NotNullWhen(true)] out HeapTable? table, bool buildsNonclustered = false, bool followsName = false)
     {
-        if (clustered)
+        while (batch.TryFindTableToLock(name, out table))
         {
-            batch.AcquireTableRedefinitionLock(table);
-            HoldChangedTableName(batch, table);
-            return;
+            admit(table);
+            if (GraphColumns.SchemaOf(batch.DatabaseFor(table), table) is { } schema)
+                batch.HoldSchema(schema);
+            if (!buildsNonclustered)
+            {
+                batch.AcquireTableRedefinitionLock(table);
+            }
+            else
+            {
+                // It changes the table's definition too, which a suspended read
+                // of the transaction refuses (probed 2026-10-09).
+                batch.Connection.RefuseDefinitionBesideSuspendedRead(table.SchemaLock);
+                if (IsLockableTable(table) || BatchContext.IsLocalTempName(table.Name))
+                    batch.AcquireTransactionLock(table.TableDataLock, LockMode.Shared);
+            }
+            if (batch.TryFindTableToLock(name, out var standing) && ReferenceEquals(standing, table))
+            {
+                HoldChangedTableName(batch, table, columnsUnchanged: buildsNonclustered);
+                return true;
+            }
+            if (!followsName)
+                break;
         }
-        // A nonclustered build changes the table's definition too, which a
-        // suspended read of the transaction refuses (probed 2026-10-09).
-        batch.Connection.RefuseDefinitionBesideSuspendedRead(table.SchemaLock);
-        if (IsLockableTable(table) || BatchContext.IsLocalTempName(table.Name))
-            batch.AcquireTransactionLock(table.TableDataLock, LockMode.Shared);
-        HoldChangedTableName(batch, table, columnsUnchanged: true);
+        table = null;
+        return false;
     }
+
+    /// <summary>
+    /// What <see cref="TryResolveTableToChange"/> asks first for an index on
+    /// the table <paramref name="written"/> names: <c>ALTER</c> on it, the lack
+    /// of which reads as the table missing.
+    /// </summary>
+    private static Action<HeapTable> AdmitsIndex(BatchContext batch, MultiPartName written, byte state = 12) => table =>
+    {
+        if (!table.IsTableVariable && !PermissionEnforcement.HasObjectAlter(batch, batch.DatabaseFor(table), table.ObjectId, table.SchemaId))
+            throw SimulatedSqlException.CannotFindObjectForCreateIndex(written.ToString(), state);
+    };
 
     /// <summary>
     /// Holds the name of a table a statement is changing to the transaction's
@@ -51,8 +88,51 @@ partial class Simulation
         if (table.IsTableVariable || table.Name.StartsWith('#') || Storage.GraphColumns.SchemaOf(batch.DatabaseFor(table), table) is not { } schema)
             return;
         batch.LockDefinitionName(schema, table.Name, abortsTransaction: false);
+        batch.CurrentStatement.ChangedTable = table;
         if (!columnsUnchanged)
             batch.NoteDefinedObject(schema, table.Name, table.ObjectId, prior: true);
+    }
+
+    /// <summary>
+    /// Lets go of the name <see cref="HoldChangedTableName"/> took for a
+    /// statement that changed nothing, by its error or for finding nothing to
+    /// drop: real locks a table's catalog row as it writes it, and keeps the
+    /// table itself locked either way (probed 2026-12-27 against SQL Server
+    /// 2025).
+    /// </summary>
+    internal static void LetChangedTableNameGo(BatchContext batch)
+    {
+        if (batch.CurrentStatement.ChangedTable is not { } table)
+            return;
+        batch.CurrentStatement.ChangedTable = null;
+        if (Storage.GraphColumns.SchemaOf(batch.DatabaseFor(table), table) is { } schema)
+            batch.ReleaseDefinitionName(schema, table.Name);
+    }
+
+    /// <summary>
+    /// Takes the name <paramref name="leaf"/> for a <c>DROP</c> of what
+    /// <paramref name="objects"/> hold under it, once
+    /// <paramref name="lockObject"/> has locked that, in the order every change
+    /// to a table takes the two (<see cref="HoldChangedTableName"/>). One
+    /// created since the look at the name is locked ahead of the name too: a
+    /// drop that held the name as it waited for the object deadlocked with
+    /// another that held the object.
+    /// </summary>
+    private static void LockObjectThenName<T>(
+        BatchContext batch, Schema schema, System.Collections.Concurrent.ConcurrentDictionary<string, T> objects, string leaf, Action<T> lockObject)
+        where T : Schemas.SchemaObject
+    {
+        batch.HoldSchema(schema);
+        while (true)
+        {
+            var standing = objects.GetValueOrDefault(leaf);
+            if (standing is not null)
+                lockObject(standing);
+            batch.LockDefinitionName(schema, leaf);
+            if (ReferenceEquals(objects.GetValueOrDefault(leaf), standing))
+                return;
+            batch.ReleaseDefinitionName(schema, leaf);
+        }
     }
 
     /// <summary>
@@ -178,7 +258,17 @@ partial class Simulation
 
         if (context.Batch.TryResolveSynonym(targetTableName, out _))
             throw SimulatedSqlException.IndexOnNonTableObject(targetTableName.ToString());
-        if (!context.Batch.TryResolveTable(targetTableName, out var table))
+        // CREATE INDEX is gated on ALTER of the table it lands on — Msg 1088
+        // state 12, naming the table as written (probe-confirmed; the DROP /
+        // ALTER INDEX forms use state 9).
+        var admits = AdmitsIndex(context.Batch, targetTableName);
+        void admit(HeapTable target)
+        {
+            RejectOnMemoryOptimized(target, "The operation 'CREATE INDEX'", 7);
+            target.OwningDatabase?.RejectWriteWhenReadOnly();
+            admits(target);
+        }
+        if (!TryResolveTableToChange(context.Batch, targetTableName, admit, out var table, buildsNonclustered: !isClustered))
         {
             // CREATE INDEX ON a view → indexed (materialized) view. Views live
             // in a separate namespace from heap tables, so table resolution
@@ -206,15 +296,7 @@ partial class Simulation
                 : SimulatedSqlException.CannotFindObjectForCreateIndex(targetTableName.ToString());
         }
 
-        RejectOnMemoryOptimized(table, "The operation 'CREATE INDEX'", 7);
         RecordTableDdlUndo(context, table);
-
-        // CREATE INDEX is gated on ALTER of the table it lands on — Msg 1088
-        // state 12, naming the table as written (probe-confirmed; the DROP /
-        // ALTER INDEX forms use state 9).
-        table.OwningDatabase?.RejectWriteWhenReadOnly();
-        if (!PermissionEnforcement.HasObjectAlter(context.Batch, context.Batch.DatabaseFor(table), table.ObjectId, table.SchemaId))
-            throw SimulatedSqlException.CannotFindObjectForCreateIndex(targetTableName.ToString());
 
         var qualifiedTableName = FormatQualifiedTableName(targetTableName, table);
         // A nonclustered index points into the clustered one, which has to be
@@ -387,7 +469,6 @@ partial class Simulation
             return true;
         }
 
-        LockTableForIndexBuild(context.Batch, table, isClustered);
         index.KeyMayExceedLimit = WarnOfWideIndexKey(context.Batch, table.Columns, [.. resolvedKeyColumns.Select(static key => key.ColumnOrdinal)], indexName, isClustered, rejectFixedOverflow: true);
         if (index.KeyMayExceedLimit)
         {
@@ -427,12 +508,12 @@ partial class Simulation
         if (replaced is not null)
         {
             index.IndexId = replaced.IndexId;
-            table.ReplaceIndex(replaced, index);
+            table.Indexes.Replace(replaced, index);
         }
         else
         {
             table.SettleIndexIds();
-            table.AddIndex(index);
+            table.Indexes.Add(index);
         }
         // The build lays the index out over the rows the table holds; a
         // clustered one rebuilds every index, whose rows now point into it.
@@ -590,7 +671,7 @@ partial class Simulation
 
             if (pending.IsColumnstore)
             {
-                table.AddIndex(ResolveInlineColumnstoreIndex(batch, table, pending, objectIds?[position] ?? batch.CurrentDatabase.AllocateObjectId()));
+                table.Indexes.Add(ResolveInlineColumnstoreIndex(batch, table, pending, objectIds?[position] ?? batch.CurrentDatabase.AllocateObjectId()));
                 continue;
             }
 
@@ -636,7 +717,7 @@ partial class Simulation
                 pending.Options);
             if (!table.IsTableVariable && !table.IsTypeTable)
                 PlaceNewIndex(batch, table, index);
-            table.AddIndex(index);
+            table.Indexes.Add(index);
             table.NoteStatisticsCreated(index.Name, batch.CurrentDatabase.Collation);
         }
     }

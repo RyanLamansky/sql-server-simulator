@@ -161,7 +161,7 @@ internal sealed partial class BatchContext
             return;
         var connection = this.Connection;
         if (mode == LockMode.SchemaModification)
-            connection.RefuseDefinitionBesideSuspendedRead(resource);
+            this.AskAnewForChange(resource);
         var owner = connection.LockOwner;
         connection.Simulation.LockManager.Acquire(resource, mode, owner, noWait ? 0 : connection.LockTimeoutMillis);
         this.StatementSchemaLocks.Add((resource, mode, owner));
@@ -171,10 +171,10 @@ internal sealed partial class BatchContext
     /// <summary>
     /// Lets go of the statement's own <paramref name="mode"/> on
     /// <paramref name="resource"/> before the statement ends — a lock real
-    /// holds only while the statement compiles. A no-op when the statement
-    /// holds none.
+    /// holds only while the statement compiles. False when the statement holds
+    /// none.
     /// </summary>
-    public void ReleaseStatementLock(LockResource resource, LockMode mode)
+    public bool ReleaseStatementLock(LockResource resource, LockMode mode)
     {
         var held = this.StatementSchemaLocks;
         for (var i = held.Count - 1; i >= 0; i--)
@@ -184,7 +184,23 @@ internal sealed partial class BatchContext
                 continue;
             held.RemoveAt(i);
             this.Connection.Simulation.LockManager.Release(locked, lockedMode, owner);
-            return;
+            return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Lets go of the Sch-S the statement's own lookups took on
+    /// <paramref name="resource"/> before it asks for the Sch-M to change it.
+    /// Kept meanwhile, two statements changing one table each waited for the
+    /// other's, a deadlock real, which asks for Sch-M alone, never has (probed
+    /// 2026-12-27 against SQL Server 2025).
+    /// </summary>
+    private void AskAnewForChange(LockResource resource)
+    {
+        this.Connection.RefuseDefinitionBesideSuspendedRead(resource);
+        while (this.ReleaseStatementLock(resource, LockMode.SchemaStability))
+        {
         }
     }
 
@@ -219,12 +235,31 @@ internal sealed partial class BatchContext
     /// object until it commits). Without the transaction's hold, the statement
     /// swapped the rows out from under an open writer, whose rollback then
     /// wrote into pages that were gone.
+    /// <para>
+    /// The table's name may answer to another table by the time the lock is
+    /// granted (<see cref="AskAnewForChange"/>), so a statement resolves and
+    /// locks its table in one step, <c>Simulation.TryResolveTableToChange</c>.
+    /// </para>
     /// </summary>
     public void AcquireTableRedefinitionLock(HeapTable table)
     {
         this.AcquireStatementLock(table.SchemaLock, LockMode.SchemaModification);
         if (Simulation.IsLockableTable(table) || IsLocalTempName(table.Name))
             this.AcquireTransactionLock(table.TableDataLock, LockMode.SchemaModification);
+    }
+
+    /// <summary>
+    /// Holds <paramref name="schema"/> to the transaction's end for a
+    /// statement that changes a table or type of it, or what is in it at all:
+    /// it is neither dropped nor given another owner meanwhile, without which
+    /// a rolled-back <c>DROP TABLE</c> put the table back into a schema that
+    /// was gone. Ahead of the object's own lock, as the statements changing the
+    /// schema take the two. Nothing changes <c>dbo</c>.
+    /// </summary>
+    public void HoldSchema(Schema schema)
+    {
+        if (schema.SchemaId != Database.DboSchemaId)
+            this.LockSecurity(schema.Database.SecurityLocks, new(SecurityThing.Schema, schema.SchemaId), LockMode.Shared);
     }
 
     /// <summary>
@@ -246,6 +281,10 @@ internal sealed partial class BatchContext
     {
         if (this.IsSkipping)
             return;
+        if (use == DefinitionNameUse.Alters && schema.HoldsObjectNamed(leaf))
+            _ = this.AwaitSecurity(schema.Database.SecurityLocks, new(SecurityThing.Schema, schema.SchemaId));
+        else
+            this.HoldSchema(schema);
         var registry = types ? schema.TypeDefinitionLocks : schema.DefinitionLocks;
         // A table, synonym, sequence or type's CREATE meets a name an object
         // held before the change holding it as taken at once, Msg 2714 rather
@@ -332,6 +371,63 @@ internal sealed partial class BatchContext
         }
     }
 
+    /// <summary>
+    /// Takes <paramref name="mode"/> to the transaction's end on what
+    /// <paramref name="key"/> names among <paramref name="locks"/>, a
+    /// database's or the server's (<see cref="SecurityLock"/>).
+    /// </summary>
+    public void LockSecurity(ConcurrentDictionary<SecurityLockKey, SecurityLock> locks, SecurityLockKey key, LockMode mode)
+    {
+        if (this.IsSkipping)
+            return;
+        var connection = this.Connection;
+        var owner = connection.LockOwner;
+        var manager = connection.Simulation.LockManager;
+        while (true)
+        {
+            var entry = locks.GetOrAdd(key, static (key, registry) => new SecurityLock(registry, key), locks);
+            manager.Acquire(entry.Resource, mode, owner, connection.LockTimeoutMillis);
+            // Its last holder may have ended, and taken it out, meanwhile.
+            if (locks.TryGetValue(key, out var registered) && ReferenceEquals(registered, entry))
+            {
+                this.KeepToTransactionEnd(entry.Resource, mode, owner);
+                return;
+            }
+            manager.Release(entry.Resource, mode, owner);
+        }
+    }
+
+    /// <summary>Lets go of the last <see cref="LockSecurity"/> of <paramref name="key"/> in <paramref name="mode"/>.</summary>
+    public void ReleaseSecurity(ConcurrentDictionary<SecurityLockKey, SecurityLock> locks, SecurityLockKey key, LockMode mode)
+    {
+        if (!locks.TryGetValue(key, out var entry))
+            return;
+        var held = this.Connection.CurrentTransaction is { } transaction ? transaction.HeldLocks : this.StatementSchemaLocks;
+        var last = held.FindLastIndex(hold => ReferenceEquals(hold.Resource, entry.Resource) && hold.Mode == mode);
+        if (last < 0)
+            return;
+        var owner = held[last].Owner;
+        held.RemoveAt(last);
+        this.Connection.Simulation.LockManager.Release(entry.Resource, mode, owner);
+    }
+
+    /// <summary>Whether this session holds what <paramref name="key"/> names among <paramref name="locks"/>.</summary>
+    public bool HoldsSecurity(ConcurrentDictionary<SecurityLockKey, SecurityLock> locks, SecurityLockKey key) =>
+        locks.TryGetValue(key, out var entry) && this.Connection.Simulation.LockManager.IsHeldBy(entry.Resource, this.Connection.LockOwner);
+
+    /// <summary>Waits while another transaction's change holds what <paramref name="key"/> names among <paramref name="locks"/>, answering whether anything held it.</summary>
+    public bool AwaitSecurity(ConcurrentDictionary<SecurityLockKey, SecurityLock> locks, SecurityLockKey key)
+    {
+        if (this.IsSkipping || !locks.TryGetValue(key, out var entry))
+            return false;
+        // The compile walk doesn't wait on another session's change for the run.
+        if (this.ParsesForRun)
+            throw new RunParseDeclinedException();
+        var connection = this.Connection;
+        connection.Simulation.LockManager.AwaitHolders(entry.Resource, connection.LockOwner, connection.LockTimeoutMillis);
+        return true;
+    }
+
     private void KeepToTransactionEnd(LockResource resource, LockMode mode, SessionToken owner)
     {
         if (this.Connection.CurrentTransaction is { } transaction)
@@ -389,6 +485,8 @@ internal sealed partial class BatchContext
             timedOut.EndsDefinitionTransaction = true;
             throw;
         }
+        if (!created)
+            Simulation.KeepOwner(this, schema.Database, target.OwnerPrincipalId);
         this.NoteDefinedObject(schema, target.Name, target.ObjectId, prior: !created, types);
     }
 
@@ -444,7 +542,16 @@ internal sealed partial class BatchContext
     /// </summary>
     public void AwaitCatalogDefinitions(Schemas.CatalogView view, Database database, string? seekColumn, SqlValue[]? seekValues)
     {
-        if (!view.ListsObjects || this.IsSkipping || this.Connection.SessionIsolationLevel == System.Data.IsolationLevel.ReadUncommitted)
+        if (this.IsSkipping || this.Connection.SessionIsolationLevel == System.Data.IsolationLevel.ReadUncommitted)
+            return;
+        foreach (var list in view.ListsSecurity)
+        {
+            if (!view.ListsServerSecurity && list.Thing is SecurityThing.Principals or SecurityThing.Schemas && BuiltInToken.Equals(seekColumn, "name") && seekValues is not null)
+                this.AwaitSecurityNamed(database, list.Thing, seekValues);
+            else
+                _ = this.AwaitSecurity(view.ListsServerSecurity ? this.Connection.Simulation.SecurityLocks : database.SecurityLocks, list);
+        }
+        if (!view.ListsObjects)
             return;
         foreach (var (_, schema) in database.Schemas)
         {
@@ -455,6 +562,25 @@ internal sealed partial class BatchContext
                 if (SeekMeets(nameLock, database.Collation, seekColumn, seekValues))
                     this.AwaitDefinitionName(schema.DefinitionLocks, nameLock.Name);
             }
+        }
+    }
+
+    // For a read of the principals or schemas of these names alone.
+    private void AwaitSecurityNamed(Database database, SecurityThing list, SqlValue[] names)
+    {
+        var locks = database.SecurityLocks;
+        if (locks.IsEmptyLockFree())
+            return;
+        foreach (var value in names)
+        {
+            if (value.IsNull)
+                continue;
+            var name = value.CoerceTo(SqlType.NVarchar).AsString;
+            _ = this.AwaitSecurity(locks, list == SecurityThing.Schemas ? new(SecurityThing.SchemaName, name: name) : new(name));
+            if (list == SecurityThing.Schemas && database.Schemas.TryGetValue(name, out var schema))
+                _ = this.AwaitSecurity(locks, new(SecurityThing.Schema, schema.SchemaId));
+            else if (list == SecurityThing.Principals && database.Principals.TryGetValue(name, out var principal))
+                _ = this.AwaitSecurity(locks, new(SecurityThing.Principal, principal.PrincipalId));
         }
     }
 
@@ -504,7 +630,7 @@ internal sealed partial class BatchContext
             return;
         var connection = this.Connection;
         if (mode == LockMode.SchemaModification)
-            connection.RefuseDefinitionBesideSuspendedRead(resource);
+            this.AskAnewForChange(resource);
         var owner = connection.LockOwner;
         connection.Simulation.LockManager.Acquire(resource, mode, owner, noWait ? 0 : connection.LockTimeoutMillis);
         resource.KeyGroup?.Table.Heap.AwaitWriteInProgress();
@@ -601,7 +727,7 @@ internal sealed partial class BatchContext
             var locks = this.Connection.Simulation.LockManager;
             mode = clustered ? table.Heap.RowCount == 0 ? LockMode.SchemaModification : LockMode.Exclusive
                 : indexed ? LockMode.SchemaModification
-                : table.KeyConstraints.Count + table.Indexes.Count != 0 || locks.IsHeldBy(table.TableDataLock, LockMode.IntentExclusive, this.Connection.LockOwner) ? LockMode.Exclusive
+                : !table.KeyConstraints.IsEmpty || !table.Indexes.IsEmpty || locks.IsHeldBy(table.TableDataLock, LockMode.IntentExclusive, this.Connection.LockOwner) ? LockMode.Exclusive
                 : LockMode.BulkUpdate;
         }
         _ = this.AcquireDataLockCore(table, default, isWrite: true, readsRows: false, mode);
@@ -629,7 +755,7 @@ internal sealed partial class BatchContext
         // A vector index makes its table read-only, which real settles
         // optimizing the writing statement — an un-taken branch included
         // when the batch compiles before it runs — and which ends the batch.
-        if (isWrite && table.VectorIndexes.Count > 0)
+        if (isWrite && !table.VectorIndexes.IsEmpty)
             this.RejectOptimizedWrite(SimulatedSqlException.VectorIndexedTableIsReadOnly(table.Name));
 
         // The table hints a memory-optimized table refuses, and the SNAPSHOT
@@ -4090,7 +4216,7 @@ internal sealed partial class BatchContext
         this.AwaitRowsOnPage(table, layout, page, LockMode.Shared);
         this.AcquireStatementLock(resource, LockMode.Shared, this.NamedNoWait(table));
         if (pages.Standing is { } left)
-            this.ReleaseStatementLock(left, LockMode.Shared);
+            _ = this.ReleaseStatementLock(left, LockMode.Shared);
         pages.Standing = resource;
     }
 
@@ -4451,11 +4577,17 @@ internal sealed partial class BatchContext
 internal enum DefinitionNameUse
 {
     /// <summary>
-    /// A module's <c>CREATE</c>, <c>ALTER</c> or <c>CREATE OR ALTER</c>, a
-    /// <c>DROP</c> or a rename's old name: 56 where an object holds the name,
+    /// A <c>DROP</c> or a rename's old name: 56 where an object holds the name,
     /// else 51.
     /// </summary>
     Changes,
+
+    /// <summary>
+    /// A module's <c>CREATE</c>, <c>ALTER</c> or <c>CREATE OR ALTER</c>, as
+    /// <see cref="Changes"/>, but that one there already is altered without
+    /// holding its schema (probed 2026-12-27 against SQL Server 2025).
+    /// </summary>
+    Alters,
 
     /// <summary>
     /// A table, synonym, sequence or type's <c>CREATE</c>, a <c>SELECT … INTO</c>

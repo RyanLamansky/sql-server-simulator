@@ -52,11 +52,11 @@ partial class SimulatedSqlException
     /// <summary>
     /// Mimics SQL Server error 1088 state 119: <c>ENABLE</c> / <c>DISABLE
     /// TRIGGER</c> naming a trigger its table, view, database or server
-    /// doesn't hold; uncaught, it ends the batch (probed 2026-10-06 against
-    /// SQL Server 2025).
+    /// doesn't hold; uncaught, it ends the batch and rolls the transaction
+    /// back (probed 2026-10-06 and 2026-12-27 against SQL Server 2025).
     /// </summary>
     internal static SimulatedSqlException CannotFindScopedTrigger(string name) =>
-        new($"Cannot find the object \"{name}\" because it does not exist or you do not have permissions.", 1088, 16, 119) { TerminatesBatch = true };
+        new SimulatedSqlException($"Cannot find the object \"{name}\" because it does not exist or you do not have permissions.", 1088, 16, 119).AbortingAsUnderXactAbort();
 
     /// <summary>
     /// Mimics SQL Server error 1088 at state 21: <c>ENABLE</c> / <c>DISABLE

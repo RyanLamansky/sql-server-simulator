@@ -70,7 +70,6 @@ partial class Simulation
         var options = ConsumeLoginOptions(context, creating: true, afterPassword: true);
         if (context.Batch.IsSkipping)
             return true;
-        RecordServerSecurityUndo(context.Batch);
 
         // Login DDL is server-scope: a restricted session needs ALTER ANY
         // LOGIN. CREATE reports Msg 15247 (probe-confirmed); ALTER / DROP
@@ -79,6 +78,7 @@ partial class Simulation
         if (password!.Length > PasswordHash.MaxClearTextChars)
             throw SimulatedSqlException.PasswordEncryptionInvalidValue();
         var simulation = context.Batch.Connection.Simulation;
+        LockNewPrincipal(context.Batch, simulation.SecurityLocks, name, PermissionChecker.ClassServer, connects: true);
         // A SID is sixteen bytes no server principal's matches, checked ahead
         // of the name and the password (probed 2026-10-16 against SQL Server
         // 2025).
@@ -109,18 +109,18 @@ partial class Simulation
             ValidateLoginPassword(name, password);
         int? credentialId = options.Credential is { } credential ? simulation.ResolveCredentialId(credential) : null;
         var utcNow = context.Batch.CurrentStatement.UtcNow;
-        var login = new ServerLogin(simulation.AllocatePrincipalId(), name, PasswordHash.EncryptLegacy(password), utcNow, utcNow,
+        var login = new ServerLogin(LockNewId(context.Batch, simulation.SecurityLocks, simulation.AllocatePrincipalId()), name, PasswordHash.EncryptLegacy(password), utcNow, utcNow,
             defaultDatabase: options.DefaultDatabase ?? "master", defaultLanguage: options.DefaultLanguage ?? simulation.DefaultLoginLanguage.Name,
             isPolicyChecked: checkPolicy, isExpirationChecked: options.CheckExpiration ?? false, sid: options.Sid);
         if (!simulation.Logins.TryAdd(name, login))
             throw SimulatedSqlException.ServerPrincipalAlreadyExists(name);
+        RecordSlotUndo(context, simulation.Logins, name, null);
         if (options.Sid is not null)
-            simulation.RelinkUsersBySid(login);
-        simulation.MapLoginCredential(login.PrincipalId, credentialId);
+            simulation.RelinkUsersBySid(context.Batch, login);
+        simulation.MapLoginCredential(context.Batch, login.PrincipalId, credentialId);
         // CREATE LOGIN auto-seeds a server-scope CONNECT SQL grant (class 100,
         // grantor sa).
-        lock (simulation.ServerPermissions)
-            simulation.ServerPermissions.Add(new ServerPermission(login.PrincipalId, 1, "CONNECT SQL", "COSQ", PermissionState.Grant));
+        EditLogged(context.Batch, simulation.ServerPermissions, rows => rows.Add(new ServerPermission(login.PrincipalId, 1, "CONNECT SQL", "COSQ", PermissionState.Grant)));
         RecordServerDdlEvent(context, "CREATE_LOGIN", databaseName: null, name, passwordStart, passwordEnd);
         return true;
     }
@@ -197,7 +197,7 @@ partial class Simulation
     /// users back, whatever its name (probed 2026-10-16 against SQL Server
     /// 2025).
     /// </summary>
-    private void RelinkUsersBySid(ServerLogin login)
+    private void RelinkUsersBySid(BatchContext batch, ServerLogin login)
     {
         foreach (var (_, database) in this.Databases)
         {
@@ -207,6 +207,9 @@ partial class Simulation
                     continue;
                 if (user.LoginName is { } linked && this.Logins.TryGetValue(linked, out var current) && current.PrincipalId == user.LoginPrincipalId)
                     continue;
+                // Nothing else of the user is this statement's to put back.
+                var (linkedName, linkedId) = (user.LoginName, user.LoginPrincipalId);
+                RecordDdlUndo(batch.Parser, () => (user.LoginName, user.LoginPrincipalId) = (linkedName, linkedId));
                 user.LoginName = login.Name;
                 user.LoginPrincipalId = login.PrincipalId;
             }
@@ -261,11 +264,11 @@ partial class Simulation
             throw new NotSupportedException("ALTER LOGIN … WITH NAME, renaming a login, isn't modeled.");
         if (context.Batch.IsSkipping)
             return true;
-        RecordServerSecurityUndo(context.Batch);
 
         var simulation = context.Batch.Connection.Simulation;
         if (!HoldsLoginDdlPermission(context, name))
             throw SimulatedSqlException.CannotAlterOrDropLogin("alter", name);
+        simulation.LockServerPrincipal(context.Batch, name, dropped: false);
         if (!simulation.Logins.TryGetValue(name, out var existing))
         {
             // `sa` is a fixed login, and the catalog views synthesize its row
@@ -297,7 +300,7 @@ partial class Simulation
                     + "would mean adding it to the login registry, which switches the TDS endpoint "
                     + "from accepting any credentials to enforcing them.");
             }
-            AlterLoginCredential(simulation, principalId: 1, options);
+            AlterLoginCredential(context.Batch, principalId: 1, options);
             RecordServerDdlEvent(context, "ALTER_LOGIN", databaseName: null, name, passwordStart, passwordEnd);
             return true;
         }
@@ -325,15 +328,15 @@ partial class Simulation
             throw SimulatedSqlException.PasswordEncryptionInvalidValue();
         if (password is not null && policyChecked)
             ValidateLoginPassword(name, password);
-        AlterLoginCredential(simulation, existing.PrincipalId, options);
-        simulation.Logins[name] = existing.With(
+        AlterLoginCredential(context.Batch, existing.PrincipalId, options);
+        StoreLogged(context.Batch, simulation.Logins, name, existing.With(
             passwordHash: password is null ? null : PasswordHash.EncryptLegacy(password),
             passwordLastSetTime: password is null ? null : context.Batch.CurrentStatement.UtcNow,
             isDisabled: disable,
             defaultDatabase: options.DefaultDatabase,
             defaultLanguage: options.DefaultLanguage,
             isPolicyChecked: options.CheckPolicy,
-            isExpirationChecked: options.CheckExpiration);
+            isExpirationChecked: options.CheckExpiration));
         RecordServerDdlEvent(context, "ALTER_LOGIN", databaseName: null, name, passwordStart, passwordEnd);
         return true;
     }
@@ -359,6 +362,7 @@ partial class Simulation
         // sa is a login DROP LOGIN can't take (probed 2026-09-30).
         if (BuiltInToken.Comparer.Equals(name, "sa"))
             throw SimulatedSqlException.CannotUseSpecialPrincipal(name);
+        simulation.LockServerPrincipal(context.Batch, name, dropped: true);
         if (simulation.Logins.ContainsKey(name))
         {
             foreach (var (_, database) in simulation.Databases)
@@ -366,15 +370,18 @@ partial class Simulation
                 if (database.Collation.Equals(database.OwnerLoginName, name))
                     throw SimulatedSqlException.LoginOwnsDatabases(name);
             }
+            if (simulation.TryResolveServerPrincipalId(name, out var grantor) && simulation.ServerPermissions.Exists(row => row.GrantorId == grantor && row.GranteeId != grantor))
+                throw SimulatedSqlException.ServerPrincipalHasGranted(name);
             // Nor one owning a server role (probed 2026-10-21 against SQL
             // Server 2025).
             if (simulation.TryResolveServerPrincipalId(name, out var loginId) && simulation.OwnsServerRole(loginId))
                 throw SimulatedSqlException.ServerPrincipalOwnsServerRoles();
         }
-        RecordServerSecurityUndo(context.Batch);
-        if (!context.Batch.Connection.Simulation.Logins.TryRemove(name, out var dropped))
+        if (!simulation.Logins.TryRemove(name, out var dropped))
             throw MissingLoginDropRefusal(name);
-        simulation.MapLoginCredential(dropped.PrincipalId, credentialId: null);
+        RecordSlotUndo(context, simulation.Logins, name, dropped);
+        simulation.ForgetServerPrincipal(context.Batch, dropped.PrincipalId);
+        simulation.MapLoginCredential(context.Batch, dropped.PrincipalId, credentialId: null);
         RecordServerDdlEvent(context, "DROP_LOGIN", databaseName: null, name);
         // Real's DROP LOGIN runs two internal procedures whose return statuses
         // reach the client on their own, and sends no DONE of its own (probed
@@ -577,12 +584,13 @@ partial class Simulation
     /// CREDENTIAL</c> to the login <paramref name="principalId"/>; a name that
     /// is no credential is Msg 15151 (probed 2026-10-06 against SQL Server 2025).
     /// </summary>
-    private static void AlterLoginCredential(Simulation simulation, int principalId, LoginOptions options)
+    private static void AlterLoginCredential(BatchContext batch, int principalId, LoginOptions options)
     {
+        var simulation = batch.Connection.Simulation;
         if (options.Credential is { } credential)
-            simulation.MapLoginCredential(principalId, simulation.ResolveCredentialId(credential));
+            simulation.MapLoginCredential(batch, principalId, simulation.ResolveCredentialId(credential));
         else if (options.NoCredential)
-            simulation.MapLoginCredential(principalId, credentialId: null);
+            simulation.MapLoginCredential(batch, principalId, credentialId: null);
     }
 
     /// <summary>

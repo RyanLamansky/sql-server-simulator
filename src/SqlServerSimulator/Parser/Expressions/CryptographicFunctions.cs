@@ -349,8 +349,13 @@ internal sealed class CryptographicFunction : Expression
         return name.Length >= 2 && name[0] == '[' && name[^1] == ']' ? name[1..^1].Replace("]]", "]", StringComparison.Ordinal) : name;
     }
 
-    private static SymmetricKey? VisibleKeyByName(BatchContext batch, SqlValue value) =>
-        LookupName(value) is { } name && batch.CurrentDatabase.EncryptionKeys.SymmetricKeys.TryGetValue(name, out var key) && SeesSymmetricKey(batch, key) ? key : null;
+    private static SymmetricKey? VisibleKeyByName(BatchContext batch, SqlValue value)
+    {
+        if (LookupName(value) is not { } name)
+            return null;
+        _ = Simulation.FindSettledKey(batch, batch.CurrentDatabase, PermissionChecker.ClassSymmetricKey, name);
+        return batch.CurrentDatabase.EncryptionKeys.SymmetricKeys.TryGetValue(name, out var key) && SeesSymmetricKey(batch, key) ? key : null;
+    }
 
     private static bool SeesSymmetricKey(BatchContext batch, SymmetricKey key) =>
         PermissionEnforcement.SeesKey(batch, batch.CurrentDatabase, PermissionChecker.ClassSymmetricKey, key.Id, key.PrincipalId);
@@ -359,6 +364,7 @@ internal sealed class CryptographicFunction : Expression
     {
         if (LookupName(value) is not { } name)
             return null;
+        _ = Simulation.FindSettledKey(batch, batch.CurrentDatabase, certificate ? PermissionChecker.ClassCertificate : PermissionChecker.ClassAsymmetricKey, name);
         var store = batch.CurrentDatabase.EncryptionKeys;
         KeyPair? found = certificate
             ? store.Certificates.TryGetValue(name, out var byCertificate) ? byCertificate : null

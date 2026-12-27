@@ -497,7 +497,7 @@ partial class Simulation
             for (var ordinal = 0; ordinal < destinationTable.Columns.Length; ordinal++)
                 EnforceRule(destinationTable, rowValues, ordinal, batch);
         }
-        if (destinationTable.CheckConstraints.Count > 0)
+        if (!destinationTable.CheckConstraints.IsEmpty)
             JudgeCheckConstraints(destinationTable, rowValues, batch, reportedVerb ?? verb, deferFunctionChecks ? CheckTiming.BeforeWrite : CheckTiming.All);
     }
 
@@ -509,7 +509,7 @@ partial class Simulation
     /// </summary>
     private static void EnforceLandedRowChecks(HeapTable destinationTable, SqlValue[] rowValues, BatchContext batch, string verb)
     {
-        if (destinationTable.CheckConstraints.Count > 0 && !batch.IsSkipping)
+        if (!destinationTable.CheckConstraints.IsEmpty && !batch.IsSkipping)
             JudgeCheckConstraints(destinationTable, rowValues, batch, verb, CheckTiming.AfterWrite);
     }
 
@@ -695,7 +695,7 @@ partial class Simulation
     /// </summary>
     private static bool RequiresCorrectSetOptions(HeapTable table)
     {
-        if (table.XmlIndexes.Count > 0 || table.SpatialIndexes.Count > 0 || table.DependentIndexedViews.Count > 0)
+        if (!table.XmlIndexes.IsEmpty || !table.SpatialIndexes.IsEmpty || !table.DependentIndexedViews.IsEmpty)
             return true;
 
         foreach (var column in table.Columns)
@@ -1177,7 +1177,7 @@ partial class Simulation
     {
         if (destinationTable.KeysMayExceedLimit)
             EnforceIndexKeyLength(destinationTable, rowValues);
-        if (destinationTable.KeyConstraints.Count == 0)
+        if (destinationTable.KeyConstraints.IsEmpty)
             return;
 
         List<KeyConstraint>? scanned = null;
@@ -1566,7 +1566,7 @@ partial class Simulation
     /// </summary>
     private static void EnforceUniqueIndexes(HeapTable destinationTable, SqlValue[] rowValues, SqlValue[] storedRowValues, BatchContext batch, ref RowKeyChecks checks, bool dropping)
     {
-        if (destinationTable.Indexes.Count == 0)
+        if (destinationTable.Indexes.IsEmpty)
             return;
 
         var hasUnique = false;

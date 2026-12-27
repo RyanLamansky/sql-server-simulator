@@ -431,7 +431,7 @@ partial class Simulation
         if (context.Batch.IsSkipping)
             return true;
 
-        if (!context.Batch.TryResolveTable(tableName, out var table))
+        if (!TryResolveTableToChange(context.Batch, tableName, AdmitsIndex(context.Batch, tableName, state: 201), out var table))
             throw SimulatedSqlException.CannotFindObjectForCreateIndex(tableName.ToString(), state: 201);
         if (table.IsTableVariable)
             throw SimulatedSqlException.InvalidObjectName(tableName);

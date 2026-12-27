@@ -440,8 +440,8 @@ internal sealed class ObjectProperty : Expression
             },
             "ISINDEXED" => obj switch
             {
-                HeapTable table => Flag(table.Indexes.Count > 0 || table.KeyConstraints.Count > 0),
-                View view => Flag(view.Indexes.Count > 0),
+                HeapTable table => Flag(!table.Indexes.IsEmpty || !table.KeyConstraints.IsEmpty),
+                View view => Flag(!view.Indexes.IsEmpty),
                 _ => null,
             },
             "ISINLINEFUNCTION" => Flag(obj is InlineTableValuedFunction),
@@ -616,7 +616,7 @@ internal sealed class ObjectProperty : Expression
         if (table is null && obj is not (InlineTableValuedFunction or MultiStatementTableValuedFunction or ClrTableValuedFunction))
         {
             // An indexed view answers the full-text members, all off.
-            return obj is View { Indexes.Count: > 0 } && upperName is "TABLEFULLTEXTBACKGROUNDUPDATEINDEXON" or "TABLEFULLTEXTCATALOGID"
+            return obj is View { Indexes.IsEmpty: false } && upperName is "TABLEFULLTEXTBACKGROUNDUPDATEINDEXON" or "TABLEFULLTEXTCATALOGID"
                 or "TABLEFULLTEXTCHANGETRACKINGON" or "TABLEFULLTEXTKEYCOLUMN" or "TABLEFULLTEXTPOPULATESTATUS" or "TABLEHASACTIVEFULLTEXTINDEX"
                 ? 0
                 : null;
@@ -638,7 +638,7 @@ internal sealed class ObjectProperty : Expression
             // searches read live rows, so none ever does.
             "TABLEFULLTEXTPOPULATESTATUS" => 0,
             "TABLEHASACTIVEFULLTEXTINDEX" => Flag(fullText is { IsEnabled: true }),
-            "TABLEHASCHECKCNST" => Flag(table is { CheckConstraints.Count: > 0 }),
+            "TABLEHASCHECKCNST" => Flag(table is { CheckConstraints.IsEmpty: false }),
             "TABLEHASCLUSTINDEX" => Flag(table is not null && ObjectPropertyEx.HasClusteredIndex(table)),
             // Legacy and unmodeled storage options, off on every table.
             "TABLEHASCOLUMNSET" or "TABLEHASVARDECIMALSTORAGEFORMAT" or "TABLEISLOCKEDONBULKLOAD"
@@ -646,10 +646,10 @@ internal sealed class ObjectProperty : Expression
             "TABLEISMEMORYOPTIMIZED" => Flag(table is { IsMemoryOptimized: true }),
             "TABLEHASDEFAULTCNST" => Flag(table is not null && Array.Exists(table.Columns, column => column.DefaultConstraint is not null)),
             "TABLEHASDELETETRIGGER" => Flag(table is not null && TableTriggerCount(database, table, TriggerActions.Delete) > 0),
-            "TABLEHASFOREIGNKEY" => Flag(table is { OutgoingForeignKeys.Count: > 0 }),
-            "TABLEHASFOREIGNREF" => Flag(table is { IncomingForeignKeys.Count: > 0 }),
+            "TABLEHASFOREIGNKEY" => Flag(table is { OutgoingForeignKeys.IsEmpty: false }),
+            "TABLEHASFOREIGNREF" => Flag(table is { IncomingForeignKeys.IsEmpty: false }),
             "TABLEHASIDENTITY" => Flag(table is not null && Array.Exists(table.Columns, column => column.Identity is not null)),
-            "TABLEHASINDEX" => Flag(table is not null && (table.Indexes.Count > 0 || table.KeyConstraints.Count > 0)),
+            "TABLEHASINDEX" => Flag(table is not null && (!table.Indexes.IsEmpty || !table.KeyConstraints.IsEmpty)),
             "TABLEHASINSERTTRIGGER" => Flag(table is not null && TableTriggerCount(database, table, TriggerActions.Insert) > 0),
             "TABLEHASNONCLUSTINDEX" => Flag(table is not null
                 && (table.Indexes.Exists(index => !index.IsClustered) || table.KeyConstraints.Exists(key => !key.IsClustered))),

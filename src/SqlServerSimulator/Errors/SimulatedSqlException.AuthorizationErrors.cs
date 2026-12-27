@@ -145,8 +145,11 @@ partial class SimulatedSqlException
     /// Mimics SQL Server error 15154: dropping a principal that owns an
     /// assembly. Probed 2026-10-16 against SQL Server 2025.
     /// </summary>
-    internal static SimulatedSqlException PrincipalOwnsAssembly() =>
-        new("The database principal owns an assembly and cannot be dropped.", 15154, 16, 1);
+    internal static SimulatedSqlException PrincipalOwnsAssembly() => PrincipalOwnsAn("an assembly");
+
+    /// <summary>Msg 15154, which an asymmetric key and a scoped credential, <paramref name="what"/> with its article, get as an assembly does (probed 2026-12-27 against SQL Server 2025).</summary>
+    internal static SimulatedSqlException PrincipalOwnsAn(string what) =>
+        new($"The database principal owns {what} and cannot be dropped.", 15154, 16, 1);
 
     /// <summary>
     /// Mimics SQL Server error 33015: dropping a user a remote service binding

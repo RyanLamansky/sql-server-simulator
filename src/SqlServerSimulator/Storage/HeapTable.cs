@@ -189,7 +189,7 @@ internal sealed class HeapTable : SchemaObject
     public long NextGraphId;
 
     /// <summary>The <c>CONNECTION</c> constraints an edge table carries.</summary>
-    public readonly List<EdgeConstraint> EdgeConstraints = [];
+    public readonly CopyOnWriteList<EdgeConstraint> EdgeConstraints = [];
 
     public override string ObjectTypeCode => "U ";
     public override string ObjectTypeDescription => "USER_TABLE";
@@ -271,10 +271,9 @@ internal sealed class HeapTable : SchemaObject
     /// statement (or added later via <c>ALTER TABLE ADD CONSTRAINT</c>), in
     /// declaration order. Enforced linear-scan at INSERT / MERGE by
     /// <c>EnforceKeyConstraints</c>; SQL Server's NULLs-equal-for-UNIQUE rule
-    /// applies. The list reference is fixed at construction; entries are
-    /// appended / removed by ALTER TABLE.
+    /// applies.
     /// </summary>
-    public readonly List<KeyConstraint> KeyConstraints;
+    public readonly CopyOnWriteList<KeyConstraint> KeyConstraints;
 
     /// <summary>
     /// CHECK constraints declared on the table or its columns (or added later
@@ -283,7 +282,7 @@ internal sealed class HeapTable : SchemaObject
     /// result. NULL operands flow through as UNKNOWN → row passes (SQL
     /// Server's standard CHECK semantics).
     /// </summary>
-    public readonly List<CheckConstraint> CheckConstraints;
+    public readonly CopyOnWriteList<CheckConstraint> CheckConstraints;
 
     /// <summary>
     /// The page-backed row store. Insert via <see cref="Heap.Insert"/>;
@@ -614,7 +613,7 @@ internal sealed class HeapTable : SchemaObject
     /// tables exist. Enforced at INSERT/UPDATE on the child by the FK loop in
     /// <c>EnforceOutgoingForeignKeys</c>.
     /// </summary>
-    public readonly List<ForeignKey> OutgoingForeignKeys = [];
+    public readonly CopyOnWriteList<ForeignKey> OutgoingForeignKeys = [];
 
     /// <summary>
     /// CREATE INDEX-declared secondary indexes on this table, in creation
@@ -624,34 +623,18 @@ internal sealed class HeapTable : SchemaObject
     /// <c>sys.indexes</c> / <c>sys.index_columns</c>) since the simulator
     /// has no B-tree storage.
     /// <para>
-    /// Copied on write (<see cref="AddIndex"/>, <see cref="ReplaceIndex"/>,
-    /// <see cref="RemoveIndex"/>), never changed in place: a nonclustered
-    /// index builds under the table's S, as real's does, which lets another
-    /// session's statement read the table — and walk this list — as the
-    /// index is added. Changed in place, that walk once failed with "Collection
-    /// was modified" under a concurrent <c>CREATE INDEX</c>.
+    /// A nonclustered index builds under the table's S, as real's does, so
+    /// another session's statement may read the table, and walk this list, as
+    /// the index is added.
     /// </para>
     /// </summary>
-    public List<Index> Indexes = [];
+    public readonly CopyOnWriteList<Index> Indexes = [];
 
-    /// <summary>Publishes <see cref="Indexes"/> with <paramref name="index"/> added.</summary>
-    public void AddIndex(Index index) => this.Indexes = [.. this.Indexes, index];
-
-    /// <summary>Publishes <see cref="Indexes"/> with <paramref name="index"/> in <paramref name="replaced"/>'s place.</summary>
-    public void ReplaceIndex(Index replaced, Index index)
-    {
-        var indexes = new List<Index>(this.Indexes);
-        indexes[indexes.IndexOf(replaced)] = index;
-        this.Indexes = indexes;
-    }
-
-    /// <summary>Publishes <see cref="Indexes"/> without <paramref name="index"/>.</summary>
+    /// <summary>Takes <paramref name="index"/> off <see cref="Indexes"/>, and its usage counters with it.</summary>
     public void RemoveIndex(Index index)
     {
         _ = this.Usage.TryRemove(index.IndexId, out _);
-        var indexes = new List<Index>(this.Indexes);
-        _ = indexes.Remove(index);
-        this.Indexes = indexes;
+        _ = this.Indexes.Remove(index);
     }
 
     /// <summary>
@@ -662,17 +645,15 @@ internal sealed class HeapTable : SchemaObject
     /// without displacing the heap row — and hold no storage (probed
     /// 2026-10-02 against SQL Server 2025).
     /// </summary>
-    public readonly List<Index> HypotheticalIndexes = [];
+    public readonly CopyOnWriteList<Index> HypotheticalIndexes = [];
 
     /// <summary>
     /// <c>CREATE STATISTICS</c>-declared standalone statistics, in creation
-    /// order. Catalog-only — see <see cref="UserStatistic"/>. Replaced whole
-    /// on every change rather than changed in place, since a query's read
-    /// auto-creates statistics and a <c>CREATE STATISTICS</c> holds no lock
-    /// that keeps another session's read off; a walk of it once failed with
-    /// "Collection was modified".
+    /// order. Catalog-only — see <see cref="UserStatistic"/>. A query's
+    /// read auto-creates statistics, and a <c>CREATE STATISTICS</c> holds no
+    /// lock that keeps another session's read off.
     /// </summary>
-    public List<UserStatistic> UserStatistics = [];
+    public readonly CopyOnWriteList<UserStatistic> UserStatistics = [];
 
     /// <summary><c>sys.tables.lock_on_bulk_load</c>, set by <c>sp_tableoption 'table lock on bulk load'</c>.</summary>
     public bool LockOnBulkLoad;
@@ -798,12 +779,21 @@ internal sealed class HeapTable : SchemaObject
     // assigned the column it leads with, the way real counts modifications per
     // column. There is no histogram to refresh, so this is all freshness is.
     private long statisticsBaseline;
-    private Dictionary<string, long>? statisticsFreshness;
+    private ConcurrentDictionary<string, long>? statisticsFreshness;
     private long[]? columnUpdatedAt;
 
     /// <summary>Notes that the statistic named <paramref name="name"/> was just built, so it is current.</summary>
-    public void NoteStatisticsCreated(string name, Collation collation) =>
-        (this.statisticsFreshness ??= new Dictionary<string, long>(collation))[name] = this.Heap.MutationGeneration;
+    public void NoteStatisticsCreated(string name, Collation collation)
+    {
+        // Two statements may each make a statistic of the table at once.
+        var freshness = this.statisticsFreshness;
+        if (freshness is null)
+        {
+            var made = new ConcurrentDictionary<string, long>(collation);
+            freshness = Interlocked.CompareExchange(ref this.statisticsFreshness, made, null) ?? made;
+        }
+        freshness[name] = this.Heap.MutationGeneration;
+    }
 
     /// <summary>
     /// Brings the named statistics — every one when <paramref name="names"/> is
@@ -865,7 +855,7 @@ internal sealed class HeapTable : SchemaObject
     /// </summary>
     public bool IsStatisticStale(string name, int leadingOrdinal)
     {
-        var current = Math.Max(this.statisticsBaseline, this.statisticsFreshness is not null && this.statisticsFreshness.TryGetValue(name, out var at) ? at : 0);
+        var current = Math.Max(this.statisticsBaseline, this.statisticsFreshness is { } freshness && freshness.TryGetValue(name, out var at) ? at : 0);
         if (this.Heap.LastRowCountChangeGeneration > current)
             return true;
         return this.columnUpdatedAt is { } updated && leadingOrdinal >= 0 && leadingOrdinal < updated.Length && updated[leadingOrdinal] > current;
@@ -880,7 +870,7 @@ internal sealed class HeapTable : SchemaObject
     /// Empty for the overwhelmingly common no-indexed-view case, so the
     /// enforcement hook is zero-cost then.
     /// </summary>
-    public readonly List<Schemas.View> DependentIndexedViews = [];
+    public readonly CopyOnWriteList<Schemas.View> DependentIndexedViews = [];
 
     /// <summary>
     /// FOREIGN KEY constraints from other tables that reference this table.
@@ -890,7 +880,7 @@ internal sealed class HeapTable : SchemaObject
     /// referenced row → Msg 547 or cascade), plus DROP TABLE rejection
     /// (Msg 3726) when this table is still referenced.
     /// </summary>
-    public readonly List<ForeignKey> IncomingForeignKeys = [];
+    public readonly CopyOnWriteList<ForeignKey> IncomingForeignKeys = [];
 
     /// <summary>
     /// Optional full-text index attached to this table. At most one per
@@ -918,7 +908,7 @@ internal sealed class HeapTable : SchemaObject
     /// xml values for query acceleration — entries are catalog-visible
     /// metadata only.
     /// </summary>
-    public readonly List<XmlIndex> XmlIndexes = [];
+    public readonly CopyOnWriteList<XmlIndex> XmlIndexes = [];
 
     /// <summary>
     /// Spatial indexes attached to this table. Populated by
@@ -928,14 +918,14 @@ internal sealed class HeapTable : SchemaObject
     /// spatial values for query acceleration — entries are catalog-visible
     /// metadata only.
     /// </summary>
-    public readonly List<SpatialIndex> SpatialIndexes = [];
+    public readonly CopyOnWriteList<SpatialIndex> SpatialIndexes = [];
 
     /// <summary>
     /// SQL Server 2025 JSON indexes on this table's <c>json</c> columns, at
     /// most one per column. Populated by <c>CREATE JSON INDEX</c>; drained by
     /// <c>DROP INDEX</c>. Catalog-visible metadata only.
     /// </summary>
-    public readonly List<JsonIndex> JsonIndexes = [];
+    public readonly CopyOnWriteList<JsonIndex> JsonIndexes = [];
 
     /// <summary>
     /// SQL Server 2025 vector indexes on this table's <c>vector</c> columns,
@@ -943,7 +933,7 @@ internal sealed class HeapTable : SchemaObject
     /// drained by <c>DROP INDEX</c>. While any exists the table takes no
     /// writes.
     /// </summary>
-    public readonly List<VectorIndex> VectorIndexes = [];
+    public readonly CopyOnWriteList<VectorIndex> VectorIndexes = [];
 
     /// <summary>
     /// Lazily-interned per-row <see cref="LockResource"/>s keyed by
@@ -1479,7 +1469,7 @@ internal sealed class HeapTable : SchemaObject
         this.SettleIndexIds();
         // The constructor notes the inputs ahead of the rows, so a change
         // landing between the two fails the next check rather than passing it.
-        var snapshot = new IdentitySnapshot(this) { Rows = this.BuildIndexIdentities() };
+        var snapshot = new IdentitySnapshot(this.KeyConstraints.Items, this.Indexes.Items, this.HypotheticalIndexes.Items) { Rows = this.BuildIndexIdentities() };
         Volatile.Write(ref this.identitySnapshot, snapshot);
         return snapshot.Rows;
     }
@@ -1491,41 +1481,48 @@ internal sealed class HeapTable : SchemaObject
     /// index and hypothetical index in list order, with the id, name and
     /// bucket count a row reads off it — and the rows themselves.
     /// </summary>
-    private sealed class IdentitySnapshot(HeapTable table)
+    private sealed class IdentitySnapshot(KeyConstraint[] keys, Index[] indexes, Index[] hypotheticalIndexes)
     {
         public List<IndexIdentity> Rows = [];
 
-        private readonly List<Index> indexes = table.Indexes;
+        private readonly KeyConstraint[] keys = keys;
 
-        private readonly IdentitySource[] keySources = [.. table.KeyConstraints.Select(static key => new IdentitySource(key, key.IndexId, key.Name, key.BucketCount))];
+        private readonly Index[] indexes = indexes;
 
-        private readonly IdentitySource[] indexSources = [.. table.Indexes.Select(static index => new IdentitySource(index, index.IndexId, index.Name, index.BucketCount))];
+        private readonly Index[] hypotheticalIndexes = hypotheticalIndexes;
 
-        private readonly IdentitySource[] hypotheticalSources = [.. table.HypotheticalIndexes.Select(static index => new IdentitySource(index, index.IndexId, index.Name, index.BucketCount))];
+        private readonly IdentitySource[] keySources = Array.ConvertAll(keys, static key => new IdentitySource(key.IndexId, key.Name, key.BucketCount));
+
+        private readonly IdentitySource[] indexSources = Sources(indexes);
+
+        private readonly IdentitySource[] hypotheticalSources = Sources(hypotheticalIndexes);
 
         /// <summary>Whether <paramref name="table"/>'s keys and indexes are still the ones the rows were built from.</summary>
         public bool Holds(HeapTable table)
         {
-            if (!ReferenceEquals(table.Indexes, this.indexes) || table.KeyConstraints.Count != this.keySources.Length
-                || table.Indexes.Count != this.indexSources.Length || table.HypotheticalIndexes.Count != this.hypotheticalSources.Length)
+            if (!ReferenceEquals(table.Indexes.Items, this.indexes) || !ReferenceEquals(table.KeyConstraints.Items, this.keys)
+                || !ReferenceEquals(table.HypotheticalIndexes.Items, this.hypotheticalIndexes))
             {
                 return false;
             }
             for (var i = 0; i < this.keySources.Length; i++)
             {
-                var key = table.KeyConstraints[i];
-                if (!this.keySources[i].Matches(key, key.IndexId, key.Name, key.BucketCount))
+                var key = this.keys[i];
+                if (!this.keySources[i].Matches(key.IndexId, key.Name, key.BucketCount))
                     return false;
             }
-            return Matches(this.indexSources, table.Indexes) && Matches(this.hypotheticalSources, table.HypotheticalIndexes);
+            return Matches(this.indexSources, this.indexes) && Matches(this.hypotheticalSources, this.hypotheticalIndexes);
         }
 
-        private static bool Matches(IdentitySource[] sources, List<Index> indexes)
+        private static IdentitySource[] Sources(Index[] indexes) =>
+            Array.ConvertAll(indexes, static index => new IdentitySource(index.IndexId, index.Name, index.BucketCount));
+
+        private static bool Matches(IdentitySource[] sources, Index[] indexes)
         {
             for (var i = 0; i < sources.Length; i++)
             {
                 var index = indexes[i];
-                if (!sources[i].Matches(index, index.IndexId, index.Name, index.BucketCount))
+                if (!sources[i].Matches(index.IndexId, index.Name, index.BucketCount))
                     return false;
             }
             return true;
@@ -1533,21 +1530,20 @@ internal sealed class HeapTable : SchemaObject
     }
 
     /// <summary>One identity row's inputs, as <see cref="IdentitySnapshot"/> notes them.</summary>
-    private readonly struct IdentitySource(object backing, int indexId, string name, int bucketCount)
+    private readonly struct IdentitySource(int indexId, string name, int bucketCount)
     {
-        private readonly object backing = backing;
         private readonly int indexId = indexId;
         private readonly string name = name;
         private readonly int bucketCount = bucketCount;
 
         // A rename assigns a new string, so the name compares by reference.
-        public bool Matches(object backing, int indexId, string name, int bucketCount) =>
-            ReferenceEquals(this.backing, backing) && this.indexId == indexId && ReferenceEquals(this.name, name) && this.bucketCount == bucketCount;
+        public bool Matches(int indexId, string name, int bucketCount) =>
+            this.indexId == indexId && ReferenceEquals(this.name, name) && this.bucketCount == bucketCount;
     }
 
     private List<IndexIdentity> BuildIndexIdentities()
     {
-        var entries = new List<(int IndexId, bool Clustered, KeyConstraint? Key, Index? Index)>(this.KeyConstraints.Count + this.Indexes.Count);
+        var entries = new List<(int IndexId, bool Clustered, KeyConstraint? Key, Index? Index)>(this.KeyConstraints.Items.Length + this.Indexes.Items.Length);
         foreach (var k in this.KeyConstraints)
             entries.Add((k.IndexId, k.IsClustered, k, null));
         foreach (var ix in this.Indexes)

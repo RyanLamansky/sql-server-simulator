@@ -887,7 +887,7 @@ partial class Simulation
         // Phase C: commit mutations — each as its OUTPUT row goes out, for a
         // client reading them as they come, unless a key that a foreign key
         // names goes and comes back, which only the whole of them tells.
-        if (writesAsSent && !(destinationTable.IncomingForeignKeys.Count != 0 && InsertsTakeDeletedKeys(destinationTable, pendingInserts, pendingDeletes)))
+        if (writesAsSent && !(!destinationTable.IncomingForeignKeys.IsEmpty && InsertsTakeDeletedKeys(destinationTable, pendingInserts, pendingDeletes)))
             return SentAsWritten(output!, CommitMergeAsSent(context, destinationTable, pendingInserts, pendingUpdates, pendingDeletes, output!, outputOrder!, whenClauses));
         return CommitMerge(context, destinationTable, sourceView, pendingInserts, pendingUpdates, pendingDeletes, output, outputOrder, whenClauses, viewRowsTarget, joinWrite);
 
@@ -1878,7 +1878,7 @@ partial class Simulation
         // DML). A deleted graph node's edge constraints are judged as a
         // DELETE's: real's Msg 547 names the DELETE statement even under a
         // MERGE (probed 2026-10-04 against SQL Server 2025).
-        if (!insteadOfDelete && pendingDeletes.Count > 0 && (destinationTable.IncomingForeignKeys.Count > 0 || destinationTable.GraphKind == GraphTableKind.Node))
+        if (!insteadOfDelete && pendingDeletes.Count > 0 && (!destinationTable.IncomingForeignKeys.IsEmpty || destinationTable.GraphKind == GraphTableKind.Node))
         {
             var oldRows = new List<SqlValue[]>(pendingDeletes.Count);
             foreach (var (_, _, oldValues, _) in pendingDeletes)
@@ -1887,7 +1887,7 @@ partial class Simulation
             if (destinationTable.GraphKind == GraphTableKind.Node)
                 EnforceEdgeConstraintsOnNodeDelete(destinationTable, oldRows, context);
         }
-        if (!insteadOfUpdate && pendingUpdates.Count > 0 && destinationTable.IncomingForeignKeys.Count > 0)
+        if (!insteadOfUpdate && pendingUpdates.Count > 0 && !destinationTable.IncomingForeignKeys.IsEmpty)
         {
             var pairs = new List<(SqlValue[] OldFull, SqlValue[] NewFull)>(pendingUpdates.Count);
             foreach (var (_, _, oldValues, newValues, _) in pendingUpdates)

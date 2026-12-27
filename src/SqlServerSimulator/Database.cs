@@ -193,7 +193,7 @@ internal sealed partial class Database
         this.Principals = new(concurrencyLevel: 1, capacity: 16, collation.NameKeys);
         this.FullTextCatalogs = new(concurrencyLevel: 1, capacity: 0, collation);
         this.Filegroups = new(concurrencyLevel: 1, capacity: 0, collation) { ["PRIMARY"] = PrimaryFilegroupId };
-        this.Files = BuiltInResources.InitialFiles(name);
+        this.Files = [.. BuiltInResources.InitialFiles(name)];
         // tempdb's PRIMARY grows its files together (probed 2026-10-16 against
         // SQL Server 2025).
         if (name.Equals(Simulation.TempdbDatabaseName, StringComparison.OrdinalIgnoreCase))
@@ -330,7 +330,7 @@ internal sealed partial class Database
     /// <c>CREATE DATABASE</c> without a file list makes; see
     /// <see cref="DatabaseFile"/>.
     /// </summary>
-    public readonly List<DatabaseFile> Files;
+    public readonly CopyOnWriteList<DatabaseFile> Files;
 
     // A new database's counter stands at 2000, so its first rowversion is 2001
     // (probed 2026-09-24 against SQL Server 2025).
@@ -363,6 +363,9 @@ internal sealed partial class Database
     private long changeTrackingVersion;
 
     private readonly Lock changeTrackingCommitGate = new();
+
+    /// <summary>Held while an object or type goes from one name or schema to another (<see cref="Ownership.MoveName"/>), and never across a wait.</summary>
+    public readonly Lock NameMoves = new();
 
     /// <summary>
     /// Runs <paramref name="publish"/> with the version a committing
@@ -756,9 +759,9 @@ internal sealed partial class Database
                 {
                     hash.Add(table.Columns.Length);
                     hash.Add(table.MaxColumnIdUsed);
-                    hash.Add(table.Indexes.Count);
-                    hash.Add(table.KeyConstraints.Count);
-                    hash.Add(table.CheckConstraints.Count);
+                    hash.Add(table.Indexes.Items.Length);
+                    hash.Add(table.KeyConstraints.Items.Length);
+                    hash.Add(table.CheckConstraints.Items.Length);
                 }
             }
         }
@@ -982,6 +985,9 @@ internal sealed partial class Database
     /// </summary>
     public readonly PermissionRows Permissions = new();
 
+    /// <summary>The locks changes to the database's principals, memberships and permissions hold.</summary>
+    public readonly ConcurrentDictionary<SecurityLockKey, SecurityLock> SecurityLocks = [];
+
     /// <summary>
     /// Role-membership records: each entry is a (role_principal_id,
     /// member_principal_id) pair. Populated by
@@ -989,7 +995,7 @@ internal sealed partial class Database
     /// <c>ALTER ROLE name DROP MEMBER name</c>; surfaced by
     /// <c>sys.database_role_members</c>.
     /// </summary>
-    public readonly List<(int RoleId, int MemberId)> RoleMembers = [];
+    public readonly CopyOnWriteList<(int RoleId, int MemberId)> RoleMembers = [];
 
     /// <summary>
     /// Application-lock resources (the <c>sp_getapplock</c> family), keyed by

@@ -1,5 +1,6 @@
 using SqlServerSimulator.Parser;
 using SqlServerSimulator.Parser.Tokens;
+using SqlServerSimulator.Storage;
 
 namespace SqlServerSimulator;
 
@@ -93,7 +94,13 @@ partial class Simulation
         {
             // A syntax error the batch's parse walk meets stands alone; a
             // binder error it meets, an element view's included, takes the
-            // Msg 2759 (probed 2026-09-30 against SQL Server 2025).
+            // Msg 2759 (probed 2026-09-30 against SQL Server 2025). Its elements
+            // are part of it, and don't run without it (probed 2026-12-27).
+            if (!context.Batch.IsSkipping)
+            {
+                while (context.Token is not null)
+                    context.MoveNextOptional();
+            }
             throw SimulatedSqlException.Aggregate([exception, SimulatedSqlException.CreateSchemaFailed()]);
         }
 
@@ -151,9 +158,10 @@ partial class Simulation
         // (probed 2026-10-04 against SQL Server 2025: Msg 15151 naming the
         // user otherwise).
         var ownerPrincipalId = context.Connection.Security.Effective.DatabasePrincipalId;
+        LockOwner(context.Batch, context.CurrentDatabase, ownerName);
         if (ownerName is not null)
         {
-            if (!context.CurrentDatabase.Principals.TryGetValue(ownerName, out var owner)
+            if (!TryTakePrincipal(context.Batch, context.CurrentDatabase, ownerName, out var owner)
                 || !PermissionEnforcement.MayActAs(context.Batch, context.CurrentDatabase, owner.PrincipalId))
             {
                 throw SimulatedSqlException.CannotFindUser(ownerName);
@@ -161,28 +169,27 @@ partial class Simulation
             ownerPrincipalId = owner.PrincipalId;
         }
 
-        var schema = new Schema(context.CurrentDatabase, schemaName, context.CurrentDatabase.AllocateSchemaId())
+        if (LockSchema(context.Batch, context.CurrentDatabase, schemaName, namesChange: true, out _))
+            throw SimulatedSqlException.NameTakenEndingOnlyStatement(schemaName, state: 6);
+        var schema = new Schema(context.CurrentDatabase, schemaName, LockNewSecurable(context.Batch, context.CurrentDatabase, PermissionChecker.ClassSchema, context.CurrentDatabase.AllocateSchemaId()))
         {
             PrincipalId = ownerPrincipalId,
         };
+        context.Batch.LockSecurity(context.CurrentDatabase.SecurityLocks, new(SecurityThing.Schema, schema.SchemaId), LockMode.Exclusive);
         if (!context.CurrentDatabase.Schemas.TryAdd(schemaName, schema))
             throw SimulatedSqlException.NameTakenEndingOnlyStatement(schemaName, state: 6);
 
-        // The element list's GRANT / REVOKE / DENY rows go with the schema when
-        // an element fails, which the permission rows keyed on the schema's
-        // objects would otherwise outlive, unreachable.
-        var database = context.CurrentDatabase;
-        DatabasePermission[] permissionsBefore = [.. database.Permissions];
+        // What the elements before a failing one did — a GRANT's rows, a
+        // foreign key's place in the table it references — goes with the schema.
+        var began = new DdlUndoMark(context.Batch);
         try
         {
             _ = this.ParseSchemaElements(context, schemaName);
         }
         catch
         {
-            _ = database.Schemas.TryRemove(schemaName, out _);
-            var kept = permissionsBefore.ToHashSet();
-            _ = database.Permissions.RemoveAll(row => !kept.Contains(row));
-            database.Permissions.AddRange([.. permissionsBefore.Where(row => !database.Permissions.Contains(row))]);
+            began.Undo();
+            _ = context.CurrentDatabase.Schemas.TryRemove(schemaName, out _);
             throw;
         }
 

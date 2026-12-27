@@ -36,7 +36,7 @@ partial class Simulation
     /// </summary>
     private static void EnforceOutgoingForeignKeys(HeapTable childTable, IReadOnlyList<SqlValue[]> newRows, ParserContext context, string verb, bool? selfReferencing = null, IReadOnlyList<int>? updatedOrdinals = null)
     {
-        if (childTable.OutgoingForeignKeys.Count == 0)
+        if (childTable.OutgoingForeignKeys.IsEmpty)
             return;
         foreach (var fk in childTable.OutgoingForeignKeys)
         {
@@ -102,7 +102,7 @@ partial class Simulation
         string verb,
         int depth)
     {
-        if (parentTable.IncomingForeignKeys.Count == 0)
+        if (parentTable.IncomingForeignKeys.IsEmpty)
             return;
         var noActionChecks = new List<(ForeignKey Key, List<SqlValue[]> ParentRows, string Verb)>();
         ApplyIncomingDeleteActions(parentTable, affectedOldValues, context, verb, depth, noActionChecks);
@@ -121,7 +121,7 @@ partial class Simulation
         int depth,
         List<(ForeignKey Key, List<SqlValue[]> ParentRows, string Verb)> noActionChecks)
     {
-        if (parentTable.IncomingForeignKeys.Count == 0)
+        if (parentTable.IncomingForeignKeys.IsEmpty)
             return;
         if (depth > MaxCascadeDepth)
             throw new NotSupportedException($"FOREIGN KEY cascade depth exceeded the simulator's limit of {MaxCascadeDepth}.");
@@ -730,7 +730,7 @@ partial class Simulation
         int depth,
         string verb = "UPDATE")
     {
-        if (parentTable.IncomingForeignKeys.Count == 0)
+        if (parentTable.IncomingForeignKeys.IsEmpty)
             return;
         if (depth > MaxCascadeDepth)
             throw new NotSupportedException($"FOREIGN KEY cascade depth exceeded the simulator's limit of {MaxCascadeDepth}.");

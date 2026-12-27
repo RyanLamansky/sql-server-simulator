@@ -42,7 +42,7 @@ partial class Simulation
         PermissionEnforcement.CheckWhileParsing(batch, "INSERT", name, table);
         var identity = table.IdentityOrdinal;
         if (((identity >= 0 && Array.IndexOf(plan.TargetColumns, table.Columns[identity]) >= 0)
-                || (!plan.CheckConstraints && table.CheckConstraints.Count + table.OutgoingForeignKeys.Count != 0)
+                || (!plan.CheckConstraints && !(table.CheckConstraints.IsEmpty && table.OutgoingForeignKeys.IsEmpty))
                 || (!plan.FireTriggers && (HasInsteadOfTrigger(batch, table, TriggerActions.Insert) || HasAfterTrigger(batch, table, TriggerActions.Insert))))
             && !PermissionEnforcement.HasObjectAlter(batch, batch.DatabaseFor(table), table.ObjectId, table.SchemaId))
         {

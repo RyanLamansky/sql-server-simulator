@@ -149,6 +149,13 @@ internal sealed class SessionToken(int spid)
     public LockMode? WaitingForMode;
 
     /// <summary>
+    /// While the session waits in <see cref="LockManager.AwaitHolders"/>, the
+    /// last grant it waits for: a later one is none of its concern, and it
+    /// keeps nobody waiting. Written under <see cref="LockManager"/>'s gate.
+    /// </summary>
+    public long AwaitsHoldsSince = long.MaxValue;
+
+    /// <summary>
     /// The key a uniqueness or foreign-key check waits on while it waits on
     /// <see cref="WaitingOnResource"/>, the lock of the row that carries the
     /// key: real waits on the key's own lock in that index, which is where

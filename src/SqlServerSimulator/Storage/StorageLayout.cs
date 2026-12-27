@@ -57,7 +57,7 @@ internal sealed class StorageLayout
 
     private readonly long generation;
 
-    private readonly List<Index> indexes;
+    private readonly Index[] indexes;
 
     private readonly int keyConstraints;
 
@@ -70,15 +70,15 @@ internal sealed class StorageLayout
     private StorageLayout(HeapTable table)
     {
         this.generation = Volatile.Read(ref table.Heap.MutationGeneration);
-        this.indexes = table.Indexes;
-        this.keyConstraints = table.KeyConstraints.Count;
+        this.indexes = table.Indexes.Items;
+        this.keyConstraints = table.KeyConstraints.Items.Length;
         this.layoutVersion = Volatile.Read(ref table.LayoutVersion);
         this.versioned = Versioning(table);
     }
 
     private bool Describes(HeapTable table) =>
-        Volatile.Read(ref table.Heap.MutationGeneration) == this.generation && ReferenceEquals(table.Indexes, this.indexes)
-            && table.KeyConstraints.Count == this.keyConstraints && Volatile.Read(ref table.LayoutVersion) == this.layoutVersion
+        Volatile.Read(ref table.Heap.MutationGeneration) == this.generation && ReferenceEquals(table.Indexes.Items, this.indexes)
+            && table.KeyConstraints.Items.Length == this.keyConstraints && Volatile.Read(ref table.LayoutVersion) == this.layoutVersion
             && Versioning(table) == this.versioned;
 
     private static bool Versioning(HeapTable table) => table.OwningDatabase is { } database && (database.AllowSnapshotIsolation || database.ReadCommittedSnapshot);
@@ -103,23 +103,63 @@ internal sealed class StorageLayout
         var boundaries = placement?.Scheme.Function.Boundaries;
         if (layout.rowsets.TryGetValue(identity.IndexId, out var found) && ReferenceEquals(found.Placement, placement) && ReferenceEquals(found.Boundaries, boundaries))
             return found.Figures;
-        var figures = Compute(batch, table, identity, placement);
-        layout.rowsets[identity.IndexId] = (placement, boundaries, figures);
-        return figures;
+        try
+        {
+            var figures = Compute(batch, table, identity, placement);
+            layout.rowsets[identity.IndexId] = (placement, boundaries, figures);
+            return figures;
+        }
+        catch (Exception torn) when (batch is null && IsTorn(torn))
+        {
+            // A file's size, asked for without a batch to lock the table in,
+            // is told without it while its columns change.
+            return Empty(placement);
+        }
     }
 
     private static RowsetFigures[] Compute(BatchContext? batch, HeapTable table, IndexIdentity identity, PartitionPlacement? placement)
     {
-        var fanout = placement?.Fanout ?? 1;
-        var result = new RowsetFigures[fanout];
         if (table.IsMemoryOptimized || identity.Index is { IsColumnstore: true } || identity.Type == 7)
+            return Empty(placement);
+        try
         {
-            for (var i = 0; i < fanout; i++)
-                result[i] = new RowsetFigures(isHeap: false);
-            return result;
+            return Replayed(batch, table, identity, placement);
         }
+        catch (Exception torn) when (batch is not null && IsTorn(torn))
+        {
+            // The reader holds no lock on the table, whose columns another
+            // session's ALTER TABLE was changing under it, so it takes the lock
+            // that statement holds and reads again. A read that never fails so
+            // waits for nobody: the statement may itself be waiting for this
+            // session.
+            batch.AcquireStatementLock(table.SchemaLock, LockMode.SchemaStability);
+            try
+            {
+                return Replayed(batch, table, identity, placement);
+            }
+            finally
+            {
+                _ = batch.ReleaseStatementLock(table.SchemaLock, LockMode.SchemaStability);
+            }
+        }
+    }
+
+    /// <summary>Whether <paramref name="raised"/> is what reading a row by columns it wasn't written under raises.</summary>
+    public static bool IsTorn(Exception raised) => raised is InvalidDataException or ArgumentException or IndexOutOfRangeException;
+
+    private static RowsetFigures[] Empty(PartitionPlacement? placement)
+    {
+        var result = new RowsetFigures[placement?.Fanout ?? 1];
+        for (var i = 0; i < result.Length; i++)
+            result[i] = new RowsetFigures(isHeap: false);
+        return result;
+    }
+
+    private static RowsetFigures[] Replayed(BatchContext? batch, HeapTable table, IndexIdentity identity, PartitionPlacement? placement)
+    {
+        var result = new RowsetFigures[placement?.Fanout ?? 1];
         var replay = new Replay(batch, table, identity, placement);
-        for (var i = 0; i < fanout; i++)
+        for (var i = 0; i < result.Length; i++)
             result[i] = replay.Partition(i);
         return result;
     }

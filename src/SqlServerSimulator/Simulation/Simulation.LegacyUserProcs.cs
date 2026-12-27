@@ -448,8 +448,7 @@ partial class Simulation
         }
 
         var pairs = new List<(int RoleId, int MemberId)>();
-        lock (database.RoleMembers)
-            pairs.AddRange(database.RoleMembers);
+        pairs.AddRange(database.RoleMembers);
         if (!pairs.Contains((DbOwnerRoleId, Database.DboPrincipalId)))
             pairs.Add((DbOwnerRoleId, Database.DboPrincipalId));
         var byId = new Dictionary<int, DatabasePrincipal>();
@@ -512,6 +511,7 @@ partial class Simulation
                         throw AtSystemProcedureLine(calledAs, invalid, 206);
                     var byUpdating = 0;
                     var byCreating = 0;
+                    LockChangedPrincipal(batch, database, values[1].AsString);
                     var target = FindDatabasePrincipal(batch, values[1].AsString);
                     if (target is not null && IsOrphan(target))
                     {
@@ -519,6 +519,7 @@ partial class Simulation
                         {
                             yield return ProcedureMessage(batch, calledAs, 259, 15292,
                                 $"The row for user '{target.Name}' will be fixed by updating its login link to a login already in existence.");
+                            RecordPrincipalUndo(batch, database, target);
                             target.LoginName = target.Name;
                             target.LoginPrincipalId = simulation.TryResolveServerPrincipalId(target.Name, out var fixedId) ? fixedId : 0;
                             target.LoginSid = LoginSid(simulation, target.Name);
@@ -532,6 +533,7 @@ partial class Simulation
                                 $"Barring a conflict, the row for user '{target.Name}' will be fixed by updating its link to a new login.");
                             foreach (var outcome in this.RunProcedureStatement(batch, "create login " + QuoteIdentifier(target.Name) + " with password = " + QuoteText(values[3].AsString)))
                                 yield return outcome;
+                            RecordPrincipalUndo(batch, database, target);
                             target.LoginName = target.Name;
                             target.LoginPrincipalId = simulation.TryResolveServerPrincipalId(target.Name, out var createdId) ? createdId : 0;
                             target.LoginSid = LoginSid(simulation, target.Name);
@@ -554,6 +556,7 @@ partial class Simulation
                         throw AtSystemProcedureLine(calledAs, invalid, 99);
                     var userName = values[1].AsString;
                     var loginName = values[2].AsString;
+                    LockChangedPrincipal(batch, database, userName);
                     var user = FindDatabasePrincipal(batch, userName);
                     // Any user mapped to a login qualifies, orphaned or not: relinking
                     // one that has its login is allowed (probed 2026-10-07).
@@ -569,6 +572,7 @@ partial class Simulation
                     var existing = users.Find(other => other != user && other.TypeCode == "S" && !IsOrphan(other) && other.LoginName is { } linked && BuiltInToken.Comparer.Equals(linked, loginName));
                     if (existing is not null)
                         throw AtSystemProcedureLine(calledAs, SimulatedSqlException.LoginAlreadyHasAccount(existing.Name), 175);
+                    RecordPrincipalUndo(batch, database, user!);
                     user!.LoginName = loginName;
                     user.LoginPrincipalId = simulation.TryResolveServerPrincipalId(loginName, out var relinkedId) ? relinkedId : 0;
                     user.LoginSid = LoginSid(simulation, loginName);

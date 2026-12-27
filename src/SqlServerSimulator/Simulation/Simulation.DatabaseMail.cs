@@ -306,11 +306,10 @@ partial class Simulation
     /// <summary>Creates the server credential an account's user name is kept in, named by a new GUID, and returns its id.</summary>
     private int CreateMailCredential(BatchContext batch, string userName)
     {
-        RecordServerSecurityUndo(batch);
         var id = Interlocked.Increment(ref this.lastCredentialId);
         var now = batch.CurrentStatement.UtcNow;
         var name = Guid.NewGuid().ToString("D").ToUpperInvariant();
-        _ = this.Credentials.TryAdd(name, new ServerCredential(id, name, userName, now, now));
+        StoreLogged(batch, this.Credentials, name, new ServerCredential(id, name, userName, now, now));
         return id;
     }
 
@@ -324,8 +323,7 @@ partial class Simulation
         {
             if (credential.Id != id)
                 continue;
-            RecordServerSecurityUndo(batch);
-            _ = this.Credentials.TryRemove(name, out _);
+            StoreLogged(batch, this.Credentials, name, null);
             return;
         }
     }

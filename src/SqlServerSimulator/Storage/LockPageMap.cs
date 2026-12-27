@@ -107,18 +107,18 @@ internal sealed class LockPageMap(BatchContext batch, HeapTable table)
     /// </summary>
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<HeapTable, Layouts> layouts = [];
 
-    private sealed class Layouts(long generation, List<Index> indexes, int keyConstraints, bool versioned)
+    private sealed class Layouts(long generation, Index[] indexes, int keyConstraints, bool versioned)
     {
         public readonly long Generation = generation;
-        public readonly List<Index> IndexList = indexes;
+        public readonly Index[] IndexList = indexes;
         public readonly int KeyConstraints = keyConstraints;
         public readonly bool Versioned = versioned;
         public Rowset? Base;
         public Dictionary<int, Rowset>? Indexes;
 
         public bool Describes(HeapTable table) =>
-            Volatile.Read(ref table.Heap.MutationGeneration) == this.Generation && ReferenceEquals(table.Indexes, this.IndexList)
-                && table.KeyConstraints.Count == this.KeyConstraints && Versioning(table) == this.Versioned;
+            Volatile.Read(ref table.Heap.MutationGeneration) == this.Generation && ReferenceEquals(table.Indexes.Items, this.IndexList)
+                && table.KeyConstraints.Items.Length == this.KeyConstraints && Versioning(table) == this.Versioned;
     }
 
     private static bool Versioning(HeapTable table) => table.OwningDatabase is { } database && (database.AllowSnapshotIsolation || database.ReadCommittedSnapshot);
@@ -131,7 +131,7 @@ internal sealed class LockPageMap(BatchContext batch, HeapTable table)
             return null;
         if (layouts.TryGetValue(this.table, out var kept) && kept.Describes(this.table))
             return kept;
-        kept = new Layouts(Volatile.Read(ref this.table.Heap.MutationGeneration), this.table.Indexes, this.table.KeyConstraints.Count, Versioning(this.table));
+        kept = new Layouts(Volatile.Read(ref this.table.Heap.MutationGeneration), this.table.Indexes.Items, this.table.KeyConstraints.Items.Length, Versioning(this.table));
         layouts.AddOrUpdate(this.table, kept);
         return kept;
     }

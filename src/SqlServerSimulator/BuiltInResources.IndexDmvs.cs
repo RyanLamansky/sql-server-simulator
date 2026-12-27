@@ -411,7 +411,9 @@ internal static partial class BuiltInResources
                         {
                             if (partitionNumber is { } wantedPartition && wantedPartition > 0 && wantedPartition != unit.Number)
                                 continue;
-                            PhysicalStatsRows(rows, id, table, identity, unit, figures[unit.Number - 1], limited, detailed);
+                            // Another session may have split the partitions since.
+                            if (unit.Number <= figures.Length)
+                                PhysicalStatsRows(rows, id, table, identity, unit, figures[unit.Number - 1], limited, detailed);
                         }
                     }
                 }

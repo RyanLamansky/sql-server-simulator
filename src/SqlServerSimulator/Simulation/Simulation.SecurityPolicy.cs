@@ -570,9 +570,9 @@ partial class Simulation
             case HeapTable table:
                 if (clause.Kind == SecurityPredicateKind.Block && table.IsHistoryTable)
                     throw SimulatedSqlException.BlockPredicateOnHistoryTable(TargetName(database, table));
-                if (table.DependentIndexedViews.Count != 0)
+                if (!table.DependentIndexedViews.IsEmpty)
                 {
-                    var view = table.DependentIndexedViews[0];
+                    var view = table.DependentIndexedViews.Items[0];
                     throw SimulatedSqlException.SecurityPolicyTableInIndexedView(qualifiedPolicyName, TargetName(database, table), $"{view.Schema.Name}.{view.Name}");
                 }
                 columns = table.Columns;

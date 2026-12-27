@@ -16,6 +16,9 @@ internal sealed class PartitionFunction(string name, int functionId, SqlType par
 
     public readonly int FunctionId = functionId;
 
+    /// <summary>What a statement that splits or merges the function, or marks a scheme of it <c>NEXT USED</c>, holds to its transaction's end.</summary>
+    public readonly LockResource ChangeLock = new();
+
     /// <summary>The parameter type, a string one carrying its collation.</summary>
     public readonly SqlType ParameterType = parameterType;
 
@@ -93,7 +96,7 @@ internal sealed class PartitionScheme(string name, int dataSpaceId, PartitionFun
     public readonly PartitionFunction Function = function;
 
     /// <summary>One filegroup <c>data_space_id</c> per partition, in partition order.</summary>
-    public readonly List<int> Destinations = destinations;
+    public readonly CopyOnWriteList<int> Destinations = new([.. destinations]);
 
     /// <summary>
     /// The <c>NEXT USED</c> filegroup the next <c>SPLIT RANGE</c> places its

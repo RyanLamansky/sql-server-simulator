@@ -611,4 +611,17 @@ public sealed class EncryptionKeyTests
     [DataRow("create certificate c with subject = 'c'; select certprivatekey(cert_id('c'), N'Abcdefgh12')")]
     public void UnbuiltKeySources_RaiseNotSupported(string statement)
         => _ = Throws<NotSupportedException>(() => new Simulation().ExecuteNonQuery(MasterKey + statement));
+
+    /// <summary>Whoever owns a key, a certificate or a credential isn't dropped (probed 2026-12-27 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("create certificate c authorization u encryption by password = 'P@ss1word!' with subject = 's'", 15138, "a certificate in the database,")]
+    [DataRow("create symmetric key k authorization u with algorithm = aes_256 encryption by password = 'P@ss1word!'", 15138, "a symmetric key in the database,")]
+    [DataRow("create asymmetric key a authorization u with algorithm = rsa_2048 encryption by password = 'P@ss1word!'", 15154, "an asymmetric key")]
+    [DataRow("create database scoped credential d with identity = 'x'; alter authorization on database scoped credential::d to u", 15154, "an database scoped credential")]
+    public void DropUser_ThatOwnsAKey_IsRefused(string create, int number, string owned)
+    {
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery("create user u without login; " + create);
+        simulation.AssertSqlError("drop user u", number, $"The database principal owns {owned} and cannot be dropped.");
+    }
 }

@@ -485,4 +485,31 @@ public sealed class CreateSchemaTests
         _ = simulation.ExecuteNonQuery("create schema s2");
         simulation.AssertSqlError(sql, 15151, "Cannot find the type 'nosuchtype', because it does not exist or you do not have permission.");
     }
+
+    /// <summary>The elements are part of the statement, and none is made without it (probed 2026-12-27 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("create schema s create table x (a int)", 2714)]
+    [DataRow("create schema dbo create table x (a int)", 2760)]
+    [DataRow("create schema n authorization nosuch create table x (a int) create view v as select 1 i", 15151)]
+    public void CreateSchema_ThatFails_MakesNoElement(string statement, int number)
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches("create schema s");
+        _ = sim.AssertSqlError(statement, number);
+        Assert.AreEqual(0, sim.ExecuteScalar("select count(*) from sys.objects where name in ('x', 'v')"));
+    }
+
+    /// <summary>Types and XML schema collections keep a schema as its objects do, and the refusal dooms the transaction (probed 2026-12-27 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("create type s.y from int", "y")]
+    [DataRow("create type s.y from int; create type s.x as table (i int)", "x")]
+    [DataRow("create type s.y from int; create table s.z (i int)", "z")]
+    [DataRow("create xml schema collection s.y as N'<xsd:schema xmlns:xsd=\"http://www.w3.org/2001/XMLSchema\"><xsd:element name=\"a\"/></xsd:schema>'", "y")]
+    public void DropSchema_HoldingAnything_Msg3729(string create, string named)
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches("create schema s", create);
+        sim.AssertSqlError("drop schema s", 3729, $"Cannot drop schema 's' because it is being referenced by object '{named}'.");
+        Assert.AreEqual("3729 -1", sim.ExecuteScalar("begin tran; begin try drop schema s end try begin catch select concat(error_number(), ' ', xact_state()) end catch; rollback"));
+    }
 }

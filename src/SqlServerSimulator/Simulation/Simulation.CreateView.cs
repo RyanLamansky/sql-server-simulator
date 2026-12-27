@@ -209,7 +209,7 @@ partial class Simulation
         // creates (Msg 262 state 18 with the view as Procedure attribution, else
         // Msg 2760), object ALTER when it replaces an existing view (Msg 3701
         // state 20).
-        context.Batch.LockDefinitionName(schema, viewName.Leaf);
+        context.Batch.LockDefinitionName(schema, viewName.Leaf, DefinitionNameUse.Alters);
         CheckModuleDdlPermission(
             context, "CREATE VIEW", viewName, schema, isAlter, createOrAlter,
             schema.Views.GetValueOrDefault(viewName.Leaf),
@@ -284,8 +284,7 @@ partial class Simulation
             var permissions = context.CurrentDatabase.Permissions;
             if (permissions.Exists(p => p.Class == PermissionChecker.ClassObject && p.MajorId == replaced.ObjectId && p.MinorId != 0))
             {
-                RecordSecurityUndo(context, context.CurrentDatabase);
-                _ = permissions.RemoveAll(p => p.Class == PermissionChecker.ClassObject && p.MajorId == replaced.ObjectId && p.MinorId != 0);
+                EditLogged(context.Batch, permissions.Rows, rows => rows.RemoveAll(p => p.Class == PermissionChecker.ClassObject && p.MajorId == replaced.ObjectId && p.MinorId != 0));
             }
             view.ModifyDate = context.Batch.CurrentStatement.UtcNow;
             DetachIndexedViewDependencies(replaced);

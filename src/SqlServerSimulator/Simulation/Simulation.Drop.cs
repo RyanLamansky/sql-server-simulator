@@ -310,7 +310,7 @@ partial class Simulation
         var schemaName = name.Leaf;
         if (IsReservedSchemaName(context.CurrentDatabase.Collation, schemaName) || context.CurrentDatabase.Collation.Equals(schemaName, "guest"))
             throw SimulatedSqlException.CannotDropProtectedSchema(schemaName);
-        if (!context.CurrentDatabase.Schemas.TryGetValue(schemaName, out var schema))
+        if (!LockSchema(context.Batch, context.CurrentDatabase, schemaName, namesChange: true, out var schema))
         {
             if (ifExists)
                 return;
@@ -330,9 +330,31 @@ partial class Simulation
             throw SimulatedSqlException.CannotDropSchemaBecauseNotEmpty(schemaName, blocker);
         if (context.CurrentDatabase.Schemas.TryRemove(schemaName, out var droppedSchema))
             RecordSlotUndo(context, context.CurrentDatabase.Schemas, schemaName, droppedSchema);
+        DropSecurablePermissions(context, context.CurrentDatabase, PermissionChecker.ClassSchema, schema.SchemaId);
         if (droppedSchema is not null)
             ExtendedEvents.XeObjectEvents.Note(context.Batch, ExtendedEvents.XeEventKind.ObjectDeleted, context.CurrentDatabase, droppedSchema.SchemaId, "SC", 0, droppedSchema.Name);
         RecordDdlEvent(context, "DROP_SCHEMA", schemaName, schemaName, "SCHEMA", ownerName: Ownership.PrincipalName(context.CurrentDatabase, schema.PrincipalId));
+    }
+
+    /// <summary>
+    /// Locks an object about to be dropped, and what is granted on it: a
+    /// transaction dropping a grantee has taken its rows, and may give them
+    /// back.
+    /// </summary>
+    private static void LockDroppedObject(BatchContext batch, Schema schema, SchemaObject target)
+    {
+        if (batch.IsSkipping)
+            return;
+        LockHolders(batch, schema.Database, PermissionChecker.ClassObject, target.ObjectId, target.OwnerPrincipalId);
+        batch.LockDefinition(schema, target);
+        LockSecurableOwner(batch, schema.Database, PermissionChecker.ClassObject, target.ObjectId);
+    }
+
+    /// <summary>What a dropped object takes along: every permission on it goes (probed 2026-12-27 against SQL Server 2025).</summary>
+    private static void NoteDroppedObject(ParserContext context, Schema schema, SchemaObject dropped)
+    {
+        DropSecurablePermissions(context, schema.Database, PermissionChecker.ClassObject, dropped.ObjectId);
+        ExtendedEvents.XeObjectEvents.Note(context.Batch, ExtendedEvents.XeEventKind.ObjectDeleted, schema.Database, dropped);
     }
 
     /// <summary>
@@ -384,9 +406,17 @@ partial class Simulation
         }
         if (first is not null)
             return first;
-        foreach (var (_, tt) in schema.TableTypes)
-            return tt.Name;
-        return null;
+        // Then its types and, last, its XML schema collections (probed
+        // 2026-12-27 against SQL Server 2025).
+        foreach (var (_, tableType) in schema.TableTypes)
+            Consider(tableType.Name);
+        foreach (var (_, aliasType) in schema.AliasTypes)
+            Consider(aliasType.Name);
+        if (first is not null)
+            return first;
+        foreach (var (_, collection) in schema.XmlSchemaCollections)
+            Consider(collection.Name);
+        return first;
     }
 
     /// <summary>
@@ -468,13 +498,15 @@ partial class Simulation
         var schema = context.Batch.TryResolveSchemaToChange(name, types: false, out var resolved) ? resolved : null;
         if (schema is not null)
         {
-            // Its table ahead of its name (see HoldChangedTableName).
-            if (schema.Triggers.TryGetValue(name.Leaf, out var standing) && standing.Parent is HeapTable changed && !schema.Database.IsReadOnly
-                && PermissionEnforcement.HasObjectAlter(context.Batch, schema.Database, changed.ObjectId, changed.SchemaId))
+            // Its table ahead of its name (see LockObjectThenName).
+            LockObjectThenName(context.Batch, schema, schema.Triggers, name.Leaf, standing =>
             {
-                context.Batch.AcquireTableRedefinitionLock(changed);
-            }
-            context.Batch.LockDefinitionName(schema, name.Leaf);
+                if (standing.Parent is HeapTable changed && !schema.Database.IsReadOnly
+                    && PermissionEnforcement.HasObjectAlter(context.Batch, schema.Database, changed.ObjectId, changed.SchemaId))
+                {
+                    context.Batch.AcquireTableRedefinitionLock(changed);
+                }
+            });
             RejectDropOfOtherKind(schema, name, "TRIGGER");
         }
         if (schema is null || !schema.Triggers.TryGetValue(name.Leaf, out var existing))
@@ -598,13 +630,13 @@ partial class Simulation
         // the default constraint (probed 2026-10-04 against SQL Server 2025).
         if (DefaultConstraintDrawingFrom(schema.Database, existing) is { } holder)
             throw SimulatedSqlException.CannotDropReferencedBySchemaBoundObject("DROP SEQUENCE", name.ToString(), holder);
-        context.Batch.LockDefinition(schema, existing);
+        LockDroppedObject(context.Batch, schema, existing);
         if (!schema.Sequences.TryRemove(name.Leaf, out var removed) && !ifExists)
             throw SimulatedSqlException.CannotDropSequenceDoesNotExist(name.ToString());
         if (removed is not null)
             RecordSlotUndo(context, schema.Sequences, name.Leaf, removed);
         if (removed is not null)
-            ExtendedEvents.XeObjectEvents.Note(context.Batch, ExtendedEvents.XeEventKind.ObjectDeleted, schema.Database, removed);
+            NoteDroppedObject(context, schema, removed);
         RecordDdlEvent(context, "DROP_SEQUENCE", schema.Name, name.Leaf, "SEQUENCE");
     }
 
@@ -659,6 +691,8 @@ partial class Simulation
         {
             schema.Database.RejectWriteWhenReadOnly();
             RejectUnauthorizedTypeDrop(context, schema, name, alias.UserTypeId);
+            LockHolders(context.Batch, schema.Database, PermissionChecker.ClassType, alias.UserTypeId, alias.OwnerPrincipalId);
+            LockSecurableOwner(context.Batch, schema.Database, PermissionChecker.ClassType, alias.UserTypeId);
             if (FirstAliasTypeReference(context.Simulation, schema.Database, alias) is { } referencing)
                 throw SimulatedSqlException.CannotDropTypeBecauseReferenced(name.ToString(), referencing);
             if (schema.AliasTypes.TryRemove(name.Leaf, out var droppedAlias))
@@ -685,7 +719,9 @@ partial class Simulation
         schema.Database.RejectWriteWhenReadOnly();
 
         RejectUnauthorizedTypeDrop(context, schema, name, tableType.UserTypeId);
+        LockHolders(context.Batch, schema.Database, PermissionChecker.ClassType, tableType.UserTypeId, tableType.OwnerPrincipalId);
         context.Batch.LockDefinition(schema, tableType, types: true);
+        LockSecurableOwner(context.Batch, schema.Database, PermissionChecker.ClassType, tableType.UserTypeId);
         // Any parameter of the type keeps it, a temporary procedure's too.
         foreach (var proc in ProceduresOver(context.Simulation, schema.Database))
         {
@@ -815,14 +851,14 @@ partial class Simulation
 
         if (!PermissionEnforcement.HasDropAuthority(context.Batch, schema, existing.ObjectId))
             throw SimulatedSqlException.DropObjectPermissionDenied("procedure", name.Leaf);
-        context.Batch.LockDefinition(schema, existing);
+        LockDroppedObject(context.Batch, schema, existing);
         RejectChangeOfPlanGuideModule(schema.Database, existing, name.ToString(), alter: false);
         if (!schema.Procedures.TryRemove(name.Leaf, out var removed) && !ifExists)
             throw SimulatedSqlException.CannotDropProcedureDoesNotExist(name.ToString());
         if (removed is not null)
             RecordSlotUndo(context, schema.Procedures, name.Leaf, removed);
         if (removed is not null)
-            ExtendedEvents.XeObjectEvents.Note(context.Batch, ExtendedEvents.XeEventKind.ObjectDeleted, schema.Database, removed);
+            NoteDroppedObject(context, schema, removed);
         RecordDdlEvent(context, "DROP_PROCEDURE", schema.Name, name.Leaf, "PROCEDURE");
     }
 
@@ -881,7 +917,7 @@ partial class Simulation
 
         if (!PermissionEnforcement.HasDropAuthority(context.Batch, schema, droppedView.ObjectId))
             throw SimulatedSqlException.DropObjectPermissionDenied("view", name.Leaf);
-        context.Batch.LockDefinition(schema, droppedView);
+        LockDroppedObject(context.Batch, schema, droppedView);
         RejectDropOfSchemaBoundReferent(context.CurrentDatabase, droppedView, "DROP VIEW", name);
         if (!schema.Views.TryRemove(name.Leaf, out _))
         {
@@ -897,7 +933,7 @@ partial class Simulation
             ReattachIndexedViewDependencies(droppedView, formerBases);
         });
         CascadeDropTriggers(context, droppedView);
-        ExtendedEvents.XeObjectEvents.Note(context.Batch, ExtendedEvents.XeEventKind.ObjectDeleted, schema.Database, droppedView);
+        NoteDroppedObject(context, schema, droppedView);
         RecordDdlEvent(context, "DROP_VIEW", schema.Name, name.Leaf, "VIEW");
     }
 
@@ -939,7 +975,7 @@ partial class Simulation
 
         if (!PermissionEnforcement.HasDropAuthority(context.Batch, schema, existing.ObjectId))
             throw SimulatedSqlException.DropObjectPermissionDenied("function", name.Leaf);
-        context.Batch.LockDefinition(schema, existing);
+        LockDroppedObject(context.Batch, schema, existing);
         RejectDropOfSchemaBoundReferent(context.CurrentDatabase, existing, "DROP FUNCTION", name);
         RejectChangeOfPlanGuideModule(schema.Database, existing, name.ToString(), alter: false);
         if (existing is UserDefinedFunction function && SchemaBinding.FindReferencingConstraint(context.CurrentDatabase, function) is { } constraint)
@@ -949,7 +985,7 @@ partial class Simulation
         if (removed is not null)
             RecordSlotUndo(context, schema.Functions, name.Leaf, removed);
         if (removed is not null)
-            ExtendedEvents.XeObjectEvents.Note(context.Batch, ExtendedEvents.XeEventKind.ObjectDeleted, schema.Database, removed);
+            NoteDroppedObject(context, schema, removed);
         if (!aggregate)
             RecordDdlEvent(context, "DROP_FUNCTION", schema.Name, name.Leaf, "FUNCTION");
     }
@@ -977,14 +1013,18 @@ partial class Simulation
             : isGlobalTempTable
                 ? context.Batch.Connection.Simulation.GlobalTempTables
                 : context.Batch.TryResolveSchemaToChange(name, types: false, out schema) ? schema.HeapTables : null;
-        // The table ahead of its name (see HoldChangedTableName), whose lock
+        // The table ahead of its name (see LockObjectThenName), whose lock
         // then finds what an uncommitted change to the name left.
-        HeapTable? locked = null;
         if (schema is not null)
         {
-            if (schema.HeapTables.TryGetValue(name.Leaf, out var standing) && !schema.Database.IsReadOnly && PermissionEnforcement.HasDropAuthority(context.Batch, schema, standing.ObjectId))
-                context.Batch.AcquireTableRedefinitionLock(locked = standing);
-            context.Batch.LockDefinitionName(schema, name.Leaf);
+            LockObjectThenName(context.Batch, schema, schema.HeapTables, name.Leaf, standing =>
+            {
+                if (schema.Database.IsReadOnly || !PermissionEnforcement.HasDropAuthority(context.Batch, schema, standing.ObjectId))
+                    return;
+                context.Batch.AcquireTableRedefinitionLock(standing);
+                LockHolders(context.Batch, schema.Database, PermissionChecker.ClassObject, standing.ObjectId, standing.OwnerPrincipalId);
+                LockSecurableOwner(context.Batch, schema.Database, PermissionChecker.ClassObject, standing.ObjectId);
+            });
         }
         if (destination is null || !destination.TryGetValue(name.Leaf, out var removedTable))
         {
@@ -1015,13 +1055,11 @@ partial class Simulation
         // Sch-M on the target table, waiting for any concurrent reader or
         // writer to drain and honoring the connection's @@LOCK_TIMEOUT so a
         // stuck one surfaces Msg 1222 instead of hanging the DROP. A
-        // permanent table's is held to the transaction's end, which a reader
-        // finding it meanwhile waits on; a temp table's, out of every other
-        // session's reach, to the statement's.
+        // permanent table's, taken above, is held to the transaction's end,
+        // which a reader finding it meanwhile waits on; a temp table's, out of
+        // every other session's reach, to the statement's.
         if (schema is not null)
         {
-            if (!ReferenceEquals(removedTable, locked))
-                context.Batch.AcquireTableRedefinitionLock(removedTable);
             context.Batch.NoteDefinedObject(schema, name.Leaf, removedTable.ObjectId, prior: true);
         }
         else
@@ -1072,6 +1110,8 @@ partial class Simulation
                 return;
             throw SimulatedSqlException.CannotDropTableDoesNotExist(name.Written);
         }
+        if (schema is not null)
+            DropSecurablePermissions(context, schema.Database, PermissionChecker.ClassObject, removedTable.ObjectId);
         ExtendedEvents.XeObjectEvents.NoteTable(context.Batch, ExtendedEvents.XeEventKind.ObjectDeleted, removedTable);
         // DROP TABLE participates in transaction rollback, restoring the
         // table with its rows (probe-confirmed).
@@ -1360,7 +1400,18 @@ partial class Simulation
             return;
         }
 
-        if (!context.Batch.TryResolveTable(tableName, out var table))
+        // DROP INDEX is gated on ALTER of the parent table; real reports the
+        // written table name plus the index leaf, at Msg 1088 state 9.
+        void admit(HeapTable target)
+        {
+            RejectOnMemoryOptimized(target, "The operation 'DROP INDEX'", 106);
+            if (!PermissionEnforcement.HasObjectAlter(context.Batch, context.Batch.DatabaseFor(target), target.ObjectId, target.SchemaId))
+                throw SimulatedSqlException.CannotFindObjectForAlterIndex($"{tableName}.{indexName}");
+        }
+        // Real drops an index under the table's Sch-M (probed 2026-10-07
+        // against SQL Server 2025: LCK_M_SCH_M behind an open insert, held to
+        // the transaction's end).
+        if (!TryResolveTableToChange(context.Batch, tableName, admit, out var table))
         {
             if (context.Batch.TryResolveView(tableName, out var indexedView) && DropViewIndex(context, indexedView, indexName, tableName))
                 return;
@@ -1371,13 +1422,7 @@ partial class Simulation
             throw SimulatedSqlException.CannotDropIndexDoesNotExist(tableName.ToString(), indexName, state: 6);
         }
 
-        RejectOnMemoryOptimized(table, "The operation 'DROP INDEX'", 106);
         RecordTableDdlUndo(context, table);
-
-        // DROP INDEX is gated on ALTER of the parent table; real reports the
-        // written table name plus the index leaf, at Msg 1088 state 9.
-        if (!PermissionEnforcement.HasObjectAlter(context.Batch, context.Batch.DatabaseFor(table), table.ObjectId, table.SchemaId))
-            throw SimulatedSqlException.CannotFindObjectForAlterIndex($"{tableName}.{indexName}");
 
         var qualifiedTableName = FormatQualifiedTableName(tableName, table);
         foreach (var kc in table.KeyConstraints)
@@ -1390,9 +1435,9 @@ partial class Simulation
             }
         }
 
-        for (var i = 0; i < table.Indexes.Count; i++)
+        foreach (var dropped in table.Indexes)
         {
-            if (context.Batch.CurrentDatabase.Collation.Equals(table.Indexes[i].Name, indexName))
+            if (context.Batch.CurrentDatabase.Collation.Equals(dropped.Name, indexName))
             {
                 // Real refuses the read-only database only once the index has
                 // resolved: a DROP INDEX naming a missing table or a missing
@@ -1400,28 +1445,20 @@ partial class Simulation
                 table.OwningDatabase?.RejectWriteWhenReadOnly();
                 // The refusal names the table as written (probed 2026-10-04
                 // against SQL Server 2025).
-                if (table.Indexes[i].IsClustered && RetentionCleanupDependsOn(context, table))
+                if (dropped.IsClustered && RetentionCleanupDependsOn(context, table))
                     throw SimulatedSqlException.CannotDropRetentionCleanupIndex(tableName.ToString(), indexName);
                 // Only a clustered index's drop takes ONLINE = ON, MAXDOP and
                 // MOVE TO (probed 2026-10-05 against SQL Server 2025).
-                if (!table.Indexes[i].IsClustered && options.Online)
+                if (!dropped.IsClustered && options.Online)
                     throw SimulatedSqlException.OnlyClusteredIndexDropsOnline();
-                if (!table.Indexes[i].IsClustered && options.ClusteredOnly)
+                if (!dropped.IsClustered && options.ClusteredOnly)
                     throw SimulatedSqlException.NonclusteredDropWithClusteredClause($"{tableName}.{indexName}");
                 table.SettleIndexIds();
-                var indexId = table.Indexes[i].IndexId;
+                var indexId = dropped.IndexId;
                 if (table.IncomingForeignKeys.Exists(fk => BuiltInResources.ResolveForeignKeyIndexId(fk) == indexId))
                     throw SimulatedSqlException.ExplicitDropIndexNotAllowed(tableName.ToString(), indexName, "FOREIGN KEY", state: 6);
                 if (table.FullTextIndex is { } fullText && context.Batch.CurrentDatabase.Collation.Equals(indexName, fullText.KeyIndexName))
-                    throw SimulatedSqlException.FullTextKeyIndexDropped(table.Indexes[i].Name, tableName.ToString(), state: 2);
-                // Real drops an index under the table's Sch-M (probed
-                // 2026-10-07 against SQL Server 2025: LCK_M_SCH_M behind an
-                // open insert, held to the transaction's end).
-                if (!context.Batch.IsSkipping)
-                {
-                    context.Batch.AcquireTableRedefinitionLock(table);
-                    HoldChangedTableName(context.Batch, table);
-                }
+                    throw SimulatedSqlException.FullTextKeyIndexDropped(dropped.Name, tableName.ToString(), state: 2);
                 // MOVE TO puts the rows left behind on its filegroup or, with
                 // a column, its partition scheme (probed 2026-10-07 against
                 // SQL Server 2025).
@@ -1431,8 +1468,8 @@ partial class Simulation
                     table.FilegroupId = FilegroupFor(context.Batch, table, moveTo);
                     table.Partitioning = placement;
                 }
-                ExtendedEvents.XeObjectEvents.NoteIndex(context.Batch, ExtendedEvents.XeEventKind.ObjectDeleted, ExtendedEvents.XeObjectEvents.DatabaseOf(context.Batch, table), table.ObjectId, table.Indexes[i].IndexId, table.Indexes[i].Name, statistics: false);
-                table.RemoveIndex(table.Indexes[i]);
+                ExtendedEvents.XeObjectEvents.NoteIndex(context.Batch, ExtendedEvents.XeEventKind.ObjectDeleted, ExtendedEvents.XeObjectEvents.DatabaseOf(context.Batch, table), table.ObjectId, dropped.IndexId, dropped.Name, statistics: false);
+                table.RemoveIndex(dropped);
                 RecordDdlEvent(context, "DROP_INDEX", EventSchemaName(tableName), indexName, "INDEX", table.Name, "TABLE");
                 return;
             }
@@ -1475,9 +1512,9 @@ partial class Simulation
             return;
         }
 
-        if (ifExists)
-            return;
-        throw SimulatedSqlException.CannotDropIndexDoesNotExist(tableName.ToString(), indexName, state: 7);
+        if (!ifExists)
+            throw SimulatedSqlException.CannotDropIndexDoesNotExist(tableName.ToString(), indexName, state: 7);
+        LetChangedTableNameGo(context.Batch);
     }
 
     private static Schemas.VectorIndex? FindVectorIndex(ParserContext context, HeapTable table, string indexName)

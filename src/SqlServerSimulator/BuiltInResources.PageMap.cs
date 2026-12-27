@@ -60,6 +60,8 @@ internal static partial class BuiltInResources
             var figures = StorageLayout.Of(batch, table, identity, placement);
             foreach (var unit in census.Units(table, identity.IndexId, placement))
             {
+                if (unit.Number > figures.Length)
+                    break; // Another session has split the partitions since.
                 var rowset = figures[unit.Number - 1];
                 var id = unit.PartitionId;
                 var inRow = new MappedUnit(table.ObjectId, identity.IndexId, unit.Number, id, PartitionCensus.AllocationUnitId(id, 1), 1, rowset.InRowReserved, rowset.InRowUsedPages, rowset.InRowDataPages, mixed: false)

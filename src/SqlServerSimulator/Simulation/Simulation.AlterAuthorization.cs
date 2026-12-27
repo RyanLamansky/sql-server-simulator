@@ -65,6 +65,13 @@ partial class Simulation
         if (context.Batch.IsSkipping)
             return true;
 
+        // The owner to be stays. The rest lock it with the owner so far, or for
+        // a role with the role, and one of the server's things is the server's.
+        if (securableClass is not ("ASYMMETRIC KEY" or "CERTIFICATE" or "DATABASE" or "DATABASE SCOPED CREDENTIAL" or "ENDPOINT"
+            or "OBJECT" or "ROLE" or "SCHEMA" or "SERVER ROLE" or "SYMMETRIC KEY" or "TYPE"))
+        {
+            LockOwner(context.Batch, context.CurrentDatabase, ownerName);
+        }
         switch (securableClass)
         {
             case "APPLICATION ROLE":
@@ -205,7 +212,7 @@ partial class Simulation
         {
             return acceptsSchemaOwner ? null : throw SimulatedSqlException.CannotFindUser("SCHEMA OWNER");
         }
-        if (!database.Principals.TryGetValue(ownerName, out var owner))
+        if (!TryTakePrincipal(context.Batch, database, ownerName, out var owner))
             throw SimulatedSqlException.CannotFindUser(ownerName);
         if (owner.PrincipalId is Database.InformationSchemaPrincipalId or Database.SysPrincipalId)
             throw SimulatedSqlException.CannotFindSecurable("principal", ownerName, state: 2);
@@ -225,13 +232,19 @@ partial class Simulation
             throw SimulatedSqlException.CannotFindUser(ownerName);
     }
 
-    /// <summary>Drops every permission row on the securable a completed ownership change moved to a new owner.</summary>
+    /// <summary>
+    /// Drops every permission row on the securable a completed ownership change
+    /// moved to a new owner, or that is gone. Locked before it is seen that
+    /// there are none: another session's uncommitted statement may have taken
+    /// them, and give them back.
+    /// </summary>
     private static void DropSecurablePermissions(ParserContext context, Database database, byte securableClass, int majorId)
     {
+        LockSecurableOwner(context.Batch, database, securableClass, majorId);
         if (!database.Permissions.Exists(row => row.Class == securableClass && row.MajorId == majorId))
             return;
-        RecordSecurityUndo(context, database);
-        _ = database.Permissions.RemoveAll(row => row.Class == securableClass && row.MajorId == majorId);
+        LockSecurable(context.Batch, database.SecurityLocks, securableClass, majorId);
+        EditLogged(context.Batch, database.Permissions.Rows, rows => rows.RemoveAll(row => row.Class == securableClass && row.MajorId == majorId));
     }
 
     private static void ChangeObjectOwner(ParserContext context, MultiPartName name, string? ownerName)
@@ -255,15 +268,27 @@ partial class Simulation
         }
         if (target is Trigger)
             throw SimulatedSqlException.OwnerFollowsParentObject();
+        LockHolders(batch, database, PermissionChecker.ClassObject, target.ObjectId, target.OwnerPrincipalId, ownerName);
+        batch.HoldSchema(schema);
         RejectUnknownNewOwner(database, ownerName);
         if (!PermissionEnforcement.HoldsPermission(batch, database, Permission.TakeOwnership, PermissionChecker.ClassObject, target.ObjectId, target.SchemaId))
             throw SimulatedSqlException.CannotFindObject(name.Leaf);
         database.RejectWriteWhenReadOnly();
         var newOwner = ResolveNewOwner(context, database, ownerName, acceptsSchemaOwner: true);
 
-        var previous = target.OwnerPrincipalId;
+        // Its owner is read with the object locked: another session's change of
+        // it may have been waited for, and rolled back.
+        int? previous;
+        do
+        {
+            previous = target.OwnerPrincipalId;
+            KeepOwner(batch, database, previous);
+            batch.AcquireTransactionLock(target.SchemaLock, LockMode.SchemaModification);
+        }
+        while (target.OwnerPrincipalId != previous);
+        if (!schema.TryFindInSharedNamespace(name.Leaf, out var standing) || !ReferenceEquals(standing, target))
+            throw SimulatedSqlException.CannotFindObject(name.Leaf);
         var previousEffective = Ownership.EffectiveOwnerId(database, target);
-        batch.AcquireStatementLock(target.SchemaLock, LockMode.SchemaModification);
         target.OwnerPrincipalId = newOwner;
         RecordDdlUndo(context, () => target.OwnerPrincipalId = previous);
         var effective = Ownership.EffectiveOwnerId(database, target);
@@ -301,11 +326,14 @@ partial class Simulation
         Schema? schema = null;
         if (fixedRoleSchemaId == 0)
         {
-            if (!database.Schemas.TryGetValue(schemaName, out schema))
+            if (!LockSchema(context.Batch, database, schemaName, namesChange: false, out schema, ownerName))
                 throw SimulatedSqlException.CannotFindSecurable("schema", schemaName);
             if (schema.SchemaId is Database.DboSchemaId or Database.GuestSchemaId or Database.InformationSchemaId or Database.SysSchemaId)
                 throw SimulatedSqlException.CannotAlterFixedSchema(schema.Name);
         }
+        // A fixed role's schema is made only once something is put in it.
+        if (schema is null)
+            LockHolders(context.Batch, database, PermissionChecker.ClassSchema, fixedRoleSchemaId, Ownership.SchemaOwnerId(database, fixedRoleSchemaId), ownerName);
         var schemaId = schema?.SchemaId ?? fixedRoleSchemaId;
         RejectUnknownNewOwner(database, ownerName);
         if (!PermissionEnforcement.HoldsPermission(context.Batch, database, Permission.TakeOwnership, PermissionChecker.ClassSchema, schemaId, 0))
@@ -341,6 +369,18 @@ partial class Simulation
         var database = context.CurrentDatabase;
         if (name.Count == 1 && IsSystemTypeName(name.Leaf))
             throw SimulatedSqlException.UserDoesNotHavePermission();
+        if (name.Count <= 2 && context.Batch.TryResolveSchemaToChange(name, types: true, out var changing))
+        {
+            while (true)
+            {
+                var (type, former) = OwnerOfType(changing, name.Leaf);
+                LockHolders(context.Batch, database, PermissionChecker.ClassType, type, former, ownerName);
+                context.Batch.LockDefinitionName(changing, name.Leaf, types: true);
+                if (OwnerOfType(changing, name.Leaf) == (type, former))
+                    break;
+                context.Batch.ReleaseDefinitionName(changing, name.Leaf, types: true);
+            }
+        }
         if (name.Count > 2 || !context.Batch.TryResolveCallerTypeSchema(name, out var schema))
             throw SimulatedSqlException.CannotFindType(name.Leaf);
         _ = schema.TableTypes.TryGetValue(name.Leaf, out var tableType);
@@ -348,6 +388,7 @@ partial class Simulation
         if (tableType is null && aliasType is null)
             throw SimulatedSqlException.CannotFindType(name.Leaf);
         var typeId = tableType?.UserTypeId ?? aliasType!.UserTypeId;
+        LockSecurableOwner(context.Batch, database, PermissionChecker.ClassType, typeId);
         RejectUnknownNewOwner(database, ownerName);
         if (!PermissionEnforcement.HoldsPermission(context.Batch, database, Permission.TakeOwnership, PermissionChecker.ClassType, typeId, schema.SchemaId))
             throw SimulatedSqlException.CannotFindType(name.Leaf);
@@ -374,6 +415,12 @@ partial class Simulation
         RecordDdlEvent(context, "ALTER_AUTHORIZATION_DATABASE", schema.Name, name.Leaf, "TYPE",
             ownerName: Ownership.PrincipalName(database, newOwner ?? schema.PrincipalId));
     }
+
+    /// <summary>The id and explicit owner of the type <paramref name="name"/> names in <paramref name="schema"/>, 0 and null when it names none.</summary>
+    private static (int Id, int? Owner) OwnerOfType(Schema schema, string name) =>
+        schema.TableTypes.TryGetValue(name, out var tableType) ? (tableType.UserTypeId, tableType.OwnerPrincipalId)
+            : schema.AliasTypes.TryGetValue(name, out var aliasType) ? (aliasType.UserTypeId, aliasType.OwnerPrincipalId)
+            : (0, null);
 
     /// <summary>Whether <paramref name="name"/> is a system type's name — <c>ALTER AUTHORIZATION ON TYPE::int</c> is Msg 15247.</summary>
     private static bool IsSystemTypeName(string name)
@@ -412,6 +459,7 @@ partial class Simulation
     private static void ChangeRoleOwner(ParserContext context, string roleName, string? ownerName)
     {
         var database = context.CurrentDatabase;
+        LockChangedPrincipal(context.Batch, database, roleName, owner: ownerName);
         if (!database.Principals.TryGetValue(roleName, out var role) || role.TypeCode != "R")
             throw SimulatedSqlException.CannotFindSecurable("role", roleName);
         RejectUnknownNewOwner(database, ownerName);
@@ -467,8 +515,16 @@ partial class Simulation
         {
             throw SimulatedSqlException.CannotFindSecurable("server role", name);
         }
-        RecordServerSecurityUndo(context.Batch);
-        simulation.ServerRoles[name] = simulation.ServerRoles[name].WithOwner(ownerId);
+        simulation.LockServerPrincipal(context.Batch, name, dropped: false, owner: ownerName);
+        if (!simulation.ServerRoles.TryGetValue(name, out var owned))
+            throw SimulatedSqlException.CannotFindSecurable("server role", name);
+        if (!simulation.TryTakeServerPrincipal(context.Batch, ownerName, out ownerId))
+            throw SimulatedSqlException.CannotFindSecurable("principal", ownerName);
+        StoreLogged(context.Batch, simulation.ServerRoles, name, owned.WithOwner(ownerId));
+        // What was granted on it goes with its owner, as a database role's does
+        // (probed 2026-12-27 against SQL Server 2025).
+        if (owned.OwnerId != ownerId)
+            EditLogged(context.Batch, simulation.ServerPermissions, rows => rows.RemoveAll(row => row.Class == PermissionChecker.ClassServerPrincipal && row.MajorId == roleId));
     }
 
     /// <summary>
@@ -481,6 +537,7 @@ partial class Simulation
     private static void ChangeScopedCredentialOwner(ParserContext context, string name, string? ownerName)
     {
         var database = context.CurrentDatabase;
+        LockKeyToChange(context.Batch, database, PermissionChecker.ClassScopedCredential, name, ownerName);
         var store = database.EncryptionKeys;
         lock (store.Gate)
         {
@@ -491,7 +548,7 @@ partial class Simulation
                 throw SimulatedSqlException.CannotFindSecurable("database scoped credential", name);
             database.RejectWriteWhenReadOnly();
             var newOwner = ResolveNewOwner(context, database, ownerName, acceptsSchemaOwner: false)!.Value;
-            RecordKeyStoreUndo(context, store);
+            RecordSlotUndo(context, store.ScopedCredentials, name, existing);
             store.ScopedCredentials[name] = existing.WithOwner(newOwner);
             if (existing.PrincipalId != newOwner)
                 DropSecurablePermissions(context, database, PermissionChecker.ClassScopedCredential, existing.Id);
@@ -516,15 +573,10 @@ partial class Simulation
             PermissionChecker.ClassAsymmetricKey => ("asymmetric key", "ASYMMETRIC KEY"),
             _ => ("symmetric key", "SYMMETRIC KEY"),
         };
+        LockKeyToChange(context.Batch, database, securableClass, name, ownerName);
         lock (store.Gate)
         {
-            (int Id, int PrincipalId)? existing = securableClass switch
-            {
-                PermissionChecker.ClassCertificate => store.Certificates.TryGetValue(name, out var certificate) ? (certificate.Id, certificate.PrincipalId) : null,
-                PermissionChecker.ClassAsymmetricKey => store.AsymmetricKeys.TryGetValue(name, out var asymmetricKey) ? (asymmetricKey.Id, asymmetricKey.PrincipalId) : null,
-                _ => store.SymmetricKeys.TryGetValue(name, out var symmetricKey) ? (symmetricKey.Id, symmetricKey.PrincipalId) : null,
-            };
-            if (existing is not var (id, previous))
+            if (FindKey(database, securableClass, name) is not var (id, previous))
                 throw SimulatedSqlException.CannotFindKey("find", kind, name);
             RejectUnknownNewOwner(database, ownerName);
             if (!PermissionEnforcement.HoldsPermission(context.Batch, database, Permission.TakeOwnership, securableClass, id, 0))
@@ -533,19 +585,22 @@ partial class Simulation
             var newOwner = ResolveNewOwner(context, database, ownerName, acceptsSchemaOwner: false)!.Value;
             if (securableClass != PermissionChecker.ClassSymmetricKey && database.Principals.TryGetValue(ownerName!, out var owner) && owner.TypeCode == "R")
                 throw SimulatedSqlException.KeyPairOwnedByRole(kind);
-            RecordKeyStoreUndo(context, store);
             switch (securableClass)
             {
                 case PermissionChecker.ClassCertificate:
                     var certificate = store.Certificates[name];
+                    RecordSlotUndo(context, store.Certificates, name, certificate);
                     store.Certificates[name] = (Certificate)certificate.With(newOwner, certificate.Password, certificate.HasPrivateKey);
                     break;
                 case PermissionChecker.ClassAsymmetricKey:
                     var asymmetricKey = store.AsymmetricKeys[name];
+                    RecordSlotUndo(context, store.AsymmetricKeys, name, asymmetricKey);
                     store.AsymmetricKeys[name] = (AsymmetricKey)asymmetricKey.With(newOwner, asymmetricKey.Password, asymmetricKey.HasPrivateKey);
                     break;
                 default:
-                    store.SymmetricKeys[name] = store.SymmetricKeys[name].WithOwner(newOwner);
+                    var symmetricKey = store.SymmetricKeys[name];
+                    RecordSlotUndo(context, store.SymmetricKeys, name, symmetricKey);
+                    store.SymmetricKeys[name] = symmetricKey.WithOwner(newOwner);
                     break;
             }
             if (previous != newOwner)

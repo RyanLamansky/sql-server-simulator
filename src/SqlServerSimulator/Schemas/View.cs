@@ -118,7 +118,7 @@ internal sealed class View(
     /// UNIQUE entries drive live DML uniqueness enforcement (Msg 2601) as base
     /// rows change under the view.
     /// </summary>
-    public readonly List<Storage.Index> Indexes = [];
+    public readonly CopyOnWriteList<Storage.Index> Indexes = [];
 
     /// <summary>
     /// Base <see cref="HeapTable"/>s the body references, collected the first
@@ -149,7 +149,7 @@ internal sealed class View(
     /// </summary>
     public List<IndexIdentity> IndexIdentities()
     {
-        if (this.Indexes.Count == 0)
+        if (this.Indexes.IsEmpty)
             return [];
         var ordered = new List<Storage.Index>(this.Indexes);
         ordered.Sort(static (a, b) => a.ObjectId.CompareTo(b.ObjectId));

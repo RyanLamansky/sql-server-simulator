@@ -145,7 +145,7 @@ partial class Simulation
         var sqlText = text.ToString();
         var impersonationDepth = connection.Security.ImpersonationDepth;
         if (runAs is var (asLogin, asName))
-            ApplyExecuteAs(connection, connection.CurrentDatabase, asLogin, asName, ModuleGuard);
+            ApplyExecuteAs(batch, connection.CurrentDatabase, asLogin, asName, ModuleGuard);
         try
         {
             // A linked server's sets reach the contract only as the EXECUTE

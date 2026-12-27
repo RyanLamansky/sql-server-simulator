@@ -66,7 +66,7 @@ partial class Simulation
             throw SimulatedSqlException.InvalidOptionForCreateStatement("FUNCTION", 1);
         RejectStreamingResultShape(outputColumns, keyConstraints, checkConstraints);
 
-        context.Batch.LockDefinitionName(schema, functionName.Leaf);
+        context.Batch.LockDefinitionName(schema, functionName.Leaf, DefinitionNameUse.Alters);
         CheckModuleDdlPermission(
             context, "CREATE FUNCTION", functionName, schema, isAlter, createOrAlter,
             schema.Functions.GetValueOrDefault(functionName.Leaf));

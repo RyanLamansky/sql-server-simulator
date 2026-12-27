@@ -35,7 +35,7 @@ partial class Simulation
         }
         RecordTableDdlUndo(context, table);
         AddInlineIndexes(context.Batch, table, tableName.ToString(), [pending]);
-        var added = table.Indexes[^1];
+        var added = table.Indexes.Items[^1];
         if (added.IsUnique)
             ValidateExistingRowsForUniqueIndex(table, added, context.Batch, FormatQualifiedTableName(tableName, table));
         table.SettleIndexIds();

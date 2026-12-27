@@ -283,6 +283,7 @@ partial class Simulation
                 // new name on the object).
                 // A table's lock comes ahead of its names (see
                 // HoldChangedTableName).
+                batch.HoldSchema(schema);
                 if (renamed is HeapTable table)
                     batch.AcquireTableRedefinitionLock(table);
                 batch.LockDefinitionName(schema, renamed.Name, abortsTransaction: false);
@@ -299,10 +300,9 @@ partial class Simulation
                 if (schema.TryFindInSharedNamespace(newName, out var taken) && !ReferenceEquals(taken, renamed))
                     throw SimulatedSqlException.RenameDuplicateName(newName, objType ?? "object");
                 var (oldName, oldModifyDate) = (renamed.Name, renamed.ModifyDate);
-                _ = objects.TryRemove(renamed.Name, out _);
                 renamed.Name = newName;
                 renamed.ModifyDate = batch.CurrentStatement.UtcNow;
-                objects[newName] = renamed;
+                Ownership.MoveName(schema.Database, objects, oldName, objects, newName, renamed);
                 // A procedure group's numbered members carry its name.
                 if (renamed is Procedure { Numbered: { } numbered })
                 {
@@ -311,9 +311,8 @@ partial class Simulation
                 }
                 RecordDdlUndo(batch, () =>
                 {
-                    _ = objects.TryRemove(newName, out _);
                     (renamed.Name, renamed.ModifyDate) = (oldName, oldModifyDate);
-                    objects[oldName] = renamed;
+                    Ownership.MoveName(schema.Database, objects, newName, objects, oldName, renamed);
                     if (renamed is Procedure { Numbered: { } renamedMembers })
                     {
                         foreach (var member in renamedMembers.Values)
@@ -368,7 +367,10 @@ partial class Simulation
             if (schema.HasNameInSharedNamespace(newName))
                 throw SimulatedSqlException.RenameDuplicateName(newName, objType ?? "object");
             database.RejectWriteWhenReadOnly();
-            batch.AcquireStatementLock(table.SchemaLock, LockMode.SchemaModification);
+            batch.AcquireTableRedefinitionLock(table);
+            // Another session's change it waited for may have dropped it.
+            if (!schema.HasConstraintNamed(name.Leaf))
+                throw NotFound();
             RecordTableDdlUndo(batch, table);
             rename(batch.CurrentStatement.UtcNow);
             return eventType;
@@ -438,7 +440,6 @@ partial class Simulation
         // the schema-version bump invalidates any cached plan that resolved the
         // old name.
         table.OwningDatabase?.RejectWriteWhenReadOnly();
-        batch.AcquireStatementLock(table.SchemaLock, LockMode.SchemaModification);
         RecordTableDdlUndo(batch, table);
         // A system-versioned table's history column takes the new name too
         // (probed 2026-10-04 against SQL Server 2025).
@@ -495,7 +496,6 @@ partial class Simulation
         if (keyTarget is not null)
         {
             table.OwningDatabase?.RejectWriteWhenReadOnly();
-            batch.AcquireStatementLock(table.SchemaLock, LockMode.SchemaModification);
             RecordTableDdlUndo(batch, table);
             (keyTarget.Name, keyTarget.ModifyDate) = (newName, batch.CurrentStatement.UtcNow);
             _ = target?.Name = newName;
@@ -531,7 +531,6 @@ partial class Simulation
         }
 
         table.OwningDatabase?.RejectWriteWhenReadOnly();
-        batch.AcquireStatementLock(table.SchemaLock, LockMode.SchemaModification);
         RecordTableDdlUndo(batch, table);
         if (target is not null)
             target.Name = newName;
@@ -545,7 +544,8 @@ partial class Simulation
     /// real's sp_rename sees it: a <c>#temp</c> table only from tempdb, and a
     /// table the caller can't see as missing, while one it sees without
     /// <c>ALTER</c> is Msg 297 from line 242 (probed 2026-10-04 against SQL
-    /// Server 2025).
+    /// Server 2025). The table is locked for the change
+    /// (<see cref="TryResolveTableToChange"/>).
     /// </summary>
     private static bool TryResolveRenameParent(BatchContext batch, MultiPartName tableName, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out HeapTable? table)
     {
@@ -553,17 +553,21 @@ partial class Simulation
         var database = batch.CurrentDatabase;
         if (BatchContext.IsLocalTempName(tableName.Leaf) && !database.Collation.Equals(database.Name, TempdbDatabaseName))
             return false;
-        if (!batch.TryResolveTable(tableName, out var resolved))
-            return false;
-        if (resolved.OwningDatabase is { } owner && owner == database && !resolved.IsTableVariable && !BatchContext.IsLocalTempName(resolved.Name))
+        if (batch.TryFindTableToLock(tableName, out var seen) && Restricts(seen)
+            && PermissionEnforcement.ObjectVisibility(batch, database) is { } visible && !visible(seen))
         {
-            if (PermissionEnforcement.ObjectVisibility(batch, database) is { } visible && !visible(resolved))
-                return false;
-            if (!PermissionEnforcement.HasObjectAlter(batch, database, resolved.ObjectId, resolved.SchemaId))
+            return false;
+        }
+        return TryResolveTableToChange(batch, tableName, admit, out table);
+
+        bool Restricts(HeapTable found) =>
+            found.OwningDatabase == database && !found.IsTableVariable && !BatchContext.IsLocalTempName(found.Name);
+
+        void admit(HeapTable found)
+        {
+            if (Restricts(found) && !PermissionEnforcement.HasObjectAlter(batch, database, found.ObjectId, found.SchemaId))
                 throw SimulatedSqlException.RenameNotPermitted().AtSystemProcedureLine(242);
         }
-        table = resolved;
-        return true;
     }
 
     /// <summary>The view an index rename's parent name resolves to, when it is one.</summary>
@@ -631,7 +635,6 @@ partial class Simulation
             throw SimulatedSqlException.RenameDuplicateName(newName, "STATISTICS").AtSystemProcedureLine(882);
         }
         table.OwningDatabase?.RejectWriteWhenReadOnly();
-        batch.AcquireStatementLock(table.SchemaLock, LockMode.SchemaModification);
         RecordTableDdlUndo(batch, table);
         _ = statistic?.Name = newName;
         _ = index?.Name = newName;
@@ -654,9 +657,14 @@ partial class Simulation
             throw SimulatedSqlException.RenameAmbiguousOrWrongType("USERDATATYPE").AtSystemProcedureLine(215);
         if (name.Count == 1 && SqlType.IsSystemTypeName(name.Leaf))
             throw SimulatedSqlException.ActionNotAllowedOnSystemType().AtSystemProcedureLine(205);
-        if (!batch.TryResolveSchema(name, out var schema))
+        if (!batch.TryResolveSchemaToChange(name, types: true, out var schema))
             throw SimulatedSqlException.RenameAmbiguousOrWrongType("USERDATATYPE").AtSystemProcedureLine(215);
         var database = batch.CurrentDatabase;
+        // Both names and the type, as an object's rename locks them.
+        batch.LockDefinitionName(schema, name.Leaf, types: true, abortsTransaction: false);
+        batch.LockDefinitionName(schema, newName, DefinitionNameUse.Creates, types: true, abortsTransaction: false);
+        if (schema.TableTypes.TryGetValue(name.Leaf, out var renamed))
+            batch.LockDefinition(schema, renamed, types: true, abortsTransaction: false);
         if (schema.AliasTypes.TryGetValue(name.Leaf, out var alias))
         {
             if (!PermissionEnforcement.HasDatabasePermission(batch, database, Permission.Alter) && !batch.Connection.Security.EffectiveIsDbo)
@@ -664,14 +672,12 @@ partial class Simulation
             RequireFreeTypeName(alias.Name);
             database.RejectWriteWhenReadOnly();
             var oldName = alias.Name;
-            _ = schema.AliasTypes.TryRemove(oldName, out _);
             alias.Name = newName;
-            schema.AliasTypes[newName] = alias;
+            Ownership.MoveName(database, schema.AliasTypes, oldName, schema.AliasTypes, newName, alias);
             RecordDdlUndo(batch, () =>
             {
-                _ = schema.AliasTypes.TryRemove(newName, out _);
                 alias.Name = oldName;
-                schema.AliasTypes[oldName] = alias;
+                Ownership.MoveName(database, schema.AliasTypes, newName, schema.AliasTypes, oldName, alias);
             });
         }
         else if (schema.TableTypes.TryGetValue(name.Leaf, out var tableType))
@@ -681,14 +687,12 @@ partial class Simulation
             RequireFreeTypeName(tableType.Name);
             database.RejectWriteWhenReadOnly();
             var oldName = tableType.Name;
-            _ = schema.TableTypes.TryRemove(oldName, out _);
             tableType.Name = newName;
-            schema.TableTypes[newName] = tableType;
+            Ownership.MoveName(database, schema.TableTypes, oldName, schema.TableTypes, newName, tableType);
             RecordDdlUndo(batch, () =>
             {
-                _ = schema.TableTypes.TryRemove(newName, out _);
                 tableType.Name = oldName;
-                schema.TableTypes[oldName] = tableType;
+                Ownership.MoveName(database, schema.TableTypes, newName, schema.TableTypes, oldName, tableType);
             });
         }
         else

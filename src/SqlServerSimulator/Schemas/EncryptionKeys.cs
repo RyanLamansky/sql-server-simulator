@@ -283,8 +283,8 @@ internal sealed class SymmetricKey(int id, string name, int principalId, int key
 
 /// <summary>
 /// A database's keys and certificates. The master key is replaced whole and
-/// the two dictionaries hold immutable entries, so a statement's undo is a
-/// copy of all three.
+/// the dictionaries hold immutable entries, so a statement's undo puts the one
+/// it changed back.
 /// </summary>
 internal sealed class EncryptionKeyStore(Collation collation)
 {
@@ -374,32 +374,6 @@ internal sealed class EncryptionKeyStore(Collation collation)
 
     /// <summary>The certificate or asymmetric key <paramref name="stale"/> names, as it stands now; null once dropped.</summary>
     public KeyPair? Current(KeyPair stale) => stale.IsCertificate ? this.CertificateById(stale.Id) : this.AsymmetricKeyById(stale.Id);
-
-    /// <summary>A copy of the store's state that, run, puts it back.</summary>
-    public Action Snapshot()
-    {
-        var masterKey = this.MasterKey;
-        var certificates = this.Certificates.ToArray();
-        var symmetricKeys = this.SymmetricKeys.ToArray();
-        var asymmetricKeys = this.AsymmetricKeys.ToArray();
-        var scopedCredentials = this.ScopedCredentials.ToArray();
-        return () =>
-        {
-            this.MasterKey = masterKey;
-            this.Certificates.Clear();
-            foreach (var (name, certificate) in certificates)
-                this.Certificates[name] = certificate;
-            this.SymmetricKeys.Clear();
-            foreach (var (name, key) in symmetricKeys)
-                this.SymmetricKeys[name] = key;
-            this.AsymmetricKeys.Clear();
-            foreach (var (name, key) in asymmetricKeys)
-                this.AsymmetricKeys[name] = key;
-            this.ScopedCredentials.Clear();
-            foreach (var (name, credential) in scopedCredentials)
-                this.ScopedCredentials[name] = credential;
-        };
-    }
 }
 
 /// <summary>

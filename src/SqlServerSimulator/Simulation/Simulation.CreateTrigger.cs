@@ -201,7 +201,7 @@ partial class Simulation
             parentKind = "view";
         }
         else if (parentView is null
-            && context.Batch.TryResolveTable(parentName, out var parentTable)
+            && context.Batch.TryFindTableToLock(parentName, out var parentTable)
             && !parentTable.IsTableVariable
             && !BatchContext.IsLocalTempName(parentTable.Name))
         {
@@ -358,16 +358,17 @@ partial class Simulation
         // 2026-10-10 against SQL Server 2025: an INSERT behind an open ALTER
         // TRIGGER waits LCK_M_SCH_S on the table).
         // The parent first, as a table is locked ahead of its name.
-        if (parent is HeapTable redefinedParent)
+        if (parent is HeapTable)
         {
-            context.Batch.AcquireTableRedefinitionLock(redefinedParent);
-            HoldChangedTableName(context.Batch, redefinedParent);
+            parent = TryResolveTableToChange(context.Batch, parentName, static _ => { }, out var standing) && ReferenceEquals(standing, parent)
+                ? standing
+                : throw SimulatedSqlException.CannotFindTriggerParent(parentName.ToString());
         }
         else
         {
             context.Batch.AcquireTransactionLock(parent.SchemaLock, LockMode.SchemaModification);
         }
-        context.Batch.LockDefinitionName(triggerSchema, triggerName.Leaf);
+        context.Batch.LockDefinitionName(triggerSchema, triggerName.Leaf, DefinitionNameUse.Alters);
         var existed = triggerSchema.Triggers.TryGetValue(triggerName.Leaf, out var existing);
         // A CLR trigger reports the clash at state 5, a T-SQL one at state 2
         // (probed 2026-09-28 against SQL Server 2025).
@@ -551,20 +552,20 @@ partial class Simulation
         if (context.Batch.IsSkipping)
             return true;
 
-        SchemaObject parent = context.Batch.TryResolveView(parentName, out var parentView)
-            ? parentView
-            : context.Batch.TryResolveTable(parentName, out var parentTable)
-                ? parentTable
-                : throw SimulatedSqlException.CannotFindTriggerParent(parentName.ToString());
         // Toggling a trigger takes ALTER on its table or view, whose absence
         // reads as there being none.
-        if (!PermissionEnforcement.HasObjectAlter(context.Batch, context.Batch.DatabaseFor(parent), parent.ObjectId, parent.SchemaId))
-            throw SimulatedSqlException.CannotFindTriggerParent(parentName.ToString());
-        if (parent is HeapTable toggled)
+        void admit(SchemaObject target)
         {
-            context.Batch.AcquireTableRedefinitionLock(toggled);
-            HoldChangedTableName(context.Batch, toggled);
+            if (!PermissionEnforcement.HasObjectAlter(context.Batch, context.Batch.DatabaseFor(target), target.ObjectId, target.SchemaId))
+                throw SimulatedSqlException.CannotFindTriggerParent(parentName.ToString());
         }
+        SchemaObject parent;
+        if (context.Batch.TryResolveView(parentName, out var parentView))
+            admit(parent = parentView);
+        else if (TryResolveTableToChange(context.Batch, parentName, admit, out var parentTable))
+            parent = parentTable;
+        else
+            throw SimulatedSqlException.CannotFindTriggerParent(parentName.ToString());
 
         if (allTriggers)
         {
