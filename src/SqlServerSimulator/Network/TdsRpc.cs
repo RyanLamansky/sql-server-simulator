@@ -90,6 +90,8 @@ internal sealed class TdsRpcRequest
         var status = reader.ReadByte();
         var isOutput = (status & 0x01) != 0;
         var token = reader.ReadByte();
+        if (isOutput && token is 0x22 or 0x23 or 0x63)
+            throw SimulatedSqlException.RpcOutputOfDeprecatedType(ordinal, name, token);
         var parameter = token switch
         {
             0x22 => DecodeImage(reader, name, isOutput),
@@ -464,8 +466,7 @@ internal sealed class TdsRpcRequest
     private static TdsRpcParameter DecodeAnsiString(TdsValueReader reader, string name, bool isOutput, DbType dbType)
     {
         var maxLength = reader.ReadUInt16();
-        var utf8 = TdsWireValue.ReadCollationUtf8(reader);
-        var encoding = utf8 ? Encoding.UTF8 : CharSqlType.Cp1252Encoder;
+        var encoding = TdsWireValue.ReadCollationEncoding(reader);
 
         if (maxLength == 0xFFFF)
         {
@@ -483,7 +484,7 @@ internal sealed class TdsRpcRequest
     private static TdsRpcParameter DecodeNationalString(TdsValueReader reader, string name, bool isOutput, DbType dbType)
     {
         var maxLength = reader.ReadUInt16();
-        _ = TdsWireValue.ReadCollationUtf8(reader);
+        _ = TdsWireValue.ReadCollationEncoding(reader);
 
         if (maxLength == 0xFFFF)
         {
@@ -547,8 +548,8 @@ internal sealed class TdsRpcRequest
     private static TdsRpcParameter DecodeLegacyLob(TdsValueReader reader, string name, bool isOutput, bool ansi)
     {
         _ = reader.ReadUInt32();
-        var utf8 = TdsWireValue.ReadCollationUtf8(reader);
-        var encoding = ansi ? (utf8 ? Encoding.UTF8 : CharSqlType.Cp1252Encoder) : Encoding.Unicode;
+        var sent = TdsWireValue.ReadCollationEncoding(reader);
+        var encoding = ansi ? sent : Encoding.Unicode;
         var dbType = ansi ? DbType.AnsiString : DbType.String;
         var dataLength = reader.ReadUInt32();
         return dataLength == 0xFFFFFFFF

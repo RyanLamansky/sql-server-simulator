@@ -72,4 +72,45 @@ public sealed class Utf8DownLevelWireTests
         _ = fixture.RunBatch("alter database simulated collate Latin1_General_CS_AS");
         AreEqual("E7 65535 0904C00000 ut=0", FirstColumn(fixture.RunBatch("select cast('{}' as json) as v")).Described);
     }
+
+    public TestContext TestContext { get; set; } = null!;
+
+    /// <summary>An output parameter declared under a UTF-8 collation comes back as <c>nvarchar</c> too.</summary>
+    [TestMethod]
+    public async Task Utf8OutputParameter_TravelsAsNvarchar()
+    {
+        var simulation = new Simulation();
+        using (var connection = simulation.CreateDbConnection())
+        {
+            connection.Open();
+            using var create = connection.CreateCommand();
+            create.CommandText = "create database u collate Latin1_General_100_CI_AS_SC_UTF8";
+            _ = create.ExecuteNonQuery();
+        }
+        await using var listener = await simulation.ListenLocalAsync(0, TestContext.CancellationToken);
+        await using var client = await RawTdsClient.ConnectAsync(listener, "u", TestContext.CancellationToken);
+        var body = new List<byte> { 0xFF, 0xFF, 10, 0, 0, 0 };
+        AddParameter(body, "", 0, 0xE7, Encoding.Unicode.GetBytes("set @o = N'aé€'"));
+        AddParameter(body, "", 0, 0xE7, Encoding.Unicode.GetBytes("@o varchar(10) output"));
+        AddParameter(body, "@o", 1, 0xA7, null);
+        var response = await client.RpcAsync([.. body], TestContext.CancellationToken);
+
+        // The token, ordinal, name, status, user type and flags, then the type.
+        byte[] opening = [0xAC, 0, 0, 2, .. Encoding.Unicode.GetBytes("@o")];
+        var i = response.AsSpan().IndexOf(opening);
+        IsGreaterThanOrEqualTo(0, i);
+        i += 15;
+        AreEqual(0xE7, response[i]);
+        AreEqual(20, BinaryPrimitives.ReadUInt16LittleEndian(response.AsSpan(i + 1)));
+        AreEqual("aé€", Encoding.Unicode.GetString(response, i + 10, BinaryPrimitives.ReadUInt16LittleEndian(response.AsSpan(i + 8))));
+
+        static void AddParameter(List<byte> body, string name, byte status, byte type, byte[]? value)
+        {
+            body.Add((byte)name.Length);
+            body.AddRange(Encoding.Unicode.GetBytes(name));
+            body.AddRange([status, type, 0x40, 0x1F, 0, 0, 0, 0, 0]);
+            var length = (ushort)(value?.Length ?? 0xFFFF);
+            body.AddRange([(byte)length, (byte)(length >> 8), .. value ?? []]);
+        }
+    }
 }

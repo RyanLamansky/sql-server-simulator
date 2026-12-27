@@ -672,8 +672,10 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
         writer.WriteEnvChange(Tds.EnvLanguage, language.Name, "");
         writer.WriteErrorOrInfo(Tds.TokenInfo, 5703, 1, 0, language.ChangedMessage, "SIMULATED", "", 1);
         this.announcedLanguage = language.Name;
-        var serverCollation = TdsCollationCodec.For(Collation.Get(simulation.ServerCollationName));
-        writer.WriteEnvChangeSqlCollation(serverCollation.Info, serverCollation.SortId);
+        // The login's database's collation, whose code page the client encodes
+        // its varchar parameters in (probed 2026-12-27 against SQL Server 2025).
+        var collation = TdsCollationCodec.For(this.connection.CurrentDatabase.Collation);
+        writer.WriteEnvChangeSqlCollation(collation.Info, collation.SortId);
         writer.WriteLoginAck(
             tdsVersion,
             "Microsoft SQL Server",

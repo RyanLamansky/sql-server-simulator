@@ -60,6 +60,44 @@ public sealed class DeclaredParameterWireTests
     public async Task Parameter_TakesItsDeclaredType(string declaration, SqlDbType type, object? value, string expected) =>
         AreEqual(expected, await this.RunAsync(declaration, Described, [("@p", type, value)]));
 
+    /// <summary>A deprecated large object is refused as an output parameter, and one a declaration names goes back as its successor.</summary>
+    [TestMethod]
+    [DataRow(SqlDbType.Text)]
+    [DataRow(SqlDbType.NText)]
+    [DataRow(SqlDbType.Image)]
+    public async Task DeprecatedOutputParameter_IsMsg8018(SqlDbType type)
+    {
+        await using var listener = await new Simulation().ListenLocalAsync(0, TestContext.CancellationToken);
+        await using var connection = await Wire.OpenAsync(listener, TestContext.CancellationToken);
+        await using var command = new SqlCommand("select 1", connection);
+        command.Parameters.Add("@o", type, -1).Direction = ParameterDirection.Output;
+        AreEqual(8018, (await ThrowsExactlyAsync<SqlException>(() => command.ExecuteNonQueryAsync(TestContext.CancellationToken))).Number);
+
+        command.CommandText = "sp_executesql";
+        command.CommandType = CommandType.StoredProcedure;
+        command.Parameters.Clear();
+        command.Parameters.Add("@stmt", SqlDbType.NVarChar, -1).Value = "select 1";
+        command.Parameters.Add("@params", SqlDbType.NVarChar, -1).Value = $"@o {type} output";
+        var output = command.Parameters.Add("@o", type == SqlDbType.Image ? SqlDbType.VarBinary : SqlDbType.NVarChar, -1);
+        output.Direction = ParameterDirection.InputOutput;
+        output.Value = type == SqlDbType.Image ? new byte[] { 1, 255 } : "abc";
+        _ = await command.ExecuteNonQueryAsync(TestContext.CancellationToken);
+        AreEqual(type == SqlDbType.Image ? "01FF" : "abc", output.Value is byte[] bytes ? Convert.ToHexString(bytes) : output.Value);
+    }
+
+    [TestMethod]
+    public async Task WideDecimalOutput_ReachesTheClient()
+    {
+        await using var listener = await new Simulation().ListenLocalAsync(0, TestContext.CancellationToken);
+        await using var connection = await Wire.OpenAsync(listener, TestContext.CancellationToken);
+        await using var command = new SqlCommand("set @o = 12345678901234567890123456789012345678", connection);
+        var output = command.Parameters.Add("@o", SqlDbType.Decimal);
+        output.Precision = 38;
+        output.Direction = ParameterDirection.Output;
+        _ = await command.ExecuteNonQueryAsync(TestContext.CancellationToken);
+        AreEqual("12345678901234567890123456789012345678", output.SqlValue.ToString());
+    }
+
     [TestMethod]
     public async Task Parameters_AreFoundByName()
     {

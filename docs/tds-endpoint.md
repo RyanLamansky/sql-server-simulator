@@ -286,7 +286,7 @@ Dispatch (`TdsSession.Rpc.cs`):
   **Unnamed value params (name='') bind to the proc's declared parameters by position**, an empty name yielding a positional `ProcArgument` (null Name), a supplied name binding by name — the same positional/named split `EXEC p 5, 6` vs `EXEC p @a=5` takes.
   Native DB-Library clients (pymssql / FreeTDS, legacy PHP mssql) send every RPC parameter positionally with an empty name, so without this any `callproc` with ≥1 argument failed with Msg 201 "expects parameter '@x', which was not supplied"; SqlClient / ODBC / JDBC name their proc params, which is why those oracles never caught the gap.
   The output-slot writeback key falls back to the parameter ordinal when the name is empty so two positional OUTPUT params don't collide on the shared empty name (`StoredProcedureTests.CommandType_StoredProcedure_UnnamedParameters_BindPositionally`; DB-Library's positional shape surfaces in-process as an empty `SimulatedDbParameter.ParameterName`, which — mirroring ADO.NET — reads back as the empty string, never null).
-- **Response shape**: per statement outcome DONEINPROC (0xFF, always `DONE_MORE` since trailing tokens follow), then RETURNSTATUS, RETURNVALUE per output parameter (name-matched by the client; values re-encoded via `DbType` → `SqlType.GetByDbType` + `ConvertParameter`), then DONEPROC final.
+- **Response shape**: per statement outcome DONEINPROC (0xFF, always `DONE_MORE` since trailing tokens follow), then RETURNSTATUS, RETURNVALUE per output parameter (name-matched by the client; the value in its declared type), then DONEPROC final.
   Errors: ERROR token(s) + DONEPROC with `DONE_ERROR`.
 - Output-parameter writeback happens when the engine's outcome enumerator is fully drained — the streaming loop always drains, which is what makes RETURNVALUE correct.
 
@@ -421,7 +421,7 @@ An error any of them raises ends only the call: the caller's batch goes on and `
 | INSERT permission; ALTER to keep identity values or pass over constraints or triggers | as `BULK INSERT` documents it, unprobed | Msg 229; Msg 1088 |
 
 **Divergences / not modeled:** client-side validations (string truncation, NULL into a DataTable NOT-NULL column) throw in SqlClient before any bytes hit the wire, so the server never sees them.
-ANSI (`varchar`) bulk values decode via CP1252 / UTF-8 (the fUTF8 collation bit) like RPC params — a non-CP1252 ANSI collation would mis-decode.
+ANSI (`varchar`) bulk values decode like RPC params in the code page of the collation they are sent under (`TdsCollationCodec.EncodingFor`), eleven collations' values comparing whole with real's by parameter, table-valued parameter, bulk load and output on 2026-12-27.
 `INSERT BULK` into a temp table / view isn't exercised.
 The shared column decoder handles the scalar + MAX-LOB + `xml` + legacy-LOB set plus `sql_variant` / CLR-UDT columns; `sql_variant` / spatial / `hierarchyid` bulk destinations aren't separately exercised (they decode through the shared path but no `BulkCopyTests` case drives them).
 A **NOT NULL** fixed-width bulk destination arrives as the FIXEDLENTYPE token with an unprefixed value, the read mirror of the result-column rule, so the legacy-scaled families (`money`, `datetime`, `smalldatetime`) each decode through their own fixed-width arm — `BulkCopyTests.NotNullFixedWidthColumns_DecodeFromTheFixedLenForm` drives them, the nullable sibling test drives the N-variants.
@@ -482,7 +482,7 @@ Probed against SQL Server 2025 + SqlClient 7.0.2.
   The blank-padded types are **their own base types both ways**: `char` (`0xAF`) / `nchar` (`0xEF`) / `binary` (`0xAD`) are written and read as declared rather than collapsed into the varying spelling, matching what real reports back from `SQL_VARIANT_PROPERTY(…, 'BaseType')`.
 - **Output direction ships** (probe-captured RETURNVALUE shapes, SQL Server 2025 + SqlClient 7.0.2): a `sql_variant` output parameter's RETURNVALUE TYPE_INFO is `0x62` + ULONG max length (8009) with the same 4-byte-total-length + self-describing-body value a variant result column carries; a CLR-UDT output parameter's TYPE_INFO is the **COLMETADATA-shaped** UDT_INFO (USHORT max byte size — 892 for `hierarchyid`, `0xFFFF` for spatial — then db / schema / type B_VARCHARs and the US_VARCHAR assembly-qualified name; richer than the three-B_VARCHAR client request form) with a PLP value, PLP NULL for NULL.
   Real fills the db segment with the current database; the simulator reuses the column writers verbatim (empty db segment — SqlClient reads both).
-  The engine value reaches the writer via `SimulatedDbParameter.OutputSqlValue`, an internal side-channel stamped at end-of-batch write-back alongside the CLR `Value` conversion, because the CLR object alone no longer carries the variant inner type / UDT kind; `TdsSession.Rpc.WriteOutputReturnValues` routes `DbType.Object`-marked outputs through the `SqlValue` overload of `TdsTypeCodec.WriteReturnValue`.
+  The engine value reaches the writer via `SimulatedDbParameter.OutputSqlValue`, an internal side-channel stamped at end-of-batch write-back alongside the CLR `Value` conversion, because the CLR object alone no longer carries the declared type, the variant's inner type or the UDT kind; `TdsSession.Rpc.WriteOutputReturnValues` writes it.
   **Variant decimal bodies are always 1 sign byte + a 16-byte magnitude** regardless of precision (probe-captured in both a result column and a RETURNVALUE): SqlClient's row-value reader tolerates a narrower magnitude but its RETURNVALUE reader reads the fixed 17 data bytes and desyncs on anything shorter — `BuildVariantDecimal` writes the fixed form.
   (**TVP columns** of UDT / `sql_variant` type also decode — the RPC decoders and the column decoder share `TdsWireValue`; see [TVP parameters](#tvp-parameters-sqldbtypestructured).)
   A `sql_variant` parameter written into a column of another type (`insert … (tinyint_col) values (@variant)`) is **Msg 257** whatever its inner value, as on real (probed 2026-10-07 against SQL Server 2025).
@@ -591,7 +591,7 @@ Specifics:
 
 A client asking for `FEATUREEXT_UTF8_SUPPORT` (0x0A, sent by every SqlClient) has it acknowledged at version 1, ahead of the json and vector acknowledgements in the one FEATUREEXTACK, and receives a UTF-8-collated `varchar` / `char` as itself, its value in UTF-8 bytes.
 One that doesn't ask gets it as the `nvarchar` of the same width in the same collation — `char(n)` too, `nvarchar(max)` past 4000 — its value as UTF-16, and a `json` or `vector` it takes no native form of as `nvarchar(max)` in the session database's collation, `vector` keeping user type 255 (captured 2026-10-18 against SQL Server 2025 with a raw TDS 7.4 client sending no feature extension; `TdsTypeCodec.WireType`); a `sql_variant`'s inner value keeps its own type, and the collation ENVCHANGE is the same either way.
-**Not modeled yet**: an output parameter the client declared UTF-8-collated, which real returns as `nvarchar` too; the endpoint returns it in the type the parameter's `DbType` names.
+An output parameter goes the same way, sent as a result column of its declared type is.
 Oracle: `Utf8DownLevelWireTests`.
 - Every modeled result-column type has a wire encoding; an unmodeled one would surface as `WriteTypeInfo`'s `NotSupportedException` → ERROR 50000.
 
@@ -660,7 +660,7 @@ Derived generatively per collation (cached by interned reference), validated aga
 
 ## Login response shape
 
-ENVCHANGE(database, old `master`) → INFO 5701 → ENVCHANGE(language: the session's, `us_english` unless the login's default or the client's LOGIN7 names another) → INFO 5703 in that language's words → ENVCHANGE(SQL collation, type 7: the server collation's 5-byte structure) → LOGINACK (TDS 0x74000004 big-endian on the wire, prog name `Microsoft SQL Server`, ProgVersion `17.0` with build **4065** — big-endian `0x0FE1` — in the low 16 bits) → ENVCHANGE(packet size) → DONE.
+ENVCHANGE(database, old `master`) → INFO 5701 → ENVCHANGE(language: the session's, `us_english` unless the login's default or the client's LOGIN7 names another) → INFO 5703 in that language's words → ENVCHANGE(SQL collation, type 7: the login's database's 5-byte structure, whose code page the client encodes its `varchar` parameters in) → LOGINACK (TDS 0x74000004 big-endian on the wire, prog name `Microsoft SQL Server`, ProgVersion `17.0` with build **4065** — big-endian `0x0FE1` — in the low 16 bits) → ENVCHANGE(packet size) → DONE.
 Server name in every token is `SIMULATED` (matches `SERVERPROPERTY`).
 Build 4065 makes `SqlConnection.ServerVersion` report `"17.00.4065"`, and the prelogin VERSION option carries the same build — both mirror the SQL Server 2025 reference (17.0.4065.4) the simulator emulates.
 A real build number is load-bearing for SSMS's per-build client feature gates (Activity Monitor / report viewer), which stop immediately on the prior build-0 identity.

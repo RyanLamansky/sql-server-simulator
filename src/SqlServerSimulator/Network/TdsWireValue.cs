@@ -21,13 +21,9 @@ internal static class TdsWireValue
 {
     public static readonly DateTime Epoch1900 = new(1900, 1, 1);
 
-    /// <summary>Reads the 5-byte collation structure, returning whether its fUTF8 bit is set.</summary>
-    public static bool ReadCollationUtf8(TdsValueReader reader)
-    {
-        var info = reader.ReadUInt32();
-        _ = reader.ReadByte();
-        return (info & (1u << 26)) != 0;
-    }
+    /// <summary>Reads the 5-byte collation structure, returning the encoding of a <c>varchar</c> value under it.</summary>
+    public static Encoding ReadCollationEncoding(TdsValueReader reader) =>
+        TdsCollationCodec.EncodingFor(reader.ReadUInt32(), reader.ReadByte());
 
     /// <summary>
     /// Reads a PLP value: a uint64 total length (all-ones = NULL, all-ones-minus-one
@@ -223,11 +219,10 @@ internal static class TdsWireValue
 
     private static SqlValue ReadVariantAnsiString(TdsValueReader reader, byte propBytes, bool fixedWidth)
     {
-        var utf8 = ReadCollationUtf8(reader);
+        var encoding = ReadCollationEncoding(reader);
         var maxLength = reader.ReadUInt16();
         for (var i = 7; i < propBytes; i++)
             _ = reader.ReadByte();
-        var encoding = utf8 ? Encoding.UTF8 : CharSqlType.Cp1252Encoder;
         var text = encoding.GetString(reader.ReadBytes(maxLength));
         return fixedWidth
             ? SqlValue.FromString(CharSqlType.Get(text.Length, Collation.Baseline, Coercibility.Implicit), text)
@@ -236,7 +231,7 @@ internal static class TdsWireValue
 
     private static SqlValue ReadVariantNationalString(TdsValueReader reader, byte propBytes, bool fixedWidth)
     {
-        _ = ReadCollationUtf8(reader);
+        _ = ReadCollationEncoding(reader);
         var maxLength = reader.ReadUInt16();
         for (var i = 7; i < propBytes; i++)
             _ = reader.ReadByte();

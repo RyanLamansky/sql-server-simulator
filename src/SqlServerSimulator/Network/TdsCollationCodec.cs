@@ -44,6 +44,38 @@ internal sealed class TdsCollationCodec
     }
 
     /// <summary>
+    /// The encoding of a <c>varchar</c> value sent under a collation's wire
+    /// bytes: its sort id's code page where it has one, or else its LCID's, as
+    /// a client derives the one it encodes with.
+    /// </summary>
+    public static Encoding EncodingFor(uint info, byte sortId)
+    {
+        const uint LcidBits = 0xFFFFF;
+        const uint English = 0x409;
+        return (info & Utf8) != 0 ? Encoding.UTF8
+            : sortId == 52 || (sortId == 0 && (info & LcidBits) == English) ? CharSqlType.Cp1252Encoder
+            : EncodingByWireBytes.Value.TryGetValue(sortId == 0 ? info & LcidBits : (uint)sortId << 24, out var encoding) ? encoding
+            : CharSqlType.Cp1252Encoder;
+    }
+
+    // By LCID, or by a SQL_* collation's sort id in the top byte.
+    private static readonly Lazy<FrozenDictionary<uint, Encoding>> EncodingByWireBytes = new(static () =>
+    {
+        var encodings = new Dictionary<uint, Encoding>();
+        foreach (var (lcid, codePage) in Collation.LcidAndCodePageByPrefix.Values)
+        {
+            if (codePage != 0)
+                encodings[(uint)lcid] = codePage == 1252 ? CharSqlType.Cp1252Encoder : Encoding.GetEncoding(codePage);
+        }
+        foreach (var (name, _) in Collation.EnumerateRecognized())
+        {
+            if (name.StartsWith("SQL_", StringComparison.OrdinalIgnoreCase) && For(Collation.Get(name)) is { SortId: > 0 } codec)
+                encodings[(uint)codec.SortId << 24] = codec.WireEncoding;
+        }
+        return encodings.ToFrozenDictionary();
+    });
+
+    /// <summary>
     /// <c>COLLATIONPROPERTY(name, 'TDSCollation')</c>, which is not quite the
     /// wire structure but for a UTF-8 collation: it swaps the ignore-width and
     /// ignore-kana bits and gives the two EBCDIC sort variants their base

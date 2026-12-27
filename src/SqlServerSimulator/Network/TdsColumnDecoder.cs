@@ -40,48 +40,48 @@ internal static class TdsColumnDecoder
             case 0x3E: // FLT8TYPE
             case 0x7A: // MONEY4TYPE
             case 0x7F: // INT8TYPE
-                return new Column(token, 0, 0, 0, false);
+                return new Column(token, 0, 0, 0, null);
             case 0x26: // INTN
             case 0x68: // BITN
             case 0x6D: // FLTN
             case 0x6E: // MONEYN
             case 0x6F: // DATETIMN
             case 0x24: // GUIDN
-                return new Column(token, reader.ReadByte(), 0, 0, false);
+                return new Column(token, reader.ReadByte(), 0, 0, null);
             case 0x6A: // DECIMALN
             case 0x6C: // NUMERICN
                 {
                     var declared = reader.ReadByte();
                     var precision = reader.ReadByte();
                     var scale = reader.ReadByte();
-                    return new Column(token, declared, precision, scale, false);
+                    return new Column(token, declared, precision, scale, null);
                 }
 
             case 0x28: // DATEN (no scale)
-                return new Column(token, 0, 0, 0, false);
+                return new Column(token, 0, 0, 0, null);
             case 0x29: // TIMEN
             case 0x2A: // DATETIME2N
             case 0x2B: // DATETIMEOFFSETN
-                return new Column(token, 0, 0, reader.ReadByte(), false);
+                return new Column(token, 0, 0, reader.ReadByte(), null);
             case 0xA7: // BIGVARCHAR
             case 0xAF: // BIGCHAR
                 {
                     var maxLength = reader.ReadUInt16();
-                    var utf8 = ReadCollationUtf8(reader);
-                    return new Column(token, maxLength, 0, 0, utf8);
+                    var encoding = TdsWireValue.ReadCollationEncoding(reader);
+                    return new Column(token, maxLength, 0, 0, encoding);
                 }
 
             case 0xE7: // NVARCHAR
             case 0xEF: // NCHAR
                 {
                     var maxLength = reader.ReadUInt16();
-                    _ = ReadCollationUtf8(reader);
-                    return new Column(token, maxLength, 0, 0, false);
+                    _ = TdsWireValue.ReadCollationEncoding(reader);
+                    return new Column(token, maxLength, 0, 0, null);
                 }
 
             case 0xA5: // BIGVARBINARY
             case 0xAD: // BIGBINARY
-                return new Column(token, reader.ReadUInt16(), 0, 0, false);
+                return new Column(token, reader.ReadUInt16(), 0, 0, null);
             case 0xF1: // XML
                 {
                     if (reader.ReadByte() == 1)
@@ -91,7 +91,7 @@ internal static class TdsColumnDecoder
                         _ = reader.ReadUcs2(reader.ReadUInt16());
                     }
 
-                    return new Column(token, 0, 0, 0, false);
+                    return new Column(token, 0, 0, 0, null);
                 }
 
             // Legacy large objects (LONGLEN): a 4-byte max size, then the 5-byte
@@ -102,35 +102,35 @@ internal static class TdsColumnDecoder
             case 0x23: // TEXT
                 {
                     _ = reader.ReadUInt32();
-                    var utf8 = ReadCollationUtf8(reader);
+                    var encoding = TdsWireValue.ReadCollationEncoding(reader);
                     SkipLegacyLobTableName(reader);
-                    return new Column(token, 0, 0, 0, utf8);
+                    return new Column(token, 0, 0, 0, encoding);
                 }
 
             case 0x63: // NTEXT
                 {
                     _ = reader.ReadUInt32();
-                    _ = ReadCollationUtf8(reader);
+                    _ = TdsWireValue.ReadCollationEncoding(reader);
                     SkipLegacyLobTableName(reader);
-                    return new Column(token, 0, 0, 0, false);
+                    return new Column(token, 0, 0, 0, null);
                 }
 
             case 0x22: // IMAGE (no collation)
                 {
                     _ = reader.ReadUInt32();
                     SkipLegacyLobTableName(reader);
-                    return new Column(token, 0, 0, 0, false);
+                    return new Column(token, 0, 0, 0, null);
                 }
 
             case 0x62: // sql_variant — 4-byte max length (ignored; the value body is self-describing)
                 _ = reader.ReadUInt32();
-                return new Column(token, 0, 0, 0, false);
+                return new Column(token, 0, 0, 0, null);
             case 0xF0: // CLR UDT — three B_VARCHAR names (db / schema / type); no max size, no assembly-qualified name
                 {
                     _ = reader.ReadUcs2(reader.ReadByte());
                     _ = reader.ReadUcs2(reader.ReadByte());
                     var typeName = reader.ReadUcs2(reader.ReadByte());
-                    return new Column(token, 0, 0, 0, false, typeName);
+                    return new Column(token, 0, 0, 0, null, typeName);
                 }
 
             default:
@@ -138,8 +138,6 @@ internal static class TdsColumnDecoder
         }
 #pragma warning restore SSS005
     }
-
-    private static bool ReadCollationUtf8(TdsValueReader reader) => TdsWireValue.ReadCollationUtf8(reader);
 
     /// <summary>
     /// Skips the TableName field carried only by the text / ntext / image
@@ -157,7 +155,7 @@ internal static class TdsColumnDecoder
     }
 
     /// <summary>One column's TYPE_INFO and its per-value decoder.</summary>
-    public sealed class Column(byte token, int declaredOrMax, byte precision, byte scale, bool utf8, string? udtTypeName = null)
+    public sealed class Column(byte token, int declaredOrMax, byte precision, byte scale, Encoding? encoding, string? udtTypeName = null)
     {
         public SqlValue ReadValue(TdsValueReader reader) => token switch
         {
@@ -236,7 +234,7 @@ internal static class TdsColumnDecoder
             {
                 0x22 => SqlValue.FromVarbinary(data.ToArray()),
                 0x63 => SqlValue.FromNVarchar(SystemNameSqlType.Utf16LeDecode(data)),
-                _ => SqlValue.FromVarchar((utf8 ? Encoding.UTF8 : CharSqlType.Cp1252Encoder).GetString(data)),
+                _ => SqlValue.FromVarchar(encoding!.GetString(data)),
             };
         }
 
@@ -362,9 +360,8 @@ internal static class TdsColumnDecoder
 
         private SqlValue ReadAnsiString(TdsValueReader reader)
         {
-            var encoding = utf8 ? Encoding.UTF8 : CharSqlType.Cp1252Encoder;
             var bytes = this.ReadStringBytes(reader);
-            return bytes is null ? SqlValue.Null(SqlType.Varchar) : SqlValue.FromVarchar(encoding.GetString(bytes));
+            return bytes is null ? SqlValue.Null(SqlType.Varchar) : SqlValue.FromVarchar(encoding!.GetString(bytes));
         }
 
         private SqlValue ReadNationalString(TdsValueReader reader)

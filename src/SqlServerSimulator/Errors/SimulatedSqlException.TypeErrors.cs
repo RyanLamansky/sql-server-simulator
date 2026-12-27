@@ -1254,6 +1254,14 @@ partial class SimulatedSqlException
         new($"The incoming tabular data stream (TDS) remote procedure call (RPC) protocol stream is incorrect. Parameter {ordinal} (\"{parameterName}\"): The supplied value is not a valid instance of data type {typeName}. Check the source data for invalid values. An example of an invalid value is data of numeric type with scale greater than precision.", 8023, 16, 4);
 
     /// <summary>
+    /// Mimics SQL Server error 8018: a request's <c>text</c>, <c>ntext</c> or
+    /// <c>image</c> parameter marked for output, <paramref name="token"/> the
+    /// wire's type byte. Probed 2026-12-27 against SQL Server 2025.
+    /// </summary>
+    internal static SimulatedSqlException RpcOutputOfDeprecatedType(int ordinal, string parameterName, byte token) =>
+        new($"Invalid parameter {ordinal} ('{parameterName}'):  Data type 0x{token:X2} is a deprecated large object, or LOB, but is marked as output parameter.  Deprecated types are not supported as output parameters.  Use current large object types instead.", 8018, 16, token switch { 0x22 => 1, 0x23 => 2, _ => 3 });
+
+    /// <summary>
     /// Mimics SQL Server error 8017: a parameter sent as a type whose scale
     /// passes its precision, or a time's 7 digits, which SqlClient lets
     /// through for a NULL and for a zero given a scale alone.

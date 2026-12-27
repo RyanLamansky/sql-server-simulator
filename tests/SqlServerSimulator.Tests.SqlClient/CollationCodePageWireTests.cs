@@ -84,4 +84,64 @@ public sealed class CollationCodePageWireTests
         AreEqual(5, reader.GetInt32(2));
         AreEqual(5, reader.GetInt32(3));
     }
+
+    /// <summary>
+    /// In a database of another code page a client encodes its
+    /// <c>varchar</c> values in that, told of it as it logs in or by a
+    /// <c>USE</c>, and they arrive whole: as a parameter, a table-valued
+    /// one's and a bulk load's column, and back as an output (probed
+    /// 2026-12-27 against SQL Server 2025, eleven collations).
+    /// </summary>
+    [TestMethod]
+    [DataRow("Cyrillic_General_CI_AS", "привет", "0xEFF0E8E2E5F2")]
+    [DataRow("SQL_Latin1_General_CP1251_CI_AS", "привет", "0xEFF0E8E2E5F2")]
+    [DataRow("Polish_CI_AS", "zażółć", "0x7A61BFF3B3E6")]
+    [DataRow("Japanese_CI_AS", "日本語", "0x93FA967B8CEA")]
+    [DataRow("Latin1_General_100_CI_AS_SC_UTF8", "é日€", "0xC3A9E697A5E282AC")]
+    public async Task VarcharValues_TravelInTheDatabasesCodePage(string collation, string text, string bytes)
+    {
+        var token = TestContext.CancellationToken;
+        var simulation = new Simulation();
+        await using var listener = await simulation.ListenLocalAsync(0, token);
+        await using (var first = await Wire.OpenAsync(listener, token))
+        {
+            foreach (var batch in new[]
+            {
+                $"create database d collate {collation}",
+                "use d",
+                "create table t (v varchar(30))",
+                "create type ty as table (v varchar(30))",
+                "create procedure p @v varchar(30), @t ty readonly, @o varchar(30) output as begin set @o = @v; select concat(convert(varchar(60), convert(varbinary(60), @v), 1), ' ', convert(varchar(60), convert(varbinary(60), (select v from @t)), 1)) end",
+            })
+            {
+                await using var create = new SqlCommand(batch, first);
+                _ = await create.ExecuteNonQueryAsync(token);
+            }
+            await CheckAsync(first);
+        }
+        await using var second = new SqlConnection(Wire.ConnectionString(listener) + ";Database=d");
+        await second.OpenAsync(token);
+        await CheckAsync(second);
+
+        async Task CheckAsync(SqlConnection connection)
+        {
+            using var rows = new System.Data.DataTable();
+            _ = rows.Columns.Add("v");
+            _ = rows.Rows.Add(text);
+            await using (var call = new SqlCommand("p", connection) { CommandType = System.Data.CommandType.StoredProcedure })
+            {
+                call.Parameters.Add("@v", System.Data.SqlDbType.VarChar, 30).Value = text;
+                _ = call.Parameters.Add(new SqlParameter("@t", System.Data.SqlDbType.Structured) { TypeName = "ty", Value = rows });
+                var output = call.Parameters.Add("@o", System.Data.SqlDbType.VarChar, 30);
+                output.Direction = System.Data.ParameterDirection.Output;
+                AreEqual($"{bytes} {bytes}", await call.ExecuteScalarAsync(token));
+                AreEqual(text, output.Value);
+            }
+            using (var load = new SqlBulkCopy(connection) { DestinationTableName = "t" })
+                await load.WriteToServerAsync(rows, token);
+            await using var read = new SqlCommand("select concat(convert(varchar(60), convert(varbinary(60), max(v)), 1), ' ', count(*)) from t where v = @v; delete t", connection);
+            read.Parameters.Add("@v", System.Data.SqlDbType.VarChar, 30).Value = text;
+            AreEqual($"{bytes} 1", await read.ExecuteScalarAsync(token));
+        }
+    }
 }

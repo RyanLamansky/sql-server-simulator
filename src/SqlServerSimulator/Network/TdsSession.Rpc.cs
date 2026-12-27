@@ -379,22 +379,36 @@ internal sealed partial class TdsSession
     }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>
-    /// RETURNVALUE tokens for a request's output-direction parameters.
-    /// <see cref="DbType.Object"/> marks a <c>sql_variant</c> / CLR-UDT
-    /// parameter (its wire value rode a pre-built <see cref="SqlValue"/>, not
-    /// a <see cref="DbType"/>): those write from the engine-typed
-    /// <see cref="SimulatedDbParameter.OutputSqlValue"/> stamped at
-    /// end-of-batch write-back, falling back to echoing the decoded input
-    /// value when the batch never reached write-back.
+    /// RETURNVALUE tokens for a request's output-direction parameters, each the
+    /// engine's value in its declared type
+    /// (<see cref="SimulatedDbParameter.OutputSqlValue"/>), or the one the
+    /// client sent when the batch never reached its write-back.
     /// </summary>
     private static void WriteOutputReturnValues(TdsTokenWriter writer, List<(int Ordinal, TdsRpcParameter Wire, SimulatedDbParameter Bound)> outputs, string databaseName)
     {
         foreach (var (ordinal, wire, bound) in outputs)
         {
-            if (wire.DbType == DbType.Object)
-                TdsTypeCodec.WriteReturnValue(writer, checked((ushort)ordinal), wire.Name, bound.OutputSqlValue ?? (SqlValue)wire.Value!, databaseName);
+            if ((bound.OutputSqlValue ?? wire.Value as SqlValue?) is { } value)
+            {
+                // A return value has no form for a deprecated large object,
+                // which a declaration may name where the client sends another.
+                TdsTypeCodec.WriteReturnValue(
+                    writer,
+                    checked((ushort)ordinal),
+                    wire.Name,
+                    value.Type switch
+                    {
+                        ImageSqlType => value.CoerceTo(VarbinarySqlType.MaxForm),
+                        NTextSqlType => value.CoerceTo(SqlType.NVarcharMax),
+                        TextSqlType => value.CoerceTo(SqlType.VarcharMax),
+                        _ => value,
+                    },
+                    databaseName);
+            }
             else
+            {
                 TdsTypeCodec.WriteReturnValue(writer, checked((ushort)ordinal), wire.Name, wire.DbType, bound.Value);
+            }
         }
     }
 
