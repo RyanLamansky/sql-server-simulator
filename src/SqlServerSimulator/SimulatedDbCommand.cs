@@ -215,6 +215,7 @@ public sealed class SimulatedDbCommand : DbCommand, ICloneable
         List<SimulatedError>? messages = null;
         var affected = 0;
         var counted = false;
+        bool? cancelledByTimeout = null;
         var compileError = new CompileErrorCount();
         var call = this.Connection!.EnterEngine(ClosedRefusal(nameof(ExecuteNonQuery), "closed"));
         // A SELECT's rows are produced and discarded as they go, as SqlClient
@@ -249,13 +250,16 @@ public sealed class SimulatedDbCommand : DbCommand, ICloneable
         }
         finally
         {
+            // Asked before a Close on another thread, which waits for the
+            // command, begins the connection's end.
+            cancelledByTimeout = this.CancelledByTimeout();
             call.Dispose();
             this.StreamsResultRows = this.DiscardsResultRows = false;
             this.DeliverOutputs();
         }
 
-        if (WasExecutionCancelled())
-            throw CancellationException(drains: true, answered: false);
+        if (cancelledByTimeout is { } expired)
+            throw CancellationException(expired, drains: true, answered: false);
         if (errors is not null)
             throw SimulatedSqlException.ForClient(errors, messages);
         if (messages is not null)
@@ -282,6 +286,7 @@ public sealed class SimulatedDbCommand : DbCommand, ICloneable
         SimulatedSqlException? later = null;
         object? scalar = null;
         var haveScalar = false;
+        bool? cancelledByTimeout = null;
         var call = this.Connection!.EnterEngine(ClosedRefusal(nameof(ExecuteScalar), "closed"));
         // The first row is read off the first window of a SELECT producing its
         // rows as they go, and the rest produced and discarded, as SqlClient
@@ -332,13 +337,14 @@ public sealed class SimulatedDbCommand : DbCommand, ICloneable
         }
         finally
         {
+            cancelledByTimeout = this.CancelledByTimeout();
             call.Dispose();
             this.StreamsResultRows = this.DiscardsResultRows = false;
             this.DeliverOutputs();
         }
 
-        if (WasExecutionCancelled())
-            throw CancellationException(drains: false, answered: haveScalar);
+        if (cancelledByTimeout is { } expired)
+            throw CancellationException(expired, drains: false, answered: haveScalar);
         return errors is not null ? throw SimulatedSqlException.ForClient(errors, messages)
             : later is not null ? throw SimulatedSqlException.ForClient([later], messages: null)
             : scalar;
@@ -516,9 +522,9 @@ public sealed class SimulatedDbCommand : DbCommand, ICloneable
         }
         if (browse || schemaOnly || behavior.HasFlag(CommandBehavior.CloseConnection))
             reader.AfterClose = EndBehavior;
-        if (WasExecutionCancelled())
+        if (this.CancelledByTimeout() is { } expired)
         {
-            var cancelled = CancellationException(drains: false, answered: false);
+            var cancelled = CancellationException(expired, drains: false, answered: false);
             reader.Dispose();
             throw cancelled;
         }
@@ -533,8 +539,9 @@ public sealed class SimulatedDbCommand : DbCommand, ICloneable
     /// safe point and simply stops producing outcomes, so without this check
     /// the surface would report a truncated batch as a successful one.
     /// </summary>
-    private bool WasExecutionCancelled() =>
-        this.Connection?.ExecutionCancellationToken.IsCancellationRequested == true;
+    private bool? CancelledByTimeout() =>
+        this.Connection is not { ExecutionCancellationRequested: true } connection ? null
+        : connection.ExecutionTimedOut && this.Request is not { CancelledByUser: true };
 
     // Leaves the parameters as they are where what was raised is no error of
     // the server's: a value that fits no type was refused before it was sent.
@@ -583,12 +590,11 @@ public sealed class SimulatedDbCommand : DbCommand, ICloneable
     /// leave it out (probed 2026-09-30 and 2026-12-27 against SQL Server 2025
     /// through SqlClient 7.0.2 and 8.0.0).
     /// </remarks>
-    private SimulatedSqlException CancellationException(bool drains, bool answered)
+    private SimulatedSqlException CancellationException(bool timedOut, bool drains, bool answered)
     {
         var connection = this.Connection;
         if (connection is { Killed: true })
             return SimulatedSqlException.SessionKilled();
-        var timedOut = connection?.ExecutionTimedOut == true && this.Request is not { CancelledByUser: true };
         List<SimulatedSqlException> errors = [timedOut ? SimulatedSqlException.ExecutionTimeoutExpired() : SimulatedSqlException.CommandCancelled()];
         if (timedOut ? drains && !this.runsAsynchronously : !answered)
             errors.Add(SimulatedSqlException.OperationCancelled());

@@ -1405,7 +1405,7 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
         if (request is not null)
             Volatile.Write(ref request.Cancellation, fresh);
         // Nor one another thread's command still polls.
-        if (!ReferenceEquals(previous, ParkedScope) && !this.engineCalls.AnyOnAnotherThread())
+        if (!this.engineCalls.BeginScope(fresh) && !ReferenceEquals(previous, ParkedScope))
             previous.Dispose();
         // A KILL landing after the command was counted in but before this
         // scope existed cancelled the previous source; it ends this one. So
@@ -1647,7 +1647,17 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
     /// between the Msg -2 and Msg 0 surfaces.
     /// </summary>
     internal bool ExecutionTimedOut =>
-        Volatile.Read(ref this.executionCancellation).IsCancellationRequested && !this.executionCancelledByUser && this.ExecutingRequest is not { CancelledByUser: true };
+        !this.closedOverCommands && Volatile.Read(ref this.executionCancellation).IsCancellationRequested && !this.executionCancelledByUser && this.ExecutingRequest is not { CancelledByUser: true };
+
+    /// <summary>
+    /// Set while a <see cref="Close"/> ends the commands other threads run:
+    /// each finds itself cancelled at its next safe point, whichever of their
+    /// scopes the connection holds.
+    /// </summary>
+    private volatile bool endingCommands;
+
+    /// <summary>Set from such a <see cref="Close"/> until the connection opens again: what ended its commands was no <c>CommandTimeout</c>.</summary>
+    private volatile bool closedOverCommands;
 
     /// <summary>
     /// The query notification request the TDS request running carried, which
@@ -1657,13 +1667,13 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
     internal QueryNotificationRequest? PendingQueryNotification;
 
     /// <summary>The current execution's cancellation token; the engine's safe-point poll target.</summary>
-    internal CancellationToken ExecutionCancellationToken => Volatile.Read(ref this.executionCancellation).Token;
+    internal CancellationToken ExecutionCancellationToken => this.endingCommands ? new(canceled: true) : Volatile.Read(ref this.executionCancellation).Token;
 
     /// <summary>
     /// Whether the current execution has been cancelled — the per-row poll the
     /// join operators make, which skips materializing a token.
     /// </summary>
-    internal bool ExecutionCancellationRequested => Volatile.Read(ref this.executionCancellation).IsCancellationRequested;
+    internal bool ExecutionCancellationRequested => this.endingCommands || Volatile.Read(ref this.executionCancellation).IsCancellationRequested;
 
     /// <summary>
     /// The server's last allocated transaction id when the current execution
@@ -3383,7 +3393,7 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
     internal sealed class EngineCalls
     {
         private readonly Lock gate = new();
-        private readonly List<int> threads = [];
+        private readonly List<(int Thread, CancellationTokenSource? Scope)> calls = [];
         private int closer;
 
         /// <summary>Notes a call of the caller's thread, or answers that another is closing the connection or has.</summary>
@@ -3394,7 +3404,7 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
             {
                 if (this.closer != 0 && this.closer != own)
                     return false;
-                this.threads.Add(own);
+                this.calls.Add((own, null));
                 return true;
             }
         }
@@ -3418,8 +3428,53 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
 
         public void Leave()
         {
+            var own = Environment.CurrentManagedThreadId;
             lock (this.gate)
-                _ = this.threads.Remove(Environment.CurrentManagedThreadId);
+            {
+                if (this.calls.FindLastIndex(call => call.Thread == own) is >= 0 and var at)
+                    this.calls.RemoveAt(at);
+            }
+        }
+
+        /// <summary>Notes the cancellation scope the calling thread's command opened, answering whether another thread is inside.</summary>
+        public bool BeginScope(CancellationTokenSource scope)
+        {
+            var own = Environment.CurrentManagedThreadId;
+            var others = false;
+            lock (this.gate)
+            {
+                for (var i = 0; i < this.calls.Count; i++)
+                {
+                    if (this.calls[i].Thread == own)
+                        this.calls[i] = (own, scope);
+                    else
+                        others = true;
+                }
+            }
+            return others;
+        }
+
+        /// <summary>
+        /// Cancels the scope of each other thread's command, which one
+        /// beginning beside it may have replaced as the connection's.
+        /// </summary>
+        public void CancelOthers()
+        {
+            var own = Environment.CurrentManagedThreadId;
+            CancellationTokenSource?[] scopes;
+            lock (this.gate)
+                scopes = [.. this.calls.Where(call => call.Thread != own).Select(static call => call.Scope)];
+            foreach (var scope in scopes)
+            {
+                try
+                {
+                    scope?.Cancel();
+                }
+                catch (ObjectDisposedException)
+                {
+                    // The command ended meanwhile.
+                }
+            }
         }
 
         /// <summary>Whether a thread other than the caller's is inside.</summary>
@@ -3427,7 +3482,7 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
         {
             var own = Environment.CurrentManagedThreadId;
             lock (this.gate)
-                return this.threads.Exists(thread => thread != own);
+                return this.calls.Exists(call => call.Thread != own);
         }
     }
 
@@ -3469,12 +3524,14 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
         this.engineCalls.CloseToOthers();
         if (!this.engineCalls.AnyOnAnotherThread())
             return;
-        _ = SpinWait.SpinUntil(
+        this.closedOverCommands = true;
+        this.endingCommands = true;
+        var ended = SpinWait.SpinUntil(
             () =>
             {
                 if (!this.engineCalls.AnyOnAnotherThread())
                     return true;
-                this.CancelExecution();
+                this.engineCalls.CancelOthers();
                 lock (this.requestsGate)
                 {
                     foreach (var request in this.pendingRequests)
@@ -3483,6 +3540,10 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
                 return false;
             },
             TimeSpan.FromSeconds(10));
+        // One still running finds itself cancelled until the connection opens
+        // again.
+        if (ended)
+            this.endingCommands = false;
     }
 
     private bool disposed;
@@ -3650,6 +3711,8 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
             Simulation.SwitchDatabase(this, catalog);
         }
         this.StartLoginSession(this.pendingUserId, "");
+        this.endingCommands = false;
+        this.closedOverCommands = false;
         this.engineCalls.Reopen();
         this.state = ConnectionState.Open;
     }

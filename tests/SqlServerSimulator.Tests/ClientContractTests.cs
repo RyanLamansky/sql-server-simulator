@@ -507,19 +507,34 @@ public sealed class ClientContractTests
 
     /// <summary>Of commands that overlap, on a connection that allows it, each ends with the session, and none is waited for that has ended.</summary>
     [TestMethod]
-    public async Task Close_WhileSeveralThreadsRunCommands_EndsThemAll()
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task Close_WhileSeveralThreadsRunCommands_EndsThemAll(bool byReader)
     {
         var simulation = new Simulation();
         _ = simulation.ExecuteNonQuery("create table t (i int)");
         for (var round = 0; round < 6; round++)
         {
             using var connection = simulation.CreateOpenConnection();
-            Task[] running = [.. Enumerable.Range(0, 3).Select(id => Task.Run(() => connection.CreateCommand($"insert t values ({id}); waitfor delay '00:00:00.{(id + 1) * 30:000}'; waitfor delay '00:00:20'; insert t values ({id + 100})").ExecuteNonQuery(), TestContext.CancellationToken))];
+            Task[] running = [.. Enumerable.Range(0, 3).Select(id => Task.Run(
+                () =>
+                {
+                    var command = connection.CreateCommand($"insert t values ({id}); waitfor delay '00:00:00.{(id + 1) * 30:000}'; waitfor delay '00:00:20'; insert t values ({id + 100})");
+                    if (byReader)
+                        command.ExecuteReader().Dispose();
+                    else
+                        _ = command.ExecuteNonQuery();
+                },
+                TestContext.CancellationToken))];
             await Task.Delay(round * 25, TestContext.CancellationToken);
             var closing = System.Diagnostics.Stopwatch.StartNew();
             connection.Close();
             foreach (var command in running)
-                _ = await ThrowsAsync<Exception>(() => command);
+            {
+                // Refused or cancelled, not timed out.
+                var ended = await ThrowsAsync<Exception>(() => command);
+                IsFalse(ended is SimulatedSqlException { Number: -2 });
+            }
             connection.Open();
             await Task.Run(connection.Close, TestContext.CancellationToken);
             IsLessThan(5_000, closing.ElapsedMilliseconds);

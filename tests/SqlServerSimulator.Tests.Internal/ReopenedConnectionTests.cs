@@ -22,7 +22,7 @@ public sealed class ReopenedConnectionTests
         // Counts that only go up, read by how much.
         "commandsInFlight", "requestSequence", "attentionRequest", "WaitedTicks", "VolatileEvaluations", "SubqueryPlanExecutions", "IdentityGenerations", "RowSecurityMarks", "TransactionEventsRecorded",
         // Set by each command as it starts, or by a statement around what it runs, which leaves them as they were.
-        "executionTimeout", "executionDeadline", "executionCancelledByUser", "TransactionIdAtExecutionStart", "LastBegunTransactionId", "AttentionEndedWrite", "XeModuleRows", "XeCallRows",
+        "executionTimeout", "executionDeadline", "executionCancelledByUser", "TransactionIdAtExecutionStart", "LastBegunTransactionId", "AttentionEndedWrite", "CancelledUnderXactAbort", "XeModuleRows", "XeCallRows",
         "OpenTryFrames", "NestingLevel", "InlinedBodyDepth", "NestedTriggersThisRequest", "AtomicBlockDepth", "InsertExecActive", "RunningLogonTriggers", "TriggerNestLevel", "TriggerTransactionEnded",
         "TriggerReplacedTransaction", "LogonUnitCommitted", "TriggerUnitDoomed", "TriggerBodyErrorRaised", "SuppressDdlTriggers", "PinnedUtcNow", "ReplayDefaultSchema",
         // The one setting a pooled connection's reset leaves (probed 2026-12-27 against SQL Server 2025).
