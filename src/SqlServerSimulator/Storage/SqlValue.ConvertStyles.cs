@@ -280,10 +280,12 @@ internal readonly partial struct SqlValue
     /// <summary>
     /// Modern <c>datetime2</c> / <c>datetimeoffset</c> / <c>time</c> emit
     /// source-precision fractional digits (no rounding, no trim). Precision
-    /// 0 returns the empty string so the caller can skip the separator.
+    /// 0 returns the empty string so the caller can skip the separator, and a
+    /// lone <c>f</c> takes a <c>%</c>, being a standard format of .NET's
+    /// without one.
     /// </summary>
     private static string ModernFractional(DateTime dt, int precision) =>
-        precision == 0 ? "" : dt.ToString(new string('f', precision), CultureInfo.InvariantCulture);
+        precision == 0 ? "" : dt.ToString(precision == 1 ? "%f" : new string('f', precision), CultureInfo.InvariantCulture);
 
     // SQL Server's CONVERT styles 130/131 use the tabular (Kuwaiti)
     // algorithm, which corresponds to .NET's HijriCalendar with the

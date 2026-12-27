@@ -70,6 +70,19 @@ public sealed class ConvertTests
     public void Convert_DateTime2_StyleOutputs(int style, string expected) =>
         AreEqual(expected, ExecuteScalar($"select convert(varchar(40), cast('2024-03-15 10:20:30.1234567' as datetime2(7)), {style})"));
 
+    /// <summary>One digit of fraction, a lone <c>f</c> being a whole date to .NET (probed 2026-12-27 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("datetime2(1)", 9, "Feb  3 2024 11:59:59.9PM")]
+    [DataRow("datetime2(1)", 13, "03 Feb 2024 23:59:59.9")]
+    [DataRow("datetime2(1)", 121, "2024-02-03 23:59:59.9")]
+    [DataRow("datetime2(1)", 126, "2024-02-03T23:59:59.9")]
+    [DataRow("datetimeoffset(1)", 114, "23:59:59.9 +00:00")]
+    [DataRow("datetimeoffset(1)", 127, "2024-02-03T23:59:59.9Z")]
+    [DataRow("time(1)", 114, "23:59:59.9")]
+    [DataRow("time(1)", 126, "23:59:59.9")]
+    public void Convert_OneDigitFraction(string type, int style, string expected) =>
+        AreEqual(expected, ExecuteScalar($"select convert(varchar(40), cast('2024-02-03 23:59:59.94' as {type}), {style})"));
+
     [TestMethod]
     public void Convert_DateTime2_Precision0_Style121_OmitsFractional() =>
         AreEqual("2024-03-15 10:20:30", ExecuteScalar("select convert(varchar(40), cast('2024-03-15 10:20:30' as datetime2(0)), 121)"));
