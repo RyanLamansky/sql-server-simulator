@@ -2123,7 +2123,7 @@ internal sealed partial class Selection
         context.BrowseFlatten = false;
         using var browseFromScope = ParserScope.Enter(ref context.BrowseFlattenFrom, false);
         using var browseBody = ParserScope.Enter(ref context.BrowseFlattenBody, flattensForBrowse);
-        using var seekDefers = ParserScope.Enter(ref context.ForceSeekDefersBlock, context.ForceSeekDeferrable && scope.Position == QueryPosition.Derived);
+        using var seekDefers = ParserScope.Enter(ref context.ForceSeekDefersBlock, (context.ForceSeekDeferrable && scope.Position == QueryPosition.Derived) || scope.Position == QueryPosition.Inlined);
         using var seekDeferrable = ParserScope.Enter(ref context.ForceSeekDeferrable, false);
         return ParseQueryBlock(context, scope, aggregates, windows, allowOrderBy);
     }

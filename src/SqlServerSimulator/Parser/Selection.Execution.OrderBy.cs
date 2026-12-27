@@ -187,17 +187,17 @@ internal sealed partial class Selection
                 expression = parenthesized.Wrapped;
             return expression;
         }
+    }
 
-        static bool HoldsSubquery(Expression expression)
+    private static bool HoldsSubquery(Expression expression)
+    {
+        var holds = false;
+        expression.Walk((node, _) =>
         {
-            var holds = false;
-            expression.Walk((node, _) =>
-            {
-                holds |= node is Expressions.ScalarSubqueryExpression;
-                return !holds;
-            });
-            return holds;
-        }
+            holds |= node is Expressions.ScalarSubqueryExpression;
+            return !holds;
+        });
+        return holds;
     }
 
     /// <summary>

@@ -85,6 +85,9 @@ internal abstract class TwoSidedExpression : Expression
         return false;
     }
 
+    /// <summary>Whether <paramref name="test"/> holds for any operand along this node's left spine, walked as <see cref="EveryOperand"/> walks it.</summary>
+    internal bool AnyOperand(Func<Expression, bool> test) => !this.EveryOperand(operand => !test(operand));
+
     /// <summary>
     /// Builds the <see cref="TwoSidedExpression"/> that corresponds to a
     /// compound-assignment operator's arithmetic step. Used by the SET and

@@ -1792,6 +1792,17 @@ internal abstract partial class BooleanExpression : ExpressionNode
     }
 
     /// <summary>
+    /// Whether this predicate, or its negation where <paramref name="negate"/>,
+    /// can't be TRUE of a row where an operand <paramref name="nullWithColumn"/>
+    /// accepts is NULL, which is how real's optimizer proves a filtered index's
+    /// <c>IS NOT NULL</c> (probed 2026-12-27 against SQL Server 2025). It is
+    /// asked with what the operand is held against: the comparison's other
+    /// side, the operand itself where nothing else is, or null for a
+    /// subquery's rows.
+    /// </summary>
+    internal virtual bool RejectsNull(Func<Expression, Expression?, bool> nullWithColumn, bool negate) => negate ? this.IsNeverFalse : this.IsNeverTrue;
+
+    /// <summary>
     /// Whether an index seek can answer this predicate on the source
     /// <paramref name="probe"/> tests for — the question real's optimizer asks
     /// before it refuses a <c>FORCESEEK</c> with Msg 8622. A comparison, an
@@ -1929,6 +1940,10 @@ internal abstract partial class BooleanExpression : ExpressionNode
 
         internal override FoldRole ConstantFoldRole => FoldRole.Conjunction;
 
+        internal override bool RejectsNull(Func<Expression, Expression?, bool> nullWithColumn, bool negate) => negate
+            ? Array.TrueForAll(this.Operands, operand => operand.RejectsNull(nullWithColumn, negate: true))
+            : Array.Exists(this.Operands, operand => operand.RejectsNull(nullWithColumn, negate: false));
+
         internal override bool ParallelSafe => AllParallelSafe(this.Operands);
 
         internal override bool IsWrittenConstant => AllWrittenConstant(this.Operands);
@@ -2064,6 +2079,10 @@ internal abstract partial class BooleanExpression : ExpressionNode
         public readonly BooleanExpression[] Operands = operands;
 
         internal override FoldRole ConstantFoldRole => FoldRole.Junction;
+
+        internal override bool RejectsNull(Func<Expression, Expression?, bool> nullWithColumn, bool negate) => negate
+            ? Array.Exists(this.Operands, operand => operand.RejectsNull(nullWithColumn, negate: true))
+            : Array.TrueForAll(this.Operands, operand => operand.RejectsNull(nullWithColumn, negate: false));
 
         internal override bool ParallelSafe => AllParallelSafe(this.Operands);
 
@@ -2204,6 +2223,8 @@ internal abstract partial class BooleanExpression : ExpressionNode
 
         internal override bool ParallelSafe => source.ParallelSafe;
 
+        internal override bool RejectsNull(Func<Expression, Expression?, bool> nullWithColumn, bool negate) => negated != negate && nullWithColumn(source, source);
+
         private protected override bool SeeksOn(Selection.ForceSeekProbe probe, bool negated) => probe.IsSeekColumn(source);
 
         internal override bool IsWrittenConstant => source.IsWrittenConstant;
@@ -2264,6 +2285,10 @@ internal abstract partial class BooleanExpression : ExpressionNode
         internal override bool ParallelSafe => this.OperandExpressionsParallelSafe;
 
         private protected override bool SeeksOn(Selection.ForceSeekProbe probe, bool negated) => probe.IsColumnAgainstValue(left, right);
+
+        // Only a value known not to be NULL tells the two apart from NULLs.
+        internal override bool RejectsNull(Func<Expression, Expression?, bool> nullWithColumn, bool negate) =>
+            negated != negate && ((right.IsNonNullConstantComputation && nullWithColumn(left, right)) || (left.IsNonNullConstantComputation && nullWithColumn(right, left)));
 
         internal override bool IsWrittenConstant => left.IsWrittenConstant && right.IsWrittenConstant;
 
@@ -2326,6 +2351,9 @@ internal abstract partial class BooleanExpression : ExpressionNode
         public readonly bool Negated = negated;
 
         internal override FoldRole ConstantFoldRole => FoldRole.Comparison;
+
+        internal override bool RejectsNull(Func<Expression, Expression?, bool> nullWithColumn, bool negate) =>
+            Array.TrueForAll(this.Candidates, candidate => nullWithColumn(this.Source, candidate));
 
         internal override bool TryGetComplement([NotNullWhen(true)] out BooleanExpression? complement)
         {
@@ -2494,6 +2522,9 @@ internal abstract partial class BooleanExpression : ExpressionNode
     /// </summary>
     private sealed class ExistsExpression(Selection inner) : BooleanExpression
     {
+        internal override bool RejectsNull(Func<Expression, Expression?, bool> nullWithColumn, bool negate) =>
+            !negate && inner.SemiJoin is { } correlated && Array.Exists(correlated.OuterKeys, key => nullWithColumn(key, null));
+
         public override bool? Run(RuntimeContext runtime)
         {
             PermissionEnforcement.CheckSubqueryReads(runtime.Batch, inner);
@@ -2560,6 +2591,9 @@ internal abstract partial class BooleanExpression : ExpressionNode
         public readonly bool Negated = negated;
 
         internal override FoldRole ConstantFoldRole => FoldRole.Comparison;
+
+        internal override bool RejectsNull(Func<Expression, Expression?, bool> nullWithColumn, bool negate) =>
+            nullWithColumn(this.Subject, this.Lower) && nullWithColumn(this.Subject, this.Upper);
 
         internal override bool TryGetComplement([NotNullWhen(true)] out BooleanExpression? complement)
         {
@@ -2689,6 +2723,9 @@ internal abstract partial class BooleanExpression : ExpressionNode
     private sealed class InSubqueryExpression(Expression source, Selection inner, bool negated) : BooleanExpression
     {
         private protected override bool SeeksOn(Selection.ForceSeekProbe probe, bool negated) => probe.IsSeekColumn(source) && !inner.ForceSeekLeansOnIn;
+
+        // NOT IN over no rows is TRUE whatever is tested.
+        internal override bool RejectsNull(Func<Expression, Expression?, bool> nullWithColumn, bool negate) => negated == negate && nullWithColumn(source, null);
 
         public override bool? Run(RuntimeContext runtime)
         {
@@ -3288,6 +3325,8 @@ internal abstract partial class BooleanExpression : ExpressionNode
 
         private protected override bool SeeksOn(Selection.ForceSeekProbe probe, bool negated) => this.Inner.OffersSeek(probe, !negated);
 
+        internal override bool RejectsNull(Func<Expression, Expression?, bool> nullWithColumn, bool negate) => this.Inner.RejectsNull(nullWithColumn, !negate);
+
         internal override bool IsWrittenConstant => this.Inner.IsWrittenConstant;
 
         // Three-valued NOT swaps the two verdicts and leaves UNKNOWN alone, so
@@ -3334,6 +3373,9 @@ internal abstract partial class BooleanExpression : ExpressionNode
     private abstract class CompareExpression : BooleanExpression
     {
         internal override FoldRole ConstantFoldRole => FoldRole.Comparison;
+
+        internal override bool RejectsNull(Func<Expression, Expression?, bool> nullWithColumn, bool negate) =>
+            nullWithColumn(this.Left, this.Right) || nullWithColumn(this.Right, this.Left);
 
         internal override bool ParallelSafe => this.OperandExpressionsParallelSafe;
 
@@ -3627,6 +3669,8 @@ internal abstract partial class BooleanExpression : ExpressionNode
     /// </summary>
     private sealed class NullTolerantEqualityExpression(Expression left, Expression right, bool negated) : CompareExpression(left, right)
     {
+        internal override bool RejectsNull(Func<Expression, Expression?, bool> nullWithColumn, bool negate) => false;
+
         public override bool? Run(RuntimeContext runtime)
         {
             var l = this.Left.Run(runtime);

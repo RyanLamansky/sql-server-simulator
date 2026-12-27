@@ -38,7 +38,8 @@ partial class Selection
     /// A derived table's or CTE's block (<see cref="ParserContext.ForceSeekDefersBlock"/>)
     /// answers true instead of refusing a seek it can't make alone, and the
     /// query reading it judges the body again with its own predicates, as
-    /// real pushes them in (probed 2026-10-16 against SQL Server 2025).
+    /// real pushes them in (probed 2026-10-16 against SQL Server 2025). A
+    /// view's body, parsed as it is read, is left unjudged.
     /// </para>
     /// </summary>
     private static bool ValidateForcedSeeks(
@@ -55,7 +56,7 @@ partial class Selection
         var batch = context.Batch;
         if (batch.IsSkipping ? !batch.CompilingForRun : batch.CreateTimeBinding)
             return false;
-        if (batch.CreateTimeBindErrors is { Count: > 0 })
+        if (batch.CreateTimeBindErrors is { Count: > 0 } || context.DefiningModuleQuery != DefiningModuleQuery.None)
             return false;
         var defers = context.ForceSeekDefersBlock;
 
@@ -108,7 +109,9 @@ partial class Selection
             if (sources[i] is not { BackingTable: { } table } source || (source.ForcedAccessPath is null && source.WrittenHints?.IndexArguments is null))
                 continue;
             conjuncts ??= CollectConjuncts(excluders, joins);
-            if (HintsUnimpliedFilteredIndex(batch, source, i, sources, table, conjuncts))
+            // What the query reading a deferring block adds isn't known here,
+            // so its filtered index stands.
+            if (!defers && HintsUnimpliedFilteredIndex(context, source, i, sources, table, conjuncts))
                 throw SimulatedSqlException.ForceSeekPlanInfeasible();
             if (source.ForcedAccessPath is not { ForceSeek: true } && SpatialIndexHintRefusal(batch, source, i, sources, table, conjuncts) is { } spatialRefusal)
                 throw spatialRefusal;

@@ -292,7 +292,12 @@ internal sealed class ParserContext(SimulatedDbCommand command, BatchContext bat
     /// </summary>
     public bool ForceSeekDeferrable;
 
-    /// <summary>Whether the query block parsing defers its <c>FORCESEEK</c> refusal, taken from <see cref="ForceSeekDeferrable"/> as the block began.</summary>
+    /// <summary>
+    /// Whether the query block parsing defers its <c>FORCESEEK</c> refusal, taken
+    /// from <see cref="ForceSeekDeferrable"/> as the block began, or set by a
+    /// view's or inline function's body, which its caller's predicates reach
+    /// likewise (probed 2026-12-27 against SQL Server 2025).
+    /// </summary>
     public bool ForceSeekDefersBlock;
 
     /// <summary>
@@ -374,6 +379,9 @@ internal sealed class ParserContext(SimulatedDbCommand command, BatchContext bat
     public bool CommandMentionsOption => this.commandMentionsOption ??= this.Command.CommandText.Contains("option", StringComparison.OrdinalIgnoreCase);
 
     private bool? commandMentionsOption;
+
+    /// <summary>Whether an <c>OPTION (RECOMPILE)</c> may follow what has parsed: the command text spells both words.</summary>
+    public bool CommandMentionsRecompile => this.CommandMentionsOption && this.Command.CommandText.Contains("recompile", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// A <c>STRING_AGG</c> separator's Msg 8733 held until its SELECT
