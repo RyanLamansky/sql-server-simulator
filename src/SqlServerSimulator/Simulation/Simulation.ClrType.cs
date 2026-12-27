@@ -23,7 +23,7 @@ partial class Simulation
         "Trimming",
         "IL2026:RequiresUnreferencedCode",
         Justification = Clr.TrimmingJustification.RegisteredAssembly)]
-    private static bool ParseCreateClrType(ParserContext context, Schema schema, MultiPartName typeName)
+    private static bool ParseCreateClrType(ParserContext context, MultiPartName typeName)
     {
         if (context.GetNextRequired() is not Name nameWord || !nameWord.Value.Equals("NAME", StringComparison.OrdinalIgnoreCase))
             throw SimulatedSqlException.SyntaxErrorNear(context);
@@ -40,6 +40,7 @@ partial class Simulation
         if (context.Batch.IsSkipping)
             return true;
 
+        var schema = SchemaOfNewType(context, typeName);
         context.Batch.LockDefinitionName(schema, typeName.Leaf, DefinitionNameUse.Creates, types: true);
         if (schema.TableTypes.ContainsKey(typeName.Leaf) || schema.AliasTypes.ContainsKey(typeName.Leaf))
             throw SimulatedSqlException.TypeAlreadyExists(typeName.ToString());

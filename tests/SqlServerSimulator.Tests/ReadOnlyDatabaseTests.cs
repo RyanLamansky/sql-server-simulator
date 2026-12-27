@@ -89,7 +89,6 @@ public sealed class ReadOnlyDatabaseTests
     [DataRow("alter table other.dbo.t add extra int")]
     [DataRow("create index ix_t on other.dbo.t (label)")]
     [DataRow("create sequence other.dbo.s as int start with 1")]
-    [DataRow("create type other.dbo.ty from int")]
     [DataRow("create synonym other.dbo.syn for other.dbo.t")]
     public void CrossDatabaseDdl_AgainstReadOnlyTarget_RaisesMsg3906(string ddl)
         => WithReadOnlyOther().AssertSqlError(ddl, 3906, RefusalMessage);

@@ -43,26 +43,15 @@ partial class Simulation
             throw SimulatedSqlException.SyntaxErrorNear(context);
 
         var typeName = BatchContext.ParseObjectName(context);
-        if (!context.Batch.TryResolveCreateSchema(typeName, out var schema))
-            throw SimulatedSqlException.SpecifiedSchemaNameDoesNotExist(typeName.ImmediateQualifier ?? Database.DefaultSchemaName);
-        schema.Database.RejectWriteWhenReadOnly();
-        // Dual DDL gate for both type forms, in real's probed order: the
-        // database-scope CREATE TYPE permission (Msg 262 state 1), then ALTER on
-        // the target schema (Msg 2760).
-        if (!context.Batch.IsSkipping)
-        {
-            if (!PermissionEnforcement.HasDatabasePermission(context.Batch, schema.Database, Permission.CreateType))
-                throw SimulatedSqlException.DatabasePermissionDenied("CREATE TYPE", schema.Database.Name);
-            if (!PermissionEnforcement.HasSchemaAlterForCreate(context.Batch, schema))
-                throw SimulatedSqlException.SpecifiedSchemaNameDoesNotExist(schema.Name);
-        }
+        if (typeName.Count > 2)
+            throw SimulatedSqlException.TooManyTypeNamePrefixes(typeName.ToString());
 
         switch (context.GetNextRequired())
         {
             case ReservedKeyword { Keyword: Keyword.From }:
-                return TryParseCreateAliasType(context, schema, typeName);
+                return TryParseCreateAliasType(context, typeName);
             case ReservedKeyword { Keyword: Keyword.External }:
-                return ParseCreateClrType(context, schema, typeName);
+                return ParseCreateClrType(context, typeName);
             case ReservedKeyword { Keyword: Keyword.As }:
                 break;
             default:
@@ -75,7 +64,6 @@ partial class Simulation
         if (context.GetNextRequired() is not Operator { Character: '(' })
             throw SimulatedSqlException.SyntaxErrorNear(context);
 
-        var fullName = $"{schema.Name}.{typeName.Leaf}";
         var heapColumns = new List<HeapColumn?>();
         var pendingComputed = new List<(int Index, string Name, Expression Expression, bool Persisted, bool Nullable, string Definition)>();
         var pendingKeys = new List<(KeyConstraintKind Kind, string? Name, int[] FullOrdinals, bool? Clustered, IndexOptions Options, bool[] Descending)>();
@@ -162,6 +150,7 @@ partial class Simulation
         if (context.Batch.IsSkipping)
             return true;
 
+        var schema = SchemaOfNewType(context, typeName);
         context.Batch.LockDefinitionName(schema, typeName.Leaf, DefinitionNameUse.Creates, types: true);
         if (TypeNameIsTaken(context, schema, typeName))
             throw SimulatedSqlException.TypeAlreadyExists(typeName.ToString());
@@ -214,6 +203,25 @@ partial class Simulation
         ExtendedEvents.XeObjectEvents.Note(context.Batch, ExtendedEvents.XeEventKind.ObjectCreated, schema.Database, ExtendedEvents.XeObjectEvents.TypeIdOf(schema, typeName.Leaf), "TY", 0, typeName.Leaf);
         RecordDdlEvent(context, "CREATE_TYPE", schema.Name, typeName.Leaf, "TYPE");
         return true;
+    }
+
+    /// <summary>
+    /// The schema a running <c>CREATE TYPE</c> puts its type in, once the
+    /// session may create one there: Msg 2760 for one that doesn't exist, which
+    /// the batch may have created since it compiled, then the database-scope
+    /// CREATE TYPE permission (Msg 262 state 1), then ALTER on the schema
+    /// (Msg 2760).
+    /// </summary>
+    private static Schema SchemaOfNewType(ParserContext context, MultiPartName typeName)
+    {
+        if (!context.Batch.TryResolveCreateSchema(typeName, out var schema))
+            throw SimulatedSqlException.SpecifiedSchemaNameDoesNotExist(typeName.ImmediateQualifier ?? Database.DefaultSchemaName);
+        schema.Database.RejectWriteWhenReadOnly();
+        if (!PermissionEnforcement.HasDatabasePermission(context.Batch, schema.Database, Permission.CreateType))
+            throw SimulatedSqlException.DatabasePermissionDenied("CREATE TYPE", schema.Database.Name);
+        return PermissionEnforcement.HasSchemaAlterForCreate(context.Batch, schema)
+            ? schema
+            : throw SimulatedSqlException.SpecifiedSchemaNameDoesNotExist(schema.Name);
     }
 
     /// <summary>
@@ -290,7 +298,7 @@ partial class Simulation
             || name.Equals("time", StringComparison.OrdinalIgnoreCase)
             || name.Equals("datetimeoffset", StringComparison.OrdinalIgnoreCase);
 
-    private static bool TryParseCreateAliasType(ParserContext context, Schema schema, MultiPartName typeName)
+    private static bool TryParseCreateAliasType(ParserContext context, MultiPartName typeName)
     {
         // Cursor on FROM; advance to the base-type name. The base is a
         // built-in, optionally qualified by sys; a multi-word synonym folds to
@@ -426,6 +434,7 @@ partial class Simulation
             throw SimulatedSqlException.SyntaxErrorNear(context);
         if (context.Batch.IsSkipping)
             return true;
+        var schema = SchemaOfNewType(context, typeName);
         if (refusal is not null)
             throw refusal;
 

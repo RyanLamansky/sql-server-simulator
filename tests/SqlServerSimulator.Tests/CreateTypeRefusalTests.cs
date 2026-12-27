@@ -63,4 +63,23 @@ public sealed class CreateTypeRefusalTests
             "create table t (a int primary key); begin try alter table t drop constraint nope end try begin catch throw end catch"));
         CollectionAssert.AreEqual(new[] { 3728, 3727 }, Numbers(error));
     }
+
+    /// <summary>A batch may create the schema its type goes in, as the definition is judged compiling and the schema only running (probed 2026-12-27 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("as table (n int)")]
+    [DataRow("from varchar(20) not null")]
+    public void SchemaIsLookedUpAsTheStatementRuns(string definition)
+    {
+        AreEqual(1, new Simulation().ExecuteScalar($"if schema_id('x') is null exec ('create schema x'); create type x.t {definition}; select 1 from sys.types where name = 't' and schema_id = schema_id('x')"));
+        AreEqual("after", new Simulation().ExecuteScalar($"if 1 = 0 create type nosuch.t {definition}; select 'after'"));
+        new Simulation().AssertSqlError($"create type nosuch.t {definition}", 2760, "The specified schema name \"nosuch\" either does not exist or you do not have permission to use it.");
+    }
+
+    [TestMethod]
+    public void DefinitionIsJudgedBeforeTheSchema()
+    {
+        _ = new Simulation().AssertSqlError("create type nosuch.t as table (n nosuchtype)", 2715);
+        _ = new Simulation().AssertSqlError("create type nosuch.t as table (n int, n int)", 2705);
+        _ = new Simulation().AssertSqlError("create type nodb.x.t from int", 117);
+    }
 }
