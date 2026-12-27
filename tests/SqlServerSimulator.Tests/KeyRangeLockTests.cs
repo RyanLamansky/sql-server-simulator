@@ -876,6 +876,50 @@ public sealed class KeyRangeLockTests
     }
 
     /// <summary>
+    /// A predicate naming a whole unique key is read by that key, whatever
+    /// longer index its other columns lead (probed 2026-12-27 against SQL
+    /// Server 2025): the row's key alone is locked where it is there, and
+    /// other keys stay free to insert.
+    /// </summary>
+    [TestMethod]
+    [DataRow("select id from t with (holdlock) where id = 34 and owner = 1 and addr = 'one'", "KEY S 1")]
+    [DataRow("select id from t with (holdlock) where id = 35 and owner = 1 and addr = 'one'", "KEY RangeS-S 1")]
+    [DataRow("select id from t with (holdlock) where code = 34 and owner = 1 and addr = 'one'", "KEY S 2")]
+    [DataRow("select id from t with (holdlock) where id in (34, 36) and owner = 1 and addr = 'one'", "KEY S 2")]
+    [DataRow("select id from t with (updlock, holdlock) where id = 34 and owner = 1 and addr = 'one'", "KEY U 1")]
+    [DataRow("update t with (holdlock) set note = 'x' where id = 34 and owner = 1 and addr = 'one'", "KEY X 1")]
+    [DataRow("delete t with (holdlock) where id = 34 and owner = 1 and addr = 'one'", "KEY X 3")]
+    [DataRow("merge t with (holdlock) using (values (34)) s (i) on t.id = s.i and t.owner = 1 and t.addr = 'one' when matched then update set note = 'y';", "KEY X 1")]
+    public void AWholeUniqueKey_IsReadByThatKey(string statement, string locks)
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("""
+            create table t (id int not null primary key, owner int not null, addr varchar(50) not null, code int not null, note varchar(20) null, index i_owner (owner, addr), index u_code unique (code));
+            insert t select value * 2, 1, 'one', value * 2, null from generate_series(1, 200)
+            """);
+        using var reader = sim.CreateOpenConnection();
+        _ = reader.CreateCommand($"begin tran; {statement}").ExecuteScalar();
+        AreEqual(locks, reader.CreateCommand("select string_agg(concat(resource_type, ' ', request_mode, ' ', n), ', ') within group (order by request_mode) from (select resource_type, request_mode, count(*) n from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode) l").ExecuteScalar());
+        AreEqual(1, sim.ExecuteNonQuery("set lock_timeout 0; insert t values (1001, 1, 'one', 1001, null)"));
+    }
+
+    /// <summary>
+    /// A SERIALIZABLE read by a nonclustered index in the order its remaining
+    /// columns give fences the keys its predicate bounds, so that one queue's
+    /// reader leaves the others alone.
+    /// </summary>
+    [TestMethod]
+    public void AnOrderedReadOfOneIndexPrefix_FencesThatPrefix()
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("create table t (id int not null primary key, queue int not null, index iq (queue)); insert t select value * 2, value % 4 from generate_series(1, 200)");
+        using var reader = sim.CreateOpenConnection();
+        AreEqual(4, reader.CreateCommand("begin tran; select top 1 id from t with (holdlock) where queue = 2 order by id").ExecuteScalar());
+        AreEqual(1, sim.ExecuteNonQuery("set lock_timeout 0; insert t values (1001, 0)"));
+        _ = sim.AssertSqlError("set lock_timeout 0; insert t values (1003, 2)", 1222);
+    }
+
+    /// <summary>
     /// The victim of a deadlock over ranges read by a value of another type
     /// than the column's hears it is one, and lets the other session go on.
     /// </summary>

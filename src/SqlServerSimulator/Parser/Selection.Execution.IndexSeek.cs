@@ -750,8 +750,9 @@ internal sealed partial class Selection
     /// tuple), and extends one column further when a range bound lands on the
     /// key column right after the prefix (<c>a = 1 AND b BETWEEN 2 AND 5</c>).
     /// A prefix the predicate stops short of stays open, so <c>a = 1</c> alone
-    /// reads every <c>b</c> under <c>a = 1</c>. The longest prefix across all
-    /// keys / indexes wins, keys walked before indexes so a tie doesn't ride
+    /// reads every <c>b</c> under <c>a = 1</c>. A unique key pinned whole wins,
+    /// else the longest prefix across all
+    /// keys / indexes, keys walked before indexes so a tie doesn't ride
     /// on dictionary enumeration order, and a bound continuation breaks a tie
     /// between equal prefixes.
     /// </para>
@@ -790,8 +791,13 @@ internal sealed partial class Selection
             var continues = length < keyLength && bounds.ContainsKey(ordinals[length]);
             if (length == 0 && !continues)
                 continue;
-            if (best is null || length > bestLength || (length == bestLength && continues && !bestContinues))
+            // One whole unique key is the narrowest interval there is, as in
+            // TryComputeEqualityCandidates.
+            var whole = group is { IsUnique: true, Owner: not Storage.Index { Filter: not null } } && length == keyLength;
+            if (best is null || whole || length > bestLength || (length == bestLength && continues && !bestContinues))
                 (best, bestLength, bestContinues) = (group, length, continues);
+            if (whole)
+                break;
         }
 
         if (best is null)
@@ -2282,13 +2288,22 @@ internal sealed partial class Selection
 
         IndexSeekDiagnostics.Sink?.Add($"OrderedScan({table.Name})");
         // The ordered scan replaces the source's own enumerable, so a
-        // SERIALIZABLE reader's phantom fence has to be taken here. The
-        // ordered prefix isn't a value interval the range path can express
-        // (the pinned run plus an open-ended order column), so this is the
-        // whole-table fallback. The empty-result returns above skip it: a NULL
+        // SERIALIZABLE reader's phantom fence has to be taken here: the
+        // interval its conjuncts bound, as a seek's, or the whole table where
+        // they bound none. The empty-result returns above skip it: a NULL
         // pin or bound makes the predicate UNKNOWN for every row present and
         // future, so nothing can phantom into it.
-        batch.EnsureSerializableTableLock(table, plan);
+        if (plan.SerializableRangeMode is not null && orderedSeeks
+            && ComputeKeyFence(source, table, batch, outerResolver,
+                CollectColumnEqualities(source, conjuncts, allowCorrelatedColumnValue: true, null, table, batch, outerResolver),
+                CollectRangeBounds(source, conjuncts, allowCorrelatedColumnValue: true)) is { } interval)
+        {
+            SettleSerializablePhantomFence(table, plan, batch, interval);
+        }
+        else
+        {
+            batch.EnsureSerializableTableLock(table, plan);
+        }
         // With no residual WHERE every row the scan yields is a result row, so
         // the OFFSET's rows can be passed over where the scan reads them, as
         // real's Top over the ordered scan does.
@@ -4472,8 +4487,9 @@ internal sealed partial class Selection
     // against (a, b) seeks the (a, 5..] slice of the ordered view instead of
     // dragging a's whole bucket through the residual filter) — mirroring a real
     // index seek's predicate, which is an equality prefix plus at most one range
-    // column, everything deeper residual. The longest equality prefix still
-    // wins the index choice; a range continuation only breaks ties. A bound
+    // column, everything deeper residual. A whole unique key wins the index
+    // choice, holding one row a probe at most, and the longest equality prefix
+    // where none is equated; a range continuation only breaks ties. A bound
     // that fails to evaluate falls back to the pure equality seek; a NULL bound
     // seeks to empty (the range conjunct is UNKNOWN for every row, and it stays
     // in the residual WHERE).
@@ -4512,6 +4528,7 @@ internal sealed partial class Selection
 
         var bestLen = 0;
         var bestContinues = false;
+        var bestWhole = false;
         int[]? bestKeyOrdinals = null;
         Storage.Index? bestIndex = null;
         var bestClustered = false;
@@ -4523,7 +4540,7 @@ internal sealed partial class Selection
             while (len < ordinals.Length && ResolveComponent(ordinals[len]) is not null)
                 len++;
             var continues = len > 0 && len < ordinals.Length && bounds.ContainsKey(ordinals[len]);
-            if (len > bestLen || (len == bestLen && len > 0 && continues && !bestContinues))
+            if (IsBetter(len, continues, whole: len == ordinals.Length))
             {
                 bestLen = len;
                 bestContinues = continues;
@@ -4540,7 +4557,7 @@ internal sealed partial class Selection
             while (len < keyColumns.Length && ResolveComponent(keyColumns[len].StorageOrdinal) is not null)
                 len++;
             var continues = len > 0 && len < keyColumns.Length && bounds.ContainsKey(keyColumns[len].StorageOrdinal);
-            if (len > bestLen || (len == bestLen && len > 0 && continues && !bestContinues))
+            if (IsBetter(len, continues, whole: index is { IsUnique: true, Filter: null } && len == keyColumns.Length))
             {
                 bestLen = len;
                 bestContinues = continues;
@@ -4701,6 +4718,14 @@ internal sealed partial class Selection
                     return new(chosenKey, thenClustered: !bestClustered, ClusteredScan.Sort(table, reads, seeked));
             }
             return ClusteredScan.TurnDescending(table, chosenKey, thenClustered: !bestClustered, pinned: oneProbe ? bestLen : 0, reads, seeked, keys, sorted);
+        }
+
+        bool IsBetter(int len, bool continues, bool whole)
+        {
+            if (len == 0 || bestWhole)
+                return false;
+            bestWhole = whole;
+            return whole || len > bestLen || (len == bestLen && continues && !bestContinues);
         }
 
         // Resolves (and memoizes) the probe components for one column, but only
