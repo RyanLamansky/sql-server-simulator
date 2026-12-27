@@ -1093,7 +1093,9 @@ partial class Simulation
     /// <summary>
     /// The <see cref="HeapTable.Columns"/> indices a filter reads; a name the
     /// table lacks is Msg 207, which real reports ahead of the key columns'
-    /// own Msg 1911.
+    /// own Msg 1911, and one qualified by anything but the table's name alone,
+    /// its schema included, Msg 4104 (probed 2026-12-27 against SQL Server
+    /// 2025).
     /// </summary>
     internal static int[] BindFilterColumns(BatchContext batch, HeapTable table, BooleanExpression filter)
     {
@@ -1102,6 +1104,9 @@ partial class Simulation
         MultiPartName? missing = null;
         filter.VisitOperandExpressions(operand => operand.VisitColumnReferences(reference =>
         {
+            // A temporary table is another name to its own filters (probed
+            // 2026-12-27 against SQL Server 2025).
+            RejectOtherQualifier(batch.CurrentDatabase, reference, table.Name.StartsWith('#') ? "" : table.Name);
             var found = Array.FindIndex(table.Columns, column => collation.Equals(column.Name, reference.Leaf));
             if (found < 0)
                 missing ??= reference;
@@ -1109,6 +1114,22 @@ partial class Simulation
                 ordinals.Add(found);
         }));
         return missing is { } unresolved ? throw SimulatedSqlException.InvalidColumnName(unresolved) : [.. ordinals];
+    }
+
+    /// <summary>
+    /// Whether a column in a table's own definition is qualified by something
+    /// other than the table's name alone, the one form that binds there. A
+    /// restore takes any: a rename leaves the name a definition was written
+    /// with.
+    /// </summary>
+    internal static bool HasOtherQualifier(Database database, MultiPartName column, string tableName) =>
+        column.Count > 1 && !(column.Count == 2 && database.Collation.Equals(column.ImmediateQualifier!, tableName)) && database.RestoringConnection is null;
+
+    /// <summary>Raises Msg 4104 for a column <see cref="HasOtherQualifier"/> tells of.</summary>
+    internal static void RejectOtherQualifier(Database database, MultiPartName column, string tableName)
+    {
+        if (HasOtherQualifier(database, column, tableName))
+            throw SimulatedSqlException.MultiPartIdentifierCouldNotBeBound(column.ToString());
     }
 
     /// <summary>

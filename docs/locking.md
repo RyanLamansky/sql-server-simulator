@@ -1196,6 +1196,8 @@ Two transactions each changing the object the other changed deadlock, the victim
 
 A change that comes to nothing, by finding nothing to drop or by its error, keeps the table's Sch-M to the transaction's end but not its name (`Simulation.LetChangedTableNameGo`), so a read of `sys.tables` goes on beside it.
 
+**Not modeled yet:** the name a statement creates isn't locked for a `CHECK` or other named constraint, an XML schema collection, a rule, a DDL trigger, a full-text catalog, a filegroup, an msdb job or a user message, so two sessions creating one of them at the same moment can both succeed.
+
 ## Security changes across transactions
 
 A change to a principal, a role's members, a permission, a schema or an owner keeps what it changed from other sessions to its transaction's end, as a definition's does.

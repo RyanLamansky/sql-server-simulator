@@ -35,6 +35,26 @@ public sealed class BackupRestoreTests
     }
 
     /// <summary>
+    /// A definition naming its table keeps the name the table had when it was
+    /// written, and two checks of one column, which <c>CREATE TABLE</c> takes
+    /// beside the columns alone, each come back.
+    /// </summary>
+    [TestMethod]
+    public void Restore_ATableWhoseDefinitionsNameItsOldName()
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches(
+            "create database d",
+            "use d; create table t (a int, b int, check (a > 0), constraint c2 check (a < 100), constraint c3 check (t.b > 0), k as t.a + 1); create index i on t (a) where t.b > 0",
+            "use d; insert t (a, b) values (1, 2); exec sp_rename 't', 'u'",
+            "use master; backup database d to disk = 'd.bak'; drop database d; restore database d from disk = 'd.bak'");
+        AreEqual("1,2,2", simulation.ExecuteScalar("select concat(a, ',', b, ',', k) from d.dbo.u with (index(i)) where b > 0"));
+        AreEqual("([t].[b]>(0))", simulation.ExecuteScalar("select filter_definition from d.sys.indexes where name = 'i'"));
+        foreach (var refused in (string[])["insert d.dbo.u (a, b) values (0, 1)", "insert d.dbo.u (a, b) values (100, 1)", "insert d.dbo.u (a, b) values (2, 0)"])
+            _ = simulation.AssertSqlError(refused, 547);
+    }
+
+    /// <summary>
     /// A <c>large value types out of row</c> table a restore creates keeps
     /// its short values off the row as the backed-up one held them, so
     /// reading one still reads a LOB page.

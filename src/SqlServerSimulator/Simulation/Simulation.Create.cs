@@ -259,6 +259,7 @@ partial class Simulation
             {
                 if (heapColumns[i] is { } existing && context.Batch.CurrentDatabase.Collation.Equals(existing.Name, reference.Leaf))
                 {
+                    RejectOtherQualifier(context.Batch.CurrentDatabase, reference, tableName.Leaf);
                     return existing.Computed is not null
                         ? throw SimulatedSqlException.ComputedColumnReferencedInComputed(existing.Name, tableName.Leaf)
                         : existing.Type;
@@ -3788,7 +3789,7 @@ partial class Simulation
             if (shape.Column is not { } name)
                 return true;
             var collation = state.Batch.CurrentDatabase.Collation;
-            if (name.ImmediateQualifier is { } qualifier && state.Table is { } table && !collation.Equals(qualifier, table))
+            if (state.Table is { } table && HasOtherQualifier(state.Batch.CurrentDatabase, name, table))
             {
                 (state.Errors ??= []).Add(SimulatedSqlException.MultiPartIdentifierCouldNotBeBound(name.ToString()));
                 return true;

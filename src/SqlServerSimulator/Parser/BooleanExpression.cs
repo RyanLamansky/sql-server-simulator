@@ -120,7 +120,7 @@ internal abstract partial class BooleanExpression : ExpressionNode
     {
         while (column is Parenthesized paren)
             column = paren.Wrapped;
-        if (column is Reference { ReferencedName.Count: 1 } reference && IsFilterConstant(constant))
+        if (column is Reference reference && IsFilterConstant(constant))
             visitor(reference.ReferencedName, constant);
     }
 
@@ -135,7 +135,7 @@ internal abstract partial class BooleanExpression : ExpressionNode
     {
         while (operand is Parenthesized paren)
             operand = paren.Wrapped;
-        return operand is Reference { ReferencedName.Count: 1 };
+        return operand is Reference;
     }
 
     private static bool IsFilterConstant(Expression operand) => operand switch
@@ -146,17 +146,19 @@ internal abstract partial class BooleanExpression : ExpressionNode
         _ => operand.PureConversionOperand is { } converted && IsFilterConstant(converted),
     };
 
-    // Renders one comparison / IN operand: a single-part column reference as
-    // [name], or an otherwise constant-foldable side as its literal. Returns
+    // Renders one comparison / IN operand: a column reference as [name], or
+    // [table].[name] where it is written so, or an otherwise constant-foldable side as its literal. Returns
     // false for anything that isn't a bare column or a constant.
     private static bool TryAppendFilterOperand(StringBuilder sb, Expression operand, BatchContext batch)
     {
         while (operand is Parenthesized paren)
             operand = paren.Wrapped;
 
-        if (operand is Reference reference && reference.ReferencedName.Count == 1)
+        if (operand is Reference { ReferencedName: var name })
         {
-            _ = sb.Append('[').Append(reference.ReferencedName.Leaf).Append(']');
+            if (name.ImmediateQualifier is { } table)
+                _ = sb.Append('[').Append(table).Append("].");
+            _ = sb.Append('[').Append(name.Leaf).Append(']');
             return true;
         }
 
@@ -2037,8 +2039,15 @@ internal abstract partial class BooleanExpression : ExpressionNode
             {
                 if (i > 0)
                     _ = sb.Append(" AND ");
+                // An IN among other conditions has parentheses of its own
+                // (probed 2026-12-27 against SQL Server 2025).
+                var isIn = this.Operands[i] is InExpression;
+                if (isIn)
+                    _ = sb.Append('(');
                 if (!this.Operands[i].TryAppendFilterDefinition(sb, batch))
                     return false;
+                if (isIn)
+                    _ = sb.Append(')');
             }
             return true;
         }

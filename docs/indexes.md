@@ -553,6 +553,7 @@ The canonical form (probe-confirmed verbatim against SQL Server 2025):
 - a negative literal folds correctly — the parser builds `-1` as `0 - 1`, and operand rendering constant-folds the value side via `Run`, so `x = -1` → `([x]=(-1))`;
 - `IN` renders each element parenthesized inside the list (`status in (1,2,3)` → `([status] IN ((1), (2), (3)))`).
 
+A column may be qualified by its table's name alone, which the definition keeps (`([t].[b] IS NOT NULL)`); a schema before it, or another name, is Msg 4104, as in a `CHECK` (probed 2026-12-27 against SQL Server 2025).
 Any node outside that grammar returns `false`, so `RenderFilterDefinition` yields NULL and the catalog reports NULL with `has_filter` still set — those shapes (`OR`, `NOT`, `BETWEEN`, function calls) are exactly the ones a real server rejects at CREATE for a filtered index, so a NULL there never hides a definition a real server would have stored.
 
 ## Existing-data validation at CREATE

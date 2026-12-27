@@ -162,4 +162,57 @@ public sealed class FilteredStatisticsTests
         _ = simulation.ExecuteNonQuery("create statistics e on t (a) where b = 9");
         IsEmpty(simulation.ExecuteReader("dbcc show_statistics('t','e') with histogram, no_infomsgs").EnumerateRecords());
     }
+
+    /// <summary>
+    /// A filter's column may be qualified by its table's name alone, which
+    /// the stored definition keeps; anything more is Msg 4104 (probed
+    /// 2026-12-27 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("t.b is not null", "([t].[b] IS NOT NULL)")]
+    [DataRow("T.B > 1", "([T].[B]>(1))")]
+    [DataRow("t.b in (1, 2) and [t].s = 'x'", "(([t].[b] IN ((1), (2))) AND [t].[s]='x')")]
+    [DataRow("app.t.b > 1", null)]
+    [DataRow("other.b > 1", null)]
+    public void AColumnQualifiedByItsTable(string filter, string? definition)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches("create schema app", "create table app.t (a int, b int, s varchar(10)); insert app.t values (1, 2, 'x'), (2, null, 'y')");
+        foreach (var create in (string[])["create index i on app.t (a)", "create statistics st on app.t (a)"])
+        {
+            if (definition is null)
+                _ = simulation.AssertSqlError($"{create} where {filter}", 4104);
+            else
+                _ = simulation.ExecuteNonQuery($"{create} where {filter}");
+        }
+
+        if (definition is null)
+            return;
+        AreEqual(definition, simulation.ExecuteScalar("select filter_definition from sys.indexes where name = 'i'"));
+        AreEqual(definition, simulation.ExecuteScalar("select filter_definition from sys.stats where name = 'st'"));
+        AreEqual(1, simulation.ExecuteScalar("select a from app.t with (index(i)) where b is not null and b > 1 and b in (1, 2) and s = 'x'"));
+    }
+
+    [TestMethod]
+    [Description("A temporary table has another name to its own filters.")]
+    public void ATemporaryTablesFilter_TakesNoQualifier()
+        => _ = new Simulation().AssertSqlError("create table #t (a int); create index i on #t (a) where #t.a > 0", 4104);
+
+    /// <summary>A check and a computed column take the same qualifier and refuse the same ones.</summary>
+    [TestMethod]
+    [DataRow("alter table app.t add check (t.b > 0)", 0)]
+    [DataRow("alter table app.t add k as t.b + 1", 0)]
+    [DataRow("create table app.u (a int check (u.a > 0), k as u.a + 1)", 0)]
+    [DataRow("alter table app.t add check (app.t.b > 0)", 4104)]
+    [DataRow("alter table app.t add k as other.b + 1", 4104)]
+    [DataRow("create table app.u (a int, k as other.a + 1)", 4104)]
+    public void ADefinitionsColumnQualifiedByItsTable(string statement, int number)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches("create schema app", "create table app.t (a int, b int)");
+        if (number == 0)
+            _ = simulation.ExecuteNonQuery(statement);
+        else
+            _ = simulation.AssertSqlError(statement, number);
+    }
 }

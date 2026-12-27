@@ -410,10 +410,13 @@ partial class DatabaseImage
         var sql = new StringBuilder("CREATE TABLE ").Append(qualified).Append(" (");
         var defaultIds = new List<int>();
         var checkIds = new List<int>();
-        // A column's CHECK declared with the table goes inline; one added later
-        // runs as its own ALTER TABLE, which reads the single column it checks
-        // as its column all the same.
-        var columnChecks = table.CheckConstraints.Where(check => check.InlineColumn is not null && check.CreateDate == table.CreateDate).ToList();
+        // A column's CHECK declared with the table goes inline; another over
+        // the same column, which CREATE TABLE takes beside the columns alone,
+        // and one added later run as an ALTER TABLE of their own, which reads
+        // the single column each checks as its column all the same.
+        var columnChecks = table.CheckConstraints
+            .Where(check => check.InlineColumn is not null && check.CreateDate == table.CreateDate)
+            .DistinctBy(static check => check.InlineColumn!, database.Collation).ToList();
         for (var c = 0; c < table.Columns.Length; c++)
         {
             var column = table.Columns[c];

@@ -477,6 +477,7 @@ partial class Simulation
             {
                 if (collation.Equals(existing.Name, reference.Leaf))
                 {
+                    RejectOtherQualifier(batch.CurrentDatabase, reference, table.Name);
                     return existing.Computed is not null
                         ? throw SimulatedSqlException.ComputedColumnReferencedInComputed(existing.Name, table.Name)
                         : existing.Type;
@@ -486,6 +487,7 @@ partial class Simulation
             {
                 if (heapColumns[i] is { } sibling && collation.Equals(sibling.Name, reference.Leaf))
                 {
+                    RejectOtherQualifier(batch.CurrentDatabase, reference, table.Name);
                     return sibling.Computed is not null
                         ? throw SimulatedSqlException.ComputedColumnReferencedInComputed(sibling.Name, table.Name)
                         : sibling.Type;
