@@ -792,6 +792,10 @@ public sealed class SetOperationTests
         simulation.AssertSqlError("(select top 1 1 a order by 1) union (select 2)", 156, "Incorrect syntax near the keyword 'order'.");
         simulation.AssertSqlError("select 1 union (select top 1 2 a order by 1)", 156, "Incorrect syntax near the keyword 'order'.");
         simulation.AssertSqlError("(select top 1 1 a order by 1)", 156, "Incorrect syntax near the keyword 'order'.");
+        // After a WHERE, GROUP BY or HAVING too.
+        simulation.AssertSqlError("(select top 1 1 a where 1 = 1 order by 1) union (select 2)", 156, "Incorrect syntax near the keyword 'order'.");
+        simulation.AssertSqlError("(select top 1 name from sys.objects group by name order by name)", 156, "Incorrect syntax near the keyword 'order'.");
+        simulation.AssertSqlError("(select top 1 count(*) c from sys.objects having count(*) > 0 order by c)", 156, "Incorrect syntax near the keyword 'order'.");
     }
 
     /// <summary>

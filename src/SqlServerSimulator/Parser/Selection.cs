@@ -3359,15 +3359,6 @@ internal sealed partial class Selection
     private static void ConsumeWhereAndOrderBy(ParserContext context, FromClause fromClause, bool allowOrderBy, QueryScope scope, FromSource[] localSources, List<Expression>? fromlessProjection = null, Token? selectKeyword = null)
     {
         using var clause = ParserScope.Enter(ref context.InliningClause, InliningClause.Other);
-        // A parenthesized INSERT source's own query may not carry an ORDER BY
-        // (Msg 156 on the keyword); a derived table or subquery nested inside
-        // it parses at its own position and keeps the ordinary rules.
-        if ((scope.RefusesTrailingClauses || RefusesParenthesizedOrderBy(context, scope))
-            && context.Token is ReservedKeyword { Keyword: Keyword.Order } orderKeyword)
-        {
-            throw SimulatedSqlException.SyntaxErrorNearKeyword(orderKeyword);
-        }
-
         // WHERE / GROUP BY / HAVING reject windowed functions (Msg 4108) and
         // NEXT VALUE FOR (Msg 11720). Toggle the parser-context flags for the
         // duration of those parses; ORDER BY (which DOES allow windows but
@@ -3436,6 +3427,15 @@ internal sealed partial class Selection
         // recognized here only in the clause shape (`WINDOW <name> AS (`).
         if (IsWindowClauseAhead(context))
             ParseWindowClause(context);
+
+        // A parenthesized INSERT source's own query may not carry an ORDER BY
+        // (Msg 156 on the keyword); a derived table or subquery nested inside
+        // it parses at its own position and keeps the ordinary rules.
+        if ((scope.RefusesTrailingClauses || RefusesParenthesizedOrderBy(context, scope))
+            && context.Token is ReservedKeyword { Keyword: Keyword.Order } orderKeyword)
+        {
+            throw SimulatedSqlException.SyntaxErrorNearKeyword(orderKeyword);
+        }
 
         // Skip ORDER BY when this branch is part of a set-op chain — the
         // top-level driver consumes it after combining branches and applies
