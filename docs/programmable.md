@@ -200,6 +200,7 @@ Last, `SCHEMABINDING` and `NATIVE_COMPILATION` must come together on a procedure
 ## Parameter lists and return types
 
 What real refuses in a module's declaration, and where it reports it (probed 2026-09-30 against SQL Server 2025):
+- **A parameter is `@name [AS] type [NULL | NOT NULL] [= default]`** in every list, a table-valued one included; `NOT NULL` is Msg 11555 outside a natively compiled module, reported for the first alone (`ParameterGrammarTests`; probed 2026-12-27).
 - **Msg 346** (class 15) for `READONLY` on a parameter that isn't table-valued — any function kind, a procedure, an `sp_executesql` declaration — at the parameter's own line.
   The keyword comes after a default and closes the declaration: `@p int READONLY OUTPUT` is Msg 102 at the `OUTPUT`.
 - **Msg 2715** state 3 for a parameter's, variable's or function return's type that doesn't resolve, each followed by an informational **Msg 2724** state 2 naming it (a column's Msg 2715 is state 6 and alone).

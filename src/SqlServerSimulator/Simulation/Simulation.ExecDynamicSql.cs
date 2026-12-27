@@ -434,8 +434,8 @@ partial class Simulation
                             throw refused.PinLine(0);
                         }
                     }
-                    var initialValue = BindParameterValue(bound[i]!.Value, param.Type, param.DeclaredMaxLength, procedure: "");
-                    var slot = new VariableSlot(param.Type, param.DeclaredMaxLength, initialValue, parameter: null);
+                    var slot = param.NewSlot();
+                    slot.Assign(BindParameterValue(bound[i]!.Value, param.Type, param.DeclaredMaxLength, procedure: ""));
                     preDeclared[param.Name] = slot;
                     if (param.IsOutput && boundOutputSlots[i] is { } caller)
                         outputBindings.Add((param, caller));
@@ -560,7 +560,7 @@ partial class Simulation
             if (parameter.TableType is { } tableType)
                 tableVariables[parameter.Name] = CloneTableValuedArgument(tableType, parameter.Name, outerBatch, supplied: null);
             else
-                variables[parameter.Name] = new VariableSlot(parameter.Type, parameter.DeclaredMaxLength, SqlValue.Null(parameter.Type), parameter: null);
+                variables[parameter.Name] = parameter.NewSlot();
         }
         var statementBatch = new BatchContext(command, variables, new ProcFrame("<dynamic-sql>", isDynamicSql: true), tableVariables);
         if (this.CompileBatch(CompileContextFor(statementBatch, command), key: null, out _) is not { } compileError)
@@ -754,6 +754,7 @@ partial class Simulation
             if (defContext.Token is not AtPrefixedString name)
                 throw SimulatedSqlException.SyntaxErrorNear(defContext);
             defContext.MoveNextRequired();
+            StepPastParameterAs(defContext);
 
             // A user-defined table type declares a table-valued parameter,
             // whose grammar takes READONLY (Msg 352 without it) and nothing
@@ -761,6 +762,7 @@ partial class Simulation
             // 2026-10-04 against SQL Server 2025).
             if (TryResolveTableTypeParameter(defContext, out _) is { } tableType)
             {
+                ReadParameterNullability(defContext, name, declarationErrors);
                 if (defContext.Token is not UnquotedString { ContextualKeyword: ContextualKeyword.ReadOnly })
                 {
                     throw defContext.Token is Operator { Character: '=' } or UnquotedString { ContextualKeyword: ContextualKeyword.Output or ContextualKeyword.Out }
@@ -785,15 +787,19 @@ partial class Simulation
             // Type parsing reuses the procedure-parameter type grammar.
             SqlType type;
             int? declaredMaxLength;
+            (XmlSchemaCollection Collection, bool Document)? xmlType = null;
+            var typeResolved = true;
             try
             {
-                (type, declaredMaxLength) = ParseSpExecuteSqlParamType(defContext, parameters.Count + 1, "@" + name.Value);
+                (type, declaredMaxLength, _) = ParseProcedureParameterType(defContext, parameters.Count + 1, "@" + name.Value, out xmlType);
             }
             catch (SimulatedSqlException error) when (error.Number == 2715)
             {
                 declarationErrors.Add(error);
                 (type, declaredMaxLength) = (SqlType.Int32, null);
+                typeResolved = false;
             }
+            ReadParameterNullability(defContext, name, typeResolved ? declarationErrors : null);
 
             // A default comes before OUTPUT and is a constant, as a procedure
             // parameter's is: `@p int = 5 OUTPUT` (probed 2026-09-25 against
@@ -802,11 +808,6 @@ partial class Simulation
             if (defContext.Token is Operator { Character: '=' })
             {
                 defaultValue = ParseSpExecuteSqlParamDefault(defContext);
-                defContext.MoveNextRequired();
-            }
-            if (defContext.Token is ReservedKeyword { Keyword: Keyword.Not } && defContext.GetNextRequired() is ReservedKeyword { Keyword: Keyword.Null })
-            {
-                declarationErrors.Add(SimulatedSqlException.NotNullParameterNotSupported("@" + name.Value));
                 defContext.MoveNextRequired();
             }
             var readOnly = NoteReadOnlyScalarParameter(defContext, name, declarationErrors);
@@ -822,7 +823,7 @@ partial class Simulation
             // Server 2025).
             if (parameters.Exists(declared => BatchContext.VariableNameComparer.Equals(declared.Name, name.Value)))
                 throw SimulatedSqlException.VariableAlreadyDeclared(name.Value);
-            parameters.Add(new SpExecuteSqlParam(name.Value, type, declaredMaxLength, isOutput, defaultValue));
+            parameters.Add(new SpExecuteSqlParam(name.Value, type, declaredMaxLength, isOutput, defaultValue, xml: xmlType));
 
             if (defContext.Token is Operator { Character: ',' })
             {
@@ -894,44 +895,6 @@ partial class Simulation
             AtPrefixedString variable => throw SimulatedSqlException.MustDeclareScalarVariable(variable.Value),
             _ => throw SimulatedSqlException.SyntaxErrorNear(context),
         };
-    }
-
-    /// <summary>
-    /// Parses a parameter type inside an sp_executesql parameter-declaration
-    /// string. Shape mirrors <see cref="ParseProcedureParameterType"/> but
-    /// without the optional default expression.
-    /// </summary>
-    private static (SqlType Type, int? DeclaredMaxLength) ParseSpExecuteSqlParamType(ParserContext context, int ordinal, string parameterName)
-    {
-        var (qualifiedTypeName, typeName) = TypeNameSynonyms.ReadTypeName(context);
-        context.MoveNextOptional();
-
-        int? declaredMaxLength = null;
-        int? declaredScale = null;
-        if (context.Token is Operator { Character: '(' })
-        {
-            _ = context.GetNextRequired();
-            declaredMaxLength = TypeNameSynonyms.ReadFirstTypeArgument(context, columnDefinition: false);
-            switch (context.GetNextRequired())
-            {
-                case Operator { Character: ',' }:
-                    _ = context.GetNextRequired();
-                    declaredScale = TypeNameSynonyms.ReadSecondTypeArgument(context, typeName);
-                    if (context.GetNextRequired() is not Operator { Character: ')' })
-                        throw SimulatedSqlException.SyntaxErrorNear(context);
-                    break;
-                case Operator { Character: ')' }:
-                    break;
-                default:
-                    throw SimulatedSqlException.SyntaxErrorNear(context);
-            }
-            context.MoveNextOptional();
-        }
-
-        var (resolvedType, resolvedMaxLength, _, _) = ResolveTypeReference(
-            context.Batch, qualifiedTypeName, typeName, declaredMaxLength, declaredScale,
-            index: ordinal, TypeSpecSite.Scalar, columnName: parameterName);
-        return (resolvedType, resolvedMaxLength);
     }
 
     /// <summary>
@@ -1165,7 +1128,7 @@ partial class Simulation
     /// sp_executesql params have no defaults — every declared param must be
     /// bound by a positional/named arg.
     /// </summary>
-    private readonly struct SpExecuteSqlParam(string name, SqlType type, int? declaredMaxLength, bool isOutput, SqlValue? defaultValue, TableType? tableType = null)
+    private readonly struct SpExecuteSqlParam(string name, SqlType type, int? declaredMaxLength, bool isOutput, SqlValue? defaultValue, TableType? tableType = null, (XmlSchemaCollection Collection, bool Document)? xml = null)
     {
         public readonly string Name = name;
         public readonly SqlType Type = type;
@@ -1183,5 +1146,12 @@ partial class Simulation
 
         /// <summary>The declaration's constant default, which an unsupplied parameter takes in place of Msg 8178.</summary>
         public readonly SqlValue? Default = defaultValue;
+
+        /// <summary>The collection an <c>xml(…)</c> parameter is typed by, and whether as a document.</summary>
+        public readonly (XmlSchemaCollection Collection, bool Document)? Xml = xml;
+
+        /// <summary>The parameter's variable, NULL as yet.</summary>
+        public VariableSlot NewSlot() =>
+            new(this.Type, this.DeclaredMaxLength, SqlValue.Null(this.Type), parameter: null) { XmlSchemaCollection = this.Xml?.Collection, XmlDocument = this.Xml?.Document ?? false };
     }
 }

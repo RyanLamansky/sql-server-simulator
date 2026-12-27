@@ -200,6 +200,10 @@ partial class Simulation
         if (context.Token is ReservedKeyword { Keyword: Keyword.External })
             return ParseClrProcedureTail(context, schema, procName, groupNumber, parameters, declarationErrors, executeAsClause, options.RefusedByExternalModule, isAlter, createOrAlter);
 
+        // A natively compiled module's parameters are the ones NOT NULL is for.
+        if (nativelyCompiled)
+            _ = declarationErrors.RemoveAll(static held => held.Number == 11555);
+
         // Empty body is legal — `CREATE PROC p AS` with nothing after AS
         // succeeds in real SQL Server. The body capture below produces an
         // empty string, which the per-call invocation handles cleanly.
@@ -466,6 +470,7 @@ partial class Simulation
             throw SimulatedSqlException.SyntaxErrorNear(context);
         var name = variable.Value;
         context.MoveNextRequired();
+        StepPastParameterAs(context);
 
         // Cursor parameter: `@c CURSOR VARYING OUTPUT`, the two options
         // required and in that order (Msg 1051 otherwise; probed 2026-09-29
@@ -497,6 +502,7 @@ partial class Simulation
                 throw SimulatedSqlException.SyntaxErrorNear(context);
             if (context.Token is UnquotedString { ContextualKeyword: ContextualKeyword.Output or ContextualKeyword.Out })
                 throw SimulatedSqlException.SyntaxErrorNear(context);
+            ReadParameterNullability(context, variable, declarationErrors);
             if (context.Token is not UnquotedString { ContextualKeyword: ContextualKeyword.ReadOnly })
                 throw SimulatedSqlException.TableValuedParameterMustBeReadOnly("@" + name);
             context.MoveNextRequired();
@@ -531,6 +537,7 @@ partial class Simulation
         // against SQL Server 2025).
         if (context.Token is ReservedKeyword { Keyword: Keyword.Varying })
             throw SimulatedSqlException.SyntaxErrorNearText("varying");
+        ReadParameterNullability(context, variable, typeResolved ? declarationErrors : null);
 
         Expression? defaultExpression = null;
         if (context.Token is Operator { Character: '=' })
@@ -560,6 +567,36 @@ partial class Simulation
             XmlSchemaCollection = xmlType?.Collection,
             XmlDocument = xmlType?.Document ?? false,
         };
+    }
+
+    /// <summary>Steps past the <c>AS</c> a parameter's type may follow, as a variable's may (probed 2026-12-27 against SQL Server 2025).</summary>
+    private static void StepPastParameterAs(ParserContext context)
+    {
+        if (context.Token is ReservedKeyword { Keyword: Keyword.As })
+            context.MoveNextRequired();
+    }
+
+    /// <summary>
+    /// Steps past a parameter's <c>NULL</c>, which says nothing, or its <c>NOT
+    /// NULL</c>, whose Msg 11555 joins <paramref name="declarationErrors"/>,
+    /// the list's first alone, unless its type didn't resolve; either stands between the type and the
+    /// default (probed 2026-12-27 against SQL Server 2025).
+    /// </summary>
+    private static void ReadParameterNullability(ParserContext context, AtPrefixedString parameter, List<SimulatedSqlException>? declarationErrors)
+    {
+        var refused = context.Token is ReservedKeyword { Keyword: Keyword.Not };
+        if (refused)
+            context.MoveNextRequired();
+        if (context.Token is ReservedKeyword { Keyword: Keyword.Null })
+        {
+            context.MoveNextRequired();
+            if (refused && declarationErrors?.Exists(static held => held.Number == 11555) == false)
+                declarationErrors.Add(SimulatedSqlException.NotNullParameterNotSupported("@" + parameter.Value));
+        }
+        else if (refused)
+        {
+            throw SimulatedSqlException.SyntaxErrorNear(context);
+        }
     }
 
     /// <summary>

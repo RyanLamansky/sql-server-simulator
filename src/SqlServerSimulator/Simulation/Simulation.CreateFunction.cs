@@ -960,6 +960,7 @@ partial class Simulation
             throw SimulatedSqlException.SyntaxErrorNear(context);
         var name = variable.Value;
         context.MoveNextRequired();
+        StepPastParameterAs(context);
 
         // A user-defined table type makes a table-valued parameter, which
         // takes no default (a written one is Msg 206 against the type) and
@@ -975,6 +976,7 @@ partial class Simulation
                     Expression.IsUntypedNullLiteral(written) ? "NULL" : SimulatedSqlException.FamilyRootName(written.GetSqlType(context.Batch, NoColumnTypeResolver)),
                     tableType.Name);
             }
+            ReadParameterNullability(context, variable, declarationErrors);
             if (context.Token is not UnquotedString { ContextualKeyword: ContextualKeyword.ReadOnly })
                 throw SimulatedSqlException.TableValuedParameterMustBeReadOnly("@" + name);
             context.MoveNextRequired();
@@ -1002,6 +1004,7 @@ partial class Simulation
         // As a procedure parameter's (probed 2026-10-06 against SQL Server 2025).
         if (context.Token is ReservedKeyword { Keyword: Keyword.Varying })
             throw SimulatedSqlException.SyntaxErrorNearText("varying");
+        ReadParameterNullability(context, variable, typeResolved ? declarationErrors : null);
 
         Expression? defaultExpression = null;
         if (context.Token is Operator { Character: '=' })
