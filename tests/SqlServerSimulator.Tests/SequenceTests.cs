@@ -10,6 +10,8 @@ namespace SqlServerSimulator;
 [TestClass]
 public sealed class SequenceTests
 {
+    public TestContext TestContext { get; set; } = null!;
+
     [TestMethod]
     public void NextValueFor_FirstCall_ReturnsStartValue()
     {
@@ -968,5 +970,34 @@ public sealed class SequenceTests
             "11707:The cache size for sequence object 't' has been set to NO CACHE.",
         }, messages);
         AreEqual("1:1", connection.CreateCommand("select concat(cast(is_cached as int), ':', cache_size) from sys.sequences where name = 's'").ExecuteScalar());
+    }
+
+    /// <summary>
+    /// Sessions drawing from one sequence at once each get their own values,
+    /// by <c>NEXT VALUE FOR</c>, a column's default and
+    /// <c>sp_sequence_get_range</c> alike.
+    /// </summary>
+    [TestMethod]
+    public void SessionsDrawingAtOnce_GetTheirOwnValues()
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches(
+            "create sequence s as bigint start with 1 increment by 1",
+            "create table t (id bigint not null primary key default next value for s, i int)");
+        const int Sessions = 8, Rounds = 150;
+        _ = Parallel.For(0, Sessions, new ParallelOptions { MaxDegreeOfParallelism = Sessions, CancellationToken = TestContext.CancellationToken }, session =>
+        {
+            using var connection = simulation.CreateOpenConnection();
+            using var insert = connection.CreateCommand("insert t (i) select value from generate_series(1, 20); insert t (id) values (next value for s)");
+            using var range = connection.CreateCommand("declare @first sql_variant; exec sp_sequence_get_range 's', 5, @first out; insert t (id) select cast(@first as bigint) + value from generate_series(0, 4)");
+            for (var round = 0; round < Rounds; round++)
+            {
+                _ = insert.ExecuteNonQuery();
+                _ = range.ExecuteNonQuery();
+            }
+        });
+        const long Drawn = Sessions * Rounds * 26L;
+        AreEqual(Drawn, simulation.ExecuteScalar("select count_big(*) from t"));
+        AreEqual(Drawn, simulation.ExecuteScalar("select max(id) from t"));
     }
 }

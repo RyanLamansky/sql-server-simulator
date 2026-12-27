@@ -1594,47 +1594,53 @@ partial class Simulation
         var newMax = maxValue.Written ? maxValue.Value ?? typeMax : sequence.MaxValue;
         if (newMin >= newMax)
             throw SimulatedSqlException.SequenceMinNotBelowMax(displayName);
-        if (seen.Restart)
+        lock (sequence.Gate)
         {
-            var restartAt = restartWith ?? sequence.StartValue;
-            if (restartAt < newMin || restartAt > newMax)
-                throw SimulatedSqlException.SequenceStartOutOfRange(displayName);
-        }
-        else
-        {
-            var current = sequence.LastUsedValue ?? sequence.CurrentValue;
-            if (current < newMin || current > newMax)
-                throw SimulatedSqlException.SequenceCurrentValueOutOfRange(current.ToString(System.Globalization.CultureInfo.InvariantCulture), displayName);
-        }
+            if (seen.Restart)
+            {
+                var restartAt = restartWith ?? sequence.StartValue;
+                if (restartAt < newMin || restartAt > newMax)
+                    throw SimulatedSqlException.SequenceStartOutOfRange(displayName);
+            }
+            else
+            {
+                var current = sequence.LastUsedValue ?? sequence.CurrentValue;
+                if (current < newMin || current > newMax)
+                    throw SimulatedSqlException.SequenceCurrentValueOutOfRange(current.ToString(System.Globalization.CultureInfo.InvariantCulture), displayName);
+            }
 
-        var before = (sequence.StartValue, sequence.CurrentValue, sequence.Increment, sequence.MinValue, sequence.MaxValue, sequence.Cycle, sequence.CacheSize, sequence.IsExhausted, sequence.LastUsedValue);
-        sequence.MinValue = newMin;
-        sequence.MaxValue = newMax;
-        if (increment is { } newIncrement)
-            sequence.Increment = newIncrement;
-        if (cycle is { } newCycle)
-            sequence.Cycle = newCycle;
-        if (cache.Written)
-            sequence.CacheSize = cache.Size;
-        if (seen.Restart)
-        {
-            // RESTART WITH n moves the sequence's *start* as well as its
-            // position — probe-confirmed against SQL Server 2025:
-            // sys.sequences.start_value reports n afterwards, and a later bare
-            // RESTART returns to n rather than to the value the sequence was
-            // declared with. RESTART clears the last-used marker too.
-            if (restartWith is { } restart)
-                sequence.StartValue = restart;
-            sequence.CurrentValue = sequence.StartValue;
-            sequence.IsExhausted = false;
-            sequence.LastUsedValue = null;
+            var before = (sequence.StartValue, sequence.CurrentValue, sequence.Increment, sequence.MinValue, sequence.MaxValue, sequence.Cycle, sequence.CacheSize, sequence.IsExhausted, sequence.LastUsedValue);
+            sequence.MinValue = newMin;
+            sequence.MaxValue = newMax;
+            if (increment is { } newIncrement)
+                sequence.Increment = newIncrement;
+            if (cycle is { } newCycle)
+                sequence.Cycle = newCycle;
+            if (cache.Written)
+                sequence.CacheSize = cache.Size;
+            if (seen.Restart)
+            {
+                // RESTART WITH n moves the sequence's *start* as well as its
+                // position — probe-confirmed against SQL Server 2025:
+                // sys.sequences.start_value reports n afterwards, and a later bare
+                // RESTART returns to n rather than to the value the sequence was
+                // declared with. RESTART clears the last-used marker too.
+                if (restartWith is { } restart)
+                    sequence.StartValue = restart;
+                sequence.CurrentValue = sequence.StartValue;
+                sequence.IsExhausted = false;
+                sequence.LastUsedValue = null;
+            }
+            else
+            {
+                sequence.RepositionAfterAlter();
+            }
+            RecordDdlUndo(context, () =>
+            {
+                lock (sequence.Gate)
+                    (sequence.StartValue, sequence.CurrentValue, sequence.Increment, sequence.MinValue, sequence.MaxValue, sequence.Cycle, sequence.CacheSize, sequence.IsExhausted, sequence.LastUsedValue) = before;
+            });
         }
-        else
-        {
-            sequence.RepositionAfterAlter();
-        }
-        RecordDdlUndo(context, () =>
-            (sequence.StartValue, sequence.CurrentValue, sequence.Increment, sequence.MinValue, sequence.MaxValue, sequence.Cycle, sequence.CacheSize, sequence.IsExhausted, sequence.LastUsedValue) = before);
         ExtendedEvents.XeObjectEvents.Note(context.Batch, ExtendedEvents.XeEventKind.ObjectAltered, sequence.Schema.Database, sequence);
         RecordDdlEvent(context, "ALTER_SEQUENCE", sequence.Schema.Name, sequence.Name, "SEQUENCE");
         SendSequenceCacheMessages(context.Batch, sequence);

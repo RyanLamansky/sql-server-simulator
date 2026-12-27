@@ -86,6 +86,13 @@ internal sealed class Sequence(
     public bool SpelledNumeric;
 
     /// <summary>
+    /// Held around every read and change of the sequence's position and
+    /// options: a draw takes no lock another session's draw waits for, so any
+    /// number of sessions draw at once, each its own value.
+    /// </summary>
+    public readonly Lock Gate = new();
+
+    /// <summary>
     /// The next value to emit from <c>NEXT VALUE FOR</c>. Initially equals
     /// <see cref="StartValue"/>; first <c>NEXT VALUE FOR</c> returns this
     /// value and then advances it by <see cref="Increment"/>. When advance
@@ -127,16 +134,28 @@ internal sealed class Sequence(
     /// increment ahead of real after any use, disagreeing with
     /// <c>last_used_value</c> where real has the two equal.</para>
     /// </summary>
-    public SqlValue CurrentValueAsVariant => this.AsDeclaredVariant(this.LastUsedValue ?? this.CurrentValue);
+    public SqlValue CurrentValueAsVariant
+    {
+        get
+        {
+            lock (this.Gate)
+                return this.AsDeclaredVariant(this.LastUsedValue ?? this.CurrentValue);
+        }
+    }
 
     /// <summary>
     /// <c>sys.sequences.last_used_value</c> as a sql_variant: NULL when the
     /// sequence has never generated a value, else the last emitted value
     /// wrapped in the sequence's declared scalar type.
     /// </summary>
-    public SqlValue LastUsedValueAsVariant => this.LastUsedValue is { } value
-        ? this.AsDeclaredVariant(value)
-        : SqlValue.Null(SqlType.SqlVariant);
+    public SqlValue LastUsedValueAsVariant
+    {
+        get
+        {
+            lock (this.Gate)
+                return this.LastUsedValue is { } value ? this.AsDeclaredVariant(value) : SqlValue.Null(SqlType.SqlVariant);
+        }
+    }
 
     /// <summary>
     /// Wraps a value as a sql_variant carrying the sequence's
@@ -159,12 +178,15 @@ internal sealed class Sequence(
     /// </summary>
     public bool CacheExceedsAvailableValues()
     {
-        if (this.CacheSize is 0 or 1 || this.Cycle || this.IsExhausted)
-            return false;
-        var bound = this.Increment > 0 ? this.MaxValue : this.MinValue;
-        // The distance between two decimal(38, 0) bounds can pass Int128.
-        var available = (((System.Numerics.BigInteger)bound - (System.Numerics.BigInteger)this.CurrentValue) / (System.Numerics.BigInteger)this.Increment) + 1;
-        return available < (this.CacheSize ?? 50);
+        lock (this.Gate)
+        {
+            if (this.CacheSize is 0 or 1 || this.Cycle || this.IsExhausted)
+                return false;
+            var bound = this.Increment > 0 ? this.MaxValue : this.MinValue;
+            // The distance between two decimal(38, 0) bounds can pass Int128.
+            var available = (((System.Numerics.BigInteger)bound - (System.Numerics.BigInteger)this.CurrentValue) / (System.Numerics.BigInteger)this.Increment) + 1;
+            return available < (this.CacheSize ?? 50);
+        }
     }
 
     /// <summary>
@@ -177,24 +199,27 @@ internal sealed class Sequence(
     /// </summary>
     public void RepositionAfterAlter()
     {
-        if (this.LastUsedValue is not { } last)
-            return;
-        var next = (System.Numerics.BigInteger)last + (System.Numerics.BigInteger)this.Increment;
-        if (next > (System.Numerics.BigInteger)this.MaxValue || next < (System.Numerics.BigInteger)this.MinValue)
+        lock (this.Gate)
         {
-            if (this.Cycle)
+            if (this.LastUsedValue is not { } last)
+                return;
+            var next = (System.Numerics.BigInteger)last + (System.Numerics.BigInteger)this.Increment;
+            if (next > (System.Numerics.BigInteger)this.MaxValue || next < (System.Numerics.BigInteger)this.MinValue)
             {
-                this.CurrentValue = this.Increment > 0 ? this.MinValue : this.MaxValue;
-                this.IsExhausted = false;
+                if (this.Cycle)
+                {
+                    this.CurrentValue = this.Increment > 0 ? this.MinValue : this.MaxValue;
+                    this.IsExhausted = false;
+                }
+                else
+                {
+                    this.IsExhausted = true;
+                }
+                return;
             }
-            else
-            {
-                this.IsExhausted = true;
-            }
-            return;
+            this.CurrentValue = (Int128)next;
+            this.IsExhausted = false;
         }
-        this.CurrentValue = (Int128)next;
-        this.IsExhausted = false;
     }
 
     /// <summary>
@@ -208,45 +233,48 @@ internal sealed class Sequence(
     /// </summary>
     public (Int128 First, Int128 Last, int Cycles) DrawRange(long size)
     {
-        if (this.IsExhausted)
-            throw SimulatedSqlException.SequenceRangeExceedsLimit(this.Name);
-        var increment = (System.Numerics.BigInteger)this.Increment;
-        var first = (System.Numerics.BigInteger)this.CurrentValue;
-        var ascending = this.Increment > 0;
-        var bound = (System.Numerics.BigInteger)(ascending ? this.MaxValue : this.MinValue);
-        var wrapStart = (System.Numerics.BigInteger)(ascending ? this.MinValue : this.MaxValue);
-        var toBound = ((bound - first) / increment) + 1;
-        System.Numerics.BigInteger last;
-        var cycles = 0;
-        if (size <= toBound)
+        lock (this.Gate)
         {
-            last = first + ((size - 1) * increment);
-        }
-        else if (!this.Cycle)
-        {
-            throw SimulatedSqlException.SequenceRangeExceedsLimit(this.Name);
-        }
-        else
-        {
-            var perCycle = ((bound - wrapStart) / increment) + 1;
-            var beyond = size - toBound - 1;
-            cycles = (int)(1 + (beyond / perCycle));
-            last = wrapStart + (beyond % perCycle * increment);
-        }
-        this.LastUsedValue = (Int128)last;
-        var next = last + increment;
-        if (ascending ? next > bound : next < bound)
-        {
-            if (this.Cycle)
-                this.CurrentValue = (Int128)wrapStart;
+            if (this.IsExhausted)
+                throw SimulatedSqlException.SequenceRangeExceedsLimit(this.Name);
+            var increment = (System.Numerics.BigInteger)this.Increment;
+            var first = (System.Numerics.BigInteger)this.CurrentValue;
+            var ascending = this.Increment > 0;
+            var bound = (System.Numerics.BigInteger)(ascending ? this.MaxValue : this.MinValue);
+            var wrapStart = (System.Numerics.BigInteger)(ascending ? this.MinValue : this.MaxValue);
+            var toBound = ((bound - first) / increment) + 1;
+            System.Numerics.BigInteger last;
+            var cycles = 0;
+            if (size <= toBound)
+            {
+                last = first + ((size - 1) * increment);
+            }
+            else if (!this.Cycle)
+            {
+                throw SimulatedSqlException.SequenceRangeExceedsLimit(this.Name);
+            }
             else
-                this.IsExhausted = true;
+            {
+                var perCycle = ((bound - wrapStart) / increment) + 1;
+                var beyond = size - toBound - 1;
+                cycles = (int)(1 + (beyond / perCycle));
+                last = wrapStart + (beyond % perCycle * increment);
+            }
+            this.LastUsedValue = (Int128)last;
+            var next = last + increment;
+            if (ascending ? next > bound : next < bound)
+            {
+                if (this.Cycle)
+                    this.CurrentValue = (Int128)wrapStart;
+                else
+                    this.IsExhausted = true;
+            }
+            else
+            {
+                this.CurrentValue = (Int128)next;
+            }
+            return ((Int128)first, (Int128)last, cycles);
         }
-        else
-        {
-            this.CurrentValue = (Int128)next;
-        }
-        return ((Int128)first, (Int128)last, cycles);
     }
 
     /// <summary>
@@ -256,33 +284,36 @@ internal sealed class Sequence(
     /// </summary>
     public SqlValue Advance()
     {
-        if (this.IsExhausted)
-            throw SimulatedSqlException.SequenceExhausted(this.Name);
-
-        var emit = this.CurrentValue;
-        this.LastUsedValue = emit;
-        var next = unchecked(this.CurrentValue + this.Increment);
-        // Detect wrap-around: ascending sequence going past MaxValue, descending past MinValue.
-        var ascending = this.Increment > 0;
-        var wrapped = ascending
-            ? (next > this.MaxValue || next < this.CurrentValue)
-            : (next < this.MinValue || next > this.CurrentValue);
-        if (wrapped)
+        lock (this.Gate)
         {
-            if (this.Cycle)
+            if (this.IsExhausted)
+                throw SimulatedSqlException.SequenceExhausted(this.Name);
+
+            var emit = this.CurrentValue;
+            this.LastUsedValue = emit;
+            var next = unchecked(this.CurrentValue + this.Increment);
+            // Detect wrap-around: ascending sequence going past MaxValue, descending past MinValue.
+            var ascending = this.Increment > 0;
+            var wrapped = ascending
+                ? (next > this.MaxValue || next < this.CurrentValue)
+                : (next < this.MinValue || next > this.CurrentValue);
+            if (wrapped)
             {
-                this.CurrentValue = ascending ? this.MinValue : this.MaxValue;
+                if (this.Cycle)
+                {
+                    this.CurrentValue = ascending ? this.MinValue : this.MaxValue;
+                }
+                else
+                {
+                    this.IsExhausted = true;
+                }
             }
             else
             {
-                this.IsExhausted = true;
+                this.CurrentValue = next;
             }
+            return WrapAsDeclaredType(emit);
         }
-        else
-        {
-            this.CurrentValue = next;
-        }
-        return WrapAsDeclaredType(emit);
     }
 
     /// <summary>

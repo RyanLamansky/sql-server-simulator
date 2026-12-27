@@ -242,21 +242,24 @@ partial class DatabaseImage
                 CreateDate = sequence.CreateDate,
             });
             this.AddObject(sequence, schema);
-            this.Sequences.Add(new SequenceImage
+            lock (sequence.Gate)
             {
-                SchemaName = schema.Name,
-                Name = sequence.Name,
-                ObjectId = sequence.ObjectId,
-                StartValue = sequence.StartValue,
-                Increment = sequence.Increment,
-                MinValue = sequence.MinValue,
-                MaxValue = sequence.MaxValue,
-                Cycle = sequence.Cycle,
-                CacheSize = sequence.CacheSize,
-                CurrentValue = sequence.CurrentValue,
-                IsExhausted = sequence.IsExhausted,
-                LastUsedValue = sequence.LastUsedValue,
-            });
+                this.Sequences.Add(new SequenceImage
+                {
+                    SchemaName = schema.Name,
+                    Name = sequence.Name,
+                    ObjectId = sequence.ObjectId,
+                    StartValue = sequence.StartValue,
+                    Increment = sequence.Increment,
+                    MinValue = sequence.MinValue,
+                    MaxValue = sequence.MaxValue,
+                    Cycle = sequence.Cycle,
+                    CacheSize = sequence.CacheSize,
+                    CurrentValue = sequence.CurrentValue,
+                    IsExhausted = sequence.IsExhausted,
+                    LastUsedValue = sequence.LastUsedValue,
+                });
+            }
         }
         foreach (var (_, type) in schema.TableTypes)
         {
