@@ -1557,15 +1557,17 @@ public sealed class SimulatedDbConnection : DbConnection
     }
 
     /// <summary>
-    /// Cancels a statement producing its rows in the background as the session
-    /// ends, and waits it out, so what it held is given back with the rest.
+    /// Cancels a statement producing its rows in the background as its command
+    /// or the session ends, and waits it out, so what it held is given back
+    /// with the rest; another MARS request's is only waited out.
     /// </summary>
-    private void EndBackgroundProduction()
+    internal void EndBackgroundProduction()
     {
-        if (this.BackgroundProduction is null)
+        if (this.BackgroundProduction is not { } producing)
             return;
-        this.CancelExecution();
-        this.JoinBackgroundProduction();
+        if (producing.Request is null || this.ExecutingRequest is null || ReferenceEquals(producing.Request, this.ExecutingRequest))
+            this.CancelExecution();
+        producing.JoinBackground();
     }
 
     /// <summary>

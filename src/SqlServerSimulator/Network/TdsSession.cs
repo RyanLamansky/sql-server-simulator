@@ -767,6 +767,17 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
         // and fed the pipe — the exchange de-dupes so exactly one site emits
         // the DONE_ATTN.
         var attention = Interlocked.Exchange(ref session.AttentionState, 0) == 1;
+        if (this.connection!.Killed)
+        {
+            // As without MARS, but that the connection's other requests share
+            // the socket, which goes with the session.
+            var killed = SimulatedSqlException.SessionKilled();
+            WriteErrors(writer, killed);
+            writer.WriteDoneToken(Tds.TokenDone, ErrorDoneStatus(killed), 0, StatementDoneKind.Batch);
+            await writer.FlushAsync(final: true, cancellationToken).ConfigureAwait(true);
+            this.CloseGracefully();
+            return;
+        }
         if (cancelled || attention)
         {
             session.Bulk.Announced = null;

@@ -1629,7 +1629,13 @@ public sealed partial class Simulation
             finally
             {
                 if (!parking)
+                {
+                    // A consumer that stops part way through leaves the
+                    // statement producing its rows, whose thread and this one
+                    // would unwind the batch at once.
+                    command.Connection?.EndBackgroundProduction();
                     outcomes.Dispose();
+                }
             }
             if (parking)
                 yield break;

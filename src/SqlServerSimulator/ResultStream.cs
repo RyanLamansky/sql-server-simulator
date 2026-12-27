@@ -431,10 +431,13 @@ internal abstract class ResultStream
     /// Runs the consumer's <see cref="Pull"/>, holding the stream against an
     /// <see cref="AbandonIfSuspended"/> from another thread meanwhile, after
     /// handing the consumer what an earlier production in the background left
-    /// unread, which comes ahead of anything this one produces.
+    /// unread, which comes ahead of anything this one produces. Another
+    /// statement of the session's producing in the background is waited out
+    /// first: two would run one engine at once.
     /// </summary>
     private protected void PullLocked(Action pull)
     {
+        this.connection?.JoinBackgroundProduction();
         this.JoinBackground();
         _ = this.EndWorker();
         lock (this.Gate())
@@ -514,10 +517,12 @@ internal abstract class ResultStream
     /// Runs <paramref name="pull"/> on a thread of its own, the consumer going
     /// on with the rows it has; the consumer meets it again in
     /// <see cref="AwaitBackground"/> when it needs more, and every other entry
-    /// into the session's engine waits it out first (<see cref="JoinBackground"/>).
+    /// into the session's engine waits it out first (<see cref="JoinBackground"/>),
+    /// the start of another statement's among them.
     /// </summary>
     private protected void StartBackground(Action pull)
     {
+        this.connection!.JoinBackgroundProduction();
         // Published under the gate, so an AbandonIfSuspended either sees the
         // production or ends the statement before it starts.
         using var held = this.Gate().EnterScope();
