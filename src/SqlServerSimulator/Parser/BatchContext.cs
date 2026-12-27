@@ -995,6 +995,15 @@ internal sealed partial class BatchContext
     public SimulatedDbTransaction? InsertExecTransaction;
 
     /// <summary>
+    /// How far the transaction's undo log and pending versions had come when
+    /// the batch an <c>INSERT … EXEC</c> called was over, however it ended: an
+    /// error takes back the insert's own rows and leaves what that batch wrote
+    /// (probed 2026-12-27 against SQL Server 2025). Null outside such a
+    /// statement, and without a transaction, which it ends whole.
+    /// </summary>
+    public (int UndoPosition, int VersionEntries)? CalledBatchWrote;
+
+    /// <summary>
     /// Set <see langword="true"/> when a batch-aborting error (a compile /
     /// bind-class name-resolution failure — see
     /// <c>Simulation.IsBatchAbortingNameResolution</c>) fires under

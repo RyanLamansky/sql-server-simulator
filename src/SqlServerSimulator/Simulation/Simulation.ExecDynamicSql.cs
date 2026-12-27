@@ -1040,7 +1040,7 @@ partial class Simulation
         // the same module scope (probe-confirmed: `EXEC('SET XACT_ABORT ON …')`
         // leaves the caller's @@OPTIONS bit clear).
         var enteredOptions = new SimulatedDbConnection.SessionOptionScope(connection);
-        var enteredTranCount = connection.CurrentTransaction?.TranCount ?? 0;
+        var enteredTranCount = connection.OpenTranCount;
         // As for a procedure, a batch ending under SET IMPLICIT_TRANSACTIONS ON
         // raises no Msg 266.
         var endedUnderImplicitTransactions = connection.ImplicitTransactions;
@@ -1185,8 +1185,8 @@ partial class Simulation
         // 2026-10-06 against SQL Server 2025: 8134 after `SELECT 1/0`, 0 when
         // a statement after it succeeded, 50000 after a RAISERROR).
         yield return ScopeExit(outerBatch, viaSystemProcedure ? connection.LastErrorNumber : procFrame.StatusWithoutReturnValue);
-        if ((connection.CurrentTransaction?.TranCount ?? 0) is var exitTranCount && exitTranCount != enteredTranCount && !endedUnderImplicitTransactions)
-            throw SimulatedSqlException.TransactionCountMismatch(enteredTranCount, exitTranCount, procedure: "");
+        if (connection.ReportsTranCount(enteredTranCount) && !endedUnderImplicitTransactions)
+            throw SimulatedSqlException.TransactionCountMismatch(enteredTranCount, connection.OpenTranCount, procedure: "");
     }
 
     /// <summary>

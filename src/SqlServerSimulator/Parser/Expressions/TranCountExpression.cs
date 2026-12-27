@@ -22,7 +22,7 @@ internal sealed class TranCountExpression : Expression
         var connection = runtime.Batch.Connection;
         if (runtime.Batch.CurrentStatement.TransactedWrite)
             return SqlValue.FromInt32((connection.CurrentTransaction?.TranCount ?? 1) + 1);
-        return SqlValue.FromInt32(connection.CurrentTransaction?.TranCount ?? (connection.TriggerStatementUndoLog is not null ? 1 : 0));
+        return SqlValue.FromInt32(connection.OpenTranCount);
     }
 
     public override SqlType GetSqlType(BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType) => SqlType.Int32;

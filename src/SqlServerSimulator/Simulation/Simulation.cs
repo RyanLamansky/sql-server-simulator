@@ -1923,7 +1923,7 @@ public sealed partial class Simulation
         var adHocScope = command.ScopeTempTablesToBatch || command.Parameters.Count > 0;
         var enteredNoCount = batch.Connection.NoCount;
         var enteredOptions = new SimulatedDbConnection.SessionOptionScope(batch.Connection);
-        var enteredTranCount = batch.Connection.CurrentTransaction?.TranCount ?? 0;
+        var enteredTranCount = batch.Connection.OpenTranCount;
         try
         {
             // Under SET PARSEONLY ON the batch is checked for syntax alone and
@@ -2042,7 +2042,7 @@ public sealed partial class Simulation
                 && !batch.Connection.ImplicitTransactions
                 && batch.Connection.ExecutingRequest is not { TransactionEndedUnder: true }
                 && !batch.Connection.ExecutionCancellationRequested
-                && (batch.Connection.CurrentTransaction?.TranCount ?? 0) is var exitTranCount
+                && batch.Connection.OpenTranCount is var exitTranCount
                 && exitTranCount != enteredTranCount)
             {
                 var mismatch = SimulatedSqlException.TransactionCountMismatch(enteredTranCount, exitTranCount, "");
@@ -3164,6 +3164,9 @@ public sealed partial class Simulation
     /// </summary>
     private static void ApplyXactAbortPromotion(SimulatedDbConnection connection, SimulatedSqlException ex, bool changesTableStructure = false, int framesThatCannotCatch = 0)
     {
+        if (ex.RaisedUnderXactAbort is not null)
+            return;
+        ex.RaisedUnderXactAbort = connection.XactAbort;
         // A structure-changing statement's own failure takes the same path,
         // save the two it raises while compiling (Msg 4902 / 2705), which end
         // the batch alone (probed 2026-09-26 against SQL Server 2025), and a
@@ -5227,6 +5230,15 @@ public sealed partial class Simulation
             existing.IsMarked |= marked;
             existing.IsDistributed |= distributed;
         }
+        else if (SimulatedDbTransaction.NestedInStatement(context.Connection) is { } nested)
+        {
+            nested.IsMarked = marked;
+            nested.MarkName = marked ? nameVariable is null ? literalName : TransactionNameFromVariable(context.Batch, nameVariable) : null;
+            nested.MarkDescription = markDescription;
+            nested.MarkUtc = context.Batch.CurrentStatement.UtcNow;
+            nested.IsDistributed = distributed;
+            context.Connection.CurrentTransaction = nested;
+        }
         else
         {
             // A name held in a variable is cut to the 32 characters a written
@@ -5570,10 +5582,11 @@ public sealed partial class Simulation
     /// ending held until they have (<see cref="ResultStream.PendingWrite"/>).
     /// </summary>
     private readonly struct MutationScope(
-        ParserContext context, SimulatedDbTransaction? tx, UndoLog log, int marker, UndoLog tableVarLog, int versionEntriesMarker, List<PendingVersionEntry>? statementVersionEntries)
+        ParserContext context, List<PendingVersionEntry>? sharedVersionEntries, UndoLog log, int marker, UndoLog tableVarLog, int versionEntriesMarker, List<PendingVersionEntry>? statementVersionEntries)
     {
         private readonly ParserContext context = context;
-        private readonly SimulatedDbTransaction? tx = tx;
+        // Those of the transaction, or the firing statement, this one is part of.
+        private readonly List<PendingVersionEntry>? sharedVersionEntries = sharedVersionEntries;
         private readonly UndoLog log = log;
         private readonly int marker = marker;
         private readonly UndoLog tableVarLog = tableVarLog;
@@ -5594,15 +5607,22 @@ public sealed partial class Simulation
         /// </summary>
         public void EndByTrigger()
         {
-            if (this.tx is null)
+            if (this.statementVersionEntries is not null)
                 this.RewindWrites();
             this.tableVarLog.Commit();
             EndInsertExecTransaction(this.context.Batch, commit: false);
         }
 
+        /// <summary>The transaction a body of this statement's made of it, still open; null for a statement standing alone.</summary>
+        private SimulatedDbTransaction? Nested => this.statementVersionEntries is not null && this.log.TakenOverBy is { Ended: false } nested ? nested : null;
+
         public void Complete()
         {
-            if (this.statementVersionEntries is { } autoCommitEntries)
+            if (this.Nested is { } nested)
+            {
+                nested.LeaveStatement(this.context.Batch.StatementSchemaLocks);
+            }
+            else if (this.statementVersionEntries is { } autoCommitEntries)
             {
                 // FinalizePendingEntries clears the list, so capture whether
                 // this statement versioned anything before the call.
@@ -5643,18 +5663,24 @@ public sealed partial class Simulation
 
         private void RewindWrites()
         {
+            if (this.Nested is { } nested)
+            {
+                nested.EndRollback();
+                return;
+            }
             // The heap rewinds before the pending versions go, as a
             // transaction's rollback does.
-            this.log.RollbackTo(this.marker);
+            var (from, versionsFrom) = this.context.Batch.CalledBatchWrote ?? (this.marker, this.versionEntriesMarker);
+            this.log.RollbackTo(from);
             if (this.statementVersionEntries is { } autoCommitEntries)
             {
                 Storage.VersionStore.DiscardPendingEntries(autoCommitEntries, this.context.Connection.Simulation);
             }
-            else if (this.tx is not null && this.tx.PendingVersionEntries.Count > this.versionEntriesMarker)
+            else if (this.sharedVersionEntries is { } shared && shared.Count > versionsFrom)
             {
-                var added = this.tx.PendingVersionEntries.GetRange(this.versionEntriesMarker, this.tx.PendingVersionEntries.Count - this.versionEntriesMarker);
-                this.tx.PendingVersionEntries.RemoveRange(this.versionEntriesMarker, this.tx.PendingVersionEntries.Count - this.versionEntriesMarker);
-                Storage.VersionStore.DiscardPendingEntries(added, this.context.Connection.Simulation, kept: this.tx.PendingVersionEntries);
+                var added = shared.GetRange(versionsFrom, shared.Count - versionsFrom);
+                shared.RemoveRange(versionsFrom, shared.Count - versionsFrom);
+                Storage.VersionStore.DiscardPendingEntries(added, this.context.Connection.Simulation, kept: shared);
             }
         }
     }
@@ -5792,7 +5818,7 @@ public sealed partial class Simulation
         // roll back as a single unit. Under an explicit transaction the shared
         // tx.UndoLog already gives that, so this is the auto-commit path.
         var enclosingTriggerLog = tx is null ? context.Connection.TriggerStatementUndoLog : null;
-        var log = tx?.UndoLog ?? enclosingTriggerLog ?? new UndoLog(context.Connection.Simulation.LobReclamation);
+        var log = tx?.UndoLog ?? enclosingTriggerLog ?? new UndoLog(context.Connection.Simulation.LobReclamation) { JoinsTransaction = true };
         var marker = log.Position;
         // Table variables get a parallel per-statement undo log so multi-row
         // mutations roll back atomically on mid-statement failure (probe-
@@ -5807,7 +5833,8 @@ public sealed partial class Simulation
         // The marker captures the tx-list size on entry so a statement-
         // atomic mid-execution failure can discard only the entries this
         // statement added.
-        var versionEntriesMarker = tx?.PendingVersionEntries.Count ?? 0;
+        var sharedVersionEntries = tx?.PendingVersionEntries ?? (enclosingTriggerLog is null ? null : context.Connection.TriggerStatementVersionEntries);
+        var versionEntriesMarker = sharedVersionEntries?.Count ?? 0;
         // Null when this statement joined an enclosing scope — the success and
         // failure paths below both key on it, so a joined statement neither
         // commits the shared log nor finalizes its versions. The statement
@@ -5824,7 +5851,8 @@ public sealed partial class Simulation
         context.Batch.CurrentStatementVersionEntries = enclosingTriggerLog is null
             ? statementVersionEntries
             : context.Connection.TriggerStatementVersionEntries;
-        var scope = new MutationScope(context, tx, log, marker, tableVarLog, versionEntriesMarker, statementVersionEntries);
+        var scope = new MutationScope(context, sharedVersionEntries, log, marker, tableVarLog, versionEntriesMarker, statementVersionEntries);
+        context.Batch.CalledBatchWrote = null;
         var settled = false;
         var endedByTrigger = false;
         try
@@ -5871,6 +5899,7 @@ public sealed partial class Simulation
             context.Batch.CurrentTableVarUndoLog = savedTableVarLog;
             context.Batch.IndexedViewWrites = savedViewWrites;
             context.Batch.CurrentStatementVersionEntries = savedStatementVersionEntries;
+            context.Batch.CalledBatchWrote = null;
         }
 
         // A filter that never catches, so that the error is thrown once.

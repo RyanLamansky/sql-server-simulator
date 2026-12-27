@@ -945,7 +945,7 @@ partial class Simulation
                 // changed — does whatever the option says, where uncaught
                 // both leave it committable (probed 2026-10-02 against SQL
                 // Server 2025).
-                if ((ex.Number == 266 || connection.XactAbort) && connection.CurrentTransaction is { } changed)
+                if ((ex.Number == 266 || (ex.RaisedUnderXactAbort ?? connection.XactAbort)) && connection.CurrentTransaction is { } changed)
                     changed.Doomed = true;
             }
             else if (batch.ContinueOnError && batch.ProcFrame is null && batch.TriggerFrame is null && EndsBatch(ex))
@@ -1333,8 +1333,9 @@ partial class Simulation
             // including for a module the body called; severity <= 10 is
             // informational and leaves the unit intact). A body that turned
             // XACT_ABORT off first keeps the error from dooming anything, and
-            // the statement stands (probed 2026-09-28 against SQL Server 2025).
-            if (connection.TriggerNestLevel > 0 && caught.Class >= 11 && connection.XactAbort)
+            // the statement stands (probed 2026-09-28 against SQL Server
+            // 2025), a nested trigger's body too.
+            if (connection.TriggerNestLevel > 0 && caught.Class >= 11 && (caught.RaisedUnderXactAbort ?? connection.XactAbort))
                 connection.TriggerBodyErrorRaised = true;
 
             // The parser threw mid-statement, so the cursor is at an

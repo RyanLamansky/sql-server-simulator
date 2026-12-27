@@ -15,11 +15,17 @@ namespace SqlServerSimulator;
 public sealed class SimulatedDbTransaction : DbTransaction
 {
     internal SimulatedDbTransaction(Simulation simulation, SimulatedDbConnection connection, IsolationLevel isolationLevel)
+        : this(simulation, connection, isolationLevel, new(simulation.LobReclamation), [])
+    {
+    }
+
+    private SimulatedDbTransaction(Simulation simulation, SimulatedDbConnection connection, IsolationLevel isolationLevel, UndoLog undoLog, List<PendingVersionEntry> versions)
     {
         this.simulation = simulation;
         this.Owner = connection;
         this.level = isolationLevel;
-        this.UndoLog = new(simulation.LobReclamation);
+        this.UndoLog = undoLog;
+        this.PendingVersionEntries = versions;
         this.TransactionId = simulation.AllocateTransactionId();
         this.target = this;
         this.LockOwner = connection.LockOwner;
@@ -39,9 +45,56 @@ public sealed class SimulatedDbTransaction : DbTransaction
         this.Owner = enlisted.Owner;
         this.level = isolationLevel;
         this.UndoLog = enlisted.UndoLog;
+        this.PendingVersionEntries = enlisted.PendingVersionEntries;
         this.TransactionId = enlisted.TransactionId;
         this.target = enlisted;
         this.LockOwner = enlisted.LockOwner;
+    }
+
+    /// <summary>
+    /// The transaction a <c>BEGIN TRANSACTION</c> begins in a body an
+    /// auto-commit statement runs — a trigger's, or an <c>INSERT … EXEC</c>'s:
+    /// real has one open for that statement already, which it nests in, so this
+    /// takes over what the statement wrote and stands at two levels. The
+    /// statement ends the outer one (<see cref="LeaveStatement"/>; probed
+    /// 2026-12-27 against SQL Server 2025). Null outside such a body.
+    /// </summary>
+    internal static SimulatedDbTransaction? NestedInStatement(SimulatedDbConnection connection)
+    {
+        if (connection.TriggerStatementUndoLog is not { JoinsTransaction: true, TakenOverBy: null } log)
+            return null;
+        var nested = new SimulatedDbTransaction(connection.Simulation, connection, IsolationLevel.Unspecified, log, connection.TriggerStatementVersionEntries ?? [])
+        {
+            TranCount = 2,
+            // The statement wrote before this began, so a reader takes any
+            // table for changed since.
+            BeginEpoch = 0,
+        };
+        log.TakenOverBy = nested;
+        foreach (var (name, undoPosition, versionEntryCount) in connection.TriggerUnitSavepoints ?? [])
+            nested.savepoints.Add(new Savepoint(name, undoPosition, versionEntryCount));
+        return nested;
+    }
+
+    /// <summary>
+    /// Ends the level of the statement this was nested in: the last one unless
+    /// the body left its own open, which then keeps the statement's
+    /// <paramref name="locks"/>.
+    /// </summary>
+    internal void LeaveStatement(List<(LockResource Resource, LockMode Mode, SessionToken Owner)> locks)
+    {
+        if (--this.TranCount == 0)
+        {
+            this.EndCommit();
+            return;
+        }
+        for (var i = locks.Count - 1; i >= 0; i--)
+        {
+            if (locks[i].Mode is LockMode.SchemaStability or LockMode.IntentShared)
+                continue;
+            this.HeldLocks.Add(locks[i]);
+            locks.RemoveAt(i);
+        }
     }
 
     internal readonly Simulation simulation;
@@ -90,7 +143,7 @@ public sealed class SimulatedDbTransaction : DbTransaction
     /// <c>LastModifiedEpoch</c> is at or past it changed while the transaction
     /// was open.
     /// </summary>
-    internal readonly long BeginEpoch = Interlocked.Increment(ref Heap.ModificationEpoch);
+    internal long BeginEpoch = Interlocked.Increment(ref Heap.ModificationEpoch);
 
     /// <summary>
     /// The id <c>CURRENT_TRANSACTION_ID()</c> and the transaction DMVs report,
@@ -329,7 +382,7 @@ public sealed class SimulatedDbTransaction : DbTransaction
     /// the in-flight writer marks without touching the heap (the undo log
     /// has already restored it).
     /// </summary>
-    internal readonly List<PendingVersionEntry> PendingVersionEntries = [];
+    internal readonly List<PendingVersionEntry> PendingVersionEntries;
 
     /// <summary>
     /// The tables this transaction created or redefined, which its commit

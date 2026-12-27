@@ -2296,9 +2296,10 @@ partial class Simulation
         // it found them, so the outer drain keeps refusing the nested run.
         var (outerActive, outerTarget) = (connection.InsertExecActive, connection.InsertExecTarget);
         connection.InsertExecActive = true;
-        var target = connection.InsertExecTarget = new InsertExecTarget(destinationColumns, connection.CurrentTransaction?.TranCount ?? 0);
+        var target = connection.InsertExecTarget = new InsertExecTarget(destinationColumns, connection.CurrentTransaction?.TranCount ?? 1);
         var sentBefore = batch.PendingTriggerOutcomes?.Count ?? 0;
         var sentError = false;
+        var enclosing = connection.CurrentTransaction;
         // In auto-commit the body runs inside the transaction real opens for
         // the INSERT, as a trigger body runs inside its firing statement's:
         // @@TRANCOUNT reads 1, its writes join the statement's and go with it,
@@ -2375,10 +2376,20 @@ partial class Simulation
                 endedBody = ended;
             SendAfterQueuedMessages(batch, new SimulatedErrorOutcome(ended, raisedWhileCompiling: true));
         }
+        catch (SimulatedSqlException mismatch) when (mismatch.Number == 266 && connection.OpenTryFrames == 0)
+        {
+            // A body that leaves a transaction open is told so and the rows it
+            // sent go in, the transaction staying open (probed 2026-12-27
+            // against SQL Server 2025).
+            mismatch.ResolveDiagnostics(batch.CurrentStatement.StartLine, batch.LineOffset, batch.ErrorProcedureName);
+            SendAfterQueuedMessages(batch, new SimulatedErrorOutcome(mismatch));
+        }
         finally
         {
             connection.InsertExecActive = outerActive;
             connection.InsertExecTarget = outerTarget;
+            if (enclosing is not null && ReferenceEquals(enclosing, connection.CurrentTransaction) && batch.CurrentUndoLog is { } undoLog)
+                batch.CalledBatchWrote = (undoLog.Position, enclosing.PendingVersionEntries.Count);
             // What the body sent holds a MARS session while it goes out, the
             // statement's DONE closing the stretch: real runs the INSERT
             // atomically.

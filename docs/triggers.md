@@ -250,6 +250,10 @@ Over an auto-commit statement the statement's end then takes one level off the t
 An error after it ends the batch with its own number, and what was committed stays.
 `XACT_STATE()` reads 1 in the unit, as it does in any statement writing a table or table variable.
 
+A `BEGIN TRAN` in the body nests in the unit, which becomes a real transaction two levels deep holding what the firing statement wrote (`SimulatedDbTransaction.NestedInStatement`; probed 2026-12-27 against SQL Server 2025): `@@TRANCOUNT` reads 2, a `ROLLBACK` undoes the firing row too, and the statement takes its own level off as it ends, so a body that never commits leaves the session a transaction at 1 that covers that row and keeps it locked.
+Nothing under a trigger is told with Msg 266 that its transaction count changed, a procedure or dynamic batch it calls included, however deep (`SimulatedDbConnection.ReportsTranCount`, probed 2026-12-27).
+An error out of the body takes all of it.
+
 The unit takes savepoints: `SAVE TRAN` in a body over an auto-commit statement names a point a later `ROLLBACK TRAN <name>` returns to, keeping the firing statement's rows and undoing only the body's writes since (`SimulatedDbConnection.TriggerUnitSavepoints`).
 An error the body catches with its forced `XACT_ABORT` on dooms the unit as it would a user transaction: `XACT_STATE()` reads -1, the next write is **Msg 3930**, and Msg 3621 follows for the firing statement (`SimulatedDbConnection.TriggerUnitDoomed`; probed 2026-10-04 against SQL Server 2025).
 
@@ -260,7 +264,7 @@ An error of severity **11 or higher** raised while a body runs aborts the batch 
 > Msg 3616, Level 16, State 1 — `An error was raised during trigger execution. The batch has been aborted and the user transaction, if any, has been rolled back.`
 
 Severity ≤ 10 is informational and leaves the unit intact (a caught `RAISERROR(…, 10, 1)` keeps both the body's writes and the firing statement's).
-So does any error caught after the body's own `SET XACT_ABORT OFF`, which dooms nothing (probed 2026-09-28 against SQL Server 2025).
+So does any error caught after the body's own `SET XACT_ABORT OFF`, which dooms nothing (probed 2026-09-28 against SQL Server 2025), or raised under a nested trigger's.
 An error the body leaves *un*handled propagates with its own number instead — an outer `CATCH` sees `ERROR_NUMBER()` 51000 for a body-side `THROW 51000`, with `ERROR_PROCEDURE()` naming the trigger — so Msg 3616 fires only for the swallowed case.
 An error caught inside a stored procedure the body called counts too, which is why `SimulatedDbConnection.TriggerBodyErrorRaised` is connection-scoped; it's saved and cleared per body so a handled error in one trigger doesn't condemn the next.
 
@@ -302,6 +306,7 @@ A body starts under `SET XACT_ABORT ON` whatever the session says — `@@OPTIONS
 - Everything a body runs runs within the firing statement, so a statement there writing nothing earns Msg 3621 too where its error ends only the statement — after the body's own `SET XACT_ABORT OFF` (probed 2026-10-06 against SQL Server 2025).
 - Caught by a `TRY` in the firing batch, it dooms the transaction.
   What the firing statement and the body's statements before the failing one wrote stays in it until the rollback, for the `CATCH` to read, and stays for good where the body's own `SET XACT_ABORT OFF` left the transaction committable; a nested trigger's error leaves every level's.
+  The body that raised the error decides which, whatever its callers' options say (`SimulatedSqlException.RaisedUnderXactAbort`).
   Without a transaction of the caller's nothing stays but the rows an `OUTPUT … INTO` gave a table variable (`MutationScope.EndByTrigger`, probed 2026-12-27 against SQL Server 2025).
   A `TRY` catches the body's binder errors too — those of the compile as the trigger first fires and a missing object the body names when it runs — which otherwise end the batch the same way (probed 2026-10-01 against SQL Server 2025).
 - `RAISERROR`, which the option exempts, lets the body run on the way a procedure body does ([`control-flow.md`](control-flow.md#procedure-and-dynamic-sql-bodies)): the error reaches the client among the body's output, and the firing statement keeps its rows.

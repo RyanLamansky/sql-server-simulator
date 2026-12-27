@@ -2584,6 +2584,21 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
     internal Storage.UndoLog? TriggerStatementUndoLog;
 
     /// <summary>
+    /// How many transactions deep the session stands: its transaction's count,
+    /// or the 1 of the auto-commit statement a trigger's or an
+    /// <c>INSERT … EXEC</c>'s body runs in.
+    /// </summary>
+    internal int OpenTranCount => this.CurrentTransaction?.TranCount ?? (this.TriggerStatementUndoLog is not null ? 1 : 0);
+
+    /// <summary>
+    /// Whether an <c>EXECUTE</c> that <paramref name="entered"/> at another
+    /// depth than it leaves is told so with Msg 266, which none under a trigger
+    /// is, however deep it is called (probed 2026-12-27 against SQL Server
+    /// 2025).
+    /// </summary>
+    internal bool ReportsTranCount(int entered) => this.TriggerNestLevel == 0 && this.OpenTranCount != entered;
+
+    /// <summary>
     /// The statement-scoped locks of the auto-commit statement that fired the
     /// running trigger, paired with <see cref="TriggerStatementUndoLog"/>: the
     /// data locks a statement underneath takes — a body's write, a

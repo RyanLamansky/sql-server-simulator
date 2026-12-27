@@ -567,7 +567,7 @@ partial class Simulation
                 systemProc = ModuleDatabaseScope.Enumerate(batch.Connection, procedureDatabase, systemProc);
             }
             batch.SystemProcedureStatus = null;
-            var enteredTranCount = batch.Connection.CurrentTransaction?.TranCount ?? 0;
+            var enteredTranCount = batch.Connection.OpenTranCount;
             SimulatedSqlException? endedCallerTransaction = null;
             try
             {
@@ -581,7 +581,7 @@ partial class Simulation
                             break;
                     }
                     catch (SimulatedSqlException error) when (error.RaisedBySystemProcedure && !error.AbortsAsUnderXactAbort && !batch.BatchAborted
-                        && batch.Connection.OpenTryFrames == 0 && enteredTranCount > 0 && batch.Connection.CurrentTransaction is null)
+                        && batch.Connection.OpenTryFrames == 0 && enteredTranCount > 0 && batch.Connection is { TriggerNestLevel: 0, OpenTranCount: 0 })
                     {
                         endedCallerTransaction = error;
                         break;
@@ -618,7 +618,7 @@ partial class Simulation
             // One that rolled its caller's transaction back answers Msg 266
             // after its status, as any procedure does (probed 2026-10-17
             // against SQL Server 2025: sp_addrolemember's refusals).
-            if (!batch.IsSkipping && enteredTranCount > 0 && batch.Connection.CurrentTransaction is null && systemProcName is not ("sp_bindsession" or "sp_executesql" or "sp_execute" or "sp_prepexec"))
+            if (!batch.IsSkipping && enteredTranCount > 0 && batch.Connection is { TriggerNestLevel: 0, OpenTranCount: 0 } && systemProcName is not ("sp_bindsession" or "sp_executesql" or "sp_execute" or "sp_prepexec"))
             {
                 if (framesScope)
                     yield return new SimulatedReturnStatus(status) { InModule = batch.ProcFrame is not null || batch.TriggerFrame is not null };

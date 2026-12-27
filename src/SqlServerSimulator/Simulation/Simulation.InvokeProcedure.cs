@@ -375,7 +375,7 @@ partial class Simulation
             if (procedure.ClrEntry is { } clrEntry)
             {
                 connection.Security.RevertTo(savedImpersonationDepth);
-                enteredTranCount = connection.CurrentTransaction?.TranCount ?? 0;
+                enteredTranCount = connection.OpenTranCount;
                 bodyError = RunClrProcedure(outerBatch, procedure, clrEntry, variables, procFrame, outcomes, attributionName);
             }
             else if (string.IsNullOrEmpty(procedure.BodyText))
@@ -433,7 +433,7 @@ partial class Simulation
                 // the six ANSI toggles the body's own SET does take effect while it
                 // runs (probe-confirmed for all three).
                 savedOptions = new SimulatedDbConnection.SessionOptionScope(connection);
-                enteredTranCount = connection.CurrentTransaction?.TranCount ?? 0;
+                enteredTranCount = connection.OpenTranCount;
                 // STATISTICS TIME reports the body's compile on every call,
                 // ahead of what the body sends, at its last statement's line
                 // (probed 2026-09-28 against SQL Server 2025), so a body it
@@ -649,11 +649,11 @@ partial class Simulation
         }
         if (writebackError is not null)
             throw writebackError;
-        if ((connection.CurrentTransaction?.TranCount ?? 0) is var exitTranCount && exitTranCount != enteredTranCount && !endedUnderImplicitTransactions)
+        if (connection.ReportsTranCount(enteredTranCount) && !endedUnderImplicitTransactions)
         {
             if (framesScope)
                 yield return new SimulatedReturnStatus(procFrame.ReturnCode ?? procFrame.StatusWithoutReturnValue) { InModule = outerBatch.ProcFrame is not null || outerBatch.TriggerFrame is not null };
-            throw SimulatedSqlException.TransactionCountMismatch(enteredTranCount, exitTranCount, attributionName);
+            throw SimulatedSqlException.TransactionCountMismatch(enteredTranCount, connection.OpenTranCount, attributionName);
         }
         if (framesScope)
             yield return ScopeExit(outerBatch, procFrame.ReturnCode ?? procFrame.StatusWithoutReturnValue);

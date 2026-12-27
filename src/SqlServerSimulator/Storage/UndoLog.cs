@@ -71,6 +71,19 @@ internal sealed class UndoLog(LobReclamation? reclamation)
     /// </summary>
     public long LedgerSequence;
 
+    /// <summary>
+    /// Whether this is an auto-commit statement's own log, which a <c>BEGIN
+    /// TRANSACTION</c> in a body the statement runs nests in: see
+    /// <see cref="TakenOverBy"/>.
+    /// </summary>
+    public bool JoinsTransaction;
+
+    /// <summary>
+    /// The transaction a <c>BEGIN TRANSACTION</c> made of the statement this
+    /// is the log of, at two levels: the statement ends the outer one itself.
+    /// </summary>
+    public SimulatedDbTransaction? TakenOverBy;
+
     // Set by the first change tracking entry, so a commit that recorded none
     // skips the versioning pass.
     private bool recordsChangeTracking;

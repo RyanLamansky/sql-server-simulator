@@ -283,6 +283,14 @@ public sealed partial class SimulatedSqlException : DbException
     internal bool XactAbortPromoted;
 
     /// <summary>
+    /// What <c>XACT_ABORT</c> was where the error was raised, once
+    /// <c>ApplyXactAbortPromotion</c> has judged it there: one a body raised
+    /// under its own <c>SET XACT_ABORT OFF</c> dooms nothing in a caller that
+    /// has the option on (probed 2026-12-27 against SQL Server 2025).
+    /// </summary>
+    internal bool? RaisedUnderXactAbort;
+
+    /// <summary>
     /// Set on the lock timeout of a statement creating, altering or dropping
     /// an object or a type, a synonym aside: inside a transaction, uncaught, it ends
     /// the batch and rolls the transaction back, while a <c>CATCH</c> leaves

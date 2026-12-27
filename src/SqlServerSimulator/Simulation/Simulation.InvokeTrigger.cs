@@ -343,7 +343,8 @@ partial class Simulation
         // the same unit keeps them, a fire over a new one starts without.
         var outerSavepoints = connection.TriggerUnitSavepoints;
         var outerDoomed = connection.TriggerUnitDoomed;
-        if (!ReferenceEquals(outerTriggerLog, outerBatch.CurrentUndoLog))
+        var sameUnit = ReferenceEquals(outerTriggerLog, outerBatch.CurrentUndoLog);
+        if (!sameUnit)
         {
             connection.TriggerUnitSavepoints = null;
             connection.TriggerUnitDoomed = false;
@@ -393,7 +394,9 @@ partial class Simulation
             connection.TriggerStatementVersionEntries = outerTriggerVersionEntries;
             connection.TriggerStatementLocks = outerTriggerLocks;
             connection.TriggerUnitSavepoints = outerSavepoints;
-            connection.TriggerUnitDoomed = outerDoomed;
+            // An error out of these bodies that dooms the unit dooms it for
+            // the body around them too.
+            connection.TriggerUnitDoomed = outerDoomed || (sameUnit && connection.TriggerUnitDoomed);
         }
 
         identityScope.Exit(IdentityScopeKind.Trigger);
