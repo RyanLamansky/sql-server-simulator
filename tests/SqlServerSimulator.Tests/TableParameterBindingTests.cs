@@ -234,4 +234,35 @@ public sealed class TableParameterBindingTests
         command.CommandText = $"drop proc #p; drop type {type}";
         _ = command.ExecuteNonQuery();
     }
+
+    /// <summary>
+    /// What a table's refused row leaves the caller's transaction: nothing of
+    /// it where a procedure was called or the value is of no <c>float</c>'s,
+    /// whatever <c>XACT_ABORT</c> says, and otherwise what an error of the
+    /// text's own would (probed 2026-12-27 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("off", "text", false, "2627 3621", "1 2627")]
+    [DataRow("on", "text", false, "2627", "0 2627")]
+    [DataRow("off", "text", true, "8043 3621", "0 8043")]
+    [DataRow("off", "proc", false, "2627 8061 3621", "0 8061")]
+    [DataRow("on", "proc", false, "2627 8061", "0 8061")]
+    [DataRow("off", "proc", true, "8043 8061 3621", "0 8061")]
+    public void RefusedRow_AndTheTransaction(string option, string how, bool notFinite, string errors, string after)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches("create type measures as table (n int primary key, f float)", "create proc measure @t measures readonly as select count(*) from @t");
+        using var connection = simulation.CreateOpenConnection();
+        _ = connection.CreateCommand($"set xact_abort {option}; begin tran").ExecuteNonQuery();
+        using var command = connection.CreateCommand(how == "proc" ? "measure" : "select count(*) from @t");
+        command.CommandType = how == "proc" ? CommandType.StoredProcedure : CommandType.Text;
+        var parameter = (SimulatedDbParameter)command.CreateParameter();
+        parameter.ParameterName = "@t";
+        parameter.TypeName = "measures";
+        parameter.Value = Rows([1, 1.0], [notFinite ? 2 : 1, notFinite ? double.NaN : 1.0]);
+        _ = command.Parameters.Add(parameter);
+        var refused = Throws<SimulatedSqlException>(command.ExecuteScalar);
+        AreEqual(errors, string.Join(' ', refused.Errors.Select(static error => error.Number.ToString(System.Globalization.CultureInfo.InvariantCulture))));
+        AreEqual(after, connection.CreateCommand("select concat(@@trancount, ' ', @@error)").ExecuteScalar());
+    }
 }

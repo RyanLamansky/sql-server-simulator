@@ -68,10 +68,12 @@ public sealed class NonFiniteParameterTests
     }
 
     [TestMethod]
-    public void EndsTheTransactionUnderXactAbort()
+    [DataRow("on")]
+    [DataRow("off")]
+    public void EndsTheTransaction_WhateverXactAbortSays(string option)
     {
         using var connection = new Simulation().CreateOpenConnection();
-        _ = connection.CreateCommand("set xact_abort on; begin tran").ExecuteNonQuery();
+        _ = connection.CreateCommand($"set xact_abort {option}; begin tran").ExecuteNonQuery();
         _ = Throws<SimulatedSqlException>(() => connection.CreateCommand("select @f", ("@f", double.NaN)).ExecuteScalar());
         AreEqual("0 8023", connection.CreateCommand("select concat(@@trancount, ' ', @@error)").ExecuteScalar());
     }

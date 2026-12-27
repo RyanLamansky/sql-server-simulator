@@ -161,6 +161,9 @@ internal static class TdsColumnDecoder
     /// <summary>One column's TYPE_INFO and its per-value decoder.</summary>
     public sealed class Column(byte token, int declaredOrMax, byte precision, byte scale, Encoding? encoding, string? udtTypeName = null)
     {
+        /// <summary>The column's place in a bulk load, 1-based, which holds each value to the length its metadata declares; 0 elsewhere.</summary>
+        public int BulkOrdinal;
+
         public SqlValue ReadValue(TdsValueReader reader) => token switch
         {
             // FIXEDLENTYPE: raw value bytes, no length prefix.
@@ -190,7 +193,7 @@ internal static class TdsColumnDecoder
             0xE7 or 0xEF => this.ReadNationalString(reader),
             0xA5 or 0xAD => this.ReadBinary(reader),
             0xF1 => ReadXml(reader),
-            0x62 => ReadVariant(reader),
+            0x62 => this.ReadVariant(reader),
             0xF0 => this.ReadUdt(reader),
             0xF4 => TdsWireValue.ReadPlp(reader) is { } json ? SqlValue.FromNVarchar(Encoding.UTF8.GetString(json)) : SqlValue.Null(SqlType.Json),
             0xF5 => TdsWireValue.ReadVector(reader, declaredOrMax, float16: scale == 1),
@@ -204,10 +207,24 @@ internal static class TdsColumnDecoder
         /// same value form an RPC <c>sql_variant</c> parameter and a result
         /// <c>sql_variant</c> column carry, so the shared body reader decodes it.
         /// </summary>
-        private static SqlValue ReadVariant(TdsValueReader reader) =>
-            reader.ReadUInt32() == 0
+        private SqlValue ReadVariant(TdsValueReader reader)
+        {
+            var length = reader.ReadUInt32();
+            if (length > 8016 && this.BulkOrdinal != 0)
+                throw SimulatedSqlException.BulkLoadColumnLengthInvalid(this.BulkOrdinal);
+            return length == 0
                 ? SqlValue.Null(SqlType.SqlVariant)
                 : SqlValue.FromVariant(TdsWireValue.ReadVariantBody(reader));
+        }
+
+        // The length ahead of a string or binary value that isn't MAX.
+        private int ReadLength(TdsValueReader reader)
+        {
+            var length = reader.ReadUInt16();
+            return length != 0xFFFF && length > declaredOrMax && this.BulkOrdinal != 0
+                ? throw SimulatedSqlException.BulkLoadColumnLengthInvalid(this.BulkOrdinal)
+                : length;
+        }
 
         /// <summary>
         /// Decodes a CLR-UDT column value (PLP-carried OrdPath bytes for
@@ -380,7 +397,7 @@ internal static class TdsColumnDecoder
         {
             if (declaredOrMax == 0xFFFF)
                 return TdsWireValue.ReadPlp(reader);
-            var length = reader.ReadUInt16();
+            var length = this.ReadLength(reader);
             return length == 0xFFFF ? null : reader.ReadBytes(length).ToArray();
         }
 
@@ -392,7 +409,7 @@ internal static class TdsColumnDecoder
                 return plp is null ? SqlValue.Null(SqlType.VarbinaryMax) : SqlValue.FromVarbinary(plp);
             }
 
-            var length = reader.ReadUInt16();
+            var length = this.ReadLength(reader);
             return length == 0xFFFF ? SqlValue.Null(SqlType.Varbinary) : SqlValue.FromVarbinary(reader.ReadBytes(length).ToArray());
         }
 

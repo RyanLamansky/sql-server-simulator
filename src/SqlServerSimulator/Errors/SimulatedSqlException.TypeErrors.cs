@@ -1271,7 +1271,16 @@ partial class SimulatedSqlException
 
     /// <summary>Msg 7339: <see cref="RpcValueNotFinite"/> of a value in a bulk load's row.</summary>
     internal static SimulatedSqlException BulkLoadValueNotFinite(string column) =>
-        new($"OLE DB provider 'STREAM' for linked server '(null)' returned invalid data for column '[!BulkInsert].{column}'.", 7339, 16, 1);
+        new SimulatedSqlException($"OLE DB provider 'STREAM' for linked server '(null)' returned invalid data for column '[!BulkInsert].{column}'.", 7339, 16, 1).AbortingAsUnderXactAbort();
+
+    /// <summary>
+    /// Msg 4815: a string or binary a client sends in a bulk load is longer
+    /// than its column, trailing spaces included, which acts as under
+    /// <c>XACT_ABORT</c> (probed 2026-12-27 against SQL Server 2025).
+    /// <paramref name="ordinal"/> is the column's place among those loaded.
+    /// </summary>
+    internal static SimulatedSqlException BulkLoadColumnLengthInvalid(int ordinal) =>
+        new SimulatedSqlException($"Received an invalid column length from the bcp client for colid {ordinal}.", 4815, 17, 1).AbortingAsUnderXactAbort();
 
     private static string NotAnInstance(SqlType type) =>
         $"The supplied value is not a valid instance of data type {type.SqlServerName}. Check the source data for invalid values. An example of an invalid value is data of numeric type with scale greater than precision.";

@@ -436,9 +436,24 @@ internal static class ParameterBinding
     // What SqlClient converts a value to before it sends it.
     private static object Convert(object raw, DbType dbType)
     {
+        // What the client's own types refuse, before anything is sent (probed
+        // 2026-12-27 with SqlClient 8.0.0).
+        static object InClientRange(object value, DbType dbType)
+        {
+            // Its datetime rounds the last instants of 9999 past the type, and
+            // DateTime.MaxValue alone to the type's last.
+            if (dbType == DbType.DateTime && value is DateTime { Year: < 1753 or 9999 } moment)
+                _ = new SqlDateTime(moment);
+            if (dbType == DbType.DateTime && value is DateTime latest && latest == DateTime.MaxValue)
+                return SqlDateTime.MaxValue.Value;
+            else if (dbType == DbType.Currency && value is decimal and (> 922337203685477.5807m or < -922337203685477.5808m) and var amount)
+                _ = new SqlMoney(amount);
+            return value;
+        }
+
         var target = TargetOf(dbType);
         if (raw.GetType() == target)
-            return raw is TimeSpan time ? TimeOfDay(time) : raw;
+            return raw is TimeSpan time ? TimeOfDay(time) : InClientRange(raw, dbType);
         object converted;
         try
         {
@@ -484,7 +499,7 @@ internal static class ParameterBinding
                 _ => new InvalidCastException(message, refused),
             };
         }
-        return converted is TimeSpan ofDay ? TimeOfDay(ofDay) : converted;
+        return converted is TimeSpan ofDay ? TimeOfDay(ofDay) : InClientRange(converted, dbType);
     }
 
     private static TimeSpan TimeOfDay(TimeSpan time) => time >= TimeSpan.Zero && time.Days == 0 ? time

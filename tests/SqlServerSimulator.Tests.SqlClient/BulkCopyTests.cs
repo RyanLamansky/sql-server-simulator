@@ -708,4 +708,37 @@ public sealed class BulkCopyTests
         _ = wrong.Rows.Add(5, new Microsoft.Data.SqlTypes.SqlVector<float>(new[] { 1f, 2f }));
         AreEqual(42204, (await ThrowsAsync<SqlException>(() => Load(wrong))).Number);
     }
+
+    /// <summary>
+    /// A value longer than its column, trailing spaces included, is refused as
+    /// real refuses it, and ends the transaction (probed 2026-12-27 against SQL
+    /// Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("varchar(3)", "abcd")]
+    [DataRow("varchar(3)", "abc ")]
+    [DataRow("char(3)", "abcd")]
+    [DataRow("varbinary(3)", null)]
+    [DataRow("sql_variant", "long")]
+    public async Task ValueLongerThanItsColumn_IsMsg4815(string type, string? value)
+    {
+        var simulation = new Simulation();
+        await using var listener = await simulation.ListenLocalAsync(0, TestContext.CancellationToken);
+        await using var connection = await Wire.OpenAsync(listener, TestContext.CancellationToken);
+        await using var create = new SqlCommand($"create table t (a int, v {type})", connection);
+        _ = await create.ExecuteNonQueryAsync(TestContext.CancellationToken);
+        await using var transaction = (SqlTransaction)await connection.BeginTransactionAsync(TestContext.CancellationToken);
+
+        using var rows = new DataTable();
+        _ = rows.Columns.Add("a", typeof(int));
+        _ = rows.Columns.Add("v", value is null ? typeof(byte[]) : typeof(string));
+        _ = rows.Rows.Add(1, DBNull.Value);
+        _ = rows.Rows.Add(2, value switch { null => new byte[4], "long" => new string('x', 9000), _ => value });
+        using var bulk = new SqlBulkCopy(connection, SqlBulkCopyOptions.Default, transaction) { DestinationTableName = "t" };
+        var refused = await ThrowsExactlyAsync<SqlException>(() => bulk.WriteToServerAsync(rows, TestContext.CancellationToken));
+        AreEqual(4815, refused.Number);
+        AreEqual("Received an invalid column length from the bcp client for colid 2.", refused.Message);
+        await using var after = new SqlCommand("select concat(@@trancount, ' ', @@error, ' ', (select count(*) from t))", connection);
+        AreEqual("0 4815 0", await after.ExecuteScalarAsync(TestContext.CancellationToken));
+    }
 }

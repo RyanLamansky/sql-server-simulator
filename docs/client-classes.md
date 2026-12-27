@@ -43,6 +43,8 @@ Dapper's own suite, run in process, is what showed the gap.
 - `Size` left unset tells the value's length.
 - An infinity or a NaN is refused as the server refuses it, whatever the text: Msg 8023 naming the parameter by its place in the request SqlClient makes, and Msg 8043 in a table's row; a bulk load's row is Msg 7339 (probed 2026-12-27).
   Real numbers a table-valued parameter 1 or now and then 2, by no rule found; it is 1 here.
+  The refusal ends the transaction, whatever `XACT_ABORT` says.
+- A table's row refused for anything else — a key, a constraint, a length — does so too where a procedure was called, whose `@@ERROR` is then 8061; for a text it goes by `XACT_ABORT` (probed 2026-12-27).
 
 ## Not modeled yet
 

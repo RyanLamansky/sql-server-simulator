@@ -27,7 +27,16 @@ partial class Simulation
             return null;
         }
         batch.Connection.Session.CurrentCommand = "BULK INSERT";
-        var rows = readRows();
+        List<SqlValue[]> rows;
+        try
+        {
+            rows = readRows();
+        }
+        catch (SimulatedSqlException refused) when (refused.Number == 4815)
+        {
+            NoteRefusedRequest(batch.Connection, refused);
+            throw;
+        }
         foreach (var row in rows)
         {
             for (var i = 0; i < row.Length; i++)

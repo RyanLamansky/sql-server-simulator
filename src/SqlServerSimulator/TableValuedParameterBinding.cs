@@ -156,7 +156,14 @@ internal static class TableValuedParameterBinding
         }
         catch (SimulatedSqlException refused) when (refused.Number != 500)
         {
-            throw SimulatedSqlException.TableValuedParameterRefused(refused, "@" + name, calls);
+            // A procedure call it is refused to ends the transaction whatever
+            // XACT_ABORT says, as a value of no float's does a text's (probed
+            // 2026-12-27 against SQL Server 2025).
+            var connection = batch.Connection;
+            if (calls || refused.Number == 8043 || connection.XactAbort)
+                connection.CurrentTransaction?.EndRollback();
+            connection.LastErrorNumber = calls ? 8061 : refused.Number;
+            throw SimulatedSqlException.TableValuedParameterRefused(refused, "@" + name, calls, terminates: !connection.XactAbort);
         }
         return table;
     }

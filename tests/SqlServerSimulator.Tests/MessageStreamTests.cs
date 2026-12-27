@@ -437,4 +437,21 @@ public sealed class MessageStreamTests
     [DataRow("set ansi_warnings off; create table i (v tinyint identity(255, 1), x int); insert i (x) values (1), (2)", 8115)]
     public void ArithmeticFault_OtherwiseRaises(string sql, int number)
         => AreEqual(number, NonQueryError(Open().Connection, sql).Number);
+
+    /// <summary>
+    /// An error that ends its batch leaves <c>@@ROWCOUNT</c> 0, one compiling a
+    /// statement what the one before it did (probed 2026-12-27 against SQL
+    /// Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("throw 50001, 'x', 1", 0)]
+    [DataRow("declare @i int = cast('x' as int)", 0)]
+    [DataRow("exec('select 1; throw 50001, ''x'', 1')", 0)]
+    [DataRow("select * from nosuch", 2)]
+    public void RowCount_AfterAnErrorThatEndsItsBatch(string failing, int expected)
+    {
+        using var connection = new Simulation().CreateOpenConnection();
+        _ = Throws<SimulatedSqlException>(() => connection.CreateCommand("select 1 a union all select 2; " + failing).ExecuteNonQuery());
+        AreEqual(expected, connection.CreateCommand("select @@rowcount").ExecuteScalar());
+    }
 }

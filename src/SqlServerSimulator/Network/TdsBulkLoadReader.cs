@@ -31,6 +31,7 @@ internal static class TdsBulkLoadReader
             _ = reader.ReadUInt32(); // UserType
             _ = reader.ReadUInt16(); // Flags
             columns[i] = TdsColumnDecoder.ReadColumnMetadata(reader);
+            columns[i].BulkOrdinal = i + 1;
             _ = reader.ReadUcs2(reader.ReadByte()); // ColName (B_VARCHAR, empty in bulk)
         }
 

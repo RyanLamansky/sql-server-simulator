@@ -3146,10 +3146,14 @@ public sealed partial class Simulation
     private static bool IsStatementTerminating(SimulatedSqlException ex)
         => (ex.Class is >= 11 and <= 16 || (ex.RaisedByRaiserror && ex.Class <= 19)) && ex.Number != 1205;
 
-    /// <summary>What a request refused for the values it brings leaves its session, as an error that ends a batch does.</summary>
+    /// <summary>
+    /// What a request refused for a value it brings leaves its session: no
+    /// transaction, whatever <c>XACT_ABORT</c> says (probed 2026-12-27 against
+    /// SQL Server 2025).
+    /// </summary>
     internal static void NoteRefusedRequest(SimulatedDbConnection connection, SimulatedSqlException refused)
     {
-        ApplyXactAbortPromotion(connection, refused);
+        connection.CurrentTransaction?.EndRollback();
         connection.LastErrorNumber = refused.Number;
     }
 

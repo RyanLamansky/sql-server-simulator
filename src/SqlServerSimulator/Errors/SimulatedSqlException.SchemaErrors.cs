@@ -1603,9 +1603,10 @@ partial class SimulatedSqlException
     /// <paramref name="parameterName"/> raised, as the client gets it: at line
     /// 0, followed by Msg 8061 when it called a procedure
     /// (<paramref name="calls"/>), and by Msg 3621 when a row was refused
-    /// rather than a column.
+    /// rather than a column and no <c>XACT_ABORT</c> ends more than the
+    /// statement (<paramref name="terminates"/>).
     /// </summary>
-    internal static SimulatedSqlException TableValuedParameterRefused(SimulatedSqlException refused, string parameterName, bool calls)
+    internal static SimulatedSqlException TableValuedParameterRefused(SimulatedSqlException refused, string parameterName, bool calls, bool terminates)
     {
         var column = refused.Number is 271 or 273 or 1077;
         refused.PreserveDiagnostics(0, null);
@@ -1617,7 +1618,7 @@ partial class SimulatedSqlException
             described.PreserveDiagnostics(1, null);
             errors.Add(described);
         }
-        return Aggregate(errors, column ? null : [new(@class: 0, lineNumber: 1, message: "The statement has been terminated.", number: 3621, procedure: "", server: refused.Errors[0].Server, source: "SqlServerSimulator", state: 0)]);
+        return Aggregate(errors, column || !terminates ? null : [new(@class: 0, lineNumber: 1, message: "The statement has been terminated.", number: 3621, procedure: "", server: refused.Errors[0].Server, source: "SqlServerSimulator", state: 0)]);
     }
 
     /// <summary>

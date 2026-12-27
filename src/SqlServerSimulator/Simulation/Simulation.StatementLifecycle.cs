@@ -970,6 +970,10 @@ partial class Simulation
                 this.Ending = StatementEnding.Continued;
                 batch.BatchAborted = true;
                 connection.Session.RequestEndedByError = true;
+                // One a compile raised leaves @@ROWCOUNT to the statement
+                // before it (probed 2026-12-27 against SQL Server 2025).
+                if (!IsDeferredCompileError(ex))
+                    connection.LastStatementRowCount = 0;
                 DropCursorsCutShort(connection, ex, batch.CursorsAtEntry);
             }
             else if (batch.ContinueOnError && !EndsBatch(ex) && IsStatementTerminating(ex) && !(ex.EndedCalledBatch && ReferenceEquals(ex.EndedCalledBatchIn, batch)) && !ex.EndsInsertExec)

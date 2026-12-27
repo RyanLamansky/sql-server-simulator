@@ -300,7 +300,7 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
                     // naturally. Either way, acknowledge it — SqlClient waits for
                     // the DONE_ATTN before declaring the connection reusable — and
                     // keep the session alive.
-                    bulk.Announced = null;
+                    this.AbandonBulkLoad(bulk);
                     await this.WriteAttentionAcknowledgmentAsync(writer, interrupted: false, cancellationToken).ConfigureAwait(true);
                     await writer.FlushAsync(final: true, cancellationToken).ConfigureAwait(true);
                     pendingRead = transport.ReadMessageAsync(cancellationToken).AsTask();
@@ -782,7 +782,7 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
         }
         if (cancelled || attention)
         {
-            session.Bulk.Announced = null;
+            this.AbandonBulkLoad(session.Bulk);
             await this.WriteAttentionAcknowledgmentAsync(writer, interrupted: cancelled, cancellationToken).ConfigureAwait(true);
         }
 
@@ -822,7 +822,7 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
                     // executing case is handled after the switch). Ack only if
                     // this consumes the flag — a post-execution check may already
                     // have consumed it when the attention raced completion.
-                    session.Bulk.Announced = null;
+                    this.AbandonBulkLoad(session.Bulk);
                     if (Interlocked.Exchange(ref session.AttentionState, 0) == 1)
                     {
                         await this.WriteAttentionAcknowledgmentAsync(writer, interrupted: false, cancellationToken).ConfigureAwait(true);
@@ -1720,6 +1720,19 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
     /// </summary>
     private ushort OutcomeDoneStatus(bool hasOutcome, bool trailingTokensFollow) =>
         hasOutcome || trailingTokensFollow || this.pendingInfoMessages.Count > 0 ? Tds.DoneMore : Tds.DoneFinal;
+
+    /// <summary>
+    /// Forgets the bulk load a request announced, if any: one its client gives
+    /// up before it sends the rows ends the transaction under
+    /// <c>XACT_ABORT</c>, as a statement interrupted does (probed 2026-12-27
+    /// against SQL Server 2025).
+    /// </summary>
+    private void AbandonBulkLoad(BulkLoadWait bulk)
+    {
+        if (bulk.Announced is not null && this.connection is { XactAbort: true, CurrentTransaction: { } abandoned })
+            abandoned.EndRollback();
+        bulk.Announced = null;
+    }
 
     /// <summary>
     /// Acknowledges an attention as real does (captured 2026-09-30 against

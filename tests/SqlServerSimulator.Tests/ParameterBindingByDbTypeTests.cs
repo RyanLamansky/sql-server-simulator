@@ -37,6 +37,46 @@ public sealed class ParameterBindingByDbTypeTests
     private static object? ReadBack(DbConnection conn) =>
         conn.CreateCommand("select v from t").ExecuteScalar();
 
+    /// <summary>
+    /// A value the client's own types refuse never reaches the server, so the
+    /// transaction it was to run in stands (probed 2026-12-27 with SqlClient
+    /// 8.0.0).
+    /// </summary>
+    [TestMethod]
+    public void AValueOutOfTheClientsRange_IsNotSent()
+    {
+        AssertUnsent<System.Data.SqlTypes.SqlTypeException>(null, new DateTime(1000, 1, 1));
+        AssertUnsent<System.Data.SqlTypes.SqlTypeException>(DbType.DateTime, "1752-12-31");
+        AssertUnsent<OverflowException>(DbType.DateTime, new DateTime(9999, 12, 31, 23, 59, 59, 999));
+        AssertUnsent<OverflowException>(DbType.Currency, decimal.MaxValue);
+        AssertUnsent<OverflowException>(DbType.Currency, -1e15m);
+
+        static void AssertUnsent<T>(DbType? type, object value)
+            where T : Exception
+        {
+            using var connection = new Simulation().CreateOpenConnection();
+            _ = connection.CreateCommand("set xact_abort on; begin tran").ExecuteNonQuery();
+            using var command = connection.CreateCommand("select @v");
+            var parameter = command.CreateParameter();
+            parameter.ParameterName = "@v";
+            if (type is { } typed)
+                parameter.DbType = typed;
+            parameter.Value = value;
+            _ = command.Parameters.Add(parameter);
+            _ = ThrowsExactly<T>(command.ExecuteScalar);
+            AreEqual("1 0", connection.CreateCommand("select concat(@@trancount, ' ', @@error)").ExecuteScalar());
+        }
+    }
+
+    [TestMethod]
+    public void TheLastDateTime_IsSentAsTheTypesLast()
+    {
+        using var connection = new Simulation().CreateOpenConnection();
+        using var command = connection.CreateCommand("select convert(varchar(30), @v, 126)");
+        _ = Param(command, DbType.DateTime, DateTime.MaxValue);
+        AreEqual("9999-12-31T23:59:59.997", command.ExecuteScalar());
+    }
+
     [TestMethod]
     public void Xml_BindsViaDbTypeXml()
     {

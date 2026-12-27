@@ -405,6 +405,7 @@ An error any of them raises ends only the call: the caller's batch goes on and `
 | `CheckConstraints` | CHECK / FK enforce (Msg 547); trust unchanged | matches |
 | PK / UNIQUE | always enforce, even default (Msg 2627 / 2601) | matches |
 | NOT NULL | always enforces (Msg 515) | matches |
+| a string or binary longer than its column, trailing spaces included | Msg 4815 (`Received an invalid column length from the bcp client for colid N.`), the transaction gone (probed 2026-12-27) | matches |
 | triggers | AFTER triggers do **not** fire by default | matches |
 | `FireTriggers` | AFTER triggers fire (INSERTED populated) | matches |
 | `FireTriggers` + INSTEAD OF trigger | the trigger takes the rows, the table none | modeled as `BULK INSERT` probes it, which shares the engine (see [`bulk-and-adhoc.md`](bulk-and-adhoc.md#row-errors-batches-and-transactions)) |

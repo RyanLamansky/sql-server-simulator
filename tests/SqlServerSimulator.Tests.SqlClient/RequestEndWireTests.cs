@@ -264,6 +264,27 @@ public sealed class RequestEndWireTests
         AreEqual(3, await ScalarAsync(loader, "select count(*) from t", TestContext.CancellationToken));
     }
 
+    /// <summary>That load ends the transaction under <c>XACT_ABORT</c>, as an interrupted statement does (probed 2026-12-27 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("", "on", 0)]
+    [DataRow("", "off", 1)]
+    [DataRow(";MultipleActiveResultSets=True", "on", 0)]
+    [DataRow(";MultipleActiveResultSets=True", "off", 1)]
+    public async Task BulkCopy_FailingInItsClient_EndsTheTransactionUnderXactAbort(string extra, string xactAbort, int transactions)
+    {
+        var (simulation, listener) = await StartAsync(Table, TestContext.CancellationToken);
+        await using var owned = listener;
+        await using var loader = await Wire.OpenAsync(listener, TestContext.CancellationToken, extra);
+        _ = await ScalarAsync(loader, $"set xact_abort {xactAbort}", TestContext.CancellationToken);
+        await using var transaction = (SqlTransaction)await loader.BeginTransactionAsync(TestContext.CancellationToken);
+        using var rows = new DataTable();
+        _ = rows.Columns.Add("id", typeof(string));
+        _ = rows.Columns.Add("v", typeof(string));
+        _ = rows.Rows.Add("not a number", "1");
+        _ = await ThrowsAsync<InvalidOperationException>(async () => await LoadAsync(loader, rows, TestContext.CancellationToken, transaction));
+        await AwaitAsync(simulation, "select count(*) from sys.dm_tran_session_transactions", transactions, TestContext.CancellationToken);
+    }
+
     /// <summary>A batch in place of the rows an <c>INSERT BULK</c> announced is refused unread.</summary>
     [TestMethod]
     public async Task InsertBulk_WithoutItsRows_RefusesTheNextBatch()
