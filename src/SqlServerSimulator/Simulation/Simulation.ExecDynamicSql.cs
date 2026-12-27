@@ -1041,6 +1041,7 @@ partial class Simulation
         // leaves the caller's @@OPTIONS bit clear).
         var enteredOptions = new SimulatedDbConnection.SessionOptionScope(connection);
         var enteredTranCount = connection.OpenTranCount;
+        var enteredCursorCount = connection.DeclaredCursorCount;
         // As for a procedure, a batch ending under SET IMPLICIT_TRANSACTIONS ON
         // raises no Msg 266.
         var endedUnderImplicitTransactions = connection.ImplicitTransactions;
@@ -1178,6 +1179,7 @@ partial class Simulation
         }
         if (batchError is not null)
         {
+            DropCursorsCutShort(connection, batchError, enteredCursorCount);
             batchError.LeavingScopeInto(outerBatch);
             ExceptionDispatchInfo.Throw(batchError);
         }

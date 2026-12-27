@@ -925,6 +925,20 @@ partial class Simulation
     }
 
     /// <summary>
+    /// Deallocates the <c>GLOBAL</c> cursors that a batch or body cut short by
+    /// <paramref name="error"/> declared, those of what it called included, as
+    /// it had seen <paramref name="declaredAtEntry"/> of them declared when it
+    /// opened. One declared before it stays, as do all where the error is a
+    /// compile's, or a <c>TRY</c> of the scope's own catches it (probed
+    /// 2026-12-27 against SQL Server 2025).
+    /// </summary>
+    private static void DropCursorsCutShort(SimulatedDbConnection connection, SimulatedSqlException error, int declaredAtEntry)
+    {
+        if (!IsDeferredCompileError(error))
+            connection.DropDeclaredCursors(declaredAtEntry);
+    }
+
+    /// <summary>
     /// Frame-exit teardown of the batch / procedure / trigger cursor scope:
     /// LOCAL named cursors and cursor variables are implicitly deallocated when
     /// their frame ends (GLOBAL cursors, living on the connection, are

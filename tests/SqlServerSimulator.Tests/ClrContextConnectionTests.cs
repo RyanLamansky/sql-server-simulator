@@ -102,6 +102,24 @@ public class ClrContextConnectionTests
     }
 
     [TestMethod]
+    [Description("An error the routine catches ends its own command alone: the cursors its caller declared stay (probed 2026-12-27 against SQL Server 2025).")]
+    [DataRow("select cast(''a'' as int)")]
+    [DataRow("throw 50001, ''x'', 1")]
+    public void CaughtError_LeavesTheCallersCursors(string command)
+        => AreEqual((short)1, Sim().ExecuteScalar($"declare c cursor global for select 1 a; open c; exec dbo.ca N'{command}'; select cursor_status('global', 'c')"));
+
+    [TestMethod]
+    [Description("Rows a routine reads itself don't meet the target of an INSERT … EXEC around it and those it sends do, a FETCH's without the hidden column (probed 2026-12-27 against SQL Server 2025).")]
+    [DataRow("exec dbo.sr N'select ''7'' a union all select ''8'''", "8")]
+    [DataRow("exec dbo.sr N'declare c cursor local for select 5; open c; fetch c'", "none")]
+    [DataRow("exec dbo.es N'declare c cursor local for select 5; open c; fetch c'", "5")]
+    public void InsertExec_TakesWhatTheRoutineSends(string call, string expected)
+    {
+        var sim = Sim("create procedure dbo.sr @sql nvarchar(max) as external name simclr.Ctx.SendReader");
+        AreEqual(expected, sim.ExecuteScalar($"create table #t (a int); insert #t {call}; select isnull(string_agg(a, ','), 'none') from #t"));
+    }
+
+    [TestMethod]
     [Description("SqlPipe.Send(SqlDataReader) sends the rows after the one the reader is on.")]
     public void PipeSendReader_SendsWhatIsLeft()
     {

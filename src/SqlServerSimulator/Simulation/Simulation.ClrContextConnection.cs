@@ -263,7 +263,7 @@ partial class Simulation
 #pragma warning restore CA2100
             if (this.tempTableScopeId == 0)
                 this.tempTableScopeId = ++connection.LastTempTableScopeId;
-            var batch = new BatchContext(command, variables, this.triggerFrame) { ContinueOnError = true, RestrictsUserData = this.restrictsUserData };
+            var batch = new BatchContext(command, variables, this.triggerFrame) { ContinueOnError = true, CursorsAtEntry = connection.DeclaredCursorCount, RestrictsUserData = this.restrictsUserData };
             if (this.isFunction)
                 batch.FunctionBodyShape = new FunctionBodyShape { ContextConnection = true, RaisesOnSight = true };
             batch.JoinTempTableScope(this.tempTableScopeId, this.tempTables);

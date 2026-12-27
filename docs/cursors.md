@@ -302,6 +302,7 @@ A cursor reading a partitioned view is a read-only snapshot, and a positioned wr
 Two independent cursor namespaces, both probe-confirmed against SQL Server 2025:
 
 - **GLOBAL** cursors live on `SimulatedDbConnection.Cursors` and persist for the connection (visible across GO-separated batches).
+  An error that cuts a batch or body short deallocates those it declared, and those of what it called, whether or not a `TRY` further out catches it; one compiling a statement of it — a missing object — doesn't, and a cursor an earlier batch declared stays (`Simulation.DropCursorsCutShort`, probed 2026-12-27).
 - **LOCAL** cursors live on `BatchContext.LocalCursors` and are implicitly deallocated, as cursor variables are, when the frame exits, however it ends: a batch, a procedure, a trigger, a function, an `EXEC('…')` or `sp_executesql` batch.
   `DeclareCursorInScope` picks the map and `TeardownFrameCursors` releases them; whatever runs a body calls it on the way out.
 

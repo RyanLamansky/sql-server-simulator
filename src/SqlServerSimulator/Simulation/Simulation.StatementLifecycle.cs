@@ -966,6 +966,7 @@ partial class Simulation
                 this.Ending = StatementEnding.Continued;
                 batch.BatchAborted = true;
                 connection.Session.RequestEndedByError = true;
+                DropCursorsCutShort(connection, ex, batch.CursorsAtEntry);
             }
             else if (batch.ContinueOnError && !EndsBatch(ex) && IsStatementTerminating(ex) && !(ex.EndedCalledBatch && ReferenceEquals(ex.EndedCalledBatchIn, batch)) && !ex.EndsInsertExec)
             {

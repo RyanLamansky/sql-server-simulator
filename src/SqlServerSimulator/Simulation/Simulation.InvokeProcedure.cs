@@ -336,6 +336,7 @@ partial class Simulation
         var ranToTheEnd = false;
         SimulatedSqlException? bodyError = null;
         var enteredTranCount = 0;
+        var enteredCursorCount = connection.DeclaredCursorCount;
         // A body ending under SET IMPLICIT_TRANSACTIONS ON — the caller's or
         // its own — raises no Msg 266 for the transaction count it changed
         // (probed 2026-09-28 against SQL Server 2025).
@@ -644,6 +645,7 @@ partial class Simulation
         }
         if (bodyError is not null)
         {
+            DropCursorsCutShort(connection, bodyError, enteredCursorCount);
             bodyError.LeavingScopeInto(outerBatch);
             ExceptionDispatchInfo.Throw(bodyError);
         }

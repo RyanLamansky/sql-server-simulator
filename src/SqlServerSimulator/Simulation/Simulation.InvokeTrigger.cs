@@ -475,6 +475,7 @@ partial class Simulation
         // trigger leaves the firing statement's own count intact and doesn't
         // follow the session out.
         var savedNoCount = connection.NoCount;
+        var enteredCursorCount = connection.DeclaredCursorCount;
         // XACT_ABORT / ROWCOUNT / DATEFIRST are body-scoped the same way
         // (probe-confirmed against SQL Server 2025 for a procedure body, whose
         // scoping a trigger body shares).
@@ -625,6 +626,7 @@ partial class Simulation
         catch (SimulatedSqlException ex)
         {
             ex.EndedTriggerBody = true;
+            DropCursorsCutShort(connection, ex, enteredCursorCount);
             throw;
         }
         finally

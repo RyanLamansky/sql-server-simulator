@@ -1697,6 +1697,9 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
     /// </summary>
     internal List<Cursor>? CursorsDeclaredInExecution;
 
+    /// <summary>How many <c>GLOBAL</c> cursors the current execution has declared, which a scope notes as it opens for <see cref="DropDeclaredCursors"/>.</summary>
+    internal int DeclaredCursorCount => this.CursorsDeclaredInExecution?.Count ?? 0;
+
     /// <summary>
     /// Leaves the session as a cancelled execution leaves it on real, once the
     /// engine has unwound it: under <c>SET XACT_ABORT ON</c> an open
@@ -1711,23 +1714,29 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
             transaction.EndRollback();
         this.LastStatementRowCount = 0;
         this.LastErrorNumber = 0;
-        if (this.CursorsDeclaredInExecution is { } declared)
+        this.DropDeclaredCursors(from: 0);
+    }
+
+    /// <summary>
+    /// Deallocates the <c>GLOBAL</c> cursors the current execution has declared
+    /// since it had declared <paramref name="from"/> of them.
+    /// </summary>
+    internal void DropDeclaredCursors(int from)
+    {
+        if (this.CursorsDeclaredInExecution is not { } declared || declared.Count <= from)
+            return;
+        foreach (var cursor in declared.Skip(from))
         {
-            this.CursorsDeclaredInExecution = null;
-            foreach (var cursor in declared)
-            {
-                foreach (var (name, registered) in this.Cursors)
-                {
-                    if (ReferenceEquals(registered, cursor))
-                    {
-                        _ = this.Cursors.Remove(name);
-                        if (cursor.VariableRefCount == 0)
-                            cursor.ReleaseScrollLocks(this);
-                        break;
-                    }
-                }
-            }
+            // An API cursor may go by the name sp_cursoroption gave it too.
+            string[] names = [.. this.Cursors.Where(entry => ReferenceEquals(entry.Value, cursor)).Select(static entry => entry.Key)];
+            foreach (var name in names)
+                _ = this.Cursors.Remove(name);
+            if (names.Length != 0 && cursor.VariableRefCount == 0)
+                cursor.ReleaseScrollLocks(this);
+            if (this.ApiCursors.TryGetValue(cursor.Handle, out var api) && ReferenceEquals(api.Cursor, cursor))
+                _ = this.ApiCursors.Remove(cursor.Handle);
         }
+        declared.RemoveRange(from, declared.Count - from);
     }
 
     /// <summary>

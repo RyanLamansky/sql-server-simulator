@@ -887,6 +887,14 @@ internal sealed partial class BatchContext
     public bool ContinueOnError;
 
     /// <summary>
+    /// How many <c>GLOBAL</c> cursors the execution had declared as this batch
+    /// began, which an error ending it leaves (<see cref="SimulatedDbConnection.DropDeclaredCursors"/>):
+    /// a CLR routine's command on its context connection begins past its
+    /// caller's.
+    /// </summary>
+    public int CursorsAtEntry;
+
+    /// <summary>
     /// Whether the dispatch puts a <see cref="SimulatedStatementBoundary"/>
     /// ahead of each statement but the first — a block's, a <c>TRY</c>'s, an
     /// <c>IF</c>'s or a <c>WHILE</c>'s included while every statement enclosing
