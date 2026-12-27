@@ -1342,4 +1342,39 @@ public sealed class AlterTableColumnTests
         simulation.ExecuteBatches("alter table t drop column y");
         AreEqual(1, simulation.ExecuteScalar("select count(*) from t where contains(v, 'apple')"));
     }
+
+    /// <summary>A column's <c>REFERENCES</c> may end the batch, its column list the last thing in it.</summary>
+    [TestMethod]
+    [DataRow("alter table child add parent int references parents (id)")]
+    [DataRow("alter table child add parent int not null constraint fk references parents (id)")]
+    [DataRow("alter table child add parent int null foreign key references parents (id)")]
+    [DataRow("alter table child add parent int references parents")]
+    public void AddColumn_ReferencesEndingTheBatch(string add)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches("create table parents (id int primary key); create table child (id int)", add);
+        AreEqual("parents", simulation.ExecuteScalar("select object_name(referenced_object_id) from sys.foreign_keys"));
+        _ = simulation.AssertSqlError("insert child values (1, 2)", 547);
+    }
+
+    /// <summary>
+    /// A second identity column is refused as the statement runs, not as a
+    /// batch holding it compiles, which is what lets an install script add one
+    /// behind a check of its version; its type and nullability are refused
+    /// first, and two in one list always (probed 2026-12-27 against SQL Server
+    /// 2025).
+    /// </summary>
+    [TestMethod]
+    public void AddColumn_ASecondIdentity()
+    {
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery("create table t (id int identity)");
+        AreEqual(1, simulation.ExecuteScalar("if 1 = 0 begin alter table t add id2 bigint identity end; select count(*) from sys.columns where object_id = object_id('t')"));
+        _ = simulation.ExecuteNonQuery("create procedure p as if 1 = 0 alter table t add id2 bigint identity");
+        _ = simulation.AssertSqlError("alter table t add id2 bigint identity", 2744);
+        _ = simulation.ExecuteNonQuery("create table u (a int)");
+        _ = simulation.AssertSqlError("if 1 = 0 alter table u add x int identity, y int identity", 2744);
+        _ = simulation.AssertSqlError("alter table t add id2 varchar(10) identity", 2749);
+        _ = simulation.AssertSqlError("alter table t add id2 int null identity", 8147);
+    }
 }

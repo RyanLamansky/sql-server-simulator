@@ -108,6 +108,9 @@ partial class Simulation
                     : ViewUpdatabilityRejection.UnsupportedShape), null, null, false, null);
         }
 
+        // A view's source may carry columns past the view's own, which no name
+        // reaches.
+        var sourceNames = source.ColumnNames.AsSpan(0, Math.Min(source.ColumnNames.Length, sourceColumnToBaseOrdinal.Length));
         var baseColumnOrdinals = new int[profile.Projections.Length];
         for (var i = 0; i < profile.Projections.Length; i++)
         {
@@ -120,10 +123,10 @@ partial class Simulation
             if (UnwrapDirectRef(profile.Projections[i]) is { ReferencedName: { } refName })
             {
                 var sourceOrd = -1;
-                for (var j = 0; j < source.ColumnNames.Length; j++)
+                for (var j = 0; j < sourceNames.Length; j++)
                 {
                     // A pseudo-column reads the column whose name it prefixes.
-                    if (collation.Equals(source.ColumnNames[j], refName.Leaf) || GraphColumns.IsPseudoColumnFor(source.ColumnNames[j], refName.Leaf))
+                    if (collation.Equals(sourceNames[j], refName.Leaf) || GraphColumns.IsPseudoColumnFor(sourceNames[j], refName.Leaf))
                     {
                         sourceOrd = j;
                         break;
@@ -142,8 +145,8 @@ partial class Simulation
         // view's OutputColumn names (or the base table's column names when
         // the source is a heap). Translation uses sourceColumnToBaseOrdinal.
         var nameToBaseOrdinal = new Dictionary<string, int>(collation);
-        for (var j = 0; j < source.ColumnNames.Length; j++)
-            nameToBaseOrdinal[source.ColumnNames[j]] = sourceColumnToBaseOrdinal[j];
+        for (var j = 0; j < sourceNames.Length; j++)
+            nameToBaseOrdinal[sourceNames[j]] = sourceColumnToBaseOrdinal[j];
 
         // An APPLY's correlated body filters its rows against the left side's
         // current row as the join runs them, so its WHERE is no check a base

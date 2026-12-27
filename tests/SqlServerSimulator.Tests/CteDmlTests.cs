@@ -250,4 +250,18 @@ public sealed class CteDmlTests
         AreEqual(1, simulation.ExecuteNonQuery("insert vcte values (9, 9)"));
         AreEqual("1:10 2:99 3:30 9:9", simulation.ExecuteScalar("select string_agg(concat(id, ':', v), ' ') within group (order by id) from j"));
     }
+
+    /// <summary>A CTE's star over a view takes the view's derived columns, which its rows are written through and filtered by.</summary>
+    [TestMethod]
+    [DataRow("delete w where e = 3", 1, "5,6")]
+    [DataRow("delete w where 1 = 0", 0, "1,2;5,6")]
+    [DataRow("delete w", 2, "")]
+    [DataRow("update w set a = e where e = 7", 1, "1,2;7,6")]
+    public void ThroughAViewWithADerivedColumn(string write, int affected, string left)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches("create table t (a int, b int); insert t values (1, 2), (5, 6)", "create view v as select b + 1 e, a from t");
+        AreEqual(affected, simulation.ExecuteScalar($"with w as (select * from v) {write}; select @@rowcount"));
+        AreEqual(left, simulation.ExecuteScalar("select isnull(string_agg(concat(a, ',', b), ';') within group (order by a), '') from t"));
+    }
 }

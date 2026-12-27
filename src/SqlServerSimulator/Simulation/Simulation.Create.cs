@@ -3135,12 +3135,16 @@ partial class Simulation
         IdentityState? identity = null;
         if (identitySpec is { } spec)
         {
-            if (++identityCount > 1)
-                throw SimulatedSqlException.MultipleIdentityColumns(tableName);
             if (actualNullable)
                 throw SimulatedSqlException.IdentityOnNullableColumn(columnName.Value, tableName);
             if (!IdentityState.IsIdentityType(resolvedType))
                 throw SimulatedSqlException.IdentityInvalidType(columnName.Value);
+            // An ALTER TABLE over a table with an identity column counts them
+            // as it runs, so one a batch only compiles adds a second without
+            // complaint, as Hangfire's script does behind a version check
+            // (probed 2026-12-27 against SQL Server 2025).
+            if (++identityCount > 1 && !(context.Batch.IsSkipping && existingColumns is not null && Array.Exists(existingColumns, static column => column.Identity is not null)))
+                throw SimulatedSqlException.MultipleIdentityColumns(tableName);
             identity = spec.Resolve(resolvedType, columnName.Value, identityNotForReplication);
             if (defaultExpression is not null)
                 throw SimulatedSqlException.DefaultOnIdentityColumn(tableName, columnName.Value);
@@ -4333,7 +4337,7 @@ partial class Simulation
             } while (context.Token is Operator { Character: ',' });
             if (context.Token is not Operator { Character: ')' })
                 throw SimulatedSqlException.SyntaxErrorNear(context);
-            context.MoveNextRequired();
+            context.MoveNextOptional();
             if (referencedColumns.Count > 1)
                 throw SimulatedSqlException.ColumnForeignKeyHasManyKeys(tableName);
         }
