@@ -248,7 +248,7 @@ static class Extensions
     /// </summary>
     public static SimulatedSqlException AssertSqlError(this Simulation simulation, string commandText, int errorNumber)
     {
-        var ex = Assert.Throws<SimulatedSqlException>(() => simulation.ExecuteScalar(commandText));
+        var ex = Assert.Throws<SimulatedSqlException>(() => simulation.ExecuteNonQuery(commandText));
         Assert.AreEqual(errorNumber, ex.Number);
         return ex;
     }

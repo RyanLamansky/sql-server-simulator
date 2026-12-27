@@ -1358,6 +1358,13 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
                 else
                 {
                     this.pendingInfoMessages.Enqueue(info.Message);
+                    if (info.Message.SendsNow)
+                    {
+                        this.WriteTransactionEnvChanges(writer);
+                        _ = this.FlushInfoMessages(writer);
+                        closed = false;
+                        await writer.FlushNowAsync(cancellationToken).ConfigureAwait(true);
+                    }
                 }
                 hasOutcome = Advance();
                 continue;

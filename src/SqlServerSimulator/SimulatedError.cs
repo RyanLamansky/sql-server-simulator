@@ -29,6 +29,13 @@ public sealed class SimulatedError
     /// </summary>
     internal bool RenamedDatabase;
 
+    /// <summary>
+    /// Whether the message goes to the client at once, with whatever the batch
+    /// sent before it, rather than as its packet fills: one a
+    /// <c>RAISERROR … WITH NOWAIT</c> sent.
+    /// </summary>
+    internal bool SendsNow;
+
     internal SimulatedError(byte @class, int lineNumber, string message, int number, string procedure, string server, string source, byte state)
     {
         this.Class = @class;

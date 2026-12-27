@@ -12,20 +12,22 @@ namespace SqlServerSimulator;
 public sealed class AdHocScopeTransactionCountTests
 {
     private static SimulatedSqlException Run(DbConnectionHolder holder, string text)
-        => Throws<SimulatedSqlException>(() => holder.Execute(text));
+        => Throws<SimulatedSqlException>(() => holder.Execute(text, static command => command.ExecuteNonQuery()));
 
     private sealed class DbConnectionHolder(Simulation simulation) : IDisposable
     {
         private readonly System.Data.Common.DbConnection connection = simulation.CreateOpenConnection();
 
-        public object? Execute(string text)
+        public object? Execute(string text) => this.Execute(text, static command => command.ExecuteScalar());
+
+        public object? Execute(string text, Func<System.Data.Common.DbCommand, object?> execute)
         {
             using var command = this.connection.CreateCommand(text);
             var parameter = command.CreateParameter();
             parameter.ParameterName = "@zz";
             parameter.Value = 1;
             _ = command.Parameters.Add(parameter);
-            return command.ExecuteScalar();
+            return execute(command);
         }
 
         public object? Plain(string text) => this.connection.CreateCommand(text).ExecuteScalar();

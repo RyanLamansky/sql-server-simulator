@@ -328,6 +328,8 @@ public class ClrContextConnectionTests
             AreEqual(10, reader.GetInt32(0));
             IsTrue(reader.Read());
             AreEqual(20, reader.GetInt32(0));
+            IsFalse(reader.Read());
+            IsFalse(reader.NextResult());
         }
 
         CollectionAssert.AreEqual(new[] { "Int32:211" }, messages);

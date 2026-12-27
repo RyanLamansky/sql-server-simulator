@@ -825,6 +825,13 @@ public sealed class SimulatedDbDataReader : DbDataReader, IDbColumnSchemaGenerat
         else
         {
             this.RunAhead(SessionRequest.BytesAheadOfClient);
+            // What the statement said of its rows, ahead of its DONE, comes
+            // with their end; a message after it, with the next advance.
+            while (this.ranAhead is { Count: > 0 } ahead && ahead.Peek() is SimulatedInfoOutcome { FollowsRows: true } closing)
+            {
+                _ = ahead.Dequeue();
+                this.connection?.RaiseInfoMessages([closing.Message]);
+            }
             // Past the last row of the batch's last result set, the client
             // has read the whole response.
             if (this.streamEnded && this.ranAhead is not { Count: > 0 })
@@ -842,7 +849,8 @@ public sealed class SimulatedDbDataReader : DbDataReader, IDbColumnSchemaGenerat
     /// fits is finished, so it no longer counts against the session's other
     /// requests (see <see cref="SimulatedDbConnection.RefuseNewRequest"/>).
     /// What it ran is reported on the advances after, an error the batch
-    /// raised included.
+    /// raised included. It stops at a <c>RAISERROR … WITH NOWAIT</c>'s message,
+    /// which the client gets as it is sent.
     /// </summary>
     private void RunAhead(long budget)
     {
@@ -862,6 +870,9 @@ public sealed class SimulatedDbDataReader : DbDataReader, IDbColumnSchemaGenerat
                 var outcome = this.outcomes.Current;
                 this.Adopt(outcome);
                 (this.ranAhead ??= new()).Enqueue(outcome);
+                // What NOWAIT sends on its way the client has, and runs on from.
+                if (outcome is SimulatedInfoOutcome { Message.SendsNow: true })
+                    break;
                 if (outcome is SimulatedQueryResult query)
                     budget -= query.ClientBytes(budget + 1);
             }
@@ -976,7 +987,8 @@ public sealed class SimulatedDbDataReader : DbDataReader, IDbColumnSchemaGenerat
         }
     }
 
-    // Runs what is left of the batch, its results and errors discarded.
+    // Runs what is left of the batch, its results, errors and messages
+    // discarded.
     private void ReadPastRest()
     {
         using var culture = CultureScope.Engine();
@@ -990,8 +1002,6 @@ public sealed class SimulatedDbDataReader : DbDataReader, IDbColumnSchemaGenerat
             {
                 this.Accumulate(outcome);
                 PassOver(outcome);
-                if (outcome is SimulatedInfoOutcome info)
-                    this.connection?.RaiseInfoMessages([info.Message]);
             }
         }
         catch (SimulatedSqlException)

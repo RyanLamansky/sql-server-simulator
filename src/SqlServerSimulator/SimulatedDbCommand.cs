@@ -256,18 +256,22 @@ public sealed class SimulatedDbCommand : DbCommand, ICloneable
 
         if (WasExecutionCancelled())
             throw CancellationException(drains: true, answered: false);
-        this.CompleteDrainedBatch(errors, messages, inOne: true);
+        if (errors is not null)
+            throw SimulatedSqlException.ForClient(errors, messages);
+        if (messages is not null)
+            this.Connection?.RaiseInfoMessages(messages);
         return counted ? affected : -1;
     }
 
     /// <summary>
-    /// Returns the first column of the first row of the first result set,
-    /// matching real SqlClient — but like <see cref="ExecuteNonQuery"/> it
-    /// drains the whole batch, so a trailing statement-terminating error
-    /// throws instead of the value being returned (probe-confirmed:
-    /// <c>SELECT 42; SELECT 1/0</c> throws Msg 8134 rather than returning
-    /// 42). An empty first result set yields <see langword="null"/> without
-    /// consulting later result sets.
+    /// Returns the first column of the first row of the first result set, as
+    /// SqlClient does from version 7 on: reading the rest of the batch, so an
+    /// error in it throws instead of the value being returned. The messages
+    /// fire as they come; an error ahead of the first result set carries every
+    /// error and message after it, and one behind it is thrown alone, whatever
+    /// follows it going unseen (probed 2026-12-27 with SqlClient 8.0.0). An
+    /// empty first result set yields <see langword="null"/> without consulting
+    /// later result sets.
     /// </summary>
     public override object? ExecuteScalar()
     {
@@ -275,6 +279,7 @@ public sealed class SimulatedDbCommand : DbCommand, ICloneable
         this.Validate(nameof(ExecuteScalar));
         List<SimulatedSqlException>? errors = null;
         List<SimulatedError>? messages = null;
+        SimulatedSqlException? later = null;
         object? scalar = null;
         var haveScalar = false;
         var call = this.Connection!.EnterEngine(ClosedRefusal(nameof(ExecuteScalar), "closed"));
@@ -289,13 +294,19 @@ public sealed class SimulatedDbCommand : DbCommand, ICloneable
             {
                 switch (outcome)
                 {
+                    case SimulatedErrorOutcome error when haveScalar:
+                        later ??= error.Exception;
+                        break;
                     case SimulatedErrorOutcome error:
                         (errors ??= []).Add(error.Exception);
                         break;
-                    case SimulatedInfoOutcome info:
+                    case SimulatedInfoOutcome info when errors is not null:
                         (messages ??= []).Add(info.Message);
                         break;
-                    case SimulatedQueryResult query when !haveScalar:
+                    case SimulatedInfoOutcome info when later is null:
+                        this.Connection.RaiseInfoMessages([info.Message]);
+                        break;
+                    case SimulatedQueryResult query when !haveScalar && errors is null:
                         using (var cursor = query.CreateClientCursor())
                         {
                             if (cursor.MoveNext())
@@ -328,8 +339,9 @@ public sealed class SimulatedDbCommand : DbCommand, ICloneable
 
         if (WasExecutionCancelled())
             throw CancellationException(drains: false, answered: haveScalar);
-        this.CompleteDrainedBatch(errors, messages, inOne: false);
-        return scalar;
+        return errors is not null ? throw SimulatedSqlException.ForClient(errors, messages)
+            : later is not null ? throw SimulatedSqlException.ForClient([later], messages: null)
+            : scalar;
     }
 
     /// <inheritdoc/>
@@ -397,30 +409,6 @@ public sealed class SimulatedDbCommand : DbCommand, ICloneable
     {
         if (outcome is SimulatedSqlResultSet { Stream: { } passed })
             passed.Draining = true;
-    }
-
-    /// <summary>
-    /// Ends a batch <see cref="ExecuteNonQuery"/> / <see cref="ExecuteScalar"/>
-    /// drained whole, the way SqlClient does: any error makes one exception
-    /// carrying every error and then every message the batch sent; otherwise
-    /// the messages fire <see cref="SimulatedDbConnection.InfoMessage"/>, each
-    /// its own event or, as <see cref="ExecuteNonQuery"/> has them, all
-    /// <paramref name="inOne"/> (probed 2026-12-27 with SqlClient 7.0.2 and
-    /// 8.0.0).
-    /// </summary>
-    private void CompleteDrainedBatch(List<SimulatedSqlException>? errors, List<SimulatedError>? messages, bool inOne)
-    {
-        if (errors is not null)
-            throw SimulatedSqlException.ForClient(errors, messages);
-        if (messages is null)
-            return;
-        if (inOne)
-        {
-            this.Connection?.RaiseInfoMessages(messages);
-            return;
-        }
-        foreach (var message in messages)
-            this.Connection?.RaiseInfoMessages([message]);
     }
 
     /// <summary>

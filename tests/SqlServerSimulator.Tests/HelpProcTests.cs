@@ -786,6 +786,9 @@ public sealed class HelpProcTests
         {
             IsTrue(reader.Read());
             Assert.StartsWith("#tmp___", (string)reader[0]);
+            while (reader.NextResult())
+            {
+            }
         }
         IsTrue(errors.Exists(static e => e.Procedure == "tempdb..sp_help"));
     }

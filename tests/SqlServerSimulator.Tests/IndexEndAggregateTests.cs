@@ -36,7 +36,7 @@ public sealed class IndexEndAggregateTests
         using var reader = connection.CreateCommand(sql).ExecuteReader();
         IsTrue(reader.Read());
         AreEqual(expected, string.Join("|", Enumerable.Range(0, reader.FieldCount).Select(i => Convert.ToString(reader.GetValue(i), CultureInfo.InvariantCulture))));
-        reader.Close();
+        IsFalse(reader.Read());
         AreEqual(warns, warned);
     }
 

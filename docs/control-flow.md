@@ -462,7 +462,8 @@ Msg 105's echo of an unclosed literal is cut the same way.
 
 **WITH options**: comma-separated list after the closing `)`; any other word is Msg 195 state 4 (`'bogus' is not a recognized option.`, probed 2026-10-02).
 `LOG` raises Msg 2778 ("Only System Administrator can specify WITH LOG option for RAISERROR command") for a session that is neither a sysadmin nor an `ALTER TRACE` holder, and otherwise writes the error log at any severity, a caught error included, as a registered message marked `@with_log` does without it → [`catalog-views.md`](catalog-views.md#the-sql-server-error-log).
-`NOWAIT` is accepted and ignored (no streaming model).
+`NOWAIT` sends an informational message to the client at once, with whatever the batch sent before it: over the wire the packet goes out short, and in process a reader on a result set ahead of it returns while the batch has yet to run on (`SimulatedError.SendsNow`, timed 2026-12-27 against SQL Server 2025).
+An error's, at severity 11 and up, goes out with its packet as without the option.
 `SETERROR` is the load-bearing option for severity ≤ 10: it forces `@@ERROR` to 50000 for the next statement to read; without it, sev ≤ 10 leaves `@@ERROR` untouched.
 
 **Grammar restriction**: `msg` / severity / state / sub args accept only literals, signed numeric literals, `@variable` references, and — as a substitution — `NULL` or an `@@` variable such as `@@SERVERNAME`; arbitrary expressions (`CAST(...)`, function calls, arithmetic) raise Msg 102 at parse time, as does an `@@` variable anywhere else (probed 2026-12-27 against SQL Server 2025).

@@ -27,7 +27,9 @@ Dapper's own suite, run in process, is what showed the gap.
 - Output parameters and the return value reach a reader's caller once it is past the last result, or closed: read sooner an output parameter is empty, and any other as it was.
   One that a run-time error, a timeout or a cancel ends leaves them so, and one that doesn't compile returns them as they were sent, an output-only one NULL.
   A text's return value is `@@ERROR` as it ended, or the number of the error that kept it from compiling, as `sp_executesql` returns it (`SimulatedDbCommand.ReturnCode`, which the network endpoint sends too; captured 2026-12-27 from SQL Server 2025).
-- `ExecuteNonQuery` fires one `InfoMessage` for all of a batch's messages; `ExecuteScalar` and a reader fire one for each.
+- `ExecuteNonQuery` fires one `InfoMessage` for all of a batch's messages, or none where an error's exception carries them; `ExecuteScalar` and a reader fire one for each as it comes.
+  A message after an error ahead of the first result set joins that error's exception, and one behind where the caller stopped — closing the reader, or an error thrown from a later result — goes unheard (probed 2026-12-27 with SqlClient 8.0.0).
+- `ExecuteScalar` reads the rest of the batch and throws the first error after its value, as SqlClient does from version 7 on; version 6 returned the value and dropped the error (probed 2026-12-27 with 6.1.3 and 8.0.0).
 - A cancelled or timed-out command lists what SqlClient adds once the server acknowledges it (`Operation cancelled by user.`) where SqlClient does.
 - **Whether a command may run beside an open reader is the connection string's to say**, as it is SqlClient's: without `MultipleActiveResultSets=True` a reader not yet closed, however far it has read, refuses every other command, transaction request and change of database, and with it the reader's own command alone.
   A connection never given a string has one that asks for it, which is what EF Core's lazy loading needs ([`data-reader.md`](data-reader.md#in-process-mars-overlapping-readers)).

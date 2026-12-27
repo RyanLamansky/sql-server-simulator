@@ -712,4 +712,76 @@ public sealed class ClientContractTests
             return refused.Message;
         }
     }
+
+    // ---- messages and errors among results ----
+
+    /// <summary>
+    /// Which of a batch's messages a caller hears of, and what an exception
+    /// carries, by how far it reads: <c>one</c> row, every row and the
+    /// <c>next</c> result, or a scalar.
+    /// </summary>
+    [TestMethod]
+    [DataRow("one", "print 'a'; select 1; print 'b'; select 2; print 'c'", "a")]
+    [DataRow("next", "print 'a'; select 1; print 'b'; select 2; print 'c'", "a b")]
+    [DataRow("scalar", "print 'a'; select 1; print 'b'; select 2; print 'c'", "a b c =1")]
+    [DataRow("one", "print 'a'; raiserror('e', 16, 1); print 'c'; select 1", "a !e+c")]
+    [DataRow("scalar", "print 'a'; raiserror('e', 16, 1); print 'c'; select 1", "a !e+c")]
+    [DataRow("one", "select 1; print 'a'; raiserror('e', 16, 1); print 'c'", "")]
+    [DataRow("next", "select 1; print 'a'; raiserror('e', 16, 1); print 'c'", "a !e")]
+    [DataRow("scalar", "select 1; print 'a'; raiserror('e', 16, 1); print 'c'; raiserror('f', 16, 1)", "a !e")]
+    [DataRow("scalar", "select 1 where 1 = 0; raiserror('e', 16, 1)", "!e")]
+    public void Messages_ByHowFarTheCallerReads(string how, string batch, string expected)
+    {
+        using var connection = Open();
+        var heard = new List<string>();
+        connection.InfoMessage += (_, e) => heard.Add(e.Message);
+        using var command = connection.CreateCommand(batch);
+        try
+        {
+            if (how == "scalar")
+            {
+                heard.Add("=" + command.ExecuteScalar());
+            }
+            else
+            {
+                using var reader = command.ExecuteReader();
+                _ = reader.Read();
+                if (how == "next")
+                {
+                    while (reader.Read())
+                    {
+                    }
+                    _ = reader.NextResult();
+                }
+            }
+        }
+        catch (SimulatedSqlException raised)
+        {
+            heard.Add("!" + string.Join('+', raised.Errors.Select(static error => error.Message)));
+        }
+        AreEqual(expected, string.Join(' ', heard));
+    }
+
+    /// <summary>A <c>RAISERROR … WITH NOWAIT</c> hands the client what ran before it while the batch goes on.</summary>
+    [TestMethod]
+    [DataRow("select 1; raiserror('a', 0, 1) with nowait; waitfor delay '0:1:0'")]
+    [DataRow("exec('select 1; raiserror(''a'', 0, 1) with nowait; waitfor delay ''0:1:0''')")]
+    public void NoWait_DeliversWhatRanBeforeIt(string batch)
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand(batch);
+        using var reader = command.ExecuteReader();
+        IsTrue(reader.Read());
+        AreEqual(1, reader.GetInt32(0));
+        command.Cancel();
+    }
+
+    [TestMethod]
+    public void NoWait_ReachesAScalarsCallerAtOnce()
+    {
+        using var connection = Open();
+        using var command = connection.CreateCommand("raiserror('a', 0, 1) with nowait; waitfor delay '0:1:0'");
+        connection.InfoMessage += (_, _) => command.Cancel();
+        _ = Throws<SimulatedSqlException>(command.ExecuteScalar);
+    }
 }

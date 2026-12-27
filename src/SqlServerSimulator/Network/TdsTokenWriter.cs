@@ -240,6 +240,26 @@ internal sealed class TdsTokenWriter(TdsPacketTransport transport)
             request.HoldsSession = this.sessionHolds.Count > 0;
     }
 
+    /// <summary>
+    /// Sends everything buffered, the last packet short of whole: what a
+    /// <c>RAISERROR … WITH NOWAIT</c> does. A MARS session whose client's
+    /// window has no room keeps it for when the window opens.
+    /// </summary>
+    public async ValueTask FlushNowAsync(CancellationToken cancellationToken)
+    {
+        if (this.MarsSession is not { } session)
+            await this.FlushAsync(final: false, cancellationToken).ConfigureAwait(true);
+        else if (session.SendWindowRemaining() > this.CompletePacketsPending())
+            await this.FlushCompletePacketsAsync(cancellationToken).ConfigureAwait(true);
+        else
+            return;
+        if (this.length == 0)
+            return;
+        this.NoteSending(0, this.length);
+        await this.transport.WritePacketAsync(Tds.PacketTabularResult, this.buffer.AsMemory(0, this.length), endOfMessage: false, cancellationToken).ConfigureAwait(true);
+        this.Compact(this.length);
+    }
+
     /// <summary>Drops the <paramref name="sent"/> bytes from the front of the buffer, moving every position kept into it.</summary>
     private void Compact(int sent)
     {

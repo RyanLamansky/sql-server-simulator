@@ -139,8 +139,6 @@ partial class Simulation
                 context.MoveNextRequired();
             }
         }
-        _ = withNowait; // accepted and ignored — no streaming model.
-
         if (batch.IsSkipping)
             return;
 
@@ -223,7 +221,9 @@ partial class Simulation
         // captured on the SimulatedError); coalesces with any PRINTs in the
         // same batch. WITH SETERROR forces @@ERROR to 50000 for the next
         // statement to observe.
-        batch.AppendInfoError(@class: (byte)severity, state: state, number: messageNumber, message: formatted);
+        var message = batch.InfoMessage(@class: (byte)severity, state: state, number: messageNumber, message: formatted);
+        message.SendsNow = withNowait;
+        batch.Connection.PendingMessages.Enqueue(message);
         if (withSetError)
         {
             batch.Connection.LastErrorNumber = messageNumber;

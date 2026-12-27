@@ -194,4 +194,37 @@ public sealed class InfoMessageTests
         CollectionAssert.AreEqual(new[] { 2627, 3621 }, ex.Errors.Cast<SqlError>().Select(e => e.Number).ToArray());
         AreEqual(0, ex.Errors[1].Class);
     }
+
+    /// <summary>
+    /// A <c>RAISERROR … WITH NOWAIT</c>'s message goes out as it is raised, a
+    /// result ahead of it too, and not as the batch ends.
+    /// </summary>
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task NoWait_GoesOutAtOnce(bool mars)
+    {
+        var simulation = new Simulation();
+        await using var listener = await simulation.ListenLocalAsync(0, TestContext.CancellationToken);
+        await using var connection = new SqlConnection(Wire.ConnectionString(listener) + (mars ? ";MultipleActiveResultSets=true" : ""));
+        await connection.OpenAsync(TestContext.CancellationToken);
+
+        await using var command = new SqlCommand("select 1; raiserror('a', 0, 1) with nowait; waitfor delay '0:1:0'", connection);
+        await using (var reader = await command.ExecuteReaderAsync(TestContext.CancellationToken))
+        {
+            IsTrue(await reader.ReadAsync(TestContext.CancellationToken));
+            AreEqual(1, reader.GetInt32(0));
+            command.Cancel();
+        }
+
+        var heard = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
+        connection.InfoMessage += (_, e) => heard.TrySetResult(e.Message);
+        command.CommandText = "print 'b'; raiserror('a', 0, 1) with nowait; waitfor delay '0:1:0'";
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(TestContext.CancellationToken);
+        var running = command.ExecuteScalarAsync(cancel.Token);
+        AreEqual("b", await heard.Task.WaitAsync(TimeSpan.FromSeconds(30), TestContext.CancellationToken));
+        IsFalse(running.IsCompleted);
+        await cancel.CancelAsync();
+        _ = await ThrowsAsync<Exception>(() => running);
+    }
 }
