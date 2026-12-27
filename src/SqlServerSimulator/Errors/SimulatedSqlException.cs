@@ -213,7 +213,7 @@ public sealed partial class SimulatedSqlException : DbException
     /// against SQL Server 2025 (2026-09-23) for the XML parsing family.
     /// Internal — never part of the public <c>SqlException</c>-shaped surface.
     /// </summary>
-    internal bool AbortsAsUnderXactAbort { get; private init; }
+    internal bool AbortsAsUnderXactAbort { get; set; }
 
     /// <summary>
     /// Refines <see cref="AbortsAsUnderXactAbort"/>: uncaught, the error still

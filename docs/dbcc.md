@@ -164,9 +164,10 @@ The database's name, id, compatibility level, collation id, creation date, famil
 
 ## Table maintenance
 
-`DBREINDEX` takes the locks a rebuild does and gives the indexes it names fresh partition ids ([`catalog-views.md`](catalog-views.md), `sys.partitions`), a fill factor outside 0 .. 100 being Msg 129 state 2 (probed 2026-10-04).
+`DBREINDEX` rebuilds the index it names, or every one, as `ALTER INDEX … REBUILD` does: under the same locks, bringing a disabled index back, a fill factor given becoming the index's.
+A missing table or index (Msg 2501, 7999) and a lock timeout (Msg 1222) end the transaction as under `XACT_ABORT`, where a fill factor outside 0 .. 100 (Msg 129) and an object id for the name (Msg 2560) don't (probed 2026-12-27 against SQL Server 2025).
 `UPDATEUSAGE` and `CLEANTABLE` only validate and report, the simulator's counts never going stale, its dropped columns reclaimed as they drop and its indexes never fragmenting; an index name the table lacks is Msg 7999 (state 4 from `DBREINDEX`, 8 from the others).
-`INDEXDEFRAG` returns the pages scanned and none moved or removed — for the named index, or one row per index (the heap's with a NULL name) — and is Msg 8920 inside a user transaction.
+`INDEXDEFRAG` returns the pages scanned and none moved or removed — for the named index, or one row per index (the heap's with a NULL name) — and is Msg 8920 inside a user transaction, as is `CLEANTABLE`, whose refusal ends the transaction.
 Ola Hallengren's `DatabaseIntegrityCheck` (version 2026-09-12 15:02:38) runs its `CHECKDB`, `CHECKALLOC`, `CHECKTABLE`, `CHECKCATALOG` and `CHECKFILEGROUP` (`PHYSICAL_ONLY`, `NOINDEX`, `EXTENDED_LOGICAL_CHECKS`) commands here with real's text and `CommandLog` rows (probed 2026-10-16 against SQL Server 2025); the per-object messages differ only where real lists its allocation units and counts pages its storage decides, a LOB column's in-row pages among them.
 
 ## `SHOWFILESTATS [(file_id)]`

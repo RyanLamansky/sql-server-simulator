@@ -77,9 +77,9 @@ partial class SimulatedSqlException
     internal static SimulatedSqlException DbccIndexNotFound(string indexName, string tableName, byte state) =>
         new($"Could not find any index named '{indexName}' for table '{tableName}'.", 7999, 16, state);
 
-    /// <summary>Msg 8920: <c>DBCC INDEXDEFRAG</c> inside a user transaction.</summary>
-    internal static SimulatedSqlException IndexDefragInsideTransaction() =>
-        new("Cannot perform a indexdefrag operation inside a user transaction. Terminate the transaction and reissue the statement.", 8920, 16, 2);
+    /// <summary>Msg 8920: <c>DBCC INDEXDEFRAG</c> or <c>CLEANTABLE</c> inside a user transaction, which <c>CLEANTABLE</c>'s ends (probed 2026-12-27 against SQL Server 2025).</summary>
+    internal static SimulatedSqlException DbccInsideTransaction(string operation, bool endsTransaction) =>
+        new($"Cannot perform a {operation} operation inside a user transaction. Terminate the transaction and reissue the statement.", 8920, 16, 2) { AbortsAsUnderXactAbort = endsTransaction };
 
     /// <summary>Msg 2521: a DBCC database argument naming an id no database has.</summary>
     internal static SimulatedSqlException CouldNotFindDatabaseId(long databaseId, byte state = 10) =>

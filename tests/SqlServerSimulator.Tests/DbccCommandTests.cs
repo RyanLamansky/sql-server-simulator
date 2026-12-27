@@ -663,6 +663,32 @@ public sealed class DbccCommandTests
         AreEqual("Could not find any index named 'nosuch' for table 't'.", new Simulation().AssertSqlError("create table t (id int primary key); dbcc dbreindex('t', 'nosuch')", 7999).Errors[0].Message);
     }
 
+    /// <summary>A rebuild brings a disabled index back and keeps the fill factor it is given (probed 2026-12-27 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("'t', '', 70", "ib 70 0, ic 70 0, pk 70 0")]
+    [DataRow("'t', 'ic', 60", "ib 80 0, ic 60 0, pk 0 0")]
+    [DataRow("'t', 'ib', 0", "ib 80 0, ic 0 1, pk 0 0")]
+    [DataRow("'t'", "ib 80 0, ic 0 0, pk 0 0")]
+    public void DbReindex_RebuildsAsAlterIndexDoes(string arguments, string expected)
+    {
+        var simulation = new Simulation();
+        const string Indexes = "select string_agg(concat(name, ' ', fill_factor, ' ', cast(is_disabled as int)), ', ') within group (order by name) from sys.indexes where object_id = object_id('t')";
+        AreEqual("ib 80 0, ic 0 1, pk 0 0", simulation.ExecuteScalar("create table t (a int constraint pk primary key, b int, c int); create index ib on t (b) with (fillfactor = 80); create index ic on t (c); alter index ic on t disable; " + Indexes));
+        AreEqual(expected, simulation.ExecuteScalar($"dbcc dbreindex({arguments}) with no_infomsgs; {Indexes}"));
+    }
+
+    /// <summary>Which refusals of a table's maintenance undo the transaction as under <c>XACT_ABORT</c> (probed 2026-12-27 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("dbreindex('nope')", 2501, -1)]
+    [DataRow("dbreindex('t', 'nope')", 7999, -1)]
+    [DataRow("dbreindex('t', 'nope', 200)", 129, 1)]
+    [DataRow("dbreindex(12345)", 2560, 1)]
+    [DataRow("cleantable(0, 't')", 8920, -1)]
+    [DataRow("indexdefrag(0, 't')", 8920, 1)]
+    [DataRow("checktable('nope')", 2501, 1)]
+    public void ARefusalInsideATransaction(string command, int error, int state)
+        => AreEqual($"{error} {state.ToString(CultureInfo.InvariantCulture)}", new Simulation().ExecuteScalar($"create table t (a int primary key); begin tran; begin try dbcc {command} end try begin catch select concat(error_number(), ' ', xact_state()); rollback end catch"));
+
     [TestMethod]
     public void IndexDefrag_ReportsTheIndexes()
     {

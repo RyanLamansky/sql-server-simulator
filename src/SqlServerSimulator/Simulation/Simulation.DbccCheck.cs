@@ -404,6 +404,8 @@ partial class Simulation
     {
         dbcc.AllowOptions(DbccOptions.NoInfoMessages);
         dbcc.RequireArgumentCount(2, 3);
+        if (batch.Connection.CurrentTransaction is not null)
+            throw SimulatedSqlException.DbccInsideTransaction("cleantable", endsTransaction: true);
         _ = ResolveDbccDatabase(batch, dbcc.Arguments[0], 1);
         var (table, _, database) = ResolveDbccTable(batch, dbcc, 1, allowTemporary: false);
         RequireDbccTableAlter(batch, database, table);
@@ -411,40 +413,62 @@ partial class Simulation
     }
 
     /// <summary>
-    /// <c>DBCC DBREINDEX ( table [, index_name [, fillfactor]] )</c>: the
-    /// simulator's indexes never fragment, so rebuilding changes nothing but
-    /// what the storage views report of them, and <c>@@ROWCOUNT</c> reads the
-    /// rows the rebuild would have read, as real's does. An empty index name
-    /// means every index; one the table lacks is Msg 7999.
+    /// <c>DBCC DBREINDEX ( table [, index_name [, fillfactor]] )</c>: rebuilds
+    /// the index, or every one the table has, as <c>ALTER INDEX … REBUILD</c>
+    /// does, a fill factor given becoming the index's, and <c>@@ROWCOUNT</c>
+    /// reads the table's rows. A heap itself is left alone. An index the table
+    /// lacks is Msg 7999. That, a table that isn't there and a wait for one
+    /// that ends undo the transaction as under <c>XACT_ABORT</c> (probed
+    /// 2026-12-27 against SQL Server 2025).
     /// </summary>
     private static List<SimulatedStatementOutcome> RunDbccDbReindex(BatchContext batch, DbccInvocation dbcc)
     {
         dbcc.AllowOptions(DbccOptions.NoInfoMessages);
         dbcc.RequireArgumentCount(1, 3);
-        var (table, _, database) = ResolveDbccTable(batch, dbcc, 0, allowTemporary: false);
-        if (!PermissionEnforcement.HasObjectAlter(batch, database, table.ObjectId, table.SchemaId))
-            throw SimulatedSqlException.DbccObjectPermissionDenied(batch.Connection.Security.Effective.DatabasePrincipalName, "DBREINDEX", table.Name, 1);
-        // What the rebuild changes waits for whoever uses the table, which may
-        // have dropped it by then.
-        batch.AcquireTableRedefinitionLock(table);
-        if (!ReferenceEquals(ResolveDbccTable(batch, dbcc, 0, allowTemporary: false).Table, table))
-            throw SimulatedSqlException.CannotFindTableOrObject(table.Name);
-        int? rebuilt = null;
-        if (dbcc.Arguments.Count > 1 && dbcc.StringArgument(batch, 1) is { Length: > 0 } indexName)
+        if (dbcc.Arguments[0] is { Kind: not DbccArgumentKind.Name } id && id.Evaluate(batch) is { IsNull: false } value && SqlType.IsIntegerCategory(value.Type))
+            throw SimulatedSqlException.DbccParameterIsIncorrect(1);
+        byte? fillFactor = null;
+        if (dbcc.Arguments.Count > 2)
         {
+            var given = dbcc.IntegerArgument(batch, 2);
+            if (given is < 0 or > 100)
+                throw SimulatedSqlException.DbccFillFactorNotValid(given);
+            fillFactor = given == 0 ? null : (byte)given;
+        }
+        HeapTable table;
+        try
+        {
+            (table, _, var database) = ResolveDbccTable(batch, dbcc, 0, allowTemporary: false);
+            if (!PermissionEnforcement.HasObjectAlter(batch, database, table.ObjectId, table.SchemaId))
+                throw SimulatedSqlException.DbccObjectPermissionDenied(batch.Connection.Security.Effective.DatabasePrincipalName, "DBREINDEX", table.Name, 1);
+            // The table is the one to rebuild only past this: whoever used it
+            // may have dropped it.
+            batch.AcquireTableRedefinitionLock(table);
+            if (!ReferenceEquals(ResolveDbccTable(batch, dbcc, 0, allowTemporary: false).Table, table))
+                throw SimulatedSqlException.CannotFindTableOrObject(table.Name);
             table.SettleIndexIds();
-            if (FindIndex(table, indexName) is not { } found)
-                throw SimulatedSqlException.DbccIndexNotFound(indexName, table.Name, 4);
-            rebuilt = table.IndexIdentities().First(identity => identity.Name == found).IndexId;
+            string? named = null;
+            if (dbcc.Arguments.Count > 1 && dbcc.StringArgument(batch, 1) is { Length: > 0 } indexName)
+                named = FindIndex(table, indexName) ?? throw SimulatedSqlException.DbccIndexNotFound(indexName, table.Name, 4);
+            RecordTableDdlUndo(batch, table);
+            var options = new IndexOptions(ignoreDupKey: false, fillFactor, padIndex: null);
+            foreach (var constraint in table.KeyConstraints)
+            {
+                if (named is null || constraint.Name == named)
+                    ApplyToConstraint(table, constraint, AlterIndexForm.Rebuild, ignoreDupKey: null, options, batch, table.Name);
+            }
+            foreach (var index in table.Indexes)
+            {
+                if (named is null || index.Name == named)
+                    ApplyToIndex(batch.Parser, table, index, AlterIndexForm.Rebuild, ignoreDupKey: null, compressionDelay: null, options, table.Name);
+            }
         }
-        if (dbcc.Arguments.Count > 2 && dbcc.IntegerArgument(batch, 2) is var fillFactor and (< 0 or > 100))
-            throw SimulatedSqlException.DbccFillFactorNotValid(fillFactor);
-        RecordTableDdlUndo(batch, table);
-        foreach (var identity in table.IndexIdentities())
+        catch (SimulatedSqlException refused) when (refused.Number is 1222 or 2501 or 7999)
         {
-            if (rebuilt is { } only ? identity.IndexId == only : identity.IndexId != 0)
-                NoteIndexBuild(batch, table, identity.IndexId);
+            refused.AbortsAsUnderXactAbort = true;
+            throw;
         }
+        batch.Connection.Simulation.BumpSchemaVersion();
         batch.Connection.LastStatementRowCount = table.Heap.RowCount;
         return DbccCompleted(batch, dbcc, []);
     }
@@ -468,7 +492,7 @@ partial class Simulation
         var (table, _, database) = ResolveDbccTable(batch, dbcc, 1, allowTemporary: true);
         RequireDbccTableAlter(batch, database, table);
         if (batch.Connection.CurrentTransaction is not null)
-            throw SimulatedSqlException.IndexDefragInsideTransaction();
+            throw SimulatedSqlException.DbccInsideTransaction("indexdefrag", endsTransaction: false);
         var scanned = SqlValue.FromInt64(table.Heap.Pages.Count);
         var zero = SqlValue.FromInt64(0);
         var identities = table.IndexIdentities();
