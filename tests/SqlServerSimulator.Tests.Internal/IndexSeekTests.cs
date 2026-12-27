@@ -348,16 +348,15 @@ public sealed class IndexSeekTests
         HasCount(2, rows);
     }
 
-    // ---- the seek correctly declines (full scan) ----
-
     [TestMethod]
-    public void NullProbe_Declines()
+    public void NullProbe_SeeksToNothing()
     {
         var (trace, rows) = Run(TableT, "declare @v int = null; select id from t where id = @v");
-        Contains("Scan(t)", trace);
-        DoesNotContain("Seek(t)", trace);
+        Contains("Seek(t)", trace);
         IsEmpty(rows);
     }
+
+    // ---- the seek correctly declines (full scan) ----
 
     [TestMethod]
     public void NonIndexedColumn_Declines()
@@ -3366,16 +3365,14 @@ public sealed class IndexSeekTests
     }
 
     [TestMethod]
-    public void SameColumnOr_BesideAnEqualityThatDeclined_StaysWithTheEqualityFamily()
+    public void SameColumnOr_BesideANullEquality_StaysWithTheEqualityFamily()
     {
-        // Where the exclusivity rule actually bites. `a = @n` claims the column
-        // first (first writer wins in the equality map) and then fails to anchor
-        // anything, so the conjunction has no prefix to seek — and the OR beside
-        // it is that same column's IN list, which belongs to the equality path
-        // whether or not that path seeked. Re-claiming it here would seek `a IN
-        // (1, 2)` as two probes behind a residual that is UNKNOWN for every row.
+        // `a = @n` claims the column first (first writer wins in the equality
+        // map), and the OR beside it is that same column's IN list, which
+        // belongs to the equality path. Re-claiming it would seek `a IN (1, 2)`
+        // as two probes behind a residual that is UNKNOWN for every row.
         var (trace, rows) = Run(UnionT, "declare @n int = null; select id from t where a = @n and (a = 1 or a = 2)");
-        Contains("Scan(t)", trace);
+        Contains("Seek(t)", trace);
         DoesNotContain("UnionSeek(t,2)", trace);
         IsEmpty(rows);
     }
@@ -3481,14 +3478,12 @@ public sealed class IndexSeekTests
     }
 
     [TestMethod]
-    public void NullProbeInOneDisjunct_Scans()
+    public void NullProbeInOneDisjunct_AddsNothingToTheUnion()
     {
-        // A declined probe doesn't mean the disjunct matches nothing, so the
-        // union can't drop it and treat the rest as the whole answer — it hands
-        // the read back to the scan. (Here it would have been sound; the seek
-        // has no way to tell that apart from a collation-declined probe.)
+        // The disjunct matches no row, where one a collation declined might, and
+        // hands the read back to the scan.
         var (trace, rows) = Run(UnionT, "declare @n int = null; select id from t where a = @n or b = 2");
-        Contains("Scan(t)", trace);
+        Contains("UnionSeek(t,2)", trace);
         AreEqual("2,3,4", SortedIds(rows));
     }
 

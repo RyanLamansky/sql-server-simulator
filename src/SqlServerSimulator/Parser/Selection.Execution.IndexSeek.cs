@@ -4505,6 +4505,10 @@ internal sealed partial class Selection
         // A column's probes once evaluated, by storage ordinal: a handful at
         // most, which a list scans faster than a dictionary is built.
         var resolved = new List<(int Ordinal, (SqlType Common, SqlValue[] Probes)? Component)>(equalities.Count);
+        // A key column equated to NULL alone, which no row satisfies: an empty
+        // seek, where nothing sought it and the whole table was read, once for
+        // each NULL among the outer rows of a join or a correlated body.
+        var nullSought = -1;
 
         var bestLen = 0;
         var bestContinues = false;
@@ -4544,6 +4548,12 @@ internal sealed partial class Selection
                 bestKeyOrdinals = null;
                 bestClustered = index.IsClustered;
             }
+        }
+
+        if (nullSought >= 0)
+        {
+            (width, seeks, keyed) = (1, 1, [nullSought]);
+            return true;
         }
 
         if (bestLen == 0)
@@ -4706,7 +4716,9 @@ internal sealed partial class Selection
                 if (ordinal == storageOrdinal)
                     return cached;
             }
-            var component = EvaluateProbeComponent(source, storageOrdinal, valueSides, batch, outerResolver);
+            var component = EvaluateProbeComponent(source, storageOrdinal, valueSides, batch, outerResolver, out var complete);
+            if (component is null && complete)
+                nullSought = storageOrdinal;
             resolved.Add((storageOrdinal, component));
             return component;
         }

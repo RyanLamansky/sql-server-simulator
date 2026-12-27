@@ -494,6 +494,39 @@ public sealed class ScanPrefilterTests
         DoesNotContain("EqualitySpanTooWide(flags)", trace);
     }
 
+    /// <summary>
+    /// A key equated to NULL is an empty seek, for a variable and for each NULL
+    /// among a join's or a correlated body's outer rows, where each once read
+    /// the whole table.
+    /// </summary>
+    [TestMethod]
+    [DataRow("select count(*) from flags where id = @x", 0)]
+    [DataRow("select count(*) from flags where g = @x", 0)]
+    [DataRow("select count(*) from flags where id in (@x, null)", 0)]
+    [DataRow("select count(*) from maybe m join flags f on f.id = m.x", 1)]
+    [DataRow("select count(*) from maybe m left join flags f on f.id = m.x", 3)]
+    [DataRow("select count(*) from maybe m where exists (select * from flags where id = m.x)", 1)]
+    [DataRow("select count(*) from maybe m where not exists (select * from flags where id = m.x)", 2)]
+    [DataRow("select count(*) from maybe m outer apply (select top 1 d from flags where id = m.x) z", 3)]
+    public void NullKey_SeeksToNothing(string query, int expected)
+    {
+        using var connection = OpenFlags();
+        Exec(connection, "create table maybe (x int null, i int not null primary key); insert maybe values (null, 1), (7, 2), (null, 3)");
+        var (trace, rows) = Run(connection, $"declare @x int; {query}");
+        DoesNotContain("Scan(flags)", trace);
+        AreEqual(expected, rows[0]);
+    }
+
+    /// <summary>Under <c>ANSI_NULLS OFF</c> a NULL variable has matches, which no seek by it finds.</summary>
+    [TestMethod]
+    public void NullKey_UnderAnsiNullsOff_FindsTheNulls()
+    {
+        using var connection = OpenFlags();
+        Exec(connection, "update flags set g = null where id <= 5");
+        AreEqual(5, Run(connection, "set ansi_nulls off; declare @x int; select count(*) from flags where g = @x").Rows[0]);
+        AreEqual(5, Run(connection, "set ansi_nulls on; declare @x int; select count(*) from flags where g is not distinct from @x").Rows[0]);
+    }
+
     // ---- a seeked source is filtered by its other conjuncts ----
 
     // 2,000 orders over ten customers, 200 each, dated over a hundred days, and

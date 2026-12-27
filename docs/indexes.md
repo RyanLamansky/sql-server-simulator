@@ -148,13 +148,15 @@ Every matched conjunct stays in WHERE as a residual filter, so the seek can only
 A WHERE conjunct of the shape `col IN (v1, v2, …)` — or its equivalent OR-of-equalities `col = v1 OR col = v2 OR …`, which EF Core emits for `Contains(...)` against a small list — decomposes through the same path via `BooleanExpression.TryGetEqualityFamily`.
 Every candidate must be a stable value and they must all anchor on the same column; a single column's binding then becomes a **multi-value** equality.
 A mixed-column OR (`a = 1 OR b = 2`) is not a family one column can hold and takes the [union of seeks](#union-of-seeks-a-cross-column-or) instead.
-Surviving probes are unioned into one promoted type (pairwise `SqlType.Promote` across candidates), NULL candidates are silently dropped (never equal under `=`), and the seek expands across the **cartesian product** of per-column probe arrays — so `a IN (1, 2) AND b = 3` fires two composite-prefix probes against the (a, b) cache and `a IN (1, 2) AND b IN (3, 4)` fires four.
+Surviving probes are unioned into one promoted type (pairwise `SqlType.Promote` across candidates), NULL candidates are dropped (never equal under `=`), and the seek expands across the **cartesian product** of per-column probe arrays — so `a IN (1, 2) AND b = 3` fires two composite-prefix probes against the (a, b) cache and `a IN (1, 2) AND b IN (3, 4)` fires four.
 One promoted type can stand for the list only because its values compare with the column alike: each value compares under its own promotion, so a `varbinary` column's `k IN (0x01, 2)` pads for `0x01` and converts the column to `int` for `2` (probed 2026-10-25 against SQL Server 2025), and a list whose values compare as two kinds of type leaves its column to the scan, as does one with a type that doesn't tell the column's values apart beside another ([below](#range-seeks)).
 Each tuple is one search of the same per-Heap cache; a row can only sit in one bucket per probe column, so the unioned candidate stream contains no duplicates.
 `NOT IN` is an AND-of-inequalities (not a positive equality family) and declines.
 
-A prefix is bounded at the first key column that either has no equality conjunct or whose value side can't anchor a seek (a `NULL` probe — never equal under `=`; a cross-collation string compare; a promotion/evaluation that throws).
-The seek then keys on the shorter usable prefix and the residual WHERE handles the rest: `WHERE a = 1 AND b = @null` seeks on `a` alone, then the residual `b = @null` correctly excludes every candidate.
+A prefix is bounded at the first key column that either has no equality conjunct or whose value side can't anchor a seek (a cross-collation string compare, a promotion or evaluation that throws), and the residual WHERE handles the rest.
+**A key column equated to NULL alone is an empty seek**, since no row satisfies the conjunct: `WHERE id = @null`, `a = 1 AND b = @null`, and each NULL among a join's, an `APPLY`'s or a correlated subquery's outer rows.
+Taken for a value no seek could find, it once read the whole table, once for each such row: 30 outer rows with ten NULLs against 100,000 went from 80–115 ms to under 0.4 (measured 2026-12-27).
+`ANSI_NULLS OFF` and `IS NOT DISTINCT FROM`, under which a NULL has matches, offer no equality to seek by.
 A range bound on the key column just past the prefix extends the seek one column further — see [Equality-prefix + range continuation](#equality-prefix--range-continuation).
 The per-`Heap` cache is keyed by the leading ordinal and remembers the prefix (ordinals + promoted types) it was built for, serving any request that prefix **covers** (leading-prefix match; a shorter probe stands for every key it begins) and rebuilding from a scan only when a request reaches wider or diverges.
 
@@ -200,7 +202,7 @@ The seek isn't a free pass around concurrency control: under a lock-based plan i
 A tx-scoped row-lock plan (`REPEATABLE READ` / `UPDLOCK` / `XLOCK`) seeks too, and lets go of the lock on a candidate its query's own `WHERE` rejects, so the transaction keeps only the rows it returns, as real's does — see [`locking.md`](locking.md#key-range-locks).
 It **declines** — falling back to the full scan — for:
 
-- non-base-table sources (derived tables, `FOR SYSTEM_TIME`), a WHERE with no equality conjunct on any index's leading column (a range-only predicate is handled separately — see [Range seeks](#range-seeks)), and `NULL` / non-resolvable-collation value sides.
+- non-base-table sources (derived tables, `FOR SYSTEM_TIME`), a WHERE with no equality conjunct on any index's leading column (a range-only predicate is handled separately — see [Range seeks](#range-seeks)), and value sides of a collation that doesn't resolve.
 
 ### The equality seek's span gate
 
@@ -329,7 +331,7 @@ Two ordering rules make the choice deterministic rather than value-dependent:
 - The claim is **exclusive with the IN-family path**: an OR that anchors on one column *is* the IN list `CollectColumnEqualities` already records as a multi-value equality, and is skipped here by a structural test (`IsSingleColumnEqualityFamily`) that doesn't ask which seek actually ran.
 - The union is tried **after** the equality-prefix seek and **before** the range seek, and takes the first structurally eligible OR conjunct in written order.
   So a WHERE that seeks on its own conjunction keeps that single access path (the OR stays purely residual), a WHERE offering both an OR and a range bound takes the OR's point probes, and a correlated inner re-planned per outer row keeps one access path whatever the outer values are.
-  If the claimed conjunct's probes then fail to anchor (a NULL or cross-collation value side collapsing some disjunct's prefix), the read scans rather than passing the claim on — a declined *probe* doesn't mean the disjunct matches nothing, so its contribution can't be treated as empty.
+  If the claimed conjunct's probes then fail to anchor (a cross-collation value side collapsing some disjunct's prefix), the read scans rather than passing the claim on — a declined *probe* doesn't mean the disjunct matches nothing, so its contribution can't be treated as empty, where a NULL one's is.
 
 Everything downstream composes because this is just another way a source gets seeked: it rides the same snapshot / RCSI materializer and per-row lock pipeline, sits behind the same tx-scoped-row-lock decline, reports its deduped candidate count so a union on a **non-leftmost** joined source drives the join reorder like any other narrowing, and serves the **mutation** path through the same candidate core (`SeekMutationTarget`, so an UPDATE / DELETE whose WHERE is a cross-column OR seeks its target).
 MERGE's per-source target seek doesn't take it yet — `TryPrepareMergeTargetSeek` settles its structural question once for the whole statement (`HasSeekableLeadingPrefix` over the `ON` conjuncts) and would need the union's own plan hoisted out of the per-source delegate.
