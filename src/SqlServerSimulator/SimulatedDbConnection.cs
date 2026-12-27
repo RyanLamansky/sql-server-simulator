@@ -1911,7 +1911,7 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
     }
 
     /// <summary>The physical connection this session rides, which <c>sys.dm_exec_connections</c> reports.</summary>
-    internal Network.ConnectionTransport Transport = new(client: null, local: null, protocolVersion: 0, packetSize: 0);
+    internal Network.ConnectionTransport Transport = new(client: null, local: null, protocolVersion: 0, packetSize: 0, encrypted: false);
 
     /// <summary>
     /// The client workstation name this session reported: the connection

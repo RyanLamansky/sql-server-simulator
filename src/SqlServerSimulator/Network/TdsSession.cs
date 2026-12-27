@@ -174,13 +174,18 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
             var clientEncryption = ParsePreloginEncryption(prelogin.Payload);
             var fedAuthRequested = ParsePreloginHasOption(prelogin.Payload, Tds.PreloginFedAuthRequired);
             var marsRequested = ParsePreloginMars(prelogin.Payload);
-            await transport.WritePacketAsync(Tds.PacketTabularResult, BuildPreloginResponse(fedAuthRequested, marsRequested), endOfMessage: true, cancellationToken).ConfigureAwait(true);
+            // A client that asks for none (Encrypt=False) has its login
+            // encrypted and nothing after it, as on a real server that doesn't
+            // force encryption.
+            var loginOnly = !strictEncryption && clientEncryption == Tds.EncryptOff;
+            await transport.WritePacketAsync(Tds.PacketTabularResult, BuildPreloginResponse(fedAuthRequested, marsRequested, loginOnly ? Tds.EncryptOff : Tds.EncryptRequired), endOfMessage: true, cancellationToken).ConfigureAwait(true);
+            var clearStream = transportStream;
             if (!strictEncryption)
             {
                 if (clientEncryption == Tds.EncryptNotSupported)
                     return;
 
-                var framing = new TlsHandshakeFramingStream(transportStream);
+                var framing = new TlsHandshakeFramingStream(clearStream);
                 var ssl = new SslStream(framing, leaveInnerStreamOpen: false);
                 transportStream = ssl;
                 // TLS 1.2 ceiling, matching SqlClient and real SQL Server for
@@ -198,7 +203,20 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
                     },
                     cancellationToken).ConfigureAwait(true);
 #pragma warning restore CA5398
-                framing.EnablePassthrough();
+                if (loginOnly)
+                {
+                    framing.EnableRecordPassthrough();
+                    transport.SwitchStreamPastNextPacket(clearStream, () =>
+                    {
+                        transportStream = clearStream;
+                        framing.Detach();
+                        ssl.Dispose();
+                    });
+                }
+                else
+                {
+                    framing.EnablePassthrough();
+                }
                 transport.SwitchStream(ssl);
             }
 
@@ -238,7 +256,7 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
 
             transport.Spid = unchecked((ushort)this.connection!.Spid);
             this.connection.Transport = transport.Counters = new ConnectionTransport(
-                Ipv4Form(socket.RemoteEndPoint), Ipv4Form(socket.LocalEndPoint), login.TdsVersion, transport.PacketSize);
+                Ipv4Form(socket.RemoteEndPoint), Ipv4Form(socket.LocalEndPoint), login.TdsVersion, transport.PacketSize, encrypted: !loginOnly);
             if (!this.TryFireLogonTriggers(writer))
             {
                 await writer.FlushAsync(final: true, cancellationToken).ConfigureAwait(true);
@@ -2028,7 +2046,7 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
         return false;
     }
 
-    private static byte[] BuildPreloginResponse(bool includeFedAuth, bool marsRequested)
+    private static byte[] BuildPreloginResponse(bool includeFedAuth, bool marsRequested, byte encryption)
     {
         // Options: VERSION(6) ENCRYPTION(1) INSTOPT(1) THREADID(0) MARS(1)
         // [FEDAUTHREQUIRED(1)], each with a 5-byte descriptor, then the
@@ -2048,7 +2066,7 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
                     0,
                     0,
                 ]),
-            (Tds.PreloginEncryption, [Tds.EncryptRequired]),
+            (Tds.PreloginEncryption, [encryption]),
             (Tds.PreloginInstance, [0]),
             (Tds.PreloginThreadId, []),
             (Tds.PreloginMars, [marsRequested ? (byte)1 : (byte)0]),

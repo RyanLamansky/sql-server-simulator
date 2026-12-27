@@ -31,6 +31,15 @@ internal sealed class TdsPacketTransport(Stream stream)
     public void SwitchStream(Stream newStream) => this.stream = newStream;
 
     /// <summary>
+    /// Has the packets after the next one read, and every one written from then
+    /// on, take <paramref name="clear"/>: of a login alone encrypted, the first
+    /// packet is, and the rest of a longer one isn't.
+    /// </summary>
+    public void SwitchStreamPastNextPacket(Stream clear, Action switched) => this.pastNextPacket = (clear, switched);
+
+    private (Stream Stream, Action Switched)? pastNextPacket;
+
+    /// <summary>
     /// Reads packets until the end-of-message bit, returning the assembled
     /// message, or null when the client disconnected cleanly between messages.
     /// A message the client gives up on part way — an attention in place of its
@@ -65,6 +74,12 @@ internal sealed class TdsPacketTransport(Stream stream)
             var chunk = new byte[length - Tds.HeaderSize];
             await this.stream.ReadExactlyAsync(chunk.AsMemory(), cancellationToken).ConfigureAwait(false);
             this.Counters?.CountRead();
+            if (this.pastNextPacket is var (clear, switched))
+            {
+                this.pastNextPacket = null;
+                this.stream = clear;
+                switched();
+            }
 
             if (!first && header[0] == Tds.PacketAttention)
                 return new TdsMessage(Tds.PacketAttention, header[1], chunk);

@@ -16,9 +16,12 @@ namespace SqlServerSimulator;
 internal sealed class RawTdsClient : IAsyncDisposable
 {
     private readonly TcpClient tcp;
-    private readonly SslStream stream;
+    private readonly Stream stream;
 
-    private RawTdsClient(TcpClient tcp, SslStream stream)
+    /// <summary>Where the next packet goes, and no other: into the TLS session of a login that alone is encrypted.</summary>
+    private Stream? nextPacketStream;
+
+    private RawTdsClient(TcpClient tcp, Stream stream)
     {
         this.tcp = tcp;
         this.stream = stream;
@@ -46,6 +49,42 @@ internal sealed class RawTdsClient : IAsyncDisposable
         _ = await client.SendAsync(Tds.PacketPrelogin, [0x00, 0x00, 0x0B, 0x00, 0x06, 0x01, 0x00, 0x11, 0x00, 0x01, 0xFF, 0x11, 0x00, 0x00, 0x00, 0x00, 0x00, 0x03], cancellationToken);
         _ = await client.SendAsync(Tds.PacketLogin7, Login7("sa", "anything", database), cancellationToken);
         return client;
+    }
+
+    /// <summary>
+    /// Connects as a TDS 7.x client asking for no encryption (<c>Encrypt=False</c>):
+    /// the first packet of its login goes inside TLS and every packet after it
+    /// in the clear, the rest of a login longer than one among them (probed
+    /// 2026-12-27 against SQL Server 2025). <paramref name="loginPadding"/>
+    /// unused bytes lengthen the login. Returns the encryption the server
+    /// answered with and the login's response.
+    /// </summary>
+    public static async Task<(RawTdsClient Client, byte Encryption, byte[] LoginResponse)> ConnectInTheClearAsync(SimulatedNetworkListener listener, string database, int loginPadding, CancellationToken cancellationToken)
+    {
+        var (client, encryption) = await HandshakeInTheClearAsync(listener, cancellationToken);
+        return (client, encryption, await client.SendAsync(Tds.PacketLogin7, Login7("sa", "anything", database, loginPadding), cancellationToken));
+    }
+
+    /// <summary>The same up to the login, which the next packet sent, going inside TLS, stands in place of.</summary>
+    public static async Task<(RawTdsClient Client, byte Encryption)> HandshakeInTheClearAsync(SimulatedNetworkListener listener, CancellationToken cancellationToken)
+    {
+        var tcp = new TcpClient();
+        await tcp.ConnectAsync("127.0.0.1", listener.Port, cancellationToken);
+        var network = tcp.GetStream();
+        var client = new RawTdsClient(tcp, network);
+        // VERSION, ENCRYPTION (off), TERMINATOR.
+        var prelogin = await client.SendAsync(Tds.PacketPrelogin, [0x00, 0x00, 0x0B, 0x00, 0x06, 0x01, 0x00, 0x11, 0x00, 0x01, 0xFF, 0x11, 0x00, 0x00, 0x00, 0x00, 0x00, Tds.EncryptOff], cancellationToken);
+        var option = 0;
+        while (prelogin[option] != Tds.PreloginEncryption)
+            option += 5;
+        var encryption = prelogin[BinaryPrimitives.ReadUInt16BigEndian(prelogin.AsSpan(option + 1))];
+
+        var framing = new TlsHandshakeFramingStream(network);
+        var ssl = new SslStream(framing, leaveInnerStreamOpen: true, (_, _, _, _) => true);
+        await ssl.AuthenticateAsClientAsync(new SslClientAuthenticationOptions { TargetHost = "localhost" }, cancellationToken);
+        framing.EnablePassthrough();
+        client.nextPacketStream = ssl;
+        return (client, encryption);
     }
 
     /// <summary>Sends a SQL batch, with a transaction-descriptor ALL_HEADERS ahead of its text.</summary>
@@ -78,7 +117,8 @@ internal sealed class RawTdsClient : IAsyncDisposable
             BinaryPrimitives.WriteUInt16BigEndian(packet.AsSpan(2), (ushort)packet.Length);
             packet[6] = packetId++;
             payload.AsSpan(offset, length).CopyTo(packet.AsSpan(Tds.HeaderSize));
-            await this.stream.WriteAsync(packet, cancellationToken);
+            await (this.nextPacketStream ?? this.stream).WriteAsync(packet, cancellationToken);
+            this.nextPacketStream = null;
             offset += length;
         }
         while (offset < payload.Length);
@@ -122,11 +162,11 @@ internal sealed class RawTdsClient : IAsyncDisposable
         return headers;
     }
 
-    private static byte[] Login7(string user, string password, string database)
+    private static byte[] Login7(string user, string password, string database, int padding = 0)
     {
         string[] fields = ["raw", user, password, "raw", "localhost", "", "raw", "", database];
         const int fixedLength = 94;
-        var data = new List<byte>();
+        var data = new List<byte>(new byte[padding]);
         var offsets = new byte[fixedLength - 36];
         for (var i = 0; i < fields.Length; i++)
         {

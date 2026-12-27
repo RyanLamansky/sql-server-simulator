@@ -1344,14 +1344,26 @@ internal static class TdsTypeCodec
                 $"A bounded string/binary value of {byteLength} bytes exceeds the {ushort.MaxValue}-byte wire limit for its declared type; a MAX type is required to stream it.")
             : (ushort)byteLength;
 
-    /// <summary>Known-length PLP: total length, one chunk, zero terminator.</summary>
+    /// <summary>
+    /// Known-length PLP: total length, chunks each ending where its packet
+    /// does, zero terminator. SqlClient relies on the chunks ending so, as
+    /// real's do (probed 2026-12-27 against SQL Server 2025): within a chunk
+    /// it misreads a character that two packets share once they arrive apart,
+    /// which TLS hides by handing it whole packets. Real sends a packet short
+    /// rather than split a chunk's length between two.
+    /// </summary>
     private static void WritePlpChunks(TdsTokenWriter writer, byte[] bytes)
     {
         writer.WriteUInt64((ulong)bytes.Length);
-        if (bytes.Length > 0)
+        for (var sent = 0; sent < bytes.Length;)
         {
-            writer.WriteUInt32((uint)bytes.Length);
-            writer.WriteBytes(bytes);
+            var room = writer.RoomInPacket() - sizeof(uint);
+            if (room <= 0)
+                room += writer.PacketCapacity;
+            var chunk = Math.Min(room, bytes.Length - sent);
+            writer.WriteUInt32((uint)chunk);
+            writer.WriteBytes(bytes.AsSpan(sent, chunk));
+            sent += chunk;
         }
 
         writer.WriteUInt32(0);

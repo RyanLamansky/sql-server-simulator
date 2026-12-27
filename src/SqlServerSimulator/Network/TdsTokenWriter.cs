@@ -204,11 +204,10 @@ internal sealed class TdsTokenWriter(TdsPacketTransport transport)
     /// <summary>
     /// The bytes the packet being filled can still take before it is whole.
     /// </summary>
-    public int RoomInPacket()
-    {
-        var capacity = this.transport.PacketSize - Tds.HeaderSize;
-        return capacity - (this.length % capacity);
-    }
+    public int RoomInPacket() => this.PacketCapacity - (this.length % this.PacketCapacity);
+
+    /// <summary>The bytes a packet holds behind its header.</summary>
+    public int PacketCapacity => this.transport.PacketSize - Tds.HeaderSize;
 
     /// <summary>
     /// How many whole packets are buffered ahead of the response's last DONE,

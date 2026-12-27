@@ -11,12 +11,16 @@ namespace SqlServerSimulator.Network;
 /// shared-memory transport. <c>sp_reset_connection</c> hands it to the fresh
 /// session, since the physical connection survives the reset.
 /// </summary>
-internal sealed class ConnectionTransport(IPEndPoint? client, IPEndPoint? local, uint protocolVersion, int packetSize)
+internal sealed class ConnectionTransport(IPEndPoint? client, IPEndPoint? local, uint protocolVersion, int packetSize, bool encrypted)
 {
     public readonly IPEndPoint? Client = client;
     public readonly IPEndPoint? Local = local;
     public readonly uint ProtocolVersion = protocolVersion;
     public readonly int PacketSize = packetSize;
+
+    /// <summary>Whether everything the connection carries is encrypted, rather than its login alone.</summary>
+    public readonly bool Encrypted = encrypted;
+
     public readonly DateTime ConnectTimeUtc = DateTime.UtcNow;
 
     /// <summary>

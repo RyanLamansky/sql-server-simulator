@@ -397,9 +397,8 @@ internal static partial class BuiltInResources
         // sys.dm_exec_connections: one row per session's physical connection
         // (probed 2026-09-25 against SQL Server 2025). A TDS-endpoint session
         // reports its TCP endpoints, LOGIN7's TDS version, the negotiated
-        // packet size and its packet counts, always encrypted since the
-        // endpoint requires TLS; an in-process connection reports the
-        // shared-memory shape, with no network columns.
+        // packet size and its packet counts; an in-process connection reports
+        // the shared-memory shape, with no network columns.
         Sys("dm_exec_connections",
         [
             new("session_id", SqlType.Int32, null, true),
@@ -1446,7 +1445,7 @@ internal static partial class BuiltInResources
             yield return [
                 spid, spid, SqlValue.FromDateTime(transport.ConnectTimeUtc),
                 SqlValue.FromNVarchar("TCP"), SqlValue.FromNVarchar("TSQL"), SqlValue.FromInt32(unchecked((int)transport.ProtocolVersion)), SqlValue.FromInt32(4),
-                SqlValue.FromNVarchar("TRUE"), SqlValue.FromNVarchar("SQL"), SqlValue.FromInt16(0),
+                SqlValue.FromNVarchar(transport.Encrypted ? "TRUE" : "FALSE"), SqlValue.FromNVarchar("SQL"), SqlValue.FromInt16(0),
                 SqlValue.FromInt32(Volatile.Read(ref transport.PacketsRead)), SqlValue.FromInt32(Volatile.Read(ref transport.PacketsWritten)),
                 Ticks(Interlocked.Read(ref transport.LastReadTicks)), Ticks(Interlocked.Read(ref transport.LastWriteTicks)),
                 SqlValue.FromInt32(transport.PacketSize),

@@ -1,0 +1,47 @@
+using System.Text;
+using SqlServerSimulator.Network;
+using static Microsoft.VisualStudio.TestTools.UnitTesting.Assert;
+
+namespace SqlServerSimulator;
+
+/// <summary>
+/// Which packets of a client that asks for no encryption are encrypted, byte
+/// for byte, where SqlClient's own login never fills a packet.
+/// </summary>
+[TestClass]
+public sealed class LoginOnlyEncryptionRawTests
+{
+    public TestContext TestContext { get; set; } = null!;
+
+    [TestMethod]
+    [DataRow(0)]
+    [DataRow(6000)]
+    [DataRow(20000)]
+    public async Task OnlyTheLoginsFirstPacketIsEncrypted(int loginPadding)
+    {
+        var simulation = new Simulation();
+        await using var listener = await simulation.ListenLocalAsync(0, TestContext.CancellationToken);
+        var (client, encryption, response) = await RawTdsClient.ConnectInTheClearAsync(listener, "master", loginPadding, TestContext.CancellationToken);
+        await using (client)
+        {
+            AreEqual(Tds.EncryptOff, encryption);
+            Contains(Tds.TokenLoginAck, response);
+            var answer = await client.BatchAsync("select encrypt_option from sys.dm_exec_connections where session_id = @@spid", TestContext.CancellationToken);
+            Contains("FALSE", Encoding.Unicode.GetString(answer) + Encoding.Unicode.GetString(answer.AsSpan(1)));
+        }
+    }
+
+    /// <summary>A connection refused between the login's first packet and its last is closed, its socket with it.</summary>
+    [TestMethod]
+    public async Task ALoginThatIsNone_ClosesTheConnection()
+    {
+        var simulation = new Simulation();
+        await using var listener = await simulation.ListenLocalAsync(0, TestContext.CancellationToken);
+        var (client, _) = await RawTdsClient.HandshakeInTheClearAsync(listener, TestContext.CancellationToken);
+        await using (client)
+        {
+            var answer = client.SendAsync(Tds.PacketSqlBatch, new byte[20], TestContext.CancellationToken);
+            IsEmpty(await answer.WaitAsync(TimeSpan.FromSeconds(10), TestContext.CancellationToken));
+        }
+    }
+}
