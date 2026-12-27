@@ -1180,6 +1180,7 @@ partial class Simulation
         private readonly int[]? trackedColumns;
         private readonly int[]? lobColumns;
         private readonly SqlValue[] nullTarget;
+        private readonly bool inserts;
         private UniqueKeyWriteGuard? keyGuard;
         private bool begun;
 
@@ -1204,6 +1205,7 @@ partial class Simulation
             this.pendingUpdates = pendingUpdates;
             this.pendingDeletes = pendingDeletes;
             this.output = output;
+            this.inserts = HasMergeAction(whenClauses, MergeActionKind.Insert);
             foreach (var clause in whenClauses)
             {
                 if (clause.Action != MergeActionKind.Update || clause.Assignments is null)
@@ -1276,11 +1278,8 @@ partial class Simulation
         /// <summary>Records the statement's last identity value, once its last action is written.</summary>
         public void Finish()
         {
-            if (this.pendingInserts.Count > 0 && this.table.IdentityOrdinal >= 0)
-            {
-                var lastId = this.pendingInserts[^1].NewValues[this.table.IdentityOrdinal];
-                this.context.Connection.RecordInsertIdentity(lastId.IsNull ? null : IdentityState.FromSqlValue(lastId));
-            }
+            if (this.inserts)
+                SettleMergeIdentity(this.context, this.table, this.pendingInserts, draws: true);
         }
 
         // Each action's write and checks, as CommitMerge's are, and its OUTPUT row.
@@ -1682,6 +1681,14 @@ partial class Simulation
         pendingInserts.Add((rowValues, sourceValues));
     }
 
+    /// <summary>Settles the identity functions after a MERGE with an insert action (<see cref="SimulatedDbConnection.SettleInsertIdentity"/>).</summary>
+    private static void SettleMergeIdentity(ParserContext context, HeapTable table, List<(SqlValue[] NewValues, SqlValue[]? SourceValues)> inserts, bool draws)
+    {
+        draws &= table.IdentityOrdinal >= 0;
+        var last = draws && inserts.Count > 0 ? inserts[^1].NewValues[table.IdentityOrdinal] : default(SqlValue?);
+        context.Connection.SettleInsertIdentity(draws, last is { IsNull: false } value ? IdentityState.FromSqlValue(value) : null);
+    }
+
     private static SimulatedStatementOutcome CommitMerge(
         ParserContext context,
         HeapTable destinationTable,
@@ -1734,7 +1741,8 @@ partial class Simulation
         var insteadOfUpdateView = ViewWithInsteadOf(context.Batch, sourceView, TriggerActions.Update);
         var insteadOfDeleteView = ViewWithInsteadOf(context.Batch, sourceView, TriggerActions.Delete);
         var insteadOfBase = (SchemaObject?)viewRowsTarget ?? destinationTable;
-        var insteadOfInsert = pendingInserts.Count > 0 && (insteadOfInsertView is not null || HasInsteadOfTrigger(context.Batch, insteadOfBase, TriggerActions.Insert));
+        var insertReplaced = insteadOfInsertView is not null || HasInsteadOfTrigger(context.Batch, insteadOfBase, TriggerActions.Insert);
+        var insteadOfInsert = pendingInserts.Count > 0 && insertReplaced;
         var insteadOfUpdate = pendingUpdates.Count > 0 && (insteadOfUpdateView is not null || HasInsteadOfTrigger(context.Batch, insteadOfBase, TriggerActions.Update));
         var insteadOfDelete = pendingDeletes.Count > 0 && (insteadOfDeleteView is not null || HasInsteadOfTrigger(context.Batch, insteadOfBase, TriggerActions.Delete));
 
@@ -1895,14 +1903,8 @@ partial class Simulation
             EnforceIncomingFkOnUpdate(destinationTable, pairs, context, depth: 0, verb: "MERGE");
         }
 
-        // Identity counter: only advances when the inserts actually hit the
-        // heap. INSTEAD OF INSERT doesn't allocate identity, so no update
-        // to LastIdentity is needed.
-        if (!insteadOfInsert && destinationTable.IdentityOrdinal >= 0 && pendingInserts.Count > 0)
-        {
-            var lastId = pendingInserts[^1].NewValues[destinationTable.IdentityOrdinal];
-            context.Connection.RecordInsertIdentity(lastId.IsNull ? null : IdentityState.FromSqlValue(lastId));
-        }
+        if (HasMergeAction(whenClauses, MergeActionKind.Insert))
+            SettleMergeIdentity(context, destinationTable, pendingInserts, draws: !insertReplaced);
 
         // Build OUTPUT result, in the order the match phase keyed the actions.
         var outputRows = output is null ? null : ProjectMergeOutput(context.Batch, output, outputOrder!, destinationTable.Columns, pendingInserts, pendingUpdates, pendingDeletes);

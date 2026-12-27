@@ -13,22 +13,37 @@ internal enum IdentityScopeKind
     Function,
 }
 
+/// <summary>A session's <c>@@IDENTITY</c> and <c>SCOPE_IDENTITY()</c>, and how many values it had drawn, at one moment.</summary>
+internal readonly struct IdentityValues(SimulatedDbConnection connection)
+{
+    private readonly Int128? last = connection.LastIdentity;
+    private readonly Int128? scoped = connection.ScopeIdentity;
+    public readonly long Generations = connection.IdentityGenerations;
+
+    public void Restore(SimulatedDbConnection connection)
+    {
+        connection.LastIdentity = this.last;
+        connection.ScopeIdentity = this.scoped;
+    }
+}
+
 /// <summary>
 /// The <c>SCOPE_IDENTITY()</c> scope a module body or dynamic-SQL batch runs in:
 /// the body starts at NULL and the caller reads its own value again when it
 /// returns. Probed 2026-09-28 against SQL Server 2025: after <c>EXEC p</c>, a
 /// dynamic-SQL <c>INSERT</c> or a trigger's, the caller's
 /// <c>SCOPE_IDENTITY()</c> is what its own last INSERT set, while
-/// <c>@@IDENTITY</c> reads the body's — save that a trigger producing no
-/// identity value leaves the firing statement's in place (an INSERT into a
-/// table without one clears it anywhere else), and a function's INSERT into
-/// its return table touches neither.
+/// <c>@@IDENTITY</c> reads the body's — save that a trigger leaves the last
+/// identity value drawn in it, or the firing statement's where it drew none,
+/// even where an INSERT into a table without one cleared it since (probed
+/// 2026-12-27), and a function's INSERT into its return table touches neither.
 /// </summary>
 internal readonly struct IdentityScope
 {
     private readonly SimulatedDbConnection connection;
     private readonly Int128? callerScopeIdentity;
     private readonly Int128? callerIdentity;
+    private readonly Int128? callerDrawnIdentity;
     private readonly long callerGenerations;
 
     private IdentityScope(SimulatedDbConnection connection)
@@ -36,6 +51,7 @@ internal readonly struct IdentityScope
         this.connection = connection;
         this.callerScopeIdentity = connection.ScopeIdentity;
         this.callerIdentity = connection.LastIdentity;
+        this.callerDrawnIdentity = connection.LastDrawnIdentity;
         this.callerGenerations = connection.IdentityGenerations;
     }
 
@@ -51,10 +67,18 @@ internal readonly struct IdentityScope
     public void Exit(IdentityScopeKind kind)
     {
         this.connection.ScopeIdentity = this.callerScopeIdentity;
-        if (kind == IdentityScopeKind.Function
-            || (kind == IdentityScopeKind.Trigger && this.connection.IdentityGenerations == this.callerGenerations))
+        switch (kind)
         {
-            this.connection.LastIdentity = this.callerIdentity;
+            case IdentityScopeKind.Function:
+                this.connection.LastIdentity = this.callerIdentity;
+                this.connection.LastDrawnIdentity = this.callerDrawnIdentity;
+                this.connection.IdentityGenerations = this.callerGenerations;
+                break;
+            case IdentityScopeKind.Trigger:
+                this.connection.LastIdentity = this.connection.IdentityGenerations == this.callerGenerations ? this.callerIdentity : this.connection.LastDrawnIdentity;
+                break;
+            default:
+                break;
         }
     }
 }

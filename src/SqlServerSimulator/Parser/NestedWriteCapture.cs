@@ -6,7 +6,10 @@ namespace SqlServerSimulator.Parser;
 /// reads it; null where its parse ended before reaching one, as a skip-mode
 /// parse may.
 /// </summary>
-internal sealed class NestedWriteCapture
+internal sealed class NestedWriteCapture(int line)
 {
+    /// <summary>The line the nested statement begins on.</summary>
+    public readonly int Line = line;
+
     public DmlStatementPlan? Plan;
 }

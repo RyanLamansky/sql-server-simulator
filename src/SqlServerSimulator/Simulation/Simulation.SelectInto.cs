@@ -213,6 +213,8 @@ partial class Simulation
         var undoLog = batch.CurrentUndoLog;
         // One encoded-row buffer for the whole copy — Insert copies into the page.
         byte[]? encoded = null;
+        var identityOrdinal = Array.FindIndex(destColumns, static column => column.Identity is not null);
+        Int128? lastIdentity = null;
         foreach (var row in resultSet.RowValues)
         {
             var sourceValues = masking is null ? row : DataMasking.MaskRowForStorage(row, masking, resultSet.Schema);
@@ -248,7 +250,10 @@ partial class Simulation
             // the row writes alongside the table creation entry.
             _ = InsertRow(batch, destTable, encoded.AsSpan(0, length), undoLog, captureVersion: false);
             rowCount++;
+            if (identityOrdinal >= 0)
+                lastIdentity = IdentityState.FromSqlValue(sourceValues[identityOrdinal]);
         }
+        batch.Connection.SettleInsertIdentity(identityOrdinal >= 0, lastIdentity);
 
         ExtendedEvents.XeObjectEvents.NoteTable(batch, ExtendedEvents.XeEventKind.ObjectCreated, destTable);
         // SELECT … INTO creates a table, so real raises CREATE_TABLE for it

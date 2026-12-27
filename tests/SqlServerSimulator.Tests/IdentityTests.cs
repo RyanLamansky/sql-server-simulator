@@ -805,4 +805,101 @@ public sealed class IdentityTests
     [TestMethod]
     public void ExplicitValueBeforeTheSeed_AfterTruncate_LeavesTheSeedNext()
         => AreEqual(10, new Simulation().ExecuteScalar<int>("create table k (id int identity(10, 5), v int); insert k (v) values (0); truncate table k; set identity_insert k on; insert k (id, v) values (3, 0); set identity_insert k off; insert k (v) values (1); select id from k where v = 1"));
+
+    /// <summary>
+    /// An insert that writes no row leaves both functions as they were, and
+    /// one whose target takes no identity value clears them, whether it writes
+    /// a row or not (probed 2026-12-27 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("insert i (a) select 1 where 1 = 0", "1 1")]
+    [DataRow("insert i (a) values (1)", "1 1")]
+    [DataRow("insert i (a) values (2), (1)", "3 3")]
+    [DataRow("insert top (0) i (a) values (2)", "1 1")]
+    [DataRow("insert i (a) exec('select 1 where 1 = 0')", "1 1")]
+    [DataRow("set identity_insert i on; insert i (id, a) values (50, 1); set identity_insert i off", "1 1")]
+    [DataRow("insert n select 1 where 1 = 0", " ")]
+    [DataRow("insert o (a) values (1)", " 100")]
+    [DataRow("insert o (a) select 1 where 1 = 0", " ")]
+    [DataRow("insert v (a) values (1)", " ")]
+    [DataRow("merge n using (select 1 a) s on 1 = 0 when not matched then insert values (s.a);", " ")]
+    [DataRow("merge n using (select 1 a) s on 1 = 0 when not matched and 1 = 0 then insert values (s.a);", " ")]
+    [DataRow("merge n using (select 1 a) s on n.a = 9 when matched then delete;", "1 1")]
+    [DataRow("merge i using (select 7 a) s on 1 = 0 when not matched and 1 = 0 then insert (a) values (s.a);", "1 1")]
+    [DataRow("merge o using (select 1 a) s on 1 = 0 when not matched then insert (a) values (s.a);", " 100")]
+    [DataRow("select a into #x from i", " ")]
+    [DataRow("select a, identity(int, 7, 1) x into #x from i", "7 7")]
+    [DataRow("select a, identity(int, 7, 1) x into #x from i where 1 = 0", "1 1")]
+    [DataRow("select id, a into #x from i", "1 1")]
+    [DataRow("update i set a = 9", "1 1")]
+    public void IdentityFunctions_AfterAStatement(string statement, string expected)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches(
+            "create table i (id int identity, a int); create unique index ix on i (a) with (ignore_dup_key = on); create table n (a int); create table o (id int identity(100, 1), a int)",
+            "create trigger ot on o instead of insert as insert o (a) select a from inserted",
+            "create view v as select a from n",
+            "create trigger vt on v instead of insert as set nocount on");
+        AreEqual(expected, simulation.ExecuteScalar($"insert i (a) values (1); {statement}; select concat(scope_identity(), ' ', @@identity)"));
+    }
+
+    /// <summary>
+    /// A command with parameters is a scope of its own, as SqlClient sends it:
+    /// a <c>SELECT SCOPE_IDENTITY()</c> in the next command doesn't read what
+    /// it inserted (probed 2026-12-27 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    public void ScopeIdentity_OfAParameterizedCommand_StaysInIt()
+    {
+        const string Read = "select concat(scope_identity(), ' ', @@identity)";
+        using var connection = new Simulation().CreateOpenConnection();
+        _ = connection.CreateCommand("create table i (id int identity, a int); insert i values (0)").ExecuteNonQuery();
+        for (var id = 2; id < 6; id++)
+        {
+            AreEqual($"{id} {id}", connection.CreateCommand("insert i values (@a); " + Read, ("@a", 1)).ExecuteScalar());
+            AreEqual($"1 {id}", connection.CreateCommand(Read).ExecuteScalar());
+            AreEqual($" {id}", connection.CreateCommand(Read + " where @a = 1", ("@a", 1)).ExecuteScalar());
+        }
+    }
+
+    /// <summary>
+    /// A trigger leaves <c>@@IDENTITY</c> the last value drawn in it, though an
+    /// insert into a table without an identity column cleared it since, which a
+    /// procedure's doesn't (probed 2026-12-27 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("insert t values (1)", " 500")]
+    [DataRow("exec p", "1 ")]
+    public void Identity_AfterABodyThatClearedIt(string statement, string expected)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches(
+            "create table i (id int identity, a int); create table l (id int identity(500, 1), a int); create table n (a int); create table t (a int)",
+            "create trigger tr on t after insert as begin insert l values (1); insert n values (1) end",
+            "create procedure p as begin insert l values (1); insert n values (1) end");
+        AreEqual(expected, simulation.ExecuteScalar($"insert i values (1); {statement}; select concat(scope_identity(), ' ', @@identity)"));
+    }
+
+    /// <summary>
+    /// A trigger that throws or rolls back leaves <c>SCOPE_IDENTITY()</c> the
+    /// value its <c>INSERT</c> drew and <c>@@IDENTITY</c> the last one the
+    /// trigger did (probed 2026-12-27 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("throw 50001, 'no', 1", "10 10")]
+    [DataRow("insert b (v) values (1); throw 50001, 'no', 1", "10 500")]
+    [DataRow("insert b (v) values (1); rollback", "10 500")]
+    public void Functions_AfterATriggerEndsTheStatement(string body, string expected)
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches("create table a (id int identity(10, 1), v int); create table b (id int identity(500, 1), v int)", $"create trigger tr on a after insert as {body}");
+        AreEqual(expected, sim.ExecuteScalar("begin try insert a (v) values (1) end try begin catch end catch; select concat(scope_identity(), ' ', @@identity)"));
+    }
+
+    [TestMethod]
+    public void ScopeIdentity_AfterADdlTriggerFails()
+        => AreEqual("10", new Simulation().ExecuteBatchesScalar(
+            "create table a (id int identity(10, 1), v int); create table b (id int identity(500, 1), v int)",
+            "create trigger tr on database for create_table as insert dbo.b (v) values (1); throw 50001, 'no', 1",
+            "insert a (v) values (1); begin try exec('create table c (a int)') end try begin catch end catch; select concat(scope_identity(), '')"));
 }

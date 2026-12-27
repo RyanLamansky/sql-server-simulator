@@ -84,7 +84,7 @@ partial class Selection
             {
                 case Operator { Character: ')' }:
                     context.MoveNextOptional();
-                    return clause;
+                    return context.NestedWrite is { } nested ? throw SimulatedSqlException.NestedDmlQueryHint(nested.Line) : clause;
                 case Operator { Character: ',' }:
                     continue;
                 case Name:

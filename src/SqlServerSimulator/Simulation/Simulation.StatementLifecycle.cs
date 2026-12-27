@@ -860,6 +860,10 @@ partial class Simulation
             var connection = batch.Connection;
             this.Error = ex;
             LetChangedTableNameGo(batch);
+            // An INSERT that fails takes back the identity value the write
+            // nested in it drew (probed 2026-12-27 against SQL Server 2025).
+            if (batch.CurrentStatement.NestedWriteRun is { } nested)
+                nested.Before.Restore(connection);
             // Deferred name resolution: real SQL Server binds object /
             // column names lazily, so an un-taken IF / WHILE branch (or a
             // block skipped after BREAK / CONTINUE / RETURN) that names a

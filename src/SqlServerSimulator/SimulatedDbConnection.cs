@@ -2733,9 +2733,9 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
     /// <summary>
     /// <c>@@IDENTITY</c>: the last identity value an INSERT on this session
     /// produced, in any scope but a function's. Cleared (set to <c>null</c>)
-    /// by an INSERT that doesn't generate or accept one, except that a trigger
-    /// generating none leaves its firing statement's value in place — see
-    /// <see cref="IdentityScope"/>.
+    /// by an INSERT whose target takes none (<see cref="SettleInsertIdentity"/>),
+    /// except that a trigger generating none leaves its firing statement's
+    /// value in place — see <see cref="IdentityScope"/>.
     /// </summary>
     internal Int128? LastIdentity;
 
@@ -2754,6 +2754,13 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
     internal long IdentityGenerations;
 
     /// <summary>
+    /// The last identity value drawn in any scope but a function's, whatever an
+    /// INSERT into a table without one has made of <see cref="LastIdentity"/>
+    /// since: what a trigger leaves <c>@@IDENTITY</c>.
+    /// </summary>
+    internal Int128? LastDrawnIdentity;
+
+    /// <summary>
     /// Records an INSERT's identity outcome in both <see cref="LastIdentity"/>
     /// and <see cref="ScopeIdentity"/>: its last identity value, or
     /// <c>null</c> when it produced none.
@@ -2761,8 +2768,27 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
     internal void RecordInsertIdentity(Int128? value)
     {
         this.LastIdentity = this.ScopeIdentity = value;
-        if (value is not null)
-            this.IdentityGenerations++;
+        if (value is null)
+            return;
+        this.LastDrawnIdentity = value;
+        this.IdentityGenerations++;
+    }
+
+    /// <summary>
+    /// Settles <c>@@IDENTITY</c> and <c>SCOPE_IDENTITY()</c> after an
+    /// <c>INSERT</c>, a <c>SELECT … INTO</c> or a <c>MERGE</c> that has an
+    /// insert action, whether it ran or not: NULL where the statement
+    /// <paramref name="draws"/> no identity value, its target having no
+    /// identity column or leaving its rows to an <c>INSTEAD OF</c> trigger;
+    /// <paramref name="last"/>, the last value drawn, one an
+    /// <c>IGNORE_DUP_KEY</c> index dropped after the last row written included;
+    /// and what they were where no row was written (probed 2026-12-27 against
+    /// SQL Server 2025).
+    /// </summary>
+    internal void SettleInsertIdentity(bool draws, Int128? last)
+    {
+        if (!draws || last is not null)
+            this.RecordInsertIdentity(draws ? last : null);
     }
 
     /// <summary>
@@ -3501,6 +3527,7 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
         this.LastFetchStatus = 0;
         this.LastCursorRows = 0;
         this.XeLastRowCount = 0;
+        this.LastDrawnIdentity = null;
         this.XmlSchemaRowSetNumber = 0;
         this.XmlDataSchemaNumber = 0;
         this.LastTempTableScopeId = 0;

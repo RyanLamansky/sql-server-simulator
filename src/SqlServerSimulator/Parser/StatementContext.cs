@@ -350,6 +350,9 @@ internal sealed class StatementContext
     /// </summary>
     public bool ReadsNestedWrite;
 
+    /// <summary>The nested write itself, which runs whether or not the source around it reads a row.</summary>
+    public DmlStatementPlan? NestedWritePlan;
+
     /// <summary>
     /// Set while the statement's nested write runs, which writes its rows
     /// before its source hands them on rather than as a client reads them.
@@ -359,11 +362,13 @@ internal sealed class StatementContext
     /// <summary>
     /// The rows the statement's nested write sent through its <c>OUTPUT</c>,
     /// once it has run — once per execution of the statement, however often
-    /// its source is read — and the identity values it left, which the outer
-    /// <c>INSERT</c>'s own don't replace (probed 2026-10-26 against SQL Server
-    /// 2025); null until it runs.
+    /// its source is read — and the identity values the session had before it
+    /// and after; null until it runs.
     /// </summary>
-    public (List<byte[]> Rows, Int128? LastIdentity, Int128? ScopeIdentity)? NestedWriteRun;
+    public (List<byte[]> Rows, IdentityValues Before, IdentityValues After)? NestedWriteRun;
+
+    /// <summary>The nested write's trigger firings, given the outer <c>INSERT</c>'s row count once it has written.</summary>
+    public List<Action<int>>? NestedWriteTriggers;
 
     /// <summary>
     /// Set once a DML statement writing as it sends has sent its result set
@@ -675,7 +680,9 @@ internal sealed class StatementContext
         this.WritesText = false;
         this.ClientOutputShape = null;
         this.ReadsNestedWrite = false;
+        this.NestedWritePlan = null;
         this.NestedWriteRun = null;
+        this.NestedWriteTriggers = null;
         this.SentWrittenRows = false;
         this.CutShortWrite = null;
         this.SendsRows = false;

@@ -309,8 +309,8 @@ partial class Simulation
                 connection.TriggerStatementUndoLog = outerTriggerLog;
                 connection.TriggerStatementVersionEntries = outerTriggerVersionEntries;
                 connection.NoCount = outerNoCount;
+                identityScope.Exit(IdentityScopeKind.Trigger);
             }
-            identityScope.Exit(IdentityScopeKind.Trigger);
             return new SimulatedNonQuery(0);
         });
     }

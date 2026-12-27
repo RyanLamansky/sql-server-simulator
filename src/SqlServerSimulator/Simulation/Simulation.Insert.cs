@@ -272,6 +272,7 @@ partial class Simulation
             _ = output?.ProjectRow(context.Batch, insertedValues: rowValues, deletedValues: null);
         }
 
+        context.Connection.SettleInsertIdentity(draws: false, last: null);
         _ = context.Batch.Connection.Simulation.TryFireInsteadOfTrigger(
             context.Batch, destinationView, TriggerActions.Insert,
             viewColumns, insertedRows, deletedRows: null,
@@ -511,6 +512,8 @@ partial class Simulation
                 var selection = context.Token is Operator
                     ? ParseParenthesizedSelectSource(context, destinationColumns, hasExplicitColumnList, identityColumn, destinationTable)
                     : ParseSelectSource(context, destinationColumns, hasExplicitColumnList, identityColumn, destinationTable);
+                if (top is not null && context.Batch.CurrentStatement.ReadsNestedWrite)
+                    throw SimulatedSqlException.NestedDmlClauseNotAllowed("TOP or OFFSET");
                 NoteViewInsertSource(context, bindErrors, sourceStart, destinationView, destinationName);
                 var selectPlan = new InsertSourcePlan(new InsertPlan(destinationTable, destinationView, joinViewPlan, destinationColumns, output, top, valueTuples: null, targetName: destinationName), selection);
                 return NoteDmlPlan(context, selectPlan, admitted: AdmitsDmlPlan(context.Batch, destinationTable, destinationView, output))
@@ -1251,20 +1254,16 @@ partial class Simulation
                 outputRows.Clear();
                 yield return row;
             }
-            context.Connection.RecordInsertIdentity(lastIdentityValue);
+            context.Connection.SettleInsertIdentity(identityColumn is not null, insertedCount > 0 ? lastIdentityValue : null);
         }
 
         if (selfReferencingRows is { Count: > 0 })
             EnforceOutgoingForeignKeys(destinationTable, selfReferencingRows, context, plan.Verb, selfReferencing: true);
 
-        // Per SQL Server: any INSERT updates SCOPE_IDENTITY/@@IDENTITY —
-        // to the generated/explicit identity if the table has one, or to
-        // NULL otherwise (resetting state from a prior identity insert).
-        // Suppressed in skip mode so an un-taken IF branch's INSERT doesn't
-        // perturb the session's identity history. INSTEAD OF mode doesn't
-        // perturb SCOPE_IDENTITY either (no allocation happened).
-        if (!context.Batch.IsSkipping && !insteadOfActive)
-            context.Connection.RecordInsertIdentity(lastIdentityValue);
+        // Not in skip mode, so an un-taken IF branch's INSERT doesn't perturb
+        // the session's identity history.
+        if (!context.Batch.IsSkipping)
+            context.Connection.SettleInsertIdentity(identityColumn is not null && !insteadOfActive, insertedCount > 0 ? lastIdentityValue : null);
 
         // Trigger fire: INSTEAD OF replaces the would-be DML; AFTER fires
         // post-heap-write. Bodies throwing propagate up; the parent
@@ -1288,6 +1287,8 @@ partial class Simulation
                     affectedRowCount: triggerRows.Count);
             }
         }
+
+        SettleNestedWrite(context.Batch, insertedCount, draws: identityColumn is not null);
 
         // OUTPUT INTO @t directs rows to the target only — no result set
         // surfaces to the client (probe-confirmed). When the OUTPUT clause
@@ -2057,6 +2058,10 @@ partial class Simulation
                 rows.Add(row);
                 rowStamps?.Add(context.Batch.CurrentRowStamp);
             }
+            // A WHERE that is never true reads no source, but a nested write
+            // runs all the same (probed 2026-12-27 against SQL Server 2025).
+            if (context.Batch.CurrentStatement is { RunsNestedWrite: false, NestedWriteRun: null, NestedWritePlan: { } nested })
+                _ = RunNestedWrite(context.Batch, nested);
             return rows;
         }
         catch (SimulatedSqlException sourceError) when (destinationTable is not null)

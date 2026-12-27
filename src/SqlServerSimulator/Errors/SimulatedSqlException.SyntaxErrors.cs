@@ -596,6 +596,14 @@ partial class SimulatedSqlException
         new("A nested INSERT, UPDATE, DELETE, or MERGE statement is not allowed inside another nested INSERT, UPDATE, DELETE, or MERGE statement.", 10731, 15, 1);
 
     /// <summary>
+    /// Msg 10718: a nested DML statement ends in an <c>OPTION</c> clause,
+    /// reported at the line the nested statement begins on (probed 2026-12-27
+    /// against SQL Server 2025).
+    /// </summary>
+    internal static SimulatedSqlException NestedDmlQueryHint(int line) =>
+        new SimulatedSqlException("Query hints are not allowed in nested INSERT, UPDATE, DELETE, or MERGE statements.", 10718, 15, 1).PinLine(line);
+
+    /// <summary>
     /// Mimics SQL Server error 10727: the <c>FROM</c> clause reading a nested
     /// DML statement joins or applies another source, a comma included
     /// (probed 2026-10-26 against SQL Server 2025).

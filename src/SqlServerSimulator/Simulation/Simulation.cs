@@ -1932,6 +1932,7 @@ public sealed partial class Simulation
         var enteredNoCount = batch.Connection.NoCount;
         var enteredOptions = new SimulatedDbConnection.SessionOptionScope(batch.Connection);
         var enteredTranCount = batch.Connection.OpenTranCount;
+        IdentityScope? identityScope = adHocScope ? IdentityScope.Enter(batch.Connection) : null;
         try
         {
             // Under SET PARSEONLY ON the batch is checked for syntax alone and
@@ -2067,6 +2068,7 @@ public sealed partial class Simulation
                 batch.Connection.NoCount = enteredNoCount;
                 enteredOptions.Restore(batch.Connection);
             }
+            identityScope?.Exit(IdentityScopeKind.Procedure);
             // Whatever a consumer that stopped early left unread goes with it.
             batch.Connection.PendingMessages.Clear();
             // An RPC ad-hoc statement (sp_executesql / sp_execute / sp_prepexec)
@@ -3693,7 +3695,6 @@ public sealed partial class Simulation
 
             case ReservedKeyword { Keyword: Keyword.Insert }:
                 outcome = this.RunDmlStatement(context, ParseInsert);
-                RestoreNestedWriteIdentity(batch);
                 if (!batch.IsSkipping)
                 {
                     connection.LastStatementRowCount = outcome.RecordsAffected;

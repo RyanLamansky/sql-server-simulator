@@ -2645,9 +2645,10 @@ internal sealed partial class Selection
                 // enclosing subquery / derived table when this query is
                 // parenthesized. The pre-expression switch above also has a `)`
                 // case for the empty-projection error path; this one fires
-                // when at least one expression has been parsed.
+                // when at least one expression has been parsed. It closes a
+                // nested write's parenthesis over its INSERT's source too.
                 case Operator { Character: ')' }:
-                    if (!scope.Parenthesized)
+                    if (!scope.Parenthesized && context.NestedWrite is null)
                         throw SimulatedSqlException.SyntaxErrorNear(context);
                     goto ExitWhileTokenLoop;
 

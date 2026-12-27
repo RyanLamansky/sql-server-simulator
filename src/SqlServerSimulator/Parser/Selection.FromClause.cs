@@ -2577,6 +2577,7 @@ internal sealed partial class Selection
         var (schema, names) = statement.ClientOutputShape ?? throw SimulatedSqlException.NestedDmlWithoutOutput();
         (statement.DoneKind, statement.DoneCount, statement.ClientOutputShape) = (doneKind, doneCount, outputShape);
         statement.ReadsNestedWrite = true;
+        statement.NestedWritePlan = plan;
         var rows = new Selection(schema, names, hasOrderBy: false, hasTopOrOffsetOrFetch: false,
             rowSource: (batch, _) => plan is null ? [] : Simulation.RunNestedWrite(batch, plan));
         var source = DerivedTableSource(context, rows, derivedFlattens: false);

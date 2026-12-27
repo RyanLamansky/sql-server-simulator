@@ -1,5 +1,6 @@
 using SqlServerSimulator.Parser;
 using SqlServerSimulator.Parser.Tokens;
+using SqlServerSimulator.Schemas;
 using SqlServerSimulator.Storage;
 
 namespace SqlServerSimulator;
@@ -19,7 +20,7 @@ partial class Simulation
     /// </summary>
     internal static DmlStatementPlan? ParseNestedWrite(ParserContext context)
     {
-        var capture = new NestedWriteCapture();
+        var capture = new NestedWriteCapture(context.LineOf(context.Token!));
         using var nested = ParserScope.Enter(ref context.NestedWrite, capture);
         using var sink = ParserScope.Enter(ref context.FromSourceColumnSink, null);
         using var outerTypes = ParserScope.Enter(ref context.OuterTypeResolver, null);
@@ -53,6 +54,7 @@ partial class Simulation
         if (statement.NestedWriteRun is { } ran)
             return ran.Rows;
         var (doneKind, doneCount, outputShape) = (statement.DoneKind, statement.DoneCount, statement.ClientOutputShape);
+        var identityBefore = new IdentityValues(batch.Connection);
         statement.RunsNestedWrite = true;
         SimulatedStatementOutcome outcome;
         try
@@ -65,7 +67,7 @@ partial class Simulation
             (statement.DoneKind, statement.DoneCount, statement.ClientOutputShape) = (doneKind, doneCount, outputShape);
         }
         List<byte[]> rows = outcome is SimulatedSqlResultSet output ? [.. output.RowBytes] : [];
-        statement.NestedWriteRun = (rows, batch.Connection.LastIdentity, batch.Connection.ScopeIdentity);
+        statement.NestedWriteRun = (rows, identityBefore, new IdentityValues(batch.Connection));
         return rows;
     }
 
@@ -84,15 +86,45 @@ partial class Simulation
     }
 
     /// <summary>
-    /// Puts back the identity values a statement's nested write left, which
-    /// <c>@@IDENTITY</c> and <c>SCOPE_IDENTITY()</c> report after the
-    /// statement in place of those its outer <c>INSERT</c> drew.
+    /// Settles a statement's nested write once the outer <c>INSERT</c> has
+    /// written <paramref name="insertedCount"/> rows. The identity functions
+    /// report what the nested write left, whatever the <c>INSERT</c> drew —
+    /// but where the nested write drew a value, the <c>INSERT</c>'s last if its
+    /// table has an identity column to draw from (<paramref name="draws"/>),
+    /// and what they were before the statement if it wrote no row.
+    /// The triggers of the table the nested write wrote then fire, their
+    /// bodies reading the <c>INSERT</c>'s rows and its count (probed 2026-12-27
+    /// against SQL Server 2025).
     /// </summary>
-    private static void RestoreNestedWriteIdentity(BatchContext batch)
+    private static void SettleNestedWrite(BatchContext batch, int insertedCount, bool draws)
     {
-        if (batch.CurrentStatement.NestedWriteRun is not { } ran)
+        var statement = batch.CurrentStatement;
+        if (statement.RunsNestedWrite || statement.NestedWriteRun is not { } ran)
             return;
-        batch.Connection.LastIdentity = ran.LastIdentity;
-        batch.Connection.ScopeIdentity = ran.ScopeIdentity;
+        var drew = ran.After.Generations != ran.Before.Generations;
+        if (drew && insertedCount == 0)
+            ran.Before.Restore(batch.Connection);
+        else if (!drew || !draws)
+            ran.After.Restore(batch.Connection);
+        // What a trigger refuses from here leaves them settled.
+        statement.NestedWriteRun = null;
+        if (statement.NestedWriteTriggers is not { } firings)
+            return;
+        statement.NestedWriteTriggers = null;
+        foreach (var fire in firings)
+        {
+            batch.Connection.LastStatementRowCount = insertedCount;
+            fire(insertedCount);
+        }
     }
+
+    // Each is a method of its own so a firing that isn't put off allocates no closure.
+
+    /// <summary>Puts a nested write's <c>AFTER</c> triggers off to <see cref="SettleNestedWrite"/>.</summary>
+    private void DeferTriggers(BatchContext batch, HeapTable table, TriggerActions action, List<SqlValue[]>? inserted, List<SqlValue[]>? deleted, IReadOnlyList<int>? updatedColumns, bool cascaded) =>
+        (batch.CurrentStatement.NestedWriteTriggers ??= []).Add(count => this.FireTriggers(batch, table, action, inserted, deleted, count, updatedColumns, cascaded));
+
+    /// <summary>Puts a nested write's <c>INSTEAD OF</c> trigger off to <see cref="SettleNestedWrite"/>.</summary>
+    private void DeferInsteadOfTrigger(BatchContext batch, SchemaObject parent, TriggerActions action, HeapColumn[] columns, List<SqlValue[]>? inserted, List<SqlValue[]>? deleted, List<int>? updatedColumns) =>
+        (batch.CurrentStatement.NestedWriteTriggers ??= []).Add(count => this.TryFireInsteadOfTrigger(batch, parent, action, columns, inserted, deleted, count, updatedColumns));
 }

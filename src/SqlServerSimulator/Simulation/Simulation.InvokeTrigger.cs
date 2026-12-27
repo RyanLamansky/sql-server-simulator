@@ -48,6 +48,11 @@ partial class Simulation
         IReadOnlyList<int>? updatedColumnOrdinals = null,
         bool cascaded = false)
     {
+        if (outerBatch.CurrentStatement.RunsNestedWrite)
+        {
+            this.DeferTriggers(outerBatch, targetTable, action, insertedRows, deletedRows, updatedColumnOrdinals, cascaded);
+            return;
+        }
         // Real keeps indexed views up in the plan, ahead of any trigger, which
         // may commit (probed 2026-12-26 against SQL Server 2025). A cascade's
         // may run before another branch of it has.
@@ -256,6 +261,11 @@ partial class Simulation
         }
         if (matched is null)
             return false;
+        if (outerBatch.CurrentStatement.RunsNestedWrite)
+        {
+            this.DeferInsteadOfTrigger(outerBatch, parent, action, pseudoColumns, insertedRows, deletedRows, updatedColumnOrdinals);
+            return true;
+        }
 
         // An INSERT's rowversion reads as NULL, where an UPDATE's keeps the
         // row's (probed 2026-10-04 against SQL Server 2025).
@@ -397,9 +407,8 @@ partial class Simulation
             // An error out of these bodies that dooms the unit dooms it for
             // the body around them too.
             connection.TriggerUnitDoomed = outerDoomed || (sameUnit && connection.TriggerUnitDoomed);
+            identityScope.Exit(IdentityScopeKind.Trigger);
         }
-
-        identityScope.Exit(IdentityScopeKind.Trigger);
     }
 
     /// <summary>
@@ -724,7 +733,8 @@ partial class Simulation
     internal static void RejectClientOutputOnTriggeredTarget(
         BatchContext batch, SchemaObject? parent, TriggerActions action, string targetAsWritten, bool outputReturnsToClient)
     {
-        if (!outputReturnsToClient || parent is null)
+        // A nested write's OUTPUT goes to the INSERT reading it.
+        if (!outputReturnsToClient || parent is null || batch.Parser.NestedWrite is not null)
             return;
         if (HasTrigger(batch, parent, action, TriggerTiming.After) || HasTrigger(batch, parent, action, TriggerTiming.InsteadOf))
             throw SimulatedSqlException.OutputWithoutIntoOnTriggeredTarget(targetAsWritten);
