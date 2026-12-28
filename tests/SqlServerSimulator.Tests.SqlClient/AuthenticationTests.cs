@@ -67,9 +67,36 @@ public sealed class AuthenticationTests
             AreEqual(18488, (await ThrowsAsync<SqlException>(() => refused.OpenAsync(TestContext.CancellationToken))).Number);
         }
 
+        // One it has already is no change, and one whose login then fails
+        // changes nothing (probed 2026-12-28 against SQL Server 2025).
+        AreEqual(18463, Throws<SqlException>(() => SqlConnection.ChangePassword(connectionString, Old)).Number);
+        AreEqual(4060, Throws<SqlException>(() => SqlConnection.ChangePassword($"{connectionString.Replace("Database=master", "Database=nosuch", StringComparison.Ordinal)};ConnectRetryCount=0", New)).Number);
+
         SqlConnection.ChangePassword(connectionString, New);
         await AssertLoginSucceeds(listener, "changer", New, TestContext.CancellationToken);
         _ = await AssertLoginFails(listener, "changer", Old, TestContext.CancellationToken);
+    }
+
+    /// <summary>A login that names no database opens its own default one, <c>master</c> where it was given none, or is refused (probed 2026-12-28 against SQL Server 2025).</summary>
+    [TestMethod]
+    public async Task NamingNoDatabase_OpensTheLoginsDefault()
+    {
+        var simulation = new Simulation();
+        Wire.ExecInProc(simulation, "create database d; create login l with password = 'Zc0v!Passw0rd'; create login m with password = 'Zc0v!Passw0rd', default_database = d; exec('use d; create user m for login m')");
+        await using var listener = await simulation.ListenLocalAsync(0, TestContext.CancellationToken);
+        async Task<string> OpenedAsync(string login)
+        {
+            await using var connection = new SqlConnection(CredentialConnectionString(listener, login, "Zc0v!Passw0rd") + ";ConnectRetryCount=0");
+            await connection.OpenAsync(TestContext.CancellationToken);
+            await using var command = new SqlCommand("select concat(db_name(), '|', user_name(), '|', original_db_name())", connection);
+            return $"{await command.ExecuteScalarAsync(TestContext.CancellationToken)}|{connection.Database}";
+        }
+
+        AreEqual("master|guest||master", await OpenedAsync("l"));
+        AreEqual("d|m||d", await OpenedAsync("m"));
+        Wire.ExecInProc(simulation, "alter login l with default_database = d");
+        var refused = await ThrowsAsync<SqlException>(() => OpenedAsync("l"));
+        AreEqual("4064,18456", string.Join(',', refused.Errors.Cast<SqlError>().Select(static error => error.Number)));
     }
 
     [TestMethod]

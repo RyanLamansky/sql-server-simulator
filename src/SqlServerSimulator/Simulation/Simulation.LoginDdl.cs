@@ -266,8 +266,11 @@ partial class Simulation
             return true;
 
         var simulation = context.Batch.Connection.Simulation;
-        if (!HoldsLoginDdlPermission(context, name))
+        if (!HoldsLoginDdlPermission(context, name)
+            && !(disable is null && AltersOnlyItsOwn(context.Connection.Security, name, password is not null, options)))
+        {
             throw SimulatedSqlException.CannotAlterOrDropLogin("alter", name);
+        }
         simulation.LockServerPrincipal(context.Batch, name, dropped: false);
         if (!simulation.Logins.TryGetValue(name, out var existing))
         {
@@ -395,6 +398,16 @@ partial class Simulation
             (context.Batch.PendingTriggerOutcomes ??= []).AddRange([new SimulatedReturnStatus(0), new SimulatedReturnStatus(0)]);
         return true;
     }
+
+    /// <summary>
+    /// Whether the statement alters the caller's own login as any login may
+    /// its own: a password it names the old one of, a default database, a
+    /// default language, and nothing else.
+    /// </summary>
+    private static bool AltersOnlyItsOwn(SessionSecurityContext security, string name, bool password, in LoginOptions options) =>
+        !security.Effective.IsDatabaseScoped && BuiltInToken.Equals(security.Effective.LoginName, name)
+        && (!password || options.OldPassword is not null)
+        && options is { CheckPolicy: null, CheckExpiration: null, Credential: null, NoCredential: false, Sid: null, MustChange: false, NewName: null };
 
     /// <summary>The options of a <c>CREATE LOGIN</c> / <c>ALTER LOGIN</c> the simulator keeps, null for one not written.</summary>
     private readonly struct LoginOptions(string? defaultDatabase, string? defaultLanguage, bool? checkPolicy, bool? checkExpiration, string? oldPassword, string? credential, bool noCredential, byte[]? sid, bool mustChange, string? newName)

@@ -40,7 +40,7 @@ partial class Simulation
             return SimulatedSqlException.LoginDisabled(userName);
         }
         if (this.HoldsServerPermission(userName, Permission.ConnectSql))
-            return newPassword is null ? login.MustChangePassword ? this.RefuseUnchangedPassword(userName, client) : null : this.ChangePassword(login, newPassword, client);
+            return newPassword is null ? login.MustChangePassword ? this.RefuseUnchangedPassword(userName, client) : null : this.RefuseNewPassword(login, password, newPassword, client);
         return this.LoggedLoginFailure(userName, 147, "Login-based server access validation failed with an infrastructure error. Login lacks Connect SQL permission.", client);
     }
 
@@ -50,18 +50,69 @@ partial class Simulation
         return SimulatedSqlException.LoginMustChangePassword(userName);
     }
 
-    /// <summary>Gives <paramref name="login"/>, which its password has let in, <paramref name="password"/>, or answers why not.</summary>
-    private SimulatedSqlException? ChangePassword(ServerLogin login, string password, string client)
+    /// <summary>
+    /// Why <paramref name="login"/>, which <paramref name="password"/> has let
+    /// in, can't have <paramref name="replacement"/> for it, null where it can:
+    /// under the password policy one it has already is no change (probed
+    /// 2026-12-28 against SQL Server 2025).
+    /// </summary>
+    private SimulatedSqlException? RefuseNewPassword(ServerLogin login, string password, string replacement, string client)
     {
-        if (login.IsPolicyChecked && PasswordPolicyRefusal(login.Name, password) is { } refusal)
-        {
-            var refused = SimulatedSqlException.NewPasswordRefused(login.Name, tooShort: refusal == PasswordRefusal.TooShort);
+        if (!login.IsPolicyChecked)
+            return null;
+        var refused = string.Equals(password, replacement, StringComparison.Ordinal) ? SimulatedSqlException.NewPasswordUsedAlready(login.Name)
+            : PasswordPolicyRefusal(login.Name, replacement) is { } refusal ? SimulatedSqlException.NewPasswordRefused(login.Name, tooShort: refusal == PasswordRefusal.TooShort)
+            : null;
+        if (refused is not null)
             this.LogLoginFailure(login.Name, refused.Number, 1, "", client);
-            return refused;
-        }
-        var changed = login.With(passwordHash: PasswordHash.EncryptLegacy(password), passwordLastSetTime: DateTime.UtcNow, mustChangePassword: false);
-        return this.Logins.TryUpdate(login.Name, changed, login) ? null : this.LoggedLoginFailure(login.Name, 8, "Password did not match that for the login provided.", client);
+        return refused;
     }
+
+    /// <summary>
+    /// Gives a login the password it connected to change to, once it is in:
+    /// one whose database can't be opened keeps its old one (probed 2026-12-28
+    /// against SQL Server 2025).
+    /// </summary>
+    internal void ChangePassword(string userName, string password)
+    {
+        while (this.Logins.TryGetValue(userName, out var login)
+            && !this.Logins.TryUpdate(userName, login.With(passwordHash: PasswordHash.EncryptLegacy(password), passwordLastSetTime: DateTime.UtcNow, mustChangePassword: false), login))
+        {
+        }
+    }
+
+    /// <summary>
+    /// The database a login that names none is to open: the default database
+    /// <c>CREATE LOGIN</c> or <c>ALTER LOGIN</c> gave it, false where that
+    /// can't be opened (probed 2026-12-28 against SQL Server 2025); for one
+    /// that has <c>master</c>, as a login given none does,
+    /// <paramref name="session"/>'s own where the login has a user, else
+    /// <c>master</c>, which <c>guest</c> opens to any.
+    /// </summary>
+    internal bool TryFindDefaultDatabase(SimulatedDbConnection session, string userName, out Database found)
+    {
+        found = session.CurrentDatabase;
+        if (this.HasNoSqlLogins())
+            return true;
+        if (this.Logins.TryGetValue(userName, out var login) && !BuiltInToken.Equals(login.DefaultDatabase, MasterDatabaseName))
+        {
+            if (!this.Databases.TryGetValue(login.DefaultDatabase, out var own) || own.State is DatabaseState.Offline or DatabaseState.Restoring
+                || own.IsInTransitionFor(session) || !own.WaitForSingleUserSlot(session) || !TryMapLoginToDatabaseUser(this, own, userName, out _))
+            {
+                return false;
+            }
+            found = own;
+        }
+        else if (!TryMapLoginToDatabaseUser(this, found, userName, out _))
+        {
+            found = this.Databases[MasterDatabaseName];
+        }
+        return true;
+    }
+
+    /// <summary>Real's error-log reason for a login refused its own default database (state 40).</summary>
+    internal string DefaultDatabaseReason(string userName) =>
+        $"Failed to open the database '{(this.Logins.TryGetValue(userName, out var login) ? login.DefaultDatabase : MasterDatabaseName)}' specified in the login properties.";
 
     /// <summary>Logs a Msg 18456 refusal at <paramref name="state"/> and returns the error the client sees, at state 1.</summary>
     internal SimulatedSqlException LoggedLoginFailure(string userName, byte state, string reason, string client)

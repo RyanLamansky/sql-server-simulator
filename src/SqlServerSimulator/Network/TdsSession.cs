@@ -261,6 +261,8 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
                 return;
             }
 
+            if (login.NewPassword is { } newPassword)
+                simulation.ChangePassword(login.UserName, newPassword);
             transport.Spid = unchecked((ushort)this.connection!.Spid);
             this.connection.Transport = transport.Counters = new ConnectionTransport(
                 Ipv4Form(socket.RemoteEndPoint), Ipv4Form(socket.LocalEndPoint), login.TdsVersion, transport.PacketSize, encrypted: !loginOnly);
@@ -613,6 +615,16 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
             }
         }
 
+        else if (!simulation.TryFindDefaultDatabase(opened, userName, out target))
+        {
+            simulation.LogLoginFailure(userName, 18456, 40, simulation.DefaultDatabaseReason(userName), ClientForErrorLog(socket));
+            return FailLogin(writer, SimulatedSqlException.CannotOpenUserDefaultDatabase(), userName, opened);
+        }
+        else if (!ReferenceEquals(target, opened.CurrentDatabase))
+        {
+            opened.ChangeDatabase(target.Name);
+        }
+
         // Map the validated login to its database user in the connect-target
         // database and stamp the session principal (mapped user / guest-in-
         // master / 4060-refusal per the shared resolution). A refusal writes the
@@ -701,7 +713,12 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
     {
         if (requestedDatabase.Length > 0)
             simulation.LogLoginFailure(userName, 18456, 38, Simulation.ExplicitDatabaseReason(requestedDatabase), ClientForErrorLog(socket));
-        writer.WriteErrorOrInfo(Tds.TokenError, 4060, 1, 11, $"Cannot open database \"{databaseName}\" requested by the login. The login failed.", "SIMULATED", "", 1);
+        return FailLogin(writer, SimulatedSqlException.CannotOpenDatabaseRequestedByLogin(databaseName), userName, opened);
+    }
+
+    private static bool FailLogin(TdsTokenWriter writer, SimulatedSqlException reason, string userName, SimulatedDbConnection opened)
+    {
+        writer.WriteErrorOrInfo(Tds.TokenError, reason.Number, reason.State, reason.Class, reason.Message, "SIMULATED", "", 1);
         writer.WriteErrorOrInfo(Tds.TokenError, 18456, 1, 14, $"Login failed for user '{userName}'.", "SIMULATED", "", 1);
         writer.WriteDone(Tds.DoneError, 0);
         opened.Dispose();

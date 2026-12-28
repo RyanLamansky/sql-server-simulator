@@ -54,9 +54,59 @@ public sealed class ConnectionStringAuthTests
         var simulation = new Simulation();
         _ = simulation.ExecuteNonQuery("create login solo with password = 'S3cret!Pass'");
         var connection = simulation.CreateDbConnection();
-        connection.ConnectionString = "User ID=solo;Password=S3cret!Pass";
+        connection.ConnectionString = "User ID=solo;Password=S3cret!Pass;Initial Catalog=simulated";
         var ex = Throws<SimulatedSqlException>(connection.Open);
         AreEqual(4060, ex.Number);
+    }
+
+    /// <summary>
+    /// One that names no database opens its own default one: the simulation's
+    /// where it has a user there, else <c>master</c> as <c>guest</c>, or the
+    /// one it was given (probed 2026-12-28 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    public void NamingNoDatabase_OpensTheLoginsDefault()
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches(
+            "create login l with password = 'S3cret!Pass'; create database d",
+            "create login m with password = 'S3cret!Pass'; create user m for login m",
+            "create login n with password = 'S3cret!Pass', default_database = d",
+            "use d; create user n for login n");
+        static string Opened(Simulation simulation, string login)
+        {
+            using var connection = Authenticate(simulation, $"User ID={login};Password=S3cret!Pass");
+            return $"{connection.Database}|{Identity(connection)}";
+        }
+        AreEqual("master|guest|l|l", Opened(simulation, "l"));
+        AreEqual("simulated|m|m|m", Opened(simulation, "m"));
+        AreEqual("d|n|n|n", Opened(simulation, "n"));
+        _ = simulation.ExecuteNonQuery("alter login l with default_database = d");
+        AreEqual(4064, Throws<SimulatedSqlException>(() => Opened(simulation, "l")).Number);
+        _ = simulation.ExecuteNonQuery("alter login l with default_database = master; drop database d");
+        AreEqual("master|guest|l|l", Opened(simulation, "l"));
+        AreEqual(4064, Throws<SimulatedSqlException>(() => Opened(simulation, "n")).Number);
+    }
+
+    /// <summary>A login may change its own password, naming the old one, and its own defaults, and nothing more of itself.</summary>
+    [TestMethod]
+    [DataRow("alter login l with password = 'S3cret!Pass2' old_password = 'S3cret!Pass'", true)]
+    [DataRow("alter login l with default_database = tempdb, default_language = french", true)]
+    [DataRow("alter login l with password = 'S3cret!Pass2'", false)]
+    [DataRow("alter login l with password = 'S3cret!Pass2' old_password = 'wrong'", false)]
+    [DataRow("alter login l with check_policy = off", false)]
+    [DataRow("alter login l disable", false)]
+    [DataRow("alter login m with default_database = tempdb", false)]
+    [DataRow("alter login m with password = 'S3cret!Pass2' old_password = 'S3cret!Pass'", false)]
+    public void ALogin_AltersItsOwn(string sql, bool allowed)
+    {
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery("create login l with password = 'S3cret!Pass'; create login m with password = 'S3cret!Pass'");
+        using var connection = Authenticate(simulation, "User ID=l;Password=S3cret!Pass");
+        if (allowed)
+            _ = connection.CreateCommand(sql).ExecuteNonQuery();
+        else
+            AreEqual(15151, Throws<SimulatedSqlException>(() => connection.CreateCommand(sql).ExecuteNonQuery()).Number);
     }
 
     [TestMethod]

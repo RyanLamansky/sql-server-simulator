@@ -70,7 +70,7 @@ public sealed class SessionIdentityTests
             // and retries the login once, sleeping the interval first — the
             // 10-second default would set this assembly's wall-clock floor.
             // The minimum keeps the retry exercised for a tenth of the wait.
-            await using var connection = new SqlConnection(Connect(listener, "solo", "P@ss1word", ";ConnectRetryInterval=1"));
+            await using var connection = new SqlConnection(Connect(listener, "solo", "P@ss1word", ";Database=simulated;ConnectRetryInterval=1"));
             await connection.OpenAsync(TestContext.CancellationToken);
         });
         AreEqual(4060, ex.Number);

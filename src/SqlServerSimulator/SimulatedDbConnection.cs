@@ -3796,7 +3796,7 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
         if (this.Simulation.RefuseLogin(userId, password, Simulation.LocalMachineClient) is { } refusal)
             throw refusal;
 
-        var target = this.CurrentDatabase;
+        Database target;
         if (initialCatalog is { Length: > 0 })
         {
             // In transition: a lone Msg 18456, as the TDS login is refused.
@@ -3808,6 +3808,11 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
                 throw SimulatedSqlException.CannotOpenDatabaseRequestedByLogin(initialCatalog);
             }
             target = requested;
+        }
+        else if (!this.Simulation.TryFindDefaultDatabase(this, userId, out target))
+        {
+            this.Simulation.LogLoginFailure(userId, 18456, 40, this.Simulation.DefaultDatabaseReason(userId), Simulation.LocalMachineClient);
+            throw SimulatedSqlException.CannotOpenUserDefaultDatabase();
         }
 
         if (!Simulation.TryMapLoginToDatabaseUser(this.Simulation, target, userId, out var principal))

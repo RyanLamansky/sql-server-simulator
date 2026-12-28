@@ -4169,6 +4169,14 @@ partial class SimulatedSqlException
     internal static SimulatedSqlException LoginMustChangePassword(string userName) =>
         new($"Login failed for user '{userName}'.  Reason: The password of the account must be changed.", 18488, 14, 1);
 
+    /// <summary>Mimics SQL Server error 18463: the password a login connects with to replace its own is the one it has.</summary>
+    internal static SimulatedSqlException NewPasswordUsedAlready(string userName) =>
+        new($"The login failed for user \"{userName}\". The password change failed. The password cannot be used at this time. ", 18463, 14, 1);
+
+    /// <summary>Mimics SQL Server error 4064: a login that names no database can't open its own default database; a Msg 18456 follows on the wire.</summary>
+    internal static SimulatedSqlException CannotOpenUserDefaultDatabase() =>
+        new("Cannot open user default database. Login failed.", 4064, 11, 1);
+
     /// <summary>
     /// Mimics SQL Server errors 18464 and 18466: the password a login connects
     /// with to replace its own (SqlClient's <c>ChangePassword</c>) doesn't meet
