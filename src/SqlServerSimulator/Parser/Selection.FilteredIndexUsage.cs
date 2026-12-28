@@ -46,15 +46,20 @@ partial class Selection
                     unfiltered = (entry.IndexId, reach);
                 continue;
             }
+            // Proving a filter costs more than the rest together, so it is asked
+            // only of an index the answer could name.
+            var scans = reach == 0 && LeafCovers(table, index.KeyFullOrdinals, [.. index.IncludedColumnOrdinals, .. ColumnsFixedBy(filter, table, batch)], LocatorOf(table), source.ReadColumns);
+            if (reach == 0 && !scans && entry.IndexId != madeBy)
+                continue;
             if (!new FilterProof(batch, [source], 0, table, index, conjuncts).Proves(filter, unreadable: false))
             {
                 madeStands &= entry.IndexId != madeBy;
                 continue;
             }
-            if (reach > 0 && (filtered is not { } best || reach >= best.Reach))
-                filtered = (entry.IndexId, reach);
-            else if (reach == 0 && LeafCovers(table, index.KeyFullOrdinals, [.. index.IncludedColumnOrdinals, .. ColumnsFixedBy(filter, table, batch)], LocatorOf(table), source.ReadColumns))
+            if (scans)
                 scanned = entry.IndexId;
+            else if (reach > 0 && (filtered is not { } best || reach >= best.Reach))
+                filtered = (entry.IndexId, reach);
         }
 
         if (filtered is { } sought && sought.Reach >= (madeStands ? madeReach : 0))
