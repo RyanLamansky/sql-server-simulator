@@ -78,7 +78,10 @@ partial class Simulation
     /// (<c>sp_addrolemember</c>, <c>sp_addsrvrolemember</c>; the call then
     /// closes with Msg 266). With <paramref name="rollsBack"/> the procedure's
     /// own transaction rolls back when the body ends, a refused change's
-    /// (<c>sp_addlinkedserver</c> naming a server that exists).
+    /// (<c>sp_addlinkedserver</c> naming a server that exists). The DDL
+    /// triggers of what the body changed fire before the transaction ends, so
+    /// that a <c>ROLLBACK</c> or error of theirs takes the change back (probed
+    /// 2026-12-28 against SQL Server 2025, <c>sp_rename</c>).
     /// </summary>
     private static IEnumerable<SimulatedStatementOutcome> InProcedureTransaction(
         BatchContext batch,
@@ -93,14 +96,15 @@ partial class Simulation
         if (batch.IsSkipping)
             return body;
         if (connection.CurrentTransaction is { } caller)
-            return Nested(connection, caller, body, raisedEnding, commitsAfterFailedStatement, rollsBackCallerTransaction);
-        return Wrapped(connection, body, raisedEnding, commitsAfterFailedStatement, sendsMessagesInside, rollsBack);
+            return Nested(batch, caller, body, raisedEnding, commitsAfterFailedStatement, rollsBackCallerTransaction);
+        return Wrapped(batch, body, raisedEnding, commitsAfterFailedStatement, sendsMessagesInside, rollsBack);
 
         // Inside the caller's transaction the procedure's BEGIN TRANSACTION
         // nests, raising @@TRANCOUNT by one until its COMMIT, so an error a
         // TRY catches before then leaves the count raised.
-        static IEnumerable<SimulatedStatementOutcome> Nested(SimulatedDbConnection connection, SimulatedDbTransaction caller, IEnumerable<SimulatedStatementOutcome> body, ProcedureTransactionEnding raisedEnding, bool commitsAfterFailedStatement, bool rollsBackCaller)
+        static IEnumerable<SimulatedStatementOutcome> Nested(BatchContext batch, SimulatedDbTransaction caller, IEnumerable<SimulatedStatementOutcome> body, ProcedureTransactionEnding raisedEnding, bool commitsAfterFailedStatement, bool rollsBackCaller)
         {
+            var connection = batch.Connection;
             caller.TranCount++;
             var open = true;
             using (var outcomes = body.GetEnumerator())
@@ -127,11 +131,15 @@ partial class Simulation
                 }
             }
             if (open)
+            {
+                FireTriggers(batch, caller, nested: true);
                 Unnest(connection, caller);
+            }
         }
 
-        static IEnumerable<SimulatedStatementOutcome> Wrapped(SimulatedDbConnection connection, IEnumerable<SimulatedStatementOutcome> body, ProcedureTransactionEnding raisedEnding, bool commitsAfterFailedStatement, bool sendsMessagesInside, bool rollsBack)
+        static IEnumerable<SimulatedStatementOutcome> Wrapped(BatchContext batch, IEnumerable<SimulatedStatementOutcome> body, ProcedureTransactionEnding raisedEnding, bool commitsAfterFailedStatement, bool sendsMessagesInside, bool rollsBack)
         {
+            var connection = batch.Connection;
             var transaction = connection.StartTransaction(IsolationLevel.Unspecified);
             var failed = false;
             using (var outcomes = body.GetEnumerator())
@@ -160,7 +168,31 @@ partial class Simulation
                     yield return message;
                 }
             }
-            End(connection, transaction, commit: (!failed || commitsAfterFailedStatement) && !rollsBack);
+            var commits = (!failed || commitsAfterFailedStatement) && !rollsBack;
+            if (commits)
+                FireTriggers(batch, transaction, nested: false);
+            End(connection, transaction, commits);
+        }
+
+        // An error a TRY catches leaves the transaction to its CATCH.
+        static void FireTriggers(BatchContext batch, SimulatedDbTransaction transaction, bool nested)
+        {
+            var connection = batch.Connection;
+            try
+            {
+                connection.Simulation.FireDdlTriggers(batch);
+            }
+            catch (SimulatedSqlException)
+            {
+                if (connection.OpenTryFrames == 0 && ReferenceEquals(connection.CurrentTransaction, transaction))
+                {
+                    if (nested)
+                        Unnest(connection, transaction);
+                    else
+                        End(connection, transaction, commit: false);
+                }
+                throw;
+            }
         }
     }
 
