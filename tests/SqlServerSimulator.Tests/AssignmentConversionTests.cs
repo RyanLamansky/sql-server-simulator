@@ -175,4 +175,40 @@ public sealed class AssignmentConversionTests
             insert r (a) values (1);
             select concat(@before, '|', @min, '|', @still, '|', (select cast(v as bigint) from r))
             """));
+
+    /// <summary>Every pair with <c>text</c>, <c>ntext</c> or <c>image</c> on either side, probed 2026-12-28 against SQL Server 2025 as an INSERT and as an UPDATE.</summary>
+    [TestMethod]
+    [DataRow("text", "char(5) varchar(50) varchar(max) nchar(5) nvarchar(50) nvarchar(max) sysname text ntext xml")]
+    [DataRow("ntext", "char(5) varchar(50) varchar(max) nchar(5) nvarchar(50) nvarchar(max) sysname text ntext xml")]
+    [DataRow("image", "image binary(5) varbinary(50) varbinary(max)")]
+    [DataRow("char(5)", "text ntext image")]
+    [DataRow("varchar(max)", "text ntext image")]
+    [DataRow("nvarchar(50)", "text ntext")]
+    [DataRow("varbinary(max)", "image")]
+    [DataRow("rowversion", "image")]
+    [DataRow("int", "")]
+    [DataRow("date", "")]
+    [DataRow("uniqueidentifier", "")]
+    [DataRow("xml", "")]
+    [DataRow("sql_variant", "")]
+    [DataRow("json", "")]
+    public void LegacyLob_IsAssignedAsRealDoes(string source, string takers)
+    {
+        string[] legacy = ["text", "ntext", "image"];
+        var targets = legacy.Contains(source)
+            ? [.. legacy, "bit", "int", "decimal(5,2)", "money", "float", "date", "time", "datetime", "datetime2", "datetimeoffset", "char(5)", "varchar(50)", "varchar(max)", "nchar(5)", "nvarchar(50)", "nvarchar(max)", "sysname", "binary(5)", "varbinary(50)", "varbinary(max)", "uniqueidentifier", "xml", "sql_variant", "hierarchyid", "geography", "json"]
+            : legacy;
+        var simulation = new Simulation();
+        foreach (var target in targets)
+        {
+            foreach (var write in (string[])["insert @t (c) select v from @s", "update t set c = s.v from @t t join @s s on s.a = t.a"])
+            {
+                var sql = $"declare @s table (a int, v {source}); declare @t table (a int, c {target}); {write}";
+                if (takers.Split(' ').Contains(target))
+                    _ = simulation.ExecuteNonQuery(sql);
+                else
+                    _ = simulation.AssertSqlError(sql, 206);
+            }
+        }
+    }
 }

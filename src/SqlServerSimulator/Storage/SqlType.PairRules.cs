@@ -35,31 +35,32 @@ partial class SqlType
 
     // Assign reads its source down the rows and its target across the
     // columns, probed 2026-09-24 against SQL Server 2025 by declaring a
-    // variable of every type initialized from one of every other; the text /
-    // image classes and a timestamp target were left out (no variable takes
-    // them) and read as legal.
+    // variable of every type initialized from one of every other, and
+    // 2026-12-28 by inserting and updating columns of the text and image
+    // classes; a timestamp target reads as legal, no variable or column
+    // taking one.
     private static ReadOnlySpan<byte> AssignGrid =>
-        "..........C.CCCC.CCCC"u8 // bit
-        + "..........C.CCCC.CCCC"u8 // integer
-        + "..........C.CCCC.CCCC"u8 // exact numeric
-        + ".........CC.CCCC.CCCC"u8 // approximate
+        ".......CC.C.CCCC.CCCC"u8 // bit
+        + ".......CC.C.CCCC.CCCC"u8 // integer
+        + ".......CC.C.CCCC.CCCC"u8 // exact numeric
+        + ".......CCCC.CCCC.CCCC"u8 // approximate
         + "......V..V..........."u8 // ansi string
-        + "......V..V..........."u8 // unicode string
-        + "...C........VVV....CC"u8 // binary
-        + ".........C..........."u8 // text
-        + "....................."u8 // image
-        + "...C.C....C.CCCCCCC.."u8 // timestamp
-        + "CCCC.....C.CCCCC.CCCC"u8 // uniqueidentifier
-        + "VVVV..V..VC....C.CCCC"u8 // datetime / smalldatetime
-        + "CCCC..V..CC..C.C.CCCC"u8 // date
-        + "CCCC..V..CC.C..C.CCCC"u8 // time
-        + "CCCC..V..CC....C.CCCC"u8 // datetime2 / datetimeoffset
-        + "CCCCVVV..CCCCCC.CCCCC"u8 // xml
-        + "VVVVVVV..CVVVVVC.CCCC"u8 // sql_variant
-        + "CCCCVVV..CCCCCCCC.CCC"u8 // hierarchyid
-        + "CCCCVVV..CCCCCCCCC.CC"u8 // spatial
-        + "CCCC..C..CCCCCCCCCC.."u8 // vector
-        + "CCCCVVC..CCCCCCCCCC.."u8; // json
+        + "......V.CV..........."u8 // unicode string
+        + "...C...C....VVV....CC"u8 // binary
+        + "CCCC..C.CCCCCCC.CCCCC"u8 // text
+        + "CCCCCC.C..CCCCCCCCCCC"u8 // image
+        + "...C.C.C..C.CCCCCCC.."u8 // timestamp
+        + "CCCC...CCC.CCCCC.CCCC"u8 // uniqueidentifier
+        + "VVVV..VCCVC....C.CCCC"u8 // datetime / smalldatetime
+        + "CCCC..VCCCC..C.C.CCCC"u8 // date
+        + "CCCC..VCCCC.C..C.CCCC"u8 // time
+        + "CCCC..VCCCC....C.CCCC"u8 // datetime2 / datetimeoffset
+        + "CCCCVVVCCCCCCCC.CCCCC"u8 // xml
+        + "VVVVVVVCCCVVVVVC.CCCC"u8 // sql_variant
+        + "CCCCVVVCCCCCCCCCC.CCC"u8 // hierarchyid
+        + "CCCCVVVCCCCCCCCCCC.CC"u8 // spatial
+        + "CCCC..CCCCCCCCCCCCC.."u8 // vector
+        + "CCCCVVCCCCCCCCCCCCC.."u8; // json
 
     private static ReadOnlySpan<byte> UnifyGrid =>
         ".......cc.c.CCCC.CCcC"u8 // bit
