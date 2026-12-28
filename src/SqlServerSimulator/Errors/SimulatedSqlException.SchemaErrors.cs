@@ -773,12 +773,42 @@ partial class SimulatedSqlException
 
     /// <summary>
     /// Mimics SQL Server error 3702: <c>DROP DATABASE</c> targeted a database
-    /// currently in use by a session (its <c>CurrentDatabase</c>). The name
-    /// appears double-quoted in the canonical message — probe-confirmed verbatim
-    /// (Class 16, State 3) against SQL Server 2025.
+    /// currently in use, by the session itself (state 3) or another (state 4,
+    /// probed 2026-12-28 against SQL Server 2025).
     /// </summary>
-    internal static SimulatedSqlException CannotDropDatabaseInUse(string name) =>
-        new($"Cannot drop database \"{name}\" because it is currently in use.", 3702, 16, 3);
+    internal static SimulatedSqlException CannotDropDatabaseInUse(string name, byte state) =>
+        new($"Cannot drop database \"{name}\" because it is currently in use.", 3702, 16, state);
+
+    /// <summary>
+    /// Mimics SQL Server error 5030: a rename (state 2) of a database another
+    /// session kept on using (probed 2026-12-28 against SQL Server 2025).
+    /// </summary>
+    internal static SimulatedSqlException DatabaseNotExclusivelyLocked(string name, byte state) =>
+        new($"The database {name} could not be exclusively locked to perform the operation.", 5030, 16, state);
+
+    /// <summary>
+    /// Mimics SQL Server error 5075 for each of <paramref name="dependents"/> —
+    /// <c>column 't.c'</c>, <c>object 'v'</c>, <c>statistics 't.ix'</c> — then
+    /// Msg 5072: <c>ALTER DATABASE … COLLATE</c> of a database holding what
+    /// real binds to its collation (probed 2026-12-28 against SQL Server 2025).
+    /// </summary>
+    internal static SimulatedSqlException DatabaseCollationInUse(List<string> dependents, string name, string collation)
+    {
+        SimulatedSqlException? errors = null;
+        foreach (var dependent in dependents)
+        {
+            var error = new SimulatedSqlException($"The {dependent} is dependent on database collation. The database collation cannot be changed if a schema-bound object depends on it. Remove the dependencies on the database collation and then retry the operation.", 5075, 16, 1);
+            errors = errors is null ? error : FollowedBy(errors, error);
+        }
+        return FollowedBy(errors!, NewCollationFailed(name, collation));
+    }
+
+    private static SimulatedSqlException NewCollationFailed(string name, string collation) =>
+        new($"ALTER DATABASE failed. The default collation of database '{name}' cannot be set to {collation}.", 5072, 16, 1);
+
+    /// <summary>Mimics SQL Server error 5030 at state 5, then Msg 5072: <c>ALTER DATABASE … COLLATE</c> of a database another session kept on using (probed 2026-12-28 against SQL Server 2025).</summary>
+    internal static SimulatedSqlException DatabaseCollationNotSet(string name, string collation) =>
+        FollowedBy(DatabaseNotExclusivelyLocked(name, state: 5), NewCollationFailed(name, collation));
 
     /// <summary>
     /// Mimics SQL Server error 3708: <c>DROP DATABASE</c> targeted a system

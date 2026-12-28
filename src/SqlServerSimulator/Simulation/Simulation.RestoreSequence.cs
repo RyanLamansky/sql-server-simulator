@@ -195,7 +195,7 @@ partial class Simulation
     {
         if (ReferenceEquals(batch.Connection.CurrentDatabase, existing))
             throw SimulatedSqlException.RestoreDatabaseInUseBySession(existing.Name, verb);
-        if (!WaitForOtherSessionsToLeave(batch, existing, TimeSpan.FromMilliseconds(this.RestoreExclusiveAccessWaitMillis), singleUserToo: true))
+        if (!WaitForOtherSessionsToLeave(batch, existing, TimeSpan.FromMilliseconds(this.ExclusiveAccessWaitMillis), singleUserToo: true))
             throw SimulatedSqlException.RestoreExclusiveAccess(verb);
     }
 

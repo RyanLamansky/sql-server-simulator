@@ -552,4 +552,46 @@ public sealed class CollationMetadataTests
     public void CollationProperty_UnrecognizedCollation_ReturnsNull()
         => AreEqual(DBNull.Value, new Simulation().ExecuteScalar(
             "SELECT COLLATIONPROPERTY('Not_A_Collation', 'CodePage')"));
+
+    /// <summary>Probed 2026-12-28 against SQL Server 2025.</summary>
+    [TestMethod]
+    public void DatabaseCollation_LeavesExistingColumnsTheirs()
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches(
+            "create table t (a varchar(10), b varchar(10) collate Latin1_General_CS_AS, c nvarchar(10), d text, e int); insert t values ('a', 'b', 'c', 'd', 1)",
+            "alter database current collate Latin1_General_BIN",
+            "alter table t add f varchar(10)",
+            "create table u (a varchar(10))");
+        AreEqual(
+            "a SQL_Latin1_General_CP1_CI_AS,b Latin1_General_CS_AS,c SQL_Latin1_General_CP1_CI_AS,d SQL_Latin1_General_CP1_CI_AS,e ,f Latin1_General_BIN",
+            simulation.ExecuteScalar("select string_agg(concat(name, ' ', collation_name), ',') within group (order by column_id) from sys.columns where object_id = object_id('t')"));
+        AreEqual("Latin1_General_BIN", simulation.ExecuteScalar("select collation_name from sys.columns where object_id = object_id('u')"));
+        AreEqual(1, simulation.ExecuteScalar("select count(*) from t where a = 'A'"));
+    }
+
+    [TestMethod]
+    [DataRow("create table t (a int, c as a + 1, constraint k check (a > 0))", "column 't.c',object 'k'")]
+    [DataRow("create table t (a varchar(5), index i (a) where a > 'x')", "statistics 't.i'")]
+    [DataRow("create function f(@a int) returns int with schemabinding as begin return @a end", "object 'f'")]
+    [DataRow("create function f(@a int) returns @r table (a varchar(5)) as begin return end", "object 'f'")]
+    [DataRow("create function f(@a varchar(5)) returns varchar(5) as begin return @a end", "")]
+    [DataRow("create function f(@a int) returns @r table (a int) as begin return end", "")]
+    [DataRow("create view v as select 'x' as a", "")]
+    [DataRow("create table t (a varchar(5) default 'x', b varchar(5) collate Latin1_General_BIN primary key)", "")]
+    public void DatabaseCollation_IsHeldByWhatDependsOnIt(string create, string dependents)
+    {
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery(create);
+        const string Change = "alter database current collate Latin1_General_BIN";
+        if (dependents.Length == 0)
+        {
+            _ = simulation.ExecuteNonQuery(Change);
+            return;
+        }
+        var error = simulation.AssertSqlError(Change, 5075);
+        AreEqual(
+            string.Join('|', [.. dependents.Split(',').Select(static dependent => $"The {dependent} is dependent on database collation."), "ALTER DATABASE failed."]),
+            string.Join('|', error.Errors.Select(static entry => entry.Message[..(entry.Message.IndexOf('.', entry.Message.LastIndexOf('\'') is > 0 and var quote && entry.Number == 5075 ? quote : 0) + 1)])));
+    }
 }

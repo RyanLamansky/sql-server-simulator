@@ -59,7 +59,7 @@ internal sealed class HeapColumn(string name, SqlType type, int? maxLength, bool
     /// rank, so values decoded from this column sort / compare under the
     /// declared rules and cross-collation joins raise Msg 468 / Msg 457.
     /// </summary>
-    public readonly string? Collation = collation;
+    public string? Collation = collation;
 
     /// <summary>
     /// Non-<see cref="GeneratedAlwaysAsRow.None"/> when the column was declared

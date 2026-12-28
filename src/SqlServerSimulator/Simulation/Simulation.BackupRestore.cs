@@ -13,12 +13,14 @@ namespace SqlServerSimulator;
 partial class Simulation
 {
     /// <summary>
-    /// How long a restore waits for the sessions using its database to leave
-    /// before Msg 3101: about twenty seconds (probed 2026-10-11 against SQL
-    /// Server 2022, where a session leaving during the wait lets the restore
-    /// go ahead). Internal so a test can shorten it.
+    /// How long a statement needing a database to itself waits for the sessions
+    /// using it to leave before it gives up: a restore with Msg 3101 (probed
+    /// 2026-10-11 against SQL Server 2022), a drop with Msg 3702, a rename or
+    /// a new collation with Msg 5030 and a detach with Msg 3703 (probed
+    /// 2026-12-28 against SQL Server 2025), each about twenty seconds and each
+    /// going ahead the moment they left. Internal so a test can shorten it.
     /// </summary>
-    internal int RestoreExclusiveAccessWaitMillis = 20_000;
+    internal int ExclusiveAccessWaitMillis = 20_000;
 
     /// <summary>A device's bytes, or null with the operating-system error real reports for it.</summary>
     private byte[]? ReadBackupDevice(string path, out int osError)
@@ -193,7 +195,7 @@ partial class Simulation
         // A tail-log backup leaves the database restoring, so it needs the database to itself.
         if (options.NoRecovery
             && (ReferenceEquals(connection.CurrentDatabase, database)
-                || !WaitForOtherSessionsToLeave(batch, database, TimeSpan.FromMilliseconds(this.RestoreExclusiveAccessWaitMillis), singleUserToo: true)))
+                || !WaitForOtherSessionsToLeave(batch, database, TimeSpan.FromMilliseconds(this.ExclusiveAccessWaitMillis), singleUserToo: true)))
         {
             throw SimulatedSqlException.RestoreExclusiveAccess(verb);
         }

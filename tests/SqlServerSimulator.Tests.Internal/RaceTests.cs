@@ -122,6 +122,17 @@ public sealed class RaceTests
             return values;
         }
 
+        /// <summary>Sets the option, for which the other sessions leave the database.</summary>
+        public void ReadCommittedSnapshot(bool on)
+        {
+            var name = this.sessions[0].CurrentDatabase.Name;
+            for (var i = 1; i < this.sessions.Length; i++)
+                _ = this.Ask(i, "use master");
+            _ = this.Ask(0, $"alter database current set read_committed_snapshot {(on ? "on" : "off")}");
+            for (var i = 1; i < this.sessions.Length; i++)
+                _ = this.Ask(i, $"use {name}");
+        }
+
         /// <summary><paramref name="scripts"/> one after another on <paramref name="session"/>, up to one a deadlock ends.</summary>
         public Action Script(int session, params string[] scripts) => () =>
         {
@@ -284,7 +295,7 @@ public sealed class RaceTests
         {
             _ = world.Ask(0, "alter database current set allow_snapshot_isolation on; create table w (id int identity primary key, k int not null, g int not null)");
             if (world.Heads())
-                _ = world.Ask(0, "alter database current set read_committed_snapshot on");
+                world.ReadCommittedSnapshot(on: true);
             _ = world.Ask(0, "create view wk with schemabinding as select id, k from dbo.w");
             _ = world.Ask(0, "create unique clustered index uk on wk (k)");
             _ = world.Ask(0, "create view wg with schemabinding as select g, count_big(*) as n from dbo.w group by g");
@@ -305,7 +316,7 @@ public sealed class RaceTests
         {
             _ = world.Ask(0, "alter database current set allow_snapshot_isolation on; create table jp (id int primary key)");
             if (world.Heads())
-                _ = world.Ask(0, "alter database current set read_committed_snapshot on");
+                world.ReadCommittedSnapshot(on: true);
             var (child, other) = (world.One("cascade", "set null", "set default"), world.One("", "references jp (id) on update cascade on delete set default", "references jp (id) on update cascade on delete cascade"));
             _ = world.Ask(0, $"create table jc (id int identity primary key, pid int null default 1 references jp (id) on update cascade on delete {child}); create table jd (id int identity primary key, pid int null default 2 {other}, k int not null)");
             if (world.Heads())
@@ -336,7 +347,7 @@ public sealed class RaceTests
         {
             _ = world.Ask(0, "create table lp (id int primary key); create table lc (id int primary key, pid int not null references lp (id)); create table ld (id int identity primary key, pid int not null default 2 references lp (id) on delete set default, k int not null)");
             if (world.Heads())
-                _ = world.Ask(0, "alter database current set read_committed_snapshot on");
+                world.ReadCommittedSnapshot(on: true);
             if (world.Heads())
                 _ = world.Ask(0, "create index ic on lc (pid); create index id on ld (pid)");
             _ = world.Ask(0, "create view lv with schemabinding as select lc.id, ld.k from dbo.lp join dbo.lc on lc.pid = lp.id join dbo.ld on ld.pid = lp.id");
@@ -355,8 +366,10 @@ public sealed class RaceTests
     public void LargeValues_StayTheirRows() => Race(uniqueOnly: false, static world =>
     {
         const string Value = "replicate(cast(char(64 + {0}) as varchar(max)), 300)";
+        var snapshot = world.Heads();
+        if (world.Ask(0, "select isnull(object_id('l'), 0)")[0] == 0)
+            world.ReadCommittedSnapshot(snapshot);
         _ = world.Ask(0, $"""
-            if object_id('l') is null alter database current set read_committed_snapshot {(world.Heads() ? "on" : "off")};
             if object_id('l') is null create table l (n int not null, v varchar(max) not null);
             delete l; insert l select value, {string.Format(CultureInfo.InvariantCulture, Value, "value")} from generate_series(1, 5)
             """);

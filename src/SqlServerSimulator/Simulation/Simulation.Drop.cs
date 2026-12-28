@@ -210,9 +210,11 @@ partial class Simulation
     /// single identifier (bare or bracketed / quoted). Cursor on entry is the
     /// <c>DATABASE</c> keyword. Per-name outcomes (probe-confirmed against SQL
     /// Server 2025): a system database (<c>master</c> / <c>tempdb</c> /
-    /// <c>model</c> / <c>msdb</c>) → Msg 3708; a database in use by any session
-    /// (its <c>CurrentDatabase</c>) → Msg 3702; a missing database → Msg 3701
-    /// unless <c>IF EXISTS</c> is present (then a silent no-op).
+    /// <c>model</c> / <c>msdb</c>) → Msg 3708; a database in use → Msg 3702, at
+    /// once for the session's own and past
+    /// <see cref="ExclusiveAccessWaitMillis"/> for one another session uses; a
+    /// missing database → Msg 3701 unless <c>IF EXISTS</c> is present (then a
+    /// silent no-op). What an earlier name of the list dropped stays dropped.
     /// </summary>
     private static bool TryParseDropDatabase(ParserContext context)
     {
@@ -260,15 +262,10 @@ partial class Simulation
         // severity 14 state 20 (probe-confirmed).
         if (!PermissionEnforcement.HasDatabaseDdlAuthority(context.Batch, Permission.AlterAnyDatabase))
             throw SimulatedSqlException.DropDatabasePermissionDenied(name);
-        // Msg 3702 for a self-drop: the executing session sitting in the target
-        // database (USE foo; DROP DATABASE foo). Real also blocks *other* active
-        // sessions, but the teardown idiom every app runs first —
-        // SET SINGLE_USER WITH ROLLBACK IMMEDIATE — evicts those, here as on
-        // real; the simulator mirrors the idiom's intent for a teardown that
-        // skips it by treating other sessions as already evicted and blocking
-        // only the executing one.
         if (BuiltInToken.Comparer.Equals(context.CurrentDatabase.Name, name))
-            throw SimulatedSqlException.CannotDropDatabaseInUse(name);
+            throw SimulatedSqlException.CannotDropDatabaseInUse(name, state: 3);
+        if (simulation.Databases.TryGetValue(name, out var target) && !HasDatabaseToItself(context.Batch, target))
+            throw SimulatedSqlException.CannotDropDatabaseInUse(name, state: 4);
         bool removed;
         Database? droppedDatabase;
         lock (simulation.Databases)

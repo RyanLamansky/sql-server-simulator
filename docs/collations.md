@@ -17,7 +17,7 @@ A collation that reads supplementary characters or is UTF-8 is none of theirs: M
 `SystemNameSqlType` interns per collation and rank as `nvarchar` does, and keeps the alias — user type 256 in COLMETADATA and `sp_describe_first_result_set` — through a conversion, a variable, `ISNULL` and a promotion between two sysnames, where a string function's result and a `COLLATE` naming another collation are the `nvarchar(128)` it aliases (`SystemNameSqlType.Recollated`; probed 2026-10-18 against SQL Server 2025).
 A `sysname` variable or parameter holds it at a variable's coercible-default rank (`VariableSlot.DeclaredType`), so `catalog_column LIKE @sysname` takes the column's collation rather than raising Msg 468 (probed 2026-10-16 against SQL Server 2025).
 A variable's string type takes the current database's collation, as do a module's and a dynamic batch's parameters and a function's result (`Simulation.InDatabaseCollation`; probed 2026-10-18 and 2026-12-27: in a `Latin1_General_CS_AS` database `@a = @b` compares case-sensitively).
-`ALTER DATABASE … COLLATE` takes a module's along; real refuses it with Msg 5075 while an object depends on the collation, a multi-statement table function returning text for one, which is **not modeled yet**.
+`ALTER DATABASE … COLLATE` takes a module's along, and [some objects refuse it](database-options.md#collate-clause).
 
 `SqlType.WithCollation(Collation, Coercibility)` is the virtual that rewraps a string type with new metadata; non-string types return `this`.
 Used by `CollateExpression` for the postfix override and by CREATE TABLE / ALTER COLUMN for the column declaration.

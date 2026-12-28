@@ -202,8 +202,7 @@ partial class Simulation
     /// when the session sits in the renamed database. A system database is
     /// Msg 5016 and a name another database holds Msg 1801 state 4; renaming a
     /// database to its own name, in any case, succeeds (all probed 2026-09-25
-    /// against SQL Server 2025). Other sessions in the database aren't
-    /// consulted, as with <c>DROP DATABASE</c>.
+    /// against SQL Server 2025), and one other sessions keep on using Msg 5030.
     /// </summary>
     private static bool TryParseAlterDatabaseModifyName(ParserContext context, Database target)
     {
@@ -238,6 +237,8 @@ partial class Simulation
     {
         if (SystemDatabaseNames.Contains(target.Name))
             throw SimulatedSqlException.CannotRenameSystemDatabase(target.Name);
+        if (!HasDatabaseToItself(batch, target))
+            throw SimulatedSqlException.DatabaseNotExclusivelyLocked(target.Name, state: 2);
         var databases = batch.Connection.Simulation.Databases;
         lock (databases)
         {
@@ -279,12 +280,10 @@ partial class Simulation
         var savedSkip = batch.SkipModeFlag;
         batch.SkipModeFlag = true;
         bool parsed;
-        bool changesSnapshotIsolation;
-        bool terminated;
-        bool combinesChangeTracking;
+        AlterDatabaseSetShape shape;
         try
         {
-            parsed = TryParseAlterDatabaseSetList(context, target, out changesSnapshotIsolation, out terminated, out combinesChangeTracking);
+            parsed = TryParseAlterDatabaseSetList(context, target, out shape);
         }
         finally
         {
@@ -292,31 +291,45 @@ partial class Simulation
         }
         if (!parsed || batch.IsSkipping)
             return parsed;
-        if (changesSnapshotIsolation && terminated)
+        if (shape.ChangesSnapshotIsolation && shape.Termination != TerminationClause.None)
             throw SimulatedSqlException.FollowedByAlterDatabaseFailed(SimulatedSqlException.TerminationWithVersioningChange());
-        if (combinesChangeTracking)
+        if (shape.CombinesChangeTracking)
             throw SimulatedSqlException.ChangeTrackingCombinedWithOtherOptions();
+        if (shape.Restarts && !BuiltInToken.EqualsAny(target.Name, MasterDatabaseName, TempdbDatabaseName))
+            ClearDatabase(batch, target, shape.Termination, shape.RollbackAfterSeconds);
 
         context.RestoreCheckpoint(start);
-        return TryParseAlterDatabaseSetList(context, target, out _, out _, out _);
+        return TryParseAlterDatabaseSetList(context, target, out _);
+    }
+
+    /// <summary>What the whole of an <c>ALTER DATABASE … SET</c> says, which decides whether its options may apply.</summary>
+    private struct AlterDatabaseSetShape
+    {
+        public bool ChangesSnapshotIsolation;
+        public bool CombinesChangeTracking;
+
+        /// <summary>Whether an option of it restarts the database (<see cref="RestartsDatabase"/>).</summary>
+        public bool Restarts;
+        public TerminationClause Termination;
+        public int RollbackAfterSeconds;
     }
 
     /// <summary>
     /// The options of one <c>SET</c> — a comma-separated list (probed
     /// 2026-09-24 against SQL Server 2025), each leaving the cursor on its own
     /// last token — then an optional termination clause, which
-    /// <c>READ_ONLY</c> and its access-mode siblings read themselves.
+    /// <c>SINGLE_USER</c> and its siblings and the state options read
+    /// themselves.
     /// </summary>
-    private static bool TryParseAlterDatabaseSetList(ParserContext context, Database target, out bool changesSnapshotIsolation, out bool terminated, out bool combinesChangeTracking)
+    private static bool TryParseAlterDatabaseSetList(ParserContext context, Database target, out AlterDatabaseSetShape shape)
     {
-        changesSnapshotIsolation = false;
+        shape = default;
         // CHANGE_TRACKING must stand alone in its SET list (Msg 22114, probed
         // 2026-09-27 against SQL Server 2025).
         var options = 0;
         var changeTracking = false;
         var queryStore = false;
         var broker = false;
-        combinesChangeTracking = false;
         while (true)
         {
             options++;
@@ -341,11 +354,9 @@ partial class Simulation
                 broker = true;
             }
             context.RestoreCheckpoint(beforeOption);
-            if (!TryParseAlterDatabaseSetOption(context, target, ref changesSnapshotIsolation))
-            {
-                terminated = false;
+            if (!TryParseAlterDatabaseSetOption(context, target, ref shape.ChangesSnapshotIsolation))
                 return false;
-            }
+            shape.Restarts |= RestartsDatabase(optionName!.Value, context.Token, target);
             var afterOption = context.SaveCheckpoint();
             if (context.GetNextOptional() is not Operator { Character: ',' })
             {
@@ -353,12 +364,8 @@ partial class Simulation
                 break;
             }
         }
-        combinesChangeTracking = changeTracking && options > 1;
-
-        var beforeTermination = context.SaveCheckpoint();
-        terminated = context.GetNextOptional() is ReservedKeyword { Keyword: Keyword.With };
-        context.RestoreCheckpoint(beforeTermination);
-        return ConsumeTerminationClause(context);
+        shape.CombinesChangeTracking = changeTracking && options > 1;
+        return TryConsumeTerminationClause(context, out shape.Termination, out shape.RollbackAfterSeconds);
     }
 
     private static bool TryParseAlterDatabaseSetOption(ParserContext context, Database target, ref bool changesSnapshotIsolation)
@@ -414,10 +421,7 @@ partial class Simulation
     }
 
     /// <summary>
-    /// Parses <c>ALTER DATABASE name SET { READ_ONLY | READ_WRITE } [WITH &lt;termination&gt;]</c>
-    /// — the access-mode shape (a bare state, no <c>=</c>), sharing
-    /// <see cref="ConsumeTerminationClause"/> with SINGLE_USER / MULTI_USER /
-    /// RESTRICTED_USER. Unlike those, this one is load-bearing:
+    /// Parses <c>ALTER DATABASE name SET { READ_ONLY | READ_WRITE }</c>:
     /// <see cref="Database.IsReadOnly"/> gates every write to the database.
     /// <para><c>master</c> and <c>tempdb</c> pin the option and raise
     /// <strong>Msg 5058</strong> for either value asked for, at their own states
@@ -426,8 +430,6 @@ partial class Simulation
     /// </summary>
     private static bool TryParseAlterDatabaseSetAccessMode(ParserContext context, Database target, bool readOnly)
     {
-        if (!ConsumeTerminationClause(context))
-            return false;
         if (context.Batch.IsSkipping)
             return true;
 
@@ -506,12 +508,8 @@ partial class Simulation
 
     /// <summary>
     /// Parses <c>ALTER DATABASE name SET (ALLOW_SNAPSHOT_ISOLATION | READ_COMMITTED_SNAPSHOT | RECURSIVE_TRIGGERS | TRUSTWORTHY | DB_CHAINING) { ON | OFF }</c>.
-    /// The probed real-server gates ALLOW_SNAPSHOT_ISOLATION ON behind a
-    /// brief stabilization wait and READ_COMMITTED_SNAPSHOT ON behind a
-    /// single-connection requirement; the simulator skips both — the flip
-    /// takes effect immediately. A termination clause after the list is read
-    /// by <see cref="TryParseAlterDatabaseSetList"/>, which refuses it for
-    /// ALLOW_SNAPSHOT_ISOLATION (Msg 5083).
+    /// Real gates ALLOW_SNAPSHOT_ISOLATION ON behind a brief stabilization
+    /// wait, where the flip takes effect immediately here.
     /// TRUSTWORTHY and DB_CHAINING each refuse a set of system databases —
     /// see <see cref="RejectSystemDatabaseFlag"/>.
     /// </summary>
@@ -1411,7 +1409,8 @@ partial class Simulation
     /// <see cref="Database.CollationName"/>. Subsequent identifier compares
     /// route through the new collation; pre-existing catalog dict comparers
     /// don't rebuild (existing objects keep their original identifier
-    /// registration — matches real SQL Server). An unrecognized name is Msg 448
+    /// registration — matches real SQL Server), and existing columns keep the
+    /// collation they took. An unrecognized name is Msg 448
     /// state 3, ending the batch while it compiles (probed 2026-10-21 against
     /// SQL Server 2025); the BACPAC loader checks the name first and records a
     /// warning instead.
@@ -1424,6 +1423,21 @@ partial class Simulation
         if (context.Batch.IsSkipping)
             return true;
         var database = target;
+        if (!HasDatabaseToItself(context.Batch, database))
+            throw SimulatedSqlException.DatabaseCollationNotSet(database.Name, resolved.Name);
+        if (BoundToDatabaseCollation(database) is { Count: > 0 } dependents)
+            throw SimulatedSqlException.DatabaseCollationInUse(dependents, database.Name, resolved.Name);
+        foreach (var (_, schema) in database.Schemas)
+        {
+            foreach (var (_, table) in schema.HeapTables)
+            {
+                foreach (var column in table.Columns)
+                {
+                    if (column.Collation is null && SqlType.IsCollatedString(column.Type))
+                        column.Collation = column.Type.Collation?.Name;
+                }
+            }
+        }
         database.Collation = resolved;
         database.CollationName = resolved.Name;
         // A module's parameters and results follow (probed 2026-12-27 against
@@ -1447,6 +1461,50 @@ partial class Simulation
             }
         }
         return true;
+    }
+
+    /// <summary>
+    /// What keeps a database's collation as it is, whatever it computes: the
+    /// tables' computed columns, CHECK constraints and filtered indexes, the
+    /// schema-bound modules, and the multi-statement functions returning a
+    /// string column of the database's collation (probed 2026-12-28 against
+    /// SQL Server 2025).
+    /// </summary>
+    private static List<string> BoundToDatabaseCollation(Database database)
+    {
+        var found = new List<string>();
+        foreach (var (_, schema) in database.Schemas)
+        {
+            foreach (var (_, table) in schema.HeapTables.OrderBy(static pair => pair.Value.ObjectId))
+            {
+                foreach (var column in table.Columns)
+                {
+                    if (column.Computed is not null)
+                        found.Add($"column '{table.Name}.{column.Name}'");
+                }
+                foreach (var constraint in table.CheckConstraints)
+                    found.Add($"object '{constraint.Name}'");
+                foreach (var index in table.Indexes)
+                {
+                    if (index.Filter is not null)
+                        found.Add($"statistics '{table.Name}.{index.Name}'");
+                }
+            }
+            foreach (var (_, view) in schema.Views)
+            {
+                if (view.IsSchemaBound)
+                    found.Add($"object '{view.Name}'");
+            }
+            foreach (var (_, function) in schema.Functions)
+            {
+                if (function.IsSchemaBound
+                    || (function is MultiStatementTableValuedFunction table && Array.Exists(table.OutputColumns, static column => column.Collation is null && SqlType.IsCollatedString(column.Type))))
+                {
+                    found.Add($"object '{function.Name}'");
+                }
+            }
+        }
+        return found;
     }
 
     /// <summary>

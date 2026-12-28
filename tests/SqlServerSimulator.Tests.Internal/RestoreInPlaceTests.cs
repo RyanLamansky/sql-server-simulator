@@ -49,7 +49,7 @@ public sealed class RestoreInPlaceTests
     public void SessionStillUsingTheDatabase_AfterTheWait_IsMsg3101()
     {
         var simulation = Backed();
-        simulation.RestoreExclusiveAccessWaitMillis = 200;
+        simulation.ExclusiveAccessWaitMillis = 200;
         using var other = simulation.CreateDbConnection();
         other.Open();
         using (var use = other.CreateCommand())

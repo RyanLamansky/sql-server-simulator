@@ -74,7 +74,7 @@ partial class Simulation
     /// principal neither sysadmin nor in its <c>db_owner</c> Msg 7983, and the
     /// session's own current database Msg 3703, which ends the batch. A
     /// restoring database is detached with Msg 947, its files left
-    /// unattachable. Other sessions using the database don't hold it back.
+    /// unattachable.
     /// </summary>
     private static List<SimulatedStatementOutcome> RunDbccDetachDb(BatchContext batch, DbccInvocation dbcc)
     {
@@ -96,7 +96,9 @@ partial class Simulation
         if (!IsSysadminSession(batch) && !PermissionEnforcement.IsOwner(batch, database))
             throw SimulatedSqlException.DbccDatabasePermissionDenied(batch.Connection.Security.Effective.LoginName, "detachdb", database.Name);
         if (ReferenceEquals(batch.Connection.CurrentDatabase, database))
-            throw SimulatedSqlException.DetachDatabaseInUse(database.Name);
+            throw SimulatedSqlException.DetachDatabaseInUse(database.Name, state: 3);
+        if (!HasDatabaseToItself(batch, database))
+            throw SimulatedSqlException.DetachDatabaseInUse(database.Name, state: 2);
         var restoring = database.State == DatabaseState.Restoring;
         simulation.DetachDatabase(batch, database, restoring);
         if (!restoring)

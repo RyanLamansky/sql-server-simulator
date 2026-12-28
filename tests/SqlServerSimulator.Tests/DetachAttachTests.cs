@@ -144,17 +144,6 @@ public sealed class DetachAttachTests
     }
 
     [TestMethod]
-    public void AnotherSessionUsingTheDatabase_DoesntHoldTheDetachBack()
-    {
-        var simulation = WithDatabase();
-        using var other = Open(simulation);
-        _ = other.CreateCommand("use d").ExecuteNonQuery();
-        AreEqual(0, ReturnCode(simulation, "sp_detach_db 'd'"));
-        AreEqual(0, simulation.ExecuteScalar("select count(*) from sys.databases where name = 'd'"));
-        AreEqual(2, other.CreateCommand("select count(*) from t").ExecuteScalar());
-    }
-
-    [TestMethod]
     public void SkipChecksFalse_UpdatesStatisticsFirst()
     {
         var simulation = WithDatabase();

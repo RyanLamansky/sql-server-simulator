@@ -207,7 +207,7 @@ public sealed class BackupRestoreWireTests
     [TestMethod]
     public async Task Refusal_ArrivesAsItsErrorThenMsg3013()
     {
-        var simulation = new Simulation { RestoreExclusiveAccessWaitMillis = 200 };
+        var simulation = new Simulation { ExclusiveAccessWaitMillis = 200 };
         Wire.ExecInProc(simulation, "create database app; backup database app to disk = N'app.bak'");
         await using var listener = await simulation.ListenLocalAsync(0, TestContext.CancellationToken);
         await using var holder = await Wire.OpenAsync(listener, TestContext.CancellationToken, ";Initial Catalog=app");

@@ -1280,9 +1280,10 @@ public sealed class CollationDeclaredColumnTests
             _ = connection.CreateCommand(batch).ExecuteNonQuery();
         }
         AreEqual("differ", connection.CreateCommand(query).ExecuteScalar());
-        // They follow the database's when it changes.
+        // They follow the database's when it changes, which the multi-statement function holds back.
         if (query.Contains(" m(", StringComparison.Ordinal))
             return;
+        _ = connection.CreateCommand("drop function m").ExecuteNonQuery();
         _ = connection.CreateCommand("alter database cs collate Latin1_General_CI_AS").ExecuteNonQuery();
         AreEqual("equal", connection.CreateCommand(query).ExecuteScalar());
     }

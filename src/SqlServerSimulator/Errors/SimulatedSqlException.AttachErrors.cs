@@ -12,9 +12,9 @@ partial class SimulatedSqlException
     internal static SimulatedSqlException CannotDetachSystemDatabase() =>
         new("System databases master, model, msdb, and tempdb cannot be detached.", 7940, 16, 1);
 
-    /// <summary>Msg 3703: <c>DBCC DETACHDB</c> of the session's own current database, which ends the batch.</summary>
-    internal static SimulatedSqlException DetachDatabaseInUse(string name) =>
-        new SimulatedSqlException($"Cannot detach the database '{name}' because it is currently in use.", 3703, 16, 3).EndingBatch();
+    /// <summary>Msg 3703: <c>DBCC DETACHDB</c> of the session's own current database (state 3) or one another session kept on using (state 2), which ends the batch.</summary>
+    internal static SimulatedSqlException DetachDatabaseInUse(string name, byte state) =>
+        new SimulatedSqlException($"Cannot detach the database '{name}' because it is currently in use.", 3703, 16, state).EndingBatch();
 
     /// <summary>Msg 947: a restoring database detached, which the detach still completes.</summary>
     internal static SimulatedSqlException ErrorClosingDatabase(string name) =>

@@ -41,7 +41,7 @@ Only `SET` follows a refusal with Msg 5069: the `COLLATE`, `MODIFY`, `ADD` and `
 - `ENABLE_BROKER` / `DISABLE_BROKER` / `NEW_BROKER` / `ERROR_BROKER_CONVERSATIONS`, which act on the broker as [`service-broker.md`](service-broker.md#the-broker-instance) describes
 
 **`AccessMode`** (bare state, no `=`, with an optional termination clause): `SET {SINGLE_USER | MULTI_USER | RESTRICTED_USER} [WITH ROLLBACK IMMEDIATE | WITH ROLLBACK AFTER n [SECONDS] | WITH NO_WAIT]`.
-`READ_ONLY` / `READ_WRITE` take the same shape and the same termination clause but are load-bearing — see [Read-only databases](#read-only-databases).
+`READ_ONLY` / `READ_WRITE` gate every write — see [Read-only databases](#read-only-databases).
 The state is recorded for the catalog (and comes back with a restored database).
 Moving to `SINGLE_USER` or `RESTRICTED_USER` honors the termination clause as the state options do (probed 2026-10-11 against SQL Server 2022 and 2025): with none it waits for every other session using the database to leave, a sysadmin's included, `WITH NO_WAIT` refuses at once with Msg 5070 then 5069, and `WITH ROLLBACK IMMEDIATE` (or `AFTER n`, past its wait) sends Msg 5060 twice and ends those sessions as `KILL` does.
 Finding a session in the way holds the database **in transition** until about three seconds after the mode lands — see [Settling the sessions a rollback ended](#settling-the-sessions-a-rollback-ended).
@@ -84,7 +84,7 @@ These dispatch to dedicated helpers rather than falling into the parse-and-disca
 - **`COMPATIBILITY_LEVEL`** — stored on `Database.CompatibilityLevel`.
 - **`ALLOW_SNAPSHOT_ISOLATION`** — toggles `Database.AllowSnapshotIsolation`; required for `SET TRANSACTION ISOLATION LEVEL SNAPSHOT`.
   See [`locking.md`](locking.md).
-- **`READ_COMMITTED_SNAPSHOT`** — toggles `Database.ReadCommittedSnapshot`; switches RCSI behavior for the default READ COMMITTED isolation level.
+- **`READ_COMMITTED_SNAPSHOT`** — toggles `Database.ReadCommittedSnapshot`, once [no other session uses the database](#options-that-restart-the-database); switches RCSI behavior for the default READ COMMITTED isolation level.
   See [`locking.md`](locking.md).
 - **`RECURSIVE_TRIGGERS`** — toggles `Database.RecursiveTriggers`; lets an AFTER trigger's own DML re-fire that trigger, and surfaces as `sys.databases.is_recursive_triggers_on`.
   See [`triggers.md`](triggers.md#nesting-and-recursion-options).
@@ -301,6 +301,9 @@ Validates against the shipped collation catalog (see [`collations.md`](collation
 (An unrecognized `SET` **option** name is a different path and never reaches an accept-list: the grammar has no production for it, so it is Msg 102 at the name.)
 
 `sys.databases.collation_name` and `DATABASEPROPERTYEX(db, 'Collation')` surface the declared name.
+Existing columns keep the collation they were made with, and only new ones take the database's.
+
+It waits for the other sessions using the database as `DROP DATABASE` does, then raises Msg 5030 (state 5) and 5072, and an object bound to the collation refuses it with Msg 5075 naming each, then 5072: a computed column of a table, a CHECK constraint, a filtered index, whatever they compute, a schema-bound module, and a multi-statement function returning a string column that names no collation (`Simulation.BoundToDatabaseCollation`; probed 2026-12-28 against SQL Server 2025).
 
 Per-column declarations, the postfix `expr COLLATE name` operator, coercibility resolution, Msg 468 / 457 cross-collation enforcement, and `#temp` collation inheritance are documented in [`collations.md`](collations.md).
 
@@ -318,6 +321,12 @@ Not an `ALTER DATABASE` option: SqlPackage emits it as `EXEC sp_fulltext_databas
   `WITH NO_WAIT` refuses at once with Msg 5070 then 5069; `WITH ROLLBACK IMMEDIATE` (or `AFTER n`, past its wait) sends Msg 5060 twice and ends the sessions in the way as `KILL` does — every other session going offline, only those holding a transaction going into emergency.
   A session taking its own current database offline lands in `master` with Msg 5068, and setting the state a database already has does nothing.
 
+### Options that restart the database
+
+These need the database free of other sessions, as the state options do (probed 2026-12-28 against SQL Server 2025 over forty options, with a session sitting in the database): `READ_ONLY`, `READ_WRITE` and `READ_COMMITTED_SNAPSHOT` where they change it, and `ENABLE_BROKER`, `DISABLE_BROKER`, `NEW_BROKER`, `ERROR_BROKER_CONVERSATIONS`, `ACCELERATED_DATABASE_RECOVERY` and `DATE_CORRELATION_OPTIMIZATION` whatever they are asked (`Simulation.RestartsDatabase`).
+Without a termination clause the statement waits for the others for as long as it takes, so a second connection left open in the database ends it with the command's timeout; `WITH NO_WAIT` is Msg 5070 then 5069, and `WITH ROLLBACK IMMEDIATE` ends them.
+Every other option applies at once, beside any session.
+
 ### Settling the sessions a rollback ended
 
 An `ALTER DATABASE … WITH ROLLBACK IMMEDIATE` or `AFTER n` that finds a session in its way spends about three seconds more before its change lands, whatever the number of sessions and whether they held a transaction; finding none costs nothing (probed 2026-10-11 against SQL Server 2022 for `SINGLE_USER`, `RESTRICTED_USER`, `READ_ONLY` and `OFFLINE`, and against SQL Server 2025 for the first two).
@@ -325,11 +334,11 @@ With `AFTER n` the database is in transition from the statement's start, and the
 Throughout, `sys.databases` reports the old mode and state, a `USE` or three-part reference is Msg 952 at once, and a login naming the database fails at once with a lone Msg 18456 state 1 — no Msg 4060 — which SqlClient neither retries in the open nor treats as transient (`Database.TransitionConnection`, `Simulation.RollbackSettleMillis`).
 Load-bearing for restore harnesses: an application pool reconnecting in that window fails fast and enters SqlClient's five-second blocking period, which carries it past the `RESTORE` behind.
 Without the window its reconnect lands in the restore instead, where the refusal is a Msg 4060 SqlClient retries after its ten-second `ConnectRetryInterval`, and the pool opens no other connection until that retry ends (measured through a TCP proxy): a harness that waits five seconds after the restore then saw its first application request stall about five more.
-`READ_ONLY`'s own termination clause is parsed without ending anyone yet, so it never settles here.
 
 ### Divergences
 
 - Real answers `NO_WAIT`'s Msg 5070 only after a wait of its own, about twenty seconds when probed; the simulator answers at once.
+- `CONTAINMENT = NONE` waits for the other sessions too on real, a termination clause making it Msg 5061; here it applies at once.
 - Real's `SET OFFLINE` takes about three seconds even when it ends no session (probed 2026-10-11 against SQL Server 2022; on SQL Server 2025 too in isolation, though it finished in milliseconds right after another mode change); the simulator settles only after ending one.
 - `master` and `tempdb` refuse every state as they refuse `ONLINE` (Msg 5058, state 5 and 4); `OFFLINE` and `EMERGENCY` on a system database were not probed, so as not to take one of the reference server's own offline, and `model` and `msdb` take them here.
 

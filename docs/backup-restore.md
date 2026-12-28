@@ -40,7 +40,7 @@ The files go where any device goes: the in-memory disk, or `OpenServerFile`'s ho
 - **`sp_detach_db [@dbname] [, @skipchecks] [, @keepfulltextindexfile]`** checks in real's order, each from its own line: a NULL name, or an option other than `true` / `false` in any case, is the class-0 usage message (Msg 15354 from line 17, 25 or 33), a missing database Msg 15010 from line 40, a transaction Msg 15002 from line 47, each returning 1.
   `@skipchecks = 'false'` alone runs `sys.sp_updatestats` in the database first — NULL, the default, skips it as `true` does.
   The detach itself is `DBCC DETACHDB` run as a dynamic batch: its refusals come at line 1 naming no procedure, and the procedure returns 0 whatever they were.
-- **`DBCC DETACHDB (database [, int])`** detaches without a message: an empty name is the current database and a NULL one Msg 2560; then a missing database is Msg 7939, a system database Msg 7940, a principal neither `sysadmin` nor in the database's `db_owner` Msg 7983, and the session's own current database Msg 3703, which ends the batch.
+- **`DBCC DETACHDB (database [, int])`** detaches without a message: an empty name is the current database and a NULL one Msg 2560; then a missing database is Msg 7939, a system database Msg 7940, a principal neither `sysadmin` nor in the database's `db_owner` Msg 7983, and the session's own current database Msg 3703, which ends the batch, as it is for a database another session still uses after twenty seconds (probed 2026-12-28).
   An `OFFLINE`, `EMERGENCY` or single-user database detaches, and a `RESTORING` one does with Msg 947 in the client and the error log, leaving files that attach refuses (Msg 1824).
 - **Attaching** needs the file list (Msg 1829 state 2 without one, state 3 when the first file is a log or secondary file), refuses `CONTAINMENT` (Msg 1841) and a taken name (Msg 1801) before it reads a file, and reads each listed file in order: a relative path is Msg 5105, a file missing, a directory or one an online database holds Msg 5120 with operating system error 2, 5 or 32, a file holding no database Msg 5172, one of another database Msg 5173 and a second primary file Msg 1830, each but the first two followed by Msg 1802.
   Files it doesn't list it looks for where the database left them; a missing log is rebuilt there (Msgs 5111 and 5182, 63 pages growing 10 percent with no ceiling), as `FOR ATTACH_REBUILD_LOG` does too, while a log the list names must exist.
@@ -181,8 +181,6 @@ Real's `DatabaseBackup` checks that the root `@Directory` exists and relies on `
 - **Statistics come back without the histograms they held**, as though never built; `UPDATE STATISTICS` or an automatic refresh builds them over the restored rows.
 - **Query Store** comes back with its options and no captured data.
 - **A different simulator build refuses a backup** (Msg 3169) in either direction, where real restores an older version's backup.
-- **A session already using a database it detaches keeps its old copy.**
-  Real lets another session in the database go on, its writes reaching the files, and a re-attach under the same `database_id` puts it back in the database; here the session keeps working in the detached copy, whose writes no file holds.
 - **A detached database's file is refused as no database file** (Msg 5172) by a different simulator build, where real attaches an older version's.
 - **Real takes about a second** to refuse an attach of a file an online database holds; here the refusal is immediate.
 

@@ -291,6 +291,55 @@ partial class Simulation
         return true;
     }
 
+    /// <summary>Whether every other session left <paramref name="database"/> in the <see cref="ExclusiveAccessWaitMillis"/> a statement gives them.</summary>
+    private static bool HasDatabaseToItself(BatchContext batch, Database database) =>
+        WaitForOtherSessionsToLeave(batch, database, TimeSpan.FromMilliseconds(batch.Connection.Simulation.ExclusiveAccessWaitMillis));
+
+    /// <summary>
+    /// Has the other sessions using <paramref name="database"/> out of the way
+    /// of an option that restarts it: waiting for them to leave, however long,
+    /// or as the statement's termination clause says.
+    /// </summary>
+    private static void ClearDatabase(BatchContext batch, Database database, TerminationClause termination, int rollbackAfterSeconds)
+    {
+        var connection = batch.Connection;
+        switch (termination)
+        {
+            case TerminationClause.NoWait:
+                if (OtherSessionsUsing(connection, database).Count != 0)
+                    throw SimulatedSqlException.FollowedByAlterDatabaseFailed(SimulatedSqlException.DatabaseStateInUse(database.Name));
+                break;
+            case TerminationClause.Rollback:
+                RollBackSessionsInTheWay(batch, database, rollbackAfterSeconds, () => OtherSessionsUsing(connection, database), static _ => true);
+                break;
+            default:
+                _ = WaitForOtherSessionsToLeave(batch, database, timeout: null);
+                break;
+        }
+    }
+
+    /// <summary>
+    /// Whether <paramref name="option"/>, whose last token is
+    /// <paramref name="value"/>, restarts the database, which needs it free of
+    /// other sessions: the access mode and <c>READ_COMMITTED_SNAPSHOT</c> where
+    /// they change, the Service Broker switches, accelerated recovery and date
+    /// correlation whatever they are asked (probed 2026-12-28 against SQL
+    /// Server 2025 over forty options).
+    /// </summary>
+    private static bool RestartsDatabase(string option, Token? value, Database database)
+    {
+        Span<char> upper = stackalloc char[option.Length];
+        _ = option.AsSpan().ToUpperInvariant(upper);
+        return upper switch
+        {
+            "ACCELERATED_DATABASE_RECOVERY" or "DATE_CORRELATION_OPTIMIZATION" or "DISABLE_BROKER" or "ENABLE_BROKER" or "ERROR_BROKER_CONVERSATIONS" or "NEW_BROKER" => true,
+            "READ_COMMITTED_SNAPSHOT" => database.ReadCommittedSnapshot != value is ReservedKeyword { Keyword: Keyword.On },
+            "READ_ONLY" => !database.IsReadOnly,
+            "READ_WRITE" => database.IsReadOnly,
+            _ => false,
+        };
+    }
+
     /// <summary>Reads the value grammar of each <see cref="AlterDatabaseOptionKind.Special"/> option, the cursor on its name.</summary>
     private static bool ConsumeSpecialDatabaseOption(ParserContext context, Database target, string name)
     {

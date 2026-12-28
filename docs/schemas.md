@@ -321,14 +321,16 @@ A contained database, a snapshot, a ledger database, a persistent log buffer and
 A duplicate name raises **Msg 1801**.
 The database registers with the smallest-free id (above) and is immediately usable via `USE`.
 
-`DROP DATABASE [IF EXISTS] <name> [, …]` (`Simulation.Drop.cs`): a system database raises **Msg 3708**; the **executing** session sitting in the target (`USE foo; DROP DATABASE foo`) raises **Msg 3702**; a missing database raises **Msg 3701** unless `IF EXISTS` (then a silent no-op).
+`DROP DATABASE [IF EXISTS] <name> [, …]` (`Simulation.Drop.cs`): a system database raises **Msg 3708**; the **executing** session sitting in the target (`USE foo; DROP DATABASE foo`) raises **Msg 3702**, as does a database another session still uses twenty seconds later; a missing database raises **Msg 3701** unless `IF EXISTS` (then a silent no-op).
 Dropping an `OFFLINE` database leaves its files on the server's disk, attachable, where an online database's go with it (probed 2026-10-16 against SQL Server 2025).
 Removing the database frees its id for reuse.
-Divergence from real: real also blocks *other* active sessions on the target (Msg 3702), but the teardown idiom apps run first — `ALTER DATABASE … SET SINGLE_USER WITH ROLLBACK IMMEDIATE` ([`database-options.md`](database-options.md)) — evicts those, on a real server and here; for a teardown that skips it, the simulator treats other sessions as already evicted and blocks only the executing one, matching the idiom's intent.
-This is what lets an ORM's unmodified test runner (Django/mssql-django) create → migrate → run → drop its `test_*` database against the simulator with no configuration override.
+A session uses the database it is in, one a module it runs is in, and one its transaction touched.
+The drop waits for the others to leave, past any `LOCK_TIMEOUT`, and goes ahead the moment they do; what an earlier name of its list dropped stays dropped (probed 2026-12-28 against SQL Server 2025).
+A client pool's idle connections count, so an application clears its pool or runs `ALTER DATABASE … SET SINGLE_USER WITH ROLLBACK IMMEDIATE` ([`database-options.md`](database-options.md)) first, as it does against real.
 
 `ALTER DATABASE <name> MODIFY NAME = <newname>` renames in place — the `Database` object keeps its id and contents and is re-keyed in `Simulation.Databases` — and answers Msg 5021, plus Msg 5701 naming the new name when the session sits in it (probed 2026-09-25 against SQL Server 2025).
-Stored text that names the old database (a view's three-part reference, a synonym) is left as written, as real leaves it; the other-sessions divergence above applies here too.
+Stored text that names the old database (a view's three-part reference, a synonym) is left as written, as real leaves it.
+It too waits for the other sessions using the database, then raises Msg 5030 (state 2; probed 2026-12-28).
 
 **`msdb.dbo.syspolicy_system_health_state`** is seeded as an empty object (six columns: `health_state_id bigint`, `policy_id int`, `last_run_date datetime`, `target_query_expression_with_id nvarchar(400)`, `target_query_expression nvarchar(max)`, `result bit`, probe-confirmed) so SSMS's server-level Policy Health feature — which reads `has_dbaccess('msdb')` and then `select … from msdb.dbo.syspolicy_system_health_state` at connect — renders cleanly instead of raising a permission error.
 It's modeled as a real **VIEW** (`sys.objects.type_desc` = `VIEW`, matching the reference) whose body is a `WHERE 1 = 0` filter yielding zero rows; it's constructed directly on msdb's `dbo` schema at Simulation construction (no `CREATE VIEW` DDL, so no connection is materialized and `simulated` isn't seeded prematurely), and exists only in msdb.
