@@ -3732,22 +3732,30 @@ internal sealed partial class BatchContext
     {
         var heap = table.Heap;
         var generation = Volatile.Read(ref heap.MutationGeneration);
-        var reader = batch.Connection.LockOwner;
-        var ownWrites = new OwnWriteView(batch, table);
         elsewhere = [];
-        foreach (var (address, chain) in heap.RowVersions)
+        var keyed = 0UL;
+        foreach (var ordinal in places.Ordinals)
+            keyed |= RowDecoder.ColumnBit(ordinal);
+        if ((Volatile.Read(ref heap.VersionsChangedColumns) & keyed) != 0)
         {
-            var rid = (address.PageIndex, address.SlotIndex);
-            var noted = ownWrites.TryRead(batch, table, rid, out var found);
-            if (!noted && chain.Read(heap).StandsFor(snapshotXid))
-                continue;
-            _ = heap.TryReadSlot(rid.PageIndex, rid.SlotIndex, out var standing, out var sequence);
-            var seen = noted ? found : Storage.VersionStore.ReadSnapshotSlot(table, rid, standing, sequence, snapshotXid, reader);
-            if (seen is null || ReferenceEquals(seen, standing))
-                continue;
-            var place = places.Of(seen);
-            if (standing is null || places.Compare(place, places.Of(standing)) != 0)
-                elsewhere.Add((place, rid, seen));
+            var reader = batch.Connection.LockOwner;
+            var ownWrites = new OwnWriteView(batch, table);
+            foreach (var (address, chain) in heap.RowVersions)
+            {
+                if ((Volatile.Read(ref chain.ChangedColumns) & keyed) == 0)
+                    continue;
+                var rid = (address.PageIndex, address.SlotIndex);
+                var noted = ownWrites.TryRead(batch, table, rid, out var found);
+                if (!noted && chain.Read(heap).StandsFor(snapshotXid))
+                    continue;
+                _ = heap.TryReadSlot(rid.PageIndex, rid.SlotIndex, out var standing, out var sequence);
+                var seen = noted ? found : Storage.VersionStore.ReadSnapshotSlot(table, rid, standing, sequence, snapshotXid, reader);
+                if (seen is null || ReferenceEquals(seen, standing))
+                    continue;
+                var place = places.Of(seen);
+                if (standing is null || places.Compare(place, places.Of(standing)) != 0)
+                    elsewhere.Add((place, rid, seen));
+            }
         }
         order = ClusteredScan.Order(table, out _, keyed: elsewhere.Count != 0);
         return (order is not null || elsewhere.Count == 0) && Volatile.Read(ref heap.MutationGeneration) == generation;

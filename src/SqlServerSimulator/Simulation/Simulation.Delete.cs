@@ -968,7 +968,7 @@ partial class Simulation
             context.Batch.NoteSupersededRow(table, pageIndex, slotIndex);
             gaps = ProbeForRewrite(context.Batch, table, pageIndex, slotIndex, rewritten);
             if (VersionStore.WillCaptureVersions(context.Batch.DatabaseFor(table), table) && table.Heap.ReadSlotBytes(pageIndex, slotIndex) is { } oldBytes)
-                versionKept = VersionStore.CaptureWrite(context.Batch, table, (pageIndex, slotIndex), (pageIndex, slotIndex), oldBytes, VersionWriteKind.Update);
+                versionKept = VersionStore.CaptureWrite(context.Batch, table, (pageIndex, slotIndex), (pageIndex, slotIndex), oldBytes, VersionWriteKind.Update, rewritten);
         }
         _ = WriteTestedRow(context.Batch, table, pageIndex, slotIndex, rewritten, undoLog, reclaimSuperseded: !versionKept, guard: null, storedValues: null, ref gaps);
     }

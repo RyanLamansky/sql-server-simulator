@@ -110,7 +110,8 @@ internal static class VersionStore
     /// UPDATE or DELETE captures ahead of its heap mutation, an INSERT from
     /// the hook <see cref="Heap.Insert{TState}"/> runs before the slot is
     /// published — so a snapshot never meets a changed row whose chain
-    /// doesn't say so yet.
+    /// doesn't say so yet. An UPDATE says what the row will be in
+    /// <paramref name="newPayload"/>, or it counts as changing every column.
     /// </remarks>
     /// <returns>
     /// Whether a version keeps <paramref name="oldPayload"/>, whose off-row
@@ -118,22 +119,27 @@ internal static class VersionStore
     /// nothing is versioned, or the unit wrote the row before, and what it
     /// left then no snapshot sees.
     /// </returns>
-    internal static bool CaptureWrite(BatchContext batch, HeapTable table, (int Page, int Slot) newRid, (int Page, int Slot)? oldRid, byte[]? oldPayload, VersionWriteKind kind)
+    internal static bool CaptureWrite(BatchContext batch, HeapTable table, (int Page, int Slot) newRid, (int Page, int Slot)? oldRid, byte[]? oldPayload, VersionWriteKind kind, byte[]? newPayload = null)
     {
         if (!WillCaptureVersions(batch.DatabaseFor(table), table))
             return false;
 
+        var changed = kind == VersionWriteKind.Insert ? 0
+            : oldPayload is not null && newPayload is not null && newRid == oldRid ? RowDecoder.ChangedColumns(table.StoredColumns, oldPayload, newPayload)
+            : ulong.MaxValue;
         lock (table.RowVersionsGate)
-            return Capture(batch, table, newRid, oldRid, oldPayload, kind);
+            return Capture(batch, table, newRid, oldRid, oldPayload, kind, changed);
     }
 
-    private static bool Capture(BatchContext batch, HeapTable table, (int Page, int Slot) newRid, (int Page, int Slot)? oldRid, byte[]? oldPayload, VersionWriteKind kind)
+    private static bool Capture(BatchContext batch, HeapTable table, (int Page, int Slot) newRid, (int Page, int Slot)? oldRid, byte[]? oldPayload, VersionWriteKind kind, ulong changed)
     {
         var pendingEntries = batch.ActivePendingVersionEntries();
         var chain = table.Heap.RowVersions.GetOrAdd(newRid, static _ => new RowVersionChain());
         table.Heap.VersionsCaptured++;
         NoteVersioned(batch.DatabaseFor(table), table);
         using var change = chain.Change();
+        chain.ChangedColumns |= changed;
+        Volatile.Write(ref table.Heap.VersionsChangedColumns, table.Heap.VersionsChangedColumns | changed);
 
         // An UPDATE or DELETE prepends a history entry carrying the
         // pre-mutation payload, with Xmax = PendingXmax until the writer's
@@ -314,7 +320,10 @@ internal static class VersionStore
             lock (table.RowVersionsGate)
             {
                 foreach (var (address, chain) in chains)
+                {
                     heap.RowVersions[address] = chain;
+                    heap.VersionsChangedColumns |= chain.ChangedColumns;
+                }
                 NoteVersioned(batch.DatabaseFor(table), table);
             }
         });

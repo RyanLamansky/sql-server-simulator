@@ -312,6 +312,62 @@ public sealed class RaceTests
         return ([world.Script(0, writes[0], writes[1]), world.Script(1, writes[2], writes[3]), world.Reader(2, found, snapshot ? $"set transaction isolation level snapshot; {read}; set transaction isolation level read committed" : read)], () => world.Whole(found, writes, read));
     });
 
+    /// <summary>
+    /// A SNAPSHOT transaction finds the same rows by a key, another column or in
+    /// an order as it does going through all of them, before and after others
+    /// have moved, changed, deleted or put back rows, and with rows of its own.
+    /// </summary>
+    [TestMethod]
+    public void Snapshots_FindWhatTheyHold() => Race(uniqueOnly: false, static world =>
+    {
+        if (world.Landed == 0)
+        {
+            world.Landed = 1;
+            _ = world.Ask(0, "alter database current set allow_snapshot_isolation on");
+        }
+        _ = world.Ask(0, $"delete t; {world.Fill}");
+        var writes = Array.ConvertAll(
+            world.Pick(
+                4,
+                "delete t where k = {k}", "delete t where g >= {k}", "insert t (k, g) values ({k} + 5, {k} + 5)", "update t set k = k + {by} where k = {k}", "update t set g = g + {by} where k = {k}", "update t set v = 1 - v where k = {k}", "update t set v = 1 - v",
+                "delete t where k = {k}; insert t (k, g) values ({k}, {k})", "insert t (k, g) values ({k} + 5, {k} + 5); update t set g = {j} + 7 where k = {k} + 5", "save tran s; update t set g = g + {by} where k = {k}; rollback tran s; update t set v = 1 - v where k = {j}"),
+            write => $"set xact_abort on; begin tran; {write}; {(world.Heads() ? "commit" : "rollback")}");
+        var sought = world.One(
+            "where k = {k}", "where k in ({k}, {j})", "where k > {k}", "where g = {k}", "where g > {k}", "where g between {k} and {j}", "where g = {k} and v = 1", "where v = 1", "where k = {k} or g = {j}", "where k > {k} and g > {j}", "order by k", "order by g desc, k desc");
+        var own = world.One("", "", "insert t (k, g, v) values ({k} + 3, {k} + 3, 1); ", "insert t (k, g) values ({k} + 3, {j} + 3); update t set g = {k} + 4 where k = {k} + 3; ");
+        // The same question of columns no index has.
+        const string All = "(select k + 0 as k, g + 0 as g, v + 0 as v from t) t";
+        var found = new List<List<int>>();
+        return ([world.Script(0, writes[0], writes[1]), world.Script(1, writes[2], writes[3]), Look], Differs);
+
+        string? Differs()
+        {
+            if (found.Count == 0)
+                return null;
+            var whole = found[0].Order().ToList();
+            var other = found.FindIndex(read => !read.Order().SequenceEqual(whole));
+            return other < 0 ? null : $"{own}{sought} found [{string.Join(' ', whole)}] and then, at read {other}, [{string.Join(' ', found[other].Order())}] over {world.Shape}, beside {string.Join(" | ", writes)}";
+        }
+
+        void Look()
+        {
+            try
+            {
+                found.Add(world.Ask(2, $"set transaction isolation level snapshot; begin tran; {own}select k * 100000 + g * 10 + v from {All} {sought}"));
+                for (var i = 0; i < 2; i++)
+                {
+                    found.Add(world.Ask(2, $"select k * 100000 + g * 10 + v from t {sought}"));
+                    found.Add(world.Ask(2, $"select k * 100000 + g * 10 + v from {All} {sought}"));
+                }
+            }
+            catch (SimulatedSqlException lost) when (lost.Number is 1205 or 3960)
+            {
+                found.Clear();
+            }
+            _ = world.Ask(2, "if @@trancount > 0 rollback; set transaction isolation level read committed");
+        }
+    });
+
     /// <summary>A unique index over a view stays one, whatever the isolation level its writers run at and however they end.</summary>
     [TestMethod]
     public void IndexedViews_StayUnique() => Race(uniqueOnly: false, static world =>

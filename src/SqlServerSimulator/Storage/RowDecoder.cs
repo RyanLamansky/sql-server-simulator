@@ -186,6 +186,53 @@ internal static class RowDecoder
         }
     }
 
+    /// <summary>The bit a column has in <see cref="ChangedColumns"/>'s answer, shared by every 64th.</summary>
+    public static ulong ColumnBit(int ordinal) => 1UL << (ordinal & 63);
+
+    /// <summary>
+    /// The columns whose stored bytes differ between two images of a row, by
+    /// <see cref="ColumnBit"/>, perhaps with some whose values are equal; every
+    /// one where either image is laid out otherwise than <paramref name="schema"/>.
+    /// </summary>
+    public static ulong ChangedColumns(HeapColumn[] schema, ReadOnlySpan<byte> before, ReadOnlySpan<byte> after)
+    {
+        var layout = RowLayout.For(schema);
+        // A trailed row keeps a short binary value's length apart from it.
+        if (before[1] != 0 || after[1] != 0
+            || BinaryPrimitives.ReadUInt16LittleEndian(before.Slice(2, 2)) != layout.ExpectedFixedEnd
+            || BinaryPrimitives.ReadUInt16LittleEndian(after.Slice(2, 2)) != layout.ExpectedFixedEnd)
+        {
+            return ulong.MaxValue;
+        }
+        var changed = 0UL;
+        for (var i = 0; i < schema.Length; i++)
+        {
+            var isNull = IsNullColumn(before, layout.BitmapStart, i);
+            if (isNull != IsNullColumn(after, layout.BitmapStart, i) || (!isNull && !StoredValue(schema, layout, before, i).SequenceEqual(StoredValue(schema, layout, after, i))))
+                changed |= ColumnBit(i);
+        }
+        return changed;
+    }
+
+    // A column's bytes in a row whose header was checked: a bit's are those of
+    // the run it shares, so its neighbors count as changed with it.
+    private static ReadOnlySpan<byte> StoredValue(HeapColumn[] schema, RowLayout layout, ReadOnlySpan<byte> bytes, int ordinal)
+    {
+        switch (layout.Kinds[ordinal])
+        {
+            case RowLayout.ColumnKind.Fixed:
+                return bytes.Slice(layout.Offsets[ordinal], schema[ordinal].Type.FixedLength);
+            case RowLayout.ColumnKind.Bit:
+                return bytes.Slice(layout.Offsets[ordinal], 1);
+            default:
+                var entrySize = (bytes[0] & TagA_WideVarOffsets) != 0 ? 4 : 2;
+                var directoryStart = layout.VarCountPosition + 2;
+                var varIndex = layout.Offsets[ordinal];
+                var start = varIndex == 0 ? directoryStart + (entrySize * layout.VarColumnCount) : ReadDirectoryOffset(bytes, directoryStart, entrySize, varIndex - 1);
+                return bytes[start..ReadDirectoryOffset(bytes, directoryStart, entrySize, varIndex)];
+        }
+    }
+
 #pragma warning disable CA2201 // As SqlClient's reader refuses a column its result doesn't have.
     private static IndexOutOfRangeException ColumnOutOfRange() => new();
 #pragma warning restore CA2201

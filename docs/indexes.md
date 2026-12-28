@@ -234,11 +234,13 @@ A SNAPSHOT / RCSI reader sees the version visible at its snapshot, which can car
 Rather than declining table-wide whenever the version store is non-empty (which under a busy RCSI workload meant nearly every point lookup full-scanned — a measured ~90–235× regression from a single live version chain), the seek runs and materializes through the version store (`MaterializeSnapshotCandidates`):
 
 - **Bucket candidates** (live rows whose *current* key matched the probe) each resolve to their snapshot-visible version via `VersionStore.ReadSnapshotSlot`, dropping out when not visible.
-- **A version-chain sweep** over `HeapTable.RowVersions` adds every slot carrying a chain — those are exactly the rows whose snapshot-visible key can differ from their live key, plus tombstoned slots a pre-delete snapshot still sees (`ResolveTombstonedSlotForSnapshot`).
+- **A version-chain sweep** over `Heap.RowVersions` adds the slots whose rows have changed in a column the seek went by, or been deleted — the only rows whose snapshot-visible key can differ from their live key, plus tombstoned slots a pre-delete snapshot still sees (`ResolveTombstonedSlotForSnapshot`).
   Deduplicated by slot against the bucket candidates.
 
 The matched equality conjuncts stay in the residual WHERE, so any candidate whose *resolved* version doesn't actually match the probe (e.g. a live-bucket row whose snapshot-visible version carries the old key) is filtered there — no false positives, and the sweep eliminates false negatives.
-The extra cost is O(|`RowVersions`|), which a read-mostly RCSI workload keeps small (the version-store GC trims versions no open snapshot needs); the whole-table scan this replaces reads every slot, those among them, so the version-aware seek is never more expensive than the scan it supplants.
+Each capture notes the columns its write changes, on the row's chain (`RowVersionChain.ChangedColumns`) and on the heap (`Heap.VersionsChangedColumns`), and a seek by none of the heap's leaves the chains unwalked.
+An insert changes none, so an open transaction's own inserts, or a bulk load beside the reader, cost a lookup nothing; walked whole, 4,000 rows inserted in a transaction made each of its lookups by key 1.4 ms, against 21 µs (Release, measured 2026-12-28).
+A sweep that finds the heap's last chain gone also replaces the dictionary (`Heap.LetVersionsGo`), whose emptied buckets every lookup walked: 0.4 ms each after 200,000 rows were loaded in one statement.
 `ResolveSnapshotXidForRead` is called unconditionally regardless of whether the read seeks or scans, for its snapshot-pinning side effects.
 
 ### Range seeks
@@ -443,9 +445,9 @@ A bound read in a type that orders the column otherwise, an `nvarchar` parameter
 
 #### Under a snapshot
 
-A `SNAPSHOT` or `READ_COMMITTED_SNAPSHOT` read takes the ordered walk while its table carries no version chain, resolving each address through the version store as it reads it (`MaterializeOrderedSnapshot`).
-With no chain, every row's snapshot-visible version is its live one under its live key, so the index's order is the snapshot's; a chain can carry an older key, or a row the live index no longer holds, which the walk would place wrongly, so a table carrying one sorts.
-Whether it carries one is settled twice, before the walk's order is read and after, with no heap write between (`SnapshotOrderHolds`): a write and its rollback both inside that span leave no chain but may have moved a key under the order.
+A `SNAPSHOT` or `READ_COMMITTED_SNAPSHOT` read takes the ordered walk while no row of its table has changed under a version (`Heap.VersionsChangedColumns`), resolving each address through the version store as it reads it (`MaterializeOrderedSnapshot`).
+Every row's snapshot-visible version is then under its live key, or there is none for a row only inserted, so the index's order is the snapshot's; a changed row's can carry an older key, or be one the live index no longer holds, which the walk would place wrongly, so a table with one sorts.
+Whether it has one is settled twice, before the walk's order is read and after, with no heap write between (`SnapshotOrderHolds`): a write and its rollback both inside that span leave no version but may have moved a key under the order.
 A write landing after the order is read reaches the walk only through the version store, which hands each row back as the snapshot found it — a row inserted since drops out, one deleted since reads as it was — at the place the order holds for it, so a statement waiting on its client reads on without the live re-read a locking ordered scan makes.
 AdventureWorks ships with `READ_COMMITTED_SNAPSHOT ON`, as Azure SQL Database sets it by default and its bacpacs carry it, so before this every paged or `TOP` read there sorted the whole table: EF Core's `Where(ListPrice > p).OrderBy(Name).Skip(n).Take(20)` over `Production.Product` went from 226 µs and 151 KB to 58 µs and 61 KB, and its `StartsWith` with `TOP (10) … ORDER BY LastName, FirstName` over `Person.Person` from 225 µs (the prefix seek and a sort of its matches) to 86 µs (Release, one worker, measured 2026-10-24).
 

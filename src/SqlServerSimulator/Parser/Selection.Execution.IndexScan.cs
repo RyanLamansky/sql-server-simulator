@@ -151,11 +151,11 @@ partial class Selection
         BatchContext batch, Func<MultiPartName, SqlValue>? outerResolver, out FromSource scanned, out int skipped)
     {
         (scanned, skipped) = (source, 0);
-        // A snapshot read has the order only while no row has a version of its
-        // own to place, as TryApplyOrderedScan does.
+        // A snapshot read has the order only while no row has changed under
+        // a version, which would have a place of its own, as TryApplyOrderedScan does.
         var snapshotXid = batch.ResolveSnapshotXidForRead(table, plan);
         var generation = Volatile.Read(ref table.Heap.MutationGeneration);
-        if (snapshotXid is not null && (plan.RowTxScoped || !table.Heap.RowVersions.IsEmptyLockFree()))
+        if (snapshotXid is not null && (plan.RowTxScoped || Volatile.Read(ref table.Heap.VersionsChangedColumns) != 0))
             return false;
         // Kept apart from the entries seeks are served from.
         var cache = HeapSeekCache.ContinuationsFor(table.Heap);

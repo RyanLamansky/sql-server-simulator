@@ -1985,7 +1985,7 @@ partial class Simulation
             // Captured ahead of the rewrite, so a snapshot never meets the new
             // image before the chain marks it in flight.
             var versionKept = lockableTable && oldBytesPerAffected is not null
-                && Storage.VersionStore.CaptureWrite(context.Batch, table, (pageIndex, slotIndex), (pageIndex, slotIndex), oldBytesPerAffected[i], Storage.VersionWriteKind.Update);
+                && Storage.VersionStore.CaptureWrite(context.Batch, table, (pageIndex, slotIndex), (pageIndex, slotIndex), oldBytesPerAffected[i], Storage.VersionWriteKind.Update, newImage);
             UpdateCheckedRow(context.Batch, table, affected, i, newImage, storedNew, undoLog, reclaimSuperseded: !versionKept, keyGuard, gaps);
             ClusteredScan.NoteKeyAssignment(table, updatedColumnOrdinals, (pageIndex, slotIndex), undoLog);
             // Row by row, as real's pipeline judges them: a function the
@@ -2325,9 +2325,9 @@ partial class Simulation
     /// a snapshot reads the row as it stood until the MERGE commits.
     /// </summary>
     /// <returns><see cref="VersionStore.CaptureWrite"/>'s.</returns>
-    private static bool CaptureMergeVersion(BatchContext batch, HeapTable table, int pageIndex, int slotIndex, VersionWriteKind kind) =>
+    private static bool CaptureMergeVersion(BatchContext batch, HeapTable table, int pageIndex, int slotIndex, VersionWriteKind kind, byte[]? rewritten = null) =>
         VersionStore.WillCaptureVersions(batch.DatabaseFor(table), table) && table.Heap.ReadSlotBytes(pageIndex, slotIndex) is { } oldBytes
-            && VersionStore.CaptureWrite(batch, table, (pageIndex, slotIndex), (pageIndex, slotIndex), oldBytes, kind);
+            && VersionStore.CaptureWrite(batch, table, (pageIndex, slotIndex), (pageIndex, slotIndex), oldBytes, kind, rewritten);
 
     private static List<byte[]> ProjectMutationOutput(
         List<(int PageIndex, int SlotIndex, SqlValue[] FullNew, SqlValue[]? FullOld)> affected,

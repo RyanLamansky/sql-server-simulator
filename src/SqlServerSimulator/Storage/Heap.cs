@@ -348,12 +348,21 @@ internal sealed class Heap(bool sessionPrivate = false)
     /// <summary>The writes captured in <see cref="RowVersions"/> since it was last put in place, under the owner's <see cref="HeapTable.RowVersionsGate"/>.</summary>
     internal int VersionsCaptured;
 
+    /// <summary>
+    /// The columns <see cref="RowVersions"/>' rows have changed in, each chain's
+    /// <see cref="RowVersionChain.ChangedColumns"/> together: a read by columns
+    /// none of these are has nothing to look for among the versions, however
+    /// many rows another session has inserted or updated.
+    /// </summary>
+    internal ulong VersionsChangedColumns;
+
     /// <summary>Has <see cref="RowVersions"/>, found empty under the owner's <see cref="HeapTable.RowVersionsGate"/>, give up the room it grew.</summary>
     internal void LetVersionsGo()
     {
         if (this.VersionsCaptured > 256)
             this.RowVersions = new();
         this.VersionsCaptured = 0;
+        Volatile.Write(ref this.VersionsChangedColumns, 0);
     }
 
     /// <summary>

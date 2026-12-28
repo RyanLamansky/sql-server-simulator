@@ -322,7 +322,7 @@ internal sealed partial class Selection
             IndexSeekDiagnostics.Sink?.Add($"UnionSeekCandidates({table.Name},{unionCandidates.Count})");
             seekedCandidates = unionCandidates.Count;
             return new SeekOutcome(RowSecurity.FilterRows(table, snapshotXid is { } unionSx
-                ? MaterializeSnapshotCandidates(table, batch, unionSx, unionCandidates, writeTargetAddresses: plan.WriteTargetAddresses)
+                ? MaterializeSnapshotCandidates(table, batch, unionSx, unionCandidates, ulong.MaxValue, writeTargetAddresses: plan.WriteTargetAddresses)
                 : MaterializeWithLockChecks(table, batch, plan, unionCandidates, qualifier), batch));
         }
 
@@ -1117,7 +1117,7 @@ internal sealed partial class Selection
 
         candidateCount = candidates.Count;
         seekRows = snapshotXid is { } sx
-            ? MaterializeSnapshotCandidates(table, batch, sx, candidates, writeTargetAddresses: plan.WriteTargetAddresses)
+            ? MaterializeSnapshotCandidates(table, batch, sx, candidates, ColumnsSoughtBy(null, bounds), writeTargetAddresses: plan.WriteTargetAddresses)
             : ReadSeek(table, batch, plan, candidates, qualifier, seeks: 1, new SeekListing(source, outerResolver, equalities: null, bounds, order, listedAt));
         if (snapshotXid is null && (plan is { RowTxScoped: true, RowMode: not null } or { Pages.Held: true })
             && RangeSeekBounds(source, table, batch, outerResolver, bounds) is var (group, lower, lowerInclusive, upper, upperInclusive))
@@ -1985,15 +1985,16 @@ internal sealed partial class Selection
         if (RowSecurity.For(batch, table) is { Filter: not null })
             return false;
         // A SNAPSHOT / RCSI read sees each row as the version store resolves
-        // it. Over a table carrying no version chain every row's visible
-        // version is its live one, under its live key, so the ordered walk
-        // reads the snapshot in order; a chain can carry an older key, or a
-        // row the live index no longer holds, so a table carrying one sorts.
+        // it. Where no row has changed under a version, but only been
+        // inserted, each row's visible version is under its live key, so the
+        // ordered walk reads the snapshot in order; a changed row's can carry
+        // an older key, or a row the live index no longer holds, so a table
+        // with one sorts.
         // Settled again once the walk's order is read, against any write
         // landing or rolling back meanwhile (see SnapshotOrderHolds).
         var snapshotXid = batch.ResolveSnapshotXidForRead(table, plan);
         var generation = Volatile.Read(ref table.Heap.MutationGeneration);
-        if (snapshotXid is not null && (plan.RowTxScoped || !table.Heap.RowVersions.IsEmptyLockFree()))
+        if (snapshotXid is not null && (plan.RowTxScoped || Volatile.Read(ref table.Heap.VersionsChangedColumns) != 0))
             return false;
 
         // Parse ORDER BY into a column-ordinal list under one shared direction.
@@ -2495,15 +2496,15 @@ internal sealed partial class Selection
     }
 
     // Whether a snapshot's ordered walk may read the order just taken:
-    // still no version chain on the table, and no write since the walk first
-    // looked. A chain appearing means a row changed since the snapshot, which
-    // its live key could misplace; a write and its rollback both inside the
-    // span leave no chain but may have moved a key the order was read under.
+    // still no row changed under a version, and no write since the walk first
+    // looked. One appearing has changed since the snapshot, which its live
+    // key could misplace; a write and its rollback both inside the span leave
+    // no version but may have moved a key the order was read under.
     // A write after this point reaches the walk only through the version
     // store, which hands each row back as the snapshot found it, at the place
     // the order holds for it.
     private static bool SnapshotOrderHolds(HeapTable table, long generation) =>
-        table.Heap.RowVersions.IsEmptyLockFree() && Volatile.Read(ref table.Heap.MutationGeneration) == generation;
+        Volatile.Read(ref table.Heap.VersionsChangedColumns) == 0 && Volatile.Read(ref table.Heap.MutationGeneration) == generation;
 
     // The ordered walk of a SNAPSHOT / RCSI read (TryApplyOrderedScan): each
     // address resolves to the version its snapshot sees, a row inserted since
@@ -4092,7 +4093,7 @@ internal sealed partial class Selection
 
         candidateCount = candidates.Count;
         seekRows = snapshotXid is { } sx
-            ? MaterializeSnapshotCandidates(table, batch, sx, candidates, seeks, plan.WriteTargetAddresses)
+            ? MaterializeSnapshotCandidates(table, batch, sx, candidates, ColumnsSoughtBy(equalities, bounds), seeks, plan.WriteTargetAddresses)
             : ReadSeek(table, batch, plan, candidates, qualifier, seeks, new SeekListing(source, outerResolver, equalities, bounds, order, listedAt));
         return true;
     }
@@ -4118,6 +4119,9 @@ internal sealed partial class Selection
 
         /// <summary>The heap's <see cref="Heap.MutationGeneration"/> ahead of the listing.</summary>
         public readonly long ListedAt = listedAt;
+
+        /// <summary>The columns the rows were listed by (<see cref="ColumnsSoughtBy"/>), or every one for a union of seeks.</summary>
+        public ulong SoughtBy => conjuncts is not null || this.bounds is null ? ulong.MaxValue : ColumnsSoughtBy(this.equalities, this.bounds);
 
         /// <summary>The listing of a scan of <paramref name="table"/>, every row of it in its clustered key's order.</summary>
         public static SeekListing OfScan(HeapTable table) =>
@@ -5907,7 +5911,7 @@ internal sealed partial class Selection
         if (where is not null && TryListMutationSeek(table, where, batch, out var candidates, out var seeks, out var listing))
         {
             return target.Snapshot is { } sought
-                ? AsTheTargetsRows(table, target, MaterializeSnapshotCandidates(table, batch, sought, candidates, seeks, target.Rows), listing.Order)
+                ? AsTheTargetsRows(table, target, MaterializeSnapshotCandidates(table, batch, sought, candidates, listing.SoughtBy, seeks, target.Rows), listing.Order)
                 : ReadSeek(table, batch, plan, candidates, qualifier: null, seeks, listing);
         }
         IndexUsageAccounting.NoteRead(batch, table, null, seek: false,
@@ -6260,7 +6264,7 @@ internal sealed partial class Selection
         IEnumerable<(int Page, int Slot, byte[] Bytes)> AtSnapshot(long at, List<(int Page, int Slot)> candidates, int seeks)
         {
             var addresses = new RowAddressMap(newestOnly: true);
-            foreach (var bytes in MaterializeSnapshotCandidates(table, batch, at, candidates, seeks, addresses))
+            foreach (var bytes in MaterializeSnapshotCandidates(table, batch, at, candidates, ColumnsSoughtBy(equalities, bounds), seeks, addresses))
                 yield return (addresses.Newest.Page, addresses.Newest.Slot, bytes);
         }
     }
@@ -6330,18 +6334,36 @@ internal sealed partial class Selection
         }
     }
 
+    // The columns a seek lists its rows by, as RowVersionChain.ChangedColumns has them.
+    private static ulong ColumnsSoughtBy(Dictionary<int, Expression[]>? equalities, Dictionary<int, RangeBoundExprs>? bounds)
+    {
+        var columns = 0UL;
+        if (equalities is not null)
+        {
+            foreach (var (ordinal, _) in equalities)
+                columns |= RowDecoder.ColumnBit(ordinal);
+        }
+        if (bounds is not null)
+        {
+            foreach (var (ordinal, _) in bounds)
+                columns |= RowDecoder.ColumnBit(ordinal);
+        }
+        return columns;
+    }
+
     // Snapshot / RCSI candidate materialization. Mirrors the snapshot branch of
     // BatchContext.WrapWithRowConflictChecks, but over the seeked candidate set
     // rather than the whole heap. Two sources, deduplicated by slot:
     //   1. Bucket candidates — live rows whose CURRENT key matched the probe.
     //      Each resolves to the version visible at the snapshot (live bytes when
     //      the row carries no chain), or drops out when not visible.
-    //   2. Version-chain sweep — every slot in RowVersions. These are the only
-    //      rows whose snapshot-visible key can differ from their live key (so a
-    //      live-key-only bucket lookup could miss them) plus tombstoned slots
-    //      whose pre-delete version a pre-delete snapshot still sees. Bounded by
-    //      |RowVersions|, which a read-mostly RCSI workload keeps small (the GC
-    //      trims versions no open snapshot needs). The whole-table scan this
+    //   2. Version-chain sweep — the slots in RowVersions changed in a column
+    //      of `soughtBy`, those the candidates were listed by, or deleted.
+    //      These are the only rows whose snapshot-visible key can differ from
+    //      their live key (so a live-key-only bucket lookup could miss them)
+    //      plus tombstoned slots whose pre-delete version a pre-delete snapshot
+    //      still sees. The rows a session is inserting, or updating in other
+    //      columns, however many, are none of them. The whole-table scan this
     //      replaces reads every slot, each of these among them, so the seek is
     //      never more expensive than the scan it supplants.
     // Each slot resolves once, against its chain as it stood with the slot
@@ -6349,7 +6371,7 @@ internal sealed partial class Selection
     // The matched equality conjuncts stay in the residual WHERE, so any candidate
     // whose resolved version doesn't actually match the probe is filtered there.
     private static IEnumerable<byte[]> MaterializeSnapshotCandidates(
-        HeapTable table, BatchContext batch, long snapshotXid, List<(int Page, int Slot)> bucketCandidates, int seeks = 1, RowAddressMap? writeTargetAddresses = null)
+        HeapTable table, BatchContext batch, long snapshotXid, List<(int Page, int Slot)> bucketCandidates, ulong soughtBy, int seeks = 1, RowAddressMap? writeTargetAddresses = null)
     {
         var io = batch.Connection.StatementIo?.Touch(table);
         _ = io?.ScanCount += seeks;
@@ -6376,8 +6398,12 @@ internal sealed partial class Selection
             }
         }
 
-        foreach (var (address, _) in table.Heap.RowVersions)
+        if ((Volatile.Read(ref table.Heap.VersionsChangedColumns) & soughtBy) == 0)
+            yield break;
+        foreach (var (address, chain) in table.Heap.RowVersions)
         {
+            if ((Volatile.Read(ref chain.ChangedColumns) & soughtBy) == 0)
+                continue;
             var (page, slot) = address;
             if (seen is null ? bucketCandidates.Count == 1 && bucketCandidates[0] == address : !seen.Add((page, slot)))
                 continue;

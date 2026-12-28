@@ -1738,6 +1738,15 @@ internal sealed class RowVersionChain
         internal bool StandsFor(long snapshotXid) => this.Writer is null && !this.IsDeletedLive && this.LiveXmin <= snapshotXid;
     }
 
+    /// <summary>
+    /// The columns the row's versions differ in, by
+    /// <see cref="RowDecoder.ColumnBit"/>, all of them once it has been deleted,
+    /// a delete rolled back since included. A read that listed the rows standing
+    /// by columns none of these are has listed this one, whichever version of it
+    /// the read sees; a row only inserted has none.
+    /// </summary>
+    internal ulong ChangedColumns;
+
     /// <summary>Odd while the fields <see cref="State"/> copies are changing, and moved on by each change.</summary>
     private int changes;
 

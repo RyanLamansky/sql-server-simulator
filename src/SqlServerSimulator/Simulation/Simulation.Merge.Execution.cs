@@ -1310,7 +1310,7 @@ partial class Simulation
             }
             var rewritten = RowEncoder.EncodeRow(table.StoredColumns, storedNew, table.Heap);
             var gaps = this.lockableTable ? ProbeForRewrite(batch, table, page, slot, rewritten) : null;
-            var versionKept = this.lockableTable && CaptureMergeVersion(batch, table, page, slot, VersionWriteKind.Update);
+            var versionKept = this.lockableTable && CaptureMergeVersion(batch, table, page, slot, VersionWriteKind.Update, rewritten);
             UpdateCheckedRow(batch, table, this.affected, 0, rewritten, storedNew, this.undoLog, reclaimSuperseded: !versionKept, this.keyGuard, gaps);
             ClusteredScan.NoteKeyAssignment(table, this.updatedColumnOrdinals, (page, slot), this.undoLog);
             EnforceOutgoingForeignKeys(table, [newValues], this.context, "MERGE", updatedOrdinals: this.updatedColumnOrdinals);
@@ -1842,7 +1842,7 @@ partial class Simulation
                 }
                 var rewritten = RowEncoder.EncodeRow(destinationTable.StoredColumns, storedNew, destinationTable.Heap);
                 var gaps = lockableTable ? ProbeForRewrite(context.Batch, destinationTable, page, slot, rewritten) : null;
-                var versionKept = lockableTable && CaptureMergeVersion(context.Batch, destinationTable, page, slot, VersionWriteKind.Update);
+                var versionKept = lockableTable && CaptureMergeVersion(context.Batch, destinationTable, page, slot, VersionWriteKind.Update, rewritten);
                 UpdateCheckedRow(context.Batch, destinationTable, pseudoAffected!, u, rewritten, storedNew, undoLog, reclaimSuperseded: !versionKept, keyGuard, gaps);
                 ClusteredScan.NoteKeyAssignment(destinationTable, updatedColumnOrdinals, (page, slot), undoLog);
                 EnforceLandedRowChecks(destinationTable, newValues, context.Batch, "MERGE");
