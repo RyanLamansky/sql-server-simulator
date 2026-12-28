@@ -4967,6 +4967,8 @@ public sealed partial class Simulation
         // It surfaces as UnquotedString from the tokenizer; statement-boundary
         // detection routes through the cached ContextualKeyword classifier.
         or UnquotedString { ContextualKeyword: ContextualKeyword.Throw }
+        // ADD opens one statement and is elsewhere a clause's.
+        or ReservedKeyword { Keyword: Keyword.Add, OpensSensitivityStatement: true }
         // A GOTO label declaration starts the next statement too.
         or UnquotedString { IsLabelDeclaration: true };
 

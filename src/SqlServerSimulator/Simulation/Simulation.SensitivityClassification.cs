@@ -5,7 +5,7 @@ using SqlServerSimulator.Storage;
 namespace SqlServerSimulator;
 
 // ADD / DROP SENSITIVITY CLASSIFICATION, probed 2026-12-28 against SQL Server
-// 2025.
+// 2025. A DDL trigger may name their events, and none ever fires for them.
 partial class Simulation
 {
     /// <summary>
@@ -27,7 +27,6 @@ partial class Simulation
             RecordTableDdlUndo(context, table);
             column.Sensitivity = classification;
             context.Connection.Simulation.DeclaresSensitivity = true;
-            RecordDdlEvent(context, "ADD_SENSITIVITY_CLASSIFICATION", GraphColumns.SchemaOf(context.CurrentDatabase, table)?.Name, table.Name, "TABLE");
         }
         context.Connection.Simulation.BumpSchemaVersion();
     }
@@ -47,7 +46,6 @@ partial class Simulation
         {
             RecordTableDdlUndo(context, table);
             column.Sensitivity = null;
-            RecordDdlEvent(context, "DROP_SENSITIVITY_CLASSIFICATION", GraphColumns.SchemaOf(context.CurrentDatabase, table)?.Name, table.Name, "TABLE");
         }
         context.Connection.Simulation.BumpSchemaVersion();
         return true;
@@ -101,9 +99,9 @@ partial class Simulation
                 throw SimulatedSqlException.SensitivityOptionUnknown(option.Value);
             if (value is ReservedKeyword)
                 throw SimulatedSqlException.SyntaxErrorNear(context);
-            if (value is not Literal { Value: { IsNull: false } literal } || !SqlType.IsCollatedString(literal.Type))
+            if (value is not Literal { Value: { IsNull: false } typed } literal || !SqlType.IsCollatedString(typed.Type))
                 throw SimulatedSqlException.SensitivityOptionNotAString(name);
-            var text = literal.AsString;
+            var text = literal.WrittenText;
             if (text.Length == 0)
                 throw SimulatedSqlException.SensitivityOptionEmpty(name);
             if (text.Length > 128)

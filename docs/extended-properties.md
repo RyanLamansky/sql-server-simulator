@@ -91,7 +91,8 @@ The rules, which are not the ones the argument names suggest (probed 2026-09-26 
 
 `ADD SENSITIVITY CLASSIFICATION TO [schema.]table.column [, …] WITH ( LABEL = '…', LABEL_ID = '…', INFORMATION_TYPE = '…', INFORMATION_TYPE_ID = '…', RANK = { NONE | LOW | MEDIUM | HIGH | CRITICAL } )` and `DROP SENSITIVITY CLASSIFICATION FROM …` (`Simulation.SensitivityClassification.cs`; probed 2026-12-28 against SQL Server 2025) are what SSMS's data classification writes.
 A classification is its column's (`HeapColumn.Sensitivity`): the last one given replaces the one before whole, a change of type or a rename keeps it, a rollback puts back what was, and a backup carries it.
-`sys.sensitivity_classifications` lists them, and both statements raise their DDL event.
+`sys.sensitivity_classifications` lists them.
+A DDL trigger may be declared for either statement's event, or a group they are in, and none fires for them.
 
 - The options are read before any column is looked for, and one column refused leaves every column the statement names as it was; dropping from a column that has none is no error.
 - A table, a schema, a column or a caller's permission missing are Msg 16107 to 16109, a view Msg 16116, a computed column Msg 16111, a name with a database part Msg 16110 and one of a single part Msg 16103; a temporary table's columns are found by none (Msg 16108).
@@ -108,5 +109,7 @@ A variable, a table variable and a temporary table filled from a classified colu
 
 ### Divergences
 
-- Real folds a `CASE` whose condition is constant before it looks (`case when 1 = 1 then a else c end` has `a`'s alone), and lists some classifications of a written table's other columns beside an `OUTPUT`'s, which no column refers to.
-- A scalar function's own come ahead of its arguments', behind them on real.
+- Real lists some classifications of a written table's other columns beside an `OUTPUT`'s, which no column refers to.
+- A scalar function's own come ahead of its arguments', behind them on real, and it has its arguments' even where it returns a constant.
+- An inline function's columns have all its arguments', where real gives each column those of the parameters it uses.
+- A `NULLIF` inside another expression has its second operand's too, and a branch a constant condition rules out counts.

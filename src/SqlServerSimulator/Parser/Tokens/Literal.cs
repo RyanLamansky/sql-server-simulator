@@ -14,6 +14,17 @@ internal sealed class Literal(SqlValue value, string command, int index, int len
 {
     public readonly SqlValue Value = value;
 
+    /// <summary>A string literal's text as written, which <see cref="Value"/> has already put through a code page where no <c>N</c> leads it.</summary>
+    public string WrittenText
+    {
+        get
+        {
+            var written = this.Source[(this.Source[0] is 'N' or 'n' ? 1 : 0)..];
+            var quote = written[0].ToString();
+            return written[1..^1].ToString().Replace(quote + quote, quote, StringComparison.Ordinal);
+        }
+    }
+
     /// <summary>
     /// Longest character-literal body real keeps in a message's
     /// <c>near '…'</c> slot, counted in UTF-16 code units after the doubled

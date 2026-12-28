@@ -90,15 +90,40 @@ public sealed class SensitivityClassificationTests
         AreEqual("1 it's i 40|2 it's i 40", simulation.ExecuteScalar("select string_agg(concat_ws(' ', minor_id, label, information_type_id, rank), '|') within group (order by minor_id) from d.sys.sensitivity_classifications"));
     }
 
+    /// <summary>Real takes a DDL trigger for the statements' events and fires none.</summary>
     [TestMethod]
-    public void ItIsADdlEvent()
+    [DataRow("add_sensitivity_classification, drop_sensitivity_classification, alter_table")]
+    [DataRow("ddl_database_level_events")]
+    public void NoDdlTriggerFires(string events)
     {
         var simulation = Seeded();
         simulation.ExecuteBatches(
             "create table l (e varchar(60))",
-            "create trigger tr on database for ddl_sensitivity_events as insert l values (eventdata().value('(/EVENT_INSTANCE/EventType)[1]', 'varchar(60)'))",
-            "add sensitivity classification to t.a with (label = 'x'); drop sensitivity classification from t.a");
-        AreEqual("ADD_SENSITIVITY_CLASSIFICATION,DROP_SENSITIVITY_CLASSIFICATION", simulation.ExecuteScalar("select string_agg(e, ',') within group (order by e) from l"));
+            $"create trigger tr on database for {events} as insert l values (eventdata().value('(/EVENT_INSTANCE/EventType)[1]', 'varchar(60)'))",
+            "add sensitivity classification to t.a with (label = 'x'); drop sensitivity classification from t.a; alter table t2 add b int");
+        AreEqual("ALTER_TABLE", simulation.ExecuteScalar("select string_agg(e, ',') from l"));
+    }
+
+    /// <summary>Neither needs a semicolon ahead of it.</summary>
+    [TestMethod]
+    [DataRow("add sensitivity classification to t.a with (label = 'x') add sensitivity classification to t.b with (label = 'y')")]
+    [DataRow("select 1 as x add sensitivity classification to t.a with (label = 'x') drop sensitivity classification from t.id add sensitivity classification to t.b with (label = 'y')")]
+    [DataRow("declare @i int = 0 add sensitivity classification to t.a with (label = 'x') begin tran add\n sensitivity classification to t.b with (label = 'y') commit")]
+    [DataRow("exec('create procedure p as add sensitivity classification to t.a with (label = ''x'') add sensitivity classification to t.b with (label = ''y'')') exec p")]
+    public void FollowsAStatementWithNoSemicolon(string sql)
+    {
+        var simulation = Seeded();
+        _ = simulation.ExecuteNonQuery(sql);
+        AreEqual("t|a|x|-|-|-|-1|-,t|b|y|-|-|-|-1|-", Rows(simulation));
+    }
+
+    /// <summary>A label keeps characters its literal's code page has none of.</summary>
+    [TestMethod]
+    public void ALabelIsUnicode()
+    {
+        var simulation = Seeded();
+        _ = simulation.ExecuteNonQuery("add sensitivity classification to t.a with (label = 'Ω''☃', information_type = N'é')");
+        AreEqual("t|a|Ω'☃|-|é|-|-1|-", Rows(simulation));
     }
 
     /// <summary>A classification masks nothing, and takes nothing from the mask of a column beside it or of its own.</summary>
