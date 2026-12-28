@@ -1,0 +1,660 @@
+## truncate beside an insert through table #fa0556e9
+A: begin tran; insert t (id, v) values (5, 5)
+  A: 1 affected
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'OBJECT' and resource_database_id = db_id() and resource_associated_entity_id = object_id('t') and request_mode = 'IX' group by request_mode
+  1 rows [IX|1]
+B: truncate table t
+  B waits
+A: commit
+  A: done
+  B: done
+B?
+
+## truncate beside an insert through view #6c7319d8
+A: begin tran; insert w (id, v) values (5, 5)
+  A: 1 affected
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'OBJECT' and resource_database_id = db_id() and resource_associated_entity_id = object_id('t') and request_mode = 'IX' group by request_mode
+  1 rows [IX|1]
+B: truncate table t
+  B waits
+A: commit
+  A: done
+  B: done
+B?
+
+## truncate beside an insert through view of a view #9079f5cd
+A: begin tran; insert w2 (id, v) values (5, 5)
+  A: 1 affected
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'OBJECT' and resource_database_id = db_id() and resource_associated_entity_id = object_id('t') and request_mode = 'IX' group by request_mode
+  1 rows [IX|1]
+B: truncate table t
+  B waits
+A: commit
+  A: done
+  B: done
+B?
+
+## truncate beside an insert through cte #649f879e
+A: begin tran; with c as (select id, v from t) insert c (id, v) values (5, 5)
+  A: 1 affected
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'OBJECT' and resource_database_id = db_id() and resource_associated_entity_id = object_id('t') and request_mode = 'IX' group by request_mode
+  1 rows [IX|1]
+B: truncate table t
+  B waits
+A: commit
+  A: done
+  B: done
+B?
+
+## truncate beside an insert through cte of a view #1d6e397c
+A: begin tran; with c as (select id, v from w) insert c (id, v) values (5, 5)
+  A: 1 affected
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'OBJECT' and resource_database_id = db_id() and resource_associated_entity_id = object_id('t') and request_mode = 'IX' group by request_mode
+  1 rows [IX|1]
+B: truncate table t
+  B waits
+A: commit
+  A: done
+  B: done
+B?
+
+## truncate beside an insert through function #d29dfbd1
+A: begin tran; insert dbo.f() (id, v) values (5, 5)
+  A: 1 affected
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'OBJECT' and resource_database_id = db_id() and resource_associated_entity_id = object_id('t') and request_mode = 'IX' group by request_mode
+  1 rows [IX|1]
+B: truncate table t
+  B waits
+A: commit
+  A: done
+  B: done
+B?
+
+## truncate beside an insert through synonym #3be2778e
+A: begin tran; insert s (id, v) values (5, 5)
+  A: 1 affected
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'OBJECT' and resource_database_id = db_id() and resource_associated_entity_id = object_id('t') and request_mode = 'IX' group by request_mode
+  1 rows [IX|1]
+B: truncate table t
+  B waits
+A: commit
+  A: done
+  B: done
+B?
+
+## truncate beside an insert through partitioned view #50dd488d
+A: begin tran; insert p (id, v) values (5, 5)
+  A: 1 affected
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'OBJECT' and resource_database_id = db_id() and resource_associated_entity_id = object_id('t') and request_mode = 'IX' group by request_mode
+  1 rows [IX|1]
+B: truncate table t
+  B waits
+A: commit
+  A: done
+  B: done
+B?
+
+## truncate beside an insert through join view #2ef2340a
+A: begin tran; insert j (id, v) values (5, 5)
+  A: 1 affected
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'OBJECT' and resource_database_id = db_id() and resource_associated_entity_id = object_id('t') and request_mode = 'IX' group by request_mode
+  1 rows [IX|1]
+B: truncate table t
+  B waits
+A: commit
+  A: done
+  B: done
+B?
+
+## truncate beside an insert through insert select #201d0db5
+A: begin tran; insert w (id, v) select 5, 5
+  A: 1 affected
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'OBJECT' and resource_database_id = db_id() and resource_associated_entity_id = object_id('t') and request_mode = 'IX' group by request_mode
+  1 rows [IX|1]
+B: truncate table t
+  B waits
+A: commit
+  A: done
+  B: done
+B?
+
+## truncate beside an insert through merge #635b2c87
+A: begin tran; merge w using (values (5, 5)) x (id, v) on w.id = x.id when not matched then insert (id, v) values (x.id, x.v);
+  A: 1 affected
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'OBJECT' and resource_database_id = db_id() and resource_associated_entity_id = object_id('t') and request_mode = 'IX' group by request_mode
+  1 rows [IX|1]
+B: truncate table t
+  B waits
+A: commit
+  A: done
+  B: done
+B?
+
+## drop beside an insert through table #94dfc8e8
+A: begin tran; insert t (id, v) values (5, 5)
+  A: 1 affected
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'OBJECT' and resource_database_id = db_id() and resource_associated_entity_id = object_id('t') and request_mode = 'IX' group by request_mode
+  1 rows [IX|1]
+B: drop table t
+  B waits
+A: commit
+  A: done
+  B: done
+B?
+
+## drop beside an insert through view #8c6a58ea
+A: begin tran; insert w (id, v) values (5, 5)
+  A: 1 affected
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'OBJECT' and resource_database_id = db_id() and resource_associated_entity_id = object_id('t') and request_mode = 'IX' group by request_mode
+  1 rows [IX|1]
+B: drop table t
+  B waits
+A: commit
+  A: done
+  B: done
+B?
+
+## drop beside an insert through view of a view #dc632eca
+A: begin tran; insert w2 (id, v) values (5, 5)
+  A: 1 affected
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'OBJECT' and resource_database_id = db_id() and resource_associated_entity_id = object_id('t') and request_mode = 'IX' group by request_mode
+  1 rows [IX|1]
+B: drop table t
+  B waits
+A: commit
+  A: done
+  B: done
+B?
+
+## drop beside an insert through cte #b8c04954
+A: begin tran; with c as (select id, v from t) insert c (id, v) values (5, 5)
+  A: 1 affected
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'OBJECT' and resource_database_id = db_id() and resource_associated_entity_id = object_id('t') and request_mode = 'IX' group by request_mode
+  1 rows [IX|1]
+B: drop table t
+  B waits
+A: commit
+  A: done
+  B: done
+B?
+
+## drop beside an insert through cte of a view #bc88786d
+A: begin tran; with c as (select id, v from w) insert c (id, v) values (5, 5)
+  A: 1 affected
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'OBJECT' and resource_database_id = db_id() and resource_associated_entity_id = object_id('t') and request_mode = 'IX' group by request_mode
+  1 rows [IX|1]
+B: drop table t
+  B waits
+A: commit
+  A: done
+  B: done
+B?
+
+## drop beside an insert through function #cb8b774f
+A: begin tran; insert dbo.f() (id, v) values (5, 5)
+  A: 1 affected
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'OBJECT' and resource_database_id = db_id() and resource_associated_entity_id = object_id('t') and request_mode = 'IX' group by request_mode
+  1 rows [IX|1]
+B: drop table t
+  B waits
+A: commit
+  A: done
+  B: done
+B?
+
+## drop beside an insert through synonym #251bdd2d
+A: begin tran; insert s (id, v) values (5, 5)
+  A: 1 affected
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'OBJECT' and resource_database_id = db_id() and resource_associated_entity_id = object_id('t') and request_mode = 'IX' group by request_mode
+  1 rows [IX|1]
+B: drop table t
+  B waits
+A: commit
+  A: done
+  B: done
+B?
+
+## drop beside an insert through partitioned view #30c5f525
+A: begin tran; insert p (id, v) values (5, 5)
+  A: 1 affected
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'OBJECT' and resource_database_id = db_id() and resource_associated_entity_id = object_id('t') and request_mode = 'IX' group by request_mode
+  1 rows [IX|1]
+B: drop table t
+  B waits
+A: commit
+  A: done
+  B: done
+B?
+
+## drop beside an insert through join view #c2afec33
+A: begin tran; insert j (id, v) values (5, 5)
+  A: 1 affected
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'OBJECT' and resource_database_id = db_id() and resource_associated_entity_id = object_id('t') and request_mode = 'IX' group by request_mode
+  1 rows [IX|1]
+B: drop table t
+  B waits
+A: commit
+  A: done
+  B: done
+B?
+
+## drop beside an insert through insert select #64b88b63
+A: begin tran; insert w (id, v) select 5, 5
+  A: 1 affected
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'OBJECT' and resource_database_id = db_id() and resource_associated_entity_id = object_id('t') and request_mode = 'IX' group by request_mode
+  1 rows [IX|1]
+B: drop table t
+  B waits
+A: commit
+  A: done
+  B: done
+B?
+
+## drop beside an insert through merge #c197ecd9
+A: begin tran; merge w using (values (5, 5)) x (id, v) on w.id = x.id when not matched then insert (id, v) values (x.id, x.v);
+  A: 1 affected
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'OBJECT' and resource_database_id = db_id() and resource_associated_entity_id = object_id('t') and request_mode = 'IX' group by request_mode
+  1 rows [IX|1]
+B: drop table t
+  B waits
+A: commit
+  A: done
+  B: done
+B?
+
+## add column beside an insert through table #431f4b26
+A: begin tran; insert t (id, v) values (5, 5)
+  A: 1 affected
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'OBJECT' and resource_database_id = db_id() and resource_associated_entity_id = object_id('t') and request_mode = 'IX' group by request_mode
+  1 rows [IX|1]
+B: alter table t add z int null
+  B waits
+A: commit
+  A: done
+  B: done
+B?
+
+## add column beside an insert through view #157c5160
+A: begin tran; insert w (id, v) values (5, 5)
+  A: 1 affected
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'OBJECT' and resource_database_id = db_id() and resource_associated_entity_id = object_id('t') and request_mode = 'IX' group by request_mode
+  1 rows [IX|1]
+B: alter table t add z int null
+  B waits
+A: commit
+  A: done
+  B: done
+B?
+
+## add column beside an insert through view of a view #9723f591
+A: begin tran; insert w2 (id, v) values (5, 5)
+  A: 1 affected
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'OBJECT' and resource_database_id = db_id() and resource_associated_entity_id = object_id('t') and request_mode = 'IX' group by request_mode
+  1 rows [IX|1]
+B: alter table t add z int null
+  B waits
+A: commit
+  A: done
+  B: done
+B?
+
+## add column beside an insert through cte #87678db1
+A: begin tran; with c as (select id, v from t) insert c (id, v) values (5, 5)
+  A: 1 affected
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'OBJECT' and resource_database_id = db_id() and resource_associated_entity_id = object_id('t') and request_mode = 'IX' group by request_mode
+  1 rows [IX|1]
+B: alter table t add z int null
+  B waits
+A: commit
+  A: done
+  B: done
+B?
+
+## add column beside an insert through cte of a view #316e83e5
+A: begin tran; with c as (select id, v from w) insert c (id, v) values (5, 5)
+  A: 1 affected
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'OBJECT' and resource_database_id = db_id() and resource_associated_entity_id = object_id('t') and request_mode = 'IX' group by request_mode
+  1 rows [IX|1]
+B: alter table t add z int null
+  B waits
+A: commit
+  A: done
+  B: done
+B?
+
+## add column beside an insert through function #5c36e4f6
+A: begin tran; insert dbo.f() (id, v) values (5, 5)
+  A: 1 affected
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'OBJECT' and resource_database_id = db_id() and resource_associated_entity_id = object_id('t') and request_mode = 'IX' group by request_mode
+  1 rows [IX|1]
+B: alter table t add z int null
+  B waits
+A: commit
+  A: done
+  B: done
+B?
+
+## add column beside an insert through synonym #cf291fec
+A: begin tran; insert s (id, v) values (5, 5)
+  A: 1 affected
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'OBJECT' and resource_database_id = db_id() and resource_associated_entity_id = object_id('t') and request_mode = 'IX' group by request_mode
+  1 rows [IX|1]
+B: alter table t add z int null
+  B waits
+A: commit
+  A: done
+  B: done
+B?
+
+## add column beside an insert through partitioned view #3716542f
+A: begin tran; insert p (id, v) values (5, 5)
+  A: 1 affected
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'OBJECT' and resource_database_id = db_id() and resource_associated_entity_id = object_id('t') and request_mode = 'IX' group by request_mode
+  1 rows [IX|1]
+B: alter table t add z int null
+  B waits
+A: commit
+  A: done
+  B: done
+B?
+
+## add column beside an insert through join view #ddb2988c
+A: begin tran; insert j (id, v) values (5, 5)
+  A: 1 affected
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'OBJECT' and resource_database_id = db_id() and resource_associated_entity_id = object_id('t') and request_mode = 'IX' group by request_mode
+  1 rows [IX|1]
+B: alter table t add z int null
+  B waits
+A: commit
+  A: done
+  B: done
+B?
+
+## add column beside an insert through insert select #c8fe7f83
+A: begin tran; insert w (id, v) select 5, 5
+  A: 1 affected
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'OBJECT' and resource_database_id = db_id() and resource_associated_entity_id = object_id('t') and request_mode = 'IX' group by request_mode
+  1 rows [IX|1]
+B: alter table t add z int null
+  B waits
+A: commit
+  A: done
+  B: done
+B?
+
+## add column beside an insert through merge #cb153230
+A: begin tran; merge w using (values (5, 5)) x (id, v) on w.id = x.id when not matched then insert (id, v) values (x.id, x.v);
+  A: 1 affected
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'OBJECT' and resource_database_id = db_id() and resource_associated_entity_id = object_id('t') and request_mode = 'IX' group by request_mode
+  1 rows [IX|1]
+B: alter table t add z int null
+  B waits
+A: commit
+  A: done
+  B: done
+B?
+
+## create index beside an insert through table #3d2d99b8
+A: begin tran; insert t (id, v) values (5, 5)
+  A: 1 affected
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'OBJECT' and resource_database_id = db_id() and resource_associated_entity_id = object_id('t') and request_mode = 'IX' group by request_mode
+  1 rows [IX|1]
+B: create index ix on t (v)
+  B waits
+A: commit
+  A: done
+  B: done
+B?
+
+## create index beside an insert through view #c2b3496d
+A: begin tran; insert w (id, v) values (5, 5)
+  A: 1 affected
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'OBJECT' and resource_database_id = db_id() and resource_associated_entity_id = object_id('t') and request_mode = 'IX' group by request_mode
+  1 rows [IX|1]
+B: create index ix on t (v)
+  B waits
+A: commit
+  A: done
+  B: done
+B?
+
+## create index beside an insert through view of a view #d3b088d7
+A: begin tran; insert w2 (id, v) values (5, 5)
+  A: 1 affected
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'OBJECT' and resource_database_id = db_id() and resource_associated_entity_id = object_id('t') and request_mode = 'IX' group by request_mode
+  1 rows [IX|1]
+B: create index ix on t (v)
+  B waits
+A: commit
+  A: done
+  B: done
+B?
+
+## create index beside an insert through cte #5b1ee293
+A: begin tran; with c as (select id, v from t) insert c (id, v) values (5, 5)
+  A: 1 affected
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'OBJECT' and resource_database_id = db_id() and resource_associated_entity_id = object_id('t') and request_mode = 'IX' group by request_mode
+  1 rows [IX|1]
+B: create index ix on t (v)
+  B waits
+A: commit
+  A: done
+  B: done
+B?
+
+## create index beside an insert through cte of a view #037920e9
+A: begin tran; with c as (select id, v from w) insert c (id, v) values (5, 5)
+  A: 1 affected
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'OBJECT' and resource_database_id = db_id() and resource_associated_entity_id = object_id('t') and request_mode = 'IX' group by request_mode
+  1 rows [IX|1]
+B: create index ix on t (v)
+  B waits
+A: commit
+  A: done
+  B: done
+B?
+
+## create index beside an insert through function #21a7d808
+A: begin tran; insert dbo.f() (id, v) values (5, 5)
+  A: 1 affected
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'OBJECT' and resource_database_id = db_id() and resource_associated_entity_id = object_id('t') and request_mode = 'IX' group by request_mode
+  1 rows [IX|1]
+B: create index ix on t (v)
+  B waits
+A: commit
+  A: done
+  B: done
+B?
+
+## create index beside an insert through synonym #5b0def7d
+A: begin tran; insert s (id, v) values (5, 5)
+  A: 1 affected
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'OBJECT' and resource_database_id = db_id() and resource_associated_entity_id = object_id('t') and request_mode = 'IX' group by request_mode
+  1 rows [IX|1]
+B: create index ix on t (v)
+  B waits
+A: commit
+  A: done
+  B: done
+B?
+
+## create index beside an insert through partitioned view #b21d1541
+A: begin tran; insert p (id, v) values (5, 5)
+  A: 1 affected
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'OBJECT' and resource_database_id = db_id() and resource_associated_entity_id = object_id('t') and request_mode = 'IX' group by request_mode
+  1 rows [IX|1]
+B: create index ix on t (v)
+  B waits
+A: commit
+  A: done
+  B: done
+B?
+
+## create index beside an insert through join view #1de5ad44
+A: begin tran; insert j (id, v) values (5, 5)
+  A: 1 affected
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'OBJECT' and resource_database_id = db_id() and resource_associated_entity_id = object_id('t') and request_mode = 'IX' group by request_mode
+  1 rows [IX|1]
+B: create index ix on t (v)
+  B waits
+A: commit
+  A: done
+  B: done
+B?
+
+## create index beside an insert through insert select #534d6a1e
+A: begin tran; insert w (id, v) select 5, 5
+  A: 1 affected
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'OBJECT' and resource_database_id = db_id() and resource_associated_entity_id = object_id('t') and request_mode = 'IX' group by request_mode
+  1 rows [IX|1]
+B: create index ix on t (v)
+  B waits
+A: commit
+  A: done
+  B: done
+B?
+
+## create index beside an insert through merge #cbe6186e
+A: begin tran; merge w using (values (5, 5)) x (id, v) on w.id = x.id when not matched then insert (id, v) values (x.id, x.v);
+  A: 1 affected
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'OBJECT' and resource_database_id = db_id() and resource_associated_entity_id = object_id('t') and request_mode = 'IX' group by request_mode
+  1 rows [IX|1]
+B: create index ix on t (v)
+  B waits
+A: commit
+  A: done
+  B: done
+B?
+
+## rename beside an insert through table #7133ad3b
+A: begin tran; insert t (id, v) values (5, 5)
+  A: 1 affected
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'OBJECT' and resource_database_id = db_id() and resource_associated_entity_id = object_id('t') and request_mode = 'IX' group by request_mode
+  1 rows [IX|1]
+B: exec sp_rename 't', 'told'
+  B waits
+A: commit
+  A: done
+  B: done
+B?
+
+## rename beside an insert through view #13b9eb83
+A: begin tran; insert w (id, v) values (5, 5)
+  A: 1 affected
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'OBJECT' and resource_database_id = db_id() and resource_associated_entity_id = object_id('t') and request_mode = 'IX' group by request_mode
+  1 rows [IX|1]
+B: exec sp_rename 't', 'told'
+  B waits
+A: commit
+  A: done
+  B: done
+B?
+
+## rename beside an insert through view of a view #acd26d82
+A: begin tran; insert w2 (id, v) values (5, 5)
+  A: 1 affected
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'OBJECT' and resource_database_id = db_id() and resource_associated_entity_id = object_id('t') and request_mode = 'IX' group by request_mode
+  1 rows [IX|1]
+B: exec sp_rename 't', 'told'
+  B waits
+A: commit
+  A: done
+  B: done
+B?
+
+## rename beside an insert through cte #2350e2e0
+A: begin tran; with c as (select id, v from t) insert c (id, v) values (5, 5)
+  A: 1 affected
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'OBJECT' and resource_database_id = db_id() and resource_associated_entity_id = object_id('t') and request_mode = 'IX' group by request_mode
+  1 rows [IX|1]
+B: exec sp_rename 't', 'told'
+  B waits
+A: commit
+  A: done
+  B: done
+B?
+
+## rename beside an insert through cte of a view #216bb998
+A: begin tran; with c as (select id, v from w) insert c (id, v) values (5, 5)
+  A: 1 affected
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'OBJECT' and resource_database_id = db_id() and resource_associated_entity_id = object_id('t') and request_mode = 'IX' group by request_mode
+  1 rows [IX|1]
+B: exec sp_rename 't', 'told'
+  B waits
+A: commit
+  A: done
+  B: done
+B?
+
+## rename beside an insert through function #3627e027
+A: begin tran; insert dbo.f() (id, v) values (5, 5)
+  A: 1 affected
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'OBJECT' and resource_database_id = db_id() and resource_associated_entity_id = object_id('t') and request_mode = 'IX' group by request_mode
+  1 rows [IX|1]
+B: exec sp_rename 't', 'told'
+  B waits
+A: commit
+  A: done
+  B: done
+B?
+
+## rename beside an insert through synonym #e79d0364
+A: begin tran; insert s (id, v) values (5, 5)
+  A: 1 affected
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'OBJECT' and resource_database_id = db_id() and resource_associated_entity_id = object_id('t') and request_mode = 'IX' group by request_mode
+  1 rows [IX|1]
+B: exec sp_rename 't', 'told'
+  B waits
+A: commit
+  A: done
+  B: done
+B?
+
+## rename beside an insert through partitioned view #d0b368d5
+A: begin tran; insert p (id, v) values (5, 5)
+  A: 1 affected
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'OBJECT' and resource_database_id = db_id() and resource_associated_entity_id = object_id('t') and request_mode = 'IX' group by request_mode
+  1 rows [IX|1]
+B: exec sp_rename 't', 'told'
+  B waits
+A: commit
+  A: done
+  B: done
+B?
+
+## rename beside an insert through join view #2619cfc7
+A: begin tran; insert j (id, v) values (5, 5)
+  A: 1 affected
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'OBJECT' and resource_database_id = db_id() and resource_associated_entity_id = object_id('t') and request_mode = 'IX' group by request_mode
+  1 rows [IX|1]
+B: exec sp_rename 't', 'told'
+  B waits
+A: commit
+  A: done
+  B: done
+B?
+
+## rename beside an insert through insert select #8c9fbbdd
+A: begin tran; insert w (id, v) select 5, 5
+  A: 1 affected
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'OBJECT' and resource_database_id = db_id() and resource_associated_entity_id = object_id('t') and request_mode = 'IX' group by request_mode
+  1 rows [IX|1]
+B: exec sp_rename 't', 'told'
+  B waits
+A: commit
+  A: done
+  B: done
+B?
+
+## rename beside an insert through merge #b3d9615a
+A: begin tran; merge w using (values (5, 5)) x (id, v) on w.id = x.id when not matched then insert (id, v) values (x.id, x.v);
+  A: 1 affected
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'OBJECT' and resource_database_id = db_id() and resource_associated_entity_id = object_id('t') and request_mode = 'IX' group by request_mode
+  1 rows [IX|1]
+B: exec sp_rename 't', 'told'
+  B waits
+A: commit
+  A: done
+  B: done
+B?
+

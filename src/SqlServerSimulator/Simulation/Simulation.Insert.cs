@@ -46,7 +46,7 @@ partial class Simulation
         if (TryResolveFunctionWriteTarget(context, destinationName, out var functionView))
         {
             context.MoveNextRequired();
-            return ProcessViewInsert(functionView, context, top, destinationName);
+            return ProcessViewInsert(functionView, context, top, destinationName, hints: default);
         }
         context.MoveNextRequired();
         Selection.TableHintInfo targetHints = default;
@@ -58,7 +58,7 @@ partial class Simulation
 
         var target = ResolveDmlTarget(context, destinationName, RemoteWriteKind.Insert);
         if (target.View is { } destinationView)
-            return ProcessViewInsert(destinationView, context, top, destinationName);
+            return ProcessViewInsert(destinationView, context, top, destinationName, targetHints);
         if (target.Table is not { } destinationTable)
         {
             ParseMissingInsertTail(context);
@@ -131,7 +131,7 @@ partial class Simulation
     /// in; anything else raises <strong>Msg 4403</strong> /
     /// <strong>Msg 4405</strong> from <see cref="View.RejectionReason"/>.
     /// </summary>
-    private static SimulatedStatementOutcome ProcessViewInsert(View destinationView, ParserContext context, Selection.DmlTopLimit? top, MultiPartName destinationName)
+    private static SimulatedStatementOutcome ProcessViewInsert(View destinationView, ParserContext context, Selection.DmlTopLimit? top, MultiPartName destinationName, Selection.TableHintInfo hints)
     {
         var route = RouteViewWrite(context.Batch, destinationView, TriggerActions.Insert);
         if (route is DmlViewRoute.BaseTable or DmlViewRoute.JoinView)
@@ -145,6 +145,10 @@ partial class Simulation
         // Server 2025).
         if (destinationView is { BaseTable: { } baseTable, UnstoredBody: null } && route != DmlViewRoute.InsteadOf)
             PermissionEnforcement.CheckWhileParsing(context.Batch, CompiledPermissionCheck.BrokenChainWrite("INSERT", destinationView, baseTable));
+        // As an INSERT naming the table does: without it another session drops,
+        // empties or redefines the table under the uncommitted rows.
+        if (route == DmlViewRoute.BaseTable)
+            _ = context.Batch.AcquireDataLockIfApplicable(destinationView.BaseTable!, hints, isWrite: true, readsRows: false);
         return route switch
         {
             DmlViewRoute.InsteadOf => ProcessInsteadOfInsertOnView(destinationView, context, top, destinationName),

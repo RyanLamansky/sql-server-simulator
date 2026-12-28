@@ -647,7 +647,10 @@ partial class Simulation
             throw SimulatedSqlException.PartitionedViewInsertMissingValues(PartitionedViewLabel(partitioned));
         RefuseDistributedPartitionedWrite(batch, plan);
         foreach (var member in plan.Members)
+        {
             FunctionBodyShape.NoteTableWrite(batch, "INSERT", member.Table);
+            _ = batch.AcquireDataLockIfApplicable(member.Table, default, isWrite: true, readsRows: false);
+        }
         if (batch.IsSkipping)
             return new SimulatedNonQuery(0);
 

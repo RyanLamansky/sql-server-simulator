@@ -153,4 +153,31 @@ public sealed class ViewOverChangedObjectsTests
         AreEqual("1:9 2:40", sim.ExecuteScalar("select string_agg(concat(id, ':', b), ' ') within group (order by id) from q"));
         AreEqual(11, sim.ExecuteScalar("select v from m2"));
     }
+
+    /// <summary>
+    /// An uncommitted INSERT holds its table as it is, whatever it names the
+    /// table through (probed 2026-12-28 against SQL Server 2025,
+    /// <c>tools/concurrency</c>, <c>view-inserts</c>).
+    /// </summary>
+    [TestMethod]
+    [DataRow("insert i values (0, 0)")]
+    [DataRow("insert o values (0, 0)")]
+    [DataRow("with q as (select id, v from i) insert q values (0, 0)")]
+    [DataRow("insert dbo.f() values (0, 0)")]
+    [DataRow("insert m values (0, 0, null)")]
+    public void UncommittedInsert_KeepsTheTableFromChanging(string insert)
+    {
+        var sim = Seeded();
+        sim.ExecuteBatches(
+            "create function f() returns table as return select id, v from t",
+            "alter table t add constraint low check (id < 100)",
+            "create table high (id int primary key check (id >= 100), v int, u int)",
+            "create view m as select id, v, u from t union all select id, v, u from high");
+        using var session = sim.CreateOpenConnection();
+        _ = session.CreateCommand($"begin tran; {insert}").ExecuteNonQuery();
+        foreach (var change in new[] { "truncate table t", "drop table t", "alter table t add z int null", "create index ix on t (v)" })
+            _ = sim.AssertSqlError($"set lock_timeout 0; {change}", 1222);
+        _ = session.CreateCommand("commit").ExecuteNonQuery();
+        AreEqual("0:0: 1:10:100 2:20:200 5:50:500", Rows(sim, "t"));
+    }
 }

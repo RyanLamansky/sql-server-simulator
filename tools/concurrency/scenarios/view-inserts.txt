@@ -1,0 +1,25 @@
+-- An uncommitted INSERT that names its table through something else, beside another session's change of the table
+@through: table = insert t (id, v) values (5, 5)
+@through: view = insert w (id, v) values (5, 5)
+@through: view of a view = insert w2 (id, v) values (5, 5)
+@through: cte = with c as (select id, v from t) insert c (id, v) values (5, 5)
+@through: cte of a view = with c as (select id, v from w) insert c (id, v) values (5, 5)
+@through: function = insert dbo.f() (id, v) values (5, 5)
+@through: synonym = insert s (id, v) values (5, 5)
+@through: partitioned view = insert p (id, v) values (5, 5)
+@through: join view = insert j (id, v) values (5, 5)
+@through: insert select = insert w (id, v) select 5, 5
+@through: merge = merge w using (values (5, 5)) x (id, v) on w.id = x.id when not matched then insert (id, v) values (x.id, x.v);
+@change: truncate = truncate table t
+@change: drop = drop table t
+@change: add column = alter table t add z int null
+@change: create index = create index ix on t (v)
+@change: rename = exec sp_rename 't', 'told'
+## {change} beside an insert through {through}
+S: create table t (id int not null primary key check (id < 100), v int); insert t values (1, 1); create table u (id int not null primary key check (id >= 100), v int); create synonym s for t
+S: exec('create view w as select id, v from t'); exec('create view w2 as select id, v from w'); exec('create function f() returns table as return select id, v from t'); exec('create view p as select id, v from t union all select id, v from u'); exec('create view j as select t.id, t.v, u.v uv from t left join u on u.id = t.id')
+A: begin tran; {through}
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'OBJECT' and resource_database_id = db_id() and resource_associated_entity_id = object_id('t') and request_mode = 'IX' group by request_mode
+B: {change}
+A: commit
+B?
