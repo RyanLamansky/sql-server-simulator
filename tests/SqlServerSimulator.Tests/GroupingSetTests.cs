@@ -757,6 +757,15 @@ public sealed class GroupingSetTests
         AreEqual("1|3;2|3;NULL|0", Render("select g, checksum_agg(id) from gs group by rollup(g) order by grouping(g), g"));
     }
 
+    /// <summary>A star's columns are the ones grouped however GROUP BY spells them.</summary>
+    [TestMethod]
+    [DataRow("select * from T group by rollup(AA, BB)", "1|x;1|NULL;2|y;2|NULL;NULL|NULL")]
+    [DataRow("select * from T group by AA, BB with rollup", "1|x;1|NULL;2|y;2|NULL;NULL|NULL")]
+    [DataRow("select t.* from T t group by grouping sets ((T.aa, t.bb), ())", "1|x;2|y;NULL|NULL")]
+    [DataRow("select * from (select Aa, Bb from T) d group by cube(AA, BB) having grouping(aa) = 0", "1|x;1|NULL;2|y;2|NULL")]
+    public void Star_OfColumnsGroupedInAnotherCase(string sql, string expected) =>
+        CollectionAssert.AreEquivalent(expected.Split(';'), Render($"create table T (Aa int, Bb varchar(10)); insert T values (1, 'x'), (2, 'y'); {sql}").Split(';'));
+
     /// <summary>
     /// GROUPING and GROUPING_ID are aggregate-like: a call in the query's own
     /// WHERE is Msg 147, and their results are NOT NULL (probed 2026-10-01

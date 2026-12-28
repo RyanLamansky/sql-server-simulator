@@ -15,12 +15,19 @@ internal sealed partial class Selection
     /// since an unqualified reference that resolves at all is unambiguous.
     /// Shared with the grouped-projection resolver, where matching on the leaf
     /// alone made `p.name` bind to a `b.name` grouping key across a join.
+    /// A name <c>*</c> expanded to (<see cref="MultiPartName.Exact"/>) is
+    /// compared as the written one is, <c>GROUP BY ROLLUP (AA)</c> grouping
+    /// the column <c>Aa</c>.
     /// </summary>
-    internal static bool SourceReferenceMatches(MultiPartName source, MultiPartName term) =>
-        term.LeafIs(source.Leaf)
-        && (term.ImmediateQualifier is null
-            || source.ImmediateQualifier is null
-            || term.QualifierIs(source.ImmediateQualifier));
+    internal static bool SourceReferenceMatches(MultiPartName source, MultiPartName term)
+    {
+        if (term.IsExact)
+            (source, term) = (term, source);
+        return term.LeafIs(source.Leaf)
+            && (term.ImmediateQualifier is null
+                || source.ImmediateQualifier is null
+                || term.QualifierIs(source.ImmediateQualifier));
+    }
 
     /// <summary>
     /// Settles a query's <c>ORDER BY</c> against its select list: refuses a
