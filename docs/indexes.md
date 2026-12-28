@@ -223,7 +223,7 @@ The gate is pure cost policy, and it applies only where the scan is indistinguis
 - **No error moves** — the scan hands every row to the residual WHERE, so the WHERE must open with the keyed equalities and nothing else, each on a non-nullable column read without a conversion that could fail (`KeyedEqualityColumn`), and it then rejects a row outside the bucket before it asks anything that could raise.
   A table under a row-level security filter keeps its seek, since the filter would run over those rows too.
 - **No lock moves** — a table another session is writing keeps its seek where real's plan seeks too, on the clustered key's prefix or by a covering index.
-  A read taking locks of its own (`REPEATABLE READ`, `SERIALIZABLE`, `UPDLOCK` / `XLOCK`, `PAGLOCK`, a joined write's target) keeps its seek, as does a snapshot read, whose scan keeps the version sweep's order, and the UPDATE / DELETE target paths never take the gate.
+  A read taking locks of its own (`REPEATABLE READ`, `SERIALIZABLE`, `UPDLOCK` / `XLOCK`, `PAGLOCK`, a joined write's target) keeps its seek, as does a snapshot read, and the UPDATE / DELETE target paths never take the gate.
   A READ COMMITTED read, which holds no row lock, waits on another session's row the equality rejects once it gives way, as real's scan of the same shape does (probed 2026-10-11 against SQL Server 2025: `SUM(v) … WHERE f = 1` over 2,000 rows, nine in ten at `f = 1`, waited on an uncommitted update of an `f = 2` row; under `REPEATABLE READ` it kept 1,800 key locks, the rows it returned).
 
 `LowCardinalityEqualityTests` pins the rows, their order, the errors and the locks against real's answers; `Tests.Internal/ScanPrefilterTests` guards the trace.
@@ -950,7 +950,9 @@ Measured 2026-10-17 (Release, alternating builds, load average 15–21): `SELECT
 Where the entry would have to be rebuilt from a scan — after a write the journal couldn't keep, a bulk `DELETE` or a rollback of one — the scan asks the heap's order of one pass over its keys instead (`HeapSeekCache.ReadsInKeyOrder`), remembered until the next write, and builds the entry only where a key is out of order: a rebuild puts every key into an index a scan reading in heap order never uses, which a test deleting a table's rows and rolling back paid on every statement.
 With the per-transaction map of deleted rows' images taking one lock stripe and asking `IsEmpty` where every row a rollback let go enumerated it, deleting all 5,000 rows of a two-column table and rolling back went from 8.0 ms to 6.1 ms (`main`: 3.0 ms; Release, measured 2026-10-24), the rest being that map, which a uniqueness check or locking scan of another session waits on, and the row locks.
 A key an entry can't serve — a nullable or a descending column — sorts every row's key once per heap generation instead, NULLs first under an ascending column and last under a descending one.
-A heap keeps write order, as real's allocation-order scan does, and a SNAPSHOT / RCSI read keeps the version sweep's order.
+A heap keeps write order, as real's allocation-order scan does.
+A SNAPSHOT / RCSI read follows the key as well (probed 2026-12-28 against SQL Server 2025, `tools/concurrency`, `versioned-scan-order`): it takes the same order, each row as its version reads, and the rows it sees under another key than they stand at, or that are gone since, come where that key goes (`BatchContext.SnapshotRowsInKeyOrder`).
+EF Core turns `READ_COMMITTED_SNAPSHOT` on in every database it creates, so its queries without an ORDER BY read so.
 
 ### An index that covers the query
 
@@ -992,6 +994,7 @@ Three pieces reproduce it:
   The candidates sorted that way are counted, and the entry is built once they come to the table's rows, sorting a row costing about what building the entry costs per row.
   Without the count, a seek repeated over a table nothing else seeks by its clustered key sorted every time: 10,000 rows of a restored 200,000-row table read in 6.0 ms, where the flag reads them in 2.0 (Release, measured 2026-12-23).
 
+A SNAPSHOT / RCSI seek returns the rows whose key has changed since its snapshot, or that are gone, after the rest, where real has them at their version's key.
 Which index real reads is the optimizer's, and these orders are only real's when the simulator's choice (a whole unique key, else the longest equality prefix, keys before indexes, unless another index leaves far fewer rows) is real's too.
 The main shape where it isn't is an index that doesn't cover the read, below.
 Nor is a heap's RID placement modeled: after a DELETE then INSERT in one transaction real's insert took the deleted row's RID, where the simulator's lands at the heap's end.

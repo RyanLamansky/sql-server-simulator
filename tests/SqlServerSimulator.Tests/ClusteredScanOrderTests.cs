@@ -38,6 +38,54 @@ public sealed class ClusteredScanOrderTests
         AreEqual(expected, Column(simulation, query));
     }
 
+    /// <summary>
+    /// A read under row versioning follows the key too, a row another session
+    /// has moved or deleted since where its version's key goes (probed
+    /// 2026-12-28 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("select 1", "10,20,30,40,50")]
+    [DataRow("update t set k = 45 where k = 10", "10,20,30,40,50")]
+    [DataRow("update t set k = 100 - k", "10,20,30,40,50")]
+    [DataRow("delete t where k = 30; insert t values (35, 'new')", "10,20,30,40,50")]
+    public void VersionedScan_FollowsTheClusteredKey(string open, string expected)
+    {
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery("alter database current set read_committed_snapshot on");
+        _ = simulation.ExecuteNonQuery("create table t (k int primary key, s varchar(9)); insert t values (50, 'a'), (20, 'b'), (40, 'c'); insert t values (10, 'd'), (30, 'e')");
+        AreEqual(expected, Column(simulation, "select k from t"));
+        using var writer = simulation.CreateOpenConnection();
+        using var transaction = writer.BeginTransaction();
+        using var writing = writer.CreateCommand(open);
+        writing.Transaction = transaction;
+        _ = writing.ExecuteNonQuery();
+        AreEqual(expected, Column(simulation, "select k from t"));
+        AreEqual(expected[..5], Column(simulation, "select top 2 k from t"));
+    }
+
+    /// <summary>A snapshot's rows follow the key where the rows standing since lie in its order and they didn't.</summary>
+    [TestMethod]
+    [DataRow("k int primary key", "(30), (10), (20)", "update t set k = 5 where k = 30", "10,20,30")]
+    [DataRow("k int primary key", "(2), (1), (3)", "update t set k = case k when 1 then 2 when 2 then 1 else k end", "1,2,3")]
+    [DataRow("k int not null, primary key (k desc)", "(10), (30), (20)", "update t set k = 40 where k = 10", "30,20,10")]
+    [DataRow("k int null, index c clustered (k)", "(3), (null), (2)", "delete t where k = 3", "NULL,2,3")]
+    public void SnapshotOfRowsMovedSince_FollowsTheClusteredKey(string columns, string rows, string since, string expected)
+    {
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery("alter database current set allow_snapshot_isolation on");
+        _ = simulation.ExecuteNonQuery($"create table t ({columns}); insert t values {rows}");
+        using var reader = simulation.CreateOpenConnection();
+        using var command = reader.CreateCommand("set transaction isolation level snapshot; begin transaction; select count(*) from t");
+        AreEqual(3, command.ExecuteScalar());
+        _ = simulation.ExecuteNonQuery(since);
+        command.CommandText = "select k from t";
+        using var read = command.ExecuteReader();
+        var keys = new List<string>();
+        while (read.Read())
+            keys.Add(read.IsDBNull(0) ? "NULL" : read.GetInt32(0).ToString(System.Globalization.CultureInfo.InvariantCulture));
+        AreEqual(expected, string.Join(",", keys));
+    }
+
     [TestMethod]
     public void TableVariable_ScansByItsKey()
         => AreEqual("1,2", Column(new Simulation(), "declare @t table (a int primary key); insert @t values (2), (1); select a from @t"));

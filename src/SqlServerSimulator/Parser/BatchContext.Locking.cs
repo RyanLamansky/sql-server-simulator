@@ -3362,8 +3362,7 @@ internal sealed partial class BatchContext
                 yield return row;
             yield break;
         }
-        // A clustered table scans in its key's order (see ClusteredScan); a
-        // snapshot read sweeps the heap and its version chains as before.
+        // A clustered table scans in its key's order (see ClusteredScan).
         if (snapshotXid is null && !inPlace && batch.LockingScanOrder(table, out var orderKeys, out var placed, followKeys) is { } clusteredOrder)
         {
             foreach (var row in ScanInKeyOrder(table, batch, plan, clusteredOrder, orderKeys ?? [], orderGeneration, io, addresses, placed))
@@ -3373,7 +3372,7 @@ internal sealed partial class BatchContext
         var heap = table.Heap;
         if (snapshotXid is { } sx)
         {
-            foreach (var (_, _, resolved) in SnapshotRows(table, batch, sx, io, addresses))
+            foreach (var resolved in SnapshotRowsInKeyOrder(table, batch, sx, io, addresses))
                 yield return resolved;
         }
         else
@@ -3643,6 +3642,115 @@ internal sealed partial class BatchContext
             addresses?.Record(resolved, address.PageIndex, address.SlotIndex);
             yield return (address.PageIndex, address.SlotIndex, resolved);
         }
+    }
+
+    /// <summary>
+    /// <see cref="SnapshotRows"/> as a scan returns them: in the clustered
+    /// key's order, as real's scan of the index does under row versioning too
+    /// (probed 2026-12-28 against SQL Server 2025). A row the snapshot sees
+    /// under another key than it stands at, or that is gone since, comes where
+    /// its version's key goes.
+    /// </summary>
+    private static IEnumerable<byte[]> SnapshotRowsInKeyOrder(HeapTable table, BatchContext batch, long snapshotXid, IoTableCounts? io, RowAddressMap? addresses)
+    {
+        if (ClusteredScan.KeyOrdinals(table) is null)
+        {
+            foreach (var (_, _, resolved) in SnapshotRows(table, batch, snapshotXid, io, addresses))
+                yield return resolved;
+            yield break;
+        }
+
+        var places = new ClusteredScan.SeekPlaces(table, [], thenClustered: true);
+        if (!TryListSnapshot(table, batch, snapshotXid, places, out var order, out var elsewhere))
+        {
+            // Another session wrote the table meanwhile: the sweep finds every
+            // row the snapshot sees, and they are sorted.
+            List<(SqlValue[] Place, (int Page, int Slot) Address, byte[] Row)> swept = [];
+            foreach (var (page, slot, resolved) in SnapshotRows(table, batch, snapshotXid, io))
+                swept.Add((places.Of(resolved), (page, slot), resolved));
+            swept.Sort(ByPlace);
+            foreach (var (_, address, row) in swept)
+                yield return Recorded(row, address);
+            yield break;
+        }
+        if (order is null)
+        {
+            foreach (var (_, _, resolved) in SnapshotRows(table, batch, snapshotXid, io, addresses))
+                yield return resolved;
+            yield break;
+        }
+
+        elsewhere.Sort(ByPlace);
+        var ownWrites = new OwnWriteView(batch, table);
+        var reader = batch.Connection.LockOwner;
+        // Grown as the rows are read, or a TOP (1) of a large table pays for all of it.
+        var read = new HashSet<(int Page, int Slot)>(elsewhere.Count);
+        foreach (var (_, address, _) in elsewhere)
+            _ = read.Add(address);
+        var next = 0;
+        var lastPage = -1;
+        foreach (var address in order)
+        {
+            if (!read.Add(address))
+                continue;
+            io?.Enter(address.Page, ref lastPage);
+            var row = ownWrites.TryRead(batch, table, address, out var found) ? found : Storage.VersionStore.RowAt(table, address, snapshotXid, reader);
+            if (row is null)
+                continue;
+            if (next < elsewhere.Count)
+            {
+                var place = places.Of(row);
+                for (; next < elsewhere.Count && places.Compare(elsewhere[next].Place, place) <= 0; next++)
+                    yield return Recorded(elsewhere[next].Row, elsewhere[next].Address);
+            }
+            yield return Recorded(row, address);
+        }
+        for (; next < elsewhere.Count; next++)
+            yield return Recorded(elsewhere[next].Row, elsewhere[next].Address);
+
+        int ByPlace((SqlValue[] Place, (int Page, int Slot) Address, byte[] Row) x, (SqlValue[] Place, (int Page, int Slot) Address, byte[] Row) y) =>
+            places.Compare(x.Place, y.Place) is not 0 and var byPlace ? byPlace : x.Address.CompareTo(y.Address);
+
+        byte[] Recorded(byte[] row, (int Page, int Slot) address)
+        {
+            addresses?.Record(row, address.Page, address.Slot);
+            return row;
+        }
+    }
+
+    /// <summary>
+    /// The rows a snapshot sees, listed at one moment: those standing, by
+    /// address in key order — <paramref name="order"/>, null where the heap is
+    /// in that order and nothing is <paramref name="elsewhere"/> — and those
+    /// that stood under another key, or are gone. False when the table was
+    /// written meanwhile: a delete seen in flight by the one and rolled back
+    /// before the other would be in neither.
+    /// </summary>
+    private static bool TryListSnapshot(
+        HeapTable table, BatchContext batch, long snapshotXid, ClusteredScan.SeekPlaces places,
+        out List<(int Page, int Slot)>? order, out List<(SqlValue[] Place, (int Page, int Slot) Address, byte[] Row)> elsewhere)
+    {
+        var heap = table.Heap;
+        var generation = Volatile.Read(ref heap.MutationGeneration);
+        var reader = batch.Connection.LockOwner;
+        var ownWrites = new OwnWriteView(batch, table);
+        elsewhere = [];
+        foreach (var (address, chain) in heap.RowVersions)
+        {
+            var rid = (address.PageIndex, address.SlotIndex);
+            var noted = ownWrites.TryRead(batch, table, rid, out var found);
+            if (!noted && chain.Read(heap).StandsFor(snapshotXid))
+                continue;
+            _ = heap.TryReadSlot(rid.PageIndex, rid.SlotIndex, out var standing, out var sequence);
+            var seen = noted ? found : Storage.VersionStore.ReadSnapshotSlot(table, rid, standing, sequence, snapshotXid, reader);
+            if (seen is null || ReferenceEquals(seen, standing))
+                continue;
+            var place = places.Of(seen);
+            if (standing is null || places.Compare(place, places.Of(standing)) != 0)
+                elsewhere.Add((place, rid, seen));
+        }
+        order = ClusteredScan.Order(table, out _, keyed: elsewhere.Count != 0);
+        return (order is not null || elsewhere.Count == 0) && Volatile.Read(ref heap.MutationGeneration) == generation;
     }
 
     /// <summary>

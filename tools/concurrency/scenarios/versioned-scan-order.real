@@ -1,0 +1,1728 @@
+## read committed, a key ascending, nothing, committed #340cdc87
+A: set transaction isolation level read committed; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; select 1
+  B: 1 rows [1]
+B: commit
+  B: done
+A: select k, left(s, 5) from t
+  A: 5 rows [10|d 20|b 30|e 40|c 50|a]
+A: select top 2 k from t
+  A: 2 rows [10 20]
+A: select k from t where s <> 'q'
+  A: 5 rows [10 20 30 40 50]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## read committed, a key ascending, nothing, open #cdf8c9b8
+A: set transaction isolation level read committed; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; select 1
+  B: 1 rows [1]
+B: select 1
+  B: 1 rows [1]
+A: select k, left(s, 5) from t
+  A: 5 rows [10|d 20|b 30|e 40|c 50|a]
+A: select top 2 k from t
+  A: 2 rows [10 20]
+A: select k from t where s <> 'q'
+  A: 5 rows [10 20 30 40 50]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## read committed, a key ascending, nothing, rolled back #b1c98dd4
+A: set transaction isolation level read committed; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; select 1
+  B: 1 rows [1]
+B: rollback
+  B: done
+A: select k, left(s, 5) from t
+  A: 5 rows [10|d 20|b 30|e 40|c 50|a]
+A: select top 2 k from t
+  A: 2 rows [10 20]
+A: select k from t where s <> 'q'
+  A: 5 rows [10 20 30 40 50]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## read committed, a key ascending, a key moved ahead, committed #906b9955
+A: set transaction isolation level read committed; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; update t set k = 45 where k = 10
+  B: 1 affected
+B: commit
+  B: done
+A: select k, left(s, 5) from t
+  A: 5 rows [20|b 30|e 40|c 45|d 50|a]
+A: select top 2 k from t
+  A: 2 rows [20 30]
+A: select k from t where s <> 'q'
+  A: 5 rows [20 30 40 45 50]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## read committed, a key ascending, a key moved ahead, open #568ed458
+A: set transaction isolation level read committed; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; update t set k = 45 where k = 10
+  B: 1 affected
+B: select 1
+  B: 1 rows [1]
+A: select k, left(s, 5) from t
+  A: 5 rows [10|d 20|b 30|e 40|c 50|a]
+A: select top 2 k from t
+  A: 2 rows [10 20]
+A: select k from t where s <> 'q'
+  A: 5 rows [10 20 30 40 50]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## read committed, a key ascending, a key moved ahead, rolled back #b32be38b
+A: set transaction isolation level read committed; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; update t set k = 45 where k = 10
+  B: 1 affected
+B: rollback
+  B: done
+A: select k, left(s, 5) from t
+  A: 5 rows [10|d 20|b 30|e 40|c 50|a]
+A: select top 2 k from t
+  A: 2 rows [10 20]
+A: select k from t where s <> 'q'
+  A: 5 rows [10 20 30 40 50]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## read committed, a key ascending, a key moved back, committed #9afa3575
+A: set transaction isolation level read committed; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; update t set k = 5 where k = 50
+  B: 1 affected
+B: commit
+  B: done
+A: select k, left(s, 5) from t
+  A: 5 rows [5|a 10|d 20|b 30|e 40|c]
+A: select top 2 k from t
+  A: 2 rows [5 10]
+A: select k from t where s <> 'q'
+  A: 5 rows [5 10 20 30 40]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## read committed, a key ascending, a key moved back, open #e7bb02aa
+A: set transaction isolation level read committed; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; update t set k = 5 where k = 50
+  B: 1 affected
+B: select 1
+  B: 1 rows [1]
+A: select k, left(s, 5) from t
+  A: 5 rows [10|d 20|b 30|e 40|c 50|a]
+A: select top 2 k from t
+  A: 2 rows [10 20]
+A: select k from t where s <> 'q'
+  A: 5 rows [10 20 30 40 50]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## read committed, a key ascending, a key moved back, rolled back #f6799fbb
+A: set transaction isolation level read committed; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; update t set k = 5 where k = 50
+  B: 1 affected
+B: rollback
+  B: done
+A: select k, left(s, 5) from t
+  A: 5 rows [10|d 20|b 30|e 40|c 50|a]
+A: select top 2 k from t
+  A: 2 rows [10 20]
+A: select k from t where s <> 'q'
+  A: 5 rows [10 20 30 40 50]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## read committed, a key ascending, every key moved, committed #c652ff0e
+A: set transaction isolation level read committed; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; update t set k = 100 - k
+  B: 5 affected
+B: commit
+  B: done
+A: select k, left(s, 5) from t
+  A: 5 rows [50|a 60|c 70|e 80|b 90|d]
+A: select top 2 k from t
+  A: 2 rows [50 60]
+A: select k from t where s <> 'q'
+  A: 5 rows [50 60 70 80 90]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## read committed, a key ascending, every key moved, open #1750345c
+A: set transaction isolation level read committed; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; update t set k = 100 - k
+  B: 5 affected
+B: select 1
+  B: 1 rows [1]
+A: select k, left(s, 5) from t
+  A: 5 rows [10|d 20|b 30|e 40|c 50|a]
+A: select top 2 k from t
+  A: 2 rows [10 20]
+A: select k from t where s <> 'q'
+  A: 5 rows [10 20 30 40 50]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## read committed, a key ascending, every key moved, rolled back #bab39f04
+A: set transaction isolation level read committed; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; update t set k = 100 - k
+  B: 5 affected
+B: rollback
+  B: done
+A: select k, left(s, 5) from t
+  A: 5 rows [10|d 20|b 30|e 40|c 50|a]
+A: select top 2 k from t
+  A: 2 rows [10 20]
+A: select k from t where s <> 'q'
+  A: 5 rows [10 20 30 40 50]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## read committed, a key ascending, a row deleted, committed #1bef815c
+A: set transaction isolation level read committed; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; delete t where k = 30
+  B: 1 affected
+B: commit
+  B: done
+A: select k, left(s, 5) from t
+  A: 4 rows [10|d 20|b 40|c 50|a]
+A: select top 2 k from t
+  A: 2 rows [10 20]
+A: select k from t where s <> 'q'
+  A: 4 rows [10 20 40 50]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## read committed, a key ascending, a row deleted, open #b2acb32b
+A: set transaction isolation level read committed; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; delete t where k = 30
+  B: 1 affected
+B: select 1
+  B: 1 rows [1]
+A: select k, left(s, 5) from t
+  A: 5 rows [10|d 20|b 30|e 40|c 50|a]
+A: select top 2 k from t
+  A: 2 rows [10 20]
+A: select k from t where s <> 'q'
+  A: 5 rows [10 20 30 40 50]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## read committed, a key ascending, a row deleted, rolled back #e705afee
+A: set transaction isolation level read committed; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; delete t where k = 30
+  B: 1 affected
+B: rollback
+  B: done
+A: select k, left(s, 5) from t
+  A: 5 rows [10|d 20|b 30|e 40|c 50|a]
+A: select top 2 k from t
+  A: 2 rows [10 20]
+A: select k from t where s <> 'q'
+  A: 5 rows [10 20 30 40 50]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## read committed, a key ascending, a row deleted and put back, committed #fe5a699c
+A: set transaction isolation level read committed; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; delete t where k = 20; insert t values (20, 'again')
+  B: 2 affected
+B: commit
+  B: done
+A: select k, left(s, 5) from t
+  A: 5 rows [10|d 20|again 30|e 40|c 50|a]
+A: select top 2 k from t
+  A: 2 rows [10 20]
+A: select k from t where s <> 'q'
+  A: 5 rows [10 20 30 40 50]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## read committed, a key ascending, a row deleted and put back, open #4aec3454
+A: set transaction isolation level read committed; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; delete t where k = 20; insert t values (20, 'again')
+  B: 2 affected
+B: select 1
+  B: 1 rows [1]
+A: select k, left(s, 5) from t
+  A: 5 rows [10|d 20|b 30|e 40|c 50|a]
+A: select top 2 k from t
+  A: 2 rows [10 20]
+A: select k from t where s <> 'q'
+  A: 5 rows [10 20 30 40 50]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## read committed, a key ascending, a row deleted and put back, rolled back #53051750
+A: set transaction isolation level read committed; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; delete t where k = 20; insert t values (20, 'again')
+  B: 2 affected
+B: rollback
+  B: done
+A: select k, left(s, 5) from t
+  A: 5 rows [10|d 20|b 30|e 40|c 50|a]
+A: select top 2 k from t
+  A: 2 rows [10 20]
+A: select k from t where s <> 'q'
+  A: 5 rows [10 20 30 40 50]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## read committed, a key ascending, rows inserted between, committed #5ed20c32
+A: set transaction isolation level read committed; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; insert t values (35, 'new'), (15, 'new')
+  B: 2 affected
+B: commit
+  B: done
+A: select k, left(s, 5) from t
+  A: 7 rows [10|d 15|new 20|b 30|e 35|new 40|c 50|a]
+A: select top 2 k from t
+  A: 2 rows [10 15]
+A: select k from t where s <> 'q'
+  A: 7 rows [10 15 20 30 35 40 50]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## read committed, a key ascending, rows inserted between, open #c1610fcf
+A: set transaction isolation level read committed; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; insert t values (35, 'new'), (15, 'new')
+  B: 2 affected
+B: select 1
+  B: 1 rows [1]
+A: select k, left(s, 5) from t
+  A: 5 rows [10|d 20|b 30|e 40|c 50|a]
+A: select top 2 k from t
+  A: 2 rows [10 20]
+A: select k from t where s <> 'q'
+  A: 5 rows [10 20 30 40 50]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## read committed, a key ascending, rows inserted between, rolled back #f02ec58a
+A: set transaction isolation level read committed; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; insert t values (35, 'new'), (15, 'new')
+  B: 2 affected
+B: rollback
+  B: done
+A: select k, left(s, 5) from t
+  A: 5 rows [10|d 20|b 30|e 40|c 50|a]
+A: select top 2 k from t
+  A: 2 rows [10 20]
+A: select k from t where s <> 'q'
+  A: 5 rows [10 20 30 40 50]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## read committed, a key ascending, a row rewritten longer, committed #56d0ae22
+A: set transaction isolation level read committed; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; update t set s = replicate('x', 3000) where k = 10
+  B: 1 affected
+B: commit
+  B: done
+A: select k, left(s, 5) from t
+  A: 5 rows [10|xxxxx 20|b 30|e 40|c 50|a]
+A: select top 2 k from t
+  A: 2 rows [10 20]
+A: select k from t where s <> 'q'
+  A: 5 rows [10 20 30 40 50]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## read committed, a key ascending, a row rewritten longer, open #5dfd49bd
+A: set transaction isolation level read committed; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; update t set s = replicate('x', 3000) where k = 10
+  B: 1 affected
+B: select 1
+  B: 1 rows [1]
+A: select k, left(s, 5) from t
+  A: 5 rows [10|d 20|b 30|e 40|c 50|a]
+A: select top 2 k from t
+  A: 2 rows [10 20]
+A: select k from t where s <> 'q'
+  A: 5 rows [10 20 30 40 50]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## read committed, a key ascending, a row rewritten longer, rolled back #97d68502
+A: set transaction isolation level read committed; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; update t set s = replicate('x', 3000) where k = 10
+  B: 1 affected
+B: rollback
+  B: done
+A: select k, left(s, 5) from t
+  A: 5 rows [10|d 20|b 30|e 40|c 50|a]
+A: select top 2 k from t
+  A: 2 rows [10 20]
+A: select k from t where s <> 'q'
+  A: 5 rows [10 20 30 40 50]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## read committed, a key descending, nothing, committed #ab6c2333
+A: set transaction isolation level read committed; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; select 1
+  B: 1 rows [1]
+B: commit
+  B: done
+A: select k, left(s, 5) from t
+  A: 5 rows [50|a 40|c 30|e 20|b 10|d]
+A: select top 2 k from t
+  A: 2 rows [50 40]
+A: select k from t where s <> 'q'
+  A: 5 rows [50 40 30 20 10]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## read committed, a key descending, nothing, open #37948e6a
+A: set transaction isolation level read committed; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; select 1
+  B: 1 rows [1]
+B: select 1
+  B: 1 rows [1]
+A: select k, left(s, 5) from t
+  A: 5 rows [50|a 40|c 30|e 20|b 10|d]
+A: select top 2 k from t
+  A: 2 rows [50 40]
+A: select k from t where s <> 'q'
+  A: 5 rows [50 40 30 20 10]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## read committed, a key descending, nothing, rolled back #062a5a19
+A: set transaction isolation level read committed; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; select 1
+  B: 1 rows [1]
+B: rollback
+  B: done
+A: select k, left(s, 5) from t
+  A: 5 rows [50|a 40|c 30|e 20|b 10|d]
+A: select top 2 k from t
+  A: 2 rows [50 40]
+A: select k from t where s <> 'q'
+  A: 5 rows [50 40 30 20 10]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## read committed, a key descending, a key moved ahead, committed #b211496b
+A: set transaction isolation level read committed; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; update t set k = 45 where k = 10
+  B: 1 affected
+B: commit
+  B: done
+A: select k, left(s, 5) from t
+  A: 5 rows [50|a 45|d 40|c 30|e 20|b]
+A: select top 2 k from t
+  A: 2 rows [50 45]
+A: select k from t where s <> 'q'
+  A: 5 rows [50 45 40 30 20]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## read committed, a key descending, a key moved ahead, open #f75d2bba
+A: set transaction isolation level read committed; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; update t set k = 45 where k = 10
+  B: 1 affected
+B: select 1
+  B: 1 rows [1]
+A: select k, left(s, 5) from t
+  A: 5 rows [50|a 40|c 30|e 20|b 10|d]
+A: select top 2 k from t
+  A: 2 rows [50 40]
+A: select k from t where s <> 'q'
+  A: 5 rows [50 40 30 20 10]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## read committed, a key descending, a key moved ahead, rolled back #fde2eb64
+A: set transaction isolation level read committed; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; update t set k = 45 where k = 10
+  B: 1 affected
+B: rollback
+  B: done
+A: select k, left(s, 5) from t
+  A: 5 rows [50|a 40|c 30|e 20|b 10|d]
+A: select top 2 k from t
+  A: 2 rows [50 40]
+A: select k from t where s <> 'q'
+  A: 5 rows [50 40 30 20 10]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## read committed, a key descending, a key moved back, committed #db9ac58e
+A: set transaction isolation level read committed; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; update t set k = 5 where k = 50
+  B: 1 affected
+B: commit
+  B: done
+A: select k, left(s, 5) from t
+  A: 5 rows [40|c 30|e 20|b 10|d 5|a]
+A: select top 2 k from t
+  A: 2 rows [40 30]
+A: select k from t where s <> 'q'
+  A: 5 rows [40 30 20 10 5]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## read committed, a key descending, a key moved back, open #29ecf437
+A: set transaction isolation level read committed; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; update t set k = 5 where k = 50
+  B: 1 affected
+B: select 1
+  B: 1 rows [1]
+A: select k, left(s, 5) from t
+  A: 5 rows [50|a 40|c 30|e 20|b 10|d]
+A: select top 2 k from t
+  A: 2 rows [50 40]
+A: select k from t where s <> 'q'
+  A: 5 rows [50 40 30 20 10]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## read committed, a key descending, a key moved back, rolled back #279186bf
+A: set transaction isolation level read committed; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; update t set k = 5 where k = 50
+  B: 1 affected
+B: rollback
+  B: done
+A: select k, left(s, 5) from t
+  A: 5 rows [50|a 40|c 30|e 20|b 10|d]
+A: select top 2 k from t
+  A: 2 rows [50 40]
+A: select k from t where s <> 'q'
+  A: 5 rows [50 40 30 20 10]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## read committed, a key descending, every key moved, committed #66bdf86c
+A: set transaction isolation level read committed; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; update t set k = 100 - k
+  B: 5 affected
+B: commit
+  B: done
+A: select k, left(s, 5) from t
+  A: 5 rows [90|d 80|b 70|e 60|c 50|a]
+A: select top 2 k from t
+  A: 2 rows [90 80]
+A: select k from t where s <> 'q'
+  A: 5 rows [90 80 70 60 50]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## read committed, a key descending, every key moved, open #d7110df5
+A: set transaction isolation level read committed; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; update t set k = 100 - k
+  B: 5 affected
+B: select 1
+  B: 1 rows [1]
+A: select k, left(s, 5) from t
+  A: 5 rows [50|a 40|c 30|e 20|b 10|d]
+A: select top 2 k from t
+  A: 2 rows [50 40]
+A: select k from t where s <> 'q'
+  A: 5 rows [50 40 30 20 10]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## read committed, a key descending, every key moved, rolled back #1a32d112
+A: set transaction isolation level read committed; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; update t set k = 100 - k
+  B: 5 affected
+B: rollback
+  B: done
+A: select k, left(s, 5) from t
+  A: 5 rows [50|a 40|c 30|e 20|b 10|d]
+A: select top 2 k from t
+  A: 2 rows [50 40]
+A: select k from t where s <> 'q'
+  A: 5 rows [50 40 30 20 10]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## read committed, a key descending, a row deleted, committed #e89e2942
+A: set transaction isolation level read committed; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; delete t where k = 30
+  B: 1 affected
+B: commit
+  B: done
+A: select k, left(s, 5) from t
+  A: 4 rows [50|a 40|c 20|b 10|d]
+A: select top 2 k from t
+  A: 2 rows [50 40]
+A: select k from t where s <> 'q'
+  A: 4 rows [50 40 20 10]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## read committed, a key descending, a row deleted, open #15fbed0f
+A: set transaction isolation level read committed; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; delete t where k = 30
+  B: 1 affected
+B: select 1
+  B: 1 rows [1]
+A: select k, left(s, 5) from t
+  A: 5 rows [50|a 40|c 30|e 20|b 10|d]
+A: select top 2 k from t
+  A: 2 rows [50 40]
+A: select k from t where s <> 'q'
+  A: 5 rows [50 40 30 20 10]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## read committed, a key descending, a row deleted, rolled back #fc687f2f
+A: set transaction isolation level read committed; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; delete t where k = 30
+  B: 1 affected
+B: rollback
+  B: done
+A: select k, left(s, 5) from t
+  A: 5 rows [50|a 40|c 30|e 20|b 10|d]
+A: select top 2 k from t
+  A: 2 rows [50 40]
+A: select k from t where s <> 'q'
+  A: 5 rows [50 40 30 20 10]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## read committed, a key descending, a row deleted and put back, committed #7f1bf7cf
+A: set transaction isolation level read committed; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; delete t where k = 20; insert t values (20, 'again')
+  B: 2 affected
+B: commit
+  B: done
+A: select k, left(s, 5) from t
+  A: 5 rows [50|a 40|c 30|e 20|again 10|d]
+A: select top 2 k from t
+  A: 2 rows [50 40]
+A: select k from t where s <> 'q'
+  A: 5 rows [50 40 30 20 10]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## read committed, a key descending, a row deleted and put back, open #27851264
+A: set transaction isolation level read committed; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; delete t where k = 20; insert t values (20, 'again')
+  B: 2 affected
+B: select 1
+  B: 1 rows [1]
+A: select k, left(s, 5) from t
+  A: 5 rows [50|a 40|c 30|e 20|b 10|d]
+A: select top 2 k from t
+  A: 2 rows [50 40]
+A: select k from t where s <> 'q'
+  A: 5 rows [50 40 30 20 10]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## read committed, a key descending, a row deleted and put back, rolled back #63cab400
+A: set transaction isolation level read committed; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; delete t where k = 20; insert t values (20, 'again')
+  B: 2 affected
+B: rollback
+  B: done
+A: select k, left(s, 5) from t
+  A: 5 rows [50|a 40|c 30|e 20|b 10|d]
+A: select top 2 k from t
+  A: 2 rows [50 40]
+A: select k from t where s <> 'q'
+  A: 5 rows [50 40 30 20 10]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## read committed, a key descending, rows inserted between, committed #e25b730e
+A: set transaction isolation level read committed; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; insert t values (35, 'new'), (15, 'new')
+  B: 2 affected
+B: commit
+  B: done
+A: select k, left(s, 5) from t
+  A: 7 rows [50|a 40|c 35|new 30|e 20|b 15|new 10|d]
+A: select top 2 k from t
+  A: 2 rows [50 40]
+A: select k from t where s <> 'q'
+  A: 7 rows [50 40 35 30 20 15 10]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## read committed, a key descending, rows inserted between, open #18d6cc16
+A: set transaction isolation level read committed; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; insert t values (35, 'new'), (15, 'new')
+  B: 2 affected
+B: select 1
+  B: 1 rows [1]
+A: select k, left(s, 5) from t
+  A: 5 rows [50|a 40|c 30|e 20|b 10|d]
+A: select top 2 k from t
+  A: 2 rows [50 40]
+A: select k from t where s <> 'q'
+  A: 5 rows [50 40 30 20 10]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## read committed, a key descending, rows inserted between, rolled back #f4ca9d6b
+A: set transaction isolation level read committed; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; insert t values (35, 'new'), (15, 'new')
+  B: 2 affected
+B: rollback
+  B: done
+A: select k, left(s, 5) from t
+  A: 5 rows [50|a 40|c 30|e 20|b 10|d]
+A: select top 2 k from t
+  A: 2 rows [50 40]
+A: select k from t where s <> 'q'
+  A: 5 rows [50 40 30 20 10]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## read committed, a key descending, a row rewritten longer, committed #9f4cfa4b
+A: set transaction isolation level read committed; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; update t set s = replicate('x', 3000) where k = 10
+  B: 1 affected
+B: commit
+  B: done
+A: select k, left(s, 5) from t
+  A: 5 rows [50|a 40|c 30|e 20|b 10|xxxxx]
+A: select top 2 k from t
+  A: 2 rows [50 40]
+A: select k from t where s <> 'q'
+  A: 5 rows [50 40 30 20 10]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## read committed, a key descending, a row rewritten longer, open #5ec21808
+A: set transaction isolation level read committed; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; update t set s = replicate('x', 3000) where k = 10
+  B: 1 affected
+B: select 1
+  B: 1 rows [1]
+A: select k, left(s, 5) from t
+  A: 5 rows [50|a 40|c 30|e 20|b 10|d]
+A: select top 2 k from t
+  A: 2 rows [50 40]
+A: select k from t where s <> 'q'
+  A: 5 rows [50 40 30 20 10]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## read committed, a key descending, a row rewritten longer, rolled back #8d476e72
+A: set transaction isolation level read committed; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; update t set s = replicate('x', 3000) where k = 10
+  B: 1 affected
+B: rollback
+  B: done
+A: select k, left(s, 5) from t
+  A: 5 rows [50|a 40|c 30|e 20|b 10|d]
+A: select top 2 k from t
+  A: 2 rows [50 40]
+A: select k from t where s <> 'q'
+  A: 5 rows [50 40 30 20 10]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## snapshot, a key ascending, nothing, committed #2fef442c
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; select 1
+  B: 1 rows [1]
+B: commit
+  B: done
+A: select k, left(s, 5) from t
+  A: 5 rows [10|d 20|b 30|e 40|c 50|a]
+A: select top 2 k from t
+  A: 2 rows [10 20]
+A: select k from t where s <> 'q'
+  A: 5 rows [10 20 30 40 50]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## snapshot, a key ascending, nothing, open #e988555d
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; select 1
+  B: 1 rows [1]
+B: select 1
+  B: 1 rows [1]
+A: select k, left(s, 5) from t
+  A: 5 rows [10|d 20|b 30|e 40|c 50|a]
+A: select top 2 k from t
+  A: 2 rows [10 20]
+A: select k from t where s <> 'q'
+  A: 5 rows [10 20 30 40 50]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## snapshot, a key ascending, nothing, rolled back #86a070de
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; select 1
+  B: 1 rows [1]
+B: rollback
+  B: done
+A: select k, left(s, 5) from t
+  A: 5 rows [10|d 20|b 30|e 40|c 50|a]
+A: select top 2 k from t
+  A: 2 rows [10 20]
+A: select k from t where s <> 'q'
+  A: 5 rows [10 20 30 40 50]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## snapshot, a key ascending, a key moved ahead, committed #ccd2e963
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; update t set k = 45 where k = 10
+  B: 1 affected
+B: commit
+  B: done
+A: select k, left(s, 5) from t
+  A: 5 rows [10|d 20|b 30|e 40|c 50|a]
+A: select top 2 k from t
+  A: 2 rows [10 20]
+A: select k from t where s <> 'q'
+  A: 5 rows [10 20 30 40 50]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## snapshot, a key ascending, a key moved ahead, open #ae1a1892
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; update t set k = 45 where k = 10
+  B: 1 affected
+B: select 1
+  B: 1 rows [1]
+A: select k, left(s, 5) from t
+  A: 5 rows [10|d 20|b 30|e 40|c 50|a]
+A: select top 2 k from t
+  A: 2 rows [10 20]
+A: select k from t where s <> 'q'
+  A: 5 rows [10 20 30 40 50]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## snapshot, a key ascending, a key moved ahead, rolled back #515b3ec6
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; update t set k = 45 where k = 10
+  B: 1 affected
+B: rollback
+  B: done
+A: select k, left(s, 5) from t
+  A: 5 rows [10|d 20|b 30|e 40|c 50|a]
+A: select top 2 k from t
+  A: 2 rows [10 20]
+A: select k from t where s <> 'q'
+  A: 5 rows [10 20 30 40 50]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## snapshot, a key ascending, a key moved back, committed #98b46610
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; update t set k = 5 where k = 50
+  B: 1 affected
+B: commit
+  B: done
+A: select k, left(s, 5) from t
+  A: 5 rows [10|d 20|b 30|e 40|c 50|a]
+A: select top 2 k from t
+  A: 2 rows [10 20]
+A: select k from t where s <> 'q'
+  A: 5 rows [10 20 30 40 50]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## snapshot, a key ascending, a key moved back, open #30d95135
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; update t set k = 5 where k = 50
+  B: 1 affected
+B: select 1
+  B: 1 rows [1]
+A: select k, left(s, 5) from t
+  A: 5 rows [10|d 20|b 30|e 40|c 50|a]
+A: select top 2 k from t
+  A: 2 rows [10 20]
+A: select k from t where s <> 'q'
+  A: 5 rows [10 20 30 40 50]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## snapshot, a key ascending, a key moved back, rolled back #6d5f349b
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; update t set k = 5 where k = 50
+  B: 1 affected
+B: rollback
+  B: done
+A: select k, left(s, 5) from t
+  A: 5 rows [10|d 20|b 30|e 40|c 50|a]
+A: select top 2 k from t
+  A: 2 rows [10 20]
+A: select k from t where s <> 'q'
+  A: 5 rows [10 20 30 40 50]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## snapshot, a key ascending, every key moved, committed #2877f1b2
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; update t set k = 100 - k
+  B: 5 affected
+B: commit
+  B: done
+A: select k, left(s, 5) from t
+  A: 5 rows [10|d 20|b 30|e 40|c 50|a]
+A: select top 2 k from t
+  A: 2 rows [10 20]
+A: select k from t where s <> 'q'
+  A: 5 rows [10 20 30 40 50]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## snapshot, a key ascending, every key moved, open #35a9daab
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; update t set k = 100 - k
+  B: 5 affected
+B: select 1
+  B: 1 rows [1]
+A: select k, left(s, 5) from t
+  A: 5 rows [10|d 20|b 30|e 40|c 50|a]
+A: select top 2 k from t
+  A: 2 rows [10 20]
+A: select k from t where s <> 'q'
+  A: 5 rows [10 20 30 40 50]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## snapshot, a key ascending, every key moved, rolled back #29b866f6
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; update t set k = 100 - k
+  B: 5 affected
+B: rollback
+  B: done
+A: select k, left(s, 5) from t
+  A: 5 rows [10|d 20|b 30|e 40|c 50|a]
+A: select top 2 k from t
+  A: 2 rows [10 20]
+A: select k from t where s <> 'q'
+  A: 5 rows [10 20 30 40 50]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## snapshot, a key ascending, a row deleted, committed #6e45f832
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; delete t where k = 30
+  B: 1 affected
+B: commit
+  B: done
+A: select k, left(s, 5) from t
+  A: 5 rows [10|d 20|b 30|e 40|c 50|a]
+A: select top 2 k from t
+  A: 2 rows [10 20]
+A: select k from t where s <> 'q'
+  A: 5 rows [10 20 30 40 50]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## snapshot, a key ascending, a row deleted, open #40bf2783
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; delete t where k = 30
+  B: 1 affected
+B: select 1
+  B: 1 rows [1]
+A: select k, left(s, 5) from t
+  A: 5 rows [10|d 20|b 30|e 40|c 50|a]
+A: select top 2 k from t
+  A: 2 rows [10 20]
+A: select k from t where s <> 'q'
+  A: 5 rows [10 20 30 40 50]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## snapshot, a key ascending, a row deleted, rolled back #35eda7e0
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; delete t where k = 30
+  B: 1 affected
+B: rollback
+  B: done
+A: select k, left(s, 5) from t
+  A: 5 rows [10|d 20|b 30|e 40|c 50|a]
+A: select top 2 k from t
+  A: 2 rows [10 20]
+A: select k from t where s <> 'q'
+  A: 5 rows [10 20 30 40 50]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## snapshot, a key ascending, a row deleted and put back, committed #f0dba96b
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; delete t where k = 20; insert t values (20, 'again')
+  B: 2 affected
+B: commit
+  B: done
+A: select k, left(s, 5) from t
+  A: 5 rows [10|d 20|b 30|e 40|c 50|a]
+A: select top 2 k from t
+  A: 2 rows [10 20]
+A: select k from t where s <> 'q'
+  A: 5 rows [10 20 30 40 50]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## snapshot, a key ascending, a row deleted and put back, open #7d0554d5
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; delete t where k = 20; insert t values (20, 'again')
+  B: 2 affected
+B: select 1
+  B: 1 rows [1]
+A: select k, left(s, 5) from t
+  A: 5 rows [10|d 20|b 30|e 40|c 50|a]
+A: select top 2 k from t
+  A: 2 rows [10 20]
+A: select k from t where s <> 'q'
+  A: 5 rows [10 20 30 40 50]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## snapshot, a key ascending, a row deleted and put back, rolled back #aae37f85
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; delete t where k = 20; insert t values (20, 'again')
+  B: 2 affected
+B: rollback
+  B: done
+A: select k, left(s, 5) from t
+  A: 5 rows [10|d 20|b 30|e 40|c 50|a]
+A: select top 2 k from t
+  A: 2 rows [10 20]
+A: select k from t where s <> 'q'
+  A: 5 rows [10 20 30 40 50]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## snapshot, a key ascending, rows inserted between, committed #d8a90d3f
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; insert t values (35, 'new'), (15, 'new')
+  B: 2 affected
+B: commit
+  B: done
+A: select k, left(s, 5) from t
+  A: 5 rows [10|d 20|b 30|e 40|c 50|a]
+A: select top 2 k from t
+  A: 2 rows [10 20]
+A: select k from t where s <> 'q'
+  A: 5 rows [10 20 30 40 50]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## snapshot, a key ascending, rows inserted between, open #5606029c
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; insert t values (35, 'new'), (15, 'new')
+  B: 2 affected
+B: select 1
+  B: 1 rows [1]
+A: select k, left(s, 5) from t
+  A: 5 rows [10|d 20|b 30|e 40|c 50|a]
+A: select top 2 k from t
+  A: 2 rows [10 20]
+A: select k from t where s <> 'q'
+  A: 5 rows [10 20 30 40 50]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## snapshot, a key ascending, rows inserted between, rolled back #ed7ab463
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; insert t values (35, 'new'), (15, 'new')
+  B: 2 affected
+B: rollback
+  B: done
+A: select k, left(s, 5) from t
+  A: 5 rows [10|d 20|b 30|e 40|c 50|a]
+A: select top 2 k from t
+  A: 2 rows [10 20]
+A: select k from t where s <> 'q'
+  A: 5 rows [10 20 30 40 50]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## snapshot, a key ascending, a row rewritten longer, committed #b660a73c
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; update t set s = replicate('x', 3000) where k = 10
+  B: 1 affected
+B: commit
+  B: done
+A: select k, left(s, 5) from t
+  A: 5 rows [10|d 20|b 30|e 40|c 50|a]
+A: select top 2 k from t
+  A: 2 rows [10 20]
+A: select k from t where s <> 'q'
+  A: 5 rows [10 20 30 40 50]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## snapshot, a key ascending, a row rewritten longer, open #8d1fd342
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; update t set s = replicate('x', 3000) where k = 10
+  B: 1 affected
+B: select 1
+  B: 1 rows [1]
+A: select k, left(s, 5) from t
+  A: 5 rows [10|d 20|b 30|e 40|c 50|a]
+A: select top 2 k from t
+  A: 2 rows [10 20]
+A: select k from t where s <> 'q'
+  A: 5 rows [10 20 30 40 50]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## snapshot, a key ascending, a row rewritten longer, rolled back #579d865b
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; update t set s = replicate('x', 3000) where k = 10
+  B: 1 affected
+B: rollback
+  B: done
+A: select k, left(s, 5) from t
+  A: 5 rows [10|d 20|b 30|e 40|c 50|a]
+A: select top 2 k from t
+  A: 2 rows [10 20]
+A: select k from t where s <> 'q'
+  A: 5 rows [10 20 30 40 50]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## snapshot, a key descending, nothing, committed #afc91526
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; select 1
+  B: 1 rows [1]
+B: commit
+  B: done
+A: select k, left(s, 5) from t
+  A: 5 rows [50|a 40|c 30|e 20|b 10|d]
+A: select top 2 k from t
+  A: 2 rows [50 40]
+A: select k from t where s <> 'q'
+  A: 5 rows [50 40 30 20 10]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## snapshot, a key descending, nothing, open #cf5a3414
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; select 1
+  B: 1 rows [1]
+B: select 1
+  B: 1 rows [1]
+A: select k, left(s, 5) from t
+  A: 5 rows [50|a 40|c 30|e 20|b 10|d]
+A: select top 2 k from t
+  A: 2 rows [50 40]
+A: select k from t where s <> 'q'
+  A: 5 rows [50 40 30 20 10]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## snapshot, a key descending, nothing, rolled back #d51e5eb5
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; select 1
+  B: 1 rows [1]
+B: rollback
+  B: done
+A: select k, left(s, 5) from t
+  A: 5 rows [50|a 40|c 30|e 20|b 10|d]
+A: select top 2 k from t
+  A: 2 rows [50 40]
+A: select k from t where s <> 'q'
+  A: 5 rows [50 40 30 20 10]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## snapshot, a key descending, a key moved ahead, committed #db7a818b
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; update t set k = 45 where k = 10
+  B: 1 affected
+B: commit
+  B: done
+A: select k, left(s, 5) from t
+  A: 5 rows [50|a 40|c 30|e 20|b 10|d]
+A: select top 2 k from t
+  A: 2 rows [50 40]
+A: select k from t where s <> 'q'
+  A: 5 rows [50 40 30 20 10]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## snapshot, a key descending, a key moved ahead, open #f14a5a62
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; update t set k = 45 where k = 10
+  B: 1 affected
+B: select 1
+  B: 1 rows [1]
+A: select k, left(s, 5) from t
+  A: 5 rows [50|a 40|c 30|e 20|b 10|d]
+A: select top 2 k from t
+  A: 2 rows [50 40]
+A: select k from t where s <> 'q'
+  A: 5 rows [50 40 30 20 10]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## snapshot, a key descending, a key moved ahead, rolled back #1b7194e0
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; update t set k = 45 where k = 10
+  B: 1 affected
+B: rollback
+  B: done
+A: select k, left(s, 5) from t
+  A: 5 rows [50|a 40|c 30|e 20|b 10|d]
+A: select top 2 k from t
+  A: 2 rows [50 40]
+A: select k from t where s <> 'q'
+  A: 5 rows [50 40 30 20 10]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## snapshot, a key descending, a key moved back, committed #a6c03691
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; update t set k = 5 where k = 50
+  B: 1 affected
+B: commit
+  B: done
+A: select k, left(s, 5) from t
+  A: 5 rows [50|a 40|c 30|e 20|b 10|d]
+A: select top 2 k from t
+  A: 2 rows [50 40]
+A: select k from t where s <> 'q'
+  A: 5 rows [50 40 30 20 10]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## snapshot, a key descending, a key moved back, open #8231a4a7
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; update t set k = 5 where k = 50
+  B: 1 affected
+B: select 1
+  B: 1 rows [1]
+A: select k, left(s, 5) from t
+  A: 5 rows [50|a 40|c 30|e 20|b 10|d]
+A: select top 2 k from t
+  A: 2 rows [50 40]
+A: select k from t where s <> 'q'
+  A: 5 rows [50 40 30 20 10]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## snapshot, a key descending, a key moved back, rolled back #8d2ea668
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; update t set k = 5 where k = 50
+  B: 1 affected
+B: rollback
+  B: done
+A: select k, left(s, 5) from t
+  A: 5 rows [50|a 40|c 30|e 20|b 10|d]
+A: select top 2 k from t
+  A: 2 rows [50 40]
+A: select k from t where s <> 'q'
+  A: 5 rows [50 40 30 20 10]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## snapshot, a key descending, every key moved, committed #d559be00
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; update t set k = 100 - k
+  B: 5 affected
+B: commit
+  B: done
+A: select k, left(s, 5) from t
+  A: 5 rows [50|a 40|c 30|e 20|b 10|d]
+A: select top 2 k from t
+  A: 2 rows [50 40]
+A: select k from t where s <> 'q'
+  A: 5 rows [50 40 30 20 10]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## snapshot, a key descending, every key moved, open #0a7b154a
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; update t set k = 100 - k
+  B: 5 affected
+B: select 1
+  B: 1 rows [1]
+A: select k, left(s, 5) from t
+  A: 5 rows [50|a 40|c 30|e 20|b 10|d]
+A: select top 2 k from t
+  A: 2 rows [50 40]
+A: select k from t where s <> 'q'
+  A: 5 rows [50 40 30 20 10]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## snapshot, a key descending, every key moved, rolled back #5a32f8ba
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; update t set k = 100 - k
+  B: 5 affected
+B: rollback
+  B: done
+A: select k, left(s, 5) from t
+  A: 5 rows [50|a 40|c 30|e 20|b 10|d]
+A: select top 2 k from t
+  A: 2 rows [50 40]
+A: select k from t where s <> 'q'
+  A: 5 rows [50 40 30 20 10]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## snapshot, a key descending, a row deleted, committed #361a85b7
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; delete t where k = 30
+  B: 1 affected
+B: commit
+  B: done
+A: select k, left(s, 5) from t
+  A: 5 rows [50|a 40|c 30|e 20|b 10|d]
+A: select top 2 k from t
+  A: 2 rows [50 40]
+A: select k from t where s <> 'q'
+  A: 5 rows [50 40 30 20 10]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## snapshot, a key descending, a row deleted, open #2dac38a9
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; delete t where k = 30
+  B: 1 affected
+B: select 1
+  B: 1 rows [1]
+A: select k, left(s, 5) from t
+  A: 5 rows [50|a 40|c 30|e 20|b 10|d]
+A: select top 2 k from t
+  A: 2 rows [50 40]
+A: select k from t where s <> 'q'
+  A: 5 rows [50 40 30 20 10]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## snapshot, a key descending, a row deleted, rolled back #53f680a4
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; delete t where k = 30
+  B: 1 affected
+B: rollback
+  B: done
+A: select k, left(s, 5) from t
+  A: 5 rows [50|a 40|c 30|e 20|b 10|d]
+A: select top 2 k from t
+  A: 2 rows [50 40]
+A: select k from t where s <> 'q'
+  A: 5 rows [50 40 30 20 10]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## snapshot, a key descending, a row deleted and put back, committed #d2ff8e14
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; delete t where k = 20; insert t values (20, 'again')
+  B: 2 affected
+B: commit
+  B: done
+A: select k, left(s, 5) from t
+  A: 5 rows [50|a 40|c 30|e 20|b 10|d]
+A: select top 2 k from t
+  A: 2 rows [50 40]
+A: select k from t where s <> 'q'
+  A: 5 rows [50 40 30 20 10]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## snapshot, a key descending, a row deleted and put back, open #612aa938
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; delete t where k = 20; insert t values (20, 'again')
+  B: 2 affected
+B: select 1
+  B: 1 rows [1]
+A: select k, left(s, 5) from t
+  A: 5 rows [50|a 40|c 30|e 20|b 10|d]
+A: select top 2 k from t
+  A: 2 rows [50 40]
+A: select k from t where s <> 'q'
+  A: 5 rows [50 40 30 20 10]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## snapshot, a key descending, a row deleted and put back, rolled back #43e7ddca
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; delete t where k = 20; insert t values (20, 'again')
+  B: 2 affected
+B: rollback
+  B: done
+A: select k, left(s, 5) from t
+  A: 5 rows [50|a 40|c 30|e 20|b 10|d]
+A: select top 2 k from t
+  A: 2 rows [50 40]
+A: select k from t where s <> 'q'
+  A: 5 rows [50 40 30 20 10]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## snapshot, a key descending, rows inserted between, committed #b6a5e6f8
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; insert t values (35, 'new'), (15, 'new')
+  B: 2 affected
+B: commit
+  B: done
+A: select k, left(s, 5) from t
+  A: 5 rows [50|a 40|c 30|e 20|b 10|d]
+A: select top 2 k from t
+  A: 2 rows [50 40]
+A: select k from t where s <> 'q'
+  A: 5 rows [50 40 30 20 10]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## snapshot, a key descending, rows inserted between, open #84da3d84
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; insert t values (35, 'new'), (15, 'new')
+  B: 2 affected
+B: select 1
+  B: 1 rows [1]
+A: select k, left(s, 5) from t
+  A: 5 rows [50|a 40|c 30|e 20|b 10|d]
+A: select top 2 k from t
+  A: 2 rows [50 40]
+A: select k from t where s <> 'q'
+  A: 5 rows [50 40 30 20 10]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## snapshot, a key descending, rows inserted between, rolled back #1332c656
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; insert t values (35, 'new'), (15, 'new')
+  B: 2 affected
+B: rollback
+  B: done
+A: select k, left(s, 5) from t
+  A: 5 rows [50|a 40|c 30|e 20|b 10|d]
+A: select top 2 k from t
+  A: 2 rows [50 40]
+A: select k from t where s <> 'q'
+  A: 5 rows [50 40 30 20 10]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## snapshot, a key descending, a row rewritten longer, committed #5f2588fb
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; update t set s = replicate('x', 3000) where k = 10
+  B: 1 affected
+B: commit
+  B: done
+A: select k, left(s, 5) from t
+  A: 5 rows [50|a 40|c 30|e 20|b 10|d]
+A: select top 2 k from t
+  A: 2 rows [50 40]
+A: select k from t where s <> 'q'
+  A: 5 rows [50 40 30 20 10]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## snapshot, a key descending, a row rewritten longer, open #b07e4c61
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; update t set s = replicate('x', 3000) where k = 10
+  B: 1 affected
+B: select 1
+  B: 1 rows [1]
+A: select k, left(s, 5) from t
+  A: 5 rows [50|a 40|c 30|e 20|b 10|d]
+A: select top 2 k from t
+  A: 2 rows [50 40]
+A: select k from t where s <> 'q'
+  A: 5 rows [50 40 30 20 10]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## snapshot, a key descending, a row rewritten longer, rolled back #2cdd5215
+A: set transaction isolation level snapshot; begin tran; select count(*) from t
+  A: 1 rows [5]
+B: begin tran; update t set s = replicate('x', 3000) where k = 10
+  B: 1 affected
+B: rollback
+  B: done
+A: select k, left(s, 5) from t
+  A: 5 rows [50|a 40|c 30|e 20|b 10|d]
+A: select top 2 k from t
+  A: 2 rows [50 40]
+A: select k from t where s <> 'q'
+  A: 5 rows [50 40 30 20 10]
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+

@@ -1,0 +1,27 @@
+-- the order a scan under row versioning returns a clustered table's rows in, whatever another session has done to them since its snapshot
+@level: read committed = set transaction isolation level read committed
+@level: snapshot = set transaction isolation level snapshot
+@change: nothing = select 1
+@change: a key moved ahead = update t set k = 45 where k = 10
+@change: a key moved back = update t set k = 5 where k = 50
+@change: every key moved = update t set k = 100 - k
+@change: a row deleted = delete t where k = 30
+@change: a row deleted and put back = delete t where k = 20; insert t values (20, 'again')
+@change: rows inserted between = insert t values (35, 'new'), (15, 'new')
+@change: a row rewritten longer = update t set s = replicate('x', 3000) where k = 10
+@ends: committed = commit
+@ends: open = select 1
+@ends: rolled back = rollback
+@key: ascending = primary key
+@key: descending = primary key (k desc)
+## {level}, a key {key}, {change}, {ends}
+S: alter database current set read_committed_snapshot on; alter database current set allow_snapshot_isolation on
+S: create table t (k int not null {key}, s varchar(3000) not null); insert t values (50, 'a'), (20, 'b'), (40, 'c'); insert t values (10, 'd'), (30, 'e')
+A: {level}; begin tran; select count(*) from t
+B: begin tran; {change}
+B: {ends}
+A: select k, left(s, 5) from t
+A: select top 2 k from t
+A: select k from t where s <> 'q'
+A: commit
+B: if @@trancount > 0 rollback
