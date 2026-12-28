@@ -145,7 +145,7 @@ internal sealed partial class Selection
                 report.Record(refusal, forToken!.StartIndex);
                 namesMissing = true;
             }
-            groupingRefs.Add(new Reference(colName));
+            groupingRefs.Add(new Reference(null, colName));
             groupingNames.Add(colName);
         }
         if (namesMissing)
@@ -188,7 +188,7 @@ internal sealed partial class Selection
             distinct: false, topExpression: null, topPercent: false, topWithTies: false, aggregates, windows: [],
             QueryScope.Nested(QueryPosition.Derived, outerTypeResolver), isAssignmentOnly: false, intoTarget: null, context.ReadColumnSink);
 
-        return WrapRotatedPlan(alias, plan);
+        return WrapRotatedPlan(alias, plan).Named(context.CurrentDatabase.CaseSensitiveNames);
     }
 
     /// <summary>
@@ -313,7 +313,7 @@ internal sealed partial class Selection
         var passthroughTypes = new SqlType[passthroughNames.Count];
         for (var i = 0; i < passthroughNames.Count; i++)
         {
-            var (s, c) = FindSourceColumn([source], new MultiPartName(passthroughNames[i]));
+            var (s, c) = FindSourceColumn([source], MultiPartName.Exact(null, passthroughNames[i]));
             passthroughTypes[i] = source.Columns[c].Type;
             columnNames[i] = passthroughNames[i];
             schema[i] = passthroughTypes[i];
@@ -335,7 +335,7 @@ internal sealed partial class Selection
         // SQL Server 2025).
         var nullability = new bool[schema.Length];
         for (var i = 0; i < capturedPassthrough.Length; i++)
-            nullability[i] = source.Columns[FindSourceColumn([source], new MultiPartName(capturedPassthrough[i])).ColumnIndex].Nullable;
+            nullability[i] = source.Columns[FindSourceColumn([source], MultiPartName.Exact(null, capturedPassthrough[i])).ColumnIndex].Nullable;
         foreach (var col in capturedUnpivot)
             nullability[^2] |= source.Columns[FindSourceColumn([source], new MultiPartName(col)).ColumnIndex].Nullable;
         nullability[^1] = true;
@@ -347,7 +347,7 @@ internal sealed partial class Selection
         DataMask?[]? masks = null;
         for (var i = 0; i < capturedPassthrough.Length; i++)
         {
-            if (SourceColumnMask([source], new MultiPartName(capturedPassthrough[i])) is { } passthroughMask)
+            if (SourceColumnMask([source], MultiPartName.Exact(null, capturedPassthrough[i])) is { } passthroughMask)
                 (masks ??= new DataMask?[schema.Length])[i] = passthroughMask;
         }
         DataMask? foldedMask = null;
@@ -360,7 +360,7 @@ internal sealed partial class Selection
         }
         plan.ColumnMasks = masks;
 
-        return WrapRotatedPlan(alias, plan);
+        return WrapRotatedPlan(alias, plan).Named(context.CurrentDatabase.CaseSensitiveNames);
     }
 
     /// <summary>

@@ -76,7 +76,7 @@ internal sealed class DataMask(MaskingFunction function, MaskSource[] sources, S
         {
             for (var i = 0; i < table.Columns.Length; i++)
             {
-                if (table.Columns[i] is { Computed: null } operand && Collation.Baseline.Equals(operand.Name, name.Leaf))
+                if (table.Columns[i] is { Computed: null } operand && name.LeafNames(operand.Name, table.Names))
                     read = Merge(read, ForTableColumn(table, i));
             }
         });

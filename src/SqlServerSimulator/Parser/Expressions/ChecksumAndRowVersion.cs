@@ -74,7 +74,7 @@ internal sealed class Checksum : Expression
             foreach (var source in sources)
             {
                 foreach (var column in source.ColumnNames)
-                    columns.Add(source.Qualifier is { } qualifier ? new Reference(qualifier, column) : new Reference(column));
+                    columns.Add(new Reference(source.Qualifier, column));
             }
             this.args = [.. columns];
             // The expanded columns never parse as arguments, so the fold

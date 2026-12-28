@@ -296,10 +296,10 @@ internal sealed class FromSource(
     /// </summary>
     public Collation? ColumnNaming = backingTable is null ? backingView?.Schema.Database.CaseSensitiveNames : backingTable.CaseSensitiveNames;
 
-    /// <summary>This source, once its columns are known to be named in <paramref name="names"/>, a case-sensitive database's collation; a table's and a view's are their own database's.</summary>
+    /// <summary>This source, once its columns are known to be named in <paramref name="names"/>, a case-sensitive database's collation; a table's and a view's, a linked server's table's included, are their own database's.</summary>
     public FromSource Named(Collation? names)
     {
-        if (this.BackingTable is null && this.BackingView is null)
+        if (this.BackingTable is null && this.BackingView is null && this.RemoteTable is null)
             this.ColumnNaming = names;
         return this;
     }

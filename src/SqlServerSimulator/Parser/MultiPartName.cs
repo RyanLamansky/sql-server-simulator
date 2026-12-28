@@ -83,6 +83,19 @@ internal readonly struct MultiPartName
         this.Count = 1;
     }
 
+    private static readonly Collation ExactNames = Collation.Get("Latin1_General_BIN2");
+
+    /// <summary>
+    /// A name built from a source's own qualifier and column, as <c>*</c>
+    /// expands to, which binds to nothing spelled otherwise: aliases and
+    /// columns differing only in case stay apart whatever database decides.
+    /// </summary>
+    public static MultiPartName Exact(string? qualifier, string column) =>
+        qualifier is null ? new(column, ExactNames) : new(qualifier, column, null, null, count: 2, names: ExactNames);
+
+    private MultiPartName(string column, Collation names)
+        : this(column) => this.names = names;
+
     private MultiPartName(string p1, string p2, string? p3, string? p4, int count, byte omittedLeading = 0, bool schemaOmitted = false, bool leafDelimited = false, bool fromText = false, Collation? names = null)
     {
         this.names = names;
@@ -154,7 +167,7 @@ internal readonly struct MultiPartName
     /// </summary>
     public MultiPartName WithLeaf(string leaf) => this.Count switch
     {
-        1 => this.FromText ? new(leaf, this.LeafDelimited, this.names) : new(leaf),
+        1 => this.FromText ? new(leaf, this.LeafDelimited, this.names) : this.IsExact ? new(leaf, ExactNames) : new(leaf),
         2 => new(this.p1, leaf, null, null, 2, this.omittedLeading, this.SchemaOmitted, this.LeafDelimited, this.FromText, this.names),
         3 => new(this.p1, this.p2!, leaf, null, 3, this.omittedLeading, this.SchemaOmitted, this.LeafDelimited, this.FromText, this.names),
         _ => new(this.p1, this.p2!, this.p3!, leaf, 4, this.omittedLeading, this.SchemaOmitted, this.LeafDelimited, this.FromText, this.names),
@@ -250,6 +263,13 @@ internal readonly struct MultiPartName
     /// A column of a source is asked for through <see cref="FromSource.IsColumn"/>.
     /// </summary>
     public bool LeafIs(string? name) => Same(this.names, this.Leaf, name);
+
+    /// <summary>Whether the name is one <see cref="Exact"/> built.</summary>
+    public bool IsExact => ReferenceEquals(this.names, ExactNames);
+
+    /// <summary>Whether the last part names <paramref name="column"/>, of an object whose columns compare under <paramref name="columnNames"/>.</summary>
+    public bool LeafNames(string column, Collation columnNames) =>
+        this.IsExact ? string.Equals(this.Leaf, column, StringComparison.Ordinal) : columnNames.Equals(this.Leaf, column);
 
     /// <summary>Whether the parts ahead of the last end in <paramref name="name"/>; false for a name of one part.</summary>
     public bool QualifierIs(string? name) => Same(this.names, this.ImmediateQualifier, name);

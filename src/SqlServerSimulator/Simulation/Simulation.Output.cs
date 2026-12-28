@@ -174,6 +174,7 @@ partial class Simulation
         OutputPartnerScope? partners)
     {
         var collation = context.Batch.CurrentDatabase.Collation;
+        var pseudoTables = PseudoTableNames(context.Batch, table);
         var readsPartners = false;
         var columns = view?.Columns ?? table.Columns;
         var expressions = new List<Expression>();
@@ -183,7 +184,7 @@ partial class Simulation
         var enclosing = context.OuterTypeResolver;
         SqlType PseudoColumnType(MultiPartName reference) =>
             reference.Count == 2 && BuiltInToken.EqualsAny(reference.ImmediateQualifier, "INSERTED", "DELETED")
-                && Array.Find(columns, column => collation.Equals(column.Name, reference.Leaf)) is { } column
+                && Array.Find(columns, column => reference.LeafNames(column.Name, pseudoTables)) is { } column
                 ? column.Type
                 : enclosing is not null ? enclosing(reference) : throw SimulatedSqlException.InvalidColumnName(reference);
         using var pseudoColumns = ParserScope.Enter(ref context.OuterTypeResolver, PseudoColumnType);
@@ -241,7 +242,7 @@ partial class Simulation
             {
                 readsPartners = true;
                 var source = partners[partner];
-                var column = Array.FindIndex(source.ColumnNames, name => collation.Equals(name, reference.Leaf));
+                var column = reference.IsExact ? Array.IndexOf(source.ColumnNames, reference.Leaf) : Array.FindIndex(source.ColumnNames, name => MultiPartName.Same(source.ColumnNaming, name, reference.Leaf));
                 return column >= 0 ? source.Columns[column].Type : throw SimulatedSqlException.InvalidColumnName(new MultiPartName(reference.Leaf));
             }
             // A pseudo-table's name followed by an empty part reads as its
@@ -258,7 +259,7 @@ partial class Simulation
 
             for (var i = 0; i < columns.Length; i++)
             {
-                if (table.Names.Equals(columns[i].Name, reference.Leaf))
+                if (reference.LeafNames(columns[i].Name, pseudoTables))
                 {
                     if (view is null)
                         RejectDataAccessingComputedColumn(context.Batch, columns[i], insertedRef ? "inserted" : "deleted");
@@ -288,7 +289,7 @@ partial class Simulation
             ReadsPartners = readsPartners || logged?.ReadsPartners == true,
             Nullability = outputTarget is null
                 ? InferOutputNullability(context.Batch, expressions, name =>
-                    !BuiltInToken.EqualsAny(name.ImmediateQualifier, "INSERTED", "DELETED") || PseudoColumnIsNullable(collation, columns, name), ResolveOutputType)
+                    !BuiltInToken.EqualsAny(name.ImmediateQualifier, "INSERTED", "DELETED") || PseudoColumnIsNullable(pseudoTables, columns, name), ResolveOutputType)
                 : null,
         });
         return IsClientOutputAfterInto(context, projection)
@@ -696,7 +697,7 @@ partial class Simulation
     /// <param name="sourceColumnNames">For MERGE only: the source alias's column names. <see langword="null"/> for plain INSERT.</param>
     /// <param name="view">The shape <c>INSERTED</c> takes when the INSERT writes through a view; null for a table.</param>
     /// <param name="logged">The <c>OUTPUT … INTO</c> clause a client-bound one follows; see <see cref="IsClientOutputAfterInto"/>.</param>
-    private static OutputProjection? TryParseOutputClause(ParserContext context, HeapTable destinationTable, (string SourceAlias, string[] SourceColumns, SqlType[] SourceTypes)? sourceColumnNames, ViewOutputShape? view = null, OutputProjection? logged = null)
+    private static OutputProjection? TryParseOutputClause(ParserContext context, HeapTable destinationTable, (MergeNames Names, string SourceAlias, string[] SourceColumns, SqlType[] SourceTypes)? sourceColumnNames, ViewOutputShape? view = null, OutputProjection? logged = null)
     {
         if (context.Token is not UnquotedString { ContextualKeyword: ContextualKeyword.Output })
             return null;
@@ -708,9 +709,10 @@ partial class Simulation
     }
 
     /// <summary>Body of <see cref="TryParseOutputClause"/>.</summary>
-    private static OutputProjection? ParseInsertOutputClauseBody(ParserContext context, HeapTable destinationTable, (string SourceAlias, string[] SourceColumns, SqlType[] SourceTypes)? sourceColumnNames, ViewOutputShape? view, OutputProjection? logged)
+    private static OutputProjection? ParseInsertOutputClauseBody(ParserContext context, HeapTable destinationTable, (MergeNames Names, string SourceAlias, string[] SourceColumns, SqlType[] SourceTypes)? sourceColumnNames, ViewOutputShape? view, OutputProjection? logged)
     {
         var columns = view?.Columns ?? destinationTable.Columns;
+        var pseudoTables = PseudoTableNames(context.Batch, destinationTable);
         var expressions = new List<Expression>();
         var columnNames = new List<string>();
 
@@ -729,7 +731,7 @@ partial class Simulation
             {
                 for (var i = 0; i < columns.Length; i++)
                 {
-                    if (destinationTable.Names.Equals(columns[i].Name, name.Leaf))
+                    if (name.LeafNames(columns[i].Name, pseudoTables))
                     {
                         if (view is null)
                             RejectDataAccessingComputedColumn(context.Batch, columns[i], "inserted");
@@ -738,8 +740,8 @@ partial class Simulation
                 }
                 throw SimulatedSqlException.InvalidColumnName(new MultiPartName(name.Leaf));
             }
-            else if (sourceColumnNames is var (sourceAlias, sourceCols, sourceTypes)
-                && MergeSourceOrdinal(context.Batch.CurrentDatabase.Collation, name, sourceAlias, sourceCols) is var sourceOrdinal and >= 0)
+            else if (sourceColumnNames is var (sourceNames, sourceAlias, sourceCols, sourceTypes)
+                && MergeSourceOrdinal(sourceNames, name, sourceAlias, sourceCols) is var sourceOrdinal and >= 0)
             {
                 return sourceTypes[sourceOrdinal];
             }
@@ -802,7 +804,7 @@ partial class Simulation
         {
             Nullability = outputTarget is null
                 ? InferOutputNullability(context.Batch, expressions, name =>
-                    !BuiltInToken.Equals(name.ImmediateQualifier, "INSERTED") || PseudoColumnIsNullable(context.Batch.CurrentDatabase.Collation, columns, name), ResolveOutputType)
+                    !BuiltInToken.Equals(name.ImmediateQualifier, "INSERTED") || PseudoColumnIsNullable(pseudoTables, columns, name), ResolveOutputType)
                 : null,
         });
         return IsClientOutputAfterInto(context, projection)
@@ -843,6 +845,16 @@ partial class Simulation
     }
 
     /// <summary>
+    /// What the columns of <paramref name="table"/>'s <c>INSERTED</c> and
+    /// <c>DELETED</c> compare under: neither tells case apart where the
+    /// table's database or the one the statement is written in doesn't, the
+    /// first of the columns so named being read (probed 2026-12-28 against
+    /// SQL Server 2025).
+    /// </summary>
+    private static Collation PseudoTableNames(BatchContext batch, HeapTable table) =>
+        table.CaseSensitiveNames is null ? table.Names : batch.CurrentDatabase.Collation;
+
+    /// <summary>
     /// Whether the <c>INSERTED</c> / <c>DELETED</c> column <paramref name="name"/>
     /// names in <paramref name="columns"/> is declared nullable; an unknown
     /// name answers nullable.
@@ -851,7 +863,7 @@ partial class Simulation
     {
         for (var i = 0; i < columns.Length; i++)
         {
-            if (collation.Equals(columns[i].Name, name.Leaf))
+            if (name.LeafNames(columns[i].Name, collation))
                 return columns[i].Nullable;
         }
         return true;
@@ -885,7 +897,7 @@ partial class Simulation
         string[] columnNames,
         SqlType[] schema,
         HeapTable destinationTable,
-        (string SourceAlias, string[] SourceColumns, SqlType[] SourceTypes)? source,
+        (MergeNames Names, string SourceAlias, string[] SourceColumns, SqlType[] SourceTypes)? source,
         BatchContext parseBatch,
         OutputTarget? outputTarget,
         DataMask?[]? sourceMasks = null,
@@ -906,7 +918,7 @@ partial class Simulation
         /// </summary>
         private readonly HeapColumn[] columns = view?.Columns ?? destinationTable.Columns;
 
-        private readonly Collation names = destinationTable.Names;
+        private readonly Collation names = PseudoTableNames(parseBatch, destinationTable);
         public readonly string[] ColumnNames = columnNames;
 
         /// <summary>
@@ -924,18 +936,18 @@ partial class Simulation
             BatchContext batch,
             IReadOnlyList<Expression> expressions,
             HeapTable destinationTable,
-            (string SourceAlias, string[] SourceColumns, SqlType[] SourceTypes)? source,
+            (MergeNames Names, string SourceAlias, string[] SourceColumns, SqlType[] SourceTypes)? source,
             DataMask?[]? sourceMasks,
             ViewOutputShape? view) =>
             DataMask.OfProjection(
                 batch,
                 [.. expressions],
                 name => BuiltInToken.Equals(name.ImmediateQualifier, "INSERTED") || BuiltInToken.Equals(name.ImmediateQualifier, "DELETED")
-                    ? Array.FindIndex(view?.Columns ?? destinationTable.Columns, column => destinationTable.Names.Equals(column.Name, name.Leaf)) is var ordinal and >= 0
+                    ? Array.FindIndex(view?.Columns ?? destinationTable.Columns, column => name.LeafNames(column.Name, PseudoTableNames(batch, destinationTable))) is var ordinal and >= 0
                         ? view is not null ? view.Columns[ordinal].DerivedMask : DataMask.ForTableColumn(destinationTable, ordinal)
                         : null
-                    : source is var (sourceAlias, sourceColumns, _)
-                        && MergeSourceOrdinal(batch.CurrentDatabase.Collation, name, sourceAlias, sourceColumns) is var sourceOrdinal and >= 0
+                    : source is var (sourceNames, sourceAlias, sourceColumns, _)
+                        && MergeSourceOrdinal(sourceNames, name, sourceAlias, sourceColumns) is var sourceOrdinal and >= 0
                         ? sourceMasks?[sourceOrdinal]
                         : null,
                 typeOf: null);
@@ -1070,7 +1082,7 @@ partial class Simulation
                 {
                     for (var i = 0; i < this.columns.Length; i++)
                     {
-                        if (this.names.Equals(this.columns[i].Name, name.Leaf))
+                        if (name.LeafNames(this.columns[i].Name, this.names))
                             return insertedValues is null ? SqlValue.Null(this.columns[i].Type) : this.ReadOutputColumn(insertedValues, i, batch);
                     }
                 }
@@ -1078,12 +1090,12 @@ partial class Simulation
                 {
                     for (var i = 0; i < this.columns.Length; i++)
                     {
-                        if (this.names.Equals(this.columns[i].Name, name.Leaf))
+                        if (name.LeafNames(this.columns[i].Name, this.names))
                             return deletedValues is null ? SqlValue.Null(this.columns[i].Type) : this.ReadOutputColumn(deletedValues, i, batch);
                     }
                 }
-                else if (source is var (sourceAlias, sourceCols, sourceTypes)
-                    && MergeSourceOrdinal(batch.CurrentDatabase.Collation, name, sourceAlias, sourceCols) is var sourceOrdinal and >= 0)
+                else if (source is var (sourceNames, sourceAlias, sourceCols, sourceTypes)
+                    && MergeSourceOrdinal(sourceNames, name, sourceAlias, sourceCols) is var sourceOrdinal and >= 0)
                 {
                     return sourceValues is null ? SqlValue.Null(sourceTypes[sourceOrdinal]) : sourceValues[sourceOrdinal];
                 }

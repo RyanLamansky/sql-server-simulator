@@ -67,6 +67,20 @@ public sealed class CaseSensitiveDatabaseTests
     [DataRow("select columnproperty(object_id('t'), 'A', 'ColumnId'), columnproperty(object_id('t'), 'a', 'ColumnId'), col_length('t', 'ID')", "3,2,null")]
     [DataRow("select id, A from f()", "1,4")]
     [DataRow("select a, A from v", "3,4")]
+    [DataRow("select * from (select k, n, v from (values (1, 'x', 10), (1, 'X', 30)) s(k, n, v)) s pivot (sum(v) for n in ([X], [x])) p", "1,30,10")]
+    [DataRow("select [x], k, [X] from (select k, n, v from (values (1, 'x', 10), (1, 'X', 30)) s(k, n, v)) s pivot (sum(v) for n in ([X], [x])) p", "10,1,30")]
+    [DataRow("select * from (values (100, 1, 10)) s(Id, a, b) unpivot (id for c in (a, b)) p", "100,1,a;100,10,b")]
+    [DataRow("select p.id, p.Id from (values (100, 1, 10)) s(Id, a, b) unpivot (id for c in (a, b)) p", "1,100;10,100")]
+    [DataRow("select * from (values (100, 1, 10)) s(Id, a, b) unpivot (v for ID in (a, b)) p", "100,1,a;100,10,b")]
+    [DataRow("select * from (select 1 v) d1, (select 2 v) D1", "1,2")]
+    [DataRow("select D1.*, d1.* from (select 1 v) d1, (select 2 v) D1", "2,1")]
+    [DataRow("with c as (select 1 v), C as (select 2 v) select * from c, C", "1,2")]
+    [DataRow("with a as (select Nm from One), A as (select A from t) select * from a cross join A", "n,4")]
+    [DataRow("select * from One x cross apply (select x.Id + 10 a) X", "1,n,11")]
+    [DataRow("select checksum(*) - checksum(d1.v, D1.v) from (select 1 v) d1, (select 2 v) D1", "0")]
+    [DataRow("select * from (select 1 v) d1, (select 2 v) D1 for json auto", "[{\"v\":1,\"D1\":[{\"v\":2}]}]")]
+    [DataRow("select q, Q from openjson('[{\"q\":1,\"Q\":2}]') with (q int, Q int)", "1,2")]
+    [DataRow("select * from openjson('[{\"q\":1,\"Q\":2}]') with (q int, q int)", "1,1")]
     public void NamesThatDifferInCase_AreTwo(string sql, string expected) => AreEqual(expected, Run(sql));
 
     [TestMethod]
@@ -122,6 +136,10 @@ public sealed class CaseSensitiveDatabaseTests
     [DataRow("select NAME from sys.objects where OBJECT_ID = object_id('One')", "One")]
     [DataRow("select table_name from INFORMATION_SCHEMA.TABLES where Table_Name = 'One'", "One")]
     [DataRow("select count(NAME) from master.sys.Objects where 1 = 0", "0")]
+    [DataRow("update #x set B = 5 output inserted.B, deleted.B", "5,2")]
+    [DataRow("merge #x x using One s on x.ID = s.Id when matched then update set B = 5 output inserted.B, s.Nm;", "5,n")]
+    [DataRow("merge ci.dbo.t x using One s on x.ID = s.Id when matched then update set x.A = 5 output inserted.A, inserted.ID;", "5,1")]
+    [DataRow("insert ci.dbo.t output inserted.ID values (7, 8)", "7")]
     public void NamesThatTellNoCaseApart(string sql, string expected) => AreEqual(expected, Run(sql));
 
     /// <summary>From a case-insensitive database, the columns are still those of the database their table is in.</summary>
@@ -129,6 +147,8 @@ public sealed class CaseSensitiveDatabaseTests
     [DataRow("select a, A from cs.dbo.t", "3,4")]
     [DataRow("select X.A from cs.dbo.t x where x.a = 3", "4")]
     [DataRow("select ONE.Nm from cs.dbo.One", "n")]
+    [DataRow("merge t x using cs.dbo.t s on x.id = s.id when matched then update set a = s.A output s.a, s.A, s.*, inserted.a;", "3,4,1,3,4,4")]
+    [DataRow("merge cs.dbo.t x using t s on x.id = s.id when matched and x.A = 4 then update set x.A = s.a when not matched then insert (A, a, id) values (1, 2, 3) output inserted.a, inserted.*; select a, A from cs.dbo.t", "3,1,3,2;3,2")]
     public void ReadFromACaseInsensitiveDatabase(string sql, string expected) => AreEqual(expected, Run(sql, use: "ci"));
 
     [TestMethod]
@@ -137,6 +157,50 @@ public sealed class CaseSensitiveDatabaseTests
     [DataRow("select ID from cs.dbo.v")]
     [DataRow("select ID from cs.dbo.f()")]
     public void ReadFromACaseInsensitiveDatabase_AnotherSpelling(string sql) => AreEqual(207, Throws<SimulatedSqlException>(() => Run(sql, use: "ci")).Number);
+
+    /// <summary>
+    /// A written table's pseudo-tables tell no case apart in a
+    /// case-insensitive database, whichever of two such columns is named, and
+    /// their <c>*</c> is every column.
+    /// </summary>
+    [TestMethod]
+    [DataRow("insert cs.dbo.t output inserted.A, inserted.a, inserted.ID, inserted.* values (7, 8, 9)", "8,8,7,7,8,9")]
+    [DataRow("update cs.dbo.t set A = 9 output deleted.A, inserted.A, inserted.*", "3,3,1,3,9")]
+    [DataRow("delete cs.dbo.t output deleted.A, deleted.*", "3,1,3,4")]
+    [DataRow("merge cs.dbo.t x using t s on x.id = s.id when matched then update set x.A = 9 output $action, inserted.A, deleted.*;", "UPDATE,3,1,3,4")]
+    public void PseudoTables_OfACaseSensitiveTableWrittenFromACaseInsensitiveDatabase(string sql, string expected) => AreEqual(expected, Run(sql, use: "ci"));
+
+    /// <summary>A linked server's table names its columns as its own database does.</summary>
+    [TestMethod]
+    [DataRow("cs")]
+    [DataRow("ci")]
+    public void LinkedServer(string use)
+    {
+        var simulation = Seeded(use);
+        simulation.AddRemoteSimulation("SELF", simulation);
+        _ = simulation.ExecuteNonQuery("exec sp_addlinkedserver 'SELF', '', 'MSOLEDBSQL', 'localhost'");
+        AreEqual("3,4", simulation.ExecuteScalar($"use {use}; select concat_ws(',', a, A) from SELF.cs.dbo.t"));
+        using (var reader = simulation.ExecuteReader($"use {use}; select * from SELF.cs.dbo.t"))
+        {
+            IsTrue(reader.Read());
+            AreEqual("1,3,4", string.Join(',', reader.GetValue(0), reader.GetValue(1), reader.GetValue(2)));
+        }
+        _ = simulation.ExecuteNonQuery($"use {use}; update SELF.cs.dbo.t set A = 7; insert SELF.cs.dbo.t (A, a, id) values (20, 10, 2)");
+        AreEqual("3,7;10,20", simulation.ExecuteScalar("use cs; select string_agg(concat_ws(',', a, A), ';') within group (order by id) from t"));
+        _ = simulation.ExecuteNonQuery($"use {use}; delete SELF.cs.dbo.t where A = 20");
+        AreEqual(1, simulation.ExecuteScalar("use cs; select count(*) from t"));
+    }
+
+    /// <summary>A computed column is masked for the column it reads, not one of the same letters.</summary>
+    [TestMethod]
+    public void MaskedColumns()
+    {
+        var simulation = Seeded();
+        simulation.ExecuteBatches(
+            "use cs; create table m (A varchar(9), b varchar(9), B int masked with (function = 'default()'), C as b + '!', D as B * 2); insert m (A, b, B) values ('x', 'plain', 5); create user u without login; grant select on m to u");
+        AreEqual("plain!", simulation.ExecuteScalar("use cs; execute as user = 'u'; select C from m"));
+        AreEqual(0, simulation.ExecuteScalar("use cs; execute as user = 'u'; select D from m"));
+    }
 
     /// <summary>Real compares no word of the language with the database's collation.</summary>
     [TestMethod]

@@ -184,6 +184,7 @@ partial class Simulation
         var (materializeSource, sourceAlias, sourceColumnNames, sourceSchema, sourceMasks, replayableSource, sourceNullability, matchSources, matchJoins, sourceDemand) = ParseMergeSource(context, out var sourceReads, out var sourceReadColumns);
         if (context.Batch.CurrentDatabase.Collation.Equals(sourceAlias, targetAlias))
             throw SimulatedSqlException.MergeSourceAndTargetShareAName();
+        var names = new MergeNames(context.CurrentDatabase.Collation, sourceView?.Names ?? destinationTable.Names, MergeSourceNaming(context, matchSources));
 
         // ON predicate — resolves target via targetAlias/destinationName, source via sourceAlias.
         if (context.Token is not ReservedKeyword { Keyword: Keyword.On })
@@ -191,7 +192,7 @@ partial class Simulation
         bindErrors?.EnterClause(context.Token, BindClause.MergeOn);
         context.MoveNextRequired();
 
-        var resolveTypeBoth = new MergeColumnScope(context.CurrentDatabase.Collation, targetAlias, defaultTargetName, targetColumns, sourceAlias, sourceColumnNames, sourceSchema).Both;
+        var resolveTypeBoth = new MergeColumnScope(names, targetAlias, defaultTargetName, targetColumns, sourceAlias, sourceColumnNames, sourceSchema).Both;
 
         // Walk the ON's expression tree with the two-sided resolver so any
         // column reference type-checks correctly at parse time.
@@ -223,7 +224,7 @@ partial class Simulation
         onPredicate = BooleanExpression.OrderedForFilter(onPredicate, context.Batch, resolveTypeBoth);
 
         // WHEN clauses.
-        var whenClauses = ParseMergeWhenClauses(context, destinationTable, sourceView, destinationName.ToString(), targetAlias, defaultTargetName, sourceAlias, sourceColumnNames, sourceSchema);
+        var whenClauses = ParseMergeWhenClauses(context, names, destinationTable, sourceView, destinationName.ToString(), targetAlias, defaultTargetName, sourceAlias, sourceColumnNames, sourceSchema);
 
         // Which actions INSTEAD OF triggers take is settled while compiling:
         // some but not all of the statement's is Msg 5316.
@@ -249,7 +250,7 @@ partial class Simulation
         // read the written table alone (Msg 404 otherwise); under INSTEAD OF
         // triggers it names none.
         var output = TryParseMergeOutputClause(
-            context, destinationTable, sourceAlias, sourceColumnNames, sourceSchema, sourceMasks, MergeOutputNullability(whenClauses, sourceNullability),
+            context, names, destinationTable, sourceAlias, sourceColumnNames, sourceSchema, sourceMasks, MergeOutputNullability(whenClauses, sourceNullability),
             joinWrite is not null && context.Token is UnquotedString { ContextualKeyword: ContextualKeyword.Output }
                 ? new ViewOutputShape(destinationTable.Columns, read: null, insertedRefused: joinWrite.Path.Length == 1 || (joinWrite.Path.Length == 2 && joinWrite.Chain.Nested[joinWrite.Path[0]] is { Sources.Length: 1 })
                     ? ordinal => JoinViewColumnReadsOtherSource(context.Batch, joinWrite.Chain, joinWrite.Chain.Views.Length - 1, ordinal, joinWrite.Path[0])
@@ -261,7 +262,7 @@ partial class Simulation
                 : null);
 
         var writeMasks = context.Batch.Connection.Simulation.DeclaresDataMasks && !context.Batch.IsSkipping
-            ? MergeWriteMasks(context.Batch, destinationTable, sourceView, targetAlias, defaultTargetName, targetColumns, sourceAlias, sourceColumnNames, sourceMasks, whenClauses)
+            ? MergeWriteMasks(names, destinationTable, sourceView, targetAlias, defaultTargetName, targetColumns, sourceAlias, sourceColumnNames, sourceMasks, whenClauses)
             : null;
 
         // Msg 334 applies per action the MERGE actually performs, and the
@@ -310,20 +311,20 @@ partial class Simulation
         // So do the target's, through a join view whose rows the statement
         // builds itself, unless an OUTPUT or a WITH CHECK OPTION reads them whole.
         if (joinWrite is { ChecksOption: false } && output is null)
-            joinWrite.TargetReads = MergeSourceReads(context.CurrentDatabase.Collation, targetAlias, [.. destinationTable.Columns.Select(static column => column.Name)], onPredicate, whenClauses, output: null);
+            joinWrite.TargetReads = MergeSourceReads(names.OfTarget, targetAlias, [.. destinationTable.Columns.Select(static column => column.Name)], onPredicate, whenClauses, output: null);
         var sourceDeferred = sourceDemand?.Invoke(
-            MergeSourceReads(context.CurrentDatabase.Collation, sourceAlias, sourceColumnNames, onPredicate, whenClauses, output),
-            MergeSourceReads(context.CurrentDatabase.Collation, sourceAlias, sourceColumnNames, onPredicate, [], output));
+            MergeSourceReads(names, sourceAlias, sourceColumnNames, onPredicate, whenClauses, output),
+            MergeSourceReads(names, sourceAlias, sourceColumnNames, onPredicate, [], output));
         if (sourceReads.Count != 0)
         {
             NoteMergeSourceColumnReads(
                 context.CurrentDatabase.Collation, sourceReadColumns, matchSources, matchJoins,
-                MergeSourceReads(context.CurrentDatabase.Collation, sourceAlias, sourceColumnNames, onPredicate, whenClauses, output, MergeNameScope.Source));
+                MergeSourceReads(names, sourceAlias, sourceColumnNames, onPredicate, whenClauses, output, MergeNameScope.Source));
         }
 
         var plan = new MergePlan(
             destinationName, triggerTarget, destinationTable, sourceView, targetAlias, materializeSource, sourceAlias, sourceColumnNames, sourceSchema, sourceDeferred,
-            onPredicate, whenClauses, writeMasks, output, serializableHint, viewRowsTarget, joinWrite, top,
+            names, onPredicate, whenClauses, writeMasks, output, serializableHint, viewRowsTarget, joinWrite, top,
             sourceReads.Count == 0 ? null : sourceReads, sourceReadColumns.Count == 0 ? null : sourceReadColumns);
         // Which INSTEAD OF triggers take the actions is settled above from
         // their enabled state, which no schema change records, so a target
@@ -355,6 +356,7 @@ partial class Simulation
         string[] sourceColumnNames,
         SqlType[] sourceSchema,
         DeferredColumn?[]? sourceDeferred,
+        MergeNames names,
         BooleanExpression onPredicate,
         List<WhenClause> whenClauses,
         DataMask?[]? writeMasks,
@@ -382,6 +384,7 @@ partial class Simulation
         /// uncomputed; null when the source computes every column it reads.
         /// </summary>
         public readonly DeferredColumn?[]? SourceDeferred = sourceDeferred;
+        public readonly MergeNames Names = names;
         public readonly BooleanExpression OnPredicate = onPredicate;
         public readonly List<WhenClause> WhenClauses = whenClauses;
 
@@ -487,7 +490,7 @@ partial class Simulation
     /// with <c>INSERT VALUES (src.id, src.x)</c> stores <c>xxxx</c> both ways).
     /// </summary>
     private static DataMask?[]? MergeWriteMasks(
-        BatchContext batch,
+        MergeNames names,
         HeapTable destinationTable,
         View? sourceView,
         string targetAlias,
@@ -498,10 +501,9 @@ partial class Simulation
         DataMask?[]? sourceMasks,
         List<WhenClause> whenClauses)
     {
-        var collation = batch.CurrentDatabase.Collation;
         DataMask? TargetMask(string leaf)
         {
-            var index = Array.FindIndex(targetColumns, column => collation.Equals(column.Name, leaf));
+            var index = Array.FindIndex(targetColumns, column => names.Target.Equals(column.Name, leaf));
             if (index < 0)
                 return null;
             var ordinal = sourceView is null ? index : sourceView.BaseColumnOrdinals[index];
@@ -509,13 +511,13 @@ partial class Simulation
         }
         DataMask? SourceMask(MultiPartName name)
         {
-            var index = MergeSourceOrdinal(collation, name, sourceAlias, sourceColumnNames, unqualified: true);
+            var index = MergeSourceOrdinal(names, name, sourceAlias, sourceColumnNames, unqualified: true);
             return index < 0 ? null : sourceMasks?[index];
         }
         DataMask? ColumnMask(MultiPartName name) =>
-            NamesMergeSource(collation, name, sourceAlias, sourceColumnNames) ? SourceMask(name)
-            : collation.Equals(name.ImmediateQualifier, targetAlias) || collation.Equals(name.ImmediateQualifier, defaultTargetName) ? TargetMask(name.Leaf)
-            : name.Count == 1 ? (Array.Exists(targetColumns, column => collation.Equals(column.Name, name.Leaf)) ? TargetMask(name.Leaf) : SourceMask(name))
+            NamesMergeSource(names, name, sourceAlias, sourceColumnNames) ? SourceMask(name)
+            : names.Written.Equals(name.ImmediateQualifier, targetAlias) || names.Written.Equals(name.ImmediateQualifier, defaultTargetName) ? TargetMask(name.Leaf)
+            : name.Count == 1 ? (Array.Exists(targetColumns, column => names.Target.Equals(column.Name, name.Leaf)) ? TargetMask(name.Leaf) : SourceMask(name))
             : null;
 
         var columns = new DataMask?[destinationTable.Columns.Length];
@@ -616,7 +618,7 @@ partial class Simulation
     /// the scan's per-row locks, whole (<see cref="Materialize"/>) or as the
     /// statement's actions go (<see cref="Rows"/>).
     /// </summary>
-    private sealed class BareTableMergeSource(HeapTable table, PerExecutionRows scan, Collation collation)
+    private sealed class BareTableMergeSource(HeapTable table, PerExecutionRows scan)
     {
         public readonly HeapTable Table = table;
 
@@ -681,7 +683,7 @@ partial class Simulation
             var columns = this.Table.Columns;
             for (var c = 0; c < columns.Length; c++)
             {
-                if (collation.Equals(columns[c].Name, name.Leaf))
+                if (this.Table.Names.Equals(columns[c].Name, name.Leaf))
                     return columns[c].Computed is null || columns[c].IsPersisted ? DeferredBinding.OutputColumn(c) : null;
             }
             return null;
@@ -908,6 +910,30 @@ partial class Simulation
             return deferred;
         }
         return (Materialize, alias, [.. columnNames], types, Selection.SourceMasks(context, sources), Replayable: false, Nullability: null, sources, joins, TakeDemand);
+    }
+
+    /// <summary>
+    /// What a <c>MERGE</c>'s names compare under: its aliases as the database
+    /// it is written in compares them, and each side's columns as their own
+    /// (probed 2026-12-28 against SQL Server 2025).
+    /// </summary>
+    private sealed class MergeNames(Collation written, Collation target, Collation source)
+    {
+        public readonly Collation Written = written, Target = target, Source = source;
+
+        /// <summary>For a walk that takes the target for the source side (<see cref="MergeSourceReads"/>).</summary>
+        public MergeNames OfTarget => new(this.Written, this.Target, this.Target);
+    }
+
+    /// <summary>What the columns of a <c>USING</c> side compare under; a joined one's all as its first case-sensitive source's do, where it has one.</summary>
+    private static Collation MergeSourceNaming(ParserContext context, FromSource[] sources)
+    {
+        foreach (var source in sources)
+        {
+            if (source.ColumnNaming is { } naming)
+                return naming;
+        }
+        return sources is [var first, ..] && (first.BackingTable?.Names ?? first.BackingView?.Names) is { } own ? own : context.CurrentDatabase.Collation;
     }
 
     /// <summary>
@@ -1187,7 +1213,7 @@ partial class Simulation
             // another session is writing is waited on as a SELECT's scan waits
             // (probed 2026-10-17 against SQL Server 2025: LCK_M_S on it).
             var sourcePlan = context.Batch.AcquireDataLockIfApplicable(sourceTable, sourceHints, isWrite: false);
-            var tableSource = new BareTableMergeSource(sourceTable, sourcePlan.NoLockReader ? new UnlockedScanRows(sourceTable) : new LockCheckedScanRows(sourceTable, sourcePlan), context.Batch.CurrentDatabase.Collation);
+            var tableSource = new BareTableMergeSource(sourceTable, sourcePlan.NoLockReader ? new UnlockedScanRows(sourceTable) : new LockCheckedScanRows(sourceTable, sourcePlan));
             materialize = tableSource.Materialize;
             // Another database's table answers permission checks the session's
             // standing here says nothing about.
@@ -1242,7 +1268,7 @@ partial class Simulation
     /// <c>NOT MATCHED</c> clause's for the target.
     /// </summary>
     private static bool[]? MergeSourceReads(
-        Collation collation, string sourceAlias, string[] sourceColumnNames, BooleanExpression onPredicate, List<WhenClause> whenClauses, OutputProjection? output, MergeNameScope? side = null)
+        MergeNames names, string sourceAlias, string[] sourceColumnNames, BooleanExpression onPredicate, List<WhenClause> whenClauses, OutputProjection? output, MergeNameScope? side = null)
     {
         var read = new bool[sourceColumnNames.Length];
         var known = true;
@@ -1253,7 +1279,7 @@ partial class Simulation
                 return;
             try
             {
-                if (MergeSourceOrdinal(collation, name, sourceAlias, sourceColumnNames, unqualified: true) is >= 0 and var ordinal)
+                if (MergeSourceOrdinal(names, name, sourceAlias, sourceColumnNames, unqualified: true) is >= 0 and var ordinal)
                     read[ordinal] = true;
             }
             catch (SimulatedSqlException)
@@ -1270,9 +1296,9 @@ partial class Simulation
             {
                 if (local is not Selection subquery)
                     continue;
-                if (Selection.ReachOf(subquery) is { } names)
+                if (Selection.ReachOf(subquery) is { } reach)
                 {
-                    foreach (var reached in names)
+                    foreach (var reached in reach)
                         Name(reached);
                 }
                 else
@@ -1346,7 +1372,7 @@ partial class Simulation
                     if (targets[s] is { } target
                         && (name.ImmediateQualifier is { } qualifier
                             ? sources[s].Qualifier is { } named && collation.Equals(named, qualifier)
-                            : Array.Exists(sources[s].ColumnNames, column => collation.Equals(column, name.Leaf))))
+                            : Enumerable.Range(0, sources[s].ColumnNames.Length).Any(column => sources[s].IsColumn(column, name.Leaf))))
                     {
                         target.Add(name.Leaf);
                     }
@@ -1362,10 +1388,10 @@ partial class Simulation
     /// <paramref name="unqualified"/>, a bare one. A graph pseudo-column
     /// reads the column whose name it prefixes.
     /// </summary>
-    private static int MergeSourceOrdinal(Collation collation, MultiPartName name, string sourceAlias, string[] sourceColumnNames, bool unqualified = false)
+    private static int MergeSourceOrdinal(MergeNames names, MultiPartName name, string sourceAlias, string[] sourceColumnNames, bool unqualified = false)
     {
         var joined = sourceAlias is [JoinedSourceMark, ..];
-        if (name.ImmediateQualifier is { } qualifier ? !joined && !collation.Equals(qualifier, sourceAlias) : !unqualified)
+        if (name.ImmediateQualifier is { } qualifier ? !joined && !names.Written.Equals(qualifier, sourceAlias) : !unqualified)
             return -1;
         var found = -1;
         for (var i = 0; i < sourceColumnNames.Length; i++)
@@ -1375,12 +1401,12 @@ partial class Simulation
             if (joined)
             {
                 var mark = column.AsSpan().IndexOfAny(JoinedSourceMark, JoinedDerivedSourceMark);
-                if (name.ImmediateQualifier is { } joinedQualifier && !collation.Equals(column[..mark], joinedQualifier))
+                if (name.ImmediateQualifier is { } joinedQualifier && !names.Written.Equals(column[..mark], joinedQualifier))
                     continue;
                 pseudo &= column[mark] == JoinedSourceMark;
                 column = column[(mark + 1)..];
             }
-            if (!collation.Equals(column, name.Leaf) && !(pseudo && GraphColumns.IsPseudoColumnFor(column, name.Leaf)))
+            if (!name.LeafNames(column, names.Source) && !(pseudo && GraphColumns.IsPseudoColumnFor(column, name.Leaf)))
                 continue;
             // A bare name two of a joined side's sources answer to is Msg 209.
             if (!joined || name.ImmediateQualifier is not null)
@@ -1393,9 +1419,9 @@ partial class Simulation
     }
 
     /// <summary>Whether <paramref name="name"/>'s qualifier names the <c>MERGE</c>'s source side, or one source of a joined one.</summary>
-    private static bool NamesMergeSource(Collation collation, MultiPartName name, string sourceAlias, string[] sourceColumnNames) =>
+    private static bool NamesMergeSource(MergeNames names, MultiPartName name, string sourceAlias, string[] sourceColumnNames) =>
         name.ImmediateQualifier is { } qualifier
-        && (collation.Equals(qualifier, sourceAlias) || JoinedSourceColumns(collation, qualifier, sourceAlias, sourceColumnNames).Length > 0);
+        && (names.Written.Equals(qualifier, sourceAlias) || JoinedSourceColumns(names.Written, qualifier, sourceAlias, sourceColumnNames).Length > 0);
 
     /// <summary>The own names of the columns a joined <c>USING</c> source's <paramref name="qualifier"/> holds; empty for any other.</summary>
     private static string[] JoinedSourceColumns(Collation collation, string qualifier, string sourceAlias, string[] sourceColumnNames)
@@ -1427,7 +1453,7 @@ partial class Simulation
     /// inside either binds to a MERGE column rather than failing to resolve.
     /// </summary>
     private static SqlType ResolveMergeColumnType(
-        Collation collation,
+        MergeNames names,
         MultiPartName name,
         string targetAlias,
         string defaultTargetName,
@@ -1439,24 +1465,24 @@ partial class Simulation
     {
         // A clause reading one side sees nothing of the other: the other side's
         // qualifier is as unbound as any unknown one (Msg 4104).
-        var namesTarget = scope != MergeNameScope.Source && NamesMergeSide(collation, name, targetAlias, defaultTargetName);
-        var namesSource = scope != MergeNameScope.Target && NamesMergeSource(collation, name, sourceAlias, sourceColumnNames);
+        var namesTarget = scope != MergeNameScope.Source && NamesMergeSide(names.Written, name, targetAlias, defaultTargetName);
+        var namesSource = scope != MergeNameScope.Target && NamesMergeSource(names, name, sourceAlias, sourceColumnNames);
         var unqualified = name.Count == 1;
         if (scope != MergeNameScope.Source && (namesTarget || unqualified))
         {
             foreach (var column in targetColumns)
             {
-                if (collation.Equals(column.Name, name.Leaf))
+                if (names.Target.Equals(column.Name, name.Leaf))
                 {
                     // An unqualified name both sides carry is Msg 209.
-                    if (unqualified && scope == MergeNameScope.Both && MergeSourceOrdinal(collation, name, sourceAlias, sourceColumnNames, unqualified: true) >= 0)
+                    if (unqualified && scope == MergeNameScope.Both && MergeSourceOrdinal(names, name, sourceAlias, sourceColumnNames, unqualified: true) >= 0)
                         throw SimulatedSqlException.AmbiguousColumnName(name.Leaf);
                     return column.Type;
                 }
             }
         }
         if (scope != MergeNameScope.Target && (namesSource || unqualified)
-            && MergeSourceOrdinal(collation, name, sourceAlias, sourceColumnNames, unqualified: true) is var sourceOrdinal and >= 0)
+            && MergeSourceOrdinal(names, name, sourceAlias, sourceColumnNames, unqualified: true) is var sourceOrdinal and >= 0)
         {
             return sourceSchema[sourceOrdinal];
         }
@@ -1469,8 +1495,8 @@ partial class Simulation
         // A side's name followed by an empty part reads as that side's column
         // named by the empty part (probed 2026-10-21 against SQL Server 2025).
         if (name.Count >= 3 && name[1].Length == 0
-            && ((scope != MergeNameScope.Source && (collation.Equals(name[0], targetAlias) || collation.Equals(name[0], defaultTargetName)))
-                || (scope != MergeNameScope.Target && collation.Equals(name[0], sourceAlias))))
+            && ((scope != MergeNameScope.Source && (names.Written.Equals(name[0], targetAlias) || names.Written.Equals(name[0], defaultTargetName)))
+                || (scope != MergeNameScope.Target && names.Written.Equals(name[0], sourceAlias))))
         {
             throw SimulatedSqlException.InvalidColumnName("");
         }
@@ -1486,9 +1512,9 @@ partial class Simulation
     /// cached plan must reach no parse.
     /// </summary>
     private sealed class MergeColumnScope(
-        Collation collation, string targetAlias, string defaultTargetName, HeapColumn[] targetColumns, string sourceAlias, string[] sourceColumnNames, SqlType[] sourceSchema)
+        MergeNames names, string targetAlias, string defaultTargetName, HeapColumn[] targetColumns, string sourceAlias, string[] sourceColumnNames, SqlType[] sourceSchema)
     {
-        private readonly Collation collation = collation;
+        private readonly MergeNames names = names;
         private readonly string targetAlias = targetAlias, defaultTargetName = defaultTargetName, sourceAlias = sourceAlias;
         private readonly HeapColumn[] targetColumns = targetColumns;
         private readonly string[] sourceColumnNames = sourceColumnNames;
@@ -1511,7 +1537,7 @@ partial class Simulation
             {
                 return this.TargetOnly(name);
             }
-            catch (SimulatedSqlException miss) when (miss.Number is 207 or 4104 && !NamesMergeSide(this.collation, name, this.targetAlias, this.defaultTargetName))
+            catch (SimulatedSqlException miss) when (miss.Number is 207 or 4104 && !NamesMergeSide(this.names.Written, name, this.targetAlias, this.defaultTargetName))
             {
                 throw SimulatedSqlException.MergeBySourceConditionOutOfScope(name);
             }
@@ -1524,14 +1550,14 @@ partial class Simulation
             {
                 return this.SourceOnly(name);
             }
-            catch (SimulatedSqlException miss) when (miss.Number is 207 or 4104 && !NamesMergeSource(this.collation, name, this.sourceAlias, this.sourceColumnNames))
+            catch (SimulatedSqlException miss) when (miss.Number is 207 or 4104 && !NamesMergeSource(this.names, name, this.sourceAlias, this.sourceColumnNames))
             {
                 throw SimulatedSqlException.MergeNotMatchedConditionOutOfScope(name);
             }
         }
 
         private SqlType Resolve(MultiPartName name, MergeNameScope scope) => ResolveMergeColumnType(
-            this.collation, name, this.targetAlias, this.defaultTargetName, this.targetColumns, this.sourceAlias, this.sourceColumnNames, this.sourceSchema, scope);
+            this.names, name, this.targetAlias, this.defaultTargetName, this.targetColumns, this.sourceAlias, this.sourceColumnNames, this.sourceSchema, scope);
     }
 
     /// <summary>
@@ -1546,6 +1572,7 @@ partial class Simulation
     /// </summary>
     private static List<WhenClause> ParseMergeWhenClauses(
         ParserContext context,
+        MergeNames names,
         HeapTable destinationTable,
         View? sourceView,
         string writtenName,
@@ -1572,7 +1599,7 @@ partial class Simulation
         // user-facing column shape is OutputColumns; base shape otherwise.
         var targetColumns = sourceView?.OutputColumns ?? destinationTable.Columns;
 
-        var scope = new MergeColumnScope(context.CurrentDatabase.Collation, targetAlias, defaultTargetName, targetColumns, sourceAlias, sourceColumnNames, sourceSchema);
+        var scope = new MergeColumnScope(names, targetAlias, defaultTargetName, targetColumns, sourceAlias, sourceColumnNames, sourceSchema);
 
         while (context.Token is ReservedKeyword { Keyword: Keyword.When } whenToken)
         {
@@ -2175,6 +2202,7 @@ partial class Simulation
     /// </summary>
     private static OutputProjection? TryParseMergeOutputClause(
         ParserContext context,
+        MergeNames names,
         HeapTable destinationTable,
         string sourceAlias,
         string[] sourceColumnNames,
@@ -2189,6 +2217,7 @@ partial class Simulation
         context.Batch.BindErrors?.EnterClause(context.Token, BindClause.Output);
 
         var targetColumns = view?.Columns ?? destinationTable.Columns;
+        var pseudoTables = PseudoTableNames(context.Batch, destinationTable);
         var expressions = new List<Expression>();
         var columnNames = new List<string>();
 
@@ -2198,18 +2227,18 @@ partial class Simulation
             {
                 for (var i = 0; i < targetColumns.Length; i++)
                 {
-                    if (context.Batch.CurrentDatabase.Collation.Equals(targetColumns[i].Name, name.Leaf))
+                    if (name.LeafNames(targetColumns[i].Name, pseudoTables))
                         return view?.Admit(i, BuiltInToken.Equals(name.ImmediateQualifier, "INSERTED")) ?? targetColumns[i].Type;
                 }
             }
-            else if (MergeSourceOrdinal(context.Batch.CurrentDatabase.Collation, name, sourceAlias, sourceColumnNames) is var sourceOrdinal and >= 0)
+            else if (MergeSourceOrdinal(names, name, sourceAlias, sourceColumnNames) is var sourceOrdinal and >= 0)
             {
                 return sourceSchema[sourceOrdinal];
             }
             // No name binds unqualified here, and a side's missing column is
             // that column's Msg 207 (probed 2026-10-26 against SQL Server 2025).
             throw name.Count == 1 || (name.Count == 2 && (BuiltInToken.EqualsAny(name.ImmediateQualifier, "INSERTED", "DELETED")
-                    || NamesMergeSource(context.Batch.CurrentDatabase.Collation, name, sourceAlias, sourceColumnNames)))
+                    || NamesMergeSource(names, name, sourceAlias, sourceColumnNames)))
                 ? SimulatedSqlException.InvalidColumnName(name.Leaf)
                 : SimulatedSqlException.MultiPartIdentifierCouldNotBeBound(name.ToString());
         }
@@ -2218,12 +2247,11 @@ partial class Simulation
         // A spatial column's property (`inserted.loc.STSrid`, `s.loc.Lat`)
         // tells itself apart from a three-part column name by the pseudo-tables'
         // and the source's types.
-        var collation = context.Batch.CurrentDatabase.Collation;
         using var pseudoColumns = ParserScope.Enter(ref context.OuterTypeResolver, name =>
             name.Count != 2 ? throw SimulatedSqlException.MultiPartIdentifierCouldNotBeBound(name.ToString())
             : BuiltInToken.EqualsAny(name.ImmediateQualifier, "INSERTED", "DELETED")
-                ? Array.Find(targetColumns, column => collation.Equals(column.Name, name.Leaf))?.Type ?? throw SimulatedSqlException.MultiPartIdentifierCouldNotBeBound(name.ToString())
-            : MergeSourceOrdinal(collation, name, sourceAlias, sourceColumnNames) is var ordinal and >= 0 ? sourceSchema[ordinal]
+                ? Array.Find(targetColumns, column => name.LeafNames(column.Name, pseudoTables))?.Type ?? throw SimulatedSqlException.MultiPartIdentifierCouldNotBeBound(name.ToString())
+            : MergeSourceOrdinal(names, name, sourceAlias, sourceColumnNames) is var ordinal and >= 0 ? sourceSchema[ordinal]
             : throw SimulatedSqlException.MultiPartIdentifierCouldNotBeBound(name.ToString()));
 
         do
@@ -2298,25 +2326,24 @@ partial class Simulation
 
         bool ColumnIsNullable(MultiPartName name)
         {
-            var collation = context.Batch.CurrentDatabase.Collation;
             if (BuiltInToken.Equals(name.ImmediateQualifier, "INSERTED"))
-                return sides.InsertedMayBeAbsent || PseudoColumnIsNullable(collation, targetColumns, name);
+                return sides.InsertedMayBeAbsent || PseudoColumnIsNullable(pseudoTables, targetColumns, name);
             if (BuiltInToken.Equals(name.ImmediateQualifier, "DELETED"))
-                return sides.DeletedMayBeAbsent || PseudoColumnIsNullable(collation, targetColumns, name);
+                return sides.DeletedMayBeAbsent || PseudoColumnIsNullable(pseudoTables, targetColumns, name);
             if (sides.SourceMayBeAbsent || sides.SourceNullability is not { } sourceNullability)
                 return true;
-            var ordinal = Array.FindIndex(sourceColumnNames, column => collation.Equals(column, name.Leaf));
+            var ordinal = MergeSourceOrdinal(names, name, sourceAlias, sourceColumnNames);
             return ordinal < 0 || ordinal >= sourceNullability.Length || sourceNullability[ordinal];
         }
 
         var projection = NoteClientOutput(context.Batch, new OutputProjection(
             [.. expressions], [.. columnNames], schema, destinationTable,
-            (sourceAlias, sourceColumnNames, sourceSchema), context.Batch, outputTarget, sourceMasks, view, logged)
+            (names, sourceAlias, sourceColumnNames, sourceSchema), context.Batch, outputTarget, sourceMasks, view, logged)
         {
             Nullability = outputTarget is null ? InferOutputNullability(context.Batch, expressions, ColumnIsNullable, ResolveOutputType) : null,
         });
         return IsClientOutputAfterInto(context, projection)
-            ? TryParseMergeOutputClause(context, destinationTable, sourceAlias, sourceColumnNames, sourceSchema, sourceMasks, sides, view, logged: projection)
+            ? TryParseMergeOutputClause(context, names, destinationTable, sourceAlias, sourceColumnNames, sourceSchema, sourceMasks, sides, view, logged: projection)
             : projection;
     }
 

@@ -65,6 +65,7 @@ internal sealed partial class Selection
         var leaf = name.Leaf;
         var leafOrdinal = BuiltInToken.IsOrdinalComparable(leaf);
         var pseudoColumn = name.IsPseudoColumn;
+        var exact = name.IsExact;
         if (name.ImmediateQualifier is not null)
         {
             for (var s = 0; s < sources.Length; s++)
@@ -76,7 +77,7 @@ internal sealed partial class Selection
                 var ordinal = leafOrdinal && sources[s].ColumnNamesAreOrdinalComparable();
                 for (var c = 0; c < sources[s].ColumnNames.Length && !pseudoColumn; c++)
                 {
-                    if (sources[s].IsColumn(c, leaf, ordinal))
+                    if (exact ? string.Equals(sources[s].ColumnNames[c], leaf, StringComparison.Ordinal) : sources[s].IsColumn(c, leaf, ordinal))
                         return (s, c);
                 }
                 // Qualifier matched but the column doesn't exist in that
@@ -98,7 +99,7 @@ internal sealed partial class Selection
             var ordinal = leafOrdinal && sources[s].ColumnNamesAreOrdinalComparable();
             for (var c = 0; c < sources[s].ColumnNames.Length; c++)
             {
-                if (sources[s].IsColumn(c, leaf, ordinal))
+                if (exact ? string.Equals(sources[s].ColumnNames[c], leaf, StringComparison.Ordinal) : sources[s].IsColumn(c, leaf, ordinal))
                 {
                     if (matches == 0)
                     {
@@ -1774,7 +1775,7 @@ internal sealed partial class Selection
                     // A graph pseudo-column is read as itself, the column real
                     // asks SELECT on, rather than the hidden ones it renders
                     // from (probed 2026-10-11 against SQL Server 2025).
-                    if ((!name.IsPseudoColumn && sources[s].IsColumn(c, name.Leaf, ordinal))
+                    if ((!name.IsPseudoColumn && (name.IsExact ? string.Equals(sources[s].ColumnNames[c], name.Leaf, StringComparison.Ordinal) : sources[s].IsColumn(c, name.Leaf, ordinal)))
                         || (!name.LeafDelimited && GraphColumns.IsPseudoColumnFor(sources[s].ColumnNames[c], name.Leaf)))
                     {
                         matchSource = s;

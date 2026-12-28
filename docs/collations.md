@@ -435,16 +435,20 @@ In a case-insensitive database every name matches whatever its case, and `BuiltI
 - **A temporary table's, a table variable's and a table type's columns** are tempdb's and tell no case apart, so `create table #t (a int, A int)` is Msg 2705 where the table itself could be created.
   So is the temporary table's own name, as a qualifier too.
 - **An alias** — a table's, a column's, a CTE's, a window's, a derived table's columns — compares under the current database's, as do a rowset function's columns (`OPENJSON`, `STRING_SPLIT`, `OPENXML`, `CHANGETABLE`, `CONTAINSTABLE`) and a savepoint's name.
+- **`INSERTED`'s and `DELETED`'s columns** in an `OUTPUT` clause tell no case apart where either the written table's database or the current one doesn't: from a case-insensitive database, `inserted.A` of a table with `a` and `A` is whichever comes first, though `SET A = …` beside it writes `A`.
+- **A `MERGE`'s aliases** are the current database's and each side's columns their own database's.
+- **A linked server's table's columns** follow the database it is in (unprobed).
 - **A system object** is spelled as it ships, its schema too (`sys.Objects`, `SYS.objects` and `information_schema.tables` are Msg 208), in the database the reference lands in; its columns tell no case apart.
 - **The language's own words** never compare under a collation, contextual ones (`TIES`, `WINDOW`, `TABLESAMPLE`'s, `{fn …}`'s), `public` and a `GOTO`'s label included.
 
 How it is carried: `Database.CaseSensitiveNames` is the collation where case matters and null everywhere else, so an ordinary database pays one null test.
 A name written in a query holds its database's (`MultiPartName.LeafIs` / `QualifierIs`), a source its columns' (`FromSource.IsColumn` / `IsNamedBy`), and a table or view its own (`HeapTable.Names`, `View.Names`).
+A reference the engine builds to a source's own column, as `*` expands to, is `MultiPartName.Exact` and binds by its spelling alone, or `*` over `d1` and `D1` reads one of them twice.
 Compare a written name through one of those, never through `CurrentDatabase.Collation`, which is right only for an object of the current database, and a word of the language through `BuiltInToken`.
 
 ### Divergences
 
-- A `MERGE`'s names compare under the current database's collation on both sides, so one into a temporary table or another database must spell its columns as they are declared.
+- The columns of a `MERGE`'s joined `USING` side all compare as its first case-sensitive source's do.
 - In a case-insensitive database real keeps apart two columns selected from a case-sensitive one that differ in case, through a derived table or `SELECT INTO`; here they are a repeated name.
 - `sp_set_session_context`'s keys fold as in a case-insensitive database.
 

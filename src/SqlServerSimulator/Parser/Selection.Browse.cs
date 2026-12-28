@@ -170,7 +170,7 @@ internal sealed partial class Selection
         foreach (var source in sources)
         {
             if (ReferenceEquals(source, table))
-                return source.Qualifier is { } qualifier ? new Reference(qualifier, name) : new Reference(name);
+                return new Reference(source.Qualifier, name);
             if (source.BrowseBody is { BrowseFlattened: true, BranchFromSources: { } inner, ProjectionExpressions: { } projections })
             {
                 for (var i = 0; i < projections.Length && i < source.ColumnNames.Length; i++)

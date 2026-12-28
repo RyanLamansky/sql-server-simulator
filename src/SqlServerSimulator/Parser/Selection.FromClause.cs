@@ -1492,6 +1492,7 @@ internal sealed partial class Selection
                     var linkedAlias = ConsumeOptionalAlias(context);
                     context.RemoteSourcesParsed++;
                     _ = ParseOptionalTableHints(context);
+                    var remoteDatabase = linkedServer.Target.Databases.GetValueOrDefault(remoteDbName);
                     return new FromSource(
                         qualifier: linkedAlias ?? linkedSynonymName ?? remoteName,
                         columnNames: linkedColumnNames,
@@ -1502,7 +1503,8 @@ internal sealed partial class Selection
                         rows: [],
                         lateralPlan: Selection.ForLinkedServer(linkedServer, remoteDbName, remoteSchemaName, remoteName, remoteColumns))
                     {
-                        RemoteTable = linkedServer.Target.Databases.TryGetValue(remoteDbName, out var remoteDatabase)
+                        ColumnNaming = remoteDatabase?.CaseSensitiveNames,
+                        RemoteTable = remoteDatabase is not null
                             && remoteDatabase.Schemas.TryGetValue(remoteSchemaName, out var remoteSchema)
                             && remoteSchema.HeapTables.TryGetValue(remoteName, out var remoteTable)
                                 ? (linkedServer, remoteTable)

@@ -133,15 +133,14 @@ internal sealed class Reference : Expression
     }
 
     /// <summary>
-    /// Two-part reference (<c>qualifier.column</c>). Used by star-expansion
-    /// in <see cref="Selection"/> to emit per-column references qualified by
-    /// the FROM source's alias / table name, so multi-source <c>SELECT *</c>
-    /// includes same-named columns from different sources without triggering
-    /// Msg 209.
+    /// A reference to a source's own column, as <c>*</c> expands to: under the
+    /// source's alias or table name where it has one, so same-named columns
+    /// of several sources don't trigger Msg 209, and by exactly that spelling
+    /// (<see cref="MultiPartName.Exact"/>).
     /// </summary>
-    public Reference(string qualifier, string column)
+    public Reference(string? qualifier, string column)
     {
-        this.ReferencedName = new MultiPartName(qualifier).WithAddedPart(column);
+        this.ReferencedName = MultiPartName.Exact(qualifier, column);
     }
 
     /// <summary>

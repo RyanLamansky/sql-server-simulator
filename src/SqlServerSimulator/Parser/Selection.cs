@@ -4711,9 +4711,7 @@ internal sealed partial class Selection
                 if (source.Columns[i].IsHidden || (hasColumnSet && source.Columns[i].IsSparse))
                     continue;
                 var col = source.ColumnNames[i];
-                Expression reference = source.Qualifier is { } q
-                    ? new Reference(q, col)
-                    : new Reference(col);
+                var reference = new Reference(source.Qualifier, col);
                 destination.Add(ShadowedColumnDisplayName(col) is { } written ? new NamedExpression(reference, written) : reference);
             }
         }

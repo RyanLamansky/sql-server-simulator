@@ -45,7 +45,8 @@ internal sealed partial class Selection
     /// <param name="docPath">The optional second argument — a path expression locating a sub-document; null when omitted.</param>
     /// <param name="withColumns">When non-null, the parsed WITH-clause columns; null selects the default <c>(key, value, type)</c> schema.</param>
     /// <param name="documentCollation">A string document's collation, which the default schema's <c>value</c> column carries; null for the default.</param>
-    public static Selection FromOpenJson(Expression jsonInput, Expression? docPath, OpenJsonColumn[]? withColumns, Collation? documentCollation = null)
+    /// <param name="names">What the WITH-clause columns' names compare under where it tells case apart (<see cref="MultiPartName.Same"/>).</param>
+    public static Selection FromOpenJson(Expression jsonInput, Expression? docPath, OpenJsonColumn[]? withColumns, Collation? documentCollation = null, Collation? names = null)
     {
         SqlType[] schema;
         string[] columnNames;
@@ -72,7 +73,7 @@ internal sealed partial class Selection
                 // can spell, which the star expansion shows as written.
                 for (var earlier = 0; earlier < i; earlier++)
                 {
-                    if (BuiltInToken.Equals(withColumns[earlier].Name, withColumns[i].Name))
+                    if (MultiPartName.Same(names, withColumns[earlier].Name, withColumns[i].Name))
                     {
                         columnNames[i] = ShadowedColumnName(withColumns[i].Name, i);
                         break;
@@ -459,7 +460,7 @@ internal sealed partial class Selection
             context.MoveNextOptional();
         }
 
-        return MaskedByArguments(context, FromOpenJson(jsonInput, docPath, withColumns, documentCollation), jsonInput, docPath);
+        return MaskedByArguments(context, FromOpenJson(jsonInput, docPath, withColumns, documentCollation, context.CurrentDatabase.CaseSensitiveNames), jsonInput, docPath);
     }
 
     /// <summary>

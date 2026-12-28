@@ -237,7 +237,7 @@ internal sealed class RemoteWrite
             {
                 foreach (var candidate in baseTable.Columns)
                 {
-                    if (Collation.Baseline.Equals(candidate.Name, columnName))
+                    if (baseTable.Names.Equals(candidate.Name, columnName))
                     {
                         remoteColumn = candidate;
                         break;
@@ -357,7 +357,7 @@ internal sealed class RemoteWrite
         var columns = this.Proxy.Columns;
         for (var i = 0; i < columns.Length; i++)
         {
-            if (Collation.Baseline.Equals(columns[i].Name, name))
+            if (this.Proxy.Names.Equals(columns[i].Name, name))
                 return i;
         }
         return -1;
@@ -1013,7 +1013,7 @@ internal sealed class RemoteWrite
 
     private static HeapTable BuildProxy(string name, HeapColumn?[] remoteColumns, HeapColumn[] columns, Database remoteDatabase)
     {
-        var proxy = new HeapTable(name, columns, objectId: 0, isTableVariable: true);
+        var proxy = new HeapTable(name, columns, objectId: 0, isTableVariable: true) { StandInNames = remoteDatabase.Collation };
         // The rowversion values the stand-in draws are thrown away, so they
         // come from a counter of its own rather than a real database's.
         foreach (var column in remoteColumns)
