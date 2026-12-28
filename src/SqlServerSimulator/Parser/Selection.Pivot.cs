@@ -154,24 +154,9 @@ internal sealed partial class Selection
 
         var projection = new List<Expression>(groupingRefs);
         var aggregates = new List<AggregateExpression>();
-        var seenValues = new List<string>();
+        RejectRotatedColumnConflicts(source, groupingNames, [.. pivotValues], alias, "PIVOT");
         foreach (var pivotValue in pivotValues)
         {
-            // Output names compare as identifiers do — a case or trailing-space
-            // variant repeats one — and one naming a grouping column is Msg 265
-            // ahead of the repeat (probed 2026-10-01 against SQL Server 2025).
-            foreach (var grouping in groupingNames)
-            {
-                if (SameColumnName(grouping, pivotValue))
-                    throw RotatedColumnConflict(pivotValue, alias, "PIVOT");
-            }
-            foreach (var prior in seenValues)
-            {
-                if (SameColumnName(prior, pivotValue))
-                    throw SimulatedSqlException.ColumnSpecifiedMultipleTimes(pivotValue, alias);
-            }
-            seenValues.Add(pivotValue);
-
             SqlValue pivotKey;
             try
             {
@@ -307,17 +292,7 @@ internal sealed partial class Selection
                 passthroughNames.Add(colName);
         }
 
-        // The value and name columns join the passthrough ones, so naming one
-        // after a passthrough column is Msg 265 (probed 2026-10-01 against
-        // SQL Server 2025).
-        foreach (var added in (string[])[valueColName, nameColName])
-        {
-            foreach (var passthrough in passthroughNames)
-            {
-                if (SameColumnName(passthrough, added))
-                    throw RotatedColumnConflict(added, alias, "UNPIVOT");
-            }
-        }
+        RejectRotatedColumnConflicts(source, passthroughNames, [valueColName, nameColName], alias, "UNPIVOT");
 
         // Output shape: passthrough columns, then the value column, then the
         // name column (SQL Server's SELECT * order for UNPIVOT). The name
@@ -474,13 +449,35 @@ internal sealed partial class Selection
         Collation.Baseline.Equals(left.TrimEnd(' '), right.TrimEnd(' '));
 
     /// <summary>
-    /// Real's pair for a rotated output column named after one the operator
-    /// already carries: Msg 265, then the Msg 8156 repeat it amounts to.
+    /// Reports each column the operator adds that has the name of one of its
+    /// source's, those it takes up included (Msg 265), then the first name its
+    /// output has twice (Msg 8156), which <paramref name="kept"/> columns count
+    /// toward (probed 2026-12-28 against SQL Server 2025).
     /// </summary>
-    private static SimulatedSqlException RotatedColumnConflict(string column, string alias, string operatorName) =>
-        SimulatedSqlException.Aggregate([
-            SimulatedSqlException.RotatedColumnNameConflict(column, operatorName),
-            SimulatedSqlException.ColumnSpecifiedMultipleTimes(column, alias)]);
+    private static void RejectRotatedColumnConflicts(FromSource source, List<string> kept, string[] added, string alias, string operatorName)
+    {
+        var errors = new List<SimulatedSqlException>();
+        foreach (var name in added)
+        {
+            for (var i = 0; i < source.ColumnNames.Length; i++)
+            {
+                if (source.Columns[i].IsHidden || !SameColumnName(source.ColumnNames[i], name))
+                    continue;
+                errors.Add(SimulatedSqlException.RotatedColumnNameConflict(name, operatorName));
+                break;
+            }
+        }
+        for (var i = 0; i < added.Length; i++)
+        {
+            var name = added[i];
+            if (!kept.Exists(other => SameColumnName(other, name)) && !Array.Exists(added[..i], other => SameColumnName(other, name)))
+                continue;
+            errors.Add(SimulatedSqlException.ColumnSpecifiedMultipleTimes(name, alias));
+            break;
+        }
+        if (errors.Count > 0)
+            throw SimulatedSqlException.Aggregate([.. errors]);
+    }
 
     private static void ExpectOperator(Token? token, char character)
     {

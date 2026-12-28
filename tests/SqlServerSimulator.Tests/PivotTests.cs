@@ -301,10 +301,17 @@ public sealed class PivotTests
     /// A rotated output column named after one the operator passes through is
     /// Msg 265 then Msg 8156 — for a PIVOT IN value and an UNPIVOT value column
     /// alike — and two IN values differing only in case or trailing spaces
-    /// repeat one name (probed 2026-10-01 against SQL Server 2025).
+    /// repeat one name (probed 2026-10-01 against SQL Server 2025). One the
+    /// operator takes up is Msg 265 alone, and each has its own report (probed
+    /// 2026-12-28).
     /// </summary>
     [TestMethod]
     [DataRow("select * from (select Region, Yr, Amount from sales) s pivot (sum(Amount) for Yr in ([2020], [Region])) p", "265,8156")]
+    [DataRow("select * from (select Region, Yr, Amount from sales) s pivot (sum(Amount) for Yr in ([2020], [Amount])) p", "265")]
+    [DataRow("select * from (select Region, Note, Amount from sales) s pivot (sum(Amount) for Note in ([a], [note], [region], [a])) p", "265,265,8156")]
+    [DataRow("select * from (select Region, Yr, Amount from sales) s unpivot (Yr for Amount in (Yr)) u", "265,265,8156")]
+    [DataRow("select * from (select Region, Yr, Amount from sales) s unpivot (Yr for n in (Yr)) u", "265")]
+    [DataRow("select * from (select Region, Yr, Amount from sales) s unpivot (v for v in (Yr)) u", "8156")]
     [DataRow("select * from (select Region, Yr, Amount from sales) s unpivot (Region for Col in (Yr)) u", "265,8156")]
     [DataRow("select * from (select Region, Note, Amount from sales) s pivot (sum(Amount) for Note in ([a], [a ])) p", "8156")]
     [DataRow("select * from (select Region, Note, Amount from sales) s pivot (sum(Amount) for Note in ([a], [A])) p", "8156")]
