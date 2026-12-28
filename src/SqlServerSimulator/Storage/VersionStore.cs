@@ -132,6 +132,7 @@ internal static class VersionStore
         var pendingEntries = batch.ActivePendingVersionEntries();
         var chain = table.Heap.RowVersions.GetOrAdd(newRid, static _ => new RowVersionChain());
         NoteVersioned(batch.DatabaseFor(table), table);
+        using var change = chain.Change();
 
         // An UPDATE or DELETE prepends a history entry carrying the
         // pre-mutation payload, with Xmax = PendingXmax until the writer's
@@ -181,9 +182,6 @@ internal static class VersionStore
 
         if (pendingEntries is null)
             return pushedHistory;
-        // Marked in flight once the pre-write version is in place: a snapshot
-        // reading the chain between the two meets a live row the write hasn't
-        // changed yet.
         chain.PendingEntries = pendingEntries;
         chain.WriterSession = batch.Connection.LockOwner;
         pendingEntries.Add(new PendingVersionEntry
@@ -347,6 +345,7 @@ internal static class VersionStore
         // whatever is at its address since is another row's.
         if (!entry.Heap.RowVersions.TryGetValue(entry.NewRid, out var newChain) || !ReferenceEquals(newChain, entry.Chain))
             return;
+        using var change = newChain.Change();
         // The pre-write history entry was attached at capture time; commit
         // stamps its Xmax with the real commit Xid and the chain's LiveXmin
         // before the in-flight marks clear.
@@ -420,6 +419,7 @@ internal static class VersionStore
     {
         if (!entry.Heap.RowVersions.TryGetValue(entry.NewRid, out var chain) || !ReferenceEquals(chain, entry.Chain))
             return;
+        using var change = chain.Change();
         if (stillPending is null || !stillPending.Contains((entry.Table, entry.NewRid)))
         {
             // Ahead of the mark, which is what keeps a sweep off the chain.
@@ -698,7 +698,7 @@ internal static class VersionStore
         {
             var resolved = slotBytes is not null
                 ? ResolveVisibleVersion(table, rid, slotBytes, snapshotXid, reader)
-                : table.Heap.RowVersions.TryGetValue(rid, out var chain) ? ResolveTombstonedSlotForSnapshot(chain, snapshotXid, reader) : null;
+                : table.Heap.RowVersions.TryGetValue(rid, out var chain) ? ResolveTombstonedSlotForSnapshot(table, chain, snapshotXid, reader) : null;
             if (table.Heap.WriteSequence == sequence)
                 return resolved;
             if (!table.Heap.TryReadSlot(rid.Page, rid.Slot, out slotBytes, out sequence))
@@ -716,10 +716,11 @@ internal static class VersionStore
     /// </summary>
     internal static byte[]? ResolveVisibleVersion(HeapTable table, (int Page, int Slot) rid, byte[] livePayload, long snapshotXid, SessionToken reader)
     {
-        if (!table.Heap.RowVersions.TryGetValue(rid, out var chain))
+        if (!table.Heap.RowVersions.TryGetValue(rid, out var found))
             return livePayload;
+        var chain = found.Read(table.Heap);
         // Live row is uncommitted: the reader's own, or walk history.
-        if (chain.WriterSession is { } writer)
+        if (chain.Writer is { } writer)
             return ReferenceEquals(writer, reader) ? livePayload : WalkHistory(chain.Head, snapshotXid);
         return chain.IsDeletedLive
             ? chain.LiveXmin <= snapshotXid ? null : WalkHistory(chain.Head, snapshotXid)
@@ -735,15 +736,16 @@ internal static class VersionStore
     /// caller's snapshot. Returns the historical payload or <c>null</c>
     /// (slot's delete is visible — row should not appear at this snapshot).
     /// </summary>
-    internal static byte[]? ResolveTombstonedSlotForSnapshot(RowVersionChain chain, long snapshotXid, SessionToken reader)
+    internal static byte[]? ResolveTombstonedSlotForSnapshot(HeapTable table, RowVersionChain found, long snapshotXid, SessionToken reader)
     {
+        var chain = found.Read(table.Heap);
         // In-flight delete by another writer: the delete commit hasn't
         // landed yet, so my snapshot must walk history (chain.LiveXmin still
         // reflects the pre-delete commit). Committed delete: my snapshot
         // sees the row iff it pre-dates the delete (LiveXmin = delete
         // commit Xid). Walking history finds the entry with Xmax = delete
         // Xid in both cases.
-        return chain.WriterSession is { } writer
+        return chain.Writer is { } writer
             ? ReferenceEquals(writer, reader) ? null : WalkHistory(chain.Head, snapshotXid)
             : chain.IsDeletedLive && chain.LiveXmin > snapshotXid
                 ? WalkHistory(chain.Head, snapshotXid)
@@ -757,11 +759,12 @@ internal static class VersionStore
     /// is the snapshot's own view, was inserted after it, or is the reader's
     /// own write.
     /// </summary>
-    internal static byte[]? ResolveChangedLiveSlotForSnapshot(RowVersionChain chain, long snapshotXid, SessionToken reader)
+    internal static byte[]? ResolveChangedLiveSlotForSnapshot(HeapTable table, RowVersionChain found, long snapshotXid, SessionToken reader)
     {
+        var chain = found.Read(table.Heap);
         if (chain.IsDeletedLive)
             return null;
-        if (chain.WriterSession is { } writer)
+        if (chain.Writer is { } writer)
             return ReferenceEquals(writer, reader) ? null : WalkHistory(chain.Head, snapshotXid);
         return chain.LiveXmin > snapshotXid ? WalkHistory(chain.Head, snapshotXid) : null;
     }

@@ -3637,7 +3637,7 @@ internal sealed partial class BatchContext
                 continue;
             var resolved = ownWrites.TryRead(batch, table, (address.PageIndex, address.SlotIndex), out var found)
                 ? found
-                : Storage.VersionStore.ResolveTombstonedSlotForSnapshot(chain, snapshotXid, batch.Connection.LockOwner);
+                : Storage.VersionStore.ResolveTombstonedSlotForSnapshot(table, chain, snapshotXid, batch.Connection.LockOwner);
             if (resolved is null)
                 continue;
             addresses?.Record(resolved, address.PageIndex, address.SlotIndex);

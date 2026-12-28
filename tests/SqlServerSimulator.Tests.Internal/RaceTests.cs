@@ -287,6 +287,31 @@ public sealed class RaceTests
         return ([world.Script(0, writes[0], writes[1]), world.Script(1, writes[2], writes[3]), world.Reader(2, found)], () => world.Whole(found, writes));
     });
 
+    /// <summary>
+    /// Nor to a read under row versioning, by statement or in a transaction's
+    /// snapshot, which returns them in the clustered key's order besides.
+    /// </summary>
+    [TestMethod]
+    public void RolledBackWrites_NeverShowToAVersionedRead() => Race(uniqueOnly: false, static world =>
+    {
+        if (world.Landed == 0)
+        {
+            world.Landed = 1;
+            _ = world.Ask(0, "alter database current set allow_snapshot_isolation on");
+            world.ReadCommittedSnapshot(on: true);
+        }
+        var writes = Array.ConvertAll(
+            world.Pick(
+                4,
+                "delete t where k = {k}", "delete t", "delete t where k = {k}; insert t (k, g) values ({k}, {k})", "update t set k = k + {by} where k = {k}", "update t set g = g + {by} where k = {k}",
+                "update t set g = -g where k = {k}", "insert t (k, g) values ({k} + 5, {k} + 5)", "save tran s; delete t where k = {k}; rollback tran s; update t set k = k + {by} where k = {j}"),
+            static write => $"begin tran; {write}; rollback");
+        var found = new List<List<int>>();
+        var read = world.One("select k from t", "select k from t where k > 0", "select k from t where g > 0", "select k from t order by k desc", "select top 1000 k from t", "select k from t where v = 0");
+        var snapshot = world.Heads();
+        return ([world.Script(0, writes[0], writes[1]), world.Script(1, writes[2], writes[3]), world.Reader(2, found, snapshot ? $"set transaction isolation level snapshot; {read}; set transaction isolation level read committed" : read)], () => world.Whole(found, writes, read));
+    });
+
     /// <summary>A unique index over a view stays one, whatever the isolation level its writers run at and however they end.</summary>
     [TestMethod]
     public void IndexedViews_StayUnique() => Race(uniqueOnly: false, static world =>

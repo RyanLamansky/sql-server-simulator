@@ -1721,6 +1721,55 @@ internal sealed class RowVersionChain
     internal long RetainUntil;
 
     /// <summary>
+    /// What a snapshot judges the row by, read at one moment: a commit or a
+    /// rollback changes the fields one after another under
+    /// <see cref="HeapTable.RowVersionsGate"/>, which no reader takes, and one
+    /// that met the writer's mark with the history it had already taken back
+    /// would find no version of a row that is there.
+    /// </summary>
+    internal readonly struct State(SessionToken? writer, bool isDeletedLive, long liveXmin, HistoricalVersion? head)
+    {
+        internal readonly SessionToken? Writer = writer;
+        internal readonly bool IsDeletedLive = isDeletedLive;
+        internal readonly long LiveXmin = liveXmin;
+        internal readonly HistoricalVersion? Head = head;
+
+        /// <summary>Whether the row standing in the slot, no write of it open, is the version a snapshot at <paramref name="snapshotXid"/> sees.</summary>
+        internal bool StandsFor(long snapshotXid) => this.Writer is null && !this.IsDeletedLive && this.LiveXmin <= snapshotXid;
+    }
+
+    /// <summary>Odd while the fields <see cref="State"/> copies are changing, and moved on by each change.</summary>
+    private int changes;
+
+    /// <summary>The chain as it stands, of a row of <paramref name="heap"/>.</summary>
+    internal State Read(Heap heap)
+    {
+        for (var spin = new SpinWait(); ; spin.SpinOnce())
+        {
+            var before = Volatile.Read(ref this.changes);
+            if ((before & 1) != 0)
+                continue;
+            var writer = Volatile.Read(ref this.WriterSession);
+            RaceSchedule.Point(heap);
+            var state = new State(writer, Volatile.Read(ref this.IsDeletedLive), Volatile.Read(ref this.LiveXmin), Volatile.Read(ref this.Head));
+            if (Volatile.Read(ref this.changes) == before)
+                return state;
+        }
+    }
+
+    /// <summary>Has every <see cref="Read"/> wait, or start again, till the returned guard is disposed; under <see cref="HeapTable.RowVersionsGate"/>.</summary>
+    internal ChangeScope Change()
+    {
+        _ = Interlocked.Increment(ref this.changes);
+        return new(this);
+    }
+
+    internal readonly ref struct ChangeScope(RowVersionChain chain)
+    {
+        public void Dispose() => Interlocked.Increment(ref chain.changes);
+    }
+
+    /// <summary>
     /// Head of the history linked list — newest historical version
     /// first. Each entry's <c>Xmax</c> equals the commit stamp of the
     /// transaction that superseded it; the SI visibility predicate

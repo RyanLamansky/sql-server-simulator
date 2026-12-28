@@ -1220,8 +1220,8 @@ partial class Simulation
             // is the conflict it is on real (probed 2026-09-28 against SQL
             // Server 2025).
             var hist = table.Heap.IsSlotTombstoned(kv.Key.PageIndex, kv.Key.SlotIndex)
-                ? Storage.VersionStore.ResolveTombstonedSlotForSnapshot(kv.Value, sx, batch.Connection.LockOwner)
-                : Storage.VersionStore.ResolveChangedLiveSlotForSnapshot(kv.Value, sx, batch.Connection.LockOwner);
+                ? Storage.VersionStore.ResolveTombstonedSlotForSnapshot(table, kv.Value, sx, batch.Connection.LockOwner)
+                : Storage.VersionStore.ResolveChangedLiveSlotForSnapshot(table, kv.Value, sx, batch.Connection.LockOwner);
             if (hist is null || !qualifies(kv.Key, hist))
                 continue;
             if (table.IsMemoryOptimized)
