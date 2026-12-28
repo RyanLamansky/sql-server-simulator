@@ -107,6 +107,50 @@ public sealed class LockingTests
     }
 
     [TestMethod]
+    public async Task FunctionsThatCallEachOther_CalledByTwoSessionsAtOnce()
+    {
+        // Each session reads its function's body for what the other's does.
+        var sim = new Simulation();
+        sim.ExecuteBatches(
+            "create table t (id int, v int masked with (function = 'default()')); insert t values (1, 1)",
+            "create function a (@n int) returns int as begin return 1 end",
+            "create function b (@n int) returns int as begin declare @r int; select @r = v from t; if @n > 0 set @r = dbo.a(@n - 1); return @r end",
+            "alter function a (@n int) returns int as begin declare @r int; select @r = v from t; if @n > 0 set @r = dbo.b(@n - 1); return @r end");
+        using var together = new Barrier(2);
+        await Task.WhenAll(new[] { "a", "b" }.Select(function => Task.Factory.StartNew(
+            () =>
+            {
+                using var connection = sim.CreateOpenConnection();
+                for (var i = 0; i < 50; i++)
+                {
+                    // Every round reads the bodies again.
+                    _ = connection.CreateCommand($"create or alter view {function}_v as select {i} as i").ExecuteNonQuery();
+                    _ = together.SignalAndWait(TimeSpan.FromSeconds(10), TestContext.CancellationToken);
+                    AreEqual(1, connection.CreateCommand($"select dbo.{function}(3)").ExecuteScalar());
+                }
+            },
+            TestContext.CancellationToken, TaskCreationOptions.LongRunning, TaskScheduler.Default))).WaitAsync(TimeSpan.FromSeconds(60), TestContext.CancellationToken);
+    }
+
+    [TestMethod]
+    public async Task FunctionOverATableAnotherSessionAlters_StaysCallableThere()
+    {
+        // The reader waits for the table while it reads the function's body,
+        // which the session altering the table reads too.
+        var sim = new Simulation();
+        sim.ExecuteBatches(
+            "create table t (id int, v int masked with (function = 'default()')); insert t values (1, 5)",
+            "create function f () returns int as begin declare @r int; select @r = v from t; return @r end");
+        using var writer = sim.CreateOpenConnection();
+        using var reader = sim.CreateOpenConnection();
+        _ = writer.CreateCommand("begin tran; alter table t add w int").ExecuteNonQuery();
+        var readerTask = await sim.StartBlocked(reader, "select dbo.f()", TestContext.CancellationToken);
+        AreEqual(5, await Task.Run(() => writer.CreateCommand("select dbo.f()").ExecuteScalar(), TestContext.CancellationToken).WaitAsync(TimeSpan.FromSeconds(20), TestContext.CancellationToken));
+        _ = writer.CreateCommand("commit").ExecuteNonQuery();
+        AreEqual(5, (await readerTask).Single());
+    }
+
+    [TestMethod]
     public async Task TxScopedX_BlocksConcurrentRead_UntilCommit()
     {
         // BEGIN TRAN; INSERT holds X on the table until COMMIT.

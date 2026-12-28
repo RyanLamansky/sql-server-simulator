@@ -30,6 +30,16 @@ internal sealed class UdfFrame(SqlType returnType)
     /// </summary>
     public bool AnalyzesReturnMask;
 
+    /// <summary>
+    /// How many <c>IF</c>s and <c>WHILE</c>s the analysis walk is inside,
+    /// where an assignment may not happen and so leaves what the variable
+    /// held before it standing beside what it brings.
+    /// </summary>
+    public int ConditionalDepth;
+
+    /// <summary>What a variable holding <paramref name="held"/> reads once assigned what reads <paramref name="read"/>, for the analysis walk.</summary>
+    public DataMask? AfterAssignment(DataMask? held, DataMask? read) => this.ConditionalDepth == 0 ? read : DataMask.Merge(held, read);
+
     /// <summary>What the analysis walk's <c>RETURN</c>s read, merged; see <see cref="AnalyzesReturnMask"/>.</summary>
     public DataMask? ReturnMask;
 

@@ -220,72 +220,69 @@ partial class Simulation
     internal InliningFailure[] ScalarInliningFailures(BatchContext batch, UserDefinedFunction function)
     {
         var version = Volatile.Read(ref this.SchemaVersion);
-        if (Volatile.Read(ref function.InliningFailuresSchemaVersion) == version)
-            return function.InliningFailures;
-        if (Monitor.IsEntered(function))
+        if (Volatile.Read(ref function.InliningFailures) is { } settled && settled.Item1 == version)
+            return settled.Item2;
+        if (FunctionBodyWalk.IsUnderWay(function))
             return [];
-        lock (function)
-        {
-            if (function.InliningFailuresSchemaVersion == version)
-                return function.InliningFailures;
-            var connection = batch.Connection;
-            using var bodyCommand = new SimulatedDbCommand(this, connection);
+        using var walk = FunctionBodyWalk.Enter(function);
+        var connection = batch.Connection;
+        using var bodyCommand = new SimulatedDbCommand(this, connection);
 #pragma warning disable CA2100 // BodyText is the function's own stored body
-            bodyCommand.CommandText = function.BodyText;
+        bodyCommand.CommandText = function.BodyText;
 #pragma warning restore CA2100
-            var variables = new Dictionary<string, VariableSlot>(BatchContext.VariableNameComparer);
-            foreach (var param in function.Parameters)
-                variables[param.Name] = new VariableSlot(this.ArgumentType(batch, function, param), param.DeclaredMaxLength, Storage.SqlValue.Null(this.ArgumentType(batch, function, param)), parameter: null) { SpelledNumeric = param.SpelledNumeric, XmlSchemaCollection = param.XmlSchemaCollection, XmlDocument = param.XmlDocument };
-            var attempt = new InlinedScalarCalls(errors: null, body: true);
-            var analysis = new BatchContext(bodyCommand, variables, new UdfFrame(function is ScalarFunction scalar ? scalar.ReturnType : Storage.SqlType.Int32)) { SuppressDiagnosticsResolution = true, CalledFunctionBody = true, InlinedCalls = attempt, ModuleSchema = function.Schema };
-            var moduleScope = ModuleDatabaseScope.Enter(connection, function.Schema.Database);
-            var savedQuotedIdentifiers = connection.QuotedIdentifiers;
-            var savedAnsiNulls = connection.AnsiNulls;
-            connection.QuotedIdentifiers = function.UsesQuotedIdentifier;
-            connection.AnsiNulls = function.UsesAnsiNulls;
-            try
-            {
-                // A lock the walk didn't get settles nothing about the body.
-                var met = new List<SimulatedSqlException>();
-                _ = this.BindWithoutRunning(analysis, met);
-                if (met.Find(static error => error.EndedLockWait) is { } waited)
-                    throw waited;
-            }
-            catch (SimulatedSqlException error) when (!error.EndedLockWait)
-            {
-                // A body that no longer parses or binds raises when it runs.
-            }
-            finally
-            {
-                connection.QuotedIdentifiers = savedQuotedIdentifiers;
-                connection.AnsiNulls = savedAnsiNulls;
-                moduleScope.Exit();
-            }
-
-            List<InliningFailure> failures = [];
-            // An inline table-valued function's own missing object is its
-            // binding error, which the referencing statement reports itself.
-            if (function is ScalarFunction && attempt.MissingObject is var (name, line))
-            {
-                // A qualified name reports line 12 wherever it sits — real's own
-                // constant, the line its module-definition binding reports a
-                // missing qualified name at — and a bare one its own line
-                // (probed 2026-09-30 and again 2026-10-04 against SQL Server
-                // 2025, two-, three- and four-part names, bracketed or not).
-                failures.Add(new InliningFailure(name, name.Count > 1 ? QualifiedInliningFailureLine : line + function.BodyLineOffset, function.Name));
-            }
-            else
-            {
-                foreach (var call in attempt.Calls)
-                {
-                    if (!call.Dropped)
-                        failures.AddRange(this.ScalarInliningFailures(batch, call.Function));
-                }
-            }
-            function.InliningFailures = [.. failures];
-            Volatile.Write(ref function.InliningFailuresSchemaVersion, version);
-            return function.InliningFailures;
+        var variables = new Dictionary<string, VariableSlot>(BatchContext.VariableNameComparer);
+        foreach (var param in function.Parameters)
+            variables[param.Name] = new VariableSlot(this.ArgumentType(batch, function, param), param.DeclaredMaxLength, Storage.SqlValue.Null(this.ArgumentType(batch, function, param)), parameter: null) { SpelledNumeric = param.SpelledNumeric, XmlSchemaCollection = param.XmlSchemaCollection, XmlDocument = param.XmlDocument };
+        var attempt = new InlinedScalarCalls(errors: null, body: true);
+        var analysis = new BatchContext(bodyCommand, variables, new UdfFrame(function is ScalarFunction scalar ? scalar.ReturnType : Storage.SqlType.Int32)) { SuppressDiagnosticsResolution = true, CalledFunctionBody = true, InlinedCalls = attempt, ModuleSchema = function.Schema };
+        var moduleScope = ModuleDatabaseScope.Enter(connection, function.Schema.Database);
+        var savedQuotedIdentifiers = connection.QuotedIdentifiers;
+        var savedAnsiNulls = connection.AnsiNulls;
+        connection.QuotedIdentifiers = function.UsesQuotedIdentifier;
+        connection.AnsiNulls = function.UsesAnsiNulls;
+        try
+        {
+            // A lock the walk didn't get settles nothing about the body.
+            var met = new List<SimulatedSqlException>();
+            _ = this.BindWithoutRunning(analysis, met);
+            if (met.Find(static error => error.EndedLockWait) is { } waited)
+                throw waited;
         }
+        catch (SimulatedSqlException error) when (!error.EndedLockWait)
+        {
+            // A body that no longer parses or binds raises when it runs.
+        }
+        finally
+        {
+            connection.QuotedIdentifiers = savedQuotedIdentifiers;
+            connection.AnsiNulls = savedAnsiNulls;
+            moduleScope.Exit();
+        }
+
+        List<InliningFailure> failures = [];
+        // An inline table-valued function's own missing object is its
+        // binding error, which the referencing statement reports itself.
+        if (function is ScalarFunction && attempt.MissingObject is var (name, line))
+        {
+            // A qualified name reports line 12 wherever it sits — real's own
+            // constant, the line its module-definition binding reports a
+            // missing qualified name at — and a bare one its own line
+            // (probed 2026-09-30 and again 2026-10-04 against SQL Server
+            // 2025, two-, three- and four-part names, bracketed or not).
+            failures.Add(new InliningFailure(name, name.Count > 1 ? QualifiedInliningFailureLine : line + function.BodyLineOffset, function.Name));
+        }
+        else
+        {
+            foreach (var call in attempt.Calls)
+            {
+                if (!call.Dropped)
+                    failures.AddRange(this.ScalarInliningFailures(batch, call.Function));
+            }
+        }
+        InliningFailure[] found = [.. failures];
+        if (walk.Settles)
+            Volatile.Write(ref function.InliningFailures, Tuple.Create(version, found));
+        return found;
     }
 }
 
@@ -372,4 +369,54 @@ internal readonly struct ModulePlanDependency(Schema schema, SchemaObject depend
         && ReferenceEquals(current, this.dependency)
         && current.ModifyDate == this.modifyDate
         && ReferenceEquals((current as Storage.HeapTable)?.Columns, this.columns);
+}
+
+/// <summary>
+/// The functions whose stored bodies this thread is walking unrun, so that a
+/// walk which comes back to one of them through what it calls stops there. Two
+/// sessions walking one body at once each find the same: a walk waits for the
+/// locks of what the body names, so nothing another session needs is held
+/// across it.
+/// </summary>
+internal readonly struct FunctionBodyWalk : IDisposable
+{
+    [ThreadStatic]
+    private static List<UserDefinedFunction>? underWay;
+
+    /// <summary>The outermost walk a walk inside it came back to and so knew nothing of.</summary>
+    [ThreadStatic]
+    private static int? cutAt;
+
+    private readonly int depth;
+
+    private FunctionBodyWalk(int depth) => this.depth = depth;
+
+    public static bool IsUnderWay(UserDefinedFunction function)
+    {
+        var at = underWay?.IndexOf(function) ?? -1;
+        if (at < 0)
+            return false;
+        cutAt = Math.Min(cutAt ?? at, at);
+        return true;
+    }
+
+    public static FunctionBodyWalk Enter(UserDefinedFunction function)
+    {
+        (underWay ??= []).Add(function);
+        return new(underWay.Count - 1);
+    }
+
+    /// <summary>
+    /// Whether what the walk found is the function's own answer, to be kept:
+    /// not where it came back to a function walked around it, whose own
+    /// reading was yet to add to it.
+    /// </summary>
+    public bool Settles => cutAt is not { } outermost || outermost >= this.depth;
+
+    public void Dispose()
+    {
+        underWay!.RemoveAt(this.depth);
+        if (this.Settles)
+            cutAt = null;
+    }
 }

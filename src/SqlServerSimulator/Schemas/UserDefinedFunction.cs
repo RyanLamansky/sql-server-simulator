@@ -73,14 +73,11 @@ internal abstract class UserDefinedFunction(
     /// <summary>
     /// What an attempt to inline the body — or, for an inline table-valued
     /// function, to expand it — meets, settled by
-    /// <c>Simulation.ScalarInliningFailures</c> and kept while
-    /// <see cref="InliningFailuresSchemaVersion"/> is current; empty when the
-    /// body inlines.
+    /// <c>Simulation.ScalarInliningFailures</c> at the
+    /// <c>Simulation.SchemaVersion</c> beside it and kept while that is
+    /// current; empty when the body inlines.
     /// </summary>
-    public InliningFailure[] InliningFailures = [];
-
-    /// <summary>The <c>Simulation.SchemaVersion</c> <see cref="InliningFailures"/> was settled at; -1 before the first.</summary>
-    public long InliningFailuresSchemaVersion = -1;
+    public Tuple<long, InliningFailure[]>? InliningFailures;
 }
 
 /// <summary>
@@ -147,13 +144,11 @@ internal sealed class ScalarFunction(
     /// The masked columns the function's result reads, which a principal
     /// without <c>UNMASK</c> reads through <c>default()</c> of the return
     /// type; null when it reads none. Settled by
-    /// <see cref="Simulation.ScalarFunctionReturnMask"/> and kept while
-    /// <see cref="ReturnMaskSchemaVersion"/> is current.
+    /// <see cref="Simulation.ScalarFunctionReturnMask"/> at the
+    /// <see cref="Simulation.SchemaVersion"/> beside it and kept while that is
+    /// current.
     /// </summary>
-    public Parser.DataMask? ReturnMask;
-
-    /// <summary>The <see cref="Simulation.SchemaVersion"/> <see cref="ReturnMask"/> was settled at; -1 before the first.</summary>
-    public long ReturnMaskSchemaVersion = -1;
+    public Tuple<long, Parser.DataMask?>? ReturnMask;
 
     /// <summary>Whether the body is one the optimizer inlines (<see cref="ModuleInlining"/>), read on first use.</summary>
     public bool? BodyInlines;

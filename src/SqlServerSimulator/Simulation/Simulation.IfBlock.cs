@@ -143,6 +143,8 @@ partial class Simulation
         batch.ShowplanRefusalLine ??= 0;
         EnterStatementNesting(batch, IfNestingCost);
         batch.BlockDepth++;
+        var maskAnalysis = batch.UdfFrame is { AnalyzesReturnMask: true } analyzing ? analyzing : null;
+        _ = maskAnalysis?.ConditionalDepth += 1;
         try
         {
             batch.SkipModeFlag = thenSkip;
@@ -188,6 +190,7 @@ partial class Simulation
             batch.SkipModeFlag = wasSkipModeFlag;
             batch.BlockDepth--;
             batch.StatementNesting -= IfNestingCost;
+            _ = maskAnalysis?.ConditionalDepth -= 1;
         }
 
         _ = paths?.Open |= openAfterThen;
@@ -402,6 +405,8 @@ partial class Simulation
         batch.LoopDepth++;
         batch.ShowplanRefusalLine ??= 0;
         batch.BlockDepth++;
+        var maskAnalysis = batch.UdfFrame is { AnalyzesReturnMask: true } analyzing ? analyzing : null;
+        _ = maskAnalysis?.ConditionalDepth += 1;
         try
         {
             if (outerSkipping)
@@ -411,8 +416,19 @@ partial class Simulation
                 if (batch.FramesUnderNoExec)
                     yield return StatementDone(batch, StatementDoneKind.Condition);
                 batch.SkipModeFlag = true;
+                var masked = CountMasked();
                 foreach (var o in DispatchOneStatement(batch, afterUnterminatedStatement: false, atBatchStart: false))
                     yield return o;
+                // What one turn of the loop puts in a variable the next reads,
+                // so the walk that settles what a function's result reads goes
+                // round until no further variable reads a masked column.
+                while (CountMasked() is var reached && reached > masked)
+                {
+                    masked = reached;
+                    context.RestoreCheckpoint(bodyStart);
+                    foreach (var o in DispatchOneStatement(batch, afterUnterminatedStatement: false, atBatchStart: false))
+                        yield return o;
+                }
             }
             else if (connection.FmtOnly)
             {
@@ -517,7 +533,10 @@ partial class Simulation
             batch.LoopDepth--;
             batch.BlockDepth--;
             batch.StatementNesting -= IfNestingCost;
+            _ = maskAnalysis?.ConditionalDepth -= 1;
         }
+
+        int CountMasked() => maskAnalysis is null ? 0 : batch.Variables.Count(static variable => variable.Value.Mask is not null);
 
         // Probe-confirmed: every WHILE exit path (cond initially false,
         // cond becomes false mid-loop, BREAK) resets @@ROWCOUNT to 0,

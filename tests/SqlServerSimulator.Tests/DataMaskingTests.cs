@@ -595,11 +595,42 @@ public sealed class DataMaskingTests
     public void Read_OuterColumnThroughSubqueryOrApply(string query, object expected) => AreEqual(expected, AsUser(Seeded(), query));
 
     [TestMethod]
+    public void ScalarFunctionResult_CalledFromAnotherDatabase_IsMasked()
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches(
+            "create login l with password = 'Xx!123456', check_policy = off; create database d1; create database d2",
+            "use d1; create table t (id int, v int masked with (function = 'default()')); insert t values (1, 5); create user u for login l; grant select on t to u",
+            "use d1; exec('create function f () returns int as begin declare @r int; select @r = v from t; return @r end'); grant execute on f to u",
+            "use d2; create user u for login l");
+        AreEqual(0, simulation.ExecuteScalar("use d2; execute as login = 'l'; select d1.dbo.f()"));
+        AreEqual(0, simulation.ExecuteScalar("use d1; execute as login = 'l'; select dbo.f()"));
+    }
+
+    [TestMethod]
+    [DataRow("a", "b")]
+    [DataRow("b", "a")]
+    public void ScalarFunctionResult_ThroughFunctionsCallingEachOther_IsMasked(string first, string second)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches(
+            "create table t (id int, v int masked with (function = 'default()')); insert t values (1, 5)",
+            "create function a (@n int) returns int as begin return 1 end",
+            "create function b (@n int) returns int as begin return dbo.a(@n - 1) end",
+            "alter function a (@n int) returns int as begin declare @r int; select @r = v from t; if @n > 5 set @r = dbo.b(@n - 1); return @r end",
+            "create user u without login; grant execute on a to u; grant execute on b to u");
+        AreEqual(0, simulation.ExecuteScalar($"execute as user = 'u'; select dbo.{first}(3)"));
+        AreEqual(0, simulation.ExecuteScalar($"execute as user = 'u'; select dbo.{second}(3)"));
+    }
+
+    [TestMethod]
     [DataRow("create function dbo.f() returns varchar(30) as begin return (select p from t where id = 1) end", "select dbo.f()", "xxxx")]
     [DataRow("create function dbo.f() returns varchar(30) as begin declare @v varchar(30); select @v = p from t where id = 1; return @v end", "select dbo.f()", "xxxx")]
     [DataRow("create function dbo.f() returns int as begin declare @v varchar(30); select @v = p from t where id = 1; return case when @v = 'abcdefghij' then 7 else 3 end end", "select dbo.f()", 7)]
     [DataRow("create function dbo.f() returns varchar(30) as begin declare @v varchar(30) = (select p from t where id = 1); set @v = 'z'; return @v end", "select dbo.f()", "z")]
     [DataRow("create function dbo.f(@x int) returns varchar(30) as begin declare @v varchar(30) = 'a'; if @x = 1 select @v = p from t where id = 1; return @v end", "select dbo.f(0)", "xxxx")]
+    [DataRow("create function dbo.f(@x int) returns varchar(30) as begin declare @v varchar(30); select @v = p from t where id = 1; if @x = 1 set @v = 'z'; return @v end", "select dbo.f(0)", "xxxx")]
+    [DataRow("create function dbo.f(@x int) returns varchar(30) as begin declare @v varchar(30), @w varchar(30) = 'a'; while @x > 0 begin set @x -= 1; set @w = @v; select @v = p from t where id = 1; end; return @w end", "select dbo.f(2)", "xxxx")]
     [DataRow("create function dbo.f() returns int as begin return (select count(*) from t) end", "select dbo.f()", 3)]
     [DataRow("create function dbo.f() returns int as begin return (select i from t where id = 1) end", "select dbo.f()", 0)]
     [DataRow("create function dbo.f() returns int as begin return (select i from t where id = 1) end", "declare @v int; set @v = dbo.f(); select @v", 0)]

@@ -1060,10 +1060,10 @@ partial class Simulation
         var rhs = ParseBodyExpression(context, Expression.Parse);
         // A scalar UDF body's analysis walk carries what the value read to the
         // variable, a compound assignment keeping what it held before.
-        if (context.Batch.UdfFrame is { AnalyzesReturnMask: true })
+        if (context.Batch.UdfFrame is { AnalyzesReturnMask: true } analysis)
         {
             var read = DataMask.Of(rhs, static _ => null, typeOf: null);
-            slot.Mask = assignOp == '=' ? read : DataMask.Merge(slot.Mask, read);
+            slot.Mask = assignOp == '=' ? analysis.AfterAssignment(slot.Mask, read) : DataMask.Merge(slot.Mask, read);
         }
         // One vector variable assigned to another of a different base type or
         // dimension count is refused compiling the batch (probed 2026-09-29

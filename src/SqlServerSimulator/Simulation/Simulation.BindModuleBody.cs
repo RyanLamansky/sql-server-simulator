@@ -531,53 +531,56 @@ partial class Simulation
     internal DataMask? ScalarFunctionReturnMask(BatchContext batch, ScalarFunction function)
     {
         var version = Volatile.Read(ref this.SchemaVersion);
-        if (Volatile.Read(ref function.ReturnMaskSchemaVersion) == version)
-            return function.ReturnMask;
-        if (Monitor.IsEntered(function))
+        if (Volatile.Read(ref function.ReturnMask) is { } settled && settled.Item1 == version)
+            return settled.Item2;
+        if (FunctionBodyWalk.IsUnderWay(function))
             return null;
-        lock (function)
-        {
-            if (function.ReturnMaskSchemaVersion == version)
-                return function.ReturnMask;
-            var connection = batch.Connection;
-            using var bodyCommand = new SimulatedDbCommand(this, connection);
+        using var walk = FunctionBodyWalk.Enter(function);
+        var connection = batch.Connection;
+        using var bodyCommand = new SimulatedDbCommand(this, connection);
 #pragma warning disable CA2100 // BodyText is the function's own stored body
-            bodyCommand.CommandText = function.BodyText;
+        bodyCommand.CommandText = function.BodyText;
 #pragma warning restore CA2100
-            var variables = new Dictionary<string, VariableSlot>(BatchContext.VariableNameComparer);
-            foreach (var param in function.Parameters)
-            {
-                if (param.TableType is null)
-                    variables[param.Name] = new VariableSlot(this.ArgumentType(batch, function, param), param.DeclaredMaxLength, SqlValue.Null(this.ArgumentType(batch, function, param)), parameter: null) { SpelledNumeric = param.SpelledNumeric, XmlSchemaCollection = param.XmlSchemaCollection, XmlDocument = param.XmlDocument };
-            }
-            var frame = new UdfFrame(function.ReturnType) { AnalyzesReturnMask = true };
-            var analysis = new BatchContext(bodyCommand, variables, frame) { SuppressDiagnosticsResolution = true, CalledFunctionBody = true, ModuleSchema = function.Schema };
-            SeedTableValuedParameters(analysis, batch, function.Parameters);
-            var savedQuotedIdentifiers = connection.QuotedIdentifiers;
-            var savedAnsiNulls = connection.AnsiNulls;
-            connection.QuotedIdentifiers = function.UsesQuotedIdentifier;
-            connection.AnsiNulls = function.UsesAnsiNulls;
-            DataMask? mask = null;
-            try
-            {
-                _ = this.BindWithoutRunning(analysis, []);
-                if (frame.ReturnMask is { } read)
-                    mask = read.AsDefault();
-            }
-            catch (SimulatedSqlException)
-            {
-                // A body that no longer binds raises when it runs; its result
-                // masks nothing until then.
-            }
-            finally
-            {
-                connection.QuotedIdentifiers = savedQuotedIdentifiers;
-                connection.AnsiNulls = savedAnsiNulls;
-            }
-            function.ReturnMask = mask;
-            Volatile.Write(ref function.ReturnMaskSchemaVersion, version);
-            return mask;
+        var variables = new Dictionary<string, VariableSlot>(BatchContext.VariableNameComparer);
+        foreach (var param in function.Parameters)
+        {
+            if (param.TableType is null)
+                variables[param.Name] = new VariableSlot(this.ArgumentType(batch, function, param), param.DeclaredMaxLength, SqlValue.Null(this.ArgumentType(batch, function, param)), parameter: null) { SpelledNumeric = param.SpelledNumeric, XmlSchemaCollection = param.XmlSchemaCollection, XmlDocument = param.XmlDocument };
         }
+        var frame = new UdfFrame(function.ReturnType) { AnalyzesReturnMask = true };
+        var analysis = new BatchContext(bodyCommand, variables, frame) { SuppressDiagnosticsResolution = true, CalledFunctionBody = true, ModuleSchema = function.Schema };
+        SeedTableValuedParameters(analysis, batch, function.Parameters);
+        // The body names what its own database holds, whoever calls it from where.
+        var moduleScope = ModuleDatabaseScope.Enter(connection, function.Schema.Database, bindsIdentity: false);
+        var savedQuotedIdentifiers = connection.QuotedIdentifiers;
+        var savedAnsiNulls = connection.AnsiNulls;
+        connection.QuotedIdentifiers = function.UsesQuotedIdentifier;
+        connection.AnsiNulls = function.UsesAnsiNulls;
+        DataMask? mask = null;
+        try
+        {
+            // A lock the walk didn't get settles nothing about the body.
+            var met = new List<SimulatedSqlException>();
+            _ = this.BindWithoutRunning(analysis, met);
+            if (met.Find(static error => error.EndedLockWait) is { } waited)
+                throw waited;
+            if (frame.ReturnMask is { } read)
+                mask = read.AsDefault();
+        }
+        catch (SimulatedSqlException error) when (!error.EndedLockWait)
+        {
+            // A body that no longer binds raises when it runs; its result
+            // masks nothing until then.
+        }
+        finally
+        {
+            connection.QuotedIdentifiers = savedQuotedIdentifiers;
+            connection.AnsiNulls = savedAnsiNulls;
+            moduleScope.Exit();
+        }
+        if (walk.Settles)
+            Volatile.Write(ref function.ReturnMask, Tuple.Create(version, mask));
+        return mask;
     }
 
     /// <summary>
