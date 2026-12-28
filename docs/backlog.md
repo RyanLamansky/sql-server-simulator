@@ -219,7 +219,7 @@ It found two pieces of dead code, and every gap that was then covered turned out
 
 ## Design choices to revisit
 
-Queued structural refactors (behavior-neutral, one per commit, each proven by the full gate plus a timing A/B):
+Queued structural refactors (behavior-neutral, one per commit, each proven by the [full gate](../tools/gate/README.md) plus a timing A/B):
 
 - **`Selection`'s long phases** (`ParseSingleFromSourceCore`, `ParseQueryBlock`, `BuildSqlProjection`, the aggregate builder) split opportunistically, when feature work next touches them — they sit on measured hot paths, so each extraction takes a perf A/B.
 

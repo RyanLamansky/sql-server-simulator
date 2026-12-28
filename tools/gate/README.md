@@ -1,0 +1,89 @@
+# The full gate
+
+What a commit passes before it is pushed: both configurations' builds and test suites, the sqllogictest replay, a long run of the race tests, and the concurrency runner.
+
+```
+bash tools/gate/gate.sh                       # the checkout as it stands, uncommitted and untracked files included
+bash tools/gate/gate.sh <commit>
+bash tools/gate/gate.sh --only races,stress   # some of the parts
+```
+
+It builds and runs in worktrees of its own under `$TMPDIR`, removed at the end, so nothing left from earlier builds takes part and the checkout can be edited meanwhile.
+The logs are in the checkout's `TestResults/gate/<time>/`, which git ignores; `gate.log` there is what was printed.
+
+The last line says how it ended, then how long it took and where the logs are:
+
+| Last line | Exit status | Meaning |
+| --- | --- | --- |
+| `GATE COMPLETE: <commit>` | 0 | Every part ran and passed. |
+| `GATE PARTS PASSED: <parts>` | 0 | The parts `--only` named ran and passed. |
+| `GATE PASSED BUT FOR <parts>, skipped` | 2 | Nothing failed, but the replay's data isn't there. To leave the replay out on purpose, name the other parts with `--only`. |
+| `GATE FAILED: <parts>` | 1 | These failed. After a failed build nothing else runs. |
+
+## The parts
+
+| Part | What runs | What only it catches |
+| --- | --- | --- |
+| the builds | The solution, in each configuration the other parts need | Analyzer and style violations, and in Release trim warnings. |
+| `debug` | Every test project | What `#if DEBUG` checks at run time, and the race tests over the seeds they always take. |
+| `release` | Every test project | The code the package ships. |
+| `replay` | The [sqllogictest](../sqllogictest/README.md) `random/` and `evidence/` slices, against real's captured answers | A wrong answer or refusal in a shape no test has: `NULLIF` broken on purpose for one value passed every test and failed 315 records (2026-12-28). |
+| `races` | Each test of [`RaceTests`](../../tests/SqlServerSimulator.Tests.Internal/RaceTests.cs) over hundreds or thousands of seeds, different ones each time | A rare interleaving that goes wrong, with the seed that finds it again. |
+| `scenarios` | The [concurrency runner](../concurrency/README.md)'s scripted sessions, against real's captured answers | Who waits for whom, and what a read returns meanwhile, differing from real. |
+| `stress` | The same runner's random sessions for 30 seconds | What takes threads that really run at once, where `races` runs one at a time: a hang, a row missed. |
+
+CI runs the builds and the test projects in both configurations on every push, on four cores; the last four parts run nowhere else.
+
+## What a machine needs
+
+- Linux or WSL, with bash 4.4, git, coreutils and procps (`pgrep`).
+- The .NET 10 SDK, and nuget.org or a filled package cache.
+- 8 GB of memory, more beside many cores (below), and 1.5 GB of disk under `$TMPDIR`.
+- For `replay`, the `test/` and `refs/` directories of a [sqllogictest data directory](../sqllogictest/README.md#setting-up-on-a-new-machine), in `$SLT_DATA` or the checkout's `.vs/sqllogictest`.
+  Capturing the references takes a SQL Server 2025 once; from then on both directories can be copied to any machine.
+  Without them everything else runs, and the last line says what didn't.
+
+Measured 2026-12-28, the packages already in their cache:
+
+| Machine | Builds | `debug` | `release` | `replay` | `races` | `scenarios` | `stress` | All | Memory it took at most |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| A desktop of 10 cores, 20 threads | 149 s | 215 s | 101 s | 67 s | 217 s | 129 s | 31 s | 15 min | 6.3 GB |
+| The same, held to 4 cores and 8 GB | 302 s | 404 s | 166 s | 159 s | 901 s | 151 s | 31 s | 35 min | 4.1 GB |
+
+## Reading a failure
+
+The first lines of each failure are printed where it happens; the whole of it is in the part's own log.
+
+- **A test**: `<configuration>-<project>.log`.
+  Run it alone from a built checkout with `dotnet test tests/<project>/bin/<configuration>/net10.0/<project>.dll --filter "FullyQualifiedName~<test>"`.
+- **A race**: the line starts with its seed, which gives the same order, and so the same failure, every time in a Debug build:
+
+  ```
+  RACE_SEED=1234 dotnet test tests/SqlServerSimulator.Tests.Internal/bin/Debug/net10.0/SqlServerSimulator.Tests.Internal.dll --filter "FullyQualifiedName~RaceTests.Increments_AllLand"
+  ```
+
+- **`replay`**: each line of `replay-<slice>/findings.jsonl` is one record, with its [class](../sqllogictest/README.md#outcome-classes), script, line, SQL and both answers.
+  They stop at six for a script and class; `summary.txt` beside them has the counts.
+- **`scenarios`**: `scenarios.log` shows the two transcripts line by line, and the runner's `--only` plays one again.
+- **`stress`**: `stress.log` names the rule and the statement.
+  The seed doesn't fix how the sessions interleave, so [narrow it down](../concurrency/README.md#stress-seconds-seed-random-checked-against-rules) instead.
+
+`GATE_SEED=<seed>`, from the first line of the output, runs the same races and the same stress statements again, and `--keep` leaves the built worktrees to run things in.
+
+## What it leaves out
+
+- **Asking a real SQL Server anything**: the gate shows that the simulator still agrees with what real answered when it was captured, not that the capture was right or that real hasn't moved.
+  Those are sqllogictest's differential mode and the scenarios' `--capture`.
+- **The `index/` slice of sqllogictest**, which costs more than the two slices here: [when to run it](../sqllogictest/README.md#setting-up-on-a-new-machine).
+- **Other projects' suites** run against the simulator, such as EF Core's and Django's, which aren't in the repository: [what they are](../../docs/sqllogictest.md#other-differential-oracles).
+
+## Running a part by hand
+
+The script sees to these itself:
+
+- `RaceTests` is compiled in Debug only; a Release run of it finds no test and still exits 0.
+- `replay.sh` exits 0 with findings too, and when its rebuild fails it leaves an earlier run's `findings.jsonl` where a clean one would be.
+- Some tests of `SqlServerSimulator.Tests` have time limits, which they can miss with every other suite running at once.
+- A build beside another long-lived `dotnet` process wants `MSBUILDDISABLENODEREUSE=1` ([why](../../AGENTS.md#build--test)).
+- A checkout may hold the scripts without their execute bit, so call them through `bash`.
+- Stop a run by its process id or Ctrl-C, which ends what it started, never by `pkill -f`: the pattern matches the shell that asks, and any other run.
