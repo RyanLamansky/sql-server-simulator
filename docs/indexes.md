@@ -169,7 +169,7 @@ An equality no index leads on reads a statement's partition of the table's scan 
 Measured: a correlated `EXISTS` over a 4000 × 16000-row pair dropped from ~1480 ms to ~5 ms, on par with live SQL Server.
 An inner reading through a **join** narrows the same way — the enclosing-scope value is stable for the inner plan's whole execution whether that plan has one source or several, which is a classification the multi-source pushdown makes rather than a second mechanism (see [`joins.md`](joins.md#where-pushdown-into-every-base-table-source)).
 A scan sitting under a **view or derived table** is reached the other way round: the enclosing WHERE's conjunct is pushed into the body first, and the seek here then sees it as the body's own (see [`joins.md`](joins.md#where-pushdown-into-a-view--derived-table-body)).
-A scan under a **grouped** body is reached the same way by the join above it, whose partner keys arrive as an `IN` the seek probes once per key (see [`joins.md`](joins.md#join-key-reduction-of-a-grouped-body)).
+A scan under a **grouped** body is reached the same way by the join above it, whose partner keys arrive as an `IN` the seek probes once per key (see [`joins.md`](joins.md#join-key-reduction-of-a-grouped-or-filtered-body)).
 
 The cache is **incrementally maintained**, not rebuilt on every write.
 The first seek against a heap builds its entry from a full scan and activates the heap's bounded *mutation journal* (`Heap.ActivateSeekJournal`); thereafter a write appends a visible-row event (insert / delete / update, carrying the before/after row image) rather than invalidating the cache, and the next seek applies that delta (`Heap.SnapshotSeekJournalSince` → `CacheEntry.Apply`, traced as `CacheReplay`) instead of re-scanning.

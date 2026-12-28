@@ -40,11 +40,40 @@ partial class Selection
     /// columns. Such a body aggregates every row underneath it however few of
     /// its groups the enclosing statement keeps, which is what makes it worth
     /// reducing to a join's key set
-    /// (<see cref="ReduceGroupedBodiesByJoinKeys"/>); a plain
-    /// project-filter body carries no such multiplier and is left to the
-    /// ordinary passes.
+    /// (<see cref="ReduceBodiesByJoinKeys"/>) whatever that set's size.
     /// </summary>
     internal bool PushdownIsGrouped;
+
+    /// <summary>
+    /// The sources of a plain project-filter body carrying
+    /// <see cref="PredicatePushdown"/>, whose rows say whether it is worth
+    /// reducing to a small join's key set; null for any other plan.
+    /// </summary>
+    private FromSource[]? projectedSources;
+
+    /// <summary>Whether <see cref="PredicatePushdown"/> belongs to a view's plain project-filter body, whose size isn't known until it is parsed.</summary>
+    private bool projectsView;
+
+    /// <summary>
+    /// The fewest rows a plain body's tables hold for it to be reduced to a
+    /// join's keys: under it, reading the body whole costs about what finding
+    /// the keys does.
+    /// </summary>
+    private const int ReducibleBodyRows = 256;
+
+    /// <summary>Whether this is a plain body reading enough rows to be worth reducing to a small join's key set.</summary>
+    private bool ProjectsManyRows()
+    {
+        if (this.projectedSources is not { } sources)
+            return this.projectsView;
+        var rows = 0L;
+        foreach (var source in sources)
+        {
+            if (source.LateralPlan is { } inner ? inner.ProjectsManyRows() : (rows += source.BackingTable?.Heap.RowCount ?? 0) >= ReducibleBodyRows)
+                return true;
+        }
+        return false;
+    }
 
     /// <summary>Whether this body is a <c>DISTINCT</c> its rows leave sorted, which real sorts once with the ORDER BY of a query over it: by that, then by the select list.</summary>
     internal bool SortsDistinct;
@@ -301,7 +330,7 @@ partial class Selection
             {
                 var execSources = PushWhereIntoDeferredSources(shape.Sources, excluders, batch, nested: outerResolver is not null);
                 execSources = BoundRowNumberBodies(execSources, excluders, batch);
-                execSources = ReduceGroupedBodiesByJoinKeys(execSources, shape.Joins, excluders, batch, outerResolver);
+                execSources = ReduceBodiesByJoinKeys(execSources, shape.Joins, excluders, batch, outerResolver);
                 execSources = MaterializeUncorrelatedDeferredSources(execSources, shape.Joins, batch, outerResolver);
                 return ProjectSqlRows(
                     execSources, shape.Joins, ReferenceEquals(batch.RowAddressProbe, self) ? [.. shape.Expressions, new RowAddress(0)] : shape.Expressions, excluders, shape.ColumnNames, shape.OrderBy,
@@ -309,6 +338,9 @@ partial class Selection
             })
         {
             CarriesRowAddresses = shape.Sources.Length == 1,
+            PredicatePushdown = more => BuildPushedProjection(shape, [.. templates, .. more]),
+            PushdownReadsWholeRows = shape.Distinct,
+            projectedSources = shape.Sources,
         };
         self = pushed;
         return pushed;
@@ -551,7 +583,7 @@ partial class Selection
             {
                 var execSources = PushWhereIntoDeferredSources(shape.Sources, from.Excluders, batch, nested: outerResolver is not null);
                 execSources = BoundRowNumberBodies(execSources, from.Excluders, batch);
-                execSources = ReduceGroupedBodiesByJoinKeys(execSources, shape.Joins, from.Excluders, batch, outerResolver);
+                execSources = ReduceBodiesByJoinKeys(execSources, shape.Joins, from.Excluders, batch, outerResolver);
                 execSources = MaterializeUncorrelatedDeferredSources(execSources, shape.Joins, batch, outerResolver);
                 return BuildAggregateProjectionRows(
                     execSources, shape.Joins, shape.ResolveColumnType, shape.Expressions, from, shape.ColumnNames,
@@ -628,14 +660,19 @@ partial class Selection
     private const int GroupedReductionKeyCap = 1024;
 
     /// <summary>
-    /// Reduces a joined <b>GROUP BY</b> body to the join's own key set: for a
-    /// still-deferred grouped source equi-joined on one of its grouping columns,
+    /// Reduces a joined body to the join's own key set: for a
+    /// still-deferred <b>GROUP BY</b> source equi-joined on one of its grouping columns,
     /// the partner side's distinct values of the joined column are collected and
     /// pushed below the body's grouping as a membership predicate. The body then
     /// aggregates the rows of the groups the join can actually use instead of
     /// every group in the table — real's semi-join reduction, which is why the
     /// WWI point join over a 663-group / 228k-row aggregate reads as a seek
     /// there and as a full aggregation here.
+    /// A plain project-filter body is reduced likewise to the keys of a partner
+    /// of at most <see cref="SeekOuterRowCap"/> rows, so that
+    /// <c>FROM o LEFT JOIN (SELECT … FROM l WHERE tenant = 1) l ON l.o = o.id
+    /// WHERE o.id = 5</c>, which is how EF Core writes an <c>Include</c> under
+    /// a query filter, seeks one order's lines rather than read the tenant's.
     /// <para>
     /// <b>Legality.</b> The reduction is implied by the join rather than added
     /// to it: the equi-join <c>ON</c> stays exactly as written, and for every
@@ -657,7 +694,7 @@ partial class Selection
     /// contract.
     /// </para>
     /// </summary>
-    private static FromSource[] ReduceGroupedBodiesByJoinKeys(
+    private static FromSource[] ReduceBodiesByJoinKeys(
         FromSource[] sources,
         JoinSpec[] joins,
         List<BooleanExpression> excluders,
@@ -671,8 +708,11 @@ partial class Selection
         FromSource[]? rewritten = null;
         for (var i = 0; i < sources.Length; i++)
         {
-            if (sources[i].LateralPlan is not { PushdownIsGrouped: true } plan
-                || plan.PredicatePushdown is not { } push
+            // A plain body a query run once per enclosing row reads is
+            // materialized once for the statement, which costs less than
+            // running it again for every run.
+            if (sources[i].LateralPlan is not { PredicatePushdown: { } push } plan
+                || !(plan.PushdownIsGrouped || (outerResolver is null && plan.ProjectsManyRows()))
                 || !BodyIsReducible(joins, i))
             {
                 continue;
@@ -681,6 +721,7 @@ partial class Selection
             conjuncts ??= CollectJoinAndWhereConjuncts(joins, excluders);
             foreach (var conjunct in conjuncts)
             {
+                // Every equality to a partner read so reduces it, one after another.
                 if (!TryExtractEquiEdge(conjunct, sources, out var edge)
                     || (edge.LeftSource != i && edge.RightSource != i))
                 {
@@ -692,7 +733,7 @@ partial class Selection
                 var partner = bodyOnLeft ? edge.RightSource : edge.LeftSource;
                 var partnerColumn = bodyOnLeft ? edge.RightColumn : edge.LeftColumn;
                 if (!TryPromoteEquiKeyTypes(sources, body, partnerColumn, out var common)
-                    || CollectPartnerKeys(sources, partner, partnerColumn, common, excluders, batch, outerResolver) is not { } keys)
+                    || CollectPartnerKeys(rewritten ?? sources, partner, partnerColumn, common, excluders, batch, outerResolver, plan.PushdownIsGrouped ? GroupedReductionKeyCap : SeekOuterRowCap, out var read) is not { } keys)
                 {
                     continue;
                 }
@@ -705,8 +746,11 @@ partial class Selection
                     continue;
                 rewritten ??= (FromSource[])sources.Clone();
                 rewritten[i] = sources[i].WithPushedPlan(reduced);
+                rewritten[partner] = read;
                 JoinDiagnostics.Sink?.Add($"KeyReduction({sources[i].Qualifier},keys={keys.Length})");
-                break;
+                if (reduced.PredicatePushdown is not { } more)
+                    break;
+                push = more;
             }
         }
 
@@ -774,9 +818,14 @@ partial class Selection
     /// than another deferred body, must not carry <c>READPAST</c> (whose skip
     /// set is what the two reads would disagree about) or a lock plan whose
     /// footprint the extra read would change (a SERIALIZABLE fence, tx-scoped
-    /// row locks), and must fit <see cref="GroupedReductionKeyCap"/> rows. A
+    /// row locks), and must fit <paramref name="cap"/> rows. A
     /// NULL key is simply omitted: NULL never equi-joins, so no body row it
     /// would have kept can survive the join anyway.
+    /// </para>
+    /// <para>
+    /// <paramref name="read"/> is the partner as it was read, for the join to
+    /// take the very rows the keys are of: read again, one another session has
+    /// since given another key would find the body without its matches.
     /// </para>
     /// </summary>
     private static SqlValue[]? CollectPartnerKeys(
@@ -786,9 +835,11 @@ partial class Selection
         SqlType common,
         List<BooleanExpression> excluders,
         BatchContext batch,
-        Func<MultiPartName, SqlValue>? outerResolver)
+        Func<MultiPartName, SqlValue>? outerResolver,
+        int cap,
+        out FromSource read)
     {
-        var partner = sources[partnerIndex];
+        var partner = read = sources[partnerIndex];
         if (partner.LateralPlan is not null || partner.IsPlaceholder)
             return null;
         if (partner is { BackingTable: { } locked, HeapPlan: { } planned }
@@ -808,11 +859,12 @@ partial class Selection
 
         var keys = new List<SqlValue>();
         var seen = new HashSet<SqlValue>();
-        var examined = 0;
-        foreach (var row in partner.RowsFor(batch))
+        var rows = new List<byte[]>();
+        foreach (var row in partner.UnchargedRowsFor(batch))
         {
-            if (++examined > GroupedReductionKeyCap)
+            if (rows.Count == cap)
                 return null;
+            rows.Add(row);
             var value = DecodeOrCompute(partner, ordinal, row, batch);
             if (value.IsNull)
                 continue;
@@ -821,6 +873,13 @@ partial class Selection
                 keys.Add(coerced);
         }
 
+        // A write's target records its rows' addresses as the join reads them.
+        if (sources[partnerIndex].HeapPlan is { WriteTargetAddresses: null })
+        {
+            read = SeekedSource(partner, rows, partner.SeekOrdinals, partner.Seeks, partner.SeekIsEquality)[0];
+            read.ReadColumns = partner.ReadColumns;
+            read.MaterializedRows = rows;
+        }
         return [.. keys];
     }
 

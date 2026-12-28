@@ -219,13 +219,14 @@ public sealed class ViewPredicatePushdownStrategyTests
     [TestMethod]
     public void IsNullConjunct_KeepsItsScan() =>
         DoesNotContain("Seek(ord)", SeekTrace(
-            "select ord_id from cust left join v1 on v1.cust_id = cust.cust_id where v1.cust_id is null"));
+            "select ord_id from cust left join v1 on v1.region_id = cust.cust_id where v1.cust_id is null"));
 
-    /// <summary>A conjunct reading a sibling source's column isn't in the body's scope.</summary>
+    /// <summary>A conjunct comparing with a sibling source's column isn't in the body's scope, but where it is an equality the join's keys are.</summary>
     [TestMethod]
-    public void SiblingColumnConjunct_KeepsItsScan() =>
-        DoesNotContain("Seek(ord)", SeekTrace(
-            "select v1.ord_id from cust join v1 on v1.ord_id = cust.cust_id where v1.cust_id = cust.cust_id"));
+    [DataRow("v1.cust_id > cust.cust_id", false)]
+    [DataRow("v1.cust_id = cust.cust_id", true)]
+    public void SiblingColumnConjunct_ReachesTheBodyAsKeys(string conjunct, bool seeks) =>
+        AreEqual(seeks, SeekTrace($"select v1.ord_id from cust join v1 on v1.region_id = cust.cust_id where {conjunct}").Contains("Seek(ord)"));
 
     /// <summary>The pushed filter lands in the body's WHERE, so the body's own conjuncts still decide first.</summary>
     [TestMethod]

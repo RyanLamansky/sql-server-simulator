@@ -2395,7 +2395,7 @@ internal sealed partial class Selection
                 // the join can use instead of every group in the table. After
                 // the push (a body already filtered on its own output takes the
                 // reduction on top) and before the materialization below.
-                execSources = ReduceGroupedBodiesByJoinKeys(execSources, joins, fromClause.Excluders, batch, outerResolver);
+                execSources = ReduceBodiesByJoinKeys(execSources, joins, fromClause.Excluders, batch, outerResolver);
                 // Materialize the deferred sources whose rows can't change
                 // across this enumeration once per execution (before the
                 // projection paths build their resolver closures over the
@@ -2542,6 +2542,7 @@ internal sealed partial class Selection
                     outputSchema, outputColumnNames, sources, joins, expressions, fromClause.Excluders, orderBy, distinct);
                 selection.PredicatePushdown = templates => BuildPushedProjection(pushdownShape, templates);
                 selection.PushdownReadsWholeRows = distinct;
+                selection.projectedSources = sources;
             }
             // A GROUP BY body takes a conjunct on a column it groups by: such a
             // filter removes whole groups, and a group the enclosing statement
@@ -3550,7 +3551,7 @@ internal sealed partial class Selection
         // row by row — can never be. It reads the partner side (which the
         // target may well be) ahead of the enumeration, where the pre-statement
         // rows are what a joined mutation reads however many times it runs.
-        sources = ReduceGroupedBodiesByJoinKeys(sources, joins, narrowing, batch, outerResolver: null);
+        sources = ReduceBodiesByJoinKeys(sources, joins, narrowing, batch, outerResolver: null);
         sources = MaterializeUncorrelatedDeferredSources(sources, joins, batch, outerResolver: null);
         var target = sources[targetIndex];
         (var narrowed, var narrowedJoins, target) = NarrowMutationJoinSources(sources, joins, narrowing, target, reorder, batch);

@@ -580,7 +580,7 @@ partial class Selection
         var probed = 0;
         var kept = 0;
         var filtering = true;
-        foreach (var row in source.RowsFor(batch))
+        foreach (var row in source.MaterializedRows is null ? source.RowsFor(batch) : source.UnchargedRowsFor(batch))
         {
             if (!filtering)
             {

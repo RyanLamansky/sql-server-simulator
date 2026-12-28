@@ -9,7 +9,7 @@ namespace SqlServerSimulator;
 /// body: a conjunct on a grouping column moving into the body's WHERE
 /// (<c>Selection.PushWhereIntoDeferredSources</c>), and a body equi-joined on a
 /// grouping column being reduced to its partner's key set
-/// (<c>Selection.ReduceGroupedBodiesByJoinKeys</c>). Both are
+/// (<c>Selection.ReduceBodiesByJoinKeys</c>). Both are
 /// result-transparent — <c>Tests</c>' <c>GroupedBodyReductionTests</c> pins the
 /// rows — so a silent revert would show up only as a workload crawling, which is
 /// what the motivating measurement was (a point join against a 663-group

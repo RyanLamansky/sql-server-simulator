@@ -188,16 +188,21 @@ Every decline is silent — the conjunct simply stays where it was written.
 Cloned, never mutated, per the shared-plan contract in [`plan-cache.md`](plan-cache.md): the push builds a new `Selection` over the same parse-time tree and a new `FromSource` reading through it, both per execution.
 A view's *stored definition* is untouched, so `sp_helptext` and the dependency surfaces (which read `View.BodyText`, not plans) see the view as written.
 
-### Join-key reduction of a grouped body
+### Join-key reduction of a grouped or filtered body
 
 A filter written above a `GROUP BY` body reaches it by name; a filter written on the *other side of a join* to it doesn't, and the body then aggregates every group in the table for a join that can use one of them.
-`ReduceGroupedBodiesByJoinKeys` (same file, run between the push above and the materialization below) closes that: for a still-deferred grouped source equi-joined on one of its grouping columns, it collects the **distinct values the partner side carries in the joined column** and pushes them below the body's grouping as a membership predicate — real's semi-join reduction.
+`ReduceBodiesByJoinKeys` (same file, run between the push above and the materialization below) closes that: for a still-deferred grouped source equi-joined on one of its grouping columns, it collects the **distinct values the partner side carries in the joined column** and pushes them below the body's grouping as a membership predicate — real's semi-join reduction.
 Measured on WWI's `Customers c JOIN (SELECT CustomerID, SUM(…) FROM Invoices ⋈ InvoiceLines GROUP BY CustomerID) d ON d.CustomerID = c.CustomerID`: filtered to one customer **156 ms → 1.4 ms** (live 3.3 ms), filtered to thirty **200 ms → 31 ms** (live 61 ms), and the joined-UPDATE spelling of the same shape **164 ms → 10 ms** (live 63 ms).
+**A plain project-filter body is reduced likewise**, to the keys of a partner of at most `SeekOuterRowCap` (128) rows, where the body's tables hold `ReducibleBodyRows` (256) or more — a view's whatever its size, which isn't known until it is parsed — and outside a query run once per enclosing row, where one materialized body serves every run.
+That is EF Core's `Include` under a query filter, `o LEFT JOIN (SELECT … FROM l WHERE l.Tenant = 1 AND l.Deleted = 0) l ON l.OrderId = o.Id WHERE o.Id = @id`: over 20,000 lines of two tenants **5.0 ms → 0.02 ms**, and with a second filtered level **7.0 ms → 0.03 ms** (measured 2026-12-27).
+A base table its own conjuncts leave more than 128 rows of takes the keys of a partner they leave fewer of beside those conjuncts (`KeysOfSmallPartner`, in the narrowing pass), so the same query without the derived table no longer hashes the tenant's lines: **1.3 ms → about 0.04 ms**.
+Every equality the two are joined on gives a set, so a composite key's columns narrow together, and [the index leaving fewest rows](indexes.md) is sought by whichever serves.
+The join takes the partner's rows as they were read for the keys: read again, one another session had since given another key would find the source without its matches.
 A partner whose keys are most of the table reduces to itself and is neutral — the WWI report shape filtered to 459 of 663 customers measures the same either way.
 A body joined on a grouping *expression* reduces the same way, the key set filtering the expression's value: a point join to `SELECT cust_id / 1000 AS bucket, SUM(amount) … GROUP BY cust_id / 1000` over 200k rows went 48 → 32 ms (measured 2026-10-07; real 9.7 ms) — what remains is the scan, since nothing seeks an expression.
 
 **Legality.** The reduction is *implied by the join* rather than added to it, so unlike the pushdown above it needs no residual copy: the equi-join `ON` stays exactly as written, and for every surviving tuple the body's key equals the partner's, so a body row whose key no partner row carries can match nothing.
-The partner may itself be narrowed here by the enclosing WHERE (the same seek `NarrowJoinSources` applies, run here and discarded — that pass runs on its own later), which is sound for that pass's own reason: those conjuncts stay residual over the whole result, so a partner row they exclude belongs to no surviving tuple.
+The partner may itself be narrowed here by the enclosing WHERE (the same seek `NarrowJoinSources` applies), which is sound for that pass's own reason: those conjuncts stay residual over the whole result, so a partner row they exclude belongs to no surviving tuple.
 A NULL partner key is left out of the set — NULL never equi-joins, so no body row it would have kept survives the join anyway.
 
 **The body must not be preserved by an outer join** (`BodyIsReducible`): dropping a row of a preserved side would drop a result row real returns, while dropping one from an inner or NULL-supplied side can only drop tuples the join or the WHERE discarded.

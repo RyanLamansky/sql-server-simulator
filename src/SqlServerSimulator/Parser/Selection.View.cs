@@ -120,6 +120,7 @@ partial class Selection
             // The same classification names a body reading its rows whole.
             PushdownReadsWholeRows = view.RejectionReason
                 is ViewUpdatabilityRejection.Distinct or ViewUpdatabilityRejection.Union or ViewUpdatabilityRejection.UnionAll or ViewUpdatabilityRejection.SetOperationOverUnion,
+            projectsView = view.RejectionReason is ViewUpdatabilityRejection.None or ViewUpdatabilityRejection.MultipleSources,
             VolatileColumns = view.VolatileColumns,
         }.TakingReaderDemand(null);
         return self;

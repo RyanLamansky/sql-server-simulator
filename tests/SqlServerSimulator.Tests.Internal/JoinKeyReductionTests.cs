@@ -1,0 +1,99 @@
+using SqlServerSimulator.Parser;
+using static Microsoft.VisualStudio.TestTools.UnitTesting.Assert;
+
+namespace SqlServerSimulator;
+
+/// <summary>
+/// A joined source its own filter leaves many rows of — a table, or the
+/// filtered derived table EF Core writes for an <c>Include</c> under a query
+/// filter — is sought by the join keys of a partner with few, over the opt-in
+/// <see cref="JoinDiagnostics"/> and <see cref="IndexSeekDiagnostics"/> traces.
+/// </summary>
+[TestClass]
+public sealed class JoinKeyReductionTests
+{
+    private const string Setup = """
+        create table o (id int not null primary key, tenant int not null, x int null);
+        create table l (id int not null primary key, orderid int null, tenant int not null, deleted bit not null, note varchar(10) null, index i_t (tenant, deleted), index i_o (orderid));
+        insert o select value, value % 2, value from generate_series(1, 400);
+        insert l select value, value / 5, value % 2, 0, concat('n', value % 3) from generate_series(1, 2000);
+        """;
+
+    private static (List<string> Trace, string Rows) Run(string query, string more = "")
+    {
+        using var connection = new Simulation().CreateDbConnection();
+        connection.Open();
+        using var command = connection.CreateCommand();
+        foreach (var statement in new[] { Setup, more })
+        {
+            command.CommandText = statement;
+            if (statement.Length != 0)
+                _ = command.ExecuteNonQuery();
+        }
+
+        (JoinDiagnostics.Sink, IndexSeekDiagnostics.Sink) = ([], []);
+        try
+        {
+            command.CommandText = query;
+            using var reader = command.ExecuteReader();
+            var rows = new List<string>();
+            while (reader.Read())
+                rows.Add(string.Join('/', Enumerable.Range(0, reader.FieldCount).Select(i => reader.IsDBNull(i) ? "-" : reader.GetValue(i))));
+            return ([.. JoinDiagnostics.Sink, .. IndexSeekDiagnostics.Sink], string.Join(' ', rows));
+        }
+        finally
+        {
+            (JoinDiagnostics.Sink, IndexSeekDiagnostics.Sink) = (null, null);
+        }
+    }
+
+    [TestMethod]
+    [DataRow("select o.id, l.id from o join l on l.orderid = o.id where o.id = 9 and l.tenant = 1 and l.deleted = 0", "9/45 9/47 9/49")]
+    [DataRow("select o.id, l.id from l join o on l.orderid = o.id where o.id = 9 and l.tenant = 1 and l.deleted = 0", "9/45 9/47 9/49")]
+    [DataRow("select o.id, l.id from o join l on l.tenant = o.tenant and l.orderid = o.id where o.id = 9 and l.tenant = 1 and l.deleted = 0", "9/45 9/47 9/49")]
+    [DataRow("select o.id, l.id from o left join (select * from l where tenant = 1 and deleted = 0) l on l.orderid = o.id where o.id = 9", "9/45 9/47 9/49")]
+    [DataRow("select o.id, l.id from o left join (select * from l where tenant = 1 and deleted = 0) l on l.orderid = o.id where o.id = 9 and l.note = 'n2'", "9/47")]
+    [DataRow("select o.id, l.id from o join (select id, orderid from l where tenant = 1) l on l.orderid = o.id where o.id in (9, 10)", "9/45 9/47 9/49 10/51 10/53")]
+    [DataRow("select o.id, l.id from o join live l on l.orderid = o.id where o.id = 9", "9/45 9/47 9/49")]
+    [DataRow("with c as (select * from l where tenant = 1) select o.id, l.id from o left join c l on l.orderid = o.id where o.id = 9", "9/45 9/47 9/49")]
+    [DataRow("select o.id, l.id, l.x from o left join (select l.id, l.orderid, p.x from l left join (select * from o where tenant = 1) p on p.id = l.orderid where l.tenant = 1) l on l.orderid = o.id where o.id = 9", "9/45/9 9/47/9 9/49/9")]
+    public void AWideSourceBesideASmallOne_IsSoughtByTheJoinsKeys(string query, string rows)
+    {
+        var (trace, read) = Run(query, "create view live as select * from l where tenant = 1 and deleted = 0");
+        AreEqual(rows, read);
+        IsTrue(trace.Exists(static step => step.StartsWith("KeyReduction(l,keys=", StringComparison.Ordinal)), string.Join(' ', trace));
+        Contains("SeekWidth(l,1)", trace);
+    }
+
+    /// <summary>A preserved side keeps its rows, a small body is read whole, and a large partner reduces nothing.</summary>
+    [TestMethod]
+    [DataRow("select o.id, l.id from (select * from l where tenant = 1 and id < 4) l left join o on l.orderid = o.id and o.id = 9 order by l.id", "-/1 -/3")]
+    [DataRow("select count(*) from (select * from l where tenant = 1) l full join o on l.orderid = o.id where o.id = 9 or o.id is null", "5")]
+    [DataRow("select count(*) from o join (select * from l where tenant = 1) l on l.orderid = o.id", "998")]
+    [DataRow("select o.id, s.k from o join (select * from small where k > 0) s on s.k = o.id where o.id = 9", "9/9")]
+    public void WhatTheKeysCantReduce_IsReadWhole(string query, string rows)
+    {
+        var (trace, read) = Run(query, "create table small (k int); insert small select value from generate_series(1, 200)");
+        AreEqual(rows, read);
+        IsFalse(trace.Exists(static step => step.StartsWith("KeyReduction(", StringComparison.Ordinal)), string.Join(' ', trace));
+    }
+
+    /// <summary>The keys and the join take one reading of the partner: its rows are locked, waited for and counted once.</summary>
+    [TestMethod]
+    public void ThePartner_IsReadOnce()
+    {
+        using var connection = new Simulation().CreateDbConnection();
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = Setup;
+        _ = command.ExecuteNonQuery();
+        command.CommandText = """
+            select o.x, l.id from o left join (select * from l where tenant = 1 and deleted = 0) l on l.orderid = o.id where o.id = 9;
+            select range_scan_count + singleton_lookup_count from sys.dm_db_index_operational_stats(db_id(), object_id('o'), 1, null)
+            """;
+        using var reader = command.ExecuteReader();
+        IsTrue(reader.NextResult());
+        IsTrue(reader.Read());
+        AreEqual(1L, reader.GetInt64(0));
+    }
+}

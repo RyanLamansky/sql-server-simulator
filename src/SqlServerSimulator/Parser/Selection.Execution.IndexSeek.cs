@@ -3025,8 +3025,15 @@ internal sealed partial class Selection
 
             if (i > 0 && !IsSeekNarrowingTarget(sources[i]))
                 continue;
+            var narrowing = excluders;
+            if (seekedCandidates is not null && sources[i].BackingTable!.Heap.RowCount >= ReducibleBodyRows
+                && conjuncts.Exists(conjunct => BoundsLeadingColumn(sources[i], sources[i].BackingTable!, conjunct))
+                && KeysOfSmallPartner(i, sources, narrowed!, joins, excluders, seekedCandidates, batch) is { } keys)
+            {
+                narrowing = [.. excluders, .. keys];
+            }
             var seeked = MaybeApplyIndexSeek(
-                [sources[i]], NoJoins, excluders, batch, outerResolver, planSources: sources, out var candidates, out var keyed);
+                [sources[i]], NoJoins, narrowing, batch, outerResolver, planSources: sources, out var candidates, out var keyed);
             if (ReferenceEquals(seeked[0], sources[i]))
             {
                 if (TryPrefilterJoinSource(sources[i], conjuncts, sources, joins, batch, outerResolver) is { } prefiltered)
@@ -3060,6 +3067,9 @@ internal sealed partial class Selection
                 narrowed[i] = seeked[0];
             }
         }
+
+        if (seekedCandidates is not null)
+            ReduceWideSeeks(sources, narrowed!, joins, excluders, seekedCandidates, filtered, batch, outerResolver);
 
         // The reorder picks its driver by candidate count. The written
         // driver's is known when the seek narrowed it or nothing did; a
@@ -3121,6 +3131,87 @@ internal sealed partial class Selection
             seekedCandidates[i] = sampled;
         }
     }
+
+    /// <summary>
+    /// Seeks a source its own conjuncts left many rows of by the join keys of
+    /// a partner written after it that they leave few of
+    /// (<see cref="KeysOfSmallPartner"/>).
+    /// </summary>
+    private static void ReduceWideSeeks(
+        FromSource[] written, FromSource[] current, JoinSpec[] joins, List<BooleanExpression> excluders, int[] seekedCandidates, bool[]? filtered,
+        BatchContext batch, Func<MultiPartName, SqlValue>? outerResolver)
+    {
+        for (var i = 0; i < current.Length; i++)
+        {
+            if (seekedCandidates[i] <= SeekOuterRowCap || KeysOfSmallPartner(i, written, current, joins, excluders, seekedCandidates, batch) is not { } keys)
+                continue;
+            var seeked = MaybeApplyIndexSeek([written[i]], NoJoins, [.. excluders, .. keys], batch, outerResolver, planSources: written, out var candidates, out _);
+            if (ReferenceEquals(seeked[0], written[i]) || candidates < 0 || candidates >= seekedCandidates[i])
+                continue;
+            (current[i], seekedCandidates[i]) = (seeked[0], candidates);
+            _ = filtered?[i] = false;
+        }
+    }
+
+    /// <summary>
+    /// The join keys of a partner of the source at <paramref name="index"/> that
+    /// the WHERE leaves few rows of, one set for each column they are joined on,
+    /// for the source to be sought by beside its own conjuncts, as <see cref="ReduceBodiesByJoinKeys"/> reduces a body:
+    /// <c>FROM o JOIN l ON l.o = o.id WHERE o.id = 5 AND l.tenant = 1</c> reads
+    /// one order's lines rather than hash the tenant's. The partner's rows are
+    /// read here, once, and joined as read. Null without such a partner, where
+    /// no index leads on the joined column, for a source an outer join
+    /// preserves, and for one whose read holds locks, or whose partner's does.
+    /// </summary>
+    private static List<BooleanExpression>? KeysOfSmallPartner(
+        int index, FromSource[] written, FromSource[] current, JoinSpec[] joins, List<BooleanExpression> excluders, int[] seekedCandidates, BatchContext batch)
+    {
+        var source = written[index];
+        if (!Array.Exists(seekedCandidates, static rows => rows is >= 0 and <= SeekOuterRowCap) || !ReadsWithoutHolding(source, batch) || !BodyIsReducible(joins, index))
+            return null;
+        List<BooleanExpression>? sets = null;
+        var leads = false;
+        foreach (var conjunct in CollectJoinAndWhereConjuncts(joins, excluders))
+        {
+            if (!TryExtractEquiEdge(conjunct, written, out var edge) || (edge.LeftSource != index && edge.RightSource != index))
+                continue;
+            var (column, partner, partnerColumn) = edge.LeftSource == index
+                ? (edge.LeftColumn, edge.RightSource, edge.RightColumn)
+                : (edge.RightColumn, edge.LeftSource, edge.LeftColumn);
+            if (seekedCandidates[partner] is < 0 or > SeekOuterRowCap || !ReadsWithoutHolding(written[partner], batch)
+                || !TryIdentifyIndexableColumn(source, column, out var ordinal)
+                || !TryPromoteEquiKeyTypes(written, edge.LeftColumn, edge.RightColumn, out var common))
+            {
+                continue;
+            }
+
+            var (_, partnerOrdinal) = FindSourceColumn(written, partnerColumn.ReferencedName);
+            if (written[partner].Columns[partnerOrdinal] is { Computed: not null, IsPersisted: false })
+                continue;
+            if (current[partner].Rows is not List<byte[]> rows)
+            {
+                rows = [.. current[partner].UnchargedRowsFor(batch)];
+                current[partner] = current[partner].WithFilteredRows(rows);
+                seekedCandidates[partner] = rows.Count;
+            }
+            var keys = new HashSet<SqlValue>();
+            foreach (var row in rows)
+            {
+                if (DecodeOrCompute(written[partner], partnerOrdinal, row, batch) is { IsNull: false } key)
+                    _ = keys.Add(key.CoerceTo(common));
+            }
+            JoinDiagnostics.Sink?.Add($"KeyReduction({source.Qualifier},keys={keys.Count})");
+            leads |= IsLeadingKeyColumn(source.BackingTable!, ordinal);
+            (sets ??= []).Add(new KeySetMembership(column, common, [.. keys]));
+        }
+        return leads ? sets : null;
+    }
+
+    // A base table read whose rows' locks, if it takes any, are let go as each
+    // is read, skipping none.
+    private static bool ReadsWithoutHolding(FromSource source, BatchContext batch) =>
+        source is { BackingTable: { } table, HeapPlan: { } planned, LateralPlan: null }
+        && batch.PlanForRead(table, planned) is { SerializableRangeMode: null, RowTxScoped: false, SkipBlockedRows: false, WriteTargetAddresses: null };
 
     /// <summary>
     /// How many times larger than a small source the written driver has to be

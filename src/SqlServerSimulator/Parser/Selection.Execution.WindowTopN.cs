@@ -398,7 +398,7 @@ partial class Selection
                 {
                     var execSources = PushWhereIntoDeferredSources(shape.Sources, shape.Excluders, batch, nested: outerResolver is not null);
                     execSources = BoundRowNumberBodies(execSources, shape.Excluders, batch);
-                    execSources = ReduceGroupedBodiesByJoinKeys(execSources, shape.Joins, shape.Excluders, batch, outerResolver);
+                    execSources = ReduceBodiesByJoinKeys(execSources, shape.Joins, shape.Excluders, batch, outerResolver);
                     execSources = MaterializeUncorrelatedDeferredSources(execSources, shape.Joins, batch, outerResolver);
                     return ProjectBoundedRowNumberRows(
                         execSources, shape.Joins, shape.Expressions, shape.Excluders, shape.Window,
