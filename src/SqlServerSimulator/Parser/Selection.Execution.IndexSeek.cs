@@ -1014,7 +1014,7 @@ internal sealed partial class Selection
                 batch,
                 outerResolver ?? ThrowOnColumnReference,
                 subject => ProbeSubjectType(source, table, subject, equalities),
-                UnionSeekProbeCap,
+                DrivingValueCap(table),
                 out var family)
             && TryRecordEqualityFamily(source, family, equalities, allowCorrelatedColumnValue: false);
     }
@@ -5063,6 +5063,17 @@ internal sealed partial class Selection
     private const int UnionSeekProbeCap = 64;
 
     /// <summary>
+    /// The most values an <c>IN</c> or <c>EXISTS</c> body may hand a seek of
+    /// <paramref name="table"/> to probe one by one: one for every
+    /// <see cref="RowsPerDrivingValue"/> of its rows, so that a page of ids read
+    /// from a large table seeks each, and a set naming much of a table scans it.
+    /// </summary>
+    private static int DrivingValueCap(HeapTable table) => Math.Clamp(table.Heap.RowCount / RowsPerDrivingValue, UnionSeekProbeCap, MaxDrivingValues);
+
+    private const int RowsPerDrivingValue = 64;
+    private const int MaxDrivingValues = 1024;
+
+    /// <summary>
     /// Narrows a single-base-table scan to a <b>union of seeks</b> when a
     /// top-level AND-conjunct is an <c>OR</c> whose every disjunct seeks on its
     /// own: the cross-column disjunction (<c>WHERE a = 1 OR b = 2</c>) a
@@ -5953,7 +5964,7 @@ internal sealed partial class Selection
         var equalities = CollectColumnEqualities(source, conjuncts, allowCorrelatedColumnValue: false, probeTable: drivesFromSubqueries ? table : null, probeBatch: batch);
         for (var i = 0; drivesFromSubqueries && i < conjuncts.Count; i++)
         {
-            if (conjuncts[i].TryMaterializeSemiJoinFamily(batch, subject => ProbeSubjectType(source, table, subject, equalities), UnionSeekProbeCap, out var family))
+            if (conjuncts[i].TryMaterializeSemiJoinFamily(batch, subject => ProbeSubjectType(source, table, subject, equalities), DrivingValueCap(table), out var family))
                 _ = TryRecordEqualityFamily(source, family, equalities, allowCorrelatedColumnValue: false);
         }
 
