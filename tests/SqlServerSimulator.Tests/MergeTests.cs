@@ -1331,4 +1331,22 @@ public sealed class MergeTests
     [DataRow("delete t output upper($action)")]
     public void Action_ElsewhereIsAColumnsName(string sql)
         => _ = new Simulation().AssertSqlError("create table t (id int); " + sql, 207);
+
+    /// <summary>
+    /// In a NOT MATCHED clause a bare name is the source's, though the target
+    /// has a column of that name too (probed 2026-12-28 against SQL Server
+    /// 2025); it read the target's, a NULL there being no such row.
+    /// </summary>
+    [TestMethod]
+    [DataRow("using src as s on t.k = s.k when not matched then insert (k, e) values (k, e)", "1:6")]
+    [DataRow("using (values (1, 6)) s (k, e) on t.k = s.k when not matched by target then insert values (k, e)", "1:6")]
+    [DataRow("using (select k, e + 1 e from src) s on t.k = s.k when matched then update set e = s.e when not matched then insert (k, e) values (k, e)", "1:7")]
+    [DataRow("using src as s on t.k = s.k when not matched and e = 6 then insert (k, e) values (e, k)", "6:1")]
+    [DataRow("using src as s on t.k = s.k when not matched and e = 7 then insert (k, e) values (k, e)", "")]
+    [DataRow("using src as s on t.k = s.k when not matched then insert (k, e) values (k, (select max(x.e) + s.e from src x where x.k = s.k))", "1:12")]
+    public void NotMatched_BareNameIsTheSources(string clauses, string expected)
+        => Assert.AreEqual(expected, new Simulation().ExecuteBatchesScalar(
+            "create table c (k int primary key, e int); create table src (k int, e int); insert src values (1, 6)",
+            $"merge c as t {clauses};",
+            "select isnull(string_agg(concat(k, ':', e), ','), '') from c"));
 }

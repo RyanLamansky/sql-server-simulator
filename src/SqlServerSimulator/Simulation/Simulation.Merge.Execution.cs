@@ -424,6 +424,11 @@ partial class Simulation
                 return sourceValues is null ? SqlValue.Null(sourceSchema[sourceOrdinal]) : ReadMergeSourceValue(sourceValues, sourceOrdinal, sourceDeferred, context.Batch);
             if (name.Count == 1)
             {
+                // Where no target row is, in a NOT MATCHED clause, a bare name
+                // both sides have is the source's; where both are read it was
+                // Msg 209 while compiling.
+                if (targetValues is null && sourceValues is not null && MergeSourceOrdinal(names, name, sourceAlias, sourceColumnNames, unqualified: true) is var bareOrdinal and >= 0)
+                    return ReadMergeSourceValue(sourceValues, bareOrdinal, sourceDeferred, context.Batch);
                 if (TryLookupTargetColumn(name.Leaf, destinationTable, sourceView, out var targetOrdinal, out var targetType))
                     return targetValues is null ? SqlValue.Null(targetType) : ReadTargetColumn(targetValues, targetOrdinal);
                 if (TryReadDerivedTargetColumn(targetValues, name.Leaf, out var derived))
