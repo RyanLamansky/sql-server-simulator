@@ -119,7 +119,7 @@ internal sealed partial class Selection
     }
 
     private static byte[] DocumentChunk(SqlType type, string chunk) =>
-        RowEncoder.EncodeRow([type], [type == SqlType.NText ? SqlValue.FromNText(chunk) : SqlValue.FromNVarchar(SqlType.NVarcharMax, chunk)]);
+        RowEncoder.EncodeRow([type], [type is NTextSqlType ? SqlValue.FromNText(chunk) : SqlValue.FromNVarchar(SqlType.NVarcharMax, chunk)]);
 
     /// <summary>
     /// The rows a FOR JSON / FOR XML clause serializes, recording their count

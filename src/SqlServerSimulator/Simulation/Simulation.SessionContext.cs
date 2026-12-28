@@ -51,7 +51,7 @@ partial class Simulation
         var keyText = keyValue.CoerceTo(SqlType.NVarchar).AsString;
         if (keyText.Length is 0 or > 128)
             throw SimulatedSqlException.SessionContextKeyTooLong(keyText);
-        if (SqlType.IsMaxLength(value.Type) || value.Type is XmlSqlType || value.Type == SqlType.Text || value.Type == SqlType.NText || value.Type == SqlType.Image)
+        if (SqlType.IsMaxLength(value.Type) || value.Type is XmlSqlType || value.Type is TextSqlType || value.Type is NTextSqlType || value.Type == SqlType.Image)
             throw SimulatedSqlException.InvalidConnectionContextOption();
         var isReadOnly = readOnly switch
         {

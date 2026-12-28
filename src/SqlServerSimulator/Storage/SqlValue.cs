@@ -269,18 +269,24 @@ internal readonly partial struct SqlValue : IEquatable<SqlValue>, IComparable<Sq
         return new(type, 0, value, isNull: false);
     }
 
-    /// <summary>Non-NULL SQL deprecated <c>text</c> value. Encoded as CP1252 bytes; same in-memory shape as <see cref="FromVarchar(string)"/>.</summary>
-    public static SqlValue FromText(string value)
+    /// <summary>Non-NULL SQL deprecated <c>text</c> value of the server's default collation; same in-memory shape as <see cref="FromVarchar(string)"/>.</summary>
+    public static SqlValue FromText(string value) => FromText(SqlType.Text, value);
+
+    /// <summary>Non-NULL SQL deprecated <c>text</c> value of <paramref name="type"/>.</summary>
+    public static SqlValue FromText(TextSqlType type, string value)
     {
         ArgumentNullException.ThrowIfNull(value);
-        return new(SqlType.Text, 0, value, isNull: false);
+        return new(type, 0, value, isNull: false);
     }
 
-    /// <summary>Non-NULL SQL deprecated <c>ntext</c> value. Encoded as UTF-16 LE bytes.</summary>
-    public static SqlValue FromNText(string value)
+    /// <summary>Non-NULL SQL deprecated <c>ntext</c> value of the server's default collation. Encoded as UTF-16 LE bytes.</summary>
+    public static SqlValue FromNText(string value) => FromNText(SqlType.NText, value);
+
+    /// <summary>Non-NULL SQL deprecated <c>ntext</c> value of <paramref name="type"/>.</summary>
+    public static SqlValue FromNText(NTextSqlType type, string value)
     {
         ArgumentNullException.ThrowIfNull(value);
-        return new(SqlType.NText, 0, value, isNull: false);
+        return new(type, 0, value, isNull: false);
     }
 
     /// <summary>Non-NULL SQL deprecated <c>image</c> value. Same caller-owns-the-bytes contract as <see cref="FromVarbinary(byte[])"/>.</summary>
@@ -817,8 +823,8 @@ internal readonly partial struct SqlValue : IEquatable<SqlValue>, IComparable<Sq
         type is VarcharSqlType v ? FromVarchar(v, value)
         : type is NVarcharSqlType n ? FromNVarchar(n, value)
         : type is SystemNameSqlType systemName ? FromSystemName(systemName, value)
-        : type == SqlType.Text ? FromText(value)
-        : type == SqlType.NText ? FromNText(value)
+        : type is TextSqlType text ? FromText(text, value)
+        : type is NTextSqlType ntext ? FromNText(ntext, value)
         : type == SqlType.Xml ? FromXml(value)
         : type is JsonSqlType ? FromJson(JsonDocumentText.Canonicalize(value))
         : type is SpatialSqlType spatial ? FromSpatial(SpatialWktReader.Read(value, SpatialGeometry.DefaultSridFor(spatial.IsGeography), spatial.IsGeography), spatial.IsGeography)

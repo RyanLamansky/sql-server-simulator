@@ -3200,11 +3200,8 @@ partial class Simulation
                 (columnCollation is not null ? Collation.TryGet(columnCollation) : null)
                 ?? context.ColumnCollation
                 ?? context.Batch.Connection.CurrentDatabase.Collation;
-            // text keeps the shared baseline collation instead of interning a
-            // per-column instance, so its Msg 459 gate can't ride the char /
-            // varchar type factories and has to fire here.
-            if (resolvedType is TextSqlType)
-                resolvedCollation.RejectIfUnicodeOnly();
+            if (!context.Batch.IsSkipping && SqlType.RefusesCollation(resolvedType, resolvedCollation))
+                throw SimulatedSqlException.LegacyLobCollationNotSupported(columnName.Value, resolvedType, resolvedCollation, state: 1);
             resolvedType = resolvedType.WithCollation(resolvedCollation, Coercibility.Implicit);
         }
 

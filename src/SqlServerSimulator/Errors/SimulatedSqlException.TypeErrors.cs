@@ -1034,6 +1034,25 @@ partial class SimulatedSqlException
     internal static SimulatedSqlException CollationIsUnicodeOnly(string name) =>
         new($"Collation '{name}' is supported on Unicode data types only and cannot be applied to char, varchar or text data types.", 459, 16, 2);
 
+    /// <summary>Mimics SQL Server error 4012: a client sent a string under a collation whose locale the server doesn't know.</summary>
+    internal static SimulatedSqlException InvalidTdsCollation() =>
+        new("An invalid tabular data stream (TDS) collation was encountered.", 4012, 16, 1);
+
+    private const string LegacyLobAdvice = "Use types varchar(max), nvarchar(max) or a collation which does not have the _SC or _UTF8 flags.";
+
+    /// <summary>
+    /// Mimics SQL Server error 4188: a <c>text</c> or <c>ntext</c> column or
+    /// parameter in a collation that reads supplementary characters or is
+    /// UTF-8, its own or its database's; state 1 creating a column, 2 altering
+    /// one, 0 for a parameter (probed 2026-12-28 against SQL Server 2025).
+    /// </summary>
+    internal static SimulatedSqlException LegacyLobCollationNotSupported(string name, SqlType type, Collation collation, byte state) =>
+        new($"Column or parameter '{name}' has type '{type.SqlServerName}' and collation '{collation.Name}'. The legacy LOB types do not support UTF-8 or UTF-16 encodings. {LegacyLobAdvice}", 4188, 16, state);
+
+    /// <summary>Mimics SQL Server error 4189: a value made <c>text</c> or <c>ntext</c>, or such a one given another collation, in a collation as Msg 4188's.</summary>
+    internal static SimulatedSqlException LegacyLobCollationNotConvertible(Collation collation) =>
+        new($"Cannot convert to text/ntext or collate to '{collation.Name}' because these legacy LOB types do not support UTF-8 or UTF-16 encodings. {LegacyLobAdvice}", 4189, 16, 0);
+
     /// <summary>
     /// Mimics SQL Server error 468: both operands of an operator (currently
     /// <c>LIKE</c>) carry explicit <c>COLLATE</c> postfixes that don't agree.

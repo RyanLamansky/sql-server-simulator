@@ -85,6 +85,39 @@ public sealed class CollationCodePageWireTests
         AreEqual(5, reader.GetInt32(3));
     }
 
+    /// <summary>A <c>text</c> column goes out under its own collation, which a client decodes it by, and takes a parameter's and a bulk load's text in it.</summary>
+    [TestMethod]
+    [DataRow("Cyrillic_General_CI_AS", "привет")]
+    [DataRow("Polish_CI_AS", "zażółć")]
+    public async Task TextColumn_TravelsInItsOwnCodePage(string collation, string text)
+    {
+        var token = TestContext.CancellationToken;
+        var simulation = new Simulation();
+        Wire.ExecInProc(simulation, $"create table t (id int, t text collate {collation}, n ntext collate {collation}); insert t values (1, N'{text}', N'{text}')");
+        await using var listener = await simulation.ListenLocalAsync(0, token);
+        await using var connection = await Wire.OpenAsync(listener, token);
+        await using (var insert = new SqlCommand("insert t values (2, @t, @n)", connection))
+        {
+            insert.Parameters.Add("@t", System.Data.SqlDbType.NText).Value = text;
+            insert.Parameters.Add("@n", System.Data.SqlDbType.NText).Value = text;
+            _ = await insert.ExecuteNonQueryAsync(token);
+        }
+        using (var data = new System.Data.DataTable { Columns = { { "id", typeof(int) }, { "t", typeof(string) }, { "n", typeof(string) } } })
+        {
+            _ = data.Rows.Add(3, text, text);
+            using var bulk = new SqlBulkCopy(connection) { DestinationTableName = "t" };
+            await bulk.WriteToServerAsync(data, token);
+        }
+
+        await using var select = new SqlCommand("select t, n, (select top 1 t from t where id = o.id) from t o order by id", connection);
+        await using var reader = await select.ExecuteReaderAsync(token);
+        for (var row = 1; row <= 3; row++)
+        {
+            IsTrue(await reader.ReadAsync(token));
+            AreEqual($"{text} {text} {text}", $"{reader.GetString(0)} {reader.GetString(1)} {reader.GetString(2)}", $"row {row}");
+        }
+    }
+
     /// <summary>
     /// In a database of another code page a client encodes its
     /// <c>varchar</c> values in that, told of it as it logs in or by a

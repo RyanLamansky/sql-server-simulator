@@ -876,7 +876,7 @@ internal static partial class BuiltInResources
             DateTimeOffsetSqlType dto => ((short)dto.FixedLength, FractionalTimePrecision(26, dto.precision), (byte)dto.precision),
             _ when t == SqlType.UniqueIdentifier => (16, 0, 0),
             _ when t == SqlType.RowVersion => (8, 0, 0),
-            _ when t == SqlType.Text || t == SqlType.NText || t == SqlType.Image => (16, 0, 0),
+            _ when t is TextSqlType or NTextSqlType || t == SqlType.Image => (16, 0, 0),
             _ when t is SystemNameSqlType => (256, 0, 0),
             CharSqlType c => (c.length, 0, 0),
             NCharSqlType nc => ((short)(nc.length * 2), 0, 0),

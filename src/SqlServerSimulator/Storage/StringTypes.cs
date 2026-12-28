@@ -300,15 +300,33 @@ internal sealed class VarbinarySqlType : SqlType
 /// stored off-row in LOB pages. Supports <c>LIKE</c>, <c>IS NULL</c>, and
 /// <c>CAST</c>/<c>CONVERT</c> to <c>varchar</c>/<c>nvarchar</c>; comparison
 /// (<c>=</c>, <c>&lt;&gt;</c>, etc.) raises Msg 402, and ORDER BY / GROUP BY
-/// / DISTINCT raise Msg 306. Encoded identically to <c>varchar</c> (CP1252
-/// bytes); the type identity is what gates the operation restrictions.
-/// Carries a collation for parity with the other string types — text columns
-/// inherit the database default in real SQL Server and accept a per-column
-/// <c>COLLATE</c> clause; the simulator's single shared instance models the
-/// default case (the deprecated type isn't worth interning per collation).
+/// / DISTINCT raise Msg 306. Encoded identically to <c>varchar</c>, in its
+/// collation's code page; the type identity is what gates the operation
+/// restrictions. Interned per collation and rank as
+/// <see cref="VarcharSqlType"/> is, so it is told by its class, never by
+/// comparing with <see cref="SqlType.Text"/>.
 /// </summary>
-internal sealed class TextSqlType() : SqlType(SqlTypeCategory.String, TypePairClass.Text)
+internal sealed class TextSqlType : SqlType
 {
+    private readonly Collation collation;
+
+    private readonly Coercibility coercibility;
+
+    private TextSqlType(Collation collation, Coercibility coercibility)
+        : base(SqlTypeCategory.String, TypePairClass.Text)
+    {
+        collation.RejectIfUnicodeOnly();
+        this.collation = collation;
+        this.coercibility = coercibility;
+    }
+
+    private static readonly ConcurrentDictionary<(Collation Collation, Coercibility Coercibility), TextSqlType> cache = new();
+
+    public static TextSqlType Get(Collation collation, Coercibility coercibility) =>
+        cache.GetOrAdd((collation.ForVarcharStorage(), coercibility), static key => new(key.Collation, key.Coercibility));
+
+    public override SqlType WithCollation(Collation collation, Coercibility coercibility) => Get(collation, coercibility);
+
     public override int Precedence => 10;
 
     public override Type ClrType => typeof(string);
@@ -317,15 +335,15 @@ internal sealed class TextSqlType() : SqlType(SqlTypeCategory.String, TypePairCl
 
     public override bool IsLob => true;
 
-    public override Collation Collation => SqlServerSimulator.Collation.Baseline;
+    public override Collation Collation => this.collation;
 
-    public override Coercibility Coercibility => Coercibility.Implicit;
+    public override Coercibility Coercibility => this.coercibility;
 
-    public override int GetVariableByteCount(SqlValue value) => CharSqlType.Cp1252Encoder.GetByteCount(value.AsString);
+    public override int GetVariableByteCount(SqlValue value) => this.collation.StorageEncoding.GetByteCount(value.AsString);
 
-    public override int Encode(SqlValue value, Span<byte> destination) => CharSqlType.Cp1252Encoder.GetBytes(value.AsString, destination);
+    public override int Encode(SqlValue value, Span<byte> destination) => this.collation.StorageEncoding.GetBytes(value.AsString, destination);
 
-    public override SqlValue Decode(ReadOnlySpan<byte> source) => SqlValue.FromText(CharSqlType.Cp1252Encoder.GetString(source));
+    public override SqlValue Decode(ReadOnlySpan<byte> source) => SqlValue.FromText(this, this.collation.StorageEncoding.GetString(source));
 
     public override SqlValue ConvertParameter(object raw) => SqlValue.FromVarchar(ParameterText(raw)).CoerceTo(this);
 
@@ -335,10 +353,28 @@ internal sealed class TextSqlType() : SqlType(SqlTypeCategory.String, TypePairCl
 /// <summary>
 /// SQL Server's deprecated <c>ntext</c> type: variable-length UTF-16 LE
 /// string, stored off-row in LOB pages. Same operation restrictions as
-/// <see cref="TextSqlType"/>.
+/// <see cref="TextSqlType"/>, and interned as it is.
 /// </summary>
-internal sealed class NTextSqlType() : SqlType(SqlTypeCategory.String, TypePairClass.Text)
+internal sealed class NTextSqlType : SqlType
 {
+    private readonly Collation collation;
+
+    private readonly Coercibility coercibility;
+
+    private NTextSqlType(Collation collation, Coercibility coercibility)
+        : base(SqlTypeCategory.String, TypePairClass.Text)
+    {
+        this.collation = collation;
+        this.coercibility = coercibility;
+    }
+
+    private static readonly ConcurrentDictionary<(Collation Collation, Coercibility Coercibility), NTextSqlType> cache = new();
+
+    public static NTextSqlType Get(Collation collation, Coercibility coercibility) =>
+        cache.GetOrAdd((collation.ForUnicodeStorage(), coercibility), static key => new(key.Collation, key.Coercibility));
+
+    public override SqlType WithCollation(Collation collation, Coercibility coercibility) => Get(collation, coercibility);
+
     public override int Precedence => 11;
 
     public override Type ClrType => typeof(string);
@@ -347,15 +383,15 @@ internal sealed class NTextSqlType() : SqlType(SqlTypeCategory.String, TypePairC
 
     public override bool IsLob => true;
 
-    public override Collation Collation => SqlServerSimulator.Collation.Baseline;
+    public override Collation Collation => this.collation;
 
-    public override Coercibility Coercibility => Coercibility.Implicit;
+    public override Coercibility Coercibility => this.coercibility;
 
     public override int GetVariableByteCount(SqlValue value) => value.AsString.Length * 2;
 
     public override int Encode(SqlValue value, Span<byte> destination) => SystemNameSqlType.Utf16LeEncode(value.AsString, destination);
 
-    public override SqlValue Decode(ReadOnlySpan<byte> source) => SqlValue.FromNText(SystemNameSqlType.Utf16LeDecode(source));
+    public override SqlValue Decode(ReadOnlySpan<byte> source) => SqlValue.FromNText(this, SystemNameSqlType.Utf16LeDecode(source));
 
     public override SqlValue ConvertParameter(object raw) => SqlValue.FromNVarchar(ParameterText(raw)).CoerceTo(this);
 

@@ -1019,6 +1019,8 @@ partial class Simulation
         if (context.Token is UnquotedString { ContextualKeyword: ContextualKeyword.Output or ContextualKeyword.Out })
             throw SimulatedSqlException.OutputOptionNotAllowed();
         _ = NoteReadOnlyScalarParameter(context, variable, declarationErrors);
+        if (paramType.Collation is { } collation && SqlType.RefusesCollation(paramType, collation))
+            throw SimulatedSqlException.LegacyLobCollationNotSupported("@" + name, paramType, collation, state: 0);
         return new UdfParameter(name, paramType, defaultExpression)
         {
             SpelledNumeric = spelledNumeric,

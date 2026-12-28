@@ -390,6 +390,8 @@ internal sealed class Cast : Expression
             return null;
         if (sourceType.Collation is not { } sourceCollation)
             return targetType.WithCollation(dbCollation, Coercibility.CoercibleDefault);
+        if (SqlType.RefusesCollation(targetType, sourceCollation))
+            throw SimulatedSqlException.LegacyLobCollationNotConvertible(sourceCollation);
         // Carrying the source collation through means a conversion never
         // resolves a collation conflict — it inherits one. A Unicode target
         // carries the unresolved marker onward; a varchar target has to name a
@@ -553,7 +555,7 @@ internal sealed class Cast : Expression
     /// for another.
     /// </remarks>
     private static bool IsRejectedLegacyLobConversion(SqlType source, SqlType target) =>
-        source == SqlType.Text || source == SqlType.NText
+        source is TextSqlType or NTextSqlType
             ? !SqlType.IsStringCategory(target)
             : source == SqlType.Image && target is not (VarbinarySqlType or BinarySqlType or ImageSqlType or RowVersionSqlType);
 
@@ -609,7 +611,7 @@ internal sealed class Cast : Expression
         if (target is RowVersionSqlType)
             return IsRefusedByRowVersion(source);
 
-        if (source == SqlType.Text || source == SqlType.NText || source == SqlType.Image)
+        if (source is TextSqlType or NTextSqlType || source == SqlType.Image)
             return IsRejectedLegacyLobConversion(source, target);
 
         // A MAX string or binary can't be held by a sql_variant, even
@@ -650,7 +652,7 @@ internal sealed class Cast : Expression
         // character source reaches text / ntext (xml, which converts to every
         // other string type, does not), and only an ANSI-character or binary
         // one reaches image.
-        if (target == SqlType.Text || target == SqlType.NText)
+        if (target is TextSqlType or NTextSqlType)
             return !IsAnsiOrUnicodeString(source);
         if (target == SqlType.Image)
             return !IsAnsiString(source) && source is not (BinarySqlType or VarbinarySqlType);
@@ -678,7 +680,7 @@ internal sealed class Cast : Expression
     }
 
     private static bool IsRefusedByRowVersion(SqlType other) =>
-        other == SqlType.Float || other == SqlType.Real || other == SqlType.Text || other == SqlType.NText
+        other == SqlType.Float || other == SqlType.Real || other is TextSqlType or NTextSqlType
         || other == SqlType.UniqueIdentifier || IsDateOnlyOrTimeFamily(other)
         || other is SqlVariantSqlType or XmlSqlType or HierarchyIdSqlType or SpatialSqlType or ClrUdtSqlType or JsonSqlType or VectorSqlType;
 

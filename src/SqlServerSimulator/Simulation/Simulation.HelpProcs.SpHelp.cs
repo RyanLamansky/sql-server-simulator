@@ -769,8 +769,8 @@ partial class Simulation
             // sys.parameters, and sp_help never renders one for it.
             _ when type == SqlType.UniqueIdentifier => (16, 0, null),
             _ when type == SqlType.RowVersion => (8, 8, null),
-            _ when type == SqlType.Text => (16, 2147483647, null),
-            _ when type == SqlType.NText => (16, 1073741823, null),
+            _ when type is TextSqlType => (16, 2147483647, null),
+            _ when type is NTextSqlType => (16, 1073741823, null),
             _ when type == SqlType.Image => (16, 2147483647, null),
             _ when type is SystemNameSqlType => (256, 128, null),
             DecimalSqlType d => (d.FixedLength, d.precision, d.scale),

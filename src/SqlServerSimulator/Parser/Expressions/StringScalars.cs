@@ -102,7 +102,7 @@ internal static class StringScalars
                 ? SimulatedSqlException.ImplicitConversionNotAllowed(type.SqlServerName, "varchar")
                 : SimulatedSqlException.InvalidArgumentDataType(type.SqlServerName, argumentIndex, functionLowerName);
         }
-        if (!allowLegacyLob && (type == SqlType.Text || type == SqlType.NText))
+        if (!allowLegacyLob && (type is TextSqlType or NTextSqlType))
             throw SimulatedSqlException.InvalidArgumentDataType(type.SqlServerName, argumentIndex, functionLowerName);
     }
 
@@ -611,7 +611,7 @@ internal static class StringScalars
         var collation = sourceType.Collation ?? batch.CurrentDatabase.Collation;
         var coercibility = sourceType.Coercibility;
         var isMax = sourceType is VarcharSqlType { length: SqlType.MaxLengthSentinel } or NVarcharSqlType { length: SqlType.MaxLengthSentinel };
-        return sourceType is NVarcharSqlType or NCharSqlType || sourceType == SqlType.NText
+        return sourceType is NVarcharSqlType or NCharSqlType or NTextSqlType
             ? NVarcharSqlType.Get(isMax ? SqlType.MaxLengthSentinel : 4000, collation, coercibility)
             : VarcharSqlType.Get(isMax ? SqlType.MaxLengthSentinel : 8000, collation, coercibility);
     }
@@ -629,7 +629,7 @@ internal static class StringScalars
     {
         var collation = sourceType.Collation ?? batch.CurrentDatabase.Collation;
         var coercibility = sourceType.Coercibility;
-        var national = sourceType is NVarcharSqlType or NCharSqlType || sourceType == SqlType.NText;
+        var national = sourceType is NVarcharSqlType or NCharSqlType or NTextSqlType;
         var bounded = Math.Max(1, Math.Min(national ? 4000 : 8000, width));
         return national
             ? NVarcharSqlType.Get(bounded, collation, coercibility)

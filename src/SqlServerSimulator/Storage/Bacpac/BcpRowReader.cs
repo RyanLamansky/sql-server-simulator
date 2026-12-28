@@ -483,8 +483,7 @@ internal static class BcpRowReader
     {
         if (ReadLegacyPayload(ref stream) is not { } data)
             return SqlValue.Null(type);
-        var text = SystemNameSqlType.Utf16LeDecode(data);
-        return type is NTextSqlType ? SqlValue.FromNText(text) : SqlValue.FromText(text);
+        return SqlValue.FromString(type, SystemNameSqlType.Utf16LeDecode(data));
     }
 
     private static SqlValue ReadLegacyImage4(ref PushbackStream stream, SqlType type) =>

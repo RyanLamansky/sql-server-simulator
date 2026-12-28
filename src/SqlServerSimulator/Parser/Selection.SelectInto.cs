@@ -123,7 +123,7 @@ partial class Selection
             // COLLATE in the expression gave it (probed 2026-10-16 against SQL
             // Server 2025: `col + N'x' COLLATE DATABASE_DEFAULT` over a column
             // SELECT INTO took from `expr COLLATE Latin1_General_BIN2` binds).
-            if (columnType is VarcharSqlType or NVarcharSqlType or CharSqlType or NCharSqlType && columnType.Collation is { } stored)
+            if (columnType is VarcharSqlType or NVarcharSqlType or CharSqlType or NCharSqlType or TextSqlType or NTextSqlType && columnType.Collation is { } stored)
                 columnType = columnType.WithCollation(stored, Coercibility.Implicit);
             destColumns[i] = new HeapColumn(
                 colName,
@@ -134,7 +134,7 @@ partial class Selection
                 // A character column keeps its expression's collation, which
                 // sys.columns reports (probed 2026-09-25 against SQL Server
                 // 2025: a Latin1_General_BIN source copies as Latin1_General_BIN).
-                collation: outputSchema[i] is VarcharSqlType or NVarcharSqlType or CharSqlType or NCharSqlType
+                collation: outputSchema[i] is VarcharSqlType or NVarcharSqlType or CharSqlType or NCharSqlType or TextSqlType or NTextSqlType
                     ? outputSchema[i].Collation?.Name
                     : null,
                 spelledNumeric: projections[i].ResultReportsNumeric)

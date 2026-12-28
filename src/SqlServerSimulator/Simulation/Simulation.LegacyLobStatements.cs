@@ -226,9 +226,17 @@ partial class Simulation
                 var (sourceTable, sourceColumnIndex) = ResolveLegacyLobColumn(batch, source);
                 var sourceAddress = ResolveTextPointerRow(sourceTable, sourceColumnIndex, sourcePointer!.Run(runtime), "UPDATE TEXT", state: 2);
                 var sourceType = sourceTable.Columns[sourceColumnIndex].Type;
-                if (sourceType != column.Type)
+                if (sourceType.GetType() != column.Type.GetType())
                     throw SimulatedSqlException.CannotConvertDataType(sourceType.SqlServerName, column.Type.SqlServerName);
                 insertedValue = ReadLobCell(sourceTable, sourceColumnIndex, ReadTextRow(batch, sourceTable, sourceAddress, holdLock: false));
+                // The bytes go over as they are, whatever they spell in this
+                // column's code page (probed 2026-12-28 against SQL Server 2025).
+                if (sourceType != column.Type && !insertedValue.IsNull)
+                {
+                    var bytes = new byte[sourceType.GetVariableByteCount(insertedValue)];
+                    _ = sourceType.Encode(insertedValue, bytes);
+                    insertedValue = column.Type.Decode(bytes);
+                }
             }
             else
             {
@@ -668,7 +676,7 @@ partial class Simulation
         if (columnType is ImageSqlType)
             return SqlValue.FromImage(value.IsNull ? [] : value.AsBytes.AsSpan(offset, length).ToArray());
         var text = value.IsNull ? string.Empty : value.AsString.Substring(offset, length);
-        return columnType is NTextSqlType ? SqlValue.FromNText(text) : SqlValue.FromText(text);
+        return SqlValue.FromString(columnType, text);
     }
 
     private static SqlValue SpliceLobValue(SqlType columnType, SqlValue current, int offset, int deleteLength, SqlValue inserted)
@@ -686,7 +694,7 @@ partial class Simulation
 
         var text = current.IsNull ? string.Empty : current.AsString;
         var spliced = string.Concat(text.AsSpan(0, offset), inserted.IsNull ? string.Empty : inserted.AsString, text.AsSpan(offset + deleteLength));
-        return columnType is NTextSqlType ? SqlValue.FromNText(spliced) : SqlValue.FromText(spliced);
+        return SqlValue.FromString(columnType, spliced);
     }
 
     /// <summary>

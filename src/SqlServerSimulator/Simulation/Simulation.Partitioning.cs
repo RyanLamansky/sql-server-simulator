@@ -296,7 +296,7 @@ partial class Simulation
         if (type is VectorSqlType)
             throw SimulatedSqlException.PartitionFunctionInvalidType("sys.vector", state: 1);
         if (type is TextSqlType or XmlSqlType or JsonSqlType or RowVersionSqlType
-            || type == SqlType.NText || type == SqlType.Image || maxLength == SqlType.MaxLengthSentinel)
+            || type is NTextSqlType || type == SqlType.Image || maxLength == SqlType.MaxLengthSentinel)
         {
             throw SimulatedSqlException.PartitionFunctionInvalidType(type.ToString()!.Replace("(MAX)", "(max)", StringComparison.Ordinal), state: 1);
         }

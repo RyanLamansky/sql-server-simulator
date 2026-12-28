@@ -361,7 +361,12 @@ internal abstract partial class SqlType
     private static SqlType PromoteStringPair(SqlType a, SqlType b)
     {
         if (a.PairClass == TypePairClass.Text || b.PairClass == TypePairClass.Text)
-            return a.Precedence >= b.Precedence ? a : b;
+        {
+            var legacy = a.Precedence >= b.Precedence ? a : b;
+            return a.Collation is not null && b.Collation is not null && Collation.Resolve(a, b) is var (settled, rank)
+                ? legacy.WithCollation(settled, rank)
+                : legacy;
+        }
 
         var aLen = UnifiedStringLength(a);
         var bLen = UnifiedStringLength(b);

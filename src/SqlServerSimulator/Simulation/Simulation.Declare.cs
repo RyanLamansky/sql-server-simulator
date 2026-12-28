@@ -359,7 +359,7 @@ partial class Simulation
         // The legacy LOB types are column-only — real refuses them for a local
         // variable outright (probe-confirmed), which is why no string function
         // ever sees one through a variable.
-        return resolved == SqlType.Text || resolved == SqlType.NText || resolved == SqlType.Image
+        return resolved is TextSqlType or NTextSqlType || resolved == SqlType.Image
             ? throw SimulatedSqlException.LegacyLobTypeInvalidForLocals()
             : (resolved, maxLength, xmlSchemaCollection);
     }

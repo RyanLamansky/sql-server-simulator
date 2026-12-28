@@ -136,6 +136,10 @@ internal abstract partial class SqlType
     /// </summary>
     public bool IsLegacyLob => this is TextSqlType or NTextSqlType or ImageSqlType;
 
+    /// <summary>Whether <paramref name="type"/> is a <c>text</c> or <c>ntext</c> one, which <paramref name="collation"/>, reading supplementary characters or being UTF-8, can't be the collation of.</summary>
+    public static bool RefusesCollation(SqlType type, Collation collation) =>
+        type is TextSqlType or NTextSqlType && (collation.IsSupplementaryCharacterAware || collation.AnsiCodePage == 65001);
+
     /// <summary>
     /// Sentinel value used in <see cref="HeapColumn.MaxLength"/> /
     /// <c>declaredMaxLength</c> / cast <c>targetMaxLength</c> to signal MAX
@@ -230,7 +234,7 @@ internal abstract partial class SqlType
     public byte SystemTypeId => this switch
     {
         _ when this == Image => 34,
-        _ when this == Text => 35,
+        TextSqlType => 35,
         _ when this == UniqueIdentifier => 36,
         _ when this == Date => 40,
         TimeSqlType => 41,
@@ -245,7 +249,7 @@ internal abstract partial class SqlType
         _ when this == DateTime => 61,
         _ when this == Float => 62,
         SqlVariantSqlType => 98,
-        _ when this == NText => 99,
+        NTextSqlType => 99,
         _ when this == Bit => 104,
         DecimalSqlType => 106,
         _ when this == SmallMoney => 122,
@@ -351,7 +355,7 @@ internal abstract partial class SqlType
     /// collation may propagate or has to be reported where it arises.
     /// </summary>
     public static bool IsNationalStringCategory(SqlType type) =>
-        type is NVarcharSqlType or NCharSqlType or SystemNameSqlType || type == NText;
+        type is NVarcharSqlType or NCharSqlType or SystemNameSqlType or NTextSqlType;
 
     public static readonly Int32SqlType Int32 = new();
 
@@ -433,19 +437,17 @@ internal abstract partial class SqlType
     public static readonly VarbinarySqlType VarbinaryMax = VarbinarySqlType.MaxForm;
 
     /// <remarks>
-    /// SQL Server's deprecated <c>text</c> type: <c>varchar</c>-shaped CP1252
-    /// storage, always off-row in a LOB chain. Encodes identically to
-    /// <see cref="Varchar"/>; the distinct singleton exists so the
-    /// expression layer can apply the operation restrictions Msg 402
-    /// (no comparison) and Msg 306 (no sort/group/distinct).
+    /// SQL Server's deprecated <c>text</c> type: <c>varchar</c>-shaped
+    /// storage in its collation's code page, always off-row in a LOB chain;
+    /// this is the one of the server's default collation.
     /// </remarks>
-    public static readonly TextSqlType Text = new();
+    public static readonly TextSqlType Text = TextSqlType.Get(Collation.Baseline, Coercibility.Implicit);
 
     /// <remarks>
     /// SQL Server's deprecated <c>ntext</c> type: <c>nvarchar</c>-shaped UTF-16
     /// storage, always off-row. Same restrictions as <see cref="Text"/>.
     /// </remarks>
-    public static readonly NTextSqlType NText = new();
+    public static readonly NTextSqlType NText = NTextSqlType.Get(Collation.Baseline, Coercibility.Implicit);
 
     /// <remarks>
     /// SQL Server's deprecated <c>image</c> type: <c>varbinary</c>-shaped raw

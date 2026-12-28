@@ -89,7 +89,7 @@ internal sealed class Add : TwoSidedExpression
     /// </summary>
     private static SqlValue StringConcatenation(SqlValue left, SqlValue right, bool concatNullYieldsNull, TypePairMemo pairTypes)
     {
-        if (left.Type == SqlType.Text || left.Type == SqlType.NText || right.Type == SqlType.Text || right.Type == SqlType.NText)
+        if (left.Type is TextSqlType or NTextSqlType || right.Type is TextSqlType or NTextSqlType)
             throw SimulatedSqlException.IncompatibleDataTypesInOperator(left.Type, right.Type, "add");
 
         // The string + typed-NULL fall-through settles no collation, the

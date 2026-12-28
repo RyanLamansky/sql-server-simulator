@@ -45,7 +45,7 @@ internal sealed class CharIndex : Expression
         var resultType = ResultType(h.Type);
         if (n.IsNull || h.IsNull)
             return SqlValue.Null(resultType);
-        if (!SqlType.IsStringCategory(n.Type) || n.Type == SqlType.Text || n.Type == SqlType.NText)
+        if (!SqlType.IsStringCategory(n.Type) || n.Type is TextSqlType or NTextSqlType)
             throw SimulatedSqlException.InvalidArgumentDataType(n.Type.SqlServerName, argumentIndex: 1, "charindex");
 
         var collation = StringScalars.CollationFor(runtime.Batch, h.Type, n.Type);

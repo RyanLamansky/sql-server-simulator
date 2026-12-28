@@ -1204,10 +1204,8 @@ partial class Simulation
             var newCollation =
                 (newCollationName is not null ? Collation.TryGet(newCollationName) : null)
                 ?? context.Batch.CurrentDatabase.Collation;
-            // See the matching gate in Simulation.Create.cs: text has no
-            // per-column collation instance to carry the Msg 459 rejection.
-            if (newType is TextSqlType)
-                newCollation.RejectIfUnicodeOnly();
+            if (!context.Batch.IsSkipping && SqlType.RefusesCollation(newType, newCollation))
+                throw SimulatedSqlException.LegacyLobCollationNotSupported(columnName, newType, newCollation, state: 2);
             newType = newType.WithCollation(newCollation, Coercibility.Implicit);
             newCollationStored = newCollationName;
         }
@@ -2018,6 +2016,6 @@ partial class Simulation
     /// own list.
     /// </summary>
     private static bool SparseEligible(SqlType type) =>
-        type != SqlType.Text && type != SqlType.NText && type != SqlType.Image
+        type is not TextSqlType && type is not NTextSqlType && type != SqlType.Image
         && type != SqlType.Geography && type != SqlType.Geometry;
 }

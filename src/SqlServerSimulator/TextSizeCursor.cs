@@ -48,10 +48,10 @@ internal sealed class TextSizeCursor(RowCursor inner, SqlType[] schema, int text
                     return text.Length <= textSize ? value : SqlValue.FromVarchar(varchar, text[..textSize]);
                 }
 
-            case TextSqlType:
+            case TextSqlType ansi:
                 {
                     var text = value.AsString;
-                    return text.Length <= textSize ? value : SqlValue.FromText(text[..textSize]);
+                    return text.Length <= textSize ? value : SqlValue.FromText(ansi, text[..textSize]);
                 }
 
             case NVarcharSqlType { length: SqlType.MaxLengthSentinel } nvarchar:
@@ -61,11 +61,11 @@ internal sealed class TextSizeCursor(RowCursor inner, SqlType[] schema, int text
                     return text.Length <= chars ? value : SqlValue.FromNVarchar(nvarchar, text[..chars]);
                 }
 
-            case NTextSqlType:
+            case NTextSqlType national:
                 {
                     var text = value.AsString;
                     var chars = textSize / 2;
-                    return text.Length <= chars ? value : SqlValue.FromNText(text[..chars]);
+                    return text.Length <= chars ? value : SqlValue.FromNText(national, text[..chars]);
                 }
 
             case VarbinarySqlType { length: SqlType.MaxLengthSentinel } varbinary:

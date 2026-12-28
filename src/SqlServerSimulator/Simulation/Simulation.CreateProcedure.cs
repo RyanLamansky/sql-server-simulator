@@ -560,6 +560,8 @@ partial class Simulation
             context.MoveNextRequired();
         }
 
+        if (paramType.Collation is { } collation && SqlType.RefusesCollation(paramType, collation))
+            throw SimulatedSqlException.LegacyLobCollationNotSupported("@" + name, paramType, collation, state: 0);
         return new ProcedureParameter(name, paramType, declaredMaxLength, defaultExpression, isOutput)
         {
             SpelledNumeric = spelledNumeric,
