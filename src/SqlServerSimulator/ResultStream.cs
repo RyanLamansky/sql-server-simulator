@@ -412,14 +412,16 @@ internal abstract class ResultStream
     /// at its next safe point: abandoning it here would wait on a production
     /// that waits on this.
     /// </summary>
-    public void AbandonIfSuspended()
+    public bool AbandonIfSuspended()
     {
         if (!this.Gate().TryEnter())
-            return;
+            return false;
         try
         {
-            if (this.Suspended && !this.Complete && (this.worker is null || this.workerDone))
-                this.AbandonByConsumer?.Invoke();
+            if (!this.Suspended || this.Complete || (this.worker is not null && !this.workerDone))
+                return false;
+            this.AbandonByConsumer?.Invoke();
+            return true;
         }
         finally
         {

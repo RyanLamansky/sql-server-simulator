@@ -53,7 +53,7 @@ A connection found broken between commands then logs in again with the states it
 
 - The states are the `SET` options, `DATEFIRST` and `DATEFORMAT`, `DEADLOCK_PRIORITY`, `LOCK_TIMEOUT`, `STATISTICS IO` / `TIME`, the isolation level, `ROWCOUNT`, `TEXTSIZE`, the `IDENTITY_INSERT` table and `CONTEXT_INFO`, under real's ids and in its bytes; the database and the language travel by name.
   `SESSION_CONTEXT` isn't among them, so a recovered session has none, as on real.
-- `@@ROWCOUNT` and `ROWCOUNT_BIG()` are Msg 4083 anywhere in a recovered session's first request, after a statement of its own too, and a connection with a reader still open on it isn't recovered at all, which is SqlClient's rule.
+- `@@ROWCOUNT` and `ROWCOUNT_BIG()` are Msg 4083 anywhere in a recovered session's first request, after a statement of its own too, a transaction begun or a change of database being one; and a connection with a reader still open on it isn't recovered at all, which is SqlClient's rule.
 - State 254 says the session can't be recovered, by the least reason holding: 4 an open transaction, 5 a temporary table or procedure, local or global, 6 a trace flag ever switched, 7 a global or API cursor, 10 an XML document ever prepared, 12 a session's application lock, 13 an impersonation.
   While it holds nothing else is told, and what changed meanwhile follows once it no longer does.
 - A reset puts the client's idea of the session back to its login's.

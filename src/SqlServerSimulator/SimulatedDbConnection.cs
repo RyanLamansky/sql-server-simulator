@@ -1769,7 +1769,7 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
     /// <summary>Whether the session was killed idle, holding nothing that keeps SqlClient from recovering one.</summary>
     private bool recoverable;
 
-    /// <summary>Set from a session's recovery to the end of its first request, which can't read <c>@@ROWCOUNT</c>.</summary>
+    /// <summary>Set from a session's recovery to the end of its first request — a batch, a transaction begun or a change of database — which can't read <c>@@ROWCOUNT</c>.</summary>
     internal bool RowCountLost;
 
     /// <summary>
@@ -1877,13 +1877,14 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
         // A statement waiting on its client to read its rows ends at once,
         // as real ends a request suspended on ASYNC_NETWORK_IO; one running
         // meets the cancellation below.
+        var cutAReader = false;
         if (this.SuspendedStreams is { } suspended)
         {
             ResultStream[] waiting;
             lock (suspended)
                 waiting = [.. suspended];
             foreach (var stream in waiting)
-                stream.AbandonIfSuspended();
+                cutAReader |= stream.AbandonIfSuspended();
         }
         lock (this.sessionGate)
         {
@@ -1900,7 +1901,7 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
                 }
                 return;
             }
-            this.recoverable = this.connectRetryCount > 0 && this.AbortTransport is null && Network.SessionStates.UnrecoverableReason(this) == 0;
+            this.recoverable = !cutAReader && this.connectRetryCount > 0 && this.AbortTransport is null && Network.SessionStates.UnrecoverableReason(this) == 0;
             this.RollBackTransactions();
             this.ReleaseSessionAppLocks();
         }
@@ -3210,6 +3211,7 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
         this.JoinBackgroundProduction();
 
         Simulation.SwitchDatabase(this, databaseName);
+        this.RowCountLost = false;
     }
 
     /// <summary>
@@ -3857,6 +3859,7 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
         }
         var tx = this.StartTransaction(isolationLevel);
         tx.BegunByApi = true;
+        this.RowCountLost = false;
         return tx;
     }
 

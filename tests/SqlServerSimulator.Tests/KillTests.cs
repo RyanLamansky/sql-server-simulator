@@ -217,6 +217,38 @@ public sealed class KillTests
         AreEqual(System.Data.ConnectionState.Closed, victim.State);
     }
 
+    /// <summary>Nor one whose statement was still sending a reader its rows.</summary>
+    [TestMethod]
+    public void SuspendedVictim_IsNotRecovered()
+    {
+        var simulation = new Simulation();
+        using var victim = simulation.CreateOpenConnection();
+        var spid = victim.CreateCommand("select @@spid").ExecuteScalar();
+        using var reader = victim.CreateCommand("select value, replicate('x', 4000) from generate_series(1, 20000)").ExecuteReader();
+        IsTrue(reader.Read());
+        _ = simulation.ExecuteNonQuery($"kill {spid}");
+        AreEqual(20, Throws<SimulatedSqlException>(() => victim.CreateCommand("select 1").ExecuteScalar()).Class);
+        AreEqual(System.Data.ConnectionState.Closed, victim.State);
+    }
+
+    /// <summary>A transaction begun and a change of database are requests of their own, after which a batch has its row counts.</summary>
+    [TestMethod]
+    public void IdleVictim_RecoveredByATransactionOrADatabaseChange_HasRowCounts()
+    {
+        var simulation = new Simulation();
+        using var victim = simulation.CreateOpenConnection();
+        _ = simulation.ExecuteNonQuery($"kill {victim.CreateCommand("select @@spid").ExecuteScalar()}");
+        using (var transaction = victim.BeginTransaction())
+        {
+            var command = victim.CreateCommand("select @@rowcount");
+            command.Transaction = transaction;
+            AreEqual(0, command.ExecuteScalar());
+        }
+        _ = simulation.ExecuteNonQuery($"kill {victim.CreateCommand("select @@spid").ExecuteScalar()}");
+        victim.ChangeDatabase("master");
+        AreEqual(0, victim.CreateCommand("select @@rowcount").ExecuteScalar());
+    }
+
     /// <summary>Nothing in a recovered session's first batch reads a row count, its own statements' included (probed 2026-12-28 against SQL Server 2025).</summary>
     [TestMethod]
     [DataRow("select @@rowcount", true)]
