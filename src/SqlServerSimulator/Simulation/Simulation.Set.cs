@@ -1126,6 +1126,7 @@ partial class Simulation
                 throw SimulatedSqlException.SyntaxErrorNear(context);
             context.MoveNextRequired();
             var mutation = ClrTypeMutation.Parse(new VariableReference(variableToken, context), $"@{variableToken.Value}", clrType, clrMember.Value, context);
+            _ = mutation.GetSqlType(context.Batch, NoColumnTypeResolver);
             if (context.Batch.IsSkipping)
                 return true;
             slot.Assign(mutation.Run(new RuntimeContext(NoColumnResolver, context.Batch)));

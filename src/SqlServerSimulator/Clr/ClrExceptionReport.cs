@@ -79,7 +79,7 @@ internal static partial class ClrExceptionReport
 
     private const string DateTimeOverflowMessage = "SqlDateTime overflow. Must be between 1/1/1753 12:00:00 AM and 12/31/9999 11:59:59 PM.";
     private const string DateTimeFrames = "   at System.Data.SqlTypes.SqlDateTime.FromTimeSpan(TimeSpan value)\r\n   at System.Data.SqlTypes.SqlDateTime.FromDateTime(DateTime value)\r\n";
-    private const string VariantFrames = "   at System.Data.SqlServer.Internal.ObjectBuffer.SetValue(Object newValue)\r\n   at System.Data.SqlServer.Internal.ClrLevelContext.ObjectToSSVariant(CXVariantBase* pxvar, Object value)\r\n";
+    public const string VariantFrames = "   at System.Data.SqlServer.Internal.ObjectBuffer.SetValue(Object newValue)\r\n   at System.Data.SqlServer.Internal.ClrLevelContext.ObjectToSSVariant(CXVariantBase* pxvar, Object value)\r\n";
 
     // The rest of what the marshalling of a plain CLR value raises (probed
     // 2026-12-28 against SQL Server 2025).
@@ -99,6 +99,18 @@ internal static partial class ClrExceptionReport
     public static readonly string TimeOverflow = Describe(
         "System.OverflowException", "Arithmetic operation resulted in an overflow.",
         "   at System.Data.SqlServer.Internal.CXVariantBase.TimeSpanToTime(TimeSpan dt, Byte bScale)\r\n");
+
+    /// <summary>A NaN or an infinity, from the constructor of the struct that refuses it, <paramref name="callers"/>' frames beneath.</summary>
+    public static string NotFinite(string constructor, string callers) => Describe(
+        "System.OverflowException", "Arithmetic Overflow.",
+        $"   at System.Data.SqlTypes.{constructor}\r\n{callers}");
+
+    public const string FromNullableDouble = "   at System.Data.SqlServer.Internal.CXVariantBase.NullableOfDoubleToR8(Nullable`1 d)\r\n";
+
+    /// <summary>An empty string for a <c>char?</c>.</summary>
+    public static readonly string NoCharacter = Describe(
+        "System.ArgumentOutOfRangeException", "Specified argument was out of the range of valid values.",
+        "   at System.Data.SqlServer.Internal.CXVariantBase.WSTRToNullableOfChar()\r\n");
 
     /// <summary>An argument of a scale .NET's <c>decimal</c> can't have.</summary>
     public static readonly string DecimalScale = Describe(

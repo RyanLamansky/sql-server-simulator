@@ -1731,7 +1731,7 @@ internal static partial class BuiltInResources
                 nullSysName, nullNVarchar, nullNVarchar,
                 ModuleDeterminism.Evaluate(database, routine) == 1 ? yes : no,
                 SqlValue.FromNVarchar(isProcedure ? "MODIFIES" : "READS"),
-                isProcedure ? nullNVarchar : routine is ScalarFunction { ReturnsNullOnNullInput: true } ? yes : no,
+                isProcedure ? nullNVarchar : routine is ScalarFunction { ReturnsNullOnNullInput: true } or ClrScalarFunction { ReturnsNullOnNullInput: true } ? yes : no,
                 nullSysName,
                 yes,
                 SqlValue.FromInt16(isProcedure ? (short)-1 : (short)0),

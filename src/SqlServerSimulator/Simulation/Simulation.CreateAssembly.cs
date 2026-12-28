@@ -234,6 +234,7 @@ partial class Simulation
         List<SimulatedSqlException> declarationErrors,
         SqlType returnType,
         bool isSchemaBound,
+        bool returnsNullOnNullInput,
         bool isAlter,
         bool createOrAlter)
     {
@@ -280,6 +281,7 @@ partial class Simulation
             replaced?.CreateDate ?? context.Batch.CurrentStatement.UtcNow)
         {
             IsSchemaBound = isSchemaBound,
+            ReturnsNullOnNullInput = returnsNullOnNullInput,
         };
         if (replaced is not null)
             clrFunction.ModifyDate = context.Batch.CurrentStatement.UtcNow;

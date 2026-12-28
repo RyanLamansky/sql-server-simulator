@@ -54,7 +54,7 @@ internal sealed class ClrTypeMutation : Expression
             var memberType = dataMember is PropertyInfo property ? property.PropertyType : ((FieldInfo)dataMember).FieldType;
             context.MoveNextRequired();
             var value = Parse(context);
-            return new ClrTypeMutation(udt, receiver, receiverName, dataMember, [value], [ClrTypeMemberCall.ResultTypeOf(memberType, memberName, context)]);
+            return new ClrTypeMutation(udt, receiver, receiverName, dataMember, [value], [ClrTypeMemberCall.ResultTypeOf(udt, memberType, memberName, context)]);
         }
 
         if (context.Token is not Operator { Character: '(' })
@@ -88,11 +88,23 @@ internal sealed class ClrTypeMutation : Expression
         var parameters = method.GetParameters();
         var argumentTypes = new SqlType[parameters.Length];
         for (var i = 0; i < parameters.Length; i++)
-            argumentTypes[i] = ClrTypeMemberCall.ResultTypeOf(parameters[i].ParameterType, memberName, context);
+            argumentTypes[i] = ClrTypeMemberCall.ParameterTypeOf(udt, parameters[i].ParameterType, memberName, i + 1, context);
         return new ClrTypeMutation(udt, receiver, receiverName, method, [.. arguments], argumentTypes);
     }
 
-    public override SqlType GetSqlType(BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType) => this.udt.SqlType;
+    public override SqlType GetSqlType(BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType)
+    {
+        for (var i = 0; i < this.arguments.Length; i++)
+            ClrTypeMemberCall.RequireArgument(this.arguments[i], this.arguments[i].GetSqlType(batch, resolveColumnType), this.argumentTypes[i], this.TypeAssigned(i));
+        return this.udt.SqlType;
+    }
+
+    private Type TypeAssigned(int argument) => this.member switch
+    {
+        PropertyInfo property => property.PropertyType,
+        FieldInfo field => field.FieldType,
+        _ => ((MethodInfo)this.member).GetParameters()[argument].ParameterType,
+    };
 
     public override SqlValue Run(RuntimeContext runtime)
     {
@@ -104,13 +116,10 @@ internal sealed class ClrTypeMutation : Expression
         var values = new object?[this.arguments.Length];
         for (var i = 0; i < values.Length; i++)
         {
-            var clrType = this.member switch
-            {
-                PropertyInfo property => property.PropertyType,
-                FieldInfo field => field.FieldType,
-                _ => ((MethodInfo)this.member).GetParameters()[i].ParameterType,
-            };
-            values[i] = ClrTypeMemberCall.ArgumentToClr(this.arguments[i].Run(runtime).CoerceTo(this.argumentTypes[i]), clrType);
+            var argument = this.arguments[i].Run(runtime);
+            if (argument.IsNull && this.member is MethodInfo method && ClrTypeMemberCall.SkipsNullArguments(method))
+                throw SimulatedSqlException.ClrMutatorMadeNull(this.member.Name, this.receiverName);
+            values[i] = ClrTypeMemberCall.ArgumentToClr(argument, this.argumentTypes[i], this.TypeAssigned(i), this.member is MethodInfo ? $"{this.udt.ClassName}::{this.member.Name}" : this.udt.ClassName, i + 1);
         }
 
         switch (this.member)
@@ -126,7 +135,8 @@ internal sealed class ClrTypeMutation : Expression
                 break;
         }
 
-        return this.udt.FromClr(instance);
+        var mutated = this.udt.FromClr(instance);
+        return mutated.IsNull ? throw SimulatedSqlException.ClrMutatorMadeNull(this.member.Name, this.receiverName) : mutated;
     }
 
     internal override string DebugDisplay() => $"{this.receiver.DebugDisplay()}.{this.member.Name}<-({string.Join(", ", this.arguments.Select(a => a.DebugDisplay()))})";

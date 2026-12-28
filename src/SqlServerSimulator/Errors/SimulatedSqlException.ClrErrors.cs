@@ -113,6 +113,14 @@ partial class SimulatedSqlException
     internal static SimulatedSqlException AssemblyVersionsCannotCoexist(string clrName, string databaseName) =>
         new($"Two versions of assembly '{clrName}' cannot coexist in database '{databaseName}'. Keep one version and drop the other.", 10326, 16, 2);
 
+    /// <summary>Mimics SQL Server error 6563: a CLR type's member of a type no T-SQL one is made of.</summary>
+    internal static SimulatedSqlException ClrMemberTypeNotValid(string memberName, string className, string assemblyName) =>
+        new($"Method, property or field '{memberName}' in class '{className}' in assembly '{assemblyName}' has invalid return type.", 6563, 16, 2);
+
+    /// <summary>Mimics SQL Server error 6564: a parameter of a CLR type's method, numbered from 1, of a type no T-SQL one is made of.</summary>
+    internal static SimulatedSqlException ClrMethodParameterNotValid(string methodName, string className, string assemblyName, int position) =>
+        new($"The method '{methodName}' in class '{className}' in assembly '{assemblyName}' has some invalid parameter declaration for parameter number {position.ToString(CultureInfo.InvariantCulture)}.", 6564, 16, 1);
+
     /// <summary>Mimics SQL Server error 6569: NULL passed to a CLR routine's parameter of a plain value type, <paramref name="position"/> counted from 1.</summary>
     internal static SimulatedSqlException ClrParameterNotNull(string routineName, int position) =>
         new($"'{routineName}' failed because parameter {position.ToString(CultureInfo.InvariantCulture)} is not allowed to be null.", 6569, 16, 1);
@@ -540,6 +548,14 @@ partial class SimulatedSqlException
     /// </summary>
     internal static SimulatedSqlException ClrMutatorOnNull(string memberName, string target) =>
         new($"Mutator '{memberName}' on '{target}' cannot be called on a null value.", 5302, 16, 1) { TerminatesBatch = true };
+
+    /// <summary>
+    /// Mimics SQL Server error 5303: a mutator that left the CLR type's value
+    /// NULL, or one marked <c>OnNullCall = false</c> given a NULL (probed
+    /// 2026-12-28 against SQL Server 2025).
+    /// </summary>
+    internal static SimulatedSqlException ClrMutatorMadeNull(string memberName, string target) =>
+        new($"The result of applying mutator '{memberName}' on CLR type '{target}' cannot be a null value.", 5303, 16, 1);
 
     /// <summary>
     /// Mimics SQL Server error 6207: a CLR type converted to a <c>binary(n)</c>

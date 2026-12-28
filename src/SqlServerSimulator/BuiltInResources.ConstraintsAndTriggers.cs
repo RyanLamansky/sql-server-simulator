@@ -112,8 +112,7 @@ internal static partial class BuiltInResources
 
         // sys.assembly_modules: one row per CLR routine bound through an
         // EXTERNAL NAME clause. SMO's CREATE-scripting trigger query LEFT JOINs
-        // it to detect a CLR trigger; only scalar functions are modeled, so
-        // triggers never appear.
+        // it to detect a CLR trigger.
         Sys("assembly_modules",
         [
             new("object_id", SqlType.Int32, null, false),
@@ -1725,7 +1724,7 @@ internal static partial class BuiltInResources
             foreach (var (_, function) in schema.Functions)
             {
                 if (function is ClrFunction clr)
-                    yield return AssemblyModuleRow(clr.ObjectId, clr.Entry);
+                    yield return AssemblyModuleRow(clr.ObjectId, clr.Entry, function is ClrScalarFunction { ReturnsNullOnNullInput: true });
             }
 
             foreach (var (_, procedure) in schema.Procedures)
@@ -1748,16 +1747,13 @@ internal static partial class BuiltInResources
         }
     }
 
-    private static SqlValue[] AssemblyModuleRow(int objectId, ClrEntryPoint entry) =>
+    private static SqlValue[] AssemblyModuleRow(int objectId, ClrEntryPoint entry, bool nullOnNullInput = false) =>
     [
         SqlValue.FromInt32(objectId),
         SqlValue.FromInt32(entry.Assembly.AssemblyId),
         SqlValue.FromNVarchar(entry.ClassName),
         entry.MethodName is null ? SqlValue.Null(SqlType.NVarchar) : SqlValue.FromNVarchar(entry.MethodName),
-        // Real reports 0 here for a routine created without RETURNS NULL ON
-        // NULL INPUT (probe-confirmed); the simulator doesn't accept that
-        // option on a CLR routine, so the column is constant.
-        SqlValue.FromBoolean(false),
+        SqlValue.FromBoolean(nullOnNullInput),
         SqlValue.Null(SqlType.Int32),
     ];
 }

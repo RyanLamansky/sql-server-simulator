@@ -22,8 +22,10 @@ namespace SqlServerSimulator.Parser.Expressions;
 /// the type Msg 6584, and a mutator method read for its value Msg 6200.
 /// </para>
 /// <para>
-/// A NULL receiver reads NULL without calling in. Arguments convert to the
-/// method's parameter types as a function's do, a NULL of a CLR type passing
+/// A NULL receiver reads NULL without calling in, unless the method or the
+/// property's getter is marked <c>InvokeIfReceiverIsNull</c>, and so does a
+/// NULL argument to one marked <c>OnNullCall = false</c>. Arguments convert to
+/// the method's parameter types as a function's do, a NULL of a CLR type passing
 /// that type's <c>Null</c>; a string result is <c>nvarchar(4000)</c>, longer
 /// being Msg 6522 like any other throw.
 /// </para>
@@ -36,6 +38,8 @@ internal sealed class ClrTypeMemberCall : Expression
     private readonly Expression[] arguments;
     private readonly SqlType[] parameterTypes;
     private readonly SqlType resultType;
+    private readonly bool skipsNullArguments;
+    private readonly bool takesNullReceiver;
 
     private ClrTypeMemberCall(ClrUserDefinedType udt, Expression? receiver, MemberInfo member, Expression[] arguments, SqlType[] parameterTypes, SqlType resultType)
     {
@@ -45,6 +49,15 @@ internal sealed class ClrTypeMemberCall : Expression
         this.arguments = arguments;
         this.parameterTypes = parameterTypes;
         this.resultType = resultType;
+        if (member is PropertyInfo { GetMethod: { } getter })
+        {
+            this.takesNullReceiver = ClrAttributes.MethodFlag(getter, "InvokeIfReceiverIsNull") == true;
+        }
+        else if (member is MethodInfo method)
+        {
+            this.takesNullReceiver = ClrAttributes.MethodFlag(method, "InvokeIfReceiverIsNull") == true;
+            this.skipsNullArguments = SkipsNullArguments(method);
+        }
     }
 
     /// <summary>
@@ -117,7 +130,7 @@ internal sealed class ClrTypeMemberCall : Expression
                     : SimulatedSqlException.ClrPropertyNotFound(memberName, udt.ClassName, udt.Assembly.Name));
 
             var memberType = dataMember is PropertyInfo property ? property.PropertyType : ((FieldInfo)dataMember).FieldType;
-            return new ClrTypeMemberCall(udt, receiver, dataMember, [], [], ResultTypeOf(memberType, memberName, context));
+            return new ClrTypeMemberCall(udt, receiver, dataMember, [], [], ResultTypeOf(udt, memberType, memberName, context));
         }
 
         var arguments = new List<Expression>();
@@ -146,37 +159,37 @@ internal sealed class ClrTypeMemberCall : Expression
         var parameters = method.GetParameters();
         var parameterTypes = new SqlType[parameters.Length];
         for (var i = 0; i < parameters.Length; i++)
-            parameterTypes[i] = ResultTypeOf(parameters[i].ParameterType, memberName, context);
-        return new ClrTypeMemberCall(udt, receiver, method, [.. arguments], parameterTypes, ResultTypeOf(method.ReturnType, memberName, context));
+            parameterTypes[i] = ParameterTypeOf(udt, parameters[i].ParameterType, memberName, i + 1, context);
+        return new ClrTypeMemberCall(udt, receiver, method, [.. arguments], parameterTypes, ResultTypeOf(udt, method.ReturnType, memberName, context));
     }
 
     /// <summary>Whether <paramref name="method"/> is marked <c>SqlMethod(IsMutator = true)</c>.</summary>
-    internal static bool IsMutator(MethodInfo method)
-    {
-        if (ClrAttributes.Find(method, ClrAttributes.SqlMethod) is not { } attribute)
-            return false;
-        foreach (var argument in attribute.NamedArguments)
-        {
-            if (argument.MemberName == "IsMutator" && argument.TypedValue.Value is true)
-                return true;
-        }
+    internal static bool IsMutator(MethodInfo method) => ClrAttributes.MethodFlag(method, "IsMutator") == true;
 
-        return false;
-    }
+    /// <summary>Whether <paramref name="method"/> is marked <c>SqlMethod(OnNullCall = false)</c>: a NULL argument answers for it, NULL.</summary>
+    internal static bool SkipsNullArguments(MethodInfo method) => ClrAttributes.MethodFlag(method, "OnNullCall") == false;
 
     /// <summary>
     /// The T-SQL type a CLR member's type reads as: the
     /// <see cref="System.Data.SqlTypes"/> structs and plain primitives as a
     /// SQLCLR routine binds them, a string as <c>nvarchar(4000)</c>, a binary
     /// as <c>varbinary(8000)</c>, a <c>SqlChars</c> or <c>SqlBytes</c> as the
-    /// MAX form of either (the first probed 2026-12-27 against SQL Server
-    /// 2025), and a registered CLR type as itself.
+    /// MAX form of either, an exact numeric as <c>decimal(38,0)</c>, and a
+    /// registered CLR type as itself; any other is Msg 6563 (every type probed
+    /// 2026-12-28 against SQL Server 2025).
     /// </summary>
-    internal static SqlType ResultTypeOf(Type clrType, string memberName, ParserContext context)
+    internal static SqlType ResultTypeOf(ClrUserDefinedType udt, Type clrType, string memberName, ParserContext context) =>
+        SqlTypeOf(clrType, context) ?? throw SimulatedSqlException.ClrMemberTypeNotValid(memberName, udt.ClassName, udt.Assembly.ClrSimpleName);
+
+    /// <summary><see cref="ResultTypeOf"/> for the parameter of a method at <paramref name="position"/>, from 1; a type it can't have is Msg 6564.</summary>
+    internal static SqlType ParameterTypeOf(ClrUserDefinedType udt, Type clrType, string memberName, int position, ParserContext context) =>
+        SqlTypeOf(clrType, context) ?? throw SimulatedSqlException.ClrMethodParameterNotValid(memberName, udt.ClassName, udt.Assembly.ClrSimpleName, position);
+
+    private static SqlType? SqlTypeOf(Type clrType, ParserContext context)
     {
         var type = Nullable.GetUnderlyingType(clrType) ?? clrType;
         var collation = context.Batch.CurrentDatabase.Collation;
-        return type == typeof(SqlString) || type == typeof(string) ? NVarcharSqlType.Get(4000, collation, Coercibility.CoercibleDefault)
+        return type == typeof(SqlString) || type == typeof(string) || type == typeof(char[]) ? NVarcharSqlType.Get(4000, collation, Coercibility.CoercibleDefault)
             : type == typeof(SqlChars) ? NVarcharSqlType.Get(SqlType.MaxLengthSentinel, collation, Coercibility.CoercibleDefault)
             : type == typeof(SqlInt32) || type == typeof(int) ? SqlType.Int32
             : type == typeof(SqlInt64) || type == typeof(long) ? SqlType.BigInt
@@ -185,18 +198,51 @@ internal sealed class ClrTypeMemberCall : Expression
             : type == typeof(SqlBoolean) || type == typeof(bool) ? SqlType.Bit
             : type == typeof(SqlDouble) || type == typeof(double) ? SqlType.Float
             : type == typeof(SqlSingle) || type == typeof(float) ? SqlType.Real
-            : type == typeof(SqlDecimal) || type == typeof(decimal) ? SqlType.GetDecimal(18, 0)
+            : type == typeof(SqlDecimal) || type == typeof(decimal) ? SqlType.GetDecimal(38, 0)
             : type == typeof(SqlMoney) ? SqlType.Money
             : type == typeof(SqlDateTime) || type == typeof(DateTime) ? SqlType.DateTime
             : type == typeof(SqlGuid) || type == typeof(Guid) ? SqlType.UniqueIdentifier
             : type == typeof(SqlBinary) || type == typeof(byte[]) ? VarbinarySqlType.Get(8000)
             : type == typeof(SqlBytes) ? VarbinarySqlType.Get(SqlType.MaxLengthSentinel)
             : type == typeof(SqlXml) ? SqlType.Xml
-            : ClrUserDefinedType.FindByClrType(context.Batch.CurrentDatabase, type)?.SqlType
-                ?? throw new NotSupportedException($"CLR type member '{memberName}' uses {type.FullName}, which the simulator does not map to a T-SQL type.");
+            : type == typeof(char) ? NCharSqlType.Get(1, collation, Coercibility.CoercibleDefault)
+            : type == typeof(TimeSpan) ? SqlType.GetTime(7)
+            : type == typeof(DateTimeOffset) ? SqlType.GetDateTimeOffset(7)
+            : type == typeof(object) ? SqlType.SqlVariant
+            : ClrUserDefinedType.FindByClrType(context.Batch.CurrentDatabase, type)?.SqlType;
     }
 
-    public override SqlType GetSqlType(BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType) => this.resultType;
+    public override SqlType GetSqlType(BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType)
+    {
+        if (this.member is MethodInfo method)
+        {
+            var parameters = method.GetParameters();
+            for (var i = 0; i < parameters.Length; i++)
+                RequireArgument(this.arguments[i], this.arguments[i].GetSqlType(batch, resolveColumnType), this.parameterTypes[i], parameters[i].ParameterType);
+        }
+        return this.resultType;
+    }
+
+    /// <summary>
+    /// Refuses an argument no assignment would convert, and one of any other
+    /// kind than its own to a .NET struct with no primitive form, which only a
+    /// <see cref="System.Data.SqlTypes"/> parameter converts to (Msg 206,
+    /// probed 2026-12-28 against SQL Server 2025 over every pair).
+    /// </summary>
+    internal static void RequireArgument(Expression argument, SqlType given, SqlType parameter, Type clrType)
+    {
+        AssignmentRules.RequireAssignable(argument, given, parameter);
+        if (IsUntypedNullLiteral(argument))
+            return;
+        var type = Nullable.GetUnderlyingType(clrType) ?? clrType;
+        var taken = type == typeof(decimal) ? given is DecimalSqlType or MoneySqlType or SmallMoneySqlType
+            : type == typeof(DateTime) ? given is DateSqlType or DateTimeSqlType or SmallDateTimeSqlType or DateTime2SqlType
+            : type == typeof(TimeSpan) ? given is TimeSqlType
+            : type == typeof(DateTimeOffset) ? given is DateTimeOffsetSqlType
+            : type != typeof(Guid) || given is UniqueIdentifierSqlType;
+        if (!taken)
+            throw SimulatedSqlException.OperandTypeClash(given is DecimalSqlType && argument.ResultReportsNumeric ? "numeric" : SimulatedSqlException.FamilyRootName(given), type.FullName!);
+    }
 
     public override SqlValue Run(RuntimeContext runtime)
     {
@@ -207,9 +253,9 @@ internal sealed class ClrTypeMemberCall : Expression
         if (this.receiver is not null)
         {
             var value = this.receiver.Run(runtime);
-            if (value.IsNull)
+            if (value.IsNull && !this.takesNullReceiver)
                 return SqlValue.Null(this.resultType);
-            target = this.udt.Deserialize(value.AsClrUdtBytes);
+            target = value.IsNull ? this.udt.ToClr(value) : this.udt.Deserialize(value.AsClrUdtBytes);
         }
 
         object? result;
@@ -226,56 +272,59 @@ internal sealed class ClrTypeMemberCall : Expression
                 var parameters = method.GetParameters();
                 var values = new object?[parameters.Length];
                 for (var i = 0; i < values.Length; i++)
-                    values[i] = ArgumentToClr(this.arguments[i].Run(runtime).CoerceTo(this.parameterTypes[i]), parameters[i].ParameterType);
+                {
+                    var argument = this.arguments[i].Run(runtime);
+                    if (argument.IsNull && this.skipsNullArguments)
+                        return SqlValue.Null(this.resultType);
+                    values[i] = ArgumentToClr(argument, this.parameterTypes[i], parameters[i].ParameterType, $"{this.udt.ClassName}::{method.Name}", i + 1);
+                }
                 result = ClrFunctionCall.Invoke(runtime.Batch, this.udt.Name, this.udt.Assembly, ClrAttributes.DataAccess(method), method, target, values, throwState: 2);
                 break;
         }
 
-        return ResultFromClr(result, this.resultType, this.udt.Name);
-    }
-
-    /// <summary>A value marshalled into a CLR member's parameter of <paramref name="clrType"/>.</summary>
-    internal static object? ArgumentToClr(SqlValue value, Type clrType)
-    {
-        if (value.Type is ClrUdtSqlType udtType)
-            return udtType.Udt.ToClr(value);
-        if (typeof(INullable).IsAssignableFrom(clrType))
-            return ClrTypeMarshaller.ToClr(value, clrType);
-        if (value.IsNull)
-            return null;
-        var type = Nullable.GetUnderlyingType(clrType) ?? clrType;
-        return Type.GetTypeCode(type) switch
-        {
-            TypeCode.String => value.AsString,
-            TypeCode.Int32 => value.AsInt32,
-            TypeCode.Int64 => value.AsInt64,
-            TypeCode.Int16 => value.AsInt16,
-            TypeCode.Byte => value.AsByte,
-            TypeCode.Boolean => value.AsBoolean,
-            TypeCode.Double => value.AsDouble,
-            TypeCode.Single => value.AsSingle,
-            TypeCode.DateTime => value.AsDateTime,
-            _ => type == typeof(byte[]) ? value.AsBytes
-                : type == typeof(Guid) ? value.AsGuid
-                : throw new NotSupportedException($"A CLR parameter of type {type.FullName} is not modeled."),
-        };
+        return this.ResultFromClr(result);
     }
 
     /// <summary>
-    /// A CLR member's result as a value of <paramref name="resultType"/>; a
-    /// string longer than <c>nvarchar(4000)</c> is the server's truncation
-    /// error inside Msg 6522 naming <paramref name="typeName"/>, at state 1
-    /// where a throw from the member itself is state 2 (probed 2026-09-28
-    /// against SQL Server 2025).
+    /// An argument or assigned value converted to the parameter's
+    /// <paramref name="declared"/> type and marshalled as its
+    /// <paramref name="clrType"/>; an exact numeric keeps its own precision and
+    /// scale, any other number becoming whole (probed 2026-12-28 against SQL
+    /// Server 2025).
     /// </summary>
-    internal static SqlValue ResultFromClr(object? result, SqlType resultType, string typeName)
+    internal static object? ArgumentToClr(SqlValue given, SqlType declared, Type clrType, string memberName, int position) =>
+        ClrTypeMarshaller.Argument(
+            declared is DecimalSqlType
+                ? given.Type switch
+                {
+                    DecimalSqlType => given,
+                    MoneySqlType => given.CoerceTo(SqlType.GetDecimal(19, 4)),
+                    SmallMoneySqlType => given.CoerceTo(SqlType.GetDecimal(10, 4)),
+                    _ => given.CoerceTo(declared),
+                }
+                : given.CoerceTo(declared),
+            clrType,
+            memberName,
+            position,
+            throwState: 1);
+
+    /// <summary>
+    /// The member's result as a value of its type, as a routine's is; one the
+    /// type can't hold is Msg 6522 at state 1, where a throw from the member
+    /// itself is state 2 (probed 2026-09-28 and 2026-12-28 against SQL Server
+    /// 2025).
+    /// </summary>
+    private SqlValue ResultFromClr(object? result)
     {
-        if (resultType is ClrUdtSqlType udtType)
-            return udtType.Udt.FromClr(result);
-        var value = ClrTypeMarshaller.FromRecordValue(result, resultType);
-        return ClrTypeMarshaller.OverflowedWidth(value, resultType) is { } width
-            ? throw SimulatedSqlException.ClrRoutineThrew(typeName, ClrExceptionReport.Truncation(value.AsString.Length * sizeof(char), width * sizeof(char), ClrExceptionReport.FromString), state: 1)
-            : value;
+        var clrType = this.member switch
+        {
+            PropertyInfo property => property.PropertyType,
+            FieldInfo field => field.FieldType,
+            _ => ((MethodInfo)this.member).ReturnType,
+        };
+        return ClrTypeMarshaller.TryFromClr(result, clrType, this.resultType, out var value, out var refusal)
+            ? value
+            : throw SimulatedSqlException.ClrRoutineThrew(this.udt.Name, refusal, state: 1);
     }
 
     internal override string DebugDisplay() => this.receiver is null

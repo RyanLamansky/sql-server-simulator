@@ -160,9 +160,9 @@ A NULL argument is a `System.Data.SqlTypes` type's own `Null`, `DBNull` to an `o
 What an `out` parameter was called with never reaches the routine.
 An `object` receives a `sql_variant`'s base value as its `SqlTypes` struct (`SqlBytes` for bytes), the types without one as their plain CLR form, and what a routine returns as one becomes a `sql_variant` by its CLR type: a `DateTime` a `datetime`, a `decimal` a `numeric` of its own precision.
 .NET's `decimal` holds 96 bits of an exact numeric's 128, and real drops the others without a word.
-Real only short-circuits NULL input when the routine opted into `RETURNS NULL ON NULL INPUT`, which the simulator does not accept on a CLR routine.
+A NULL argument answers for a scalar function created `WITH RETURNS NULL ON NULL INPUT`, and one left at `DEFAULT` takes the parameter's declared default.
 
-A return value or output parameter its declared type can't hold is not cut: real raises the exception its marshalling meets inside Msg 6522 (Msg 6260 from `FillRow`) — the server's own `TruncationException` for a string or bytes, sized in bytes, `SqlTruncateException` for a `decimal` past its precision, `SqlTypeException` for a `datetime` before 1753, `OverflowException` for a `TimeSpan` that is no time of day — while digits past a scale round.
+A return value or output parameter its declared type can't hold is not cut: real raises the exception its marshalling meets inside Msg 6522 (Msg 6260 from `FillRow`) — the server's own `TruncationException` for a string or bytes, sized in bytes, `SqlTruncateException` for a `decimal` past its precision, `SqlTypeException` for a `datetime` before 1753, `OverflowException` for a `TimeSpan` that is no time of day and for a NaN or an infinity, which no `float` holds — while digits past a scale round.
 
 ## What a throw reports
 
@@ -254,13 +254,16 @@ The type shares `hierarchyid`'s row and column of the type-pair grids, which rea
 
 - `x.Property` / `x.Field`, `x.Method(…)` and `Type::StaticMethod(…)` / `Type::[StaticProperty]` (one- or two-part type name); a type-scope name that isn't a type is Msg 243 state 4.
 - A missing property is **Msg 6592**, a missing method **Msg 6506** state 10, the wrong argument count Msg 174, an instance member through `::` **Msg 6584**, a mutator read for its value **Msg 6200**, and a member of a member's system-typed result Msg 258.
-- The result types map as the SQLCLR routines' do, plain CLR primitives included; a string is `nvarchar(4000)` — longer is the server's truncation error inside Msg 6522 at **state 1** — and a CLR type is itself.
-- A NULL receiver reads NULL without calling in; a NULL argument of a CLR type passes its `Null` instance.
+- A member's type is the T-SQL type the SQLCLR routines bind it to; a string is `nvarchar(4000)` — longer is the server's truncation error inside Msg 6522 at **state 1** — an exact numeric `decimal(38,0)`, whose result rounds, a `char` `nchar(1)`, an `object` `sql_variant`, and a CLR type itself.
+  Any other is **Msg 6563** for a result and **Msg 6564** for a parameter.
+- An argument converts as an assignment does, but for two kinds (probed 2026-12-28 against SQL Server 2025 over every pair): an exact numeric reaches a `SqlDecimal` or `decimal` with its own precision and scale, and a plain `decimal`, `DateTime`, `TimeSpan`, `DateTimeOffset` or `Guid` takes only its own kind, a written string or `int` being Msg 206 naming the .NET type.
+  Real spells the argument's length in that message and here it is the type's name alone.
+- A NULL receiver reads NULL without calling in, unless the method or the property's getter is marked `SqlMethod(InvokeIfReceiverIsNull = true)`, and a NULL argument reads NULL from a method marked `OnNullCall = false`; otherwise a NULL passes as a routine's does, one of a CLR type as its `Null` instance.
 - A throw is Msg 6522 state 2 naming the type.
   `Parse` failing over a written constant is state 1 where real meets it folding the constant as the batch compiles, which it does for a statement naming permanent tables or views and no `#temp` table or table variable — `CAST('bad' AS Point)` or `'bad'` written to a column of the type, anywhere a top-level constant folds; a variable's or a column's value, a statement naming no table, a temporary object or only a catalog view, and a constant inside a subquery stay state 2 (probed 2026-09-28 against SQL Server 2025).
   `ConstantFolding.FoldsClrParseFailure` restates it at the sites that run a statement's constants up front.
 
-`SET @v.Property = …`, `SET @v.Mutator(…)`, `UPDATE t SET col.Property = …` and `UPDATE t SET col.Mutator(…)` (`Parser/Expressions/ClrTypeMutation.cs`) deserialize the value, assign or call, and store the result; a method not marked `SqlMethod(IsMutator = true)` is **Msg 6201**, and a NULL receiver **Msg 5302** naming the member and the receiver as written, which ends the batch.
+`SET @v.Property = …`, `SET @v.Mutator(…)`, `UPDATE t SET col.Property = …` and `UPDATE t SET col.Mutator(…)` (`Parser/Expressions/ClrTypeMutation.cs`) deserialize the value, assign or call, and store the result; a method not marked `SqlMethod(IsMutator = true)` is **Msg 6201**, a NULL receiver **Msg 5302** naming the member and the receiver as written, which ends the batch, and a mutator that leaves the value NULL, or is marked `OnNullCall = false` and given one, **Msg 5303**.
 
 A CLR routine's parameter or return of the type binds to the class itself, a T-SQL routine's parameter, variable, column and `SELECT … INTO` column carry it, and `sp_executesql` declares it.
 A client reads the serialized bytes as `byte[]`; over the TDS endpoint the column is a `UDTTYPE` naming the type's database, schema and assembly-qualified class, which a client loads to materialize the value (SqlClient raises `FileNotFoundException` where the assembly isn't on its path, as it does against real).
@@ -365,10 +368,10 @@ Of tSQLt 1.0.8083's own tests, run here on Linux and on real, 39 of 1,070 differ
 
 ## Not modeled yet
 
-- A UDT member or `SqlMetaData` column of a type the marshaller doesn't map raises `NotSupportedException` when called.
+- A `SqlMetaData` column of a type the marshaller doesn't map raises `NotSupportedException` when called.
 - **Context-connection shapes**: a function's `SELECT` over a side-effecting built-in (real's Msg 443 names it `SELECT WITHOUT QUERY`) and its `EXEC sp_executesql` (Msg 557) run; `ExecuteXmlReader`, the async methods and `FireInfoMessageEventOnUserErrors`; a `SqlTransaction` the server's own rollback ended; a type's properties and an aggregate marked to read data; and the `hierarchyid` and spatial columns as their `Microsoft.SqlServer.Types` instances, or a `SqlDataRecord`'s of any CLR type, so `GetSqlBytes` over such a column and a parameter made from its value fail.
 - **Connections other than the context connection** from an `EXTERNAL_ACCESS` or `UNSAFE` assembly throw `NotSupportedException` inside Msg 6522 rather than connecting.
-- CLR type members beyond the modeled shapes: a member through a three-part column name, an `UPDATE … FROM` alias target's mutator, `SqlMethod(OnNullCall = false)` / `InvokeIfReceiverIsNull`, `SqlFacet` on a member, `ValidationMethodName`, and the `IsDeterministic` / `IsPrecise` flags a persisted computed column or index would read.
+- CLR type members beyond the modeled shapes: a member through a three-part column name, an `UPDATE … FROM` alias target's mutator, `SqlFacet` on a member, `ValidationMethodName`, and the `IsDeterministic` / `IsPrecise` flags a persisted computed column or index would read.
 - A CLR type as `sql_variant`'s base, in a partition function or an index's `INCLUDE`, an `ALTER ASSEMBLY` that re-shapes a registered class, and a client-side materialized instance (`GetValue` returns the bytes).
 - `SqlMetaData`'s constructors taking a `SortOrder` or a UDT type.
 - The `SqlUserDefinedAggregate` flags `IsNullIfEmpty` / `IsInvariantTo*` and `MaxByteSize` — read by real's optimizer and serializer, ignored here.

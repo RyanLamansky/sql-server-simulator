@@ -19,8 +19,8 @@ namespace SqlServerSimulator.Parser.Expressions;
 /// <see cref="System.Data.SqlTypes"/> struct the method declares. NULL is
 /// passed as the struct's own <c>Null</c> sentinel, not CLR
 /// <see langword="null"/> — a SQLCLR routine is expected to test
-/// <c>IsNull</c> itself, and real SQL Server only short-circuits NULL input
-/// when the routine opted into <c>RETURNS NULL ON NULL INPUT</c>.
+/// <c>IsNull</c> itself, and a NULL argument answers for it only where the
+/// function was created <c>WITH RETURNS NULL ON NULL INPUT</c>.
 /// </para>
 /// <para>
 /// Anything the routine throws surfaces as Msg 6522 at the function's
@@ -35,7 +35,16 @@ internal sealed class ClrFunctionCall(ClrScalarFunction function, Expression?[] 
     private readonly ClrScalarFunction function = function;
     private readonly Expression?[] arguments = arguments;
 
-    public override SqlType GetSqlType(BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType) => this.function.ReturnType;
+    public override SqlType GetSqlType(BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType)
+    {
+        // As UserFunctionCall's.
+        for (var i = 0; i < this.arguments.Length; i++)
+        {
+            if (this.arguments[i] is { } argument)
+                AssignmentRules.RequireAssignable(argument, argument.GetSqlType(batch, resolveColumnType), this.function.Parameters[i].Type);
+        }
+        return this.function.ReturnType;
+    }
 
     public override SqlValue Run(RuntimeContext runtime)
     {
@@ -51,9 +60,9 @@ internal sealed class ClrFunctionCall(ClrScalarFunction function, Expression?[] 
         {
             var argExpr = this.arguments[i];
             var declared = this.function.Parameters[i].Type;
-            var value = argExpr is null
-                ? SqlValue.Null(declared)
-                : argExpr.Run(runtime).CoerceTo(declared);
+            var value = (argExpr ?? this.function.Parameters[i].Default)?.Run(runtime).CoerceTo(declared) ?? SqlValue.Null(declared);
+            if (value.IsNull && this.function.ReturnsNullOnNullInput)
+                return SqlValue.Null(this.function.ReturnType);
             values[i] = ClrTypeMarshaller.Argument(value, parameters[i].ParameterType, this.function.Name, i + 1, throwState: 2);
         }
 

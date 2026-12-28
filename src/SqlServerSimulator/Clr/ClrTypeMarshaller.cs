@@ -45,7 +45,7 @@ internal static class ClrTypeMarshaller
         return sqlType switch
         {
             NVarcharSqlType or NCharSqlType or SystemNameSqlType => clrType == typeof(SqlString) || clrType == typeof(string) || clrType == typeof(SqlChars) || clrType == typeof(char[])
-                || (clrType == typeof(char) && Limit(sqlType) == 1),
+                || (plain == typeof(char) && Limit(sqlType) == 1),
             Int32SqlType => clrType == typeof(SqlInt32) || plain == typeof(int),
             BigIntSqlType => clrType == typeof(SqlInt64) || plain == typeof(long),
             SmallIntSqlType => clrType == typeof(SqlInt16) || plain == typeof(short),
@@ -99,6 +99,10 @@ internal static class ClrTypeMarshaller
         else if (value.Type is DecimalSqlType { scale: > 28 } && clrType != typeof(SqlDecimal))
         {
             throw SimulatedSqlException.ClrRoutineThrew(routineName, ClrExceptionReport.DecimalScale, throwState);
+        }
+        else if (clrType == typeof(char?) && value.AsString.Length == 0)
+        {
+            throw SimulatedSqlException.ClrRoutineThrew(routineName, ClrExceptionReport.NoCharacter, throwState);
         }
         return ToClr(value, clrType);
     }
@@ -269,11 +273,22 @@ internal static class ClrTypeMarshaller
                 else
                     value = SqlValue.FromTime(SqlType.GetTime(7), time).CoerceTo(declared);
                 return refusal is null;
+            case FloatSqlType or RealSqlType when NonFinite(result) is { } constructor:
+                refusal = ClrExceptionReport.NotFinite(constructor, clrType == typeof(double?) ? ClrExceptionReport.FromNullableDouble : "");
+                return false;
             default:
                 value = result is INullable ? FromSqlType(result, declared) : FromRecordValue(result, declared);
                 return true;
         }
     }
+
+    /// <summary>The constructor real's marshalling hands <paramref name="result"/> to and which throws, for a NaN or an infinity, which no <c>float</c> holds; null for any other.</summary>
+    internal static string? NonFinite(object? result) => result switch
+    {
+        double number when !double.IsFinite(number) => "SqlDouble..ctor(Double value)",
+        float number when !float.IsFinite(number) => "SqlSingle..ctor(Single value)",
+        _ => null,
+    };
 
     /// <summary>
     /// What a routine returns as an <see cref="object"/>, in the
@@ -296,6 +311,7 @@ internal static class ClrTypeMarshaller
             SqlBinary { Length: > 8000 } bytes => ClrExceptionReport.VariantTruncation(bytes.Length, characters: false),
             SqlBytes { Length: > 8000 } bytes => ClrExceptionReport.VariantTruncation((int)bytes.Length, characters: false),
             DateTime moment when moment < SqlDateTime.MinValue.Value => ClrExceptionReport.VariantDateTimeOverflow,
+            double or float when NonFinite(result) is { } constructor => ClrExceptionReport.NotFinite(constructor, ClrExceptionReport.VariantFrames),
             null or DBNull or INullable or string or char or char[] or byte[] or bool or byte or short or int or long or float or double or decimal or DateTime or DateTimeOffset or TimeSpan or Guid => null,
             _ => ClrExceptionReport.VariantRefused($"No mapping exists from object type {result.GetType().FullName} to a known managed provider native type."),
         };
@@ -306,6 +322,11 @@ internal static class ClrTypeMarshaller
             null or DBNull => value,
             decimal number => FromRecordValue(new SqlDecimal(number), SqlType.SqlVariant),
             DateTime moment => SqlValue.FromVariant(SqlValue.FromDateTime(new SqlDateTime(moment).Value)),
+            // Nothing is declared as one character or byte.
+            string { Length: 0 } or char[] { Length: 0 } or SqlString { Value.Length: 0 } or SqlChars { Length: 0 }
+                => SqlValue.FromVariant(SqlValue.FromNVarchar(NVarcharSqlType.Get(1, Collation.Baseline, Coercibility.Implicit), "")),
+            byte[] { Length: 0 } or SqlBinary { Length: 0 } or SqlBytes { Length: 0 }
+                => SqlValue.FromVariant(SqlValue.FromVarbinary(VarbinarySqlType.Get(1), [])),
             _ => FromRecordValue(result, SqlType.SqlVariant),
         };
         return true;
@@ -382,18 +403,6 @@ internal static class ClrTypeMarshaller
         : clrType == typeof(SqlBytes) ? SqlBytes.Null
         : clrType == typeof(object) ? DBNull.Value
         : null;
-
-    /// <summary>
-    /// The declared width, in characters, that <paramref name="value"/>
-    /// overflows as the result of a CLR type's member
-    /// declaring <paramref name="declared"/>, or <see langword="null"/> when it
-    /// fits. Real refuses such a value with a TruncationException rather than
-    /// cutting it (probed 2026-09-28 against SQL Server 2025).
-    /// </summary>
-    public static int? OverflowedWidth(SqlValue value, SqlType declared) =>
-        !value.IsNull && declared is NVarcharSqlType { length: > 0 } nvarchar && value.AsString.Length > nvarchar.length
-            ? nvarchar.length
-            : null;
 
     /// <summary>
     /// The T-SQL type of a column a CLR procedure declared through

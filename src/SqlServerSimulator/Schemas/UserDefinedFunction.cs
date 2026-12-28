@@ -246,6 +246,9 @@ internal sealed class ClrScalarFunction(
     public override string ObjectTypeDescription => "CLR_SCALAR_FUNCTION";
 
     public readonly SqlType ReturnType = returnType;
+
+    /// <inheritdoc cref="ScalarFunction.ReturnsNullOnNullInput"/>
+    public bool ReturnsNullOnNullInput;
 }
 
 /// <summary>

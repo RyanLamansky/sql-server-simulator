@@ -67,6 +67,20 @@ internal static class ClrAttributes
         return access;
     }
 
+    /// <summary>What a <c>SqlMethod</c> attribute's named argument sets for <paramref name="method"/>, or null where it doesn't.</summary>
+    public static bool? MethodFlag(MethodInfo method, string argumentName)
+    {
+        if (Find(method, SqlMethod) is { } attribute)
+        {
+            foreach (var argument in attribute.NamedArguments)
+            {
+                if (argument.MemberName == argumentName && argument.TypedValue.Value is bool value)
+                    return value;
+            }
+        }
+        return null;
+    }
+
     /// <summary>The static method <paramref name="name"/> declares on <paramref name="type"/>, public or not.</summary>
     [UnconditionalSuppressMessage(
         "Trimming",

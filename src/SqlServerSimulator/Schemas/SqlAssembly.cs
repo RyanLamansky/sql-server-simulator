@@ -88,6 +88,9 @@ internal sealed class SqlAssembly(
     /// </summary>
     public readonly string ClrName = ClrAssemblyMetadata.BuildClrName(content);
 
+    /// <summary>The first part of <see cref="ClrName"/>, which <c>CREATE ASSEMBLY</c> needn't have named it.</summary>
+    public string ClrSimpleName => this.ClrName[..this.ClrName.IndexOf(',', StringComparison.Ordinal)];
+
     /// <summary>The database's other assemblies this one references.</summary>
     public readonly SqlAssembly[] References = references;
 
