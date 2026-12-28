@@ -262,4 +262,33 @@ public sealed class ReadPastWriteTests
         AreEqual(0, emptyHanded);
         AreEqual(0, sim.ExecuteScalar("select count(*) from q"));
     }
+
+    /// <summary>
+    /// A TOP over a range of the clustered key passes the locked rows, reading
+    /// ahead of its write, where one that limits nothing waits as the plain
+    /// statement does (probed 2026-12-28 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("delete top (1) from q with (readpast) output deleted.id where id >= 2", 3)]
+    [DataRow("delete top (1) from q with (rowlock, readpast) output deleted.id where id > 1", 3)]
+    [DataRow("update top (1) q with (readpast) set v = 8 output inserted.id where id between 1 and 9", 3)]
+    [DataRow("declare @n int = 1; delete top (@n) from q with (readpast) output deleted.id where id >= 2", 3)]
+    [DataRow("delete top (5) from q with (readpast) output deleted.id where id = 2", null)]
+    [DataRow("delete top (1) from q with (readpast) output deleted.id where id = 2", 1222)]
+    [DataRow("delete top (100) percent from q with (readpast) output deleted.id where id >= 2", 1222)]
+    [DataRow("delete q with (readpast) output deleted.id where id >= 2", 1222)]
+    public void TopOverAKeyRange_PassesLockedRows(string statement, int? expected)
+    {
+        foreach (var versions in new[] { "off", "on" })
+        {
+            var sim = new Simulation();
+            sim.ExecuteBatches($"alter database current set read_committed_snapshot {versions}", "create table q (id int not null primary key, v int not null); insert q values (1, 1), (2, 2), (3, 3), (4, 4)");
+            using var holder = sim.CreateOpenConnection();
+            _ = holder.CreateCommand("begin tran; update q set v = 9 where id in (1, 2)").ExecuteNonQuery();
+            if (expected == 1222)
+                _ = sim.AssertSqlError($"set lock_timeout 0; {statement}", 1222);
+            else
+                Assert.AreEqual(expected, sim.ExecuteScalar($"set lock_timeout 0; {statement}"), versions);
+        }
+    }
 }

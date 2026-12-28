@@ -204,7 +204,8 @@ internal readonly struct DataLockPlan(
 /// <param name="table">The target.</param>
 /// <param name="where">The statement's <c>WHERE</c>, for how the read waits; null through a view.</param>
 /// <param name="snapshot">See <see cref="Snapshot"/>.</param>
-internal sealed class TargetRead(HeapTable table, BooleanExpression? where, long? snapshot)
+/// <param name="top">The statement's <c>TOP</c>.</param>
+internal sealed class TargetRead(HeapTable table, BooleanExpression? where, long? snapshot, Selection.DmlTopLimit? top)
 {
     /// <summary>
     /// The snapshot of the <c>SNAPSHOT</c> transaction writing the table, once
@@ -254,7 +255,7 @@ internal sealed class TargetRead(HeapTable table, BooleanExpression? where, long
     /// </summary>
     public (LockMode Mode, KeyLockGroup? ThroughIndex) Waits => this.waits ??=
         where is null ? (LockMode.Update, null)
-        : Selection.WhereIsClusteredKeySeek(table, where) ? (LockMode.Exclusive, null)
+        : Selection.WhereIsClusteredKeySeek(table, where, top) ? (LockMode.Exclusive, null)
         : (LockMode.Update, Selection.MutationSeekIndex(table, where));
 }
 

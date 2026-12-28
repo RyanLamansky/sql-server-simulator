@@ -1963,10 +1963,13 @@ internal sealed partial class Selection
     /// the parentheses — the legacy bare form (<c>UPDATE TOP 2 …</c>) is a
     /// syntax error (Msg 102) on real SQL Server.
     /// </summary>
-    internal readonly struct DmlTopLimit(Expression expression, bool percent)
+    internal readonly struct DmlTopLimit(Expression expression, bool percent, double? written = null)
     {
         public readonly Expression Expression = expression;
         public readonly bool Percent = percent;
+
+        /// <summary>What a limit written as a constant comes to; null for any other.</summary>
+        public readonly double? Written = written;
     }
 
     /// <summary>
@@ -2020,6 +2023,7 @@ internal sealed partial class Selection
             try
             {
                 _ = ResolveDmlTopCap(limit, int.MaxValue, context.Batch);
+                limit = new DmlTopLimit(expression, percent, RunDmlTopValue(limit, context.Batch).CoerceTo(SqlType.Float).AsDouble);
             }
             catch (SimulatedSqlException refused) when (context.Batch.IsSkipping && context.Batch.CurrentStatement.StatementVerb != "INSERT")
             {

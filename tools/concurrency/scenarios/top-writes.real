@@ -1,0 +1,2997 @@
+## delete, no top, point, readpast #05868b43
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete  from q with (readpast) where a = 2 and b = 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|2|3 3|1|4 3|2|5]
+
+## delete, no top, point, no hint #e05105e8
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete  from q  where a = 2 and b = 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|2|3 3|1|4 3|2|5]
+
+## delete, no top, prefix, readpast #69b50ea0
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete  from q with (readpast) where a = 2
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 2 affected
+B: select a, b, v from q
+  B: 3 rows [1|1|1 3|1|4 3|2|5]
+
+## delete, no top, prefix, no hint #3b6a7419
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete  from q  where a = 2
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 2 affected
+B: select a, b, v from q
+  B: 3 rows [1|1|1 3|1|4 3|2|5]
+
+## delete, no top, range, readpast #a1a55ae6
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete  from q with (readpast) where a >= 2
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 4 affected
+B: select a, b, v from q
+  B: 1 rows [1|1|1]
+
+## delete, no top, range, no hint #767d12fd
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete  from q  where a >= 2
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 4 affected
+B: select a, b, v from q
+  B: 1 rows [1|1|1]
+
+## delete, no top, prefix and range, readpast #850c14a4
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete  from q with (readpast) where a = 2 and b >= 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 2 affected
+B: select a, b, v from q
+  B: 3 rows [1|1|1 3|1|4 3|2|5]
+
+## delete, no top, prefix and range, no hint #5b6bed7b
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete  from q  where a = 2 and b >= 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 2 affected
+B: select a, b, v from q
+  B: 3 rows [1|1|1 3|1|4 3|2|5]
+
+## delete, no top, residual, readpast #ceb9f6c0
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete  from q with (readpast) where a >= 2 and v >= 0
+  B: 3 affected
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  0 rows []
+A: rollback
+  A: done
+B: select a, b, v from q
+  B: 2 rows [1|1|1 2|1|2]
+
+## delete, no top, residual, no hint #ab0de8f4
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete  from q  where a >= 2 and v >= 0
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [U]
+A: rollback
+  A: done
+  B: 4 affected
+B: select a, b, v from q
+  B: 1 rows [1|1|1]
+
+## delete, top 1, point, readpast #aa64851c
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (1) from q with (readpast) where a = 2 and b = 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|2|3 3|1|4 3|2|5]
+
+## delete, top 1, point, no hint #3977d599
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (1) from q  where a = 2 and b = 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|2|3 3|1|4 3|2|5]
+
+## delete, top 1, prefix, readpast #8ee1793d
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (1) from q with (readpast) where a = 2
+  B: 1 affected
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  0 rows []
+A: rollback
+  A: done
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|1|2 3|1|4 3|2|5]
+
+## delete, top 1, prefix, no hint #d13b3195
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (1) from q  where a = 2
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [U]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|2|3 3|1|4 3|2|5]
+
+## delete, top 1, range, readpast #f2ff4899
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (1) from q with (readpast) where a >= 2
+  B: 1 affected
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  0 rows []
+A: rollback
+  A: done
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|1|2 3|1|4 3|2|5]
+
+## delete, top 1, range, no hint #eae0fce2
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (1) from q  where a >= 2
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [U]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|2|3 3|1|4 3|2|5]
+
+## delete, top 1, prefix and range, readpast #32801903
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (1) from q with (readpast) where a = 2 and b >= 1
+  B: 1 affected
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  0 rows []
+A: rollback
+  A: done
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|1|2 3|1|4 3|2|5]
+
+## delete, top 1, prefix and range, no hint #0db5d217
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (1) from q  where a = 2 and b >= 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [U]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|2|3 3|1|4 3|2|5]
+
+## delete, top 1, residual, readpast #f9a5e4bf
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (1) from q with (readpast) where a >= 2 and v >= 0
+  B: 1 affected
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  0 rows []
+A: rollback
+  A: done
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|1|2 3|1|4 3|2|5]
+
+## delete, top 1, residual, no hint #d18c731f
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (1) from q  where a >= 2 and v >= 0
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [U]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|2|3 3|1|4 3|2|5]
+
+## delete, top 5, point, readpast #31a4f243
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (5) from q with (readpast) where a = 2 and b = 1
+  B: 0 affected
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  0 rows []
+A: rollback
+  A: done
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|2 2|2|3 3|1|4 3|2|5]
+
+## delete, top 5, point, no hint #1a7a9ba1
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (5) from q  where a = 2 and b = 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [U]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|2|3 3|1|4 3|2|5]
+
+## delete, top 5, prefix, readpast #07ba7c98
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (5) from q with (readpast) where a = 2
+  B: 1 affected
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  0 rows []
+A: rollback
+  A: done
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|1|2 3|1|4 3|2|5]
+
+## delete, top 5, prefix, no hint #2afdc80e
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (5) from q  where a = 2
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [U]
+A: rollback
+  A: done
+  B: 2 affected
+B: select a, b, v from q
+  B: 3 rows [1|1|1 3|1|4 3|2|5]
+
+## delete, top 5, range, readpast #2e3a17ef
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (5) from q with (readpast) where a >= 2
+  B: 3 affected
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  0 rows []
+A: rollback
+  A: done
+B: select a, b, v from q
+  B: 2 rows [1|1|1 2|1|2]
+
+## delete, top 5, range, no hint #2ed231a3
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (5) from q  where a >= 2
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [U]
+A: rollback
+  A: done
+  B: 4 affected
+B: select a, b, v from q
+  B: 1 rows [1|1|1]
+
+## delete, top 5, prefix and range, readpast #6219eb84
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (5) from q with (readpast) where a = 2 and b >= 1
+  B: 1 affected
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  0 rows []
+A: rollback
+  A: done
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|1|2 3|1|4 3|2|5]
+
+## delete, top 5, prefix and range, no hint #f1e60bb6
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (5) from q  where a = 2 and b >= 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [U]
+A: rollback
+  A: done
+  B: 2 affected
+B: select a, b, v from q
+  B: 3 rows [1|1|1 3|1|4 3|2|5]
+
+## delete, top 5, residual, readpast #5f2b893b
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (5) from q with (readpast) where a >= 2 and v >= 0
+  B: 3 affected
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  0 rows []
+A: rollback
+  A: done
+B: select a, b, v from q
+  B: 2 rows [1|1|1 2|1|2]
+
+## delete, top 5, residual, no hint #01cb9054
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (5) from q  where a >= 2 and v >= 0
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [U]
+A: rollback
+  A: done
+  B: 4 affected
+B: select a, b, v from q
+  B: 1 rows [1|1|1]
+
+## delete, top variable, point, readpast #702d9b46
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (@n) from q with (readpast) where a = 2 and b = 1
+  B: 0 affected
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  0 rows []
+A: rollback
+  A: done
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|2 2|2|3 3|1|4 3|2|5]
+
+## delete, top variable, point, no hint #5ae2b449
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (@n) from q  where a = 2 and b = 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [U]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|2|3 3|1|4 3|2|5]
+
+## delete, top variable, prefix, readpast #4a5ff93b
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (@n) from q with (readpast) where a = 2
+  B: 1 affected
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  0 rows []
+A: rollback
+  A: done
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|1|2 3|1|4 3|2|5]
+
+## delete, top variable, prefix, no hint #160f0ab9
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (@n) from q  where a = 2
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [U]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|2|3 3|1|4 3|2|5]
+
+## delete, top variable, range, readpast #d98ce073
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (@n) from q with (readpast) where a >= 2
+  B: 1 affected
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  0 rows []
+A: rollback
+  A: done
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|1|2 3|1|4 3|2|5]
+
+## delete, top variable, range, no hint #ecb3301f
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (@n) from q  where a >= 2
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [U]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|2|3 3|1|4 3|2|5]
+
+## delete, top variable, prefix and range, readpast #fe8346f3
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (@n) from q with (readpast) where a = 2 and b >= 1
+  B: 1 affected
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  0 rows []
+A: rollback
+  A: done
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|1|2 3|1|4 3|2|5]
+
+## delete, top variable, prefix and range, no hint #399ac494
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (@n) from q  where a = 2 and b >= 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [U]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|2|3 3|1|4 3|2|5]
+
+## delete, top variable, residual, readpast #beb694a6
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (@n) from q with (readpast) where a >= 2 and v >= 0
+  B: 1 affected
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  0 rows []
+A: rollback
+  A: done
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|1|2 3|1|4 3|2|5]
+
+## delete, top variable, residual, no hint #dd097457
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (@n) from q  where a >= 2 and v >= 0
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [U]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|2|3 3|1|4 3|2|5]
+
+## delete, top 100 percent, point, readpast #83ca51e8
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (100) percent from q with (readpast) where a = 2 and b = 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|2|3 3|1|4 3|2|5]
+
+## delete, top 100 percent, point, no hint #e0ce0f14
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (100) percent from q  where a = 2 and b = 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|2|3 3|1|4 3|2|5]
+
+## delete, top 100 percent, prefix, readpast #ddd7bdf0
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (100) percent from q with (readpast) where a = 2
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 2 affected
+B: select a, b, v from q
+  B: 3 rows [1|1|1 3|1|4 3|2|5]
+
+## delete, top 100 percent, prefix, no hint #46043d29
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (100) percent from q  where a = 2
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 2 affected
+B: select a, b, v from q
+  B: 3 rows [1|1|1 3|1|4 3|2|5]
+
+## delete, top 100 percent, range, readpast #6d43d45c
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (100) percent from q with (readpast) where a >= 2
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 4 affected
+B: select a, b, v from q
+  B: 1 rows [1|1|1]
+
+## delete, top 100 percent, range, no hint #e077160d
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (100) percent from q  where a >= 2
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 4 affected
+B: select a, b, v from q
+  B: 1 rows [1|1|1]
+
+## delete, top 100 percent, prefix and range, readpast #cd1023c5
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (100) percent from q with (readpast) where a = 2 and b >= 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 2 affected
+B: select a, b, v from q
+  B: 3 rows [1|1|1 3|1|4 3|2|5]
+
+## delete, top 100 percent, prefix and range, no hint #5cc05b02
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (100) percent from q  where a = 2 and b >= 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 2 affected
+B: select a, b, v from q
+  B: 3 rows [1|1|1 3|1|4 3|2|5]
+
+## delete, top 100 percent, residual, readpast #f663e4e1
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (100) percent from q with (readpast) where a >= 2 and v >= 0
+  B: 3 affected
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  0 rows []
+A: rollback
+  A: done
+B: select a, b, v from q
+  B: 2 rows [1|1|1 2|1|2]
+
+## delete, top 100 percent, residual, no hint #0ce6a335
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (100) percent from q  where a >= 2 and v >= 0
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [U]
+A: rollback
+  A: done
+  B: 4 affected
+B: select a, b, v from q
+  B: 1 rows [1|1|1]
+
+## delete, top 50 percent, point, readpast #1cbbd800
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (50) percent from q with (readpast) where a = 2 and b = 1
+  B: 0 affected
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  0 rows []
+A: rollback
+  A: done
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|2 2|2|3 3|1|4 3|2|5]
+
+## delete, top 50 percent, point, no hint #9fc82128
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (50) percent from q  where a = 2 and b = 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [U]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|2|3 3|1|4 3|2|5]
+
+## delete, top 50 percent, prefix, readpast #dcfe9636
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (50) percent from q with (readpast) where a = 2
+  B: 1 affected
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  0 rows []
+A: rollback
+  A: done
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|1|2 3|1|4 3|2|5]
+
+## delete, top 50 percent, prefix, no hint #3f75b75c
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (50) percent from q  where a = 2
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [U]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|2|3 3|1|4 3|2|5]
+
+## delete, top 50 percent, range, readpast #73a472a7
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (50) percent from q with (readpast) where a >= 2
+  B: 2 affected
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  0 rows []
+A: rollback
+  A: done
+B: select a, b, v from q
+  B: 3 rows [1|1|1 2|1|2 3|2|5]
+
+## delete, top 50 percent, range, no hint #7e4ab506
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (50) percent from q  where a >= 2
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [U]
+A: rollback
+  A: done
+  B: 2 affected
+B: select a, b, v from q
+  B: 3 rows [1|1|1 3|1|4 3|2|5]
+
+## delete, top 50 percent, prefix and range, readpast #54d83db5
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (50) percent from q with (readpast) where a = 2 and b >= 1
+  B: 1 affected
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  0 rows []
+A: rollback
+  A: done
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|1|2 3|1|4 3|2|5]
+
+## delete, top 50 percent, prefix and range, no hint #6fec13fd
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (50) percent from q  where a = 2 and b >= 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [U]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|2|3 3|1|4 3|2|5]
+
+## delete, top 50 percent, residual, readpast #55c98da0
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (50) percent from q with (readpast) where a >= 2 and v >= 0
+  B: 2 affected
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  0 rows []
+A: rollback
+  A: done
+B: select a, b, v from q
+  B: 3 rows [1|1|1 2|1|2 3|2|5]
+
+## delete, top 50 percent, residual, no hint #18266616
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (50) percent from q  where a >= 2 and v >= 0
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [U]
+A: rollback
+  A: done
+  B: 2 affected
+B: select a, b, v from q
+  B: 3 rows [1|1|1 3|1|4 3|2|5]
+
+## delete, top 100.0 percent, point, readpast #17ec5326
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (100.0) percent from q with (readpast) where a = 2 and b = 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|2|3 3|1|4 3|2|5]
+
+## delete, top 100.0 percent, point, no hint #4a48f8e2
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (100.0) percent from q  where a = 2 and b = 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|2|3 3|1|4 3|2|5]
+
+## delete, top 100.0 percent, prefix, readpast #bea44236
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (100.0) percent from q with (readpast) where a = 2
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 2 affected
+B: select a, b, v from q
+  B: 3 rows [1|1|1 3|1|4 3|2|5]
+
+## delete, top 100.0 percent, prefix, no hint #e9032311
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (100.0) percent from q  where a = 2
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 2 affected
+B: select a, b, v from q
+  B: 3 rows [1|1|1 3|1|4 3|2|5]
+
+## delete, top 100.0 percent, range, readpast #734c1d67
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (100.0) percent from q with (readpast) where a >= 2
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 4 affected
+B: select a, b, v from q
+  B: 1 rows [1|1|1]
+
+## delete, top 100.0 percent, range, no hint #7e084c4d
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (100.0) percent from q  where a >= 2
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 4 affected
+B: select a, b, v from q
+  B: 1 rows [1|1|1]
+
+## delete, top 100.0 percent, prefix and range, readpast #0100796a
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (100.0) percent from q with (readpast) where a = 2 and b >= 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 2 affected
+B: select a, b, v from q
+  B: 3 rows [1|1|1 3|1|4 3|2|5]
+
+## delete, top 100.0 percent, prefix and range, no hint #5fcfe2b7
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (100.0) percent from q  where a = 2 and b >= 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 2 affected
+B: select a, b, v from q
+  B: 3 rows [1|1|1 3|1|4 3|2|5]
+
+## delete, top 100.0 percent, residual, readpast #f57c5d48
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (100.0) percent from q with (readpast) where a >= 2 and v >= 0
+  B: 3 affected
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  0 rows []
+A: rollback
+  A: done
+B: select a, b, v from q
+  B: 2 rows [1|1|1 2|1|2]
+
+## delete, top 100.0 percent, residual, no hint #da4517fe
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (100.0) percent from q  where a >= 2 and v >= 0
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [U]
+A: rollback
+  A: done
+  B: 4 affected
+B: select a, b, v from q
+  B: 1 rows [1|1|1]
+
+## delete, top 1 + 0, point, readpast #6a6de0d7
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (1 + 0) from q with (readpast) where a = 2 and b = 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|2|3 3|1|4 3|2|5]
+
+## delete, top 1 + 0, point, no hint #e6008eae
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (1 + 0) from q  where a = 2 and b = 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|2|3 3|1|4 3|2|5]
+
+## delete, top 1 + 0, prefix, readpast #6b13904c
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (1 + 0) from q with (readpast) where a = 2
+  B: 1 affected
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  0 rows []
+A: rollback
+  A: done
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|1|2 3|1|4 3|2|5]
+
+## delete, top 1 + 0, prefix, no hint #7186d488
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (1 + 0) from q  where a = 2
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [U]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|2|3 3|1|4 3|2|5]
+
+## delete, top 1 + 0, range, readpast #58e610fd
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (1 + 0) from q with (readpast) where a >= 2
+  B: 1 affected
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  0 rows []
+A: rollback
+  A: done
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|1|2 3|1|4 3|2|5]
+
+## delete, top 1 + 0, range, no hint #9f9e2db5
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (1 + 0) from q  where a >= 2
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [U]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|2|3 3|1|4 3|2|5]
+
+## delete, top 1 + 0, prefix and range, readpast #db8d6c34
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (1 + 0) from q with (readpast) where a = 2 and b >= 1
+  B: 1 affected
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  0 rows []
+A: rollback
+  A: done
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|1|2 3|1|4 3|2|5]
+
+## delete, top 1 + 0, prefix and range, no hint #59cb9995
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (1 + 0) from q  where a = 2 and b >= 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [U]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|2|3 3|1|4 3|2|5]
+
+## delete, top 1 + 0, residual, readpast #db8470c8
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (1 + 0) from q with (readpast) where a >= 2 and v >= 0
+  B: 1 affected
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  0 rows []
+A: rollback
+  A: done
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|1|2 3|1|4 3|2|5]
+
+## delete, top 1 + 0, residual, no hint #f514f9ef
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (1 + 0) from q  where a >= 2 and v >= 0
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [U]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|2|3 3|1|4 3|2|5]
+
+## delete, top cast, point, readpast #4616f69c
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (cast(1 as bigint)) from q with (readpast) where a = 2 and b = 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|2|3 3|1|4 3|2|5]
+
+## delete, top cast, point, no hint #cf21a3df
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (cast(1 as bigint)) from q  where a = 2 and b = 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|2|3 3|1|4 3|2|5]
+
+## delete, top cast, prefix, readpast #9c278ad0
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (cast(1 as bigint)) from q with (readpast) where a = 2
+  B: 1 affected
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  0 rows []
+A: rollback
+  A: done
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|1|2 3|1|4 3|2|5]
+
+## delete, top cast, prefix, no hint #ade62932
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (cast(1 as bigint)) from q  where a = 2
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [U]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|2|3 3|1|4 3|2|5]
+
+## delete, top cast, range, readpast #0be06c3d
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (cast(1 as bigint)) from q with (readpast) where a >= 2
+  B: 1 affected
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  0 rows []
+A: rollback
+  A: done
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|1|2 3|1|4 3|2|5]
+
+## delete, top cast, range, no hint #3c5c76d1
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (cast(1 as bigint)) from q  where a >= 2
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [U]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|2|3 3|1|4 3|2|5]
+
+## delete, top cast, prefix and range, readpast #96b195cd
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (cast(1 as bigint)) from q with (readpast) where a = 2 and b >= 1
+  B: 1 affected
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  0 rows []
+A: rollback
+  A: done
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|1|2 3|1|4 3|2|5]
+
+## delete, top cast, prefix and range, no hint #63e05d88
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (cast(1 as bigint)) from q  where a = 2 and b >= 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [U]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|2|3 3|1|4 3|2|5]
+
+## delete, top cast, residual, readpast #a944e6b6
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (cast(1 as bigint)) from q with (readpast) where a >= 2 and v >= 0
+  B: 1 affected
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  0 rows []
+A: rollback
+  A: done
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|1|2 3|1|4 3|2|5]
+
+## delete, top cast, residual, no hint #21faf292
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (cast(1 as bigint)) from q  where a >= 2 and v >= 0
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [U]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|2|3 3|1|4 3|2|5]
+
+## update, no top, point, readpast #f4ee68d7
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update  q with (readpast) set v = 7 where a = 2 and b = 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|7 2|2|3 3|1|4 3|2|5]
+
+## update, no top, point, no hint #ff4417b6
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update  q  set v = 7 where a = 2 and b = 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|7 2|2|3 3|1|4 3|2|5]
+
+## update, no top, prefix, readpast #cca66c81
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update  q with (readpast) set v = 7 where a = 2
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 2 affected
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|7 2|2|7 3|1|4 3|2|5]
+
+## update, no top, prefix, no hint #49449f35
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update  q  set v = 7 where a = 2
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 2 affected
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|7 2|2|7 3|1|4 3|2|5]
+
+## update, no top, range, readpast #b2e54dce
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update  q with (readpast) set v = 7 where a >= 2
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 4 affected
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|7 2|2|7 3|1|7 3|2|7]
+
+## update, no top, range, no hint #fbd4799a
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update  q  set v = 7 where a >= 2
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 4 affected
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|7 2|2|7 3|1|7 3|2|7]
+
+## update, no top, prefix and range, readpast #725583b0
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update  q with (readpast) set v = 7 where a = 2 and b >= 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 2 affected
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|7 2|2|7 3|1|4 3|2|5]
+
+## update, no top, prefix and range, no hint #b230408d
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update  q  set v = 7 where a = 2 and b >= 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 2 affected
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|7 2|2|7 3|1|4 3|2|5]
+
+## update, no top, residual, readpast #bdfb63df
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update  q with (readpast) set v = 7 where a >= 2 and v >= 0
+  B: 3 affected
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  0 rows []
+A: rollback
+  A: done
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|2 2|2|7 3|1|7 3|2|7]
+
+## update, no top, residual, no hint #63512265
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update  q  set v = 7 where a >= 2 and v >= 0
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [U]
+A: rollback
+  A: done
+  B: 4 affected
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|7 2|2|7 3|1|7 3|2|7]
+
+## update, top 1, point, readpast #5cbb2824
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (1) q with (readpast) set v = 7 where a = 2 and b = 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|7 2|2|3 3|1|4 3|2|5]
+
+## update, top 1, point, no hint #6db3fa33
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (1) q  set v = 7 where a = 2 and b = 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|7 2|2|3 3|1|4 3|2|5]
+
+## update, top 1, prefix, readpast #bc18c856
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (1) q with (readpast) set v = 7 where a = 2
+  B: 1 affected
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  0 rows []
+A: rollback
+  A: done
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|2 2|2|7 3|1|4 3|2|5]
+
+## update, top 1, prefix, no hint #cb7deace
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (1) q  set v = 7 where a = 2
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [U]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|7 2|2|3 3|1|4 3|2|5]
+
+## update, top 1, range, readpast #3699b578
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (1) q with (readpast) set v = 7 where a >= 2
+  B: 1 affected
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  0 rows []
+A: rollback
+  A: done
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|2 2|2|7 3|1|4 3|2|5]
+
+## update, top 1, range, no hint #0be7c280
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (1) q  set v = 7 where a >= 2
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [U]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|7 2|2|3 3|1|4 3|2|5]
+
+## update, top 1, prefix and range, readpast #f2d230e1
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (1) q with (readpast) set v = 7 where a = 2 and b >= 1
+  B: 1 affected
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  0 rows []
+A: rollback
+  A: done
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|2 2|2|7 3|1|4 3|2|5]
+
+## update, top 1, prefix and range, no hint #1f2b6ae8
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (1) q  set v = 7 where a = 2 and b >= 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [U]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|7 2|2|3 3|1|4 3|2|5]
+
+## update, top 1, residual, readpast #907d6248
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (1) q with (readpast) set v = 7 where a >= 2 and v >= 0
+  B: 1 affected
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  0 rows []
+A: rollback
+  A: done
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|2 2|2|7 3|1|4 3|2|5]
+
+## update, top 1, residual, no hint #000c7ef8
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (1) q  set v = 7 where a >= 2 and v >= 0
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [U]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|7 2|2|3 3|1|4 3|2|5]
+
+## update, top 5, point, readpast #35a48dda
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (5) q with (readpast) set v = 7 where a = 2 and b = 1
+  B: 0 affected
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  0 rows []
+A: rollback
+  A: done
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|2 2|2|3 3|1|4 3|2|5]
+
+## update, top 5, point, no hint #2b448b2e
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (5) q  set v = 7 where a = 2 and b = 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [U]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|7 2|2|3 3|1|4 3|2|5]
+
+## update, top 5, prefix, readpast #09b7cfa9
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (5) q with (readpast) set v = 7 where a = 2
+  B: 1 affected
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  0 rows []
+A: rollback
+  A: done
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|2 2|2|7 3|1|4 3|2|5]
+
+## update, top 5, prefix, no hint #fbea731b
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (5) q  set v = 7 where a = 2
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [U]
+A: rollback
+  A: done
+  B: 2 affected
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|7 2|2|7 3|1|4 3|2|5]
+
+## update, top 5, range, readpast #d6011cc3
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (5) q with (readpast) set v = 7 where a >= 2
+  B: 3 affected
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  0 rows []
+A: rollback
+  A: done
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|2 2|2|7 3|1|7 3|2|7]
+
+## update, top 5, range, no hint #7a6c10f9
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (5) q  set v = 7 where a >= 2
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [U]
+A: rollback
+  A: done
+  B: 4 affected
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|7 2|2|7 3|1|7 3|2|7]
+
+## update, top 5, prefix and range, readpast #dbf84c58
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (5) q with (readpast) set v = 7 where a = 2 and b >= 1
+  B: 1 affected
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  0 rows []
+A: rollback
+  A: done
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|2 2|2|7 3|1|4 3|2|5]
+
+## update, top 5, prefix and range, no hint #303cc1e4
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (5) q  set v = 7 where a = 2 and b >= 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [U]
+A: rollback
+  A: done
+  B: 2 affected
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|7 2|2|7 3|1|4 3|2|5]
+
+## update, top 5, residual, readpast #eefedc29
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (5) q with (readpast) set v = 7 where a >= 2 and v >= 0
+  B: 3 affected
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  0 rows []
+A: rollback
+  A: done
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|2 2|2|7 3|1|7 3|2|7]
+
+## update, top 5, residual, no hint #8f9a7c94
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (5) q  set v = 7 where a >= 2 and v >= 0
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [U]
+A: rollback
+  A: done
+  B: 4 affected
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|7 2|2|7 3|1|7 3|2|7]
+
+## update, top variable, point, readpast #90683d57
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (@n) q with (readpast) set v = 7 where a = 2 and b = 1
+  B: 0 affected
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  0 rows []
+A: rollback
+  A: done
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|2 2|2|3 3|1|4 3|2|5]
+
+## update, top variable, point, no hint #bff97b49
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (@n) q  set v = 7 where a = 2 and b = 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [U]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|7 2|2|3 3|1|4 3|2|5]
+
+## update, top variable, prefix, readpast #92a67e13
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (@n) q with (readpast) set v = 7 where a = 2
+  B: 1 affected
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  0 rows []
+A: rollback
+  A: done
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|2 2|2|7 3|1|4 3|2|5]
+
+## update, top variable, prefix, no hint #5b3febe5
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (@n) q  set v = 7 where a = 2
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [U]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|7 2|2|3 3|1|4 3|2|5]
+
+## update, top variable, range, readpast #dd31b928
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (@n) q with (readpast) set v = 7 where a >= 2
+  B: 1 affected
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  0 rows []
+A: rollback
+  A: done
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|2 2|2|7 3|1|4 3|2|5]
+
+## update, top variable, range, no hint #93296e2d
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (@n) q  set v = 7 where a >= 2
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [U]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|7 2|2|3 3|1|4 3|2|5]
+
+## update, top variable, prefix and range, readpast #bf76f567
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (@n) q with (readpast) set v = 7 where a = 2 and b >= 1
+  B: 1 affected
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  0 rows []
+A: rollback
+  A: done
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|2 2|2|7 3|1|4 3|2|5]
+
+## update, top variable, prefix and range, no hint #62988acf
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (@n) q  set v = 7 where a = 2 and b >= 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [U]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|7 2|2|3 3|1|4 3|2|5]
+
+## update, top variable, residual, readpast #ec618db9
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (@n) q with (readpast) set v = 7 where a >= 2 and v >= 0
+  B: 1 affected
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  0 rows []
+A: rollback
+  A: done
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|2 2|2|7 3|1|4 3|2|5]
+
+## update, top variable, residual, no hint #4d736a39
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (@n) q  set v = 7 where a >= 2 and v >= 0
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [U]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|7 2|2|3 3|1|4 3|2|5]
+
+## update, top 100 percent, point, readpast #674c1cdb
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (100) percent q with (readpast) set v = 7 where a = 2 and b = 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|7 2|2|3 3|1|4 3|2|5]
+
+## update, top 100 percent, point, no hint #e481ec38
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (100) percent q  set v = 7 where a = 2 and b = 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|7 2|2|3 3|1|4 3|2|5]
+
+## update, top 100 percent, prefix, readpast #0f09cf2c
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (100) percent q with (readpast) set v = 7 where a = 2
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 2 affected
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|7 2|2|7 3|1|4 3|2|5]
+
+## update, top 100 percent, prefix, no hint #4e511408
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (100) percent q  set v = 7 where a = 2
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 2 affected
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|7 2|2|7 3|1|4 3|2|5]
+
+## update, top 100 percent, range, readpast #2d53872d
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (100) percent q with (readpast) set v = 7 where a >= 2
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 4 affected
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|7 2|2|7 3|1|7 3|2|7]
+
+## update, top 100 percent, range, no hint #64e3d923
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (100) percent q  set v = 7 where a >= 2
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 4 affected
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|7 2|2|7 3|1|7 3|2|7]
+
+## update, top 100 percent, prefix and range, readpast #7c9d9d59
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (100) percent q with (readpast) set v = 7 where a = 2 and b >= 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 2 affected
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|7 2|2|7 3|1|4 3|2|5]
+
+## update, top 100 percent, prefix and range, no hint #d6a1b51a
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (100) percent q  set v = 7 where a = 2 and b >= 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 2 affected
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|7 2|2|7 3|1|4 3|2|5]
+
+## update, top 100 percent, residual, readpast #5168a7f8
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (100) percent q with (readpast) set v = 7 where a >= 2 and v >= 0
+  B: 3 affected
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  0 rows []
+A: rollback
+  A: done
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|2 2|2|7 3|1|7 3|2|7]
+
+## update, top 100 percent, residual, no hint #02618c94
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (100) percent q  set v = 7 where a >= 2 and v >= 0
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [U]
+A: rollback
+  A: done
+  B: 4 affected
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|7 2|2|7 3|1|7 3|2|7]
+
+## update, top 50 percent, point, readpast #de42f5db
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (50) percent q with (readpast) set v = 7 where a = 2 and b = 1
+  B: 0 affected
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  0 rows []
+A: rollback
+  A: done
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|2 2|2|3 3|1|4 3|2|5]
+
+## update, top 50 percent, point, no hint #4b2da391
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (50) percent q  set v = 7 where a = 2 and b = 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [U]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|7 2|2|3 3|1|4 3|2|5]
+
+## update, top 50 percent, prefix, readpast #617713b1
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (50) percent q with (readpast) set v = 7 where a = 2
+  B: 1 affected
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  0 rows []
+A: rollback
+  A: done
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|2 2|2|7 3|1|4 3|2|5]
+
+## update, top 50 percent, prefix, no hint #6d032a23
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (50) percent q  set v = 7 where a = 2
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [U]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|7 2|2|3 3|1|4 3|2|5]
+
+## update, top 50 percent, range, readpast #0bb7d0e3
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (50) percent q with (readpast) set v = 7 where a >= 2
+  B: 2 affected
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  0 rows []
+A: rollback
+  A: done
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|2 2|2|7 3|1|7 3|2|5]
+
+## update, top 50 percent, range, no hint #4fb27569
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (50) percent q  set v = 7 where a >= 2
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [U]
+A: rollback
+  A: done
+  B: 2 affected
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|7 2|2|7 3|1|4 3|2|5]
+
+## update, top 50 percent, prefix and range, readpast #94d83f91
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (50) percent q with (readpast) set v = 7 where a = 2 and b >= 1
+  B: 1 affected
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  0 rows []
+A: rollback
+  A: done
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|2 2|2|7 3|1|4 3|2|5]
+
+## update, top 50 percent, prefix and range, no hint #d0f2c03b
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (50) percent q  set v = 7 where a = 2 and b >= 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [U]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|7 2|2|3 3|1|4 3|2|5]
+
+## update, top 50 percent, residual, readpast #357242ef
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (50) percent q with (readpast) set v = 7 where a >= 2 and v >= 0
+  B: 2 affected
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  0 rows []
+A: rollback
+  A: done
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|2 2|2|7 3|1|7 3|2|5]
+
+## update, top 50 percent, residual, no hint #c228779c
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (50) percent q  set v = 7 where a >= 2 and v >= 0
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [U]
+A: rollback
+  A: done
+  B: 2 affected
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|7 2|2|7 3|1|4 3|2|5]
+
+## update, top 100.0 percent, point, readpast #67ca79c3
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (100.0) percent q with (readpast) set v = 7 where a = 2 and b = 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|7 2|2|3 3|1|4 3|2|5]
+
+## update, top 100.0 percent, point, no hint #641ad261
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (100.0) percent q  set v = 7 where a = 2 and b = 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|7 2|2|3 3|1|4 3|2|5]
+
+## update, top 100.0 percent, prefix, readpast #e2e82b35
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (100.0) percent q with (readpast) set v = 7 where a = 2
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 2 affected
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|7 2|2|7 3|1|4 3|2|5]
+
+## update, top 100.0 percent, prefix, no hint #2e18d72b
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (100.0) percent q  set v = 7 where a = 2
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 2 affected
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|7 2|2|7 3|1|4 3|2|5]
+
+## update, top 100.0 percent, range, readpast #26d44a8a
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (100.0) percent q with (readpast) set v = 7 where a >= 2
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 4 affected
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|7 2|2|7 3|1|7 3|2|7]
+
+## update, top 100.0 percent, range, no hint #4646d172
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (100.0) percent q  set v = 7 where a >= 2
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 4 affected
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|7 2|2|7 3|1|7 3|2|7]
+
+## update, top 100.0 percent, prefix and range, readpast #ac37c2f3
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (100.0) percent q with (readpast) set v = 7 where a = 2 and b >= 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 2 affected
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|7 2|2|7 3|1|4 3|2|5]
+
+## update, top 100.0 percent, prefix and range, no hint #f99b2a01
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (100.0) percent q  set v = 7 where a = 2 and b >= 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 2 affected
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|7 2|2|7 3|1|4 3|2|5]
+
+## update, top 100.0 percent, residual, readpast #cd6a1c91
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (100.0) percent q with (readpast) set v = 7 where a >= 2 and v >= 0
+  B: 3 affected
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  0 rows []
+A: rollback
+  A: done
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|2 2|2|7 3|1|7 3|2|7]
+
+## update, top 100.0 percent, residual, no hint #f3df312e
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (100.0) percent q  set v = 7 where a >= 2 and v >= 0
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [U]
+A: rollback
+  A: done
+  B: 4 affected
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|7 2|2|7 3|1|7 3|2|7]
+
+## update, top 1 + 0, point, readpast #0b06c4f7
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (1 + 0) q with (readpast) set v = 7 where a = 2 and b = 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|7 2|2|3 3|1|4 3|2|5]
+
+## update, top 1 + 0, point, no hint #6c0f4e09
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (1 + 0) q  set v = 7 where a = 2 and b = 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|7 2|2|3 3|1|4 3|2|5]
+
+## update, top 1 + 0, prefix, readpast #ba647b13
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (1 + 0) q with (readpast) set v = 7 where a = 2
+  B: 1 affected
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  0 rows []
+A: rollback
+  A: done
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|2 2|2|7 3|1|4 3|2|5]
+
+## update, top 1 + 0, prefix, no hint #01d745a4
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (1 + 0) q  set v = 7 where a = 2
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [U]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|7 2|2|3 3|1|4 3|2|5]
+
+## update, top 1 + 0, range, readpast #4a597cce
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (1 + 0) q with (readpast) set v = 7 where a >= 2
+  B: 1 affected
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  0 rows []
+A: rollback
+  A: done
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|2 2|2|7 3|1|4 3|2|5]
+
+## update, top 1 + 0, range, no hint #79c95846
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (1 + 0) q  set v = 7 where a >= 2
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [U]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|7 2|2|3 3|1|4 3|2|5]
+
+## update, top 1 + 0, prefix and range, readpast #6de60c72
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (1 + 0) q with (readpast) set v = 7 where a = 2 and b >= 1
+  B: 1 affected
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  0 rows []
+A: rollback
+  A: done
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|2 2|2|7 3|1|4 3|2|5]
+
+## update, top 1 + 0, prefix and range, no hint #100fbbab
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (1 + 0) q  set v = 7 where a = 2 and b >= 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [U]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|7 2|2|3 3|1|4 3|2|5]
+
+## update, top 1 + 0, residual, readpast #cae8473c
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (1 + 0) q with (readpast) set v = 7 where a >= 2 and v >= 0
+  B: 1 affected
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  0 rows []
+A: rollback
+  A: done
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|2 2|2|7 3|1|4 3|2|5]
+
+## update, top 1 + 0, residual, no hint #c1dca47e
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (1 + 0) q  set v = 7 where a >= 2 and v >= 0
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [U]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|7 2|2|3 3|1|4 3|2|5]
+
+## update, top cast, point, readpast #0c4db133
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (cast(1 as bigint)) q with (readpast) set v = 7 where a = 2 and b = 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|7 2|2|3 3|1|4 3|2|5]
+
+## update, top cast, point, no hint #b89cd2fa
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (cast(1 as bigint)) q  set v = 7 where a = 2 and b = 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|7 2|2|3 3|1|4 3|2|5]
+
+## update, top cast, prefix, readpast #23fe46d4
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (cast(1 as bigint)) q with (readpast) set v = 7 where a = 2
+  B: 1 affected
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  0 rows []
+A: rollback
+  A: done
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|2 2|2|7 3|1|4 3|2|5]
+
+## update, top cast, prefix, no hint #4bae8499
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (cast(1 as bigint)) q  set v = 7 where a = 2
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [U]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|7 2|2|3 3|1|4 3|2|5]
+
+## update, top cast, range, readpast #f8ac0790
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (cast(1 as bigint)) q with (readpast) set v = 7 where a >= 2
+  B: 1 affected
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  0 rows []
+A: rollback
+  A: done
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|2 2|2|7 3|1|4 3|2|5]
+
+## update, top cast, range, no hint #16d925e0
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (cast(1 as bigint)) q  set v = 7 where a >= 2
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [U]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|7 2|2|3 3|1|4 3|2|5]
+
+## update, top cast, prefix and range, readpast #ed7adc16
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (cast(1 as bigint)) q with (readpast) set v = 7 where a = 2 and b >= 1
+  B: 1 affected
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  0 rows []
+A: rollback
+  A: done
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|2 2|2|7 3|1|4 3|2|5]
+
+## update, top cast, prefix and range, no hint #ffe9dba7
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (cast(1 as bigint)) q  set v = 7 where a = 2 and b >= 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [U]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|7 2|2|3 3|1|4 3|2|5]
+
+## update, top cast, residual, readpast #dffb04c7
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (cast(1 as bigint)) q with (readpast) set v = 7 where a >= 2 and v >= 0
+  B: 1 affected
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  0 rows []
+A: rollback
+  A: done
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|2 2|2|7 3|1|4 3|2|5]
+
+## update, top cast, residual, no hint #10874b51
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; update top (cast(1 as bigint)) q  set v = 7 where a >= 2 and v >= 0
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [U]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|7 2|2|3 3|1|4 3|2|5]
+
+## SET ROWCOUNT, rowcount 1, point, readpast #6b30132a
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; set rowcount 1; delete q with (readpast) where a = 2 and b = 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 1 affected
+B: set rowcount 0; select a, b, v from q
+  B: 4 rows [1|1|1 2|2|3 3|1|4 3|2|5]
+
+## SET ROWCOUNT, rowcount 1, point, no hint #c2692a84
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; set rowcount 1; delete q  where a = 2 and b = 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 1 affected
+B: set rowcount 0; select a, b, v from q
+  B: 4 rows [1|1|1 2|2|3 3|1|4 3|2|5]
+
+## SET ROWCOUNT, rowcount 1, prefix, readpast #f7fdcd01
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; set rowcount 1; delete q with (readpast) where a = 2
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 1 affected
+B: set rowcount 0; select a, b, v from q
+  B: 4 rows [1|1|1 2|2|3 3|1|4 3|2|5]
+
+## SET ROWCOUNT, rowcount 1, prefix, no hint #a3264f32
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; set rowcount 1; delete q  where a = 2
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 1 affected
+B: set rowcount 0; select a, b, v from q
+  B: 4 rows [1|1|1 2|2|3 3|1|4 3|2|5]
+
+## SET ROWCOUNT, rowcount 1, range, readpast #f89e7c60
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; set rowcount 1; delete q with (readpast) where a >= 2
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 1 affected
+B: set rowcount 0; select a, b, v from q
+  B: 4 rows [1|1|1 2|2|3 3|1|4 3|2|5]
+
+## SET ROWCOUNT, rowcount 1, range, no hint #45401686
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; set rowcount 1; delete q  where a >= 2
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 1 affected
+B: set rowcount 0; select a, b, v from q
+  B: 4 rows [1|1|1 2|2|3 3|1|4 3|2|5]
+
+## SET ROWCOUNT, rowcount 1, prefix and range, readpast #7c2f1837
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; set rowcount 1; delete q with (readpast) where a = 2 and b >= 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 1 affected
+B: set rowcount 0; select a, b, v from q
+  B: 4 rows [1|1|1 2|2|3 3|1|4 3|2|5]
+
+## SET ROWCOUNT, rowcount 1, prefix and range, no hint #54aa3081
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; set rowcount 1; delete q  where a = 2 and b >= 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 1 affected
+B: set rowcount 0; select a, b, v from q
+  B: 4 rows [1|1|1 2|2|3 3|1|4 3|2|5]
+
+## SET ROWCOUNT, rowcount 1, residual, readpast #9508b9fe
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; set rowcount 1; delete q with (readpast) where a >= 2 and v >= 0
+  B: 1 affected
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  0 rows []
+A: rollback
+  A: done
+B: set rowcount 0; select a, b, v from q
+  B: 4 rows [1|1|1 2|1|2 3|1|4 3|2|5]
+
+## SET ROWCOUNT, rowcount 1, residual, no hint #3810259a
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; set rowcount 1; delete q  where a >= 2 and v >= 0
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [U]
+A: rollback
+  A: done
+  B: 1 affected
+B: set rowcount 0; select a, b, v from q
+  B: 4 rows [1|1|1 2|2|3 3|1|4 3|2|5]
+
+## SET ROWCOUNT, rowcount 0, point, readpast #af299a22
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; set rowcount 0; delete q with (readpast) where a = 2 and b = 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 1 affected
+B: set rowcount 0; select a, b, v from q
+  B: 4 rows [1|1|1 2|2|3 3|1|4 3|2|5]
+
+## SET ROWCOUNT, rowcount 0, point, no hint #b76fbab5
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; set rowcount 0; delete q  where a = 2 and b = 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 1 affected
+B: set rowcount 0; select a, b, v from q
+  B: 4 rows [1|1|1 2|2|3 3|1|4 3|2|5]
+
+## SET ROWCOUNT, rowcount 0, prefix, readpast #7aed476d
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; set rowcount 0; delete q with (readpast) where a = 2
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 2 affected
+B: set rowcount 0; select a, b, v from q
+  B: 3 rows [1|1|1 3|1|4 3|2|5]
+
+## SET ROWCOUNT, rowcount 0, prefix, no hint #4e556f54
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; set rowcount 0; delete q  where a = 2
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 2 affected
+B: set rowcount 0; select a, b, v from q
+  B: 3 rows [1|1|1 3|1|4 3|2|5]
+
+## SET ROWCOUNT, rowcount 0, range, readpast #19b8b10c
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; set rowcount 0; delete q with (readpast) where a >= 2
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 4 affected
+B: set rowcount 0; select a, b, v from q
+  B: 1 rows [1|1|1]
+
+## SET ROWCOUNT, rowcount 0, range, no hint #434686c7
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; set rowcount 0; delete q  where a >= 2
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 4 affected
+B: set rowcount 0; select a, b, v from q
+  B: 1 rows [1|1|1]
+
+## SET ROWCOUNT, rowcount 0, prefix and range, readpast #5eecdbd4
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; set rowcount 0; delete q with (readpast) where a = 2 and b >= 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 2 affected
+B: set rowcount 0; select a, b, v from q
+  B: 3 rows [1|1|1 3|1|4 3|2|5]
+
+## SET ROWCOUNT, rowcount 0, prefix and range, no hint #f1386734
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; set rowcount 0; delete q  where a = 2 and b >= 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 2 affected
+B: set rowcount 0; select a, b, v from q
+  B: 3 rows [1|1|1 3|1|4 3|2|5]
+
+## SET ROWCOUNT, rowcount 0, residual, readpast #f18ed780
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; set rowcount 0; delete q with (readpast) where a >= 2 and v >= 0
+  B: 3 affected
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  0 rows []
+A: rollback
+  A: done
+B: set rowcount 0; select a, b, v from q
+  B: 2 rows [1|1|1 2|1|2]
+
+## SET ROWCOUNT, rowcount 0, residual, no hint #1cb34b5a
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; set rowcount 0; delete q  where a >= 2 and v >= 0
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [U]
+A: rollback
+  A: done
+  B: 4 affected
+B: set rowcount 0; select a, b, v from q
+  B: 1 rows [1|1|1]
+
+## joined delete, no top, prefix, readpast #0e46f3da
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete  q from q with (readpast) join (values (2)) x (k) on q.a = x.k
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 2 affected
+B: select a, b, v from q
+  B: 3 rows [1|1|1 3|1|4 3|2|5]
+
+## joined delete, no top, prefix, no hint #6446d8a9
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete  q from q  join (values (2)) x (k) on q.a = x.k
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 2 affected
+B: select a, b, v from q
+  B: 3 rows [1|1|1 3|1|4 3|2|5]
+
+## joined delete, no top, point, readpast #d6e1b085
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete  q from q with (readpast) join (values (2)) x (k) on q.a = x.k and q.b = 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|2|3 3|1|4 3|2|5]
+
+## joined delete, no top, point, no hint #32c05ff9
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete  q from q  join (values (2)) x (k) on q.a = x.k and q.b = 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|2|3 3|1|4 3|2|5]
+
+## joined delete, top 1, prefix, readpast #04277d11
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (1) q from q with (readpast) join (values (2)) x (k) on q.a = x.k
+  B: 1 affected
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  0 rows []
+A: rollback
+  A: done
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|1|2 3|1|4 3|2|5]
+
+## joined delete, top 1, prefix, no hint #ef671ba9
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (1) q from q  join (values (2)) x (k) on q.a = x.k
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [U]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|2|3 3|1|4 3|2|5]
+
+## joined delete, top 1, point, readpast #9378edb0
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (1) q from q with (readpast) join (values (2)) x (k) on q.a = x.k and q.b = 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|2|3 3|1|4 3|2|5]
+
+## joined delete, top 1, point, no hint #8e5ae5fa
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (1) q from q  join (values (2)) x (k) on q.a = x.k and q.b = 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|2|3 3|1|4 3|2|5]
+
+## joined delete, top 5, prefix, readpast #09def017
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (5) q from q with (readpast) join (values (2)) x (k) on q.a = x.k
+  B: 1 affected
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  0 rows []
+A: rollback
+  A: done
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|1|2 3|1|4 3|2|5]
+
+## joined delete, top 5, prefix, no hint #fa65941d
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (5) q from q  join (values (2)) x (k) on q.a = x.k
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [U]
+A: rollback
+  A: done
+  B: 2 affected
+B: select a, b, v from q
+  B: 3 rows [1|1|1 3|1|4 3|2|5]
+
+## joined delete, top 5, point, readpast #5276d6f5
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (5) q from q with (readpast) join (values (2)) x (k) on q.a = x.k and q.b = 1
+  B: 0 affected
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  0 rows []
+A: rollback
+  A: done
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|2 2|2|3 3|1|4 3|2|5]
+
+## joined delete, top 5, point, no hint #03cff719
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (5) q from q  join (values (2)) x (k) on q.a = x.k and q.b = 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [U]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|2|3 3|1|4 3|2|5]
+
+## joined delete, top variable, prefix, readpast #41e6ebec
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (@n) q from q with (readpast) join (values (2)) x (k) on q.a = x.k
+  B: 1 affected
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  0 rows []
+A: rollback
+  A: done
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|1|2 3|1|4 3|2|5]
+
+## joined delete, top variable, prefix, no hint #c43dc05e
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (@n) q from q  join (values (2)) x (k) on q.a = x.k
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [U]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|2|3 3|1|4 3|2|5]
+
+## joined delete, top variable, point, readpast #2cf2c9fd
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (@n) q from q with (readpast) join (values (2)) x (k) on q.a = x.k and q.b = 1
+  B: 0 affected
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  0 rows []
+A: rollback
+  A: done
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|2 2|2|3 3|1|4 3|2|5]
+
+## joined delete, top variable, point, no hint #656e9164
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (@n) q from q  join (values (2)) x (k) on q.a = x.k and q.b = 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [U]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|2|3 3|1|4 3|2|5]
+
+## joined delete, top 100 percent, prefix, readpast #189f631a
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (100) percent q from q with (readpast) join (values (2)) x (k) on q.a = x.k
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 2 affected
+B: select a, b, v from q
+  B: 3 rows [1|1|1 3|1|4 3|2|5]
+
+## joined delete, top 100 percent, prefix, no hint #9bc90016
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (100) percent q from q  join (values (2)) x (k) on q.a = x.k
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 2 affected
+B: select a, b, v from q
+  B: 3 rows [1|1|1 3|1|4 3|2|5]
+
+## joined delete, top 100 percent, point, readpast #8933722c
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (100) percent q from q with (readpast) join (values (2)) x (k) on q.a = x.k and q.b = 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|2|3 3|1|4 3|2|5]
+
+## joined delete, top 100 percent, point, no hint #402b5195
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (100) percent q from q  join (values (2)) x (k) on q.a = x.k and q.b = 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|2|3 3|1|4 3|2|5]
+
+## joined delete, top 50 percent, prefix, readpast #7a8c8a9b
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (50) percent q from q with (readpast) join (values (2)) x (k) on q.a = x.k
+  B: 1 affected
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  0 rows []
+A: rollback
+  A: done
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|1|2 3|1|4 3|2|5]
+
+## joined delete, top 50 percent, prefix, no hint #d08f4e8b
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (50) percent q from q  join (values (2)) x (k) on q.a = x.k
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [U]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|2|3 3|1|4 3|2|5]
+
+## joined delete, top 50 percent, point, readpast #b5020cd4
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (50) percent q from q with (readpast) join (values (2)) x (k) on q.a = x.k and q.b = 1
+  B: 0 affected
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  0 rows []
+A: rollback
+  A: done
+B: select a, b, v from q
+  B: 5 rows [1|1|1 2|1|2 2|2|3 3|1|4 3|2|5]
+
+## joined delete, top 50 percent, point, no hint #15c4412d
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (50) percent q from q  join (values (2)) x (k) on q.a = x.k and q.b = 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [U]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|2|3 3|1|4 3|2|5]
+
+## joined delete, top 100.0 percent, prefix, readpast #df5c0622
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (100.0) percent q from q with (readpast) join (values (2)) x (k) on q.a = x.k
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 2 affected
+B: select a, b, v from q
+  B: 3 rows [1|1|1 3|1|4 3|2|5]
+
+## joined delete, top 100.0 percent, prefix, no hint #921d03ce
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (100.0) percent q from q  join (values (2)) x (k) on q.a = x.k
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 2 affected
+B: select a, b, v from q
+  B: 3 rows [1|1|1 3|1|4 3|2|5]
+
+## joined delete, top 100.0 percent, point, readpast #f6b624fd
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (100.0) percent q from q with (readpast) join (values (2)) x (k) on q.a = x.k and q.b = 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|2|3 3|1|4 3|2|5]
+
+## joined delete, top 100.0 percent, point, no hint #564d93d7
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (100.0) percent q from q  join (values (2)) x (k) on q.a = x.k and q.b = 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|2|3 3|1|4 3|2|5]
+
+## joined delete, top 1 + 0, prefix, readpast #e08beaa2
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (1 + 0) q from q with (readpast) join (values (2)) x (k) on q.a = x.k
+  B: 1 affected
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  0 rows []
+A: rollback
+  A: done
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|1|2 3|1|4 3|2|5]
+
+## joined delete, top 1 + 0, prefix, no hint #926155ea
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (1 + 0) q from q  join (values (2)) x (k) on q.a = x.k
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [U]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|2|3 3|1|4 3|2|5]
+
+## joined delete, top 1 + 0, point, readpast #4eba753b
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (1 + 0) q from q with (readpast) join (values (2)) x (k) on q.a = x.k and q.b = 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|2|3 3|1|4 3|2|5]
+
+## joined delete, top 1 + 0, point, no hint #5e6846ac
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (1 + 0) q from q  join (values (2)) x (k) on q.a = x.k and q.b = 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|2|3 3|1|4 3|2|5]
+
+## joined delete, top cast, prefix, readpast #259bc48b
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (cast(1 as bigint)) q from q with (readpast) join (values (2)) x (k) on q.a = x.k
+  B: 1 affected
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  0 rows []
+A: rollback
+  A: done
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|1|2 3|1|4 3|2|5]
+
+## joined delete, top cast, prefix, no hint #62313192
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (cast(1 as bigint)) q from q  join (values (2)) x (k) on q.a = x.k
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [U]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|2|3 3|1|4 3|2|5]
+
+## joined delete, top cast, point, readpast #69ed5f8f
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (cast(1 as bigint)) q from q with (readpast) join (values (2)) x (k) on q.a = x.k and q.b = 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|2|3 3|1|4 3|2|5]
+
+## joined delete, top cast, point, no hint #96a7d20f
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+  A: 1 affected
+B: set lock_timeout 1500; declare @n int = 1; delete top (cast(1 as bigint)) q from q  join (values (2)) x (k) on q.a = x.k and q.b = 1
+  B waits
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+  1 rows [X]
+A: rollback
+  A: done
+  B: 1 affected
+B: select a, b, v from q
+  B: 4 rows [1|1|1 2|2|3 3|1|4 3|2|5]
+

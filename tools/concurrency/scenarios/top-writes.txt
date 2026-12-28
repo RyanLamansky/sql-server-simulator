@@ -1,0 +1,50 @@
+-- A TOP in a write that seeks the clustered key: whether its read is apart from its write, so that READPAST passes a row and a wait is in U
+@top: no top =
+@top: top 1 = top (1)
+@top: top 5 = top (5)
+@top: top variable = top (@n)
+@top: top 100 percent = top (100) percent
+@top: top 50 percent = top (50) percent
+@top: top 100.0 percent = top (100.0) percent
+@top: top 1 + 0 = top (1 + 0)
+@top: top cast = top (cast(1 as bigint))
+@where: point = where a = 2 and b = 1
+@where: prefix = where a = 2
+@where: range = where a >= 2
+@where: prefix and range = where a = 2 and b >= 1
+@where: residual = where a >= 2 and v >= 0
+@verb: delete = delete {top} from q {hint} {where}
+@verb: update = update {top} q {hint} set v = 7 {where}
+@hint: readpast = with (readpast)
+@hint: no hint =
+
+## {verb}, {top}, {where}, {hint}
+S: create table q (a int not null, b int not null, v int not null, primary key (a, b)); insert q values (1, 1, 1), (2, 1, 2), (2, 2, 3), (3, 1, 4), (3, 2, 5)
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+B: set lock_timeout 1500; declare @n int = 1; {verb}
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+A: rollback
+B: select a, b, v from q
+
+@count: rowcount 1 = 1
+@count: rowcount 0 = 0
+## SET ROWCOUNT, {count}, {where}, {hint}
+S: create table q (a int not null, b int not null, v int not null, primary key (a, b)); insert q values (1, 1, 1), (2, 1, 2), (2, 2, 3), (3, 1, 4), (3, 2, 5)
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+B: set lock_timeout 1500; set rowcount {count}; delete q {hint} {where}
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+A: rollback
+B: set rowcount 0; select a, b, v from q
+
+-- The same of a joined write whose other source is a constant row
+@jhint: readpast = with (readpast)
+@jhint: no hint =
+@jon: prefix = a = x.k
+@jon: point = a = x.k and q.b = 1
+## joined delete, {top}, {jon}, {jhint}
+S: create table q (a int not null, b int not null, v int not null, primary key (a, b)); insert q values (1, 1, 1), (2, 1, 2), (2, 2, 3), (3, 1, 4), (3, 2, 5)
+A: begin tran; update q set v = 9 where a = 2 and b = 1
+B: set lock_timeout 1500; declare @n int = 1; delete {top} q from q {jhint} join (values (2)) x (k) on q.{jon}
+O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
+A: rollback
+B: select a, b, v from q

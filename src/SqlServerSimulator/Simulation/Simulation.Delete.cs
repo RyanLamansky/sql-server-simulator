@@ -241,7 +241,7 @@ partial class Simulation
         var filtered = context.Batch.IsSkipping ? null : RowSecurity.For(context.Batch, table)?.Filter;
         var test = TargetRowTest.For(table, sourceView, where, context.Batch);
 
-        if (sourceView is null && where is not null && context.Batch.WritesPastLocks(table) && Selection.WhereIsClusteredKeySeek(table, where))
+        if (sourceView is null && where is not null && context.Batch.WritesPastLocks(table) && Selection.WhereIsClusteredKeySeek(table, where, top))
             context.Batch.WaitForWrittenRows(table);
 
         // Seek the target when WHERE carries an indexable equality / range. The
@@ -251,7 +251,7 @@ partial class Simulation
         // The compile walk holds no schema lock, so it doesn't read the
         // target's rows or seek cache at all: another session redefining the
         // table meanwhile left them in a layout the walk decoded wrongly.
-        var target = new TargetRead(table, sourceView is null ? where : null, positionedCursor is null ? TargetSnapshot(context.Batch, table, wholeOnBase && !IsLimited(context.Batch, top) ? onBase : null) : null);
+        var target = new TargetRead(table, sourceView is null ? where : null, positionedCursor is null ? TargetSnapshot(context.Batch, table, wholeOnBase && !IsLimited(context.Batch, top) ? onBase : null) : null, top);
         var rows = context.Batch.IsSkipping ? []
             : positionedCursor is { } positioned ? ListedTargetRows(context.Batch, table, PositionedRow(table, positioned, context.Batch), target)
             : IsRowSelective(sourceView) ? []
@@ -621,14 +621,14 @@ partial class Simulation
         // Settled ahead of the target's read, over the FROM clause as written,
         // and taken whether or not it is read by: it is the transaction's.
         var snapshot = TargetSnapshot(context.Batch, table, where: null);
-        if (Selection.JoinedWriteIsClusteredKeySeek(table, sources, targetIndex, joins, where))
+        if (Selection.JoinedWriteIsClusteredKeySeek(table, sources, targetIndex, joins, where, top))
             snapshot = null;
         var targetAddresses = new RowAddressMap();
         sources[targetIndex] = sources[targetIndex].AsWriteTarget(targetAddresses, snapshot);
         // Settled over the FROM clause as written, ahead of the reordering.
-        if (context.Batch.WritesPastLocks(table) && Selection.JoinedWriteIsClusteredKeySeek(table, sources, targetIndex, joins, where))
+        if (context.Batch.WritesPastLocks(table) && Selection.JoinedWriteIsClusteredKeySeek(table, sources, targetIndex, joins, where, top))
             context.Batch.WaitForWrittenRows(table);
-        var targetWait = JoinedTargetWait(table, sources, targetIndex, joins, where);
+        var targetWait = JoinedTargetWait(table, sources, targetIndex, joins, where, top);
         sources = Selection.PrepareMutationJoinSources(sources, ref joins, where is null ? [] : [where], ref targetIndex, MutationMayReorder(top, context.Batch), context.Batch);
 
         var seen = new HashSet<(int Page, int Slot)>();

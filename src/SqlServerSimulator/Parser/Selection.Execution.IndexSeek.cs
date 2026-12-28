@@ -6022,14 +6022,16 @@ internal sealed partial class Selection
     /// session's row in X rather than U (probed 2026-10-07 against SQL Server
     /// 2025: <c>WHERE k = 5</c>, <c>k &gt;= 5</c> and <c>a = 1 AND b &gt;= 2</c>
     /// wait <c>LCK_M_X</c>; a residual predicate, a range ahead of another
-    /// column, <c>k IN (1, 5)</c> and a scan wait <c>LCK_M_U</c>).
+    /// column, <c>k IN (1, 5)</c> and a scan wait <c>LCK_M_U</c>). A
+    /// <paramref name="top"/> stands between the read and the write, which are
+    /// then apart, unless it limits nothing (<see cref="ReadsAheadOfTop"/>).
     /// </summary>
-    internal static bool WhereIsClusteredKeySeek(HeapTable table, BooleanExpression where)
+    internal static bool WhereIsClusteredKeySeek(HeapTable table, BooleanExpression where, DmlTopLimit? top = null)
     {
         var source = BuildBaseTableSeekSource(table, table.Name);
         var conjuncts = new List<BooleanExpression>();
         where.CollectConjuncts(conjuncts);
-        return IsClusteredKeySeek(table, source, conjuncts, value => IsStableValueSide(value, source, allowCorrelatedColumnValue: false, planSources: null));
+        return IsClusteredKeySeek(table, source, conjuncts, value => IsStableValueSide(value, source, allowCorrelatedColumnValue: false, planSources: null), top);
     }
 
     /// <summary>
@@ -6046,7 +6048,7 @@ internal sealed partial class Selection
     /// <c>VALUES</c> rows, an outer join's <c>ON</c> and an <c>IN</c> or
     /// <c>EXISTS</c> over the constants keep the read, which waits in U.
     /// </summary>
-    internal static bool JoinedWriteIsClusteredKeySeek(HeapTable table, FromSource[] sources, int targetIndex, JoinSpec[] joins, BooleanExpression? where)
+    internal static bool JoinedWriteIsClusteredKeySeek(HeapTable table, FromSource[] sources, int targetIndex, JoinSpec[] joins, BooleanExpression? where, DmlTopLimit? top)
     {
         for (var i = 0; i < sources.Length; i++)
         {
@@ -6065,7 +6067,7 @@ internal sealed partial class Selection
         _ = conjuncts.RemoveAll(conjunct =>
             (conjunct.TryGetEqualityOperands(out var left, out var right) || conjunct.TryGetRangeOperands(out left, out _, out right))
             && IsConstantAcrossJoin(left, sources, targetIndex) && IsConstantAcrossJoin(right, sources, targetIndex));
-        return IsClusteredKeySeek(table, target, conjuncts, value => IsConstantAcrossJoin(value, sources, targetIndex));
+        return IsClusteredKeySeek(table, target, conjuncts, value => IsConstantAcrossJoin(value, sources, targetIndex), top);
     }
 
     /// <summary>
@@ -6098,11 +6100,23 @@ internal sealed partial class Selection
     }
 
     /// <summary>
+    /// Whether real's plan keeps <paramref name="top"/>, reading the rows ahead
+    /// of it apart from writing them: any but <c>TOP (100) PERCENT</c> and,
+    /// where the seek finds <paramref name="oneRow"/> at most, <c>TOP (1)</c>,
+    /// each written as a constant; a <c>SET ROWCOUNT</c> is none (probed
+    /// 2026-12-28 against SQL Server 2025, <c>tools/concurrency</c>,
+    /// <c>top-writes</c>).
+    /// </summary>
+    private static bool ReadsAheadOfTop(DmlTopLimit? top, bool oneRow) =>
+        top is { } limit && !(limit.Percent ? limit.Written == 100 : oneRow && limit.Written == 1);
+
+    /// <summary>
     /// The shape <see cref="WhereIsClusteredKeySeek"/> describes, over
     /// <paramref name="conjuncts"/> read against <paramref name="source"/>,
-    /// each column's value side judged by <paramref name="stable"/>.
+    /// each column's value side judged by <paramref name="stable"/>, under a
+    /// <paramref name="top"/> that leaves the read with the write.
     /// </summary>
-    private static bool IsClusteredKeySeek(HeapTable table, FromSource source, List<BooleanExpression> conjuncts, Func<Expression, bool> stable)
+    private static bool IsClusteredKeySeek(HeapTable table, FromSource source, List<BooleanExpression> conjuncts, Func<Expression, bool> stable, DmlTopLimit? top)
     {
         if (KeyLockGroup.RowGroupOf(table) is not { } clustered)
             return false;
@@ -6150,7 +6164,7 @@ internal sealed partial class Selection
             if (!seeked.Contains(ordinal) && (prefix == keys.Length || keys[prefix] != ordinal))
                 return false;
         }
-        return prefix != 0 || ranged.Contains(keys[0]);
+        return (prefix != 0 || ranged.Contains(keys[0])) && !ReadsAheadOfTop(top, oneRow: prefix == keys.Length && clustered.IsUnique);
 
         static bool SeeksColumn(FromSource source, Expression columnSide, Expression valueSide, Func<Expression, bool> stable, out int ordinal) =>
             TryIdentifyIndexableColumn(source, columnSide, out ordinal) && stable(valueSide);
