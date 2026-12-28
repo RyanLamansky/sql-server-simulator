@@ -891,4 +891,19 @@ public sealed class GraphTableTests
         _ = sim.ExecuteNonQuery("alter security policy p with (state = off)");
         AreEqual("6", Rows(sim, "select count(*) from N n1, E for path e, N for path n2 where match(shortest_path(n1(-(e)->n2)+))"));
     }
+
+    /// <summary>A column called as a pseudo-column is reached by its delimited name alone, and the bare word never reaches it (probed 2026-12-28 against SQL Server 2025).</summary>
+    [TestMethod]
+    public void AColumnNamedAsAPseudoColumn()
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches(
+            "create table g (id int, [$node_id] int) as node; create table o ([$node_id] int, [$identity] int, k int identity(7, 1))",
+            "insert g (id, [$node_id]) values (1, 5); insert o ([$node_id], [$identity]) values (2, 3)");
+        AreEqual("node 5", sim.ExecuteScalar("select concat_ws(' ', json_value($node_id, '$.type'), [$node_id]) from g where [$node_id] = 5"));
+        AreEqual("2 3 7", sim.ExecuteScalar("select concat_ws(' ', [$node_id], [$identity], $identity) from o"));
+        _ = sim.AssertSqlError("select $node_id from o", 207);
+        _ = sim.AssertSqlError("select d.$node_id from (select [$node_id] from g) d", 207);
+        AreEqual(5, sim.ExecuteScalar("select d.[$node_id] from (select * from g) d"));
+    }
 }

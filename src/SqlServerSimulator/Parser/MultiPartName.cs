@@ -54,6 +54,13 @@ internal readonly struct MultiPartName
     public readonly bool LeafDelimited;
 
     /// <summary>
+    /// Whether the text names a pseudo-column (<c>$node_id</c>,
+    /// <c>$identity</c>), which is never a column called that: one is only
+    /// <c>[$node_id]</c> (probed 2026-12-28 against SQL Server 2025).
+    /// </summary>
+    public bool IsPseudoColumn => this.FromText && !this.LeafDelimited && this.Leaf.StartsWith('$');
+
+    /// <summary>
     /// Whether the name was read from the statement's text rather than built
     /// by the simulator (MATCH's desugared equalities name a graph table's
     /// hidden internal columns, which a written name may not).

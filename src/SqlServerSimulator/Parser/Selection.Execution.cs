@@ -64,6 +64,7 @@ internal sealed partial class Selection
         // ordinal check is made once here and each source's once per source.
         var leaf = name.Leaf;
         var leafOrdinal = BuiltInToken.IsOrdinalComparable(leaf);
+        var pseudoColumn = name.IsPseudoColumn;
         if (name.ImmediateQualifier is not null)
         {
             for (var s = 0; s < sources.Length; s++)
@@ -73,7 +74,7 @@ internal sealed partial class Selection
                 if (name.Count >= 3 && !sources[s].AnswersPrefix(name, name.Count - 1))
                     return (-1, -1);
                 var ordinal = leafOrdinal && sources[s].ColumnNamesAreOrdinalComparable();
-                for (var c = 0; c < sources[s].ColumnNames.Length; c++)
+                for (var c = 0; c < sources[s].ColumnNames.Length && !pseudoColumn; c++)
                 {
                     if (sources[s].IsColumn(c, leaf, ordinal))
                         return (s, c);
@@ -92,7 +93,7 @@ internal sealed partial class Selection
         var foundSource = -1;
         var foundColumn = -1;
         var matches = 0;
-        for (var s = 0; s < sources.Length; s++)
+        for (var s = 0; s < sources.Length && !pseudoColumn; s++)
         {
             var ordinal = leafOrdinal && sources[s].ColumnNamesAreOrdinalComparable();
             for (var c = 0; c < sources[s].ColumnNames.Length; c++)
@@ -1773,7 +1774,7 @@ internal sealed partial class Selection
                     // A graph pseudo-column is read as itself, the column real
                     // asks SELECT on, rather than the hidden ones it renders
                     // from (probed 2026-10-11 against SQL Server 2025).
-                    if (sources[s].IsColumn(c, name.Leaf, ordinal)
+                    if ((!name.IsPseudoColumn && sources[s].IsColumn(c, name.Leaf, ordinal))
                         || (!name.LeafDelimited && GraphColumns.IsPseudoColumnFor(sources[s].ColumnNames[c], name.Leaf)))
                     {
                         matchSource = s;
