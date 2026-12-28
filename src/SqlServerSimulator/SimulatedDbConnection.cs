@@ -169,6 +169,9 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
     /// </summary>
     internal bool FmtOnly;
 
+    /// <summary>The code paths an <c>sp_describe_first_result_set</c> in progress follows through its batch, described under <see cref="FmtOnly"/>; null otherwise.</summary>
+    internal FirstResultSetPaths? DescribedPaths;
+
     /// <summary>
     /// Session-scoped <c>NOCOUNT</c> setting: while <see langword="true"/>
     /// (toggled by top-level <c>SET NOCOUNT ON|OFF</c>, default off) a

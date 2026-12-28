@@ -36,6 +36,9 @@ internal sealed class ScalarSubqueryExpression(Selection inner) : Expression
 
     public override SqlValue Run(RuntimeContext runtime)
     {
+        // A variable assigned under SET FMTONLY ON reads no table.
+        if (runtime.Batch.Connection.FmtOnly)
+            return SqlValue.Null(this.Inner.Schema[0]);
         PermissionEnforcement.CheckSubqueryReads(runtime.Batch, this.Inner);
         var memo = UncorrelatedSubqueryCache.Open(runtime, this, replaysByKey: true);
         if (memo.Result is { } cached)

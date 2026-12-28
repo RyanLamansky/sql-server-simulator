@@ -37,8 +37,7 @@ partial class Simulation
     /// <summary>
     /// <c>sp_describe_first_result_set @tsql [, @params [, @browse_information_mode]]</c>
     /// — one row per column of the first result set <c>@tsql</c> would return,
-    /// found by running it under <c>SET FMTONLY ON</c> (a SELECT yields its
-    /// metadata and no rows, and a data-modifying statement is suppressed).
+    /// found by walking it under <c>SET FMTONLY ON</c>.
     /// A batch that doesn't compile reports its errors followed by Msg 11501,
     /// and one with no result set describes nothing. Column shapes and values
     /// probed 2026-09-24 against SQL Server 2025; browse information (the
@@ -87,23 +86,83 @@ partial class Simulation
     /// The engine <c>sp_describe_first_result_set</c> and
     /// <c>sys.dm_exec_describe_first_result_set</c> share: one row per column
     /// of the first result set <paramref name="tsql"/> would return, found by
-    /// running it under <c>SET FMTONLY ON</c> (a SELECT yields its metadata
-    /// and no rows, and a data-modifying statement is suppressed), and none
-    /// when it has no result set. A batch — or a parameter declaration list —
-    /// that doesn't compile raises its errors followed by Msg 11501.
+    /// walking it under <c>SET FMTONLY ON</c>, and none when it has no result
+    /// set. Every code path counts (<see cref="FirstResultSetPaths"/>): the
+    /// first sets of all of them must have one shape, and a path an object's
+    /// absence ends counts only where every other ends so too. A batch — or a
+    /// parameter declaration list — that doesn't compile raises its errors
+    /// followed by Msg 11501.
     /// </summary>
     internal List<SqlValue[]> DescribeFirstResult(BatchContext batch, string tsql, SqlValue? parameters)
     {
+        try
+        {
+            FirstResultSetPaths? paths = null;
+            var undeclared = new HashSet<string>(BatchContext.VariableNameComparer);
+            while (paths is null)
+            {
+                try
+                {
+                    paths = this.WalkDescribedBatch(batch, tsql, parameters, undeclared);
+                }
+                catch (SimulatedSqlException error) when (error.Number == 137 && UndeclaredName(error) is { } name && undeclared.Add(name))
+                {
+                    // A name no declaration gives is a parameter, which the
+                    // walk declares as it meets one, all but a few sites
+                    // reading their variables some other way.
+                }
+            }
+            return paths switch
+            {
+                { Sets.Count: not 0 } => DescribeCommonShape(paths.Sets, batch.CurrentDatabase.Name),
+                { ReachesEnd: true } => [],
+                { Missed: { } missed } => throw missed,
+                _ => throw SimulatedSqlException.DescribedBatchNeverEnds(),
+            };
+        }
+        catch (SimulatedSqlException refusal) when (refusal.Number is >= DescribeRefusalFirst and <= DescribeRefusalLast)
+        {
+            foreach (var entry in refusal.Errors)
+                (entry.LineNumber, entry.Procedure) = (1, "sp_describe_first_result_set");
+            throw;
+        }
+        catch (SimulatedSqlException error)
+        {
+            // An object that isn't there ends a path as it runs, so that
+            // every path fails (Msg 11529); anything else is a compile error.
+            // The follow-up reports the line of the error it follows, and a
+            // name miss, found while running the batch, names the procedure on
+            // both (probed 2026-09-28 against SQL Server 2025).
+            var missing = error.Number is 208 or 2812;
+            var followUp = missing ? SimulatedSqlException.MetadataCouldNotBeDetermined() : SimulatedSqlException.BatchCouldNotBeAnalyzed();
+            var last = error.Errors[^1];
+            foreach (var entry in missing ? [.. error.Errors] : (List<SimulatedError>)[])
+                entry.Procedure = "sp_describe_first_result_set";
+            followUp.ResolveDiagnostics(0, last.LineNumber, missing ? "sp_describe_first_result_set" : last.Procedure);
+            throw SimulatedSqlException.Aggregate([error, followUp]);
+        }
+    }
+
+    /// <summary>
+    /// Walks <paramref name="tsql"/> under <c>SET FMTONLY ON</c>, following
+    /// its code paths to their first result sets, <paramref name="undeclared"/>
+    /// taking each name nothing declares.
+    /// </summary>
+    private FirstResultSetPaths WalkDescribedBatch(BatchContext batch, string tsql, SqlValue? parameters, HashSet<string> undeclared)
+    {
         var connection = batch.Connection;
-        var savedFmtOnly = connection.FmtOnly;
-        connection.FmtOnly = true;
+        var (savedFmtOnly, savedPaths, savedDeduction) = (connection.FmtOnly, connection.DescribedPaths, UndeclaredParameterDeduction.Current);
         // Describing runs nothing, so it opens no IMPLICIT_TRANSACTIONS
         // transaction (probed 2026-09-28 against SQL Server 2025), where a
         // SET FMTONLY ON query does.
         var savedImplicitTransactions = connection.ImplicitTransactions;
         connection.ImplicitTransactions = false;
+        connection.FmtOnly = true;
+        var paths = connection.DescribedPaths = new();
+        // The deduction settles the pairs an undeclared parameter's
+        // placeholder type would clash in.
+        var deduction = UndeclaredParameterDeduction.Current = new(undeclared);
         using var ownRows = connection.ReadsRowsItself();
-        SimulatedQueryResult? first = null;
         try
         {
             var declared = new Dictionary<string, VariableSlot>(BatchContext.VariableNameComparer);
@@ -118,55 +177,28 @@ partial class Simulation
                 }
                 tables = EmptyTableValuedParameters(declarations, batch);
             }
+            foreach (var name in undeclared)
+                declared[name] = new VariableSlot(SqlType.Int32, declaredMaxLength: null, SqlValue.Null(SqlType.Int32), parameter: null);
 
-            foreach (var outcome in this.ExecuteDynamicBatch(batch, tsql, declared, tableVariables: tables))
+            foreach (var outcome in this.ExecuteDynamicBatch(batch, tsql, declared, tableVariables: tables, describedParameters: deduction))
             {
-                if (outcome is SimulatedQueryResult result)
-                {
-                    first = result;
-                    break;
-                }
-
-                // A CLR procedure ahead of the first result set ends the
-                // question outright, however the batch runs on past errors.
-                if (outcome is SimulatedErrorOutcome { Exception.Number: 11515 } unanswerable)
-                    throw unanswerable.Exception.CopyOfError();
+                // A refusal to describe ends the question outright, however
+                // the batch runs on past errors.
+                if (outcome is SimulatedErrorOutcome { Exception: { Number: >= DescribeRefusalFirst and <= DescribeRefusalLast } refusal })
+                    throw refusal.CopyOfError();
             }
-        }
-        catch (SimulatedSqlException error) when (error.Number != 11515)
-        {
-            // A name that resolves only at run time is the metadata question
-            // every path fails (Msg 11529); anything else is a compile error.
-            // The follow-up reports the line of the error it follows, and a
-            // name miss, found while running the batch, names the procedure on
-            // both (probed 2026-09-28 against SQL Server 2025).
-            var followUp = error.Number == 208 ? SimulatedSqlException.MetadataCouldNotBeDetermined() : SimulatedSqlException.BatchCouldNotBeAnalyzed();
-            var last = error.Errors[^1];
-            if (error.Number == 208)
-            {
-                foreach (var entry in error.Errors)
-                {
-                    if (entry.Procedure.Length == 0)
-                        entry.Procedure = "sp_describe_first_result_set";
-                }
-            }
-            followUp.ResolveDiagnostics(0, last.LineNumber, error.Number == 208 ? "sp_describe_first_result_set" : last.Procedure);
-            throw SimulatedSqlException.Aggregate([error, followUp]);
+            return paths;
         }
         finally
         {
-            connection.FmtOnly = savedFmtOnly;
+            (connection.FmtOnly, connection.DescribedPaths, UndeclaredParameterDeduction.Current) = (savedFmtOnly, savedPaths, savedDeduction);
             connection.ImplicitTransactions = savedImplicitTransactions;
         }
-
-        var rows = new List<SqlValue[]>();
-        if (first is not null)
-        {
-            for (var i = 0; i < first.Schema.Length; i++)
-                rows.Add(DescribeColumn(first, i, batch.CurrentDatabase.Name));
-        }
-        return rows;
     }
+
+    // Msg 11509 to 11530, the reasons a batch that compiles isn't described.
+    private const int DescribeRefusalFirst = 11509;
+    private const int DescribeRefusalLast = 11530;
 
     private static readonly VarcharSqlType Float16DescribeType = VarcharSqlType.Get(-1, Collation.Get("Latin1_General_100_BIN2_UTF8"), Coercibility.Implicit);
 

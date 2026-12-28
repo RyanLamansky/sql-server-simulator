@@ -2176,8 +2176,17 @@ internal sealed partial class BatchContext
     /// </summary>
     public void BumpRowStamp() => this.CurrentRowStamp++;
 
+    /// <summary>
+    /// <c>SET FMTONLY</c> as the batch began, which it goes back to where a
+    /// name of the batch's own that doesn't resolve ends it, alone among the
+    /// options the batch set (probed 2026-12-28 against SQL Server 2025).
+    /// Null for a body, whose end takes every option back.
+    /// </summary>
+    public readonly bool? FmtOnlyAtStart;
+
     public BatchContext(SimulatedDbCommand command)
     {
+        this.FmtOnlyAtStart = command.Connection!.FmtOnly;
         this.CallerStreams = true;
         this.StreamsResultRows = command.StreamsResultRows;
         this.DiscardsResultRows = command.DiscardsResultRows;

@@ -663,6 +663,9 @@ partial class Simulation
             yield break;
         }
 
+        if (CallIsDescribed(batch, resultSets, runsVariable: false))
+            yield break;
+
         // A synonym target expands to its base before resolution, so a synonym
         // over a missing procedure reports Msg 2812 naming the base — real's
         // wording (the synonym name never appears in that message). The synonym
@@ -723,6 +726,9 @@ partial class Simulation
             procedure = procedure.Numbered?.GetValueOrDefault(groupNumber)
                 ?? throw SimulatedSqlException.CouldNotFindStoredProcedure(procName.WithoutOmittedLeading().Written);
         }
+
+        if (batch.Connection.DescribedPaths is { } paths && !paths.Walks(procedure))
+            yield break;
 
         // Only the procedure's code knows what a CLR procedure returns, so a
         // metadata-only run (sp_describe_first_result_set) can't answer it

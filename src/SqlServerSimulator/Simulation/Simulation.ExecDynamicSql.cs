@@ -120,7 +120,7 @@ partial class Simulation
         }
         var resultSets = ParseExecuteOptions(batch, insertExecSource, characterStringForm: true);
 
-        if (batch.IsSkipping)
+        if (batch.IsSkipping || CallIsDescribed(batch, resultSets, runsVariable: operands.Exists(static operand => operand.Slot is not null)))
             yield break;
 
         var connection = batch.Connection;
@@ -224,9 +224,11 @@ partial class Simulation
         // first argument obliges every later one to be named too.
         var sawNamedArgument = false;
         var sqlRaw = SqlValue.Null(SqlType.NVarchar);
+        var runsVariable = false;
         if (prepared is null)
         {
             sawNamedArgument = TryConsumeSpExecuteSqlArgumentName(context) is not null;
+            runsVariable = context.Token is AtPrefixedString;
             (sqlRaw, _) = ParseSpExecuteSqlValueArg(context, batch);
         }
         var sqlValue = sqlRaw.CoerceTo(NVarcharSqlType.Get(-1, Collation.Baseline, Coercibility.CoercibleDefault));
@@ -281,7 +283,7 @@ partial class Simulation
 
         var resultSets = ParseExecuteOptions(batch, insertExecSource);
 
-        if (batch.IsSkipping)
+        if (batch.IsSkipping || CallIsDescribed(batch, resultSets, runsVariable))
             yield break;
 
         // A prepared statement declares its parameters, none for an empty or

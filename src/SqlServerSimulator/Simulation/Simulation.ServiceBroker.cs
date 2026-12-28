@@ -1132,11 +1132,20 @@ partial class Simulation
         for (var i = 0; i < items.Count; i++)
             schema[i] = items[i].Expression.GetSqlType(batch, QueueColumnType);
         into?.RequireAssignable(items.ConvertAll(static item => item.Expression), schema, context.Batch);
-        if (batch.IsSkipping)
+        // SET FMTONLY ON asks for the columns, which the queue must be there for.
+        var describes = batch.Connection.FmtOnly && !assigns && into is null;
+        if (batch.IsSkipping && !describes)
             return NoBrokerCount;
 
         if (!batch.TryResolveQueue(queueName, out var queue))
             throw SimulatedSqlException.InvalidObjectName(queueName, 12);
+        var names = items.ConvertAll(static item => item.Name).ToArray();
+        bool[] nullability = [.. items.Select(item => item.Expression is not Reference reference
+            || Array.Find(columns, column => collation.Equals(column.Name, reference.Name)) is not { } column || column.Nullable
+            // The names, which it looks up by their ids (probed 2026-12-28).
+            || column.Name.EndsWith("_name", StringComparison.Ordinal))];
+        if (batch.IsSkipping)
+            return new SimulatedSqlResultSet(schema, names, new List<byte[]>()) { ColumnNullability = nullability };
         RequireQueueReceive(batch, queue, 42);
         var runtime = new RuntimeContext(NoColumnResolver, batch);
         long? limit = null;
@@ -1152,7 +1161,7 @@ partial class Simulation
         // A failure from here on sends the statement's empty result set
         // ahead of a CATCH block's output.
         if (!assigns && into is null)
-            batch.CurrentStatement.ClientOutputShape = (schema, [.. items.Select(static item => item.Name)]);
+            batch.CurrentStatement.ClientOutputShape = (schema, names);
         Guid? filterId = null;
         if (filter is not null)
         {
@@ -1205,12 +1214,7 @@ partial class Simulation
         }
         if (assigns || into is not null)
             return new SimulatedNonQuery(received.Count, countsRowsReturned: into is null);
-        return new SimulatedSqlResultSet(schema, [.. items.Select(static item => item.Name)], rows)
-        {
-            RecordsAffected = rows.Count,
-            ColumnNullability = [.. items.Select(item => item.Expression is not Reference reference
-                || Array.Find(columns, column => collation.Equals(column.Name, reference.Name)) is not { } column || column.Nullable)],
-        };
+        return new SimulatedSqlResultSet(schema, names, rows) { RecordsAffected = rows.Count, ColumnNullability = nullability };
     }
 
     /// <summary>Reads <c>, TIMEOUT n</c> after a <c>WAITFOR (…)</c>, -1 (wait for ever) when absent.</summary>

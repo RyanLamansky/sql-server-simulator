@@ -218,7 +218,7 @@ partial class Simulation
                     expr = Expression.AssignName(expr, context.GetNextRequired<Name>());
                     context.MoveNextOptional();
                     break;
-                case Name aliasName:
+                case Name aliasName when aliasName is not UnquotedString { IsLabelDeclaration: true }:
                     expr = Expression.AssignName(expr, aliasName);
                     context.MoveNextOptional();
                     break;
@@ -773,7 +773,7 @@ partial class Simulation
                     expr = Expression.AssignName(expr, context.GetNextRequired<Name>());
                     context.MoveNextOptional();
                     break;
-                case Name aliasName:
+                case Name aliasName when aliasName is not UnquotedString { IsLabelDeclaration: true }:
                     expr = Expression.AssignName(expr, aliasName);
                     context.MoveNextOptional();
                     break;

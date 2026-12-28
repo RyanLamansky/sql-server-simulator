@@ -1115,6 +1115,7 @@ internal static partial class BuiltInResources
         ("dm_db_stats_properties", -644579219, "IF", 2),
         ("dm_exec_cursors", -838405656, "IF", 1),
         ("dm_exec_describe_first_result_set", -442122219, "IF", 3),
+        ("dm_exec_describe_first_result_set_for_object", -725825450, "IF", 2),
         ("dm_exec_input_buffer", -757872378, "IF", 2),
         ("dm_exec_plan_attributes", -69842288, "IF", 1),
         ("dm_exec_query_plan", -430121581, "IF", 1),

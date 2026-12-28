@@ -28,6 +28,9 @@ internal sealed class UndeclaredParameterDeduction(HashSet<string> names)
     [ThreadStatic]
     internal static UndeclaredParameterDeduction? Current;
 
+    /// <summary>The parameters no declaration names, each joining as the batch first meets it.</summary>
+    public readonly HashSet<string> Names = names;
+
     /// <summary>Each deduced parameter's type, and whether it spells as <c>numeric</c>.</summary>
     public readonly Dictionary<string, (SqlType Type, bool Numeric)> Deduced = new(BatchContext.VariableNameComparer);
 
@@ -170,7 +173,7 @@ internal sealed class UndeclaredParameterDeduction(HashSet<string> names)
     /// </summary>
     public VariableSlot DeclareParameter(string name)
     {
-        _ = names.Add(name);
+        _ = this.Names.Add(name);
         return new VariableSlot(SqlType.Int32, declaredMaxLength: null, SqlValue.Null(SqlType.Int32), parameter: null);
     }
 
@@ -178,7 +181,7 @@ internal sealed class UndeclaredParameterDeduction(HashSet<string> names)
     {
         while (source is Parenthesized parenthesized)
             source = parenthesized.Wrapped;
-        return source is VariableReference variable && names.Contains(variable.VariableName) ? variable.VariableName : null;
+        return source is VariableReference variable && this.Names.Contains(variable.VariableName) ? variable.VariableName : null;
     }
 
     private void Record(string name, (SqlType? Type, bool Numeric) implied)

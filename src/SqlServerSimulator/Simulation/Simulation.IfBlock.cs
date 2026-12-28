@@ -134,6 +134,10 @@ partial class Simulation
             yield return StatementDone(batch, StatementDoneKind.Condition);
         }
         var thenSkip = !condResult && !walksBoth;
+        // Where the batch is described, each branch is a path from here.
+        var paths = walksBoth ? connection.DescribedPaths : null;
+        var openBefore = paths?.Open == true;
+        var openAfterThen = openBefore;
 
         var hadElse = false;
         batch.ShowplanRefusalLine ??= 0;
@@ -145,7 +149,10 @@ partial class Simulation
             foreach (var o in DispatchOneStatement(batch, afterUnterminatedStatement: false, atBatchStart: false))
                 yield return o;
 
+            openAfterThen = paths?.Open == true;
+            _ = paths?.Open = openBefore;
             hadElse = TryConsumeSeparatorsBeforeElse(context);
+            _ = paths?.ElseBranches += hadElse ? 1 : 0;
             if (hadElse)
             {
                 // FIPS_FLAGGER flags an IF at its ELSE, naming line -1; one
@@ -182,6 +189,9 @@ partial class Simulation
             batch.BlockDepth--;
             batch.StatementNesting -= IfNestingCost;
         }
+
+        _ = paths?.Open |= openAfterThen;
+        _ = paths?.ElseBranches -= hadElse ? 1 : 0;
 
         // Probe-confirmed: an IF whose cond was false and which has no ELSE
         // resets @@ROWCOUNT to 0 (the IF "completes" without dispatching
@@ -407,9 +417,11 @@ partial class Simulation
             else if (connection.FmtOnly)
             {
                 // The condition isn't run under SET FMTONLY ON, and the body is
-                // walked once.
+                // walked once; a described batch has a path around it.
+                var openAround = connection.DescribedPaths?.Open == true;
                 foreach (var o in DispatchOneStatement(batch, afterUnterminatedStatement: false, atBatchStart: false))
                     yield return o;
+                _ = connection.DescribedPaths?.Open |= openAround;
             }
             else
             {

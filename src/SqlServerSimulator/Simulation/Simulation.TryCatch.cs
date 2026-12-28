@@ -91,6 +91,10 @@ partial class Simulation
         batch.InFlightError = null;
         batch.ErrorSignaled = false;
 
+        // A described batch's CATCH is a path from where its TRY opens.
+        var paths = batch.IsSkipping ? null : batch.Connection.DescribedPaths;
+        var openBefore = paths?.Open == true;
+
         batch.TryFrameDepth++;
         var outerShowplanRefusal = batch.ShowplanRefusalLine;
         batch.ShowplanRefusalLine ??= tryBegin!.LineNumber;
@@ -190,6 +194,8 @@ partial class Simulation
             var wasSkipModeFlag = batch.SkipModeFlag;
             batch.SkipModeFlag = !batch.Connection.FmtOnly || batch.IsSkipping;
             batch.CatchDepth++;
+            var openAfterTry = paths?.Open == true;
+            _ = paths?.Open = openBefore;
             try
             {
                 foreach (var o in DispatchStatementsUntil(batch, endKeyword: Keyword.End))
@@ -199,6 +205,7 @@ partial class Simulation
             {
                 batch.CatchDepth--;
                 batch.SkipModeFlag = wasSkipModeFlag;
+                _ = paths?.Open |= openAfterTry;
                 batch.StatementNesting -= IfNestingCost;
             }
         }

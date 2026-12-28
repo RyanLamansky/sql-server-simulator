@@ -1238,6 +1238,102 @@ internal sealed class ParserContext(SimulatedDbCommand command, BatchContext bat
         this.commandText[startIndex..(this.Token?.StartIndex ?? this.commandText.Length)].TrimEnd();
 
     /// <summary>
+    /// Whether the statement from <paramref name="startIndex"/> to the last
+    /// token read names a temporary table, a <c>SELECT</c>'s <c>INTO</c>
+    /// destination apart.
+    /// </summary>
+    public bool NamesTemporaryTable(int startIndex)
+    {
+        var index = startIndex;
+        Token? first = null, previous = null;
+        while (index < this.PreviousTokenEnd
+            && Tokenizer.NextTokenPastBlanks(this.commandText, ref index, this.CurrentDatabase.Collation, this.QuotedIdentifiers, this.CurrentDatabase.CompatibilityLevel) is { } token)
+        {
+            first ??= token;
+            if (token is Name { Value: ['#', ..] }
+                && !(previous is ReservedKeyword { Keyword: Keyword.Into } && first is ReservedKeyword { Keyword: Keyword.Select or Keyword.With }))
+            {
+                return true;
+            }
+            previous = token;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Whether the columns of the query from <paramref name="startIndex"/> to
+    /// the last token read take their values from any of
+    /// <paramref name="variables"/>: one standing in a select list, but for
+    /// what a <c>CAST</c> or <c>CONVERT</c> gives a type of its own, a row
+    /// limit, a <c>CASE</c> or <c>IIF</c> only tests, and a subquery reads
+    /// past its own list (probed 2026-12-28 against SQL Server 2025).
+    /// </summary>
+    public bool ColumnsReadAny(HashSet<string> variables, int startIndex)
+    {
+        var index = startIndex;
+        // Per open parenthesis, and per CASE: whether what stands there goes
+        // into a column, whether a comma changes that (an IIF's test), and
+        // whether a CASE opened it.
+        var open = new Stack<(bool Counts, bool AfterComma, bool IsCase)>();
+        open.Push((false, false, false));
+        Token? previous = null;
+        while (index < this.PreviousTokenEnd
+            && Tokenizer.NextTokenPastBlanks(this.commandText, ref index, this.CurrentDatabase.Collation, this.QuotedIdentifiers, this.CurrentDatabase.CompatibilityLevel) is { } token)
+        {
+            var (counts, afterComma, isCase) = open.Peek();
+            switch (token)
+            {
+                case AtPrefixedString { Value: var name } when counts && variables.Contains(name):
+                    return true;
+                case Operator { Character: '(' }:
+                    open.Push(previous switch
+                    {
+                        ReservedKeyword { Keyword: Keyword.Convert or Keyword.Over or Keyword.Top or Keyword.Try_Convert } => (false, false, false),
+                        Name { Value: var function } when BuiltInToken.EqualsAny(function, "CAST", "PARSE", "TRY_CAST", "TRY_PARSE") => (false, false, false),
+                        Name { Value: var function } when BuiltInToken.EqualsAny(function, "CHOOSE", "IIF") => (false, counts, false),
+                        _ => (counts, counts, false),
+                    });
+                    break;
+                case Operator { Character: ')' } when open.Count > 1:
+                    _ = open.Pop();
+                    break;
+                case Operator { Character: ',' } when counts != afterComma && !isCase:
+                    Replace((afterComma, afterComma, false));
+                    break;
+                case ReservedKeyword { Keyword: Keyword.Case }:
+                    open.Push((false, counts, true));
+                    break;
+                case ReservedKeyword { Keyword: Keyword.End } when isCase:
+                    _ = open.Pop();
+                    break;
+                case ReservedKeyword { Keyword: Keyword.When } when isCase:
+                    Replace((false, afterComma, true));
+                    break;
+                case ReservedKeyword { Keyword: Keyword.Else or Keyword.Then } when isCase:
+                    Replace((afterComma, afterComma, true));
+                    break;
+                // A subquery's list counts where the subquery itself does.
+                case ReservedKeyword { Keyword: Keyword.Select } when open.Count == 1:
+                    Replace((true, true, false));
+                    break;
+                case ReservedKeyword { Keyword: Keyword.From or Keyword.Where or Keyword.Group or Keyword.Having or Keyword.Order or Keyword.For or Keyword.Option } when !isCase:
+                    Replace((false, false, false));
+                    break;
+                default:
+                    break;
+            }
+            previous = token;
+        }
+        return false;
+
+        void Replace((bool Counts, bool AfterComma, bool IsCase) state)
+        {
+            _ = open.Pop();
+            open.Push(state);
+        }
+    }
+
+    /// <summary>
     /// The expression from <paramref name="startIndex"/> to <see cref="Token"/>,
     /// as <see cref="SourceTextFrom"/> slices it, in the form real stores in a
     /// CHECK (a <paramref name="predicate"/>), DEFAULT or computed column's

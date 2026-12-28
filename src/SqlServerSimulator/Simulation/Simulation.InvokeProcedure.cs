@@ -204,6 +204,14 @@ partial class Simulation
             }
             if (boundValues[i] is not null && !boundIsDefault[i])
                 continue;
+            // Describing a call asks for no argument (probed 2026-12-28
+            // against SQL Server 2025).
+            if (param.Default is null && outerBatch.Connection.DescribedPaths is not null)
+            {
+                boundValues[i] = SqlValue.Null(param.Type);
+                boundIsDefault[i] = false;
+                continue;
+            }
             if (param.Default is null)
                 throw BindingError(SimulatedSqlException.ProcedureExpectsParameter(procedure.Name, param.Name));
             // Defaults are re-evaluated per call in the outer batch's

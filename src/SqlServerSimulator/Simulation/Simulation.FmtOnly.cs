@@ -35,6 +35,9 @@ partial class Simulation
     private static FmtOnlyTreatment TreatmentUnderFmtOnly(ParserContext context, bool atBatchStart) => context.Token switch
     {
         Operator { Character: '(' } => FmtOnlyTreatment.Describe,
+        UnquotedString when BrokerStatementAt(context) is not BrokerStatement.None and var broker =>
+            broker == BrokerStatement.Receive ? FmtOnlyTreatment.Describe : FmtOnlyTreatment.PassOver,
+        UnquotedString { ContextualKeyword: ContextualKeyword.Disable or ContextualKeyword.Enable or ContextualKeyword.Throw } => FmtOnlyTreatment.PassOver,
         Name or AtPrefixedString => atBatchStart && !IsLabelDeclaration(context) ? FmtOnlyTreatment.Walk : FmtOnlyTreatment.PassOver,
         ReservedKeyword { Keyword: var keyword } => keyword switch
         {
@@ -56,13 +59,14 @@ partial class Simulation
                 _ => FmtOnlyTreatment.PassOver,
             },
             Keyword.Update => OpensUpdateStatistics(context) ? FmtOnlyTreatment.PassOver : FmtOnlyTreatment.Describe,
+            Keyword.WaitFor => BrokerStatementAt(context) == BrokerStatement.WaitForReceive ? FmtOnlyTreatment.Describe : FmtOnlyTreatment.PassOver,
             _ => FmtOnlyTreatment.PassOver,
         },
         _ => FmtOnlyTreatment.PassOver,
     };
 
     /// <summary>
-    /// Describes the query or data-modifying statement at the cursor: a query
+    /// Describes the query, data-modifying statement or <c>RECEIVE</c> at the cursor: a query
     /// answers its metadata with no rows — an assignment sends none, and
     /// assigns where it reads no table — and a write parses in skip mode, so
     /// its syntax errors still surface, and closes as real closes the
@@ -72,7 +76,7 @@ partial class Simulation
     {
         var context = batch.Parser;
         var connection = context.Connection;
-        if (context.Token is not ReservedKeyword { Keyword: Keyword.Insert or Keyword.Update or Keyword.Delete or Keyword.Merge } write)
+        if (context.Token is Operator or ReservedKeyword { Keyword: Keyword.Select })
         {
             var metadataSelection = connection.NoBrowseTable ? ParseSelectStatement(context, browse: true) : Selection.Parse(context, QueryScope.Statement);
             if (connection.NoBrowseTable && metadataSelection.IsSetOperationResult)
@@ -114,16 +118,19 @@ partial class Simulation
         SimulatedStatementOutcome suppressed;
         try
         {
-            switch (write.Keyword)
+            switch (context.Token)
             {
-                case Keyword.Insert:
+                case ReservedKeyword { Keyword: Keyword.Insert }:
                     suppressed = RunMutation(context, ParseInsert);
                     break;
-                case Keyword.Update:
+                case ReservedKeyword { Keyword: Keyword.Update }:
                     suppressed = RunMutation(context, ParseUpdate);
                     break;
-                case Keyword.Delete:
+                case ReservedKeyword { Keyword: Keyword.Delete }:
                     suppressed = RunMutation(context, ParseDelete);
+                    break;
+                case var receive when receive is not ReservedKeyword { Keyword: Keyword.Merge }:
+                    suppressed = RunBrokerStatement(context, BrokerStatementAt(context));
                     break;
                 default:
                     suppressed = RunMutation(context, ParseMerge);
@@ -224,9 +231,19 @@ partial class Simulation
             foreach (var outcome in this.ParseExec(batch, implicitExec, insertExecSource, settledUnderFmtOnly: true))
             {
                 if (outcome is SimulatedSqlResultSet described)
+                {
                     described.ReplaceRows([]);
+                    if (batch.Connection.DescribedPaths is { } paths)
+                    {
+                        paths.Meet(described, StatementText(batch), systemProcName);
+                        continue;
+                    }
+                }
                 yield return outcome;
             }
+            // An extended procedure's rows are its own code's to know.
+            if (batch.Connection.DescribedPaths is not null && systemProcName.StartsWith("xp_", StringComparison.Ordinal))
+                throw SimulatedSqlException.DescribedExtendedProcedure(StatementText(batch), DescribedProcedure(batch));
         }
         finally
         {

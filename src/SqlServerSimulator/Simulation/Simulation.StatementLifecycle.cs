@@ -860,6 +860,8 @@ partial class Simulation
             var connection = batch.Connection;
             this.Error = ex;
             LetChangedTableNameGo(batch);
+            if (batch.FmtOnlyAtStart is { } before && before != connection.FmtOnly && !batch.IsSkipping && IsDeferredCompileError(ex) && !ex.EndedCalledBatch)
+                connection.FmtOnly = before;
             // An INSERT that fails takes back the identity value the write
             // nested in it drew (probed 2026-12-27 against SQL Server 2025).
             if (batch.CurrentStatement.NestedWriteRun is { } nested)

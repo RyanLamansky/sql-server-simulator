@@ -1413,6 +1413,61 @@ partial class SimulatedSqlException
         new("The metadata could not be determined because every code path results in an error; see previous errors for some of these.", 11529, 16, 1);
 
     /// <summary>
+    /// Mimics SQL Server errors 11509, 11511 and 11512: two paths of the
+    /// described batch send first result sets of different shapes, each named
+    /// with its procedure, a procedure's ahead of the batch's (this and the
+    /// describe refusals below probed 2026-12-28 against SQL Server 2025).
+    /// </summary>
+    internal static SimulatedSqlException DescribedSetsConflict((string Statement, string Procedure) first, (string Statement, string Procedure) second)
+    {
+        if (first.Procedure.Length == 0 && second.Procedure.Length != 0)
+            (first, second) = (second, first);
+        const string start = "The metadata could not be determined because the statement";
+        return (first.Procedure.Length, second.Procedure.Length) switch
+        {
+            (0, _) => new($"{start} '{first.Statement}' is not compatible with the statement '{second.Statement}'.", 11509, 16, 1),
+            (_, 0) => new($"{start} '{first.Statement}' in procedure '{first.Procedure}' is not compatible with the statement '{second.Statement}' in the main batch.", 11511, 16, 1),
+            _ => new($"{start} '{first.Statement}' in procedure '{first.Procedure}' is not compatible with the statement '{second.Statement}' in procedure '{second.Procedure}'.", 11512, 16, 1),
+        };
+    }
+
+    /// <summary>Mimics SQL Server errors 11513 and 11514: a described path runs text only its execution knows.</summary>
+    internal static SimulatedSqlException DescribedDynamicSql(string statement, string procedure) => procedure.Length == 0
+        ? new($"The metadata could not be determined because statement '{statement}' contains dynamic SQL.  Consider using the WITH RESULT SETS clause to explicitly describe the result set.", 11513, 16, 1)
+        : new($"The metadata could not be determined because statement '{statement}' in procedure '{procedure}'  contains dynamic SQL.  Consider using the WITH RESULT SETS clause to explicitly describe the result set.", 11514, 16, 1);
+
+    /// <summary>Mimics SQL Server errors 11519 and 11520: a described path calls an extended procedure.</summary>
+    internal static SimulatedSqlException DescribedExtendedProcedure(string statement, string procedure) =>
+        new($"The metadata could not be determined because statement '{statement}' {InProcedure(procedure)}invokes an extended stored procedure.", procedure.Length == 0 ? 11519 : 11520, 16, 1);
+
+    /// <summary>Mimics SQL Server error 11521: a described query's columns depend on a parameter nothing declares.</summary>
+    internal static SimulatedSqlException DescribedUndeclaredParameter(string statement) =>
+        new($"The metadata could not be determined because statement '{statement}' uses an undeclared parameter in a context that affects its metadata.", 11521, 16, 1);
+
+    /// <summary>Mimics SQL Server errors 11525 and 11526: a described path reads or writes a temporary table.</summary>
+    internal static SimulatedSqlException DescribedTemporaryTable(string statement, string procedure) => procedure.Length == 0
+        ? new($"The metadata could not be determined because statement '{statement}' uses a temp table.  Metadata discovery only supports temp tables when analyzing a single-statement batch.", 11525, 16, 1)
+        : new($"The metadata could not be determined because statement '{statement}' in procedure '{procedure}' uses a temp table.", 11526, 16, 1);
+
+    /// <summary>Mimics SQL Server errors 11527 and 11528: a described path sends rows of a kind describing can't read, a <c>FETCH</c>'s among them.</summary>
+    internal static SimulatedSqlException DescribedUnsupportedStatement(string statement, string procedure) =>
+        new($"The metadata could not be determined because statement '{statement}' {InProcedure(procedure)}does not support metadata discovery.", procedure.Length == 0 ? 11527 : 11528, 16, 1);
+
+    private static string InProcedure(string procedure) => procedure.Length == 0 ? "" : $"in procedure '{procedure}' ";
+
+    /// <summary>Mimics SQL Server error 11530: every path of the described batch ends in an error it raises itself.</summary>
+    internal static SimulatedSqlException DescribedBatchNeverEnds() =>
+        new("The metadata could not be determined because there are no code paths that reach the end of the batch.", 11530, 16, 1);
+
+    /// <summary>Mimics SQL Server error 11531: <c>sys.dm_exec_describe_first_result_set_for_object</c> of something that is neither a procedure nor a trigger.</summary>
+    internal static SimulatedSqlException DescribedObjectNotProcedure(int objectId) =>
+        new($"The object id '{objectId}' passed to sys.dm_exec_describe_first_result_set_for_object refers to an object which is not a T-SQL procedure or trigger.", 11531, 16, 1);
+
+    /// <summary>Mimics SQL Server error 11532: <c>sys.dm_exec_describe_first_result_set_for_object</c> of an id that names no object.</summary>
+    internal static SimulatedSqlException DescribedObjectMissing(int objectId) =>
+        new($"The object id '{objectId}' passed to sys.dm_exec_describe_first_result_set_for_object was invalid.", 11532, 16, 1);
+
+    /// <summary>
     /// Mimics SQL Server error 198: <c>FOR BROWSE</c> on a set operation.
     /// Probe-confirmed against SQL Server 2025 (2026-09-26).
     /// </summary>

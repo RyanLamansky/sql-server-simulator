@@ -1,3 +1,5 @@
+using SqlServerSimulator.Parser.Expressions;
+using SqlServerSimulator.Schemas;
 using SqlServerSimulator.Storage;
 
 namespace SqlServerSimulator.Parser;
@@ -54,11 +56,54 @@ partial class Selection
         if (tsql.IsNull)
             return [];
         var parameters = paramsExpr.Run(runtime);
+        return DescribedRows(() => batch.Connection.Simulation.DescribeFirstResult(batch, tsql.AsString, parameters));
+    }
 
+    /// <summary>
+    /// Built-in system TVF <c>sys.dm_exec_describe_first_result_set_for_object(@object_id, @include_browse_information)</c>
+    /// — what a procedure called with no argument would return first, in
+    /// <c>sys.dm_exec_describe_first_result_set</c>'s rows: an id that names
+    /// no object the caller can see answers Msg 11532, and one naming
+    /// anything but a T-SQL procedure or trigger Msg 11531 (probed 2026-12-28
+    /// against SQL Server 2025).
+    /// </summary>
+    public static Selection ParseDescribeFirstResultSetForObject(ParserContext context, string functionName)
+    {
+        var arguments = ParseSystemFunctionArguments(context, functionName, 2);
+        return new Selection(DescribeDmvSchema, DescribeDmvColumnNames,
+            hasOrderBy: false,
+            hasTopOrOffsetOrFetch: false,
+            (batch, outerResolver) =>
+            {
+                var id = arguments[0].Run(new RuntimeContext(outerResolver ?? (n => throw SimulatedSqlException.InvalidColumnName(n)), batch));
+                return DescribedRows(() => DescribeObject(batch, id.IsNull ? 0 : ScalarArguments.CoerceToInt(id)));
+            });
+    }
+
+    private static List<SqlValue[]> DescribeObject(BatchContext batch, int objectId)
+    {
+        var database = batch.CurrentDatabase;
+        if (!PermissionEnforcement.TryMetadataVisibilityPrincipal(batch, database, out var principalId)
+            || !ObjectIdIndex.TryFindSchemaObject(batch, database, objectId, out var described, out _)
+            || (principalId is { } filter && !PermissionChecker.CanViewMetadata(database, filter, described.ObjectId, described.SchemaId, ServerLoginRights.For(batch.Connection))))
+        {
+            throw SimulatedSqlException.DescribedObjectMissing(objectId);
+        }
+        return described switch
+        {
+            Procedure { ClrEntry: null } procedure => batch.Connection.Simulation.DescribeFirstResult(
+                batch, $"exec {Simulation.QuoteName(procedure.Schema.Name)}.{Simulation.QuoteName(procedure.Name)}", parameters: null),
+            Trigger { ClrEntry: null } => throw new NotSupportedException("Describing a trigger's first result set (sys.dm_exec_describe_first_result_set_for_object) isn't supported."),
+            _ => throw SimulatedSqlException.DescribedObjectNotProcedure(objectId),
+        };
+    }
+
+    private static List<byte[]> DescribedRows(Func<List<SqlValue[]>> describe)
+    {
         var rows = new List<byte[]>();
         try
         {
-            foreach (var described in batch.Connection.Simulation.DescribeFirstResult(batch, tsql.AsString, parameters))
+            foreach (var described in describe())
             {
                 var row = new SqlValue[DescribeDmvSchema.Length];
                 described.AsSpan(0, DescribedColumnCount).CopyTo(row);
@@ -97,10 +142,16 @@ partial class Selection
     /// </summary>
     private static (int Type, string Description) DescribeErrorType(int number) => number switch
     {
-        11509 => (3, "CONFLICTING_RESULTS"),
+        2812 or 11529 or 11530 => (1, "MISC"),
+        11509 or 11511 or 11512 => (3, "CONFLICTING_RESULTS"),
+        11513 or 11514 => (4, "DYNAMIC_SQL"),
+        11515 => (5, "CLR_PROCEDURE"),
+        11519 or 11520 => (7, "EXTENDED_PROCEDURE"),
         11521 => (8, "UNDECLARED_PARAMETER"),
-        11525 => (10, "TEMPORARY_TABLE"),
-        11529 => (1, "MISC"),
+        11525 or 11526 => (10, "TEMPORARY_TABLE"),
+        11527 or 11528 => (11, "UNSUPPORTED_STATEMENT"),
+        11531 => (12, "OBJECT_TYPE_NOT_SUPPORTED"),
+        11532 => (13, "OBJECT_DOES_NOT_EXIST"),
         _ => (2, "SYNTAX"),
     };
 }

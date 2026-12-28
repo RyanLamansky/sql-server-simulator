@@ -3678,7 +3678,23 @@ public sealed partial class Simulation
 
         if (connection.FmtOnly && !batch.IsSkipping)
         {
-            switch (TreatmentUnderFmtOnly(context, atBatchStart))
+            var treatment = TreatmentUnderFmtOnly(context, atBatchStart);
+            if (connection.DescribedPaths is { } paths)
+            {
+                treatment = FollowPaths(batch, paths, treatment);
+                if (treatment == FmtOnlyTreatment.Describe)
+                {
+                    DescribeOnPaths(batch, paths);
+                    yield break;
+                }
+                if (treatment == FmtOnlyTreatment.Walk && context.Token is Name or AtPrefixedString or ReservedKeyword { Keyword: Keyword.Exec or Keyword.Execute })
+                {
+                    foreach (var o in this.CallOnPaths(batch, paths, implicitExec: context.Token is not ReservedKeyword))
+                        yield return o;
+                    yield break;
+                }
+            }
+            switch (treatment)
             {
                 case FmtOnlyTreatment.Describe:
                     if (RunUnderFmtOnly(batch) is { } described)
@@ -4930,7 +4946,7 @@ public sealed partial class Simulation
                 or Keyword.Exec or Keyword.Execute or Keyword.Reconfigure or Keyword.Revert
                 or Keyword.Checkpoint or Keyword.Goto or Keyword.Bulk or Keyword.Kill
                 or Keyword.ReadText or Keyword.WriteText or Keyword.UpdateText
-                or Keyword.Backup or Keyword.Restore or Keyword.Shutdown
+                or Keyword.Backup or Keyword.Restore or Keyword.SetUser or Keyword.Shutdown
         }
         // THROW is a contextual keyword in SQL Server's grammar — added with
         // the TRY/CATCH companion feature in 2012, not in the reserved list.

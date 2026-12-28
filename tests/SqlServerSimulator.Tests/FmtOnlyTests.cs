@@ -186,4 +186,52 @@ public sealed class FmtOnlyTests
             exec sp_execute @h;
             select concat(@before, ' ', iif(object_id('made') is null, 0, 1))
             """));
+
+    /// <summary>
+    /// A batch ended by a missing name of its own leaves FMTONLY as it found
+    /// it, where one ended otherwise, or by a batch it called, leaves what it
+    /// set: SqlClient wraps a SchemaOnly command so, and the connection is of
+    /// use after its error.
+    /// </summary>
+    [TestMethod]
+    [DataRow("set fmtonly on; select * from absent", 1)]
+    [DataRow("set fmtonly on; create table #t (i int); select * from #t", 1)]
+    [DataRow("set fmtonly on; insert absent values (1)", 1)]
+    [DataRow("set fmtonly on; exec('select * from absent')", 0)]
+    [DataRow("set fmtonly on; exec absent", 0)]
+    [DataRow("set fmtonly on; declare @x int = 1/0", 0)]
+    public void AnErrorsEnd(string batch, int rowsAfter)
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("create table t (i int); insert t values (1)");
+        using var connection = sim.CreateOpenConnection();
+        _ = Throws<SimulatedSqlException>(() => connection.CreateCommand(batch).ExecuteNonQuery());
+        using var reader = connection.CreateCommand("select i from t").ExecuteReader();
+        AreEqual(rowsAfter == 1, reader.Read());
+    }
+
+    /// <summary>A batch so ended that began under FMTONLY goes back to it, having turned it off (probed 2026-12-28 against SQL Server 2025).</summary>
+    [TestMethod]
+    public void AnErrorsEnd_GoesBackToFmtOnly()
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("create table t (i int); insert t values (1)");
+        using var connection = sim.CreateOpenConnection();
+        _ = connection.CreateCommand("set fmtonly on").ExecuteNonQuery();
+        _ = Throws<SimulatedSqlException>(() => connection.CreateCommand("set fmtonly off; select * from absent").ExecuteNonQuery());
+        using var reader = connection.CreateCommand("select i from t").ExecuteReader();
+        IsFalse(reader.Read());
+    }
+
+    [TestMethod]
+    [DataRow("declare @x int = next value for s")]
+    [DataRow("declare @x int; set @x = next value for s")]
+    [DataRow("declare @x int; select @x = next value for s")]
+    [DataRow("declare @x int = (select max(i) from t)")]
+    public void AVariable_ReadsNeitherSequenceNorTable(string batch)
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("create table t (i int); insert t values (1); create sequence s as int start with 1");
+        AreEqual("<NULL> 1", sim.ExecuteScalar($"set fmtonly on; {batch}; set fmtonly off; select concat(isnull(convert(varchar(9), @x), '<NULL>'), ' ', next value for s)"));
+    }
 }

@@ -203,6 +203,9 @@ internal sealed class NextValueFor : Expression
         var batch = runtime.Batch;
         if (this.missingAtDraw is { } missing)
             throw SimulatedSqlException.InvalidObjectName(missing, 211);
+        // A variable assigned under SET FMTONLY ON draws nothing.
+        if (batch.Connection.FmtOnly)
+            return SqlValue.Null(this.Sequence.DeclaredType);
         if (this.OverRank is { } rank)
             return this.DrawRanked(runtime, rank);
         if (batch.SequenceRowCache?.TryGetValue(this.Sequence, out var entry) == true && entry.Stamp == batch.CurrentRowStamp)

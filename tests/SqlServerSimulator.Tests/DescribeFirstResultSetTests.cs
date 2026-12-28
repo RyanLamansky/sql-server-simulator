@@ -324,4 +324,160 @@ public sealed class DescribeFirstResultSetTests
         var error = new Simulation().AssertSqlError(sql, number);
         AreEqual((state, 1), (error.Errors[0].State, error.Errors[0].LineNumber));
     }
+
+    // ---- Code paths, probed 2026-12-28 against SQL Server 2025 ----
+
+    private static Simulation WithProcedures()
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches(
+            "create table t (i int, s varchar(5) not null)",
+            "create procedure one as select 1 a",
+            "create procedure two @i int, @s varchar(5) output as if @i = 1 select 1 a else select 2 a, 3 b",
+            "create procedure temporary as create table #a (x int); insert #a values (1); select x from #a",
+            "create procedure dynamic @s nvarchar(max) as exec (@s)",
+            "create procedure returns @i int as if @i = 1 return 1; select i from t",
+            "create procedure fails as throw 50001, 'x', 1",
+            "create procedure recurses as if 1 = 0 exec recurses; select 1 a",
+            "create procedure trick as if 1 = 0 set fmtonly off; select 1 a",
+            "create procedure missing as select * from absent",
+            "create function f() returns int as begin return 1 end",
+            "create queue q");
+        return sim;
+    }
+
+    // Each column's name, type and whether it takes NULL.
+    private static string Shape(string tsql)
+    {
+        using var connection = WithProcedures().CreateOpenConnection();
+        using var command = connection.CreateCommand($"exec sp_describe_first_result_set N'{tsql.Replace("'", "''")}'");
+        using var reader = command.ExecuteReader();
+        var columns = new List<string>();
+        while (reader.Read())
+            columns.Add($"{(reader.IsDBNull(2) ? "-" : reader.GetString(2))} {reader.GetString(5)}{(reader.GetBoolean(3) ? " null" : "")}");
+        return string.Join(", ", columns);
+    }
+
+    [TestMethod]
+    [DataRow("if 1 = 0 select 1 a else select 2 a", "a int")]
+    [DataRow("if 1 = 0 select 1 a else select 2 b", "- int")]
+    [DataRow("if 1 = 0 select 1 a else select 2 A", "- int")]
+    [DataRow("if 1 = 0 select 1 a else select cast(null as int) a", "a int null")]
+    [DataRow("if 1 = 0 select cast('x' as varchar(5)) a else select cast('x' as varchar(9)) a", "a varchar(9) null")]
+    [DataRow("if 1 = 0 select cast('x' as nvarchar(max)) a else select cast('x' as nvarchar(9)) a", "a nvarchar(max) null")]
+    [DataRow("if 1 = 0 return; select 1 a", "a int")]
+    [DataRow("return; select 1 a", "")]
+    [DataRow("begin return end; select 1 a", "")]
+    [DataRow("goto l; select 'x' a; l: select 2 b", "b int")]
+    [DataRow("while 1 = 1 begin if 1 = 0 break; select 1 a end", "a int")]
+    [DataRow("begin try print 'x' end try begin catch select 2 b end catch", "b int")]
+    [DataRow("if 1 = 0 throw 50001, 'x', 1 else select 1 a", "a int")]
+    [DataRow("throw 50001, 'x', 1", "")]
+    [DataRow("print 'x'; begin throw 50001, 'x', 1 end;", "")]
+    [DataRow("set nocount on raiserror('x', 16, 1) with nowait", "")]
+    [DataRow("if 1 = 0 select * from absent", "")]
+    [DataRow("if @i > 0 exec absent", "")]
+    [DataRow("raiserror('x', 10, 1); select 1 a", "a int")]
+    [DataRow("select 1 a; select * from absent", "a int")]
+    [DataRow("if 1 = 0 select * from absent else select 1 a", "a int")]
+    [DataRow("begin try exec absent end try begin catch select 1 a end catch", "a int")]
+    [DataRow("exec one; select 'x' b", "a int")]
+    [DataRow("exec returns", "i int null")]
+    [DataRow("exec fails; select 1 a", "a int")]
+    [DataRow("exec recurses", "a int")]
+    [DataRow("exec trick", "a int")]
+    [DataRow("exec dynamic N'select 1 a' with result sets ((z bigint not null))", "z bigint")]
+    [DataRow("exec one with result sets none", "")]
+    [DataRow("exec sp_executesql N'select 1 a; select 2 b'", "a int")]
+    [DataRow("create table made (i int); drop table t; select i from t", "i int null")]
+    [DataRow("receive message_body, message_type_name from q", "message_body varbinary(max) null, message_type_name nvarchar(128) null")]
+    [DataRow("delete t output deleted.i, deleted.s", "i int null, s varchar(5)")]
+    public void EveryPath_LeadsToOneShape(string tsql, string expected) => AreEqual(expected, Shape(tsql));
+
+    [TestMethod]
+    [DataRow("if 1 = 0 select 1 a else select 'x' a", 11509, "the statement 'select 1 a' is not compatible with the statement 'select 'x' a'.")]
+    [DataRow("if 1 = 0 select 1 a; select 1 a, 2 b", 11509, "the statement 'select 1 a' is not compatible with the statement 'select 1 a, 2 b'.")]
+    [DataRow("if 1 = 0 select cast(1 as decimal(9, 2)) a else select cast(1 as decimal(9, 3)) a", 11509, "the statement 'select cast(1 as decimal(9, 2)) a' is not compatible with the statement 'select cast(1 as decimal(9, 3)) a'.")]
+    [DataRow("if 1 = 0 select 'x' b else exec dbo.one", 11511, "the statement 'select 1 a' in procedure 'one' is not compatible with the statement 'select 'x' b' in the main batch.")]
+    [DataRow("exec dbo.two", 11512, "the statement 'select 1 a' in procedure 'two' is not compatible with the statement 'select 2 a, 3 b' in procedure 'two'.")]
+    [DataRow("declare @s nvarchar(9); exec (@s)", 11513, "statement 'exec (@s)' contains dynamic SQL.  Consider using the WITH RESULT SETS clause to explicitly describe the result set.")]
+    [DataRow("exec dynamic N'select 1'", 11514, "statement 'exec (@s)' in procedure 'dynamic'  contains dynamic SQL.  Consider using the WITH RESULT SETS clause to explicitly describe the result set.")]
+    [DataRow("exec master.dbo.xp_msver", 11519, "statement 'exec master.dbo.xp_msver' invokes an extended stored procedure.")]
+    [DataRow("select i + @p a from t", 11521, "statement 'select i + @p a from t' uses an undeclared parameter in a context that affects its metadata.")]
+    [DataRow("create table #a (i int); insert #a values (1); select 1 a", 11525, "statement 'insert #a values (1)' uses a temp table.  Metadata discovery only supports temp tables when analyzing a single-statement batch.")]
+    [DataRow("exec temporary", 11526, "statement 'insert #a values (1)' in procedure 'temporary' uses a temp table.")]
+    [DataRow("declare c cursor for select 1 a; open c; fetch next from c", 11527, "statement 'fetch next from c' does not support metadata discovery.")]
+    [DataRow("throw 50001, 'x', 1; select 1 a", 11530, "there are no code paths that reach the end of the batch.")]
+    [DataRow("if 1 = 0 throw 50001, 'x', 1 else throw 50002, 'x', 1", 11530, "there are no code paths that reach the end of the batch.")]
+    [DataRow("begin try throw 50001, 'x', 1 end try begin catch throw end catch", 11530, "there are no code paths that reach the end of the batch.")]
+    public void ABatchWithNoOneShape_IsRefused(string tsql, int number, string reason)
+    {
+        var refusal = Throws<SimulatedSqlException>(() => Shape(tsql));
+        AreEqual(number, refusal.Number);
+        AreEqual("The metadata could not be determined because " + reason, refusal.Message);
+        AreEqual("sp_describe_first_result_set", refusal.Errors[0].Procedure);
+    }
+
+    /// <summary>A procedure is walked once however often its callers call it.</summary>
+    [TestMethod]
+    [Timeout(20_000, CooperativeCancellation = false)]
+    public void NestedCalls_AreWalkedOnceEach()
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches(["create procedure n0 as select 1 a", .. Enumerable.Range(1, 30).Select(static n => $"create procedure n{n} as if 1 = 0 exec n{n - 1} else exec n{n - 1}")]);
+        AreEqual("a", sim.ExecuteScalar("select name from sys.dm_exec_describe_first_result_set(N'exec n30', null, 0)"));
+    }
+
+    /// <summary>What a statement quotes is cut at a hundred characters.</summary>
+    [TestMethod]
+    public void ALongStatement_IsCutShort()
+    {
+        var columns = string.Join(", ", Enumerable.Range(0, 60).Select(static n => $"{n} c{n}"));
+        var refusal = Throws<SimulatedSqlException>(() => Shape($"if 1 = 0 select {columns} else select 1 a"));
+        AreEqual($"The metadata could not be determined because the statement '{("select " + columns)[..100]}' is not compatible with the statement 'select 1 a'.", refusal.Message);
+    }
+
+    /// <summary>A parameter nothing declares is described around, but for where it would give a column its value.</summary>
+    [TestMethod]
+    [DataRow("select i from t where i = @p", true)]
+    [DataRow("select i from t where s like @p + '%' and s = @q", true)]
+    [DataRow("select top (@n) i from t", true)]
+    [DataRow("select i from t order by i offset @o rows fetch next @f rows only", true)]
+    [DataRow("select cast(@p as int) a", true)]
+    [DataRow("select case when i = @p then 1 else 0 end a from t", true)]
+    [DataRow("select iif(@p = 1, 1, 0) a", true)]
+    [DataRow("select (select max(i) from t where i = @p) a", true)]
+    [DataRow("with c as (select i from t where i = @p) select * from c", true)]
+    [DataRow("insert t output inserted.i values (@a, @b)", true)]
+    [DataRow("exec sp_executesql N'select @q a', N'@q int', @p", true)]
+    [DataRow("select @p", false)]
+    [DataRow("select isnull(@p, 1) a", false)]
+    [DataRow("select case when i = 1 then @p else 0 end a from t", false)]
+    [DataRow("select iif(1 = 1, @p, 0) a", false)]
+    [DataRow("select len(@p) a", false)]
+    [DataRow("select i from t union all select @p", false)]
+    public void AnUndeclaredParameter_MattersOnlyToTheColumns(string tsql, bool described)
+    {
+        if (described)
+            AreNotEqual("", Shape(tsql));
+        else
+            AreEqual(11521, Throws<SimulatedSqlException>(() => Shape(tsql)).Number);
+    }
+
+    [TestMethod]
+    [DataRow("one", "a int")]
+    [DataRow("returns", "i int")]
+    [DataRow("two", "11512 CONFLICTING_RESULTS")]
+    [DataRow("temporary", "11526 TEMPORARY_TABLE")]
+    [DataRow("dynamic", "11514 DYNAMIC_SQL")]
+    [DataRow("missing", "208 SYNTAX, 11529 MISC")]
+    [DataRow("fails", "")]
+    [DataRow("t", "11531 OBJECT_TYPE_NOT_SUPPORTED")]
+    [DataRow("f", "11531 OBJECT_TYPE_NOT_SUPPORTED")]
+    [DataRow("absent", "11532 OBJECT_DOES_NOT_EXIST")]
+    public void AnObject_IsDescribedByItsId(string name, string expected)
+        => AreEqual(expected, WithProcedures().ExecuteScalar($"""
+            select isnull(string_agg(isnull(name + ' ' + system_type_name, concat(error_number, ' ', error_type_desc)), ', ') within group (order by column_ordinal), '')
+            from sys.dm_exec_describe_first_result_set_for_object(object_id('{name}'), 0)
+            """));
 }
