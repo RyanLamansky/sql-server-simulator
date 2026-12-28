@@ -271,9 +271,9 @@ internal static class TableValuedParameterBinding
         {
             var column = table.Columns[i];
             if (values[i] is double and (double.NaN or double.PositiveInfinity or double.NegativeInfinity))
-                throw SimulatedSqlException.TableValuedParameterValueNotFinite(number, i + 1, SqlType.Float);
+                throw SimulatedSqlException.TableValuedParameterValueInvalid(number, i + 1, SqlType.Float);
             if (values[i] is float and (float.NaN or float.PositiveInfinity or float.NegativeInfinity))
-                throw SimulatedSqlException.TableValuedParameterValueNotFinite(number, i + 1, SqlType.Real);
+                throw SimulatedSqlException.TableValuedParameterValueInvalid(number, i + 1, SqlType.Real);
             row[i] = defaulted?[i] == true ? DefaultOf(column, batch)
                 : values[i] is null or DBNull ? SqlValue.Null(column.Type)
                 : Simulation.CoerceForParameterRow(column.Type.ConvertParameter(values[i]!), column, table, batch);
@@ -290,7 +290,7 @@ internal static class TableValuedParameterBinding
         {
             var column = table.Columns[i];
             if (!defaulted[i] && values[i].IsNotFinite)
-                throw SimulatedSqlException.TableValuedParameterValueNotFinite(number, i + 1, values[i].Type);
+                throw SimulatedSqlException.TableValuedParameterValueInvalid(number, i + 1, values[i].Type);
             row[i] = defaulted[i] ? DefaultOf(column, batch) : Simulation.CoerceForParameterRow(values[i], column, table, batch);
         }
         Simulation.InsertTableValuedParameterRow(table, row, batch);

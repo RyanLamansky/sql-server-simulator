@@ -102,7 +102,7 @@ internal sealed class TdsRpcRequest
             0x29 => DecodeTime(reader, name, isOutput),
             0x2A => DecodeDateTime2(reader, name, isOutput),
             0x2B => DecodeDateTimeOffset(reader, name, isOutput),
-            0x62 => DecodeSqlVariant(reader, name, isOutput),
+            0x62 => DecodeSqlVariant(reader, name, isOutput, ordinal),
             0x63 => DecodeLegacyLob(reader, name, isOutput, ansi: false),
             0x68 => DecodeBit(reader, name, isOutput),
             0x6A => DecodeDecimal(reader, name, isOutput),
@@ -200,15 +200,21 @@ internal sealed class TdsRpcRequest
     /// reports the sent base type. Probe-confirmed against SQL Server 2025 +
     /// SqlClient 7.0.2 (2026-07-19).
     /// </summary>
-    private static TdsRpcParameter DecodeSqlVariant(TdsValueReader reader, string name, bool isOutput)
+    private static TdsRpcParameter DecodeSqlVariant(TdsValueReader reader, string name, bool isOutput, int ordinal)
     {
         _ = reader.ReadUInt32();
         var length = reader.ReadUInt32();
         if (length == 0)
             return new TdsRpcParameter(name, isOutput, DbType.Object, SqlValue.Null(SqlType.SqlVariant));
 
-        var inner = TdsWireValue.ReadVariantBody(reader);
-        return new TdsRpcParameter(name, isOutput, DbType.Object, SqlValue.FromVariant(inner));
+        try
+        {
+            return new TdsRpcParameter(name, isOutput, DbType.Object, SqlValue.FromVariant(TdsWireValue.ReadVariantBody(reader, length)));
+        }
+        catch (FormatException)
+        {
+            throw SimulatedSqlException.RpcValueNotFinite(ordinal, name, SqlType.SqlVariant);
+        }
     }
 
     private static TdsRpcParameter DecodeIntN(TdsValueReader reader, string name, bool isOutput)

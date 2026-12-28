@@ -45,6 +45,77 @@ public sealed class TvpVariantUdtColumnTests
         _ = await command.ExecuteNonQueryAsync(token);
     }
 
+    /// <summary>
+    /// A <c>SqlDataRecord</c> sends a variant in as many bytes as it needs, and
+    /// the row after it is read from where it ends (compared 2026-12-28 with SQL
+    /// Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("1234.123", "1234.123 numeric 7 3 5")]
+    [DataRow("-0.5", "-0.5 numeric 1 1 5")]
+    [DataRow("12345678901234.5", "12345678901234.5 numeric 15 1 9")]
+    [DataRow("79228162514264337593543950335", "79228162514264337593543950335 numeric 29 0 13")]
+    [DataRow("", " nvarchar 0 0 2")]
+    [DataRow("aé", "aé nvarchar 0 0 4")]
+    public async Task SqlVariantColumn_IsAsWideAsItsValue(string text, string expected)
+    {
+        var token = TestContext.CancellationToken;
+        System.Globalization.CultureInfo.CurrentCulture = new("en-US");
+        var simulation = new Simulation();
+        Wire.ExecInProc(simulation, "create type dbo.VarRows as table (id int, v sql_variant)");
+        await using var listener = await simulation.ListenLocalAsync(0, token);
+        await using var connection = await Wire.OpenAsync(listener, token);
+        await using var command = VariantRows(connection, decimal.TryParse(text, System.Globalization.CultureInfo.InvariantCulture, out var number) ? number : text);
+        await using var reader = await command.ExecuteReaderAsync(token);
+        IsTrue(await reader.ReadAsync(token));
+        AreEqual(expected, reader.GetString(0));
+        IsTrue(await reader.ReadAsync(token));
+        AreEqual("7 int 10 0 4", reader.GetString(0));
+    }
+
+    /// <summary>A record's string goes out in its client's own culture, which the server has to know, and a time has to be one of the day.</summary>
+    [TestMethod]
+    public async Task SqlVariantColumn_RefusesWhatIsNoValue()
+    {
+        var token = TestContext.CancellationToken;
+        var simulation = new Simulation();
+        Wire.ExecInProc(simulation, "create type dbo.VarRows as table (id int, v sql_variant)");
+        await using var listener = await simulation.ListenLocalAsync(0, token);
+        await using (var connection = await Wire.OpenAsync(listener, token))
+        await using (var command = VariantRows(connection, TimeSpan.FromDays(1)))
+        {
+            var refused = await ThrowsAsync<SqlException>(() => command.ExecuteScalarAsync(token));
+            AreEqual(8043, refused.Number);
+            Contains("Table-valued parameter 1 (\"\"), row 1, column 2: The supplied value is not a valid instance of data type sql_variant.", refused.Message);
+        }
+
+        System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.InvariantCulture;
+        await using (var connection = await Wire.OpenAsync(listener, token))
+        await using (var command = VariantRows(connection, "a"))
+            AreEqual(4012, (await ThrowsAsync<SqlException>(() => command.ExecuteScalarAsync(token))).Number);
+    }
+
+    private static SqlCommand VariantRows(SqlConnection connection, params object[] values)
+    {
+        var metadata = new[] { new SqlMetaData("id", SqlDbType.Int), new SqlMetaData("v", SqlDbType.Variant) };
+        var command = new SqlCommand("""
+            select concat_ws(' ', convert(nvarchar(60), v), convert(varchar(20), sql_variant_property(v, 'BaseType')), convert(int, sql_variant_property(v, 'Precision')), convert(int, sql_variant_property(v, 'Scale')), convert(int, sql_variant_property(v, 'MaxLength')))
+            from @rows order by id
+            """, connection);
+        _ = command.Parameters.Add(new SqlParameter("@rows", SqlDbType.Structured)
+        {
+            TypeName = "dbo.VarRows",
+            Value = values.Append(7).Select((value, id) =>
+            {
+                var record = new SqlDataRecord(metadata);
+                record.SetInt32(0, id);
+                record.SetValue(1, value);
+                return record;
+            }).ToArray(),
+        });
+        return command;
+    }
+
     [TestMethod]
     public async Task SqlVariantColumn_PerBaseType_RoundTripsWithBaseType()
     {

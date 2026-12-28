@@ -70,7 +70,8 @@ public sealed class SqlVariantBodyRoundTripTests
     {
         foreach (var (label, inner) in BaseTypes())
         {
-            var decoded = TdsWireValue.ReadVariantBody(new TdsValueReader(VariantBody(inner)));
+            var body = VariantBody(inner);
+            var decoded = TdsWireValue.ReadVariantBody(new TdsValueReader(body), (uint)body.Length);
             AreEqual(inner.Type.SqlServerName, decoded.Type.SqlServerName, label);
             // Compared as variants rather than as bare values: a bare
             // SqlValue.Equals requires the two declared types to be the same

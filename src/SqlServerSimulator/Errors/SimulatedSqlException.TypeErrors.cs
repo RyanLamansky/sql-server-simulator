@@ -1293,8 +1293,8 @@ partial class SimulatedSqlException
         return refused;
     }
 
-    /// <summary>Msg 8043: <see cref="RpcValueNotFinite"/> of a value in a table-valued parameter's row, which real numbers 1 whatever its place.</summary>
-    internal static SimulatedSqlException TableValuedParameterValueNotFinite(int row, int column, SqlType type) =>
+    /// <summary>Msg 8043: <see cref="RpcValueNotFinite"/> of a value in a table-valued parameter's row, which real numbers 1 whatever its place, or of a <c>sql_variant</c>'s time past its day (probed 2026-12-28 against SQL Server 2025).</summary>
+    internal static SimulatedSqlException TableValuedParameterValueInvalid(int row, int column, SqlType type) =>
         new($"The incoming tabular data stream (TDS) remote procedure call (RPC) protocol stream is incorrect. Table-valued parameter 1 (\"\"), row {row}, column {column}: {NotAnInstance(type)}", 8043, 16, 1);
 
     /// <summary>Msg 7339: <see cref="RpcValueNotFinite"/> of a value in a bulk load's row.</summary>

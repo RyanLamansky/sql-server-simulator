@@ -218,7 +218,7 @@ internal static class TdsColumnDecoder
                 throw SimulatedSqlException.BulkLoadColumnLengthInvalid(this.BulkOrdinal);
             return length == 0
                 ? SqlValue.Null(SqlType.SqlVariant)
-                : SqlValue.FromVariant(TdsWireValue.ReadVariantBody(reader));
+                : SqlValue.FromVariant(TdsWireValue.ReadVariantBody(reader, length));
         }
 
         // The length ahead of a string or binary value that isn't MAX.

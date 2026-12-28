@@ -145,15 +145,21 @@ internal static class TdsWireValue
     }
 
     /// <summary>
-    /// Reads the MS-TDS §2.2.5.5.3 <c>sql_variant</c> body — base-type token,
-    /// property-byte count, per-family property bytes, then the raw inner value —
+    /// Reads the MS-TDS §2.2.5.5.3 <c>sql_variant</c> body of
+    /// <paramref name="length"/> bytes — base-type token, property-byte count,
+    /// per-family property bytes, then the raw inner value in all the rest —
     /// into the matching inner <see cref="SqlValue"/>. The base-type tokens and
-    /// property layouts mirror <c>TdsTypeCodec.BuildVariantBody</c> exactly.
+    /// property layouts mirror <c>TdsTypeCodec.BuildVariantBody</c> exactly. One
+    /// holding no value of its base type is a <see cref="FormatException"/>, for
+    /// the caller that knows its place to report.
     /// </summary>
-    public static SqlValue ReadVariantBody(TdsValueReader reader)
+    public static SqlValue ReadVariantBody(TdsValueReader reader, uint length)
     {
         var baseType = reader.ReadByte();
         var propBytes = reader.ReadByte();
+        var valueBytes = checked((int)length) - 2 - propBytes;
+        if (valueBytes < 0)
+            throw new InvalidDataException($"A sql_variant value of {length} bytes can't hold {propBytes} bytes of properties.");
 #pragma warning disable SSS005 // Grouped by variant base-type family (fixed-length / temporal / decimal / string / binary), not numeric order.
         return baseType switch
         {
@@ -170,7 +176,7 @@ internal static class TdsWireValue
             0x28 => SqlValue.FromDate(DateOnly.FromDayNumber(ReadThreeByteInt(reader.ReadBytes(3)))),
             0x3A => ReadVariantSmallDateTime(reader),
             0x3D => ReadVariantDateTime(reader),
-            0x6A or 0x6C => ReadVariantDecimal(reader, propBytes),
+            0x6A or 0x6C => ReadVariantDecimal(reader, propBytes, valueBytes),
             0x29 => ReadVariantTime(reader),
             0x2A => ReadVariantDateTime2(reader),
             0x2B => ReadVariantDateTimeOffset(reader),
@@ -178,9 +184,9 @@ internal static class TdsWireValue
             // reports it back as its own base type (`SQL_VARIANT_PROPERTY` says
             // char / nchar / binary, not the varying spelling), so the token
             // picks the declared type rather than collapsing to the varying one.
-            0xA7 or 0xAF => ReadVariantAnsiString(reader, propBytes, fixedWidth: baseType == 0xAF),
-            0xE7 or 0xEF => ReadVariantNationalString(reader, propBytes, fixedWidth: baseType == 0xEF),
-            0xA5 or 0xAD => ReadVariantBinary(reader, propBytes, fixedWidth: baseType == 0xAD),
+            0xA7 or 0xAF => ReadVariantAnsiString(reader, propBytes, valueBytes, fixedWidth: baseType == 0xAF),
+            0xE7 or 0xEF => ReadVariantNationalString(reader, propBytes, valueBytes, fixedWidth: baseType == 0xEF),
+            0xA5 or 0xAD => ReadVariantBinary(reader, propBytes, valueBytes, fixedWidth: baseType == 0xAD),
             _ => throw new NotSupportedException($"The network listener does not accept sql_variant values with base type token 0x{baseType:X2}."),
         };
 #pragma warning restore SSS005
@@ -210,7 +216,9 @@ internal static class TdsWireValue
         return SqlValue.FromDateTime(DateTimeSqlType.FromParts(days, thirds));
     }
 
-    private static SqlValue ReadVariantDecimal(TdsValueReader reader, byte propBytes)
+    // Its magnitude is as wide as the precision needs from a SqlDataRecord, and
+    // 16 bytes whatever it is from a parameter.
+    private static SqlValue ReadVariantDecimal(TdsValueReader reader, byte propBytes, int valueBytes)
     {
         var precision = reader.ReadByte();
         var scale = reader.ReadByte();
@@ -218,7 +226,7 @@ internal static class TdsWireValue
             _ = reader.ReadByte();
         var type = SqlType.GetDecimal(precision, scale);
         var isNegative = reader.ReadByte() != 1;
-        var magnitude = reader.ReadBytes(MagnitudeBytes(precision));
+        var magnitude = reader.ReadBytes(valueBytes - 1);
         Span<byte> assembled = stackalloc byte[16];
         assembled.Clear();
         magnitude[..Math.Min(magnitude.Length, 16)].CopyTo(assembled);
@@ -229,7 +237,9 @@ internal static class TdsWireValue
     {
         var scale = reader.ReadByte();
         var ticks = ScaledUnitsToTicks(AssembleLittleEndian(reader.ReadBytes(TimeValueBytes(scale))), scale);
-        return SqlValue.FromTime(SqlType.GetTime(scale), TimeSpan.FromTicks(ticks));
+        return ticks < TimeSpan.TicksPerDay
+            ? SqlValue.FromTime(SqlType.GetTime(scale), TimeSpan.FromTicks(ticks))
+            : throw new FormatException("The time of a sql_variant lies past the end of its day.");
     }
 
     private static SqlValue ReadVariantDateTime2(TdsValueReader reader)
@@ -255,38 +265,50 @@ internal static class TdsWireValue
         return SqlValue.FromDateTimeOffset(SqlType.GetDateTimeOffset(scale), new DateTimeOffset(utcTicks + offset.Ticks, offset));
     }
 
-    private static SqlValue ReadVariantAnsiString(TdsValueReader reader, byte propBytes, bool fixedWidth)
+    // A string of a SqlDataRecord goes out in its client's own culture, which
+    // real refuses where that is the invariant one or one with no locale id
+    // (probed 2026-12-28 against SQL Server 2025).
+    private static Encoding ReadVariantCollation(TdsValueReader reader)
     {
-        var encoding = ReadCollationEncoding(reader);
+        const uint LcidBits = 0xFFFFF;
+        var info = reader.ReadUInt32();
+        return (info & LcidBits) is 0x7F or 0x1000
+            ? throw SimulatedSqlException.InvalidTdsCollation()
+            : TdsCollationCodec.EncodingFor(info, reader.ReadByte());
+    }
+
+    private static SqlValue ReadVariantAnsiString(TdsValueReader reader, byte propBytes, int valueBytes, bool fixedWidth)
+    {
+        var encoding = ReadVariantCollation(reader);
         var maxLength = reader.ReadUInt16();
         for (var i = 7; i < propBytes; i++)
             _ = reader.ReadByte();
-        var text = encoding.GetString(reader.ReadBytes(maxLength));
+        var text = encoding.GetString(reader.ReadBytes(valueBytes));
         return fixedWidth
             ? SqlValue.FromString(CharSqlType.Get(text.Length, Collation.Baseline, Coercibility.Implicit), text)
-            : SqlValue.FromVarchar(text);
+            : SqlValue.FromVarchar(VarcharSqlType.Get(Math.Clamp((int)maxLength, 1, 8000), Collation.Baseline, Coercibility.Implicit), text);
     }
 
-    private static SqlValue ReadVariantNationalString(TdsValueReader reader, byte propBytes, bool fixedWidth)
+    private static SqlValue ReadVariantNationalString(TdsValueReader reader, byte propBytes, int valueBytes, bool fixedWidth)
     {
-        _ = ReadCollationEncoding(reader);
+        _ = ReadVariantCollation(reader);
         var maxLength = reader.ReadUInt16();
         for (var i = 7; i < propBytes; i++)
             _ = reader.ReadByte();
-        var text = SystemNameSqlType.Utf16LeDecode(reader.ReadBytes(maxLength));
+        var text = SystemNameSqlType.Utf16LeDecode(reader.ReadBytes(valueBytes));
         return fixedWidth
             ? SqlValue.FromString(NCharSqlType.Get(text.Length, Collation.Baseline, Coercibility.Implicit), text)
-            : SqlValue.FromNVarchar(text);
+            : SqlValue.FromNVarchar(NVarcharSqlType.Get(Math.Clamp(maxLength / 2, 1, 4000), Collation.Baseline, Coercibility.Implicit), text);
     }
 
-    private static SqlValue ReadVariantBinary(TdsValueReader reader, byte propBytes, bool fixedWidth)
+    private static SqlValue ReadVariantBinary(TdsValueReader reader, byte propBytes, int valueBytes, bool fixedWidth)
     {
         var maxLength = reader.ReadUInt16();
         for (var i = 2; i < propBytes; i++)
             _ = reader.ReadByte();
-        var bytes = reader.ReadBytes(maxLength).ToArray();
+        var bytes = reader.ReadBytes(valueBytes).ToArray();
         return fixedWidth
             ? SqlValue.FromBinary(BinarySqlType.Get(bytes.Length), bytes)
-            : SqlValue.FromVarbinary(bytes);
+            : SqlValue.FromVarbinary(VarbinarySqlType.Get(Math.Clamp((int)maxLength, 1, 8000)), bytes);
     }
 }

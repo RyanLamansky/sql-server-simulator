@@ -75,8 +75,16 @@ internal static class TdsTableValuedParameterReader
             var row = new Storage.SqlValue[columns.Length];
             for (var i = 0; i < columns.Length; i++)
             {
-                if (!defaulted[i])
+                if (defaulted[i])
+                    continue;
+                try
+                {
                     row[i] = columns[i].ReadValue(reader);
+                }
+                catch (FormatException)
+                {
+                    throw SimulatedSqlException.TableValuedParameterValueInvalid(rows.Count + 1, i + 1, Storage.SqlType.SqlVariant);
+                }
             }
             rows.Add(row);
         }
