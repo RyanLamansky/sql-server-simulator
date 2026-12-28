@@ -114,11 +114,11 @@ internal static partial class BuiltInResources
             new("filename_collation_name", SqlType.NVarchar, 129, false),
         ], static (batch, database) => []);
 
-        // sys.column_encryption_keys / sys.sensitivity_classifications: Always
-        // Encrypted CEKs and data-classification labels aren't modeled, so both
-        // are empty views with the documented SQL Server 2025 shape. SMO's
-        // CREATE-scripting column query joins both (CEK by name for
-        // ColumnEncryptionKeyName, classifications for sensitivity metadata).
+        // sys.column_encryption_keys: Always Encrypted's aren't modeled, so it
+        // is an empty view with the documented SQL Server 2025 shape. SMO's
+        // CREATE-scripting column query joins it by name for
+        // ColumnEncryptionKeyName, and sys.sensitivity_classifications for the
+        // sensitivity metadata.
         Sys("column_encryption_keys",
         [
             new("name", SqlType.SystemName, 128, false),
@@ -139,7 +139,7 @@ internal static partial class BuiltInResources
             new("information_type_id", SqlType.SystemName, 128, true),
             new("rank", SqlType.Int32, null, true),
             new("rank_desc", SqlType.Varchar, 8, true),
-        ], static (batch, database) => []);
+        ], static (batch, database) => EnumerateSensitivityClassifications(database));
 
         // sys.database_recovery_status: one row per database, a never-restored
         // database's family and recovery fork one GUID (probed 2026-09-30
@@ -440,6 +440,35 @@ internal static partial class BuiltInResources
                 off, // inline_type
                 off, // is_inlineable
             ];
+        }
+    }
+
+    private static IEnumerable<SqlValue[]> EnumerateSensitivityClassifications(Database database)
+    {
+        static SqlValue Text(string? value) => value is null ? SqlValue.Null(SqlType.SystemName) : SqlValue.FromSystemName(value);
+        foreach (var (_, schema) in database.Schemas)
+        {
+            foreach (var (_, table) in schema.HeapTables)
+            {
+                foreach (var column in table.Columns)
+                {
+                    if (column.Sensitivity is not { } sensitivity)
+                        continue;
+                    yield return
+                    [
+                        SqlValue.FromInt32(1),
+                        SqlValue.FromVarchar("OBJECT_OR_COLUMN"),
+                        SqlValue.FromInt32(table.ObjectId),
+                        SqlValue.FromInt32(column.ColumnId),
+                        Text(sensitivity.Label),
+                        Text(sensitivity.LabelId),
+                        Text(sensitivity.InformationType),
+                        Text(sensitivity.InformationTypeId),
+                        sensitivity.Rank is { } rank ? SqlValue.FromInt32(rank) : SqlValue.Null(SqlType.Int32),
+                        sensitivity.RankName is { } name ? SqlValue.FromVarchar(name) : SqlValue.Null(SqlType.Varchar),
+                    ];
+                }
+            }
         }
     }
 }

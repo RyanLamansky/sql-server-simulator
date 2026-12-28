@@ -337,6 +337,9 @@ internal sealed class HeapColumn(string name, SqlType type, int? maxLength, bool
     /// </remarks>
     public MaskingFunction? MaskingFunction;
 
+    /// <summary>What <c>ADD SENSITIVITY CLASSIFICATION</c> said of the column, null for nothing.</summary>
+    public SensitivityClassification? Sensitivity;
+
     /// <summary>
     /// The mask a derived source's, CTE's or view's column passes through from
     /// the query that fills it (see <c>Selection.ColumnMasks</c>); null for a
@@ -408,6 +411,7 @@ internal sealed class HeapColumn(string name, SqlType type, int? maxLength, bool
             BoundRule = this.BoundRule,
             IdentitySource = this.IdentitySource,
             MaskingFunction = this.MaskingFunction,
+            Sensitivity = this.Sensitivity,
             DerivedMask = this.DerivedMask,
             GraphKind = this.GraphKind,
         };

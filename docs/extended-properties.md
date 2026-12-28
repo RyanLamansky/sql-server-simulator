@@ -86,3 +86,19 @@ The rules, which are not the ones the argument names suggest (probed 2026-09-26 
 - Every name above the deepest must be given; the deepest's may be NULL — or the `DEFAULT` keyword, which is NULL — for all of that kind.
 - Anything else lists nothing rather than raising: a NULL name above the deepest, a name or type past it, an unknown level type, a missing target, and the string `'default'`, which is a name like any other.
 - Too few arguments is Msg 313.
+
+## Sensitivity classifications
+
+`ADD SENSITIVITY CLASSIFICATION TO [schema.]table.column [, …] WITH ( LABEL = '…', LABEL_ID = '…', INFORMATION_TYPE = '…', INFORMATION_TYPE_ID = '…', RANK = { NONE | LOW | MEDIUM | HIGH | CRITICAL } )` and `DROP SENSITIVITY CLASSIFICATION FROM …` (`Simulation.SensitivityClassification.cs`; probed 2026-12-28 against SQL Server 2025) are what SSMS's data classification writes.
+A classification is its column's (`HeapColumn.Sensitivity`): the last one given replaces the one before whole, a change of type or a rename keeps it, a rollback puts back what was, and a backup carries it.
+`sys.sensitivity_classifications` lists them, and both statements raise their DDL event.
+
+- The options are read before any column is looked for, and one column refused leaves every column the statement names as it was; dropping from a column that has none is no error.
+- A table, a schema, a column or a caller's permission missing are Msg 16107 to 16109, a view Msg 16116, a computed column Msg 16111, a name with a database part Msg 16110 and one of a single part Msg 16103; a temporary table's columns are found by none (Msg 16108).
+
+### Not modeled yet
+
+The **data classification token** (`0xA3`, after COLMETADATA) for a client that asked for the feature (`0x09`, version 1 or 2), which SqlClient reads into `SqlDataReader.SensitivityClassification`.
+Captured 2026-12-28 against SQL Server 2025: the token lists the labels, the information types and, in version 2, the highest rank, then for each result column the classifications of the columns its values come from, by their places in those lists (`0xFFFF` for none), and a result with no such column has no token.
+An expression has one for each column in it, an aggregate its argument's, a `CASE` its results' but not its conditions', a set operation both sides', and a `FOR JSON` column every one; a view, a derived table, a CTE, a subquery, a procedure and `OUTPUT` pass theirs through, while a variable, a table variable and a temporary table filled from them lose them, and a filter, an `ORDER BY` or a window's never count.
+`DataMask` follows columns through a query in much the same way.

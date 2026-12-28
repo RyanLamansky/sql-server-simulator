@@ -1541,6 +1541,7 @@ partial class Simulation
             ColumnId = column.ColumnId,
             IsSparse = column.IsSparse,
             MaskingFunction = column.MaskingFunction,
+            Sensitivity = column.Sensitivity,
         };
 
     /// <summary>
@@ -1610,5 +1611,6 @@ partial class Simulation
             ColumnId = column.ColumnId,
             IsSparse = column.IsSparse,
             MaskingFunction = column.MaskingFunction,
+            Sensitivity = column.Sensitivity,
         };
 }

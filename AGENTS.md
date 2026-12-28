@@ -220,7 +220,7 @@ A rule that binds code outside its own feature is in the engine notes, under [wh
 - [table-valued-parameters](docs/table-valued-parameters.md): `CREATE TYPE … AS TABLE`, READONLY, ADO.NET TVPs
 - [alias-types](docs/alias-types.md): `CREATE TYPE … FROM`, multi-part type names
 - [rules-and-defaults](docs/rules-and-defaults.md): CREATE RULE / DEFAULT, `sp_bindrule` / `sp_bindefault`
-- [extended-properties](docs/extended-properties.md): `sp_addextendedproperty`, `fn_listextendedproperty`
+- [extended-properties](docs/extended-properties.md): `sp_addextendedproperty`, `fn_listextendedproperty`, sensitivity classifications
 - [sequences](docs/sequences.md): NEXT VALUE FOR, `sp_sequence_get_range`
 - [triggers](docs/triggers.md): DML, DDL, logon and server triggers, INSERTED / DELETED, EVENTDATA, firing order
 - [constraints](docs/constraints.md): CHECK, PRIMARY KEY, UNIQUE, computed columns, IGNORE_DUP_KEY, generated constraint names

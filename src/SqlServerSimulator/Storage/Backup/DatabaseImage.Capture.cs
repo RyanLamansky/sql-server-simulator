@@ -583,6 +583,19 @@ partial class DatabaseImage
                 CreateDate = foreignKey.CreateDate,
             });
         }
+        foreach (var column in table.Columns)
+        {
+            if (column.Sensitivity is { } sensitivity)
+            {
+                this.Steps.Add(new ReplayStep
+                {
+                    Sql = $"ADD SENSITIVITY CLASSIFICATION TO {qualified}.{Quote(column.Name)} WITH ({sensitivity.OptionsSql})",
+                    Phase = ReplayPhase.ForeignKeys,
+                    SortKey = table.ObjectId,
+                    CreateDate = table.CreateDate,
+                });
+            }
+        }
         if (rows)
             CaptureRows(table, image);
         this.Tables.Add(image);

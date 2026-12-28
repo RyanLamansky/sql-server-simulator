@@ -4153,6 +4153,11 @@ public sealed partial class Simulation
                 }
                 break;
 
+            case ReservedKeyword { Keyword: Keyword.Add } when FollowedByWords(context, "SENSITIVITY", "CLASSIFICATION"):
+                ParseAddSensitivityClassification(context);
+                rowCount = 0;
+                break;
+
             case ReservedKeyword { Keyword: Keyword.Open }:
                 RefuseUnbuiltStatement(context, verb: null);
                 if (FollowedByWords(context, "MASTER", "KEY"))

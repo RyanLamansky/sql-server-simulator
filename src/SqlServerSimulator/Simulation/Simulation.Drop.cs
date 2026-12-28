@@ -37,6 +37,8 @@ partial class Simulation
             return true;
         if (TryParseDropOfUnbuiltKind(context))
             return true;
+        if (TryParseDropSensitivityClassification(context))
+            return true;
         RefuseUnbuiltStatement(context, "DROP");
         // DROP INDEX has a distinct grammar — `name ON table [, name ON table, …]`
         // (not just `name`). Route it through its own parser before the

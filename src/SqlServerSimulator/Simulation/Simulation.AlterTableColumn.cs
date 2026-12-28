@@ -1286,6 +1286,7 @@ partial class Simulation
             // change (probe-confirmed), as it does across sp_rename.
             ColumnId = existingCol.ColumnId,
             MaskingFunction = maskingFunction,
+            Sensitivity = existingCol.Sensitivity,
             IsSparse = sparse,
         };
         if (maskingFunction is not null)
