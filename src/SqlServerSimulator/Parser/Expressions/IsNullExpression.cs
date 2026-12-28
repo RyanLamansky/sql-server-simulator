@@ -19,7 +19,7 @@ namespace SqlServerSimulator.Parser.Expressions;
 internal sealed class IsNullExpression : Expression
 {
     internal readonly Expression Check;
-    private readonly Expression replacement;
+    internal readonly Expression Replacement;
     private SqlType? cachedResultType;
 
     public IsNullExpression(ParserContext context)
@@ -27,7 +27,7 @@ internal sealed class IsNullExpression : Expression
         this.Check = Parse(context);
         if (context.Token is not Tokens.Operator { Character: ',' })
             throw SimulatedSqlException.FunctionRequiresNArguments("isnull", 2);
-        this.replacement = Parse(context.MoveNextRequiredReturnSelf());
+        this.Replacement = Parse(context.MoveNextRequiredReturnSelf());
         if (context.Token is not Tokens.Operator { Character: ',' })
             return;
 
@@ -38,14 +38,14 @@ internal sealed class IsNullExpression : Expression
         throw SimulatedSqlException.FunctionRequiresNArguments("isnull", 2);
     }
 
-    internal override bool ParallelSafe => this.Check.ParallelSafe && this.replacement.ParallelSafe;
+    internal override bool ParallelSafe => this.Check.ParallelSafe && this.Replacement.ParallelSafe;
 
     public override SqlValue Run(RuntimeContext runtime)
     {
         var primary = this.Check.Run(runtime);
         if (!primary.IsNull)
             return primary;
-        var fallback = this.replacement.Run(runtime);
+        var fallback = this.Replacement.Run(runtime);
         // A FROM-less SELECT runs its projection before typing it, so the
         // cached type may not be set yet; the check's own NULL carries it.
         var target = this.cachedResultType ?? (IsUntypedNullLiteral(this.Check) ? null : primary.Type);
@@ -60,22 +60,22 @@ internal sealed class IsNullExpression : Expression
     public override SqlType GetSqlType(BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType)
     {
         if (IsUntypedNullLiteral(this.Check))
-            return this.cachedResultType = this.replacement.GetSqlType(batch, resolveColumnType);
+            return this.cachedResultType = this.Replacement.GetSqlType(batch, resolveColumnType);
         var t = this.Check.GetSqlType(batch, resolveColumnType);
         // The replacement converts to the check's type the way an assignment
         // does, so it's the one-way assignment rule that refuses a pair rather
         // than the unification CASE and COALESCE apply (probed 2026-09-24:
         // ISNULL(<decimal>, <datetime>) is Msg 257 where COALESCE answers).
-        var replacementType = this.replacement.GetSqlType(batch, resolveColumnType);
+        var replacementType = this.Replacement.GetSqlType(batch, resolveColumnType);
         _ = UndeclaredParameterDeduction.NoteExact(this.Check, replacementType);
-        AssignmentRules.RequireAssignable(this.replacement, replacementType, t, this.Check);
-        this.namingArm = FirstDecimalArm([this.Check, this.replacement], [t, replacementType]);
+        AssignmentRules.RequireAssignable(this.Replacement, replacementType, t, this.Check);
+        this.namingArm = FirstDecimalArm([this.Check, this.Replacement], [t, replacementType]);
         return this.cachedResultType = t;
     }
 
-    internal override string DebugDisplay() => $"ISNULL({this.Check.DebugDisplay()}, {this.replacement.DebugDisplay()})";
+    internal override string DebugDisplay() => $"ISNULL({this.Check.DebugDisplay()}, {this.Replacement.DebugDisplay()})";
 
-    internal override void Describe(NodeShape shape) => shape.Child(this.Check).Child(this.replacement);
+    internal override void Describe(NodeShape shape) => shape.Child(this.Check).Child(this.Replacement);
 
     // ISNULL(x, y) is non-null iff EITHER operand is non-null: a non-null x
     // short-circuits, otherwise the result is the (possibly-non-null) y. Over
@@ -83,12 +83,12 @@ internal sealed class IsNullExpression : Expression
     // replacement (probed 2026-10-02 against SQL Server 2025).
     internal override bool ResultIsNullable(NullabilityContext context) =>
         this.Check.ResultIsNullable(context)
-        && (this.replacement.ResultIsNullable(context) || context.TypeOf(this.Check) is XmlSqlType or JsonSqlType);
+        && (this.Replacement.ResultIsNullable(context) || context.TypeOf(this.Check) is XmlSqlType or JsonSqlType);
 
     private Expression? namingArm;
 
     // Named by the check when it is decimal-family, as the result type is.
-    internal override bool ResultReportsNumeric => this.namingArm?.ResultReportsNumeric ?? this.replacement.ResultReportsNumeric;
+    internal override bool ResultReportsNumeric => this.namingArm?.ResultReportsNumeric ?? this.Replacement.ResultReportsNumeric;
 
     // The result is the checked operand's type, alias and all.
     internal override Schemas.AliasType? ResultAliasType => this.Check.ResultAliasType;

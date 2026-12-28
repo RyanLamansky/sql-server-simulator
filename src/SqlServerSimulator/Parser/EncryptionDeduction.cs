@@ -50,10 +50,13 @@ internal sealed class EncryptionDeduction(Schemas.SchemaObject? module, Encrypti
         this.derived.Clear();
     }
 
-    // The columns of the derived sources the walk has passed, by the source's
+    // Where the statement whose sources `derived` holds starts.
+    private int derivedStatement;
+
+    // The columns of the statement's derived sources so far, by the source's
     // alias, each with the expressions it projects: `MERGE … USING (VALUES
     // (@i, @s)) AS q (id, ssn)` compares q.ssn, not @s.
-    private readonly List<(string? Alias, string[] Names, Func<int, IEnumerable<Expression>> Projections)> derived = [];
+    private readonly List<(string? Alias, string[] Names, Func<int, EncryptedSqlType, int, bool> RecordColumn)> derived = [];
 
     /// <summary>
     /// Answers for <see cref="SqlType.OperandPairError"/> where one operand is
@@ -80,11 +83,49 @@ internal sealed class EncryptionDeduction(Schemas.SchemaObject? module, Encrypti
             _ = deduction.Record(source, target);
     }
 
-    /// <summary>Remembers what the columns of a derived source, a CTE or a <c>MERGE</c>'s <c>USING</c> list are read from.</summary>
-    internal static void NoteDerivedSource(string? alias, string[] names, Func<int, IEnumerable<Expression>> projections) =>
-        Current?.derived.Add((alias, names, projections));
+    /// <summary>Records the variables <paramref name="query"/>'s column at <paramref name="column"/> reads as encrypted where <paramref name="target"/>, which takes it, is; answers whether that settles the pair.</summary>
+    internal static bool NoteAssigned(Selection query, int column, SqlType target) =>
+        target is EncryptedSqlType encrypted && query.Schema[column] is not EncryptedSqlType && Current is { } deduction && deduction.Record(query, column, encrypted, 0);
 
-    /// <summary>Records the variables behind <paramref name="source"/>, if any.</summary>
+    /// <summary>Remembers what the columns of a derived source, a CTE or a <c>MERGE</c>'s <c>USING</c> query are read from.</summary>
+    internal static void NoteDerivedSource(BatchContext batch, string? alias, string[] names, Selection query)
+    {
+        if (Current is { } deduction)
+            deduction.SourcesOf(batch).Add((alias, names, (column, encrypted, depth) => deduction.Record(query, column, encrypted, depth)));
+    }
+
+    /// <summary><see cref="NoteDerivedSource(BatchContext, string?, string[], Selection)"/> for a <c>VALUES</c> list, whose column at a place is one expression a row.</summary>
+    internal static void NoteDerivedSource(BatchContext batch, string? alias, string[] names, List<Expression[]> rows)
+    {
+        if (Current is { } deduction)
+            deduction.SourcesOf(batch).Add((alias, names, (column, encrypted, depth) => deduction.Record([.. rows.Select(row => row[column])], encrypted, depth)));
+    }
+
+    // Another statement's sources, aliased alike perhaps, are none of this one's.
+    private List<(string? Alias, string[] Names, Func<int, EncryptedSqlType, int, bool> RecordColumn)> SourcesOf(BatchContext batch)
+    {
+        if (this.derivedStatement != batch.CurrentStatement.StartIndex)
+        {
+            this.derived.Clear();
+            this.derivedStatement = batch.CurrentStatement.StartIndex;
+        }
+        return this.derived;
+    }
+
+    /// <summary>Records the variables a query's column reads, from every branch of a set operation.</summary>
+    public bool Record(Selection query, int column, EncryptedSqlType encrypted, int depth) =>
+        query.SetOperands is var (left, right, _) ? this.Record(left, column, encrypted, depth) | this.Record(right, column, encrypted, depth)
+        : query.ProjectionExpressions is { } projections && column < projections.Length && this.Record(projections[column], encrypted, depth);
+
+    private bool Record(Expression?[] arms, EncryptedSqlType encrypted, int depth)
+    {
+        var recorded = false;
+        foreach (var arm in arms)
+            recorded |= this.Record(arm, encrypted, depth);
+        return recorded;
+    }
+
+    /// <summary>Records the variables whose value <paramref name="source"/> passes on, if any.</summary>
     public bool Record(Expression? source, EncryptedSqlType encrypted, int depth = 0)
     {
         switch (source)
@@ -98,7 +139,7 @@ internal sealed class EncryptionDeduction(Schemas.SchemaObject? module, Encrypti
                 return true;
             case Reference { ReferencedName: var name } when depth < 8:
                 var recorded = false;
-                foreach (var (alias, names, projections) in this.derived.ToArray())
+                foreach (var (alias, names, recordColumn) in this.derived.ToArray())
                 {
                     if (name.ImmediateQualifier is not null && !name.QualifierIs(alias))
                         continue;
@@ -106,11 +147,26 @@ internal sealed class EncryptionDeduction(Schemas.SchemaObject? module, Encrypti
                     {
                         if (!name.LeafIs(names[i]))
                             continue;
-                        foreach (var projected in projections(i))
-                            recorded |= this.Record(projected, encrypted, depth + 1);
+                        recorded |= recordColumn(i, encrypted, depth + 1);
                     }
                 }
                 return recorded;
+            case CaseExpression caseExpression:
+                return this.Record(caseExpression.ValueArms, encrypted, depth);
+            case Iif iif:
+                return this.Record(iif.ValueArms, encrypted, depth);
+            case Coalesce coalesce:
+                return this.Record(coalesce.Arguments, encrypted, depth);
+            case Choose choose:
+                return this.Record(choose.Values, encrypted, depth);
+            case IsNullExpression isNull:
+                return this.Record(isNull.Check, encrypted, depth) | this.Record(isNull.Replacement, encrypted, depth);
+            case NullIf nullIf:
+                return this.Record(nullIf.First, encrypted, depth);
+            case ScalarSubqueryExpression subquery:
+                return this.Record(subquery.Inner, 0, encrypted, depth);
+            case { PureConversionOperand: { } converted }:
+                return this.Record(converted, encrypted, depth);
             default:
                 return false;
         }

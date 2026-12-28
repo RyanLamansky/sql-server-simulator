@@ -2009,6 +2009,8 @@ partial class Simulation
             // 2026-10-19 against SQL Server 2025: a float there is no Msg 206).
             if (destinationColumns[i].Type == SqlType.RowVersion)
                 continue;
+            if (EncryptionDeduction.NoteAssigned(selection, i, destinationColumns[i].Type))
+                continue;
             if (selection.ColumnIsUntypedNull is not { } untyped || !untyped[i])
             {
                 try

@@ -128,8 +128,11 @@ partial class Simulation
         {
             // A client that calls the procedure itself is told to ask for its
             // parameters' encryption again.
-            if (error.Number == 206 && encryption is not null && outerBatch.Parser.Command.CommandType == System.Data.CommandType.StoredProcedure)
+            if (error.Number == 206 && outerBatch.Parser.Command.CommandType == System.Data.CommandType.StoredProcedure
+                && (encryption is not null || arguments.Exists(static argument => argument.Value.Type is EncryptedSqlType)))
+            {
                 error = SimulatedSqlException.IncorrectEncryptionMetadata(error);
+            }
             error.PreserveDiagnostics(0, attributionName);
             error.RaisedBindingArguments = true;
             return error;

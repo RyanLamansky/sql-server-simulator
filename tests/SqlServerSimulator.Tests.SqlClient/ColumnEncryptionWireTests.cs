@@ -107,6 +107,59 @@ public sealed class ColumnEncryptionWireTests
     }
 
     [TestMethod]
+    [DataRow("insert t (id, ssn) select 2, @ssn")]
+    [DataRow("insert t (id, ssn) select 2, @ssn union all select 3, @ssn")]
+    [DataRow("insert t (id, ssn) select a, b from (values (2, @ssn)) q (a, b)")]
+    [DataRow("with c as (select @ssn s) insert t (id, ssn) select 2, s from c")]
+    [DataRow("update t set ssn = (select @ssn) output inserted.id")]
+    [DataRow("select id from t where ssn = cast(@ssn as varchar(20))")]
+    [DataRow("select id from t where ssn = (select @ssn)")]
+    [DataRow("select id from t where ssn in (select @ssn)")]
+    [DataRow("select id from t where ssn = case when 1 = 1 then @ssn end")]
+    [DataRow("select id from t where ssn = isnull(@ssn, ssn)")]
+    [DataRow("select id from t cross apply (select @ssn s) q where q.s = t.ssn")]
+    [DataRow("select id from t join (values (@ssn)) q (s) on q.s = t.ssn")]
+    [DataRow("declare @x char(11) = (select @ssn); select id from t where ssn = @x")]
+    [DataRow("select id from f_inline(@ssn)")]
+    [DataRow("select id from f_filled(@ssn)")]
+    [DataRow("select f.id from t cross apply f_inline(@ssn) f")]
+    [DataRow("exec p_find @ssn")]
+    public async Task ParameterIsEncrypted_WhereverItsValueGoes(string sql)
+    {
+        await using var listener = await ListenAsync(this.TestContext.CancellationToken);
+        await using var connection = await OpenEncryptingAsync(listener, this.TestContext.CancellationToken);
+        _ = await this.RowsAsync(Command(connection, "p_add", ("@id", SqlDbType.Int, 0, 1), SsnParameter(), ("@pay", SqlDbType.Money, 0, 1m)));
+        foreach (var function in new[] { "f_inline (@s char(11)) returns table as return select id from t where ssn = @s", "f_filled (@s char(11)) returns @r table (id int) as begin insert @r select id from t where ssn = @s; return end" })
+            _ = await this.RowsAsync(new SqlCommand("create function " + function, connection));
+        var rows = await this.RowsAsync(Command(connection, sql, SsnParameter()));
+        if (sql.Contains("insert t", StringComparison.Ordinal))
+            rows = await this.RowsAsync(Command(connection, "select min(id) from t where ssn = @ssn and id > 1 having min(id) = 2", SsnParameter())) == "2" ? "1" : "not found";
+        StartsWith("1", rows);
+    }
+
+    [TestMethod]
+    public async Task ColumnRecreatedUnderAnotherKey_ClientFindsOut()
+    {
+        await using var listener = await ListenAsync(this.TestContext.CancellationToken);
+        await using var connection = await OpenEncryptingAsync(listener, this.TestContext.CancellationToken);
+        const string insert = "insert t (id, ssn) values (@id, @ssn)";
+        (string, SqlDbType, int, object?) id = ("@id", SqlDbType.Int, 0, 1);
+        _ = await this.RowsAsync(Command(connection, insert, id, SsnParameter()));
+        _ = await this.RowsAsync(Command(connection, "p_find", SsnParameter()));
+        foreach (var column in new[] { "", "encrypted with (column_encryption_key = cek, encryption_type = randomized, algorithm = 'AEAD_AES_256_CBC_HMAC_SHA_256')", "" })
+        {
+            _ = await this.RowsAsync(new SqlCommand($"drop table t; create table t (id int primary key, ssn char(11) collate Latin1_General_BIN2 {column} null, pay money null)", connection));
+            // The run that recompiles the plan fails, and the next is told
+            // to ask for the parameter's encryption again, which SqlClient does.
+            var error = await ThrowsAsync<SqlException>(() => this.RowsAsync(Command(connection, insert, id, SsnParameter())));
+            AreEqual("206", string.Join(' ', error.Errors.Cast<SqlError>().Select(static e => e.Number)));
+            _ = await this.RowsAsync(Command(connection, insert, id, SsnParameter()));
+            AreEqual(Ssn, await this.RowsAsync(Command(connection, "select ssn from t")));
+        }
+        AreEqual($"1 {Ssn} null", await this.RowsAsync(Command(connection, "p_find", SsnParameter())));
+    }
+
+    [TestMethod]
     public async Task OutputParameter_ComesBackDecrypted()
     {
         await using var listener = await ListenAsync(this.TestContext.CancellationToken);

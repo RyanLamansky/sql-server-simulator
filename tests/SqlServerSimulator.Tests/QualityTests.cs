@@ -684,7 +684,7 @@ public partial class QualityTests
         8711, 9341, 9802, 9937, 10525, 10537,
         11502, 13643, 13656, 14236, 15056, 15354, 15457, 15459, 15460,
         15461, 15477, 15574, 15575, 15622, 15660, 15662, 16937, 16956, 16961, 17204, 17207, 18059, 18204,
-        12311, 13659, 23119, 33053, 41305, 41325,
+        12311, 13659, 23119, 33053, 33278, 41305, 41325,
     ];
 
     /// <summary>Any 3-to-5-digit literal in an error-factory source; message numbers are the only ones that shape occurs in there.</summary>

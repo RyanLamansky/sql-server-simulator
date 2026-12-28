@@ -14,17 +14,27 @@ partial class Simulation
     /// <summary>
     /// Declares <paramref name="batch"/>'s variables encrypted where its
     /// statements need them so, before it compiles, and answers the error of a
-    /// parameter that came plain where they need it encrypted: Msg 206, before
+    /// parameter that came otherwise than they need it: Msg 206, before
     /// anything runs. Nothing is looked for until some column is encrypted.
     /// </summary>
+    /// <remarks>
+    /// A text that ran before under another schema, with the parameters it
+    /// needed then, compiles with them once more and reports what that meets
+    /// (Msg 206 or 402 alone), as real does recompiling the plan it kept;
+    /// from the next run it is this error, on which a client asks again what
+    /// to encrypt (captured 2026-12-28 against SQL Server 2025).
+    /// </remarks>
     private SimulatedSqlException? EncryptVariables(BatchContext batch, SimulatedDbCommand command)
     {
         if (!this.DeclaresColumnEncryption || !command.CommandText.Contains('@', StringComparison.Ordinal))
             return null;
         var key = (command.CommandText, batch.Connection.CurrentDatabase.Name);
         var schemaVersion = Volatile.Read(ref this.SchemaVersion);
-        if (!this.encryptedVariables.TryGetValue(key, out var kept) || kept.SchemaVersion != schemaVersion)
+        var recompiles = false;
+        var ranBefore = this.encryptedVariables.TryGetValue(key, out var kept);
+        if (!ranBefore || kept.SchemaVersion != schemaVersion)
         {
+            recompiles = ranBefore && AsNeeded(kept.Found);
             // What the text needs doesn't rest on what this client sent: a
             // parameter that came encrypted is a plain one to the walk.
             kept = (schemaVersion, this.DeduceEncryption(() =>
@@ -39,15 +49,25 @@ partial class Simulation
             }));
             this.encryptedVariables.Set(key, kept);
         }
-        if (kept.Found is not { } found)
+        batch.VariableEncryption = kept.Found;
+        if (recompiles)
             return null;
-        batch.VariableEncryption = found;
         foreach (var (name, slot) in batch.Variables)
         {
-            if (slot.DeclaredType is not EncryptedSqlType && found.TryGetValue(name, out var needed))
-                return SimulatedSqlException.OperandTypeClash(slot.DeclaredType, needed.Of(slot.DeclaredType));
+            if (Needed(kept.Found, name, slot.DeclaredType) is var needed && !ReferenceEquals(needed, slot.DeclaredType))
+                return SimulatedSqlException.OperandTypeClash(slot.DeclaredType, needed);
         }
         return null;
+
+        // Whether the variables came as the text needed them before.
+        bool AsNeeded(Dictionary<string, EncryptedSqlType>? before) =>
+            batch.Variables.All(variable => ReferenceEquals(Needed(before, variable.Key, variable.Value.DeclaredType), variable.Value.DeclaredType));
+
+        static SqlType Needed(Dictionary<string, EncryptedSqlType>? found, string name, SqlType sent)
+        {
+            var plain = (sent as EncryptedSqlType)?.Plain ?? sent;
+            return found?.TryGetValue(name, out var encrypted) == true ? encrypted.Of(plain) : plain;
+        }
     }
 
     /// <summary>
@@ -92,6 +112,24 @@ partial class Simulation
         }
     }
 
+    /// <summary>
+    /// Binds the arguments of a table-valued call whose parameters its body
+    /// makes ciphertext: one that isn't encrypted alike is Msg 206, or, in a
+    /// walk that looks for them, a variable found.
+    /// </summary>
+    internal static void RequireEncryptedArguments(BatchContext batch, UserDefinedFunction function, Expression?[] arguments, Func<MultiPartName, SqlType>? resolveColumnType)
+    {
+        var simulation = batch.Connection.Simulation;
+        if (!simulation.DeclaresColumnEncryption || simulation.EncryptionOf(batch, function) is not { } encrypted)
+            return;
+        for (var i = 0; i < arguments.Length && i < function.Parameters.Length; i++)
+        {
+            if (arguments[i] is not { } argument || !encrypted.TryGetValue(function.Parameters[i].Name, out var type))
+                continue;
+            AssignmentRules.RequireAssignable(argument, argument.GetSqlType(batch, resolveColumnType ?? NoColumnTypeResolver), type.Of(function.Parameters[i].Type));
+        }
+    }
+
     /// <summary>What a call's argument for <paramref name="parameter"/> converts to: the parameter's type, encrypted where the body makes it so.</summary>
     internal SqlType ArgumentType(BatchContext batch, UserDefinedFunction function, UdfParameter parameter) =>
         this.DeclaresColumnEncryption && this.EncryptionOf(batch, function) is { } found && found.TryGetValue(parameter.Name, out var encrypted)
@@ -132,9 +170,10 @@ partial class Simulation
     /// <summary>
     /// Has <paramref name="body"/>, a module's about to be bound unrun, declare
     /// what <paramref name="build"/>, which makes it again, shows to be
-    /// encrypted.
+    /// encrypted. One of <paramref name="declared"/>, its parameters, whose
+    /// default is a plain value is Msg 206.
     /// </summary>
-    private void EncryptBody(BatchContext body, Func<BatchContext> build)
+    private void EncryptBody(BatchContext body, Func<BatchContext> build, IEnumerable<(string Name, SqlType Type, Expression? Default)>? declared)
     {
         if (!this.DeclaresColumnEncryption || !body.Parser.Command.CommandText.Contains('@', StringComparison.Ordinal))
             return;
@@ -149,8 +188,14 @@ partial class Simulation
             return walk;
         });
         Seed(body);
-        if (found is not null)
-            DeclareEncrypted(body, found);
+        if (found is null)
+            return;
+        DeclareEncrypted(body, found);
+        foreach (var (name, type, value) in declared ?? [])
+        {
+            if (value is not null && found.TryGetValue(name, out var encrypted))
+                AssignmentRules.RequireAssignable(value, value.GetSqlType(body, NoColumnTypeResolver), encrypted.Of(type));
+        }
 
         void Seed(BatchContext batch)
         {
@@ -271,7 +316,9 @@ partial class Simulation
     /// <summary>Tells the walk under way that <paramref name="arguments"/>' variables are what <paramref name="name"/>'s parameters are.</summary>
     private void NoteArgumentEncryption(BatchContext batch, MultiPartName name, List<ProcArgument> arguments)
     {
-        if (EncryptionDeduction.Current is not { } deduction || !batch.TryResolveProcedure(batch.ExpandSynonym(name), out var procedure)
+        // A synonym for one isn't looked through (probed 2026-12-28 against
+        // SQL Server 2025).
+        if (EncryptionDeduction.Current is not { } deduction || !batch.TryResolveProcedure(name, out var procedure)
             || this.EncryptionOf(batch, procedure) is not { } encrypted)
         {
             return;

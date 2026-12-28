@@ -57,6 +57,8 @@ partial class Simulation
                 throw SimulatedSqlException.OperandTypeClash("image", "nvarchar");
             case RowVersionSqlType:
                 throw SimulatedSqlException.OperandTypeClash("timestamp", "nvarchar");
+            case EncryptedSqlType encrypted:
+                throw SimulatedSqlException.OperandTypeClash(encrypted.DescribedText, "nvarchar");
         }
 
         if (batch.IsSkipping)

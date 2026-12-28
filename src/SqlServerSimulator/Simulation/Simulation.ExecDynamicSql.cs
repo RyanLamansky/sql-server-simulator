@@ -276,7 +276,12 @@ partial class Simulation
             else if (sawNamedArgument)
                 throw SimulatedSqlException.MustPassParameterAsNamed(3 + argumentValues.Count);
             var isUntypedNull = context.Token is ReservedKeyword { Keyword: Keyword.Null };
+            var written = context.Token;
             var (argValue, argOutputSlot) = ParseSpExecuteSqlValueArg(context, batch, out var argTable, out var argIsDefault, out var argCursor);
+            // The text's parameters are plain, whatever it does with them
+            // (probed 2026-12-28 against SQL Server 2025).
+            if (argValue.Type is EncryptedSqlType encrypted && !batch.IsSkipping)
+                throw SimulatedSqlException.EncryptionSchemeMismatch([written!.Source.ToString()], encrypted.SchemeText, "", line: 0).PinLine(0);
             argumentValues.Add((argName, argValue, argOutputSlot, isUntypedNull, argTable, argIsDefault, argCursor));
             hasMoreArgs = context.Token is Operator { Character: ',' };
         }
@@ -439,8 +444,7 @@ partial class Simulation
                     }
                     if (boundOutputSlots[i] is not null && !param.IsOutput)
                         throw SimulatedSqlException.ParameterNotDeclaredOutput(param.Name).PinLine(0);
-                    // Ciphertext makes its parameter one of its encryption.
-                    var parameterType = bound[i]!.Value.Type is EncryptedSqlType given ? given.Of(param.Type) : param.Type;
+                    var parameterType = param.Type;
                     if (!boundIsUntypedNull[i])
                     {
                         try

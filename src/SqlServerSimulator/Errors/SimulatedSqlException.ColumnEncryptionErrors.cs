@@ -61,6 +61,10 @@ partial class SimulatedSqlException
     internal static SimulatedSqlException CannotReencryptColumnInPlace(string column) =>
         new($"Cannot alter column '{column}'. The statement attempts to encrypt, decrypt or re-encrypt the column in-place using a secure enclave, but the current and/or the target column encryption key for the column is not enclave-enabled.", 33543, 16, 1);
 
+    /// <summary>Msg 33291: a second value of a column encryption key under one master key.</summary>
+    internal static SimulatedSqlException ColumnMasterKeyHasAValue(string masterKey) =>
+        new($"There is already a column encryption key value associated with the column master key '{masterKey}'.", 33291, 16, 1);
+
     /// <summary>Msg 33544: an <c>ALTER COLUMN</c> that would change a column's encryption and its type at once.</summary>
     internal static SimulatedSqlException CannotChangeEncryptionAndType(string column) =>
         new($"Cannot alter column '{column}'. The statement attempts to change the encryption scheme of the column and one or more of the following column properties: collation (to a different code page), data type. Such changes cannot be combined in a single statement. Try using multiple statements.", 33544, 16, 1);

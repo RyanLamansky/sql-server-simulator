@@ -555,6 +555,8 @@ internal sealed class AggregateExpression : Expression
     private SqlType RequireOperandType(BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType, SqlType resultType)
     {
         var operandType = this.Operand!.GetSqlType(batch, resolveColumnType);
+        if (this.Kind == AggregateKind.ApproxCountDistinct && operandType is EncryptedSqlType encrypted)
+            throw SimulatedSqlException.EncryptionSchemeMismatch([SqlType.NameRead(this.Operand) ?? "?"], encrypted.SchemeText, "");
         var accepted = this.Kind switch
         {
             AggregateKind.ChecksumAgg => operandType == SqlType.Int32,

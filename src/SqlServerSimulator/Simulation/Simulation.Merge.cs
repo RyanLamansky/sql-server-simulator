@@ -972,11 +972,11 @@ partial class Simulation
         // The VALUES columns some clause reads, once the statement has said;
         // null reads every one.
         bool[]? valuesRead = null;
-        Func<int, IEnumerable<Expression>> projections;
+        List<Expression[]>? listedRows = null;
         if (context.Token is ReservedKeyword { Keyword: Keyword.Values })
         {
             var tuples = ParseValuesTuples(context);
-            projections = column => tuples.Select(tuple => tuple[column]);
+            listedRows = tuples;
             sourceSchema = new SqlType[tuples[0].Length];
             for (var i = 0; i < tuples[0].Length; i++)
                 sourceSchema[i] = tuples[0][i].GetSqlType(context.Batch, name => throw SimulatedSqlException.UnboundColumnReference(name));
@@ -1017,7 +1017,6 @@ partial class Simulation
                 selection = Selection.Parse(context, QueryScope.Nested(QueryPosition.Derived, null));
             }
             body = selection;
-            projections = column => selection.ProjectionExpressions is { } projected && column < projected.Length ? [projected[column]] : [];
 
             sourceSchema = selection.Schema;
             selectionColumnNames = selection.ColumnNames;
@@ -1074,7 +1073,10 @@ partial class Simulation
             }
         }
 
-        EncryptionDeduction.NoteDerivedSource(alias, columnNames, projections);
+        if (listedRows is not null)
+            EncryptionDeduction.NoteDerivedSource(context.Batch, alias, columnNames, listedRows);
+        else if (body is not null)
+            EncryptionDeduction.NoteDerivedSource(context.Batch, alias, columnNames, body);
 
         // A query source is a nested query, which no cached plan holds (see
         // NoteDmlPlan); a VALUES list is replayable.

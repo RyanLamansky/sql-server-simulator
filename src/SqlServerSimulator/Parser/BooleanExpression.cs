@@ -1463,6 +1463,8 @@ internal abstract partial class BooleanExpression : ExpressionNode
         var innerType = inner.Schema[0];
         if (UndeclaredParameterDeduction.NoteComparison(left, leftType, inner.ProjectionExpressions?[0], innerType, operatorName))
             return;
+        if (EncryptionDeduction.NoteAssigned(inner, 0, leftType))
+            return;
         if (!Expression.IsBareNullLiteral(left))
             ThrowIfIncomparable(Expression.PairOperand(left, leftType, batch), InnerColumnOperand(inner, innerType), operatorName);
         RequireResolvableCollation(leftType, innerType, operatorName);

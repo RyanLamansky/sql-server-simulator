@@ -122,6 +122,8 @@ partial class Simulation
         {
             var id = ++store.LastColumnEncryptionKeyId;
             var values = written.ConvertAll(value => new ColumnEncryptionKeyValue(FindColumnMasterKey(store, value.MasterKey), value.Algorithm, value.Value));
+            if (values is [var one, var other] && one.MasterKey == other.MasterKey)
+                throw SimulatedSqlException.ColumnMasterKeyHasAValue(one.MasterKey.Name);
             if (store.ColumnEncryptionKeys.ContainsKey(name))
                 throw SimulatedSqlException.NameTakenEndingOnlyStatement(name, 3);
             RecordSlotUndo<ColumnEncryptionKey>(context, store.ColumnEncryptionKeys, name, null);
@@ -166,6 +168,8 @@ partial class Simulation
             ColumnEncryptionKeyValue[] after;
             if (add)
             {
+                if (before.Values.Length == 1 && before.Values[0].MasterKey == masterKey)
+                    throw SimulatedSqlException.ColumnMasterKeyHasAValue(masterKey.Name);
                 after = before.Values.Length == 2
                     ? throw SimulatedSqlException.ColumnEncryptionKeyHasTwoValues()
                     : [.. before.Values, new(masterKey, algorithm, encryptedValue)];

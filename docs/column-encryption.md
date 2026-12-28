@@ -33,8 +33,9 @@ A temporary table and a table variable look for the key in `tempdb`, so they hav
 
 A plain parameter where ciphertext goes is Msg 206 before the batch runs, and a client asks `sp_describe_parameter_encryption` beforehand.
 The answer is found by walking the batch unrun (`EncryptionDeduction`): a variable compared with an encrypted value, assigned to one or from one, is encrypted alike.
-The walk repeats until it finds no more, a variable it found being declared so the next time, which carries an encryption from one variable to the next, through a `MERGE` source or a derived table to the variable behind its column, and through a call to the parameter it fills.
-Text `sp_executesql` runs isn't looked into, on real either.
+So is one whose value reaches that place through a `CAST`, an arm of `CASE` or `COALESCE`, a subquery, a derived table's, CTE's or `MERGE` source's column, or a function's or procedure's parameter.
+The walk repeats until it finds no more, a variable it found being declared so the next time, which carries an encryption from one variable to the next.
+Text `sp_executesql` runs isn't looked into, nor a procedure called by a synonym, on real either.
 
 A module's parameters and variables are found the same way (`Simulation.EncryptionOf`), for procedures, functions and triggers, and `sys.parameters` reports them.
 They are kept by schema version, where real keeps what it found when it created the module until `sp_refresh_parameter_encryption` or an `ALTER`.
@@ -51,13 +52,16 @@ A cached plan is keyed by its parameters' encryption, since their declarations a
 - A bulk load's COLMETADATA carries the same table and the encryption of each column it writes.
   A column written without its encryption is Msg 4816, unless the statement says `ALLOW_ENCRYPTED_VALUE_MODIFICATIONS` (SqlClient's `AllowEncryptedValueModifications`): a `varbinary` is then the ciphertext itself, whatever its bytes.
 
-A client that calls a procedure with a plain value gets Msg 33514 after the Msg 206, which tells SqlClient to drop the metadata it cached and ask again.
+A parameter that came otherwise than its statement or procedure needs it gets Msg 33514 after the Msg 206, on which SqlClient drops the metadata it cached and asks again.
+The first run of a statement after a schema change is the exception: real compiles the plan it kept once more with the parameters it had, and what that meets — Msg 206 or 402 — is the answer by itself (`Simulation.EncryptVariables`).
+Without the 33514 from the next run on, a client whose table was recreated under another key would fail until its cache expired, two hours later.
 
 ## Divergences
 
 - Real parameterizes a simple `SELECT … WHERE ssn = 'x'` by itself, and so refuses its literal with Msg 206 where the same comparison elsewhere is Msg 402, which is what it always is here.
 - A plain local variable that held a value before it met ciphertext is Msg 206, where real sends Msg 33277 naming it.
 - Msg 206 for a function's argument names `varchar` as what the function takes; real names the type each converts to (`float` for `ABS`), and sends Msg 8116 for a few.
+- One parameter needed under two encryptions is Msg 206 or 402, where real says so (Msg 33278).
 - `sp_describe_parameter_encryption` lists the parameters as declared, real in an order of its own; the client reads them by name.
 
 ## Not modeled yet

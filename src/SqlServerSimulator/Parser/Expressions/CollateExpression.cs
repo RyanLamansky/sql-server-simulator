@@ -44,8 +44,8 @@ internal sealed class CollateExpression(Expression inner, Collation collation, s
         var innerType = this.Inner.GetSqlType(batch, resolveColumnType);
         if (IsUntypedNullLiteral(this.Inner))
             throw SimulatedSqlException.CollateClauseRequiresString("NULL");
-        if (innerType is EncryptedSqlType)
-            return innerType;
+        if (innerType is EncryptedSqlType encrypted)
+            return SqlType.IsCollatedString(encrypted.Plain) ? innerType : throw SimulatedSqlException.CollateClauseRequiresString(encrypted.DescribedText);
         RequireCollatable(innerType);
         return Rewrap(innerType, this.ResolvedCollation);
     }

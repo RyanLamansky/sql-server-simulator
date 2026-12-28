@@ -117,6 +117,11 @@ public sealed class ColumnEncryptionTests
     [DataRow("update t set note = ssn", 206)]
     [DataRow("declare @t table (s char(11)); insert @t select ssn from t", 206)]
     [DataRow("select ssn into #x from t", 33296)]
+    [DataRow("select approx_count_distinct(ssn) from t", 33277)]
+    [DataRow("select n collate Latin1_General_BIN2 from t", 447)]
+    [DataRow("declare @x int; select @x = n from t; print @x", 206)]
+    [DataRow("declare @x int; select @x = n from t; exec sp_executesql N'select 1', N'@y int', @x", 33277)]
+    [DataRow("exec sp_executesql N'select id from t where ssn = @y', N'@y char(11)', 'x'", 206)]
     [DataRow("select ssn from t for json path", 33283)]
     [DataRow("select ssn from t for xml auto", 33283)]
     public void WhatCiphertextRefuses(string sql, int number) => _ = Seeded().AssertSqlError(sql, number);
@@ -143,6 +148,10 @@ public sealed class ColumnEncryptionTests
     [DataRow("alter table t alter column id int {D}", 33543)]
     [DataRow("alter table t alter column n smallint {D}", 206)]
     [DataRow("alter table t alter column n add masked with (function = 'default()')", 16008)]
+    [DataRow("create procedure p @s char(11) = 'x' as select id from t where ssn = @s", 206)]
+    [DataRow("create function f (@s char(11) = 'x') returns int as begin return (select count(*) from t where ssn = @s) end", 206)]
+    [DataRow("create function f (@s char(11) = 'x') returns table as return select id from t where ssn = @s", 206)]
+    [DataRow("alter column encryption key cek add value (column_master_key = cmk, algorithm = 'RSA_OAEP', encrypted_value = 0x05)", 33291)]
     [DataRow("drop column master key cmk", 15580)]
     [DataRow("drop column encryption key cek", 33287)]
     public void Definitions_Refused(string sql, int number) =>
@@ -189,6 +198,8 @@ public sealed class ColumnEncryptionTests
         _ = simulation.AssertSqlError("select dbo.scalar_f('x')", 206);
         _ = simulation.AssertSqlError("select * from filled_f('x')", 206);
         _ = simulation.AssertSqlError("select * from inline_f('x')", 206);
+        _ = simulation.AssertSqlError("create view v as select * from inline_f('x')", 206);
+        _ = simulation.ExecuteNonQuery("create view v as select * from inline_f(null)");
         AreEqual(0, simulation.ExecuteScalar("exec outer_p null; select dbo.scalar_f(ssn) from t where id = 1"));
         AreEqual(0, simulation.ExecuteScalar("select count(*) from t cross apply filled_f(t.ssn) a cross apply inline_f(t.ssn) b"));
     }

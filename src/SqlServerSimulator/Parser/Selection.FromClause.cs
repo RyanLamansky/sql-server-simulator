@@ -1028,6 +1028,7 @@ internal sealed partial class Selection
 
         var alias = ConsumeOptionalAlias(context);
         columnNames = ResolveDerivedTableColumnNames(context, columnNames, alias);
+        EncryptionDeduction.NoteDerivedSource(context.Batch, alias, columnNames, lateralPlan);
 
         return new FromSource(
             qualifier: alias,
@@ -1164,8 +1165,8 @@ internal sealed partial class Selection
     private static FromSource ParseSingleFromSource(ParserContext context, QueryScope scope)
     {
         var source = WithColumnNames(context, ParseSingleFromSourceCore(context, scope));
-        if (EncryptionDeduction.Current is not null && source.LateralPlan?.ProjectionExpressions is { } projected)
-            EncryptionDeduction.NoteDerivedSource(source.Qualifier, source.ColumnNames, column => column < projected.Length ? [projected[column]] : []);
+        if (source.LateralPlan is { } derivedQuery)
+            EncryptionDeduction.NoteDerivedSource(context.Batch, source.Qualifier, source.ColumnNames, derivedQuery);
         if (source.BackingTable is { } readTable && context.Batch.Connection.Simulation.DeclaresSecurityPolicies)
             RowSecurity.BindAtCompile(context.Batch, readTable);
         // FOR SYSTEM_TIME belongs straight after a table's or view's name, so
@@ -1853,6 +1854,7 @@ internal sealed partial class Selection
                                 _ => SimulatedSqlException.SyntaxErrorNear(context),
                             };
                         }
+                        Simulation.RequireEncryptedArguments(context.Batch, function, tvfArgs, scope.OuterTypeResolver);
                         // Ahead of the function's columns, whose table a change
                         // would otherwise reach between them and its lock.
                         // Bound where the walk reports what the body refuses
@@ -2731,6 +2733,7 @@ internal sealed partial class Selection
             throw SimulatedSqlException.HasMoreColumnsThanColumnList(alias);
         if (arity < columnNames.Length)
             throw SimulatedSqlException.HasFewerColumnsThanColumnList(alias);
+        EncryptionDeduction.NoteDerivedSource(context.Batch, alias, columnNames, tuples);
 
         // Per-column type promotion across every row's cell — mirrors the
         // set-op / CASE joint-envelope rule. Correlated cell references

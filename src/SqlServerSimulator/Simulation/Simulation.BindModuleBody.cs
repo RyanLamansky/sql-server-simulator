@@ -93,6 +93,7 @@ partial class Simulation
     /// refuses the <c>CREATE</c>. A procedure's or trigger's body is not one of
     /// them and passes false.
     /// </param>
+    /// <param name="parameters">The module's parameters, a default of which the body may make ciphertext (<see cref="EncryptBody"/>).</param>
     private void BindModuleBodyAtCreate(
         ParserContext outerContext,
         string bodyText,
@@ -101,7 +102,8 @@ partial class Simulation
         Func<SimulatedDbCommand, BatchContext> buildBindBatch,
         FunctionBodyShape? shape = null,
         bool rejectsNextValueFor = false,
-        string? closingEnd = null)
+        string? closingEnd = null,
+        IEnumerable<(string Name, SqlType Type, Expression? Default)>? parameters = null)
     {
         if (string.IsNullOrEmpty(bodyText))
             return;
@@ -131,7 +133,7 @@ partial class Simulation
             bindBatch.Parser.RaiseNextValueForFloor(NextValueForScope.Nested);
         bindBatch.Parser.SchemaBoundBody = outerContext.SchemaBoundBody;
         bindBatch.MissingProcedureReferences = [];
-        this.EncryptBody(bindBatch, () => buildBindBatch(bodyCommand));
+        this.EncryptBody(bindBatch, () => buildBindBatch(bodyCommand), parameters);
 
         bool walkedToEnd;
         try
@@ -313,7 +315,7 @@ partial class Simulation
                     batch.SetCursorVariable(param.Name, null);
             }
             return batch;
-        });
+        }, parameters: parameters.Select(static parameter => (parameter.Name, parameter.Type, parameter.Default)));
     }
 
     /// <summary>
@@ -341,7 +343,8 @@ partial class Simulation
             },
             new FunctionBodyShape(),
             rejectsNextValueFor: true,
-            closingEnd);
+            closingEnd,
+            parameters.Select(static parameter => (parameter.Name, parameter.Type, parameter.Default)));
     }
 
     /// <summary>
@@ -391,7 +394,8 @@ partial class Simulation
         },
         shape,
         rejectsNextValueFor: true,
-        closingEnd);
+        closingEnd,
+        parameters.Select(static parameter => (parameter.Name, parameter.Type, parameter.Default)));
     }
 
     /// <summary>
