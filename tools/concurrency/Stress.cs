@@ -15,6 +15,7 @@ internal static class Stress
     private const int Rows = 40;
     private const int MovedRows = 200;
     private const int StillRows = 200;
+    private const int SharedRows = 300;
 
     private static readonly string[] IsolationLevels = ["read committed", "repeatable read", "serializable"];
 
@@ -36,7 +37,8 @@ internal static class Stress
         KeysStayUnique(run);
         SerializableReadsRepeat(run);
         var written = CascadesKeepUp(run);
-        failed += run.Finish(written, increments);
+        var letGo = SharedConnectionServesEach(run);
+        failed += run.Finish(written, increments, letGo);
         Console.WriteLine(failed == 0 ? "every rule held" : $"{failed} failures");
         return failed == 0 ? 0 : 1;
     }
@@ -452,6 +454,81 @@ internal static class Stress
         };
     }
 
+    // Each command of the threads that share a connection answers as it would
+    // alone, beside sessions whose locks keep it waiting, and none leaves a
+    // lock behind.
+    private static Func<string?> SharedConnectionServesEach(StressRun run)
+    {
+        run.Setup($"create table common (k int not null primary key, v int not null, pad char(2000) not null default 'x'); insert common (k, v) select value, 0 from generate_series(1, {SharedRows})");
+        var connection = run.Open();
+        var session = Query(connection, "select cast(@@spid as int)")[0];
+        for (var i = 0; i < 4; i++)
+        {
+            run.Start("sharer", (shared, random) =>
+            {
+                using var command = shared.CreateCommand();
+                command.CommandTimeout = 2;
+                switch (random.Next(6))
+                {
+                    case 0:
+                        command.CommandText = "select k, pad from common order by k";
+                        using (var reader = command.ExecuteReader())
+                        {
+                            var read = 0;
+                            while (reader.Read())
+                                run.Check(reader.GetInt32(0) == ++read, () => $"sharer: row {reader.GetInt32(0)} came as the {read}th");
+                            run.Check(read == SharedRows, () => $"sharer: a read of {SharedRows} rows ended after {read}");
+                        }
+                        break;
+                    case 1:
+                        command.CommandText = "select k, pad from common; select 1";
+                        using (var reader = command.ExecuteReader())
+                        {
+                            for (var some = random.Next(60); some > 0; some--)
+                                _ = reader.Read();
+                            if (random.Next(2) == 0)
+                                command.Cancel();
+                        }
+                        break;
+                    case 2:
+                        command.CommandText = $"update common set v = v + 1 where k = {random.Next(1, SharedRows + 1)}";
+                        run.Check(command.ExecuteNonQuery() == 1, () => "sharer: an update of a row found none");
+                        break;
+                    case 3:
+                        command.CommandText = $"update common set v = v + 1 output inserted.k, inserted.pad where k <= {random.Next(1, 60)}";
+                        using (var reader = command.ExecuteReader())
+                        {
+                            while (reader.Read())
+                            {
+                            }
+                        }
+                        break;
+                    case 4:
+                        command.CommandText = "declare @t table (a int); insert @t select value from generate_series(1, 50); select count(*) from @t";
+                        run.Check(command.ExecuteScalar() is 50, () => "sharer: a table variable lost rows");
+                        break;
+                    default:
+                        var number = random.Next();
+                        command.CommandText = $"select {number}";
+                        run.Check(command.ExecuteScalar() is int answer && answer == number, () => "sharer: another command's answer");
+                        break;
+                }
+            }, connection);
+        }
+        for (var i = 0; i < 2; i++)
+        {
+            run.Start("writer beside sharers", (writer, random) =>
+            {
+                Execute(writer, $"set xact_abort on; begin tran; update common set v = v + 1 where k = {random.Next(1, SharedRows + 1)}");
+                Thread.Sleep(random.Next(8));
+                Execute(writer, "commit");
+            });
+        }
+        return () => run.Ask($"select cast(count(*) as int) from sys.dm_tran_locks where request_session_id = {session} and resource_type <> 'DATABASE'") is not 0 and var left
+            ? $"sharers: {left} locks left behind"
+            : null;
+    }
+
     private static List<string> Texts(DbConnection connection, string sql)
     {
         using var command = connection.CreateCommand();
@@ -516,14 +593,17 @@ internal sealed class StressRun(int seconds, int seed)
 
     /// <summary>
     /// Adds a session repeating <paramref name="step"/> until the time is up.
-    /// A deadlock's victim starts over; any other error is a failure.
+    /// A deadlock's victim starts over; any other error is a failure. It runs
+    /// on <paramref name="shared"/> where others do too, which is let time out,
+    /// be cancelled or be refused beside another's half-read write.
     /// </summary>
-    public void Start(string name, Action<DbConnection, Random> step)
+    public void Start(string name, Action<DbConnection, Random> step, DbConnection? shared = null)
     {
         var random = new Random(HashCode.Combine(seed, this.sessions.Count));
         this.sessions.Add((name, new Thread(() =>
         {
-            using var connection = this.Open();
+            using var own = shared is null ? this.Open() : null;
+            var connection = shared ?? own!;
             long ran = 0;
             for (; this.clock.Elapsed.TotalSeconds < seconds; ran++)
             {
@@ -540,6 +620,9 @@ internal sealed class StressRun(int seconds, int seed)
                     // Wrote a key another row has, or one without its parent,
                     // and rolled back here.
                     _ = Stress.Query(connection, "if @@trancount > 0 rollback");
+                }
+                catch (SimulatedSqlException ended) when (shared is not null && ended.Number is 0 or -2 or 3980)
+                {
                 }
                 catch (Exception error)
                 {
@@ -579,7 +662,7 @@ internal sealed class StressRun(int seconds, int seed)
         return this.failures.Count;
     }
 
-    private SimulatedDbConnection Open()
+    public SimulatedDbConnection Open()
     {
         var connection = this.simulation.CreateDbConnection();
         connection.Open();

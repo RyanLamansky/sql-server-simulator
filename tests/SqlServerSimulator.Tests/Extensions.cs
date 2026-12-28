@@ -47,6 +47,16 @@ static class Extensions
         return connection;
     }
 
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<DbConnection, object> SessionIds = [];
+
+    /// <summary>
+    /// The connection's session id, asked for once: a connection whose command
+    /// waits runs no other meanwhile, so it is asked before the wait, as
+    /// <see cref="StartBlocked"/> does.
+    /// </summary>
+    public static short SessionId(this DbConnection connection) =>
+        (short)SessionIds.GetValue(connection, static asked => asked.CreateCommand("select @@spid").ExecuteScalar()!);
+
     /// <summary>
     /// Starts <paramref name="sql"/> on <paramref name="connection"/> from a
     /// threadpool thread and returns once that session waits on a lock, read
@@ -57,7 +67,7 @@ static class Extensions
     /// </summary>
     public static async Task<Task<List<object?>>> StartBlocked(this Simulation simulation, DbConnection connection, string sql, CancellationToken cancellationToken)
     {
-        var spid = (short)connection.CreateCommand("select @@spid").ExecuteScalar()!;
+        var spid = connection.SessionId();
         var running = Task.Run(() => FirstColumn(connection, sql), cancellationToken);
         using var observer = simulation.CreateOpenConnection();
         var waited = System.Diagnostics.Stopwatch.StartNew();

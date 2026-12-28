@@ -319,7 +319,7 @@ internal abstract class ResultStream
         connection.Session.WaitStartedTicks = this.suspendedTicks = Environment.TickCount64;
         this.Request = connection.ExecutingRequest;
         connection.Session.AwaitingClientRequest = connection.ExecutingRequest?.RequestId ?? 0;
-        connection.OwnExecutionScope.PauseTimeout();
+        this.TimeAsItRuns(connection.OwnExecutionScope, runs: false);
         // Inside a transaction, what another request of it writes while the
         // statement waits keeps out of the statement's reads.
         if (this.OwnWrites is null && this.PendingWrite is null && connection.CurrentTransaction is { } transaction)
@@ -369,7 +369,7 @@ internal abstract class ResultStream
         // Producing ahead of its client in the background, the statement is
         // timed only while its client waits on it (see AwaitBackground).
         if (!this.OnWorker)
-            connection.OwnExecutionScope.ResumeTimeout();
+            this.TimeAsItRuns(connection.OwnExecutionScope, runs: true);
         if (this.hadThread)
             connection.CurrentExecutingThreadId = Environment.CurrentManagedThreadId;
         connection.ActiveOwnWriteImages = this.OwnWrites;
@@ -453,6 +453,13 @@ internal abstract class ResultStream
     private protected SessionToken? owner;
 
     /// <summary>
+    /// The cancellation scope of the statement's command, whose
+    /// <c>CommandTimeout</c> a wait on the statement counts toward: the
+    /// connection's may be another thread's command's by then.
+    /// </summary>
+    private protected ExecutionScope? scope;
+
+    /// <summary>
     /// Set when the consumer frames the rows into packets itself — the TDS
     /// endpoint, whose client reads only the packets that went out — so every
     /// row produced ahead of a wait goes to it, the packet it ends in held back
@@ -479,10 +486,16 @@ internal abstract class ResultStream
 
     private int workerThreadId;
 
+    /// <summary>The turn of the last production in the background, in process; null on the TDS endpoint, whose requests take theirs by its gate.</summary>
+    internal SimulatedDbConnection.EngineCalls.Call? Turn;
+
     /// <summary>Set by the background production as it ends and as one of its lock waits begins.</summary>
     private ManualResetEventSlim? workerSignal;
 
     private volatile bool workerDone, waitBegan;
+
+    /// <summary>The bytes produced as the last production in the background began.</summary>
+    private protected long ProducedBefore;
 
     /// <summary>What escaped the background production, for the consumer to meet.</summary>
     private System.Runtime.ExceptionServices.ExceptionDispatchInfo? workerFault;
@@ -525,16 +538,33 @@ internal abstract class ResultStream
     private protected void StartBackground(Action pull)
     {
         this.connection!.JoinBackgroundProduction();
+        SimulatedDbConnection.EngineCalls.Call? turn = null;
+        if (!this.connection.FramesEveryStatement)
+            this.Turn = turn = this.connection.TryEnterBackground(this, this.scope!) ?? throw new InvalidOperationException("Invalid attempt to call Read when reader is closed.");
         // Published under the gate, so an AbandonIfSuspended either sees the
         // production or ends the statement before it starts.
         using var held = this.Gate().EnterScope();
-        if (this.Complete)
-            return;
         var running = this.connection!;
+        if (this.Complete)
+        {
+            if (turn is not null)
+                running.LeaveBackground(turn);
+            return;
+        }
         var signal = this.workerSignal ??= new ManualResetEventSlim(false);
         signal.Reset();
         this.workerDone = this.waitBegan = false;
+        this.ProducedBefore = this.producedBytes;
+        // One waiting for the production before goes on to wait for this one.
+        lock (this.waits)
+        {
+            if (this.waitedFor != 0)
+                this.scope!.ResumeTimeout();
+        }
         this.BeginStaging();
+        // One that waits, its turn lent to this statement's reader, goes on
+        // after it.
+        var displaced = running.BackgroundProduction;
         running.BackgroundProduction = this;
         // On an engine thread, under the consumer's execution context, which
         // carries the session's date and language settings to the conversions
@@ -544,6 +574,8 @@ internal abstract class ResultStream
         void Produce()
         {
             Volatile.Write(ref this.workerThreadId, Environment.CurrentManagedThreadId);
+            if (turn is not null)
+                Volatile.Write(ref turn.Thread, Environment.CurrentManagedThreadId);
             try
             {
                 using var culture = CultureScope.Engine();
@@ -560,7 +592,9 @@ internal abstract class ResultStream
             {
                 Volatile.Write(ref this.workerThreadId, 0);
                 if (ReferenceEquals(running.BackgroundProduction, this))
-                    running.BackgroundProduction = null;
+                    running.BackgroundProduction = displaced is { workerDone: false } ? displaced : null;
+                if (turn is not null)
+                    running.LeaveBackground(turn);
                 this.workerDone = true;
                 signal.Set();
                 ended.SetResult();
@@ -596,7 +630,7 @@ internal abstract class ResultStream
         if (this.worker is not null)
         {
             var signal = this.workerSignal!;
-            this.connection!.OwnExecutionScope.ResumeTimeout();
+            this.BeginWaitedFor();
             try
             {
                 while (!this.workerDone)
@@ -614,7 +648,7 @@ internal abstract class ResultStream
             }
             finally
             {
-                this.connection.OwnExecutionScope.PauseTimeout();
+                this.EndWaitedFor();
             }
         }
         var handed = this.EndWorker();
@@ -675,15 +709,63 @@ internal abstract class ResultStream
     {
         if (this.worker is not { } running || this.workerDone || this.OnWorker)
             return;
-        var waiting = this.connection!;
-        waiting.OwnExecutionScope.ResumeTimeout();
+        this.BeginWaitedFor();
         try
         {
             running.Wait();
         }
         finally
         {
-            waiting.OwnExecutionScope.PauseTimeout();
+            this.EndWaitedFor();
+        }
+    }
+
+    /// <summary>
+    /// Counts a wait for this production in the background — its consumer's
+    /// for rows, or a command's for the session's turn, which it has — toward
+    /// its statement's <c>CommandTimeout</c>, which stops with the last such
+    /// wait.
+    /// </summary>
+    internal void BeginWaitedFor()
+    {
+        lock (this.waits)
+        {
+            if (this.waitedFor++ == 0 && !this.timedAsItRuns)
+                this.scope!.ResumeTimeout();
+        }
+    }
+
+    /// <summary>Ends <see cref="BeginWaitedFor"/>.</summary>
+    internal void EndWaitedFor()
+    {
+        lock (this.waits)
+        {
+            if (--this.waitedFor == 0 && !this.timedAsItRuns)
+                this.scope!.PauseTimeout();
+        }
+    }
+
+    /// <summary>Cancels the command of the statement producing here, whichever the connection has gone on to.</summary>
+    internal void CancelStatement() => this.scope?.CancelByUser();
+
+    private readonly Lock waits = new();
+
+    private int waitedFor;
+
+    // Whether the statement runs on its consumer's own call, which times it.
+    private bool timedAsItRuns = true;
+
+    // Taken under the gate of the connection's turns by a wait's end, so
+    // nothing in here asks for that.
+    private void TimeAsItRuns(ExecutionScope own, bool runs)
+    {
+        lock (this.waits)
+        {
+            this.timedAsItRuns = runs;
+            if (runs)
+                own.ResumeTimeout();
+            else
+                own.PauseTimeout();
         }
     }
 
@@ -833,6 +915,7 @@ internal sealed class ResultStream<T, TMeasure> : ResultStream
                 lastRowProbesFrom = probesFrom,
                 connection = connection,
                 owner = owner,
+                scope = connection?.OwnExecutionScope,
                 producesAhead = contended,
             };
             handedOn = true;
@@ -1026,10 +1109,11 @@ internal sealed class ResultStream<T, TMeasure> : ResultStream
                 }
                 if (this.BackgroundPending)
                 {
-                    // Nothing more to hand over from a production that has
-                    // ended without the statement's: the consumer can no
-                    // longer run it on.
-                    if (!this.AwaitBackground() && !this.Complete && !this.BackgroundPending)
+                    // A production that ended without the statement's and
+                    // produced nothing: the consumer can no longer run it on.
+                    // One that has nothing more to hand over may have handed
+                    // it all over as it waited for a lock.
+                    if (!this.AwaitBackground() && !this.Complete && !this.BackgroundPending && this.producedBytes == this.ProducedBefore)
                         yield break;
                     continue;
                 }

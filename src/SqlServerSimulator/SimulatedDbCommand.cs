@@ -189,6 +189,11 @@ public sealed class SimulatedDbCommand : DbCommand, ICloneable
     /// </summary>
     public override void Cancel()
     {
+        if (this.WaitingTurn is { } waiting)
+        {
+            waiting.Cancel();
+            return;
+        }
         // A command that opened a request of its own cancels that request,
         // even while another command's runs between its statements.
         if (this.Request is { } request)
@@ -220,7 +225,7 @@ public sealed class SimulatedDbCommand : DbCommand, ICloneable
         var counted = false;
         bool? cancelledByTimeout = null;
         var compileError = new CompileErrorCount();
-        var call = this.Connection!.EnterEngine(ClosedRefusal(nameof(ExecuteNonQuery), "closed"));
+        var call = this.Connection!.EnterEngine(ClosedRefusal(nameof(ExecuteNonQuery), "closed"), command: this);
         // A SELECT's rows are produced and discarded as they go, as SqlClient
         // reads past them, rather than held whole.
         this.StreamsResultRows = this.DiscardsResultRows = true;
@@ -291,7 +296,7 @@ public sealed class SimulatedDbCommand : DbCommand, ICloneable
         object? scalar = null;
         var haveScalar = false;
         bool? cancelledByTimeout = null;
-        var call = this.Connection!.EnterEngine(ClosedRefusal(nameof(ExecuteScalar), "closed"));
+        var call = this.Connection!.EnterEngine(ClosedRefusal(nameof(ExecuteScalar), "closed"), command: this);
         // The first row is read off the first window of a SELECT producing its
         // rows as they go, and the rest produced and discarded, as SqlClient
         // reads past them.
@@ -477,7 +482,7 @@ public sealed class SimulatedDbCommand : DbCommand, ICloneable
         // can't mistake a cancelled batch for a zero-row answer.
         this.Validate(nameof(ExecuteReader));
         bool? cancelledByTimeout = null;
-        var call = this.Connection!.EnterEngine(ClosedRefusal(nameof(ExecuteReader), "closed"));
+        var call = this.Connection!.EnterEngine(ClosedRefusal(nameof(ExecuteReader), "closed"), command: this);
         // KeyInfo runs the batch in browse mode and SchemaOnly under FMTONLY,
         // as SqlClient's `SET NO_BROWSETABLE ON` / `SET FMTONLY ON` around the
         // command do.
@@ -630,6 +635,16 @@ public sealed class SimulatedDbCommand : DbCommand, ICloneable
     /// <summary>What a reader of the command raises where a cancel or its <c>CommandTimeout</c> ended the batch as it read on, or null.</summary>
     internal SimulatedSqlException? CancellationWhileReading(bool answered) =>
         this.CancelledByTimeout() is { } expired ? this.CancellationException(expired, drains: false, answered) : null;
+
+    /// <summary>The command's place among the threads waiting for their turn on the connection, while it waits.</summary>
+    internal volatile SimulatedDbConnection.EngineCalls.Waiter? WaitingTurn;
+
+    /// <summary>How long the command waited for its turn on the connection, which its <see cref="CommandTimeout"/> covers too.</summary>
+    internal TimeSpan WaitedForTurn;
+
+    /// <summary>The <see cref="CommandTimeout"/> left once the command has its turn, null for none.</summary>
+    internal TimeSpan? TimeoutLeft =>
+        this.CommandTimeout <= 0 ? null : TimeSpan.FromSeconds(this.CommandTimeout) - this.WaitedForTurn is var left && left > TimeSpan.FromMilliseconds(1) ? left : TimeSpan.FromMilliseconds(1);
 
     // Set while ExecuteNonQueryAsync runs the command.
     private bool runsAsynchronously;

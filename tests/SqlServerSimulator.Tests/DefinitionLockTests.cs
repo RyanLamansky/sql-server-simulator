@@ -33,7 +33,7 @@ public sealed class DefinitionLockTests
     }
 
     private static string WaitType(DbConnection observer, DbConnection waiter) =>
-        (string)observer.CreateCommand($"select wait_type from sys.dm_os_waiting_tasks where session_id = {waiter.CreateCommand("select @@spid").ExecuteScalar()}").ExecuteScalar()!;
+        (string)observer.CreateCommand($"select wait_type from sys.dm_os_waiting_tasks where session_id = {waiter.SessionId()}").ExecuteScalar()!;
 
     /// <summary>
     /// The reported race: two transactions each dropping the function if it

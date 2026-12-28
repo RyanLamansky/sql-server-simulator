@@ -702,6 +702,8 @@ public sealed class LockingTests
 
         _ = holder.CreateCommand("begin tran; select * from t with (updlock)").ExecuteScalar();
 
+        var holderSpid = holder.SessionId();
+        var waiterSpid = waiter.SessionId();
         var started = new ManualResetEventSlim();
         var waitTask = Task.Run(() =>
         {
@@ -711,8 +713,6 @@ public sealed class LockingTests
 
         IsTrue(started.Wait(ThreadStartTimeoutMs, TestContext.CancellationToken));
 
-        var holderSpid = (short)holder.CreateCommand("select @@spid").ExecuteScalar()!;
-        var waiterSpid = (short)waiter.CreateCommand("select @@spid").ExecuteScalar()!;
         var rowsCount = await PollUntil(
             () => (int)observer.CreateCommand($"select count(*) from sys.dm_os_waiting_tasks where session_id = {waiterSpid} and blocking_session_id = {holderSpid}").ExecuteScalar()!,
             rows => rows == 1,

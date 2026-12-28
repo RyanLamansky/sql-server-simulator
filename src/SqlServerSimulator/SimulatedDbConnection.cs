@@ -908,9 +908,30 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
     /// <summary><see cref="AwaitSessionAsync"/> for a caller that runs the engine synchronously, in process.</summary>
     internal void AwaitSession(SessionRequest? asking, TimeSpan? timeout)
     {
-        var started = Environment.TickCount64;
-        while (this.KeepsAwaitingSession(asking, timeout, stop: null, started))
-            Thread.Sleep(SessionBusyPoll);
+        if (!this.SessionHeldByOtherRequest(asking))
+            return;
+        // The reader it waits for may be another thread's, which reads on only
+        // in its turn.
+        // A command that runs meanwhile is a request of its own, so none is
+        // executing by the time it can.
+        var executing = this.ExecutingRequest;
+        this.ExecutingRequest = null;
+        var steppedOut = this.engineCalls.StepOut();
+        if (steppedOut is null)
+            this.ExecutingRequest = executing;
+        try
+        {
+            var started = Environment.TickCount64;
+            while (this.KeepsAwaitingSession(asking, timeout, stop: null, started))
+                Thread.Sleep(SessionBusyPoll);
+        }
+        finally
+        {
+            // Refused where another thread closes the connection, for which
+            // the command finds itself cancelled.
+            if (steppedOut is not null && this.engineCalls.StepIn(steppedOut) && asking is not null)
+                this.ResumeRequest(asking);
+        }
     }
 
     private const int SessionBusyPoll = 25;
@@ -1405,7 +1426,7 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
         // message a handler answers with this — still polls the scope this one
         // replaces, and its request, if that is the one executing, keeps it.
         var besideAnother = this.engineCalls.BeginScope(fresh);
-        if (!besideAnother && !ReferenceEquals(previous, ExecutionScope.Parked))
+        if (!besideAnother && !ReferenceEquals(previous, ExecutionScope.Parked) && !this.IsScopeOfAnotherRequest(previous, ownRequest))
             previous.Dispose();
         // A request's scope stays its own, for a cancel to reach it while it
         // is parked.
@@ -1421,6 +1442,15 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
         else if (request is { AttentionReceived: true })
             request.Cancel();
         return fresh;
+    }
+
+    // Whether an open reader's request, which reads on under it, has the scope.
+    private bool IsScopeOfAnotherRequest(ExecutionScope scope, SessionRequest? own)
+    {
+        if (this.pendingRequests.Count <= (own is null ? 0 : 1))
+            return false;
+        lock (this.requestsGate)
+            return this.pendingRequests.Exists(request => !ReferenceEquals(request, own) && ReferenceEquals(Volatile.Read(ref request.Scope), scope));
     }
 
     private void HoldScope(ExecutionScope scope) => Volatile.Write(ref this.executionScope, scope);
@@ -1460,7 +1490,16 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
     /// caller is that production: the session's engine runs one request at a
     /// time.
     /// </summary>
-    internal void JoinBackgroundProduction() => this.BackgroundProduction?.JoinBackground();
+    /// <remarks>
+    /// In process a production has a turn (<see cref="EngineCalls"/>), so only
+    /// a caller whose turn it is part of waits for it here: another's comes
+    /// once it has ended, or while it waits for a lock that caller may hold.
+    /// </remarks>
+    internal void JoinBackgroundProduction()
+    {
+        if (this.BackgroundProduction is { } producing && (producing.Turn is not { } turn || this.engineCalls.SharesTurn(turn)))
+            producing.JoinBackground();
+    }
 
     /// <summary>
     /// Refuses a definition change of <paramref name="resource"/> — a
@@ -1497,10 +1536,10 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
     /// </summary>
     internal void EndBackgroundProduction()
     {
-        if (this.BackgroundProduction is not { } producing)
+        if (this.BackgroundProduction is not { } producing || (producing.Turn is { } turn && !this.engineCalls.SharesTurn(turn)))
             return;
         if (producing.Request is null || this.ExecutingRequest is null || ReferenceEquals(producing.Request, this.ExecutingRequest))
-            this.CancelExecution();
+            producing.CancelStatement();
         producing.JoinBackground();
     }
 
@@ -3052,6 +3091,9 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
         if (this.InfoMessage is not { } handlers)
             return;
         using var culture = CultureScope.Host();
+        // Between two stretches of its command, which can wait here for a
+        // command another thread runs on the connection.
+        var steppedOut = this.engineCalls.StepOut();
         try
         {
             handlers(this, new SimulatedInfoMessageEventArgs(new SimulatedErrorCollection([.. messages])));
@@ -3061,6 +3103,8 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
 #pragma warning restore CA1031
         {
         }
+        if (steppedOut is not null && !this.engineCalls.StepIn(steppedOut))
+            throw new InvalidOperationException(ClosedConnection);
     }
 
     /// <summary>
@@ -3207,8 +3251,8 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
             throw new ArgumentException("Database cannot be null, the empty string, or string of only whitespace.");
         this.RecoverKilledSession();
         this.RefuseBesideOpenReader();
+        using var call = this.EnterEngine(ClosedConnection);
         using var culture = CultureScope.Engine();
-        this.JoinBackgroundProduction();
 
         Simulation.SwitchDatabase(this, databaseName);
         this.RowCountLost = false;
@@ -3440,37 +3484,317 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
 
     private readonly EngineCalls engineCalls;
 
-    /// <summary>The calls into the engine that run a connection's commands, by thread: a MARS connection's may overlap.</summary>
+    /// <summary>
+    /// The calls into the engine that run a connection's commands. The
+    /// commands of several threads take turns, a reader's between one call
+    /// that produces rows and the next, as the requests of a MARS session do on
+    /// the TDS endpoint: real, under MARS, serves a connection several threads
+    /// share (probed 2026-12-28 against SQL Server 2025, six threads). A call
+    /// within another — a message handler's command, or one a statement running
+    /// on a thread of its own makes — is part of that one's turn, and a
+    /// production in the background has a turn until it ends.
+    /// </summary>
     internal sealed class EngineCalls(SimulatedDbConnection connection)
     {
-        private readonly Lock gate = new();
-        private readonly List<(int Thread, ExecutionScope? Scope)> calls = [];
+        // Waited on, so a plain object rather than a Lock.
+        private readonly object gate = new();
+        private readonly List<Call> calls = [];
+        private readonly List<Waiter> waiters = [];
         private int closer;
 
+        /// <summary>One call: the thread that made it, and the cancellation scope of the command it runs, null before that opens one.</summary>
+        internal sealed class Call(int thread, ExecutionScope? scope)
+        {
+            /// <summary>The thread, 0 for a background production's until it begins.</summary>
+            public int Thread = thread;
+
+            public ExecutionScope? Scope = scope is { Disposed: false } ? scope : null;
+
+            /// <summary>The statement producing its rows in the background here; null for any other call.</summary>
+            public ResultStream? Production;
+
+            /// <summary>Whether it waits for a lock another request of the session holds, its turn lent (<see cref="Lend"/>).</summary>
+            public bool Lent;
+        }
+
         /// <summary>
-        /// Whether more than one call is under way, their threads' or one
-        /// within another. While only one is, the connection holds its scope.
+        /// A turn lent while its command waits for a lock, with what the
+        /// session held of the command, which <see cref="Reclaim"/> puts back.
+        /// </summary>
+        internal sealed class Loan(EngineCalls calls, List<Call> lent, SimulatedDbConnection connection)
+        {
+            private readonly SessionRequest? request = connection.ExecutingRequest;
+            private readonly Storage.OwnWriteImages? ownWrites = connection.ActiveOwnWriteImages;
+            private readonly int? thread = connection.CurrentExecutingThreadId;
+
+            /// <summary>Takes the turn back once whoever reads on in it has left, for the command to run on.</summary>
+            public void Reclaim()
+            {
+                calls.Reclaim(lent);
+                if (this.request is { } waited)
+                    connection.ResumeRequest(waited);
+                connection.CurrentExecutingThreadId = this.thread;
+                connection.ActiveOwnWriteImages = this.ownWrites;
+            }
+        }
+
+        /// <summary>A thread waiting for its turn, on behalf of a command that a <see cref="SimulatedDbCommand.Cancel"/> can end the wait of.</summary>
+        internal sealed class Waiter(EngineCalls calls, ExecutionScope? scope, bool readsOn)
+        {
+            /// <summary>Whether it is an open reader's, reading on or closing, which a lent turn is for.</summary>
+            public readonly bool ReadsOn = readsOn;
+
+            public readonly int Thread = Environment.CurrentManagedThreadId;
+            public readonly ExecutionScope? Scope = scope;
+            private readonly long since = Environment.TickCount64;
+            public bool Granted, Cancelled;
+
+            /// <summary>
+            /// Whether it has waited so long that the next turn is its own.
+            /// Until then a turn goes to whichever thread asks first, mostly
+            /// the one that had it: handing each to the next in line costs a
+            /// thread switch a call.
+            /// </summary>
+            public bool Overdue => Environment.TickCount64 - this.since >= 10;
+
+            public void Cancel()
+            {
+                lock (calls.gate)
+                {
+                    this.Cancelled = true;
+                    Monitor.PulseAll(calls.gate);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Whether more than one call is under way, one within another or a
+        /// production in the background beside its consumer. While only one
+        /// is, the connection holds its scope.
         /// </summary>
         public volatile bool Overlap;
 
         /// <summary>
-        /// Notes a call of the caller's thread, or answers that another is
-        /// closing the connection or has. <paramref name="scope"/> is the
-        /// cancellation scope of the command it runs on, null for one that
-        /// opens its own there.
+        /// Notes a call of the caller's thread once its turn comes, or answers
+        /// that another is closing the connection or has.
+        /// <paramref name="scope"/> is the cancellation scope of the command it
+        /// runs on, null for one that opens its own there, and
+        /// <paramref name="command"/> the command, whose
+        /// <see cref="DbCommand.CommandTimeout"/> and cancel the wait answers to.
+        /// <paramref name="readsOn"/> says that an open reader reads on or
+        /// closes, which may let go of a lock the turn is lent to wait for.
         /// </summary>
-        public bool TryEnter(ExecutionScope? scope = null)
+        public bool TryEnter(ExecutionScope? scope = null, SimulatedDbCommand? command = null, bool readsOn = false)
         {
+            if (command is { } asking)
+                asking.WaitedForTurn = default;
             var own = Environment.CurrentManagedThreadId;
             lock (this.gate)
             {
+                if (this.WithinTurn(own))
+                {
+                    this.calls.Add(new(own, scope));
+                    this.Settle();
+                    return true;
+                }
                 if (this.closer != 0 && this.closer != own)
                     return false;
-                this.calls.Add((own, scope is { Disposed: false } ? scope : null));
+                var free = readsOn && this.calls.Count != 0 ? this.IsLent : this.calls.Count == 0 && this.waiters is not [{ Overdue: true }, ..];
+                if (!free && this.closer != own)
+                    return this.AwaitTurn(new Waiter(this, scope, readsOn), command);
+                this.calls.Add(new(own, scope));
                 this.Settle();
                 return true;
             }
         }
+
+        // Whether the turn is lent, nobody reading on in it and its owner still
+        // waiting for its lock.
+        private bool IsLent => this.reclaiming == 0 && this.calls.TrueForAll(static call => call.Lent);
+
+        private int reclaiming;
+
+        /// <summary>Whether <paramref name="call"/> runs in the turn the caller's thread has.</summary>
+        public bool SharesTurn(Call call)
+        {
+            var own = Environment.CurrentManagedThreadId;
+            lock (this.gate)
+                return !call.Lent && this.calls.Contains(call) && this.calls.Exists(other => other.Thread == own);
+        }
+
+        /// <summary>
+        /// Lends the turn the caller's thread has to the session's readers, one
+        /// of which holds the lock it is about to wait for: reading on, or
+        /// closing, lets go of it. Null for a thread in no turn, as on the TDS
+        /// endpoint. Called under the lock manager's gate, so it waits for
+        /// nobody.
+        /// </summary>
+        public Loan? Lend()
+        {
+            lock (this.gate)
+            {
+                var running = this.calls.FindAll(static call => !call.Lent);
+                if (running.Count == 0 || !this.WithinTurn(Environment.CurrentManagedThreadId))
+                    return null;
+                foreach (var call in running)
+                    call.Lent = true;
+                Monitor.PulseAll(this.gate);
+                return new(this, running, connection);
+            }
+        }
+
+        private void Reclaim(List<Call> lent)
+        {
+            lock (this.gate)
+            {
+                this.reclaiming++;
+                while (this.calls.Exists(static call => !call.Lent))
+                    _ = Monitor.Wait(this.gate);
+                this.reclaiming--;
+                foreach (var call in lent)
+                    call.Lent = false;
+            }
+        }
+
+        // Whether a thread's call is part of the turn under way: its own
+        // command's, or a thread's that runs a statement for the one whose turn
+        // it is.
+        private bool WithinTurn(int thread) => this.calls.Exists(call => call.Thread == thread) || StatementCoroutine.OnAnyStatementThread;
+
+        private bool AwaitTurn(Waiter waiter, SimulatedDbCommand? command)
+        {
+            this.waiters.Add(waiter);
+            if (command is { } begins)
+                begins.WaitingTurn = waiter;
+            var began = Environment.TickCount64;
+            var deadline = command is { CommandTimeout: > 0 and var seconds } ? began + (seconds * 1000L) : long.MaxValue;
+            ResultStream? behind = null;
+            try
+            {
+                while (!waiter.Granted)
+                {
+                    // The wait counts toward the CommandTimeout of a production
+                    // in the background, whose client isn't waiting for it
+                    // otherwise.
+                    if (this.calls.Find(static call => call is { Production: not null, Lent: false })?.Production is var producing && !ReferenceEquals(producing, behind))
+                    {
+                        behind?.EndWaitedFor();
+                        behind = producing;
+                        behind?.BeginWaitedFor();
+                    }
+                    if (this.closer != 0)
+                        return false;
+                    if (this.calls.Count == 0)
+                    {
+                        // Free, so nothing else would wake an overdue one.
+                        if (this.waiters[0] is not { Overdue: true })
+                            this.Grant(waiter);
+                        else
+                            this.PassTurn();
+                        continue;
+                    }
+                    if (waiter.ReadsOn && this.IsLent)
+                    {
+                        this.Grant(waiter);
+                        continue;
+                    }
+                    if (waiter.Cancelled)
+                        throw SimulatedSqlException.Aggregate([SimulatedSqlException.CommandCancelled(), SimulatedSqlException.OperationCancelled()]);
+                    var left = deadline - Environment.TickCount64;
+                    if (left <= 0)
+                        throw SimulatedSqlException.ExecutionTimeoutExpired();
+                    _ = Monitor.Wait(this.gate, (int)Math.Min(left, int.MaxValue));
+                }
+                return true;
+            }
+            finally
+            {
+                behind?.EndWaitedFor();
+                _ = this.waiters.Remove(waiter);
+                if (command is { } ended)
+                {
+                    ended.WaitingTurn = null;
+                    ended.WaitedForTurn = TimeSpan.FromMilliseconds(Environment.TickCount64 - began);
+                }
+                // Woken for a turn it didn't take.
+                if (!waiter.Granted)
+                    this.PassTurn();
+            }
+        }
+
+        private void Grant(Waiter next)
+        {
+            _ = this.waiters.Remove(next);
+            next.Granted = true;
+            this.calls.Add(new(next.Thread, next.Scope));
+            this.Settle();
+        }
+
+        // The turn has ended: it is the longest waiting thread's where it is
+        // overdue, whose call is noted here so that none comes between, and
+        // otherwise free, one of them woken to ask for it.
+        private void PassTurn()
+        {
+            if (this.calls.Count != 0)
+            {
+                // Lent, it is the owner's to take back or another reader's.
+                if (this.calls.Exists(static call => call.Lent))
+                    Monitor.PulseAll(this.gate);
+                return;
+            }
+            if (this.waiters.Count == 0 || this.closer != 0)
+                return;
+            if (!this.waiters[0].Overdue)
+            {
+                Monitor.Pulse(this.gate);
+                return;
+            }
+            this.Grant(this.waiters[0]);
+            Monitor.PulseAll(this.gate);
+        }
+
+        /// <summary>
+        /// Notes the call of a production about to run in the background for
+        /// the caller's thread, as part of the caller's turn or in one of its
+        /// own, which lasts until <see cref="Leave(Call)"/>: null where another
+        /// thread is closing the connection. The thread that runs it says so by
+        /// <see cref="Call.Thread"/>.
+        /// </summary>
+        public Call? TryEnterBackground(ResultStream producing, ExecutionScope scope)
+        {
+            if (!this.TryEnter(readsOn: true))
+                return null;
+            var production = new Call(thread: 0, scope) { Production = producing };
+            lock (this.gate)
+            {
+                this.calls.Add(production);
+                Monitor.PulseAll(this.gate);
+            }
+            this.Leave();
+            return production;
+        }
+
+        /// <summary>
+        /// Gives up the turn of the caller's thread between two stretches of
+        /// its command, for what another thread has to do first, answering the
+        /// call <see cref="StepIn"/> takes one again for. Null, nothing given
+        /// up, for a call within another or in none.
+        /// </summary>
+        public Call? StepOut()
+        {
+            lock (this.gate)
+            {
+                if (this.calls is not [{ } only] || only.Thread != Environment.CurrentManagedThreadId)
+                    return null;
+                this.calls.Clear();
+                this.PassTurn();
+                this.Settle();
+                return only;
+            }
+        }
+
+        /// <summary>Takes a turn again for <paramref name="call"/>; false where another thread is closing the connection.</summary>
+        public bool StepIn(Call call) => this.TryEnter(call.Scope);
 
         /// <summary>
         /// Refuses other threads' calls from now on, for the caller's to close
@@ -3480,7 +3804,10 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
         public void CloseToOthers()
         {
             lock (this.gate)
+            {
                 this.closer = Environment.CurrentManagedThreadId;
+                Monitor.PulseAll(this.gate);
+            }
         }
 
         public void Reopen()
@@ -3489,13 +3816,24 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
                 this.closer = 0;
         }
 
+        /// <summary>Ends the innermost call of the caller's thread.</summary>
         public void Leave()
         {
             var own = Environment.CurrentManagedThreadId;
             lock (this.gate)
             {
-                if (this.calls.FindLastIndex(call => call.Thread == own) is >= 0 and var at)
-                    this.calls.RemoveAt(at);
+                if (this.calls.FindLast(call => call.Thread == own) is { } innermost)
+                    this.Leave(innermost);
+            }
+        }
+
+        /// <summary>Ends <paramref name="call"/>, and with it the turn it is the last of.</summary>
+        public void Leave(Call call)
+        {
+            lock (this.gate)
+            {
+                _ = this.calls.Remove(call);
+                this.PassTurn();
                 this.Settle();
             }
         }
@@ -3515,10 +3853,10 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
             var own = Environment.CurrentManagedThreadId;
             lock (this.gate)
             {
-                var at = this.calls.FindLastIndex(call => call.Thread == own);
-                if (at >= 0)
-                    this.calls[at] = (own, scope);
-                return this.calls.Count > (at >= 0 ? 1 : 0);
+                var innermost = this.calls.FindLast(call => call.Thread == own);
+                if (innermost is { } noted)
+                    noted.Scope = scope;
+                return this.calls.Count > (innermost is null ? 0 : 1);
             }
         }
 
@@ -3527,7 +3865,7 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
         {
             var own = Environment.CurrentManagedThreadId;
             lock (this.gate)
-                return this.calls.FindLast(call => call.Thread == own).Scope;
+                return this.calls.FindLast(call => call.Thread == own)?.Scope;
         }
 
         /// <summary>
@@ -3554,16 +3892,26 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
     }
 
     /// <summary>
-    /// Notes that the calling thread runs this connection's command, or begins
-    /// or ends its transaction, until the scope ends, for a <see cref="Close"/>
-    /// on another to wait for, or refuses it in <paramref name="refusal"/>'s
-    /// words where one is under way. <paramref name="scope"/> is the
-    /// cancellation scope of a command run on, so that it can be reached.
+    /// Has the calling thread run this connection's command, or begin or end
+    /// its transaction, in its turn (<see cref="EngineCalls"/>) until the scope
+    /// ends, for a <see cref="Close"/> on another to wait for, or refuses it in
+    /// <paramref name="refusal"/>'s words where one is under way.
+    /// <paramref name="scope"/> is the cancellation scope of a command run on,
+    /// so that it can be reached.
     /// </summary>
-    internal EngineCall EnterEngine(string refusal, ExecutionScope? scope = null) => new(this.engineCalls, refusal, scope);
+    internal EngineCall EnterEngine(string refusal, ExecutionScope? scope = null, SimulatedDbCommand? command = null, bool readsOn = false) => new(this.engineCalls, refusal, scope, command, readsOn);
+
+    /// <inheritdoc cref="EngineCalls.Lend"/>
+    internal EngineCalls.Loan? LendTurn() => this.engineCalls.Lend();
+
+    /// <summary><see cref="EngineCalls.TryEnterBackground"/>, for a connection whose commands take turns there: in process.</summary>
+    internal EngineCalls.Call? TryEnterBackground(ResultStream producing, ExecutionScope scope) => this.engineCalls.TryEnterBackground(producing, scope);
+
+    /// <inheritdoc cref="EngineCalls.Leave(EngineCalls.Call)"/>
+    internal void LeaveBackground(EngineCalls.Call call) => this.engineCalls.Leave(call);
 
     /// <summary><see cref="EnterEngine"/> for a caller with nothing to say where another thread closes the connection; <see cref="LeaveEngine"/> ends it.</summary>
-    internal bool TryEnterEngine() => this.engineCalls.TryEnter();
+    internal bool TryEnterEngine(bool readsOn = false) => this.engineCalls.TryEnter(readsOn: readsOn);
 
     /// <inheritdoc cref="TryEnterEngine"/>
     internal void LeaveEngine() => this.engineCalls.Leave();
@@ -3573,10 +3921,10 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
     {
         private readonly EngineCalls? calls;
 
-        public EngineCall(EngineCalls calls, string refusal, ExecutionScope? scope)
+        public EngineCall(EngineCalls calls, string refusal, ExecutionScope? scope, SimulatedDbCommand? command, bool readsOn)
         {
             this.calls = calls;
-            if (!calls.TryEnter(scope))
+            if (!calls.TryEnter(scope, command, readsOn))
                 throw new InvalidOperationException(refusal);
         }
 

@@ -1528,7 +1528,7 @@ public sealed partial class Simulation
                 SimulatedSqlException? timedOut = null;
                 try
                 {
-                    command.Connection!.AwaitSession(request, command.CommandTimeout > 0 ? TimeSpan.FromSeconds(command.CommandTimeout) : null);
+                    command.Connection!.AwaitSession(request, command.TimeoutLeft);
                 }
                 catch (SimulatedSqlException timeout)
                 {
@@ -1579,7 +1579,7 @@ public sealed partial class Simulation
             if (command.Connection is { ParkedBulkText: { } parked } resuming)
             {
                 resuming.ParkedBulkText = null;
-                command.ExecutionScope = resuming.BeginExecutionScope(command.CommandTimeout > 0 ? TimeSpan.FromSeconds(command.CommandTimeout) : null, command.Request);
+                command.ExecutionScope = resuming.BeginExecutionScope(command.TimeoutLeft, command.Request);
                 outcomes = parked.Batch!;
             }
             else
@@ -1852,7 +1852,7 @@ public sealed partial class Simulation
         // WAITFOR, and inside a statement at each row a join level reads from
         // its left (Selection.ThrowIfExecutionCancelled).
         command.ExecutionScope = command.Connection?.BeginExecutionScope(
-            command.CommandTimeout > 0 ? TimeSpan.FromSeconds(command.CommandTimeout) : null, command.Request);
+            command.TimeoutLeft, command.Request);
         if (command.Connection is { } requestConnection)
         {
             requestConnection.NestedTriggersThisRequest = this.NestedTriggersEnabled;

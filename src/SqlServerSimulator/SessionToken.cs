@@ -117,6 +117,13 @@ internal sealed class SessionToken(int spid)
     public volatile bool RequestParked;
 
     /// <summary>
+    /// Set while the request holding under this token waits for a lock and has
+    /// lent its turn (<c>SimulatedDbConnection.EngineCalls.Lend</c>): what the
+    /// session's own token holds is then a running request's, parked or not.
+    /// </summary>
+    public volatile bool TurnLent;
+
+    /// <summary>
     /// Set on a token a MARS request holds its own statements' locks under
     /// beside its session's other requests (see
     /// <see cref="SessionRequest.LockOwner"/>): what the session's own token

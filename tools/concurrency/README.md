@@ -64,6 +64,7 @@ Sessions run random statements at once, in process, against rules that hold what
 - every increment finds its rows and stays, through a join, a `MERGE` or the first rows of a body as well, whatever a transaction that rolls back had taken away;
 - a key a transaction moved its row off can't be inserted until it ends;
 - a `SERIALIZABLE` transaction that reads twice, one key or a range, is answered alike, and an upsert under `HOLDLOCK` never meets a duplicate key;
+- each command of the threads that share one connection answers as it would alone, a read ending with its last row, and none leaves a lock behind;
 - under foreign keys, cascading or not, no child is left without its parent, and none loses an update to a cascade;
 - nobody hangs, and the only error is a deadlock's.
 

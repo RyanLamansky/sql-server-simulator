@@ -84,7 +84,7 @@ public sealed class WriterLockFidelityTests
         _ => description,
     };
 
-    private static int Spid(DbConnection connection) => (short)connection.CreateCommand("select @@spid").ExecuteScalar()!;
+    private static int Spid(DbConnection connection) => connection.SessionId();
 
     /// <summary>
     /// A write waiting on a row goes on from there: what others put behind it

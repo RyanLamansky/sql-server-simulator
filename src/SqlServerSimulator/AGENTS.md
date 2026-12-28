@@ -148,7 +148,7 @@ Each names what to go through; the linked doc has the why.
 
 - A new `SET` option's state joins `SimulatedDbConnection.SessionOptionScope`, so a body's `SET` reverts on return and a MARS request works on its own copy (`SessionSettings`) → [`session-options.md`](../../docs/session-options.md).
 - Per-statement state kept on the connection joins the park (`SimulatedDbConnection.ParkRequest`) → [`data-reader.md`](../../docs/data-reader.md).
-- A new way into a session's engine first waits out background production (`SimulatedDbConnection.JoinBackgroundProduction`) → [`data-reader.md`](../../docs/data-reader.md).
+- A new way into a session's engine takes its turn there (`SimulatedDbConnection.EnterEngine`), which waits out background production too → [`data-reader.md`](../../docs/data-reader.md).
 - A loop over a streaming command's outcomes passes over `SimulatedRowsProduced`, and a body run by gathering its outcomes into a list is one no request pauses inside → [`control-flow.md`](../../docs/control-flow.md).
 - A path that runs a module body sets `BatchContext.ModuleSchema` and enters `ModuleDatabaseScope` → [`schemas.md`](../../docs/schemas.md).
   Whatever runs a body, a dynamic batch's too, releases its cursors as it leaves (`TeardownFrameCursors`), by an error or not → [`cursors.md`](../../docs/cursors.md#scope-global-vs-local).

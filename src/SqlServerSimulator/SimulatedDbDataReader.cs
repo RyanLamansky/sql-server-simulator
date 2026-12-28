@@ -197,7 +197,7 @@ public sealed class SimulatedDbDataReader : DbDataReader, IDbColumnSchemaGenerat
         if (this.connection is not { } running)
             return this.outcomes.MoveNext();
         // ExecuteReader, which opens the reader, is inside already.
-        using var call = this.opened ? running.EnterEngine("Invalid attempt to call Read when reader is closed.", this.command?.ExecutionScope) : default;
+        using var call = this.opened ? running.EnterEngine("Invalid attempt to call Read when reader is closed.", this.command?.ExecutionScope, this.command, readsOn: true) : default;
         using var cancelling = this.token.UnsafeRegister(static command => ((SimulatedDbCommand?)command)?.Cancel(), this.command);
         var advanced = false;
         try
@@ -950,6 +950,10 @@ public sealed class SimulatedDbDataReader : DbDataReader, IDbColumnSchemaGenerat
                     break;
                 }
                 var outcome = this.outcomes.Current;
+                // Rows of a result the client hasn't read past after all, its
+                // reader read by two threads at once: there is nothing ahead.
+                if (outcome is SimulatedRowsProduced)
+                    break;
                 this.Adopt(outcome);
                 (this.ranAhead ??= new()).Enqueue(outcome);
                 // What NOWAIT sends on its way the client has, and runs on from.
@@ -1059,19 +1063,32 @@ public sealed class SimulatedDbDataReader : DbDataReader, IDbColumnSchemaGenerat
         if (this.closed)
             return null;
 
+        // A production in the background ends first, which may have to wait
+        // for another reader of the connection to let go of a lock.
+        (this.currentResult as SimulatedSqlResultSet)?.Stream?.JoinBackground();
+        // Refused where another thread closes the connection, which closes its
+        // readers first.
+        if (this.connection?.TryEnterEngine(readsOn: true) == false)
+            return null;
+        if (this.closed)
+        {
+            this.connection?.LeaveEngine();
+            return null;
+        }
         this.closed = true;
         this.connection?.ForgetReader(this);
         try
         {
-            var ended = this.ReadPastRest();
+            return this.ReadPastRest();
+        }
+        finally
+        {
+            // Whatever ended the reading, what the batch held goes back.
             this.outcomes.Dispose();
             this.Consume();
             this.cursor = ClosedCursor.Instance;
             this.command?.DeliverOutputs();
-            return ended;
-        }
-        finally
-        {
+            this.connection?.LeaveEngine();
             this.AfterClose?.Invoke();
         }
     }

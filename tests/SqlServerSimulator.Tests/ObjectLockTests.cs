@@ -27,7 +27,7 @@ public sealed class ObjectLockTests
         (string)observer.CreateCommand($"""
             select concat(w.wait_type, ' ', iif(w.blocking_session_id = b.spid, 'behind', 'elsewhere'))
             from sys.dm_os_waiting_tasks w cross join (select session_id spid from sys.dm_os_waiting_tasks where wait_type = 'LCK_M_SCH_M') b
-            where w.session_id = {waiter.CreateCommand("select @@spid").ExecuteScalar()}
+            where w.session_id = {waiter.SessionId()}
             """).ExecuteScalar()!;
 
     /// <summary>
@@ -128,7 +128,7 @@ public sealed class ObjectLockTests
 
         _ = writer.CreateCommand($"begin tran; update {table} set {(table == "o" ? "x" : "v")} = 9").ExecuteNonQuery();
         var built = await sim.StartBlocked(builder, ddl, TestContext.CancellationToken);
-        AreEqual(waitType, observer.CreateCommand($"select wait_type from sys.dm_os_waiting_tasks where session_id = {builder.CreateCommand("select @@spid").ExecuteScalar()}").ExecuteScalar());
+        AreEqual(waitType, observer.CreateCommand($"select wait_type from sys.dm_os_waiting_tasks where session_id = {builder.SessionId()}").ExecuteScalar());
         if (readerGoesOn)
         {
             AreEqual(2, newcomer.CreateCommand("select count(*) from t with (nolock)").ExecuteScalar());

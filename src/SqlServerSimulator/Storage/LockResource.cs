@@ -533,7 +533,20 @@ internal sealed class LockManager
     private LockAcquireOutcome TryAcquireMeasured(LockResource resource, LockMode mode, SessionToken owner, int timeoutMillis, bool sweepAbandoned, out long waitedMilliseconds)
     {
         RaceSchedule.Point();
-        var outcome = this.TryAcquireCore(resource, mode, owner, timeoutMillis, sweepAbandoned, out waitedMilliseconds);
+        LockAcquireOutcome outcome;
+        SimulatedDbConnection.EngineCalls.Loan? turn = null;
+        try
+        {
+            outcome = this.TryAcquireCore(resource, mode, owner, timeoutMillis, sweepAbandoned, out waitedMilliseconds, ref turn);
+        }
+        finally
+        {
+            if (turn is not null)
+            {
+                owner.TurnLent = false;
+                turn.Reclaim();
+            }
+        }
         RaceSchedule.Point();
         // A wait that ended reports itself to a session taking wait_info —
         // system_health does, keeping a lock wait past thirty seconds. One
@@ -573,7 +586,7 @@ internal sealed class LockManager
 
     // waitedMilliseconds is how long the request waited, or -1 when it didn't.
     [MethodImpl(Tiering.OptimizeFirstCall)]
-    private LockAcquireOutcome TryAcquireCore(LockResource resource, LockMode mode, SessionToken owner, int timeoutMillis, bool sweepAbandoned, out long waitedMilliseconds)
+    private LockAcquireOutcome TryAcquireCore(LockResource resource, LockMode mode, SessionToken owner, int timeoutMillis, bool sweepAbandoned, out long waitedMilliseconds, ref SimulatedDbConnection.EngineCalls.Loan? turn)
     {
         waitedMilliseconds = -1;
         if (sweepAbandoned)
@@ -690,6 +703,13 @@ internal sealed class LockManager
                     owner.WaitingOnResource = resource;
                     owner.WaitingForMode = mode;
                     waited = true;
+                    // A reader of the waiting command's own session holds it,
+                    // which another thread may be about to read on.
+                    if (turn is null && IsHeldByOwnParkedRequest(resource, mode, owner))
+                    {
+                        turn = owner.TryResolveActing()?.LendTurn();
+                        owner.TurnLent = turn is not null;
+                    }
                     // Monitor.Wait can't observe a token, so the wait is
                     // sliced: a blocked statement has to notice its own
                     // CommandTimeout, and SET LOCK_TIMEOUT's default of
@@ -1189,6 +1209,17 @@ internal sealed class LockManager
         return false;
     }
 
+    /// <summary>Whether another request of the caller's own session, parked while this one runs, holds <paramref name="resource"/> against it.</summary>
+    private static bool IsHeldByOwnParkedRequest(LockResource resource, LockMode mode, SessionToken owner)
+    {
+        foreach (var hold in resource.Holders)
+        {
+            if (hold.Owner.RequestParked && !ReferenceEquals(hold.Owner, owner) && !IsCompatible(hold.Mode, mode) && ReferenceEquals(hold.Owner.Acting, owner.Acting))
+                return true;
+        }
+        return false;
+    }
+
     /// <summary>
     /// Walks the wait-for graph from each conflicting holder, looking for a
     /// path that leads back to <paramref name="caller"/> — a textbook deadlock
@@ -1348,13 +1379,14 @@ internal sealed class LockManager
     /// scope and the holder its session, whose transaction has the table or
     /// the row (probed 2026-12-25 against SQL Server 2025: a
     /// <c>SCROLL_LOCKS</c> cursor over a table its transaction holds in X).
+    /// Neither of the last two while the requester waits with its turn lent
+    /// (<see cref="SessionToken.TurnLent"/>): the reader it waits for runs then.
     /// </summary>
     private static bool SharesSessionScope(SessionToken holder, SessionToken requester) =>
         holder.IsSessionScope
             ? ReferenceEquals(holder.RunningMember, requester.Acting) && !requester.IsSessionScope
-            : requester.IsSessionScope
-            ? ReferenceEquals(requester.RunningMember, holder.Acting) && !holder.RequestParked
-            : requester.IsRequestOwner && ReferenceEquals(requester.RunningMember, holder) && !holder.RequestParked;
+            : !requester.TurnLent && !holder.RequestParked
+                && (requester.IsSessionScope ? ReferenceEquals(requester.RunningMember, holder.Acting) : requester.IsRequestOwner && ReferenceEquals(requester.RunningMember, holder));
 
     /// <summary>What a requester already holds on the resource it asks for.</summary>
     [Flags]
