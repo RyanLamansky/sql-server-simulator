@@ -527,6 +527,18 @@ internal sealed class LockManager
         this.TryAcquireMeasured(resource, mode, owner, timeoutMillis, sweepAbandoned, out _);
 
     /// <summary>
+    /// Takes <paramref name="mode"/>, which the session doesn't hold on
+    /// <paramref name="resource"/>, when nothing stands in its way; false
+    /// otherwise, having waited for nothing and looked for no deadlock.
+    /// </summary>
+    public bool TryAcquireAtOnce(LockResource resource, LockMode mode, SessionToken owner)
+    {
+        RaceSchedule.Point();
+        lock (this.gate)
+            return TryGrant(resource, mode, owner, queued: false);
+    }
+
+    /// <summary>
     /// <see cref="TryAcquire"/>, answering how long the request waited, -1
     /// when it didn't, which <see cref="Acquire"/>'s timeout reports.
     /// </summary>

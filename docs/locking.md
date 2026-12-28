@@ -306,6 +306,14 @@ On a nonclustered key only a transaction that brought the row there is waited fo
 The key that closes a gap can be one an open transaction has just inserted, or has deleted and may put back, and the key past it would then guard the wrong gap after a rollback; real waits there (probed 2026-12-25 against SQL Server 2025, `LCK_M_RS_S` on a missing key's next key, whichever way that key's transaction ends).
 Every listing of keys to lock, or of keys that arrived in a gap just locked, therefore waits out the keys taken away among them and is read again (`BatchContext.SettledFenceKeys`, `SettledKeysBetween`), and a range's end is locked again whenever the key closing it changed during the wait (`LockFenceEnd`).
 
+**Sessions that look one key up and insert or delete it never deadlock on real**, whatever the idiom — `MERGE … WITH (HOLDLOCK)`, `IF NOT EXISTS (… WITH (UPDLOCK, HOLDLOCK)) INSERT`, `UPDATE … IF @@ROWCOUNT = 0 INSERT` — because the one lock per key, kept on the ghost a delete leaves, makes them queue in one order (none in 60,000 rounds of eight sessions, probed 2026-12-28 against SQL Server 2025, where the simulator had one in about a thousand).
+Without ghosts, and with a clustered key's lock in two parts, four rules stand in for that order; `RaceTests.Registrations_NeverDeadlock` looks for a gap in them:
+
+- Listing the keys again after a wait, a session about to wait for another first gives back what its earlier passes took (`LetGoOfEarlierKeys`), since a key that came meanwhile sends it down the index and one that went sends it up; what needs no wait it takes beside them, as real holds both.
+- A miss waits for a session that locked the very key before its row went (`AwaitHolderOfGoneKey`), and looks for one again once it has fenced the gap; that session gives the key back if it finds the gap fenced.
+- A key the session holds already is not asked for again, nor are its rows: whoever has locked one since is waiting for the key.
+- A write's walk that waited for a row and kept it gives it back before it waits for the key (`IsKeyHeldAgainstWrite`).
+
 A `READ COMMITTED` read passes a row locked in X that nothing has been written to since the holder began ([What the writer probes](#what-the-writer-probes)); a `SERIALIZABLE` one never does, or it would read ahead of a writer that has the row and is about to write it.
 
 ### What a SERIALIZABLE writer takes
@@ -414,6 +422,7 @@ And the blocking matrix, session A holding a SERIALIZABLE `k BETWEEN 15 AND 25` 
 - **A `READ COMMITTED` scan holds nothing on the row it stands on while its own `WHERE` waits for another table's lock** — not modeled yet.
   Real's holds S on it, so another session's delete of the row waits for the scan (probed 2026-12-25 against SQL Server 2025); here that lock is held only while the scan waits on its client ([below](#a-reader-suspended-mid-result)).
 - **A `PAGLOCK` write after a REPEATABLE READ or SERIALIZABLE read of its rows** shows real's page X beside the read's own key locks (`KEY S` on each row read, `RangeS-S` over a serializable range), the write taking no key locks of its own; the simulator's write takes its keys' `RangeX-X` too, which the view then shows beside the page's X and under REPEATABLE READ folds the read's key locks away (probed 2026-10-11 against SQL Server 2025, `LockDmvs.Merged`).
+- **A range lock whose next key was deleted while it was waited for** goes on to the key after it, where real's stays on the deleted key's ghost (probed 2026-12-28 against SQL Server 2025, `range-after-wait`): a write between the two waits here and goes in on real.
 - **No ghost records.**
   On real a `DELETE` leaves its key behind as a ghost until cleanup runs, and a `ROWLOCK, UPDLOCK` seek for that key locks the ghost, so a concurrent `INSERT` of the key waits; here the seek finds nothing to lock and the insert lands first.
   Real's outcome turns on whether ghost cleanup has run yet (probed 2026-10-02 against SQL Server 2025 through Django's `get_or_create.UpdateOrCreateTransactionTests.test_creation_in_transaction`, whose predecessor deletes the same key).

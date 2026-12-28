@@ -833,6 +833,45 @@ public sealed class RaceTests
         int Total() => world.Ask(0, "select isnull(sum(v), 0) from t")[0];
     });
 
+    /// <summary>
+    /// Sessions that each look a key up under a range lock, insert it when it
+    /// isn't there and delete it again never deadlock, as on real, whose
+    /// locks they queue for in one order (Orleans' grain directory). With the
+    /// key apart from the clustered one, a delete's row and key cross a
+    /// lookup's key and row, on real too.
+    /// </summary>
+    [TestMethod]
+    public void Registrations_NeverDeadlock() => Race(uniqueOnly: true, static world =>
+    {
+        string? deadlock = null;
+        if (world.Shape.Contains("nonclustered"))
+            return ([static () => { }], () => null);
+        var writes = world.Pick(
+            9,
+            "begin tran; if not exists (select 1 from t with (updlock, holdlock) where k = {k}) insert t (k, g) values ({k}, {k}); commit",
+            "merge t with (holdlock) using (select {k} k) s on s.k = t.k when matched then update set v = t.v + 1 when not matched then insert (k, g, v) values (s.k, s.k, 1)",
+            "begin tran; update t with (updlock, serializable) set v = v + 1 where k = {k}; if @@rowcount = 0 insert t (k, g) values ({k}, {k}); commit");
+        for (var i = 0; i < writes.Length; i++)
+        {
+            if (world.Heads())
+                writes[i] = world.One("delete t where k = {k}");
+        }
+        return ([.. Enumerable.Range(0, 3).Select(session => (Action)(() =>
+        {
+            foreach (var write in writes.Where((_, i) => i % 3 == session))
+            {
+                try
+                {
+                    _ = world.Ask(session, $"set xact_abort on; {write};");
+                }
+                catch (SimulatedSqlException victim) when (victim.Number == 1205)
+                {
+                    deadlock ??= $"a deadlock over {world.Shape}, beside {string.Join(" | ", writes)}";
+                }
+            }
+        }))], () => deadlock);
+    });
+
     /// <summary>No two rows end with one key, whether an index finds it or it takes a scan, over a computed column or with a NULL in it.</summary>
     [TestMethod]
     public void Keys_StayUnique() => Race(uniqueOnly: true, static world =>

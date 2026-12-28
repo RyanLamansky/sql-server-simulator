@@ -1,0 +1,98 @@
+-- What a session holds once a wait for a range lock is over and other keys have come or gone meanwhile
+@read: key = select count(*) from t with (updlock, holdlock) where k = 3
+@read: range = select count(*) from t with (updlock, holdlock) where k between 2 and 6
+@read: open range = select count(*) from t with (updlock, holdlock) where k > 2
+@shared: shared key = select count(*) from t with (holdlock) where k = 3
+@shared: shared range = select count(*) from t with (holdlock) where k between 2 and 6
+@write: a key below = insert t values (5, 5)
+@write: two keys below = insert t values (4, 4); insert t values (5, 5)
+@write: the key itself = insert t values (3, 3)
+@write: a key above = insert t values (11, 11)
+@delete: a delete of the next = delete t where k = 10
+## {read} waiting beside {write}
+S: create table t (k int not null primary key, v int); insert t values (1, 1), (10, 10), (20, 20)
+A: begin tran; select count(*) from t with (updlock, holdlock) where k between 2 and 9
+A: {write}
+B: begin tran; {read}
+A: commit
+B?
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'KEY' and request_mode like 'Range%' and resource_database_id = db_id() group by request_mode
+O: set lock_timeout 0; insert t values (2, 2)
+O: set lock_timeout 0; insert t values (6, 6)
+O: set lock_timeout 0; insert t values (12, 12)
+O: set lock_timeout 0; update t set v = 0 where k = 10
+O: set lock_timeout 0; update t set v = 0 where k = 20
+B: rollback
+## {shared} waiting beside {write}
+S: create table t (k int not null primary key, v int); insert t values (1, 1), (10, 10), (20, 20)
+A: begin tran; select count(*) from t with (updlock, holdlock) where k between 2 and 9
+A: {write}
+B: begin tran; {shared}
+A: commit
+B?
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'KEY' and request_mode like 'Range%' and resource_database_id = db_id() group by request_mode
+O: set lock_timeout 0; insert t values (2, 2)
+O: set lock_timeout 0; insert t values (6, 6)
+O: set lock_timeout 0; insert t values (12, 12)
+O: set lock_timeout 0; update t set v = 0 where k = 10
+O: set lock_timeout 0; update t set v = 0 where k = 20
+B: rollback
+## {read} waiting ahead of {write}
+S: create table t (k int not null primary key, v int); insert t values (1, 1), (10, 10), (20, 20)
+A: begin tran; select count(*) from t with (updlock, holdlock) where k between 2 and 9
+B: begin tran; {read}
+A: {write}
+A: commit
+B?
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'KEY' and request_mode like 'Range%' and resource_database_id = db_id() group by request_mode
+O: set lock_timeout 0; insert t values (2, 2)
+O: set lock_timeout 0; insert t values (6, 6)
+O: set lock_timeout 0; insert t values (12, 12)
+O: set lock_timeout 0; update t set v = 0 where k = 10
+O: set lock_timeout 0; update t set v = 0 where k = 20
+B: rollback
+## {read} waiting beside {delete}
+known: real keeps its range on the key a delete left behind; the simulator goes on to the next one (docs/locking.md)
+S: create table t (k int not null primary key, v int); insert t values (1, 1), (10, 10), (20, 20)
+A: begin tran; select count(*) from t with (updlock, holdlock) where k between 2 and 9
+A: {delete}
+B: begin tran; {read}
+A: commit
+B?
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'KEY' and request_mode like 'Range%' and resource_database_id = db_id() group by request_mode
+O: set lock_timeout 0; insert t values (2, 2)
+O: set lock_timeout 0; insert t values (6, 6)
+O: set lock_timeout 0; insert t values (12, 12)
+O: set lock_timeout 0; update t set v = 0 where k = 10
+O: set lock_timeout 0; update t set v = 0 where k = 20
+B: rollback
+## {shared} waiting beside {delete}
+known: real keeps its range on the key a delete left behind; the simulator goes on to the next one (docs/locking.md)
+S: create table t (k int not null primary key, v int); insert t values (1, 1), (10, 10), (20, 20)
+A: begin tran; select count(*) from t with (updlock, holdlock) where k between 2 and 9
+A: {delete}
+B: begin tran; {shared}
+A: commit
+B?
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'KEY' and request_mode like 'Range%' and resource_database_id = db_id() group by request_mode
+O: set lock_timeout 0; insert t values (2, 2)
+O: set lock_timeout 0; insert t values (6, 6)
+O: set lock_timeout 0; insert t values (12, 12)
+O: set lock_timeout 0; update t set v = 0 where k = 10
+O: set lock_timeout 0; update t set v = 0 where k = 20
+B: rollback
+## {read} waiting ahead of {delete}
+known: real keeps its range on the key a delete left behind; the simulator goes on to the next one (docs/locking.md)
+S: create table t (k int not null primary key, v int); insert t values (1, 1), (10, 10), (20, 20)
+A: begin tran; select count(*) from t with (updlock, holdlock) where k between 2 and 9
+B: begin tran; {read}
+A: {delete}
+A: commit
+B?
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'KEY' and request_mode like 'Range%' and resource_database_id = db_id() group by request_mode
+O: set lock_timeout 0; insert t values (2, 2)
+O: set lock_timeout 0; insert t values (6, 6)
+O: set lock_timeout 0; insert t values (12, 12)
+O: set lock_timeout 0; update t set v = 0 where k = 10
+O: set lock_timeout 0; update t set v = 0 where k = 20
+B: rollback

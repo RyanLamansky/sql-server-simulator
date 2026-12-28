@@ -1,0 +1,1038 @@
+## key waiting beside a key below #f3f61d21
+A: begin tran; select count(*) from t with (updlock, holdlock) where k between 2 and 9
+  A: 1 rows [0]
+A: insert t values (5, 5)
+  A: 1 affected
+B: begin tran; select count(*) from t with (updlock, holdlock) where k = 3
+  B waits
+A: commit
+  A: done
+  B: 1 rows [0]
+B?
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'KEY' and request_mode like 'Range%' and resource_database_id = db_id() group by request_mode
+  1 rows [RangeS-U|1]
+O: set lock_timeout 0; insert t values (2, 2)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; insert t values (6, 6)
+  1 affected
+O: set lock_timeout 0; insert t values (12, 12)
+  1 affected
+O: set lock_timeout 0; update t set v = 0 where k = 10
+  1 affected
+O: set lock_timeout 0; update t set v = 0 where k = 20
+  1 affected
+B: rollback
+  B: done
+
+## key waiting beside two keys below #7db6d102
+A: begin tran; select count(*) from t with (updlock, holdlock) where k between 2 and 9
+  A: 1 rows [0]
+A: insert t values (4, 4); insert t values (5, 5)
+  A: 2 affected
+B: begin tran; select count(*) from t with (updlock, holdlock) where k = 3
+  B waits
+A: commit
+  A: done
+  B: 1 rows [0]
+B?
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'KEY' and request_mode like 'Range%' and resource_database_id = db_id() group by request_mode
+  1 rows [RangeS-U|1]
+O: set lock_timeout 0; insert t values (2, 2)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; insert t values (6, 6)
+  1 affected
+O: set lock_timeout 0; insert t values (12, 12)
+  1 affected
+O: set lock_timeout 0; update t set v = 0 where k = 10
+  1 affected
+O: set lock_timeout 0; update t set v = 0 where k = 20
+  1 affected
+B: rollback
+  B: done
+
+## key waiting beside the key itself #fb4596c7
+A: begin tran; select count(*) from t with (updlock, holdlock) where k between 2 and 9
+  A: 1 rows [0]
+A: insert t values (3, 3)
+  A: 1 affected
+B: begin tran; select count(*) from t with (updlock, holdlock) where k = 3
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1]
+B?
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'KEY' and request_mode like 'Range%' and resource_database_id = db_id() group by request_mode
+  0 rows []
+O: set lock_timeout 0; insert t values (2, 2)
+  1 affected
+O: set lock_timeout 0; insert t values (6, 6)
+  1 affected
+O: set lock_timeout 0; insert t values (12, 12)
+  1 affected
+O: set lock_timeout 0; update t set v = 0 where k = 10
+  1 affected
+O: set lock_timeout 0; update t set v = 0 where k = 20
+  1 affected
+B: rollback
+  B: done
+
+## key waiting beside a key above #5fe246d3
+A: begin tran; select count(*) from t with (updlock, holdlock) where k between 2 and 9
+  A: 1 rows [0]
+A: insert t values (11, 11)
+  A: 1 affected
+B: begin tran; select count(*) from t with (updlock, holdlock) where k = 3
+  B waits
+A: commit
+  A: done
+  B: 1 rows [0]
+B?
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'KEY' and request_mode like 'Range%' and resource_database_id = db_id() group by request_mode
+  1 rows [RangeS-U|1]
+O: set lock_timeout 0; insert t values (2, 2)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; insert t values (6, 6)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; insert t values (12, 12)
+  1 affected
+O: set lock_timeout 0; update t set v = 0 where k = 10
+  Msg 1222 state 51: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; update t set v = 0 where k = 20
+  1 affected
+B: rollback
+  B: done
+
+## range waiting beside a key below #91236131
+A: begin tran; select count(*) from t with (updlock, holdlock) where k between 2 and 9
+  A: 1 rows [0]
+A: insert t values (5, 5)
+  A: 1 affected
+B: begin tran; select count(*) from t with (updlock, holdlock) where k between 2 and 6
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1]
+B?
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'KEY' and request_mode like 'Range%' and resource_database_id = db_id() group by request_mode
+  1 rows [RangeS-U|2]
+O: set lock_timeout 0; insert t values (2, 2)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; insert t values (6, 6)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; insert t values (12, 12)
+  1 affected
+O: set lock_timeout 0; update t set v = 0 where k = 10
+  Msg 1222 state 51: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; update t set v = 0 where k = 20
+  1 affected
+B: rollback
+  B: done
+
+## range waiting beside two keys below #bcf81ca1
+A: begin tran; select count(*) from t with (updlock, holdlock) where k between 2 and 9
+  A: 1 rows [0]
+A: insert t values (4, 4); insert t values (5, 5)
+  A: 2 affected
+B: begin tran; select count(*) from t with (updlock, holdlock) where k between 2 and 6
+  B waits
+A: commit
+  A: done
+  B: 1 rows [2]
+B?
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'KEY' and request_mode like 'Range%' and resource_database_id = db_id() group by request_mode
+  1 rows [RangeS-U|3]
+O: set lock_timeout 0; insert t values (2, 2)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; insert t values (6, 6)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; insert t values (12, 12)
+  1 affected
+O: set lock_timeout 0; update t set v = 0 where k = 10
+  Msg 1222 state 51: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; update t set v = 0 where k = 20
+  1 affected
+B: rollback
+  B: done
+
+## range waiting beside the key itself #6c04174d
+A: begin tran; select count(*) from t with (updlock, holdlock) where k between 2 and 9
+  A: 1 rows [0]
+A: insert t values (3, 3)
+  A: 1 affected
+B: begin tran; select count(*) from t with (updlock, holdlock) where k between 2 and 6
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1]
+B?
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'KEY' and request_mode like 'Range%' and resource_database_id = db_id() group by request_mode
+  1 rows [RangeS-U|2]
+O: set lock_timeout 0; insert t values (2, 2)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; insert t values (6, 6)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; insert t values (12, 12)
+  1 affected
+O: set lock_timeout 0; update t set v = 0 where k = 10
+  Msg 1222 state 51: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; update t set v = 0 where k = 20
+  1 affected
+B: rollback
+  B: done
+
+## range waiting beside a key above #52dfef60
+A: begin tran; select count(*) from t with (updlock, holdlock) where k between 2 and 9
+  A: 1 rows [0]
+A: insert t values (11, 11)
+  A: 1 affected
+B: begin tran; select count(*) from t with (updlock, holdlock) where k between 2 and 6
+  B waits
+A: commit
+  A: done
+  B: 1 rows [0]
+B?
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'KEY' and request_mode like 'Range%' and resource_database_id = db_id() group by request_mode
+  1 rows [RangeS-U|1]
+O: set lock_timeout 0; insert t values (2, 2)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; insert t values (6, 6)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; insert t values (12, 12)
+  1 affected
+O: set lock_timeout 0; update t set v = 0 where k = 10
+  Msg 1222 state 51: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; update t set v = 0 where k = 20
+  1 affected
+B: rollback
+  B: done
+
+## open range waiting beside a key below #b53b9bdb
+A: begin tran; select count(*) from t with (updlock, holdlock) where k between 2 and 9
+  A: 1 rows [0]
+A: insert t values (5, 5)
+  A: 1 affected
+B: begin tran; select count(*) from t with (updlock, holdlock) where k > 2
+  B waits
+A: commit
+  A: done
+  B: 1 rows [3]
+B?
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'KEY' and request_mode like 'Range%' and resource_database_id = db_id() group by request_mode
+  1 rows [RangeS-U|4]
+O: set lock_timeout 0; insert t values (2, 2)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; insert t values (6, 6)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; insert t values (12, 12)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; update t set v = 0 where k = 10
+  Msg 1222 state 51: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; update t set v = 0 where k = 20
+  Msg 1222 state 51: Lock request time out period exceeded. The statement has been terminated.
+B: rollback
+  B: done
+
+## open range waiting beside two keys below #6bb65c14
+A: begin tran; select count(*) from t with (updlock, holdlock) where k between 2 and 9
+  A: 1 rows [0]
+A: insert t values (4, 4); insert t values (5, 5)
+  A: 2 affected
+B: begin tran; select count(*) from t with (updlock, holdlock) where k > 2
+  B waits
+A: commit
+  A: done
+  B: 1 rows [4]
+B?
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'KEY' and request_mode like 'Range%' and resource_database_id = db_id() group by request_mode
+  1 rows [RangeS-U|5]
+O: set lock_timeout 0; insert t values (2, 2)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; insert t values (6, 6)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; insert t values (12, 12)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; update t set v = 0 where k = 10
+  Msg 1222 state 51: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; update t set v = 0 where k = 20
+  Msg 1222 state 51: Lock request time out period exceeded. The statement has been terminated.
+B: rollback
+  B: done
+
+## open range waiting beside the key itself #0c1c4585
+A: begin tran; select count(*) from t with (updlock, holdlock) where k between 2 and 9
+  A: 1 rows [0]
+A: insert t values (3, 3)
+  A: 1 affected
+B: begin tran; select count(*) from t with (updlock, holdlock) where k > 2
+  B waits
+A: commit
+  A: done
+  B: 1 rows [3]
+B?
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'KEY' and request_mode like 'Range%' and resource_database_id = db_id() group by request_mode
+  1 rows [RangeS-U|4]
+O: set lock_timeout 0; insert t values (2, 2)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; insert t values (6, 6)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; insert t values (12, 12)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; update t set v = 0 where k = 10
+  Msg 1222 state 51: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; update t set v = 0 where k = 20
+  Msg 1222 state 51: Lock request time out period exceeded. The statement has been terminated.
+B: rollback
+  B: done
+
+## open range waiting beside a key above #3c51868a
+A: begin tran; select count(*) from t with (updlock, holdlock) where k between 2 and 9
+  A: 1 rows [0]
+A: insert t values (11, 11)
+  A: 1 affected
+B: begin tran; select count(*) from t with (updlock, holdlock) where k > 2
+  B waits
+A: commit
+  A: done
+  B: 1 rows [3]
+B?
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'KEY' and request_mode like 'Range%' and resource_database_id = db_id() group by request_mode
+  1 rows [RangeS-U|4]
+O: set lock_timeout 0; insert t values (2, 2)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; insert t values (6, 6)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; insert t values (12, 12)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; update t set v = 0 where k = 10
+  Msg 1222 state 51: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; update t set v = 0 where k = 20
+  Msg 1222 state 51: Lock request time out period exceeded. The statement has been terminated.
+B: rollback
+  B: done
+
+## shared key waiting beside a key below #6f59dc80
+A: begin tran; select count(*) from t with (updlock, holdlock) where k between 2 and 9
+  A: 1 rows [0]
+A: insert t values (5, 5)
+  A: 1 affected
+B: begin tran; select count(*) from t with (holdlock) where k = 3
+  B waits
+A: commit
+  A: done
+  B: 1 rows [0]
+B?
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'KEY' and request_mode like 'Range%' and resource_database_id = db_id() group by request_mode
+  1 rows [RangeS-S|1]
+O: set lock_timeout 0; insert t values (2, 2)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; insert t values (6, 6)
+  1 affected
+O: set lock_timeout 0; insert t values (12, 12)
+  1 affected
+O: set lock_timeout 0; update t set v = 0 where k = 10
+  1 affected
+O: set lock_timeout 0; update t set v = 0 where k = 20
+  1 affected
+B: rollback
+  B: done
+
+## shared key waiting beside two keys below #629c30f4
+A: begin tran; select count(*) from t with (updlock, holdlock) where k between 2 and 9
+  A: 1 rows [0]
+A: insert t values (4, 4); insert t values (5, 5)
+  A: 2 affected
+B: begin tran; select count(*) from t with (holdlock) where k = 3
+  B waits
+A: commit
+  A: done
+  B: 1 rows [0]
+B?
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'KEY' and request_mode like 'Range%' and resource_database_id = db_id() group by request_mode
+  1 rows [RangeS-S|1]
+O: set lock_timeout 0; insert t values (2, 2)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; insert t values (6, 6)
+  1 affected
+O: set lock_timeout 0; insert t values (12, 12)
+  1 affected
+O: set lock_timeout 0; update t set v = 0 where k = 10
+  1 affected
+O: set lock_timeout 0; update t set v = 0 where k = 20
+  1 affected
+B: rollback
+  B: done
+
+## shared key waiting beside the key itself #dccc02ef
+A: begin tran; select count(*) from t with (updlock, holdlock) where k between 2 and 9
+  A: 1 rows [0]
+A: insert t values (3, 3)
+  A: 1 affected
+B: begin tran; select count(*) from t with (holdlock) where k = 3
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1]
+B?
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'KEY' and request_mode like 'Range%' and resource_database_id = db_id() group by request_mode
+  0 rows []
+O: set lock_timeout 0; insert t values (2, 2)
+  1 affected
+O: set lock_timeout 0; insert t values (6, 6)
+  1 affected
+O: set lock_timeout 0; insert t values (12, 12)
+  1 affected
+O: set lock_timeout 0; update t set v = 0 where k = 10
+  1 affected
+O: set lock_timeout 0; update t set v = 0 where k = 20
+  1 affected
+B: rollback
+  B: done
+
+## shared key waiting beside a key above #60849b7c
+A: begin tran; select count(*) from t with (updlock, holdlock) where k between 2 and 9
+  A: 1 rows [0]
+A: insert t values (11, 11)
+  A: 1 affected
+B: begin tran; select count(*) from t with (holdlock) where k = 3
+  B: 1 rows [0]
+A: commit
+  A: done
+B?
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'KEY' and request_mode like 'Range%' and resource_database_id = db_id() group by request_mode
+  1 rows [RangeS-S|1]
+O: set lock_timeout 0; insert t values (2, 2)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; insert t values (6, 6)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; insert t values (12, 12)
+  1 affected
+O: set lock_timeout 0; update t set v = 0 where k = 10
+  Msg 1222 state 51: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; update t set v = 0 where k = 20
+  1 affected
+B: rollback
+  B: done
+
+## shared range waiting beside a key below #1214cd59
+A: begin tran; select count(*) from t with (updlock, holdlock) where k between 2 and 9
+  A: 1 rows [0]
+A: insert t values (5, 5)
+  A: 1 affected
+B: begin tran; select count(*) from t with (holdlock) where k between 2 and 6
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1]
+B?
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'KEY' and request_mode like 'Range%' and resource_database_id = db_id() group by request_mode
+  1 rows [RangeS-S|2]
+O: set lock_timeout 0; insert t values (2, 2)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; insert t values (6, 6)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; insert t values (12, 12)
+  1 affected
+O: set lock_timeout 0; update t set v = 0 where k = 10
+  Msg 1222 state 51: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; update t set v = 0 where k = 20
+  1 affected
+B: rollback
+  B: done
+
+## shared range waiting beside two keys below #97915bc2
+A: begin tran; select count(*) from t with (updlock, holdlock) where k between 2 and 9
+  A: 1 rows [0]
+A: insert t values (4, 4); insert t values (5, 5)
+  A: 2 affected
+B: begin tran; select count(*) from t with (holdlock) where k between 2 and 6
+  B waits
+A: commit
+  A: done
+  B: 1 rows [2]
+B?
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'KEY' and request_mode like 'Range%' and resource_database_id = db_id() group by request_mode
+  1 rows [RangeS-S|3]
+O: set lock_timeout 0; insert t values (2, 2)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; insert t values (6, 6)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; insert t values (12, 12)
+  1 affected
+O: set lock_timeout 0; update t set v = 0 where k = 10
+  Msg 1222 state 51: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; update t set v = 0 where k = 20
+  1 affected
+B: rollback
+  B: done
+
+## shared range waiting beside the key itself #31e0e966
+A: begin tran; select count(*) from t with (updlock, holdlock) where k between 2 and 9
+  A: 1 rows [0]
+A: insert t values (3, 3)
+  A: 1 affected
+B: begin tran; select count(*) from t with (holdlock) where k between 2 and 6
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1]
+B?
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'KEY' and request_mode like 'Range%' and resource_database_id = db_id() group by request_mode
+  1 rows [RangeS-S|2]
+O: set lock_timeout 0; insert t values (2, 2)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; insert t values (6, 6)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; insert t values (12, 12)
+  1 affected
+O: set lock_timeout 0; update t set v = 0 where k = 10
+  Msg 1222 state 51: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; update t set v = 0 where k = 20
+  1 affected
+B: rollback
+  B: done
+
+## shared range waiting beside a key above #115a2e52
+A: begin tran; select count(*) from t with (updlock, holdlock) where k between 2 and 9
+  A: 1 rows [0]
+A: insert t values (11, 11)
+  A: 1 affected
+B: begin tran; select count(*) from t with (holdlock) where k between 2 and 6
+  B: 1 rows [0]
+A: commit
+  A: done
+B?
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'KEY' and request_mode like 'Range%' and resource_database_id = db_id() group by request_mode
+  1 rows [RangeS-S|1]
+O: set lock_timeout 0; insert t values (2, 2)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; insert t values (6, 6)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; insert t values (12, 12)
+  1 affected
+O: set lock_timeout 0; update t set v = 0 where k = 10
+  Msg 1222 state 51: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; update t set v = 0 where k = 20
+  1 affected
+B: rollback
+  B: done
+
+## key waiting ahead of a key below #1da50a77
+A: begin tran; select count(*) from t with (updlock, holdlock) where k between 2 and 9
+  A: 1 rows [0]
+B: begin tran; select count(*) from t with (updlock, holdlock) where k = 3
+  B waits
+A: insert t values (5, 5)
+  A: 1 affected
+A: commit
+  A: done
+  B: 1 rows [0]
+B?
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'KEY' and request_mode like 'Range%' and resource_database_id = db_id() group by request_mode
+  1 rows [RangeS-U|2]
+O: set lock_timeout 0; insert t values (2, 2)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; insert t values (6, 6)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; insert t values (12, 12)
+  1 affected
+O: set lock_timeout 0; update t set v = 0 where k = 10
+  Msg 1222 state 51: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; update t set v = 0 where k = 20
+  1 affected
+B: rollback
+  B: done
+
+## key waiting ahead of two keys below #72d51a4d
+A: begin tran; select count(*) from t with (updlock, holdlock) where k between 2 and 9
+  A: 1 rows [0]
+B: begin tran; select count(*) from t with (updlock, holdlock) where k = 3
+  B waits
+A: insert t values (4, 4); insert t values (5, 5)
+  A: 2 affected
+A: commit
+  A: done
+  B: 1 rows [0]
+B?
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'KEY' and request_mode like 'Range%' and resource_database_id = db_id() group by request_mode
+  1 rows [RangeS-U|2]
+O: set lock_timeout 0; insert t values (2, 2)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; insert t values (6, 6)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; insert t values (12, 12)
+  1 affected
+O: set lock_timeout 0; update t set v = 0 where k = 10
+  Msg 1222 state 51: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; update t set v = 0 where k = 20
+  1 affected
+B: rollback
+  B: done
+
+## key waiting ahead of the key itself #a2915436
+A: begin tran; select count(*) from t with (updlock, holdlock) where k between 2 and 9
+  A: 1 rows [0]
+B: begin tran; select count(*) from t with (updlock, holdlock) where k = 3
+  B waits
+A: insert t values (3, 3)
+  A: 1 affected
+A: commit
+  A: done
+  B: 1 rows [1]
+B?
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'KEY' and request_mode like 'Range%' and resource_database_id = db_id() group by request_mode
+  1 rows [RangeS-U|1]
+O: set lock_timeout 0; insert t values (2, 2)
+  1 affected
+O: set lock_timeout 0; insert t values (6, 6)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; insert t values (12, 12)
+  1 affected
+O: set lock_timeout 0; update t set v = 0 where k = 10
+  Msg 1222 state 51: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; update t set v = 0 where k = 20
+  1 affected
+B: rollback
+  B: done
+
+## key waiting ahead of a key above #90fd1753
+A: begin tran; select count(*) from t with (updlock, holdlock) where k between 2 and 9
+  A: 1 rows [0]
+B: begin tran; select count(*) from t with (updlock, holdlock) where k = 3
+  B waits
+A: insert t values (11, 11)
+  A: 1 affected
+A: commit
+  A: done
+  B: 1 rows [0]
+B?
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'KEY' and request_mode like 'Range%' and resource_database_id = db_id() group by request_mode
+  1 rows [RangeS-U|1]
+O: set lock_timeout 0; insert t values (2, 2)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; insert t values (6, 6)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; insert t values (12, 12)
+  1 affected
+O: set lock_timeout 0; update t set v = 0 where k = 10
+  Msg 1222 state 51: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; update t set v = 0 where k = 20
+  1 affected
+B: rollback
+  B: done
+
+## range waiting ahead of a key below #869e5e98
+A: begin tran; select count(*) from t with (updlock, holdlock) where k between 2 and 9
+  A: 1 rows [0]
+B: begin tran; select count(*) from t with (updlock, holdlock) where k between 2 and 6
+  B waits
+A: insert t values (5, 5)
+  A: 1 affected
+A: commit
+  A: done
+  B: 1 rows [1]
+B?
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'KEY' and request_mode like 'Range%' and resource_database_id = db_id() group by request_mode
+  1 rows [RangeS-U|2]
+O: set lock_timeout 0; insert t values (2, 2)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; insert t values (6, 6)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; insert t values (12, 12)
+  1 affected
+O: set lock_timeout 0; update t set v = 0 where k = 10
+  Msg 1222 state 51: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; update t set v = 0 where k = 20
+  1 affected
+B: rollback
+  B: done
+
+## range waiting ahead of two keys below #531d647f
+A: begin tran; select count(*) from t with (updlock, holdlock) where k between 2 and 9
+  A: 1 rows [0]
+B: begin tran; select count(*) from t with (updlock, holdlock) where k between 2 and 6
+  B waits
+A: insert t values (4, 4); insert t values (5, 5)
+  A: 2 affected
+A: commit
+  A: done
+  B: 1 rows [2]
+B?
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'KEY' and request_mode like 'Range%' and resource_database_id = db_id() group by request_mode
+  1 rows [RangeS-U|3]
+O: set lock_timeout 0; insert t values (2, 2)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; insert t values (6, 6)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; insert t values (12, 12)
+  1 affected
+O: set lock_timeout 0; update t set v = 0 where k = 10
+  Msg 1222 state 51: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; update t set v = 0 where k = 20
+  1 affected
+B: rollback
+  B: done
+
+## range waiting ahead of the key itself #1d563fc2
+A: begin tran; select count(*) from t with (updlock, holdlock) where k between 2 and 9
+  A: 1 rows [0]
+B: begin tran; select count(*) from t with (updlock, holdlock) where k between 2 and 6
+  B waits
+A: insert t values (3, 3)
+  A: 1 affected
+A: commit
+  A: done
+  B: 1 rows [1]
+B?
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'KEY' and request_mode like 'Range%' and resource_database_id = db_id() group by request_mode
+  1 rows [RangeS-U|2]
+O: set lock_timeout 0; insert t values (2, 2)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; insert t values (6, 6)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; insert t values (12, 12)
+  1 affected
+O: set lock_timeout 0; update t set v = 0 where k = 10
+  Msg 1222 state 51: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; update t set v = 0 where k = 20
+  1 affected
+B: rollback
+  B: done
+
+## range waiting ahead of a key above #999cec09
+A: begin tran; select count(*) from t with (updlock, holdlock) where k between 2 and 9
+  A: 1 rows [0]
+B: begin tran; select count(*) from t with (updlock, holdlock) where k between 2 and 6
+  B waits
+A: insert t values (11, 11)
+  A: 1 affected
+A: commit
+  A: done
+  B: 1 rows [0]
+B?
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'KEY' and request_mode like 'Range%' and resource_database_id = db_id() group by request_mode
+  1 rows [RangeS-U|1]
+O: set lock_timeout 0; insert t values (2, 2)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; insert t values (6, 6)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; insert t values (12, 12)
+  1 affected
+O: set lock_timeout 0; update t set v = 0 where k = 10
+  Msg 1222 state 51: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; update t set v = 0 where k = 20
+  1 affected
+B: rollback
+  B: done
+
+## open range waiting ahead of a key below #26873dc0
+A: begin tran; select count(*) from t with (updlock, holdlock) where k between 2 and 9
+  A: 1 rows [0]
+B: begin tran; select count(*) from t with (updlock, holdlock) where k > 2
+  B waits
+A: insert t values (5, 5)
+  A: 1 affected
+A: commit
+  A: done
+  B: 1 rows [3]
+B?
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'KEY' and request_mode like 'Range%' and resource_database_id = db_id() group by request_mode
+  1 rows [RangeS-U|4]
+O: set lock_timeout 0; insert t values (2, 2)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; insert t values (6, 6)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; insert t values (12, 12)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; update t set v = 0 where k = 10
+  Msg 1222 state 51: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; update t set v = 0 where k = 20
+  Msg 1222 state 51: Lock request time out period exceeded. The statement has been terminated.
+B: rollback
+  B: done
+
+## open range waiting ahead of two keys below #57cb256a
+A: begin tran; select count(*) from t with (updlock, holdlock) where k between 2 and 9
+  A: 1 rows [0]
+B: begin tran; select count(*) from t with (updlock, holdlock) where k > 2
+  B waits
+A: insert t values (4, 4); insert t values (5, 5)
+  A: 2 affected
+A: commit
+  A: done
+  B: 1 rows [4]
+B?
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'KEY' and request_mode like 'Range%' and resource_database_id = db_id() group by request_mode
+  1 rows [RangeS-U|5]
+O: set lock_timeout 0; insert t values (2, 2)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; insert t values (6, 6)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; insert t values (12, 12)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; update t set v = 0 where k = 10
+  Msg 1222 state 51: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; update t set v = 0 where k = 20
+  Msg 1222 state 51: Lock request time out period exceeded. The statement has been terminated.
+B: rollback
+  B: done
+
+## open range waiting ahead of the key itself #4b963283
+A: begin tran; select count(*) from t with (updlock, holdlock) where k between 2 and 9
+  A: 1 rows [0]
+B: begin tran; select count(*) from t with (updlock, holdlock) where k > 2
+  B waits
+A: insert t values (3, 3)
+  A: 1 affected
+A: commit
+  A: done
+  B: 1 rows [3]
+B?
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'KEY' and request_mode like 'Range%' and resource_database_id = db_id() group by request_mode
+  1 rows [RangeS-U|4]
+O: set lock_timeout 0; insert t values (2, 2)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; insert t values (6, 6)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; insert t values (12, 12)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; update t set v = 0 where k = 10
+  Msg 1222 state 51: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; update t set v = 0 where k = 20
+  Msg 1222 state 51: Lock request time out period exceeded. The statement has been terminated.
+B: rollback
+  B: done
+
+## open range waiting ahead of a key above #faa05503
+A: begin tran; select count(*) from t with (updlock, holdlock) where k between 2 and 9
+  A: 1 rows [0]
+B: begin tran; select count(*) from t with (updlock, holdlock) where k > 2
+  B waits
+A: insert t values (11, 11)
+  A: 1 affected
+A: commit
+  A: done
+  B: 1 rows [3]
+B?
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'KEY' and request_mode like 'Range%' and resource_database_id = db_id() group by request_mode
+  1 rows [RangeS-U|4]
+O: set lock_timeout 0; insert t values (2, 2)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; insert t values (6, 6)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; insert t values (12, 12)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; update t set v = 0 where k = 10
+  Msg 1222 state 51: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; update t set v = 0 where k = 20
+  Msg 1222 state 51: Lock request time out period exceeded. The statement has been terminated.
+B: rollback
+  B: done
+
+## key waiting beside a delete of the next #2ebe1166
+A: begin tran; select count(*) from t with (updlock, holdlock) where k between 2 and 9
+  A: 1 rows [0]
+A: delete t where k = 10
+  A: 1 affected
+B: begin tran; select count(*) from t with (updlock, holdlock) where k = 3
+  B waits
+A: commit
+  A: done
+  B: 1 rows [0]
+B?
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'KEY' and request_mode like 'Range%' and resource_database_id = db_id() group by request_mode
+  1 rows [RangeS-U|1]
+O: set lock_timeout 0; insert t values (2, 2)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; insert t values (6, 6)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; insert t values (12, 12)
+  1 affected
+O: set lock_timeout 0; update t set v = 0 where k = 10
+  Msg 1222 state 51: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; update t set v = 0 where k = 20
+  1 affected
+B: rollback
+  B: done
+
+## range waiting beside a delete of the next #efb68b61
+A: begin tran; select count(*) from t with (updlock, holdlock) where k between 2 and 9
+  A: 1 rows [0]
+A: delete t where k = 10
+  A: 1 affected
+B: begin tran; select count(*) from t with (updlock, holdlock) where k between 2 and 6
+  B waits
+A: commit
+  A: done
+  B: 1 rows [0]
+B?
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'KEY' and request_mode like 'Range%' and resource_database_id = db_id() group by request_mode
+  1 rows [RangeS-U|1]
+O: set lock_timeout 0; insert t values (2, 2)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; insert t values (6, 6)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; insert t values (12, 12)
+  1 affected
+O: set lock_timeout 0; update t set v = 0 where k = 10
+  Msg 1222 state 51: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; update t set v = 0 where k = 20
+  1 affected
+B: rollback
+  B: done
+
+## open range waiting beside a delete of the next #c4777128
+A: begin tran; select count(*) from t with (updlock, holdlock) where k between 2 and 9
+  A: 1 rows [0]
+A: delete t where k = 10
+  A: 1 affected
+B: begin tran; select count(*) from t with (updlock, holdlock) where k > 2
+  B waits
+A: commit
+  A: done
+  B: 1 rows [1]
+B?
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'KEY' and request_mode like 'Range%' and resource_database_id = db_id() group by request_mode
+  1 rows [RangeS-U|3]
+O: set lock_timeout 0; insert t values (2, 2)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; insert t values (6, 6)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; insert t values (12, 12)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; update t set v = 0 where k = 10
+  Msg 1222 state 51: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; update t set v = 0 where k = 20
+  Msg 1222 state 51: Lock request time out period exceeded. The statement has been terminated.
+B: rollback
+  B: done
+
+## shared key waiting beside a delete of the next #549ae89e
+A: begin tran; select count(*) from t with (updlock, holdlock) where k between 2 and 9
+  A: 1 rows [0]
+A: delete t where k = 10
+  A: 1 affected
+B: begin tran; select count(*) from t with (holdlock) where k = 3
+  B waits
+A: commit
+  A: done
+  B: 1 rows [0]
+B?
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'KEY' and request_mode like 'Range%' and resource_database_id = db_id() group by request_mode
+  1 rows [RangeS-S|1]
+O: set lock_timeout 0; insert t values (2, 2)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; insert t values (6, 6)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; insert t values (12, 12)
+  1 affected
+O: set lock_timeout 0; update t set v = 0 where k = 10
+  Msg 1222 state 51: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; update t set v = 0 where k = 20
+  1 affected
+B: rollback
+  B: done
+
+## shared range waiting beside a delete of the next #ee6313d4
+A: begin tran; select count(*) from t with (updlock, holdlock) where k between 2 and 9
+  A: 1 rows [0]
+A: delete t where k = 10
+  A: 1 affected
+B: begin tran; select count(*) from t with (holdlock) where k between 2 and 6
+  B waits
+A: commit
+  A: done
+  B: 1 rows [0]
+B?
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'KEY' and request_mode like 'Range%' and resource_database_id = db_id() group by request_mode
+  1 rows [RangeS-S|1]
+O: set lock_timeout 0; insert t values (2, 2)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; insert t values (6, 6)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; insert t values (12, 12)
+  1 affected
+O: set lock_timeout 0; update t set v = 0 where k = 10
+  Msg 1222 state 51: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; update t set v = 0 where k = 20
+  1 affected
+B: rollback
+  B: done
+
+## key waiting ahead of a delete of the next #12387bf5
+A: begin tran; select count(*) from t with (updlock, holdlock) where k between 2 and 9
+  A: 1 rows [0]
+B: begin tran; select count(*) from t with (updlock, holdlock) where k = 3
+  B waits
+A: delete t where k = 10
+  A: 1 affected
+A: commit
+  A: done
+  B: 1 rows [0]
+B?
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'KEY' and request_mode like 'Range%' and resource_database_id = db_id() group by request_mode
+  1 rows [RangeS-U|1]
+O: set lock_timeout 0; insert t values (2, 2)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; insert t values (6, 6)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; insert t values (12, 12)
+  1 affected
+O: set lock_timeout 0; update t set v = 0 where k = 10
+  Msg 1222 state 51: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; update t set v = 0 where k = 20
+  1 affected
+B: rollback
+  B: done
+
+## range waiting ahead of a delete of the next #4c076871
+A: begin tran; select count(*) from t with (updlock, holdlock) where k between 2 and 9
+  A: 1 rows [0]
+B: begin tran; select count(*) from t with (updlock, holdlock) where k between 2 and 6
+  B waits
+A: delete t where k = 10
+  A: 1 affected
+A: commit
+  A: done
+  B: 1 rows [0]
+B?
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'KEY' and request_mode like 'Range%' and resource_database_id = db_id() group by request_mode
+  1 rows [RangeS-U|1]
+O: set lock_timeout 0; insert t values (2, 2)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; insert t values (6, 6)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; insert t values (12, 12)
+  1 affected
+O: set lock_timeout 0; update t set v = 0 where k = 10
+  Msg 1222 state 51: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; update t set v = 0 where k = 20
+  1 affected
+B: rollback
+  B: done
+
+## open range waiting ahead of a delete of the next #6bd707f2
+A: begin tran; select count(*) from t with (updlock, holdlock) where k between 2 and 9
+  A: 1 rows [0]
+B: begin tran; select count(*) from t with (updlock, holdlock) where k > 2
+  B waits
+A: delete t where k = 10
+  A: 1 affected
+A: commit
+  A: done
+  B: 1 rows [1]
+B?
+O: select request_mode, count(*) from sys.dm_tran_locks where resource_type = 'KEY' and request_mode like 'Range%' and resource_database_id = db_id() group by request_mode
+  1 rows [RangeS-U|3]
+O: set lock_timeout 0; insert t values (2, 2)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; insert t values (6, 6)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; insert t values (12, 12)
+  Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; update t set v = 0 where k = 10
+  Msg 1222 state 51: Lock request time out period exceeded. The statement has been terminated.
+O: set lock_timeout 0; update t set v = 0 where k = 20
+  Msg 1222 state 51: Lock request time out period exceeded. The statement has been terminated.
+B: rollback
+  B: done
+

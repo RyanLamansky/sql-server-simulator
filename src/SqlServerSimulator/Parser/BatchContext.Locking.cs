@@ -1119,6 +1119,17 @@ internal sealed partial class BatchContext
         }
     }
 
+    /// <summary>
+    /// Whether a write of the row would wait for a key lock another session
+    /// holds: one the walk has waited for and kept is given back first, since
+    /// that session, as real's does with the one lock it has for the two, may
+    /// be about to lock the row under its key.
+    /// </summary>
+    private bool IsKeyHeldAgainstWrite(HeapTable table, int pageIndex, int slotIndex, RowLockPurpose purpose) =>
+        Volatile.Read(ref table.ActiveKeyRangeLocks) != 0
+        && table.Heap.ReadSlotBytes(pageIndex, slotIndex) is { } image
+        && this.KeyLockRefusesWrite(table, image, purpose);
+
     // Whether another session holds a key lock a write of `image` for
     // `purpose` would have to wait out (TestKeyLocksForWrite), without waiting.
     private bool KeyLockRefusesWrite(HeapTable table, byte[] image, RowLockPurpose purpose)
@@ -1394,6 +1405,8 @@ internal sealed partial class BatchContext
         var (pageIndex, slotIndex) = target.Met;
         if (mode == LockMode.Exclusive)
         {
+            if (target.Hold != TargetRowHold.None && this.IsKeyHeldAgainstWrite(table, pageIndex, slotIndex, purpose))
+                this.LetGoOfTargetRow(table, target);
             this.AcquireRowLockTxScoped(table, pageIndex, slotIndex, LockMode.Exclusive, purpose);
             this.LetGoOfTargetRow(table, target);
         }
@@ -1744,6 +1757,11 @@ internal sealed partial class BatchContext
     {
         if ((hold & TargetRowHold.Exclusive) != 0 || !Simulation.IsLockableTable(table))
             return true;
+        if (hold != TargetRowHold.None && !this.WritesPastLocks(table) && this.IsKeyHeldAgainstWrite(table, pageIndex, slotIndex, purpose))
+        {
+            this.ReleaseTargetRow(table, pageIndex, slotIndex, hold);
+            hold = TargetRowHold.None;
+        }
         this.AcquireRowLockTxScoped(table, pageIndex, slotIndex, LockMode.Exclusive, purpose);
         hold |= TargetRowHold.Exclusive;
         if (Volatile.Read(ref table.Heap.MutationGeneration) == walkGeneration)
@@ -2810,20 +2828,30 @@ internal sealed partial class BatchContext
     /// The keys are listed and then locked one by one, so one written between
     /// the two would go unlocked, and its row, or another landing just below
     /// it, could still move: when the table changed meanwhile they are listed
-    /// again, until all of them are held.
+    /// again, until all of them are held. What the passes before took stays
+    /// held, as on real, unless the session has to wait for another key
+    /// (<see cref="LetGoOfEarlierKeys"/>).
     /// </para>
     /// </summary>
     public void AcquireKeyFence(
         HeapTable table, KeyLockGroup group, SqlType[] commons, List<KeyFenceInterval> intervals, LockMode mode, KeyFenceKind kind, bool lookupRows)
     {
+        var before = this.TransactionLocks.Count;
         for (var pass = 1; pass <= Simulation.MaxTargetWalks; pass++)
         {
             var generation = Volatile.Read(ref table.Heap.MutationGeneration);
-            if (!this.LockFenceKeys(table, group, commons, intervals, mode, kind, lookupRows, again: pass > 1)
-                || Volatile.Read(ref table.Heap.MutationGeneration) == generation)
-            {
+            if (!this.LockFenceKeys(table, group, commons, intervals, mode, kind, lookupRows, pass > 1 ? this.KeysLockedSince(before, group) : null, out var missed))
                 return;
-            }
+            if (Volatile.Read(ref table.Heap.MutationGeneration) != generation)
+                continue;
+            // One that found a key missed here as its row went, and locked it
+            // since, is looked for once the gap is fenced, as it looks for the
+            // fence once it has the key: whichever came first, one sees the other.
+            var met = false;
+            foreach (var interval in intervals)
+                met |= missed && interval.UniquePoint && this.AwaitHolderOfGoneKey(table, group, interval.Lower!.Value, PointMode(mode, kind), earlier: null, before);
+            if (!met)
+                return;
         }
     }
 
@@ -2948,20 +2976,57 @@ internal sealed partial class BatchContext
     internal void LockFenceEnd(
         HeapTable table, KeyLockGroup group, SqlType[] commons, SqlValueKey? lower, bool lowerInclusive, SqlValueKey? upper, bool upperInclusive, LockMode mode)
     {
+        var before = this.TransactionLocks.Count;
         for (var pass = 1; pass <= Simulation.MaxTargetWalks; pass++)
         {
             var generation = Volatile.Read(ref table.Heap.MutationGeneration);
-            this.LockFenceAnchor(table, group, this.SettledFenceKeys(table, group, commons, lower, lowerInclusive, upper, upperInclusive, mode, int.MaxValue)![^1].Key, mode);
+            this.LockFenceAnchor(
+                table, group, this.SettledFenceKeys(table, group, commons, lower, lowerInclusive, upper, upperInclusive, mode, int.MaxValue)![^1].Key, mode, pass > 1 ? this.KeysLockedSince(before, group) : null);
             if (Volatile.Read(ref table.Heap.MutationGeneration) == generation)
                 return;
         }
     }
 
-    // One pass of the above over the keys the table holds; whether it took a
-    // lock on any. `again` looks up only the rows of keys it takes itself.
-    private bool LockFenceKeys(
-        HeapTable table, KeyLockGroup group, SqlType[] commons, List<KeyFenceInterval> intervals, LockMode mode, KeyFenceKind kind, bool lookupRows, bool again)
+    // Where the session's locks go that outlive the statement in a transaction.
+    private List<(LockResource Resource, LockMode Mode, SessionToken Owner)> TransactionLocks =>
+        this.Connection.CurrentTransaction?.HeldLocks ?? this.StatementSchemaLocks;
+
+    // The key locks of `group` the session has taken since it held `before` locks.
+    private List<(LockResource Resource, LockMode Mode)> KeysLockedSince(int before, KeyLockGroup group)
     {
+        var held = this.TransactionLocks;
+        var keys = new List<(LockResource Resource, LockMode Mode)>();
+        for (var i = before; i < held.Count; i++)
+        {
+            if (ReferenceEquals(held[i].Resource.KeyGroup, group))
+                keys.Add((held[i].Resource, held[i].Mode));
+        }
+        return keys;
+    }
+
+    /// <summary>
+    /// Gives back the keys a fence's earlier passes locked, as a later one is
+    /// about to wait. A key that came or went meanwhile sends a pass down the
+    /// index or up it, so that two sessions each holding their first key while
+    /// they waited for the other's deadlocked, where on real, which keeps its
+    /// lock on a deleted key, they only ever move down (Orleans' grain
+    /// directory, 2026-12-28: one registration in a thousand).
+    /// </summary>
+    private void LetGoOfEarlierKeys(List<(LockResource Resource, LockMode Mode)> earlier)
+    {
+        foreach (var (resource, mode) in earlier)
+            this.ReleaseTransactionLock(resource, mode);
+        earlier.Clear();
+    }
+
+    // One pass of the above over the keys the table holds; whether it took a
+    // lock on any. With `earlier`, what the passes before took, it looks up
+    // only the rows of keys it takes itself.
+    private bool LockFenceKeys(
+        HeapTable table, KeyLockGroup group, SqlType[] commons, List<KeyFenceInterval> intervals, LockMode mode, KeyFenceKind kind, bool lookupRows, List<(LockResource Resource, LockMode Mode)>? earlier, out bool missed)
+    {
+        missed = false;
+        var again = earlier is not null;
         var keyPart = LockManager.KeyPartOf(mode);
         if (this.EscalatedModeOf(table) is { } escalated && (escalated == LockMode.Exclusive || keyPart == LockMode.Shared))
             return false;
@@ -2973,6 +3038,11 @@ internal sealed partial class BatchContext
         {
             var anchors = this.SettledFenceKeys(table, group, commons,
                 interval.Lower, interval.LowerInclusive, interval.Upper, interval.UpperInclusive, mode, capped ? int.MaxValue : cap, interval.UniquePoint);
+            for (var reads = 1; interval.UniquePoint && anchors is { Count: 1 } && reads < Simulation.MaxTargetWalks && this.AwaitHolderOfGoneKey(table, group, interval.Lower!.Value, PointMode(mode, kind), earlier); reads++)
+            {
+                anchors = this.SettledFenceKeys(table, group, commons,
+                    interval.Lower, interval.LowerInclusive, interval.Upper, interval.UpperInclusive, mode, capped ? int.MaxValue : cap, uniquePoint: true);
+            }
             if (anchors is null)
             {
                 // Too many keys to lock one by one: escalate if that can be
@@ -2987,16 +3057,21 @@ internal sealed partial class BatchContext
             if (interval.UniquePoint && anchors.Count == 2)
             {
                 // The one key a unique equality can find.
-                requests.Add((anchors[0].Key, kind == KeyFenceKind.Write ? LockMode.Update : keyPart, anchors[0].Rids, lookupRows && !group.IsRowGroup));
+                requests.Add((anchors[0].Key, PointMode(mode, kind), anchors[0].Rids, lookupRows && !group.IsRowGroup));
                 continue;
             }
-            // Found by an earlier pass and held since, its row gone meanwhile.
+            // Found by an earlier pass and held since, its row gone meanwhile;
+            // unless another session, finding none, has fenced the gap.
             if (interval.UniquePoint && again && group.Find(Normalize(group, interval.Lower!.Value)) is { } found
-                && this.Connection.Simulation.LockManager.HoldsAny(found, this.Connection.LockOwner))
+                && this.Connection.Simulation.LockManager.HoldsAny(found, this.Connection.LockOwner)
+                && !this.Connection.Simulation.LockManager.HasIncompatibleHolderOtherThan(
+                    group.GetOrCreate(anchors[0].Key is { } next ? Normalize(group, next) : null), mode, this.Connection.LockOwner))
             {
+                _ = earlier!.RemoveAll(key => ReferenceEquals(key.Resource, found));
                 continue;
             }
 
+            missed |= interval.UniquePoint;
             for (var i = 0; i < anchors.Count; i++)
                 requests.Add((anchors[i].Key, mode, anchors[i].Rids, lookupRows && (kind == KeyFenceKind.Write || !group.IsRowGroup) && i < anchors.Count - 1));
         }
@@ -3004,7 +3079,7 @@ internal sealed partial class BatchContext
         var acquired = 0;
         foreach (var (key, requestMode, rids, lookup) in requests)
         {
-            var taken = this.TakeKeyAnchor(table, group, key, rids, requestMode);
+            var taken = this.TakeKeyAnchor(table, group, key, rids, requestMode, earlier);
             if (taken)
                 acquired++;
             if (lookup && (taken || !again))
@@ -3026,6 +3101,28 @@ internal sealed partial class BatchContext
     }
 
     /// <summary>
+    /// Waits for a session that locked <paramref name="key"/> while its row
+    /// was there, which no row has any more, as real meets that lock on the key
+    /// a delete leaves behind; whether there was one. Fencing the gap past it
+    /// instead, each would keep the other from inserting the key. Before the
+    /// wait it lets go of <paramref name="earlier"/>, or of the keys locked
+    /// since the session held <paramref name="before"/> locks.
+    /// </summary>
+    private bool AwaitHolderOfGoneKey(HeapTable table, KeyLockGroup group, SqlValueKey key, LockMode mode, List<(LockResource Resource, LockMode Mode)>? earlier, int before = int.MaxValue)
+    {
+        if (group.Find(Normalize(group, key)) is not { } resource
+            || !this.Connection.Simulation.LockManager.HasIncompatibleHolderOtherThan(resource, mode, this.Connection.LockOwner))
+        {
+            return false;
+        }
+        this.LetGoOfEarlierKeys(earlier ?? this.KeysLockedSince(before, group));
+        return this.TestKeyLock(table, resource, mode, skipIfBlocked: false);
+    }
+
+    /// <summary>What a fence in <paramref name="mode"/> locks the one key of a unique equality in, a writer's in U until its row X.</summary>
+    private static LockMode PointMode(LockMode mode, KeyFenceKind kind) => kind == KeyFenceKind.Write ? LockMode.Update : LockManager.KeyPartOf(mode);
+
+    /// <summary>
     /// Locks one anchor of <paramref name="group"/> — <paramref name="key"/>,
     /// the infinity anchor when null — in <paramref name="mode"/>, unless the
     /// session holds it already, and, on the clustered key, waits out another
@@ -3034,8 +3131,10 @@ internal sealed partial class BatchContext
     /// key that session's transaction brought. So that lock is waited for holding
     /// nothing of the key: its owner may write the row again, or delete it,
     /// which a lock on the key would keep it from. Whether it took the lock.
+    /// Before it waits for anything it lets go of <paramref name="earlier"/>
+    /// (<see cref="LetGoOfEarlierKeys"/>).
     /// </summary>
-    private bool TakeKeyAnchor(HeapTable table, KeyLockGroup group, SqlValueKey? key, (int Page, int Slot)[] rids, LockMode mode)
+    private bool TakeKeyAnchor(HeapTable table, KeyLockGroup group, SqlValueKey? key, (int Page, int Slot)[] rids, LockMode mode, List<(LockResource Resource, LockMode Mode)>? earlier = null)
     {
         var connection = this.Connection;
         var manager = connection.Simulation.LockManager;
@@ -3043,6 +3142,11 @@ internal sealed partial class BatchContext
         var anchored = key is { } k ? Normalize(group, k) : (SqlValueKey?)null;
         var resource = group.GetOrCreate(anchored);
         var taken = false;
+        // One an earlier pass took is this pass's from here on. Whoever has
+        // locked a row under a key the session holds is waiting for the key.
+        _ = earlier?.Remove((resource, mode));
+        if (manager.IsHeldBy(resource, mode, session))
+            return false;
         for (var attempt = 1; ; attempt++)
         {
             var waited = false;
@@ -3056,14 +3160,21 @@ internal sealed partial class BatchContext
                         this.ReleaseTransactionLock(resource, mode);
                         taken = false;
                     }
+                    if (earlier is not null)
+                        this.LetGoOfEarlierKeys(earlier);
                     this.AcquireOnTable(table, rowLock, mode, session);
                     manager.Release(rowLock, mode, session);
                     waited = true;
                 }
             }
-            if (taken ? !waited || attempt >= Simulation.MaxTargetWalks : manager.IsHeldBy(resource, mode, session))
-                return taken;
+            if (taken && (!waited || attempt >= Simulation.MaxTargetWalks))
+                return true;
+            var free = earlier is { Count: > 0 } && manager.TryAcquireAtOnce(resource, mode, session);
+            if (!free && earlier is not null)
+                this.LetGoOfEarlierKeys(earlier);
             this.AcquireTransactionLock(resource, mode, this.NamedNoWait(table));
+            if (free)
+                manager.Release(resource, mode, session);
             taken = true;
         }
     }
@@ -3084,7 +3195,7 @@ internal sealed partial class BatchContext
     /// <paramref name="key"/> is null — counted toward escalation as real
     /// counts it, and nothing once the read's table lock escalated.
     /// </summary>
-    internal void LockFenceAnchor(HeapTable table, KeyLockGroup group, SqlValueKey? key, LockMode mode)
+    internal void LockFenceAnchor(HeapTable table, KeyLockGroup group, SqlValueKey? key, LockMode mode, List<(LockResource Resource, LockMode Mode)>? earlier = null)
     {
         var keyPart = LockManager.KeyPartOf(mode);
         if (this.EscalatedModeOf(table) is { } escalated && (escalated == LockMode.Exclusive || keyPart == LockMode.Shared))
@@ -3097,7 +3208,7 @@ internal sealed partial class BatchContext
             _ = HeapSeekCache.For(heap).Seek(heap, table.StoredColumns, heap, group.Ordinals, group.Commons, Normalize(group, anchored), found);
             rids = [.. found];
         }
-        if (this.TakeKeyAnchor(table, group, key, rids, mode))
+        if (this.TakeKeyAnchor(table, group, key, rids, mode, earlier))
             this.CountLocksForEscalation(table, 1, exclusive: keyPart != LockMode.Shared, rowsKeyLocked: group.IsRowGroup, index: group);
     }
 
