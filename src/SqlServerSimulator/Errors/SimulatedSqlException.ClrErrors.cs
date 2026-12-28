@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace SqlServerSimulator;
 
 partial class SimulatedSqlException
@@ -106,6 +108,18 @@ partial class SimulatedSqlException
     /// </summary>
     internal static SimulatedSqlException AssemblyDuplicateMvid(string verb, string existingName) =>
         new($"{verb} ASSEMBLY failed because the source assembly is, according to MVID, identical to an assembly that is already registered under the name \"{existingName}\".", 6285, 16, 1);
+
+    /// <summary>Mimics SQL Server error 10326: an unsigned assembly's version is no part of its identity, so a second one is the same assembly again.</summary>
+    internal static SimulatedSqlException AssemblyVersionsCannotCoexist(string clrName, string databaseName) =>
+        new($"Two versions of assembly '{clrName}' cannot coexist in database '{databaseName}'. Keep one version and drop the other.", 10326, 16, 2);
+
+    /// <summary>Mimics SQL Server error 6569: NULL passed to a CLR routine's parameter of a plain value type, <paramref name="position"/> counted from 1.</summary>
+    internal static SimulatedSqlException ClrParameterNotNull(string routineName, int position) =>
+        new($"'{routineName}' failed because parameter {position.ToString(CultureInfo.InvariantCulture)} is not allowed to be null.", 6569, 16, 1);
+
+    /// <summary>Mimics SQL Server error 6589: an assembly <c>DROP ASSEMBLY</c> doesn't name references one it does.</summary>
+    internal static SimulatedSqlException DropAssemblyReferencedByAssembly(string referencingName) =>
+        new($"DROP ASSEMBLY failed because the specified assemblies are referenced by assembly '{referencingName}'.", 6589, 16, 1);
 
     /// <summary>
     /// Mimics SQL Server error 6590: <c>DROP ASSEMBLY</c> named an assembly

@@ -83,7 +83,9 @@ partial class Simulation
             if (declared.IsOutput != clrType.IsByRef)
                 throw SimulatedSqlException.Aggregate([SimulatedSqlException.ClrOutputDeclarationMismatch(i + 1), mismatch]);
             if (declared.TableType is not null || declared.IsCursor
-                || !ClrTypeMarshaller.Matches(declared.Type, clrType.IsByRef ? clrType.GetElementType()! : clrType))
+                || !(clrType.IsByRef
+                    ? ClrTypeMarshaller.Matches(declared.Type, clrType.GetElementType()!, ClrBinding.Result)
+                    : ClrTypeMarshaller.Matches(declared.Type, clrType, ClrBinding.Parameter)))
             {
                 throw mismatch;
             }
@@ -149,8 +151,16 @@ partial class Simulation
         for (var i = 0; i < clrParameters.Length; i++)
         {
             var clrType = clrParameters[i].ParameterType;
-            arguments[i] = ClrTypeMarshaller.ToClr(
-                variables[procedure.Parameters[i].Name].Value, clrType.IsByRef ? clrType.GetElementType()! : clrType);
+            try
+            {
+                // What an out parameter was called with never reaches the routine.
+                arguments[i] = clrParameters[i].IsOut ? null : ClrTypeMarshaller.Argument(
+                    variables[procedure.Parameters[i].Name].Value, clrType.IsByRef ? clrType.GetElementType()! : clrType, procedure.Name, i + 1, throwState: 1);
+            }
+            catch (SimulatedSqlException refused)
+            {
+                return Attributed(refused);
+            }
         }
 
         var pipe = new ClrProcedurePipe(outerBatch, attributionName, outcomes);
@@ -192,10 +202,8 @@ partial class Simulation
         {
             if (!clrParameters[i].ParameterType.IsByRef)
                 continue;
-            var parameter = procedure.Parameters[i];
-            var value = ClrTypeMarshaller.FromClr(arguments[i], parameter.Type);
-            if (ClrTypeMarshaller.OverflowedWidth(value, parameter.Type) is { } width)
-                return Attributed(SimulatedSqlException.ClrRoutineThrew(procedure.Name, ClrExceptionReport.Truncation(value.AsString.Length, width), state: 1));
+            if (!ClrTypeMarshaller.TryFromClr(arguments[i], clrParameters[i].ParameterType.GetElementType()!, procedure.Parameters[i].Type, out var value, out var refusal))
+                return Attributed(SimulatedSqlException.ClrRoutineThrew(procedure.Name, refusal, state: 1));
             written[i] = value;
         }
 

@@ -60,7 +60,7 @@ internal sealed class ClrAggregator : Aggregator
             return;
         var values = new object?[arguments.Length];
         for (var i = 0; i < values.Length; i++)
-            values[i] = ClrTypeMarshaller.ToClr(arguments[i], this.parameters[i].ParameterType);
+            values[i] = ClrTypeMarshaller.Argument(arguments[i], this.parameters[i].ParameterType, this.function.Name, i + 1, throwState: 2);
         _ = this.Call(this.function.Accumulate, values);
     }
 
@@ -85,11 +85,9 @@ internal sealed class ClrAggregator : Aggregator
     {
         if (this.function.Serialization is var (write, read))
             this.instance = this.RoundTrip(write, read);
-        var returnType = this.function.ReturnType;
-        var result = ClrTypeMarshaller.FromClr(this.Call(this.function.Terminate, []), returnType);
-        return ClrTypeMarshaller.OverflowedWidth(result, returnType) is { } width
-            ? throw SimulatedSqlException.ClrRoutineThrew(this.function.Name, ClrExceptionReport.Truncation(result.AsString.Length, width), state: 2)
-            : result;
+        return ClrTypeMarshaller.TryFromClr(this.Call(this.function.Terminate, []), this.function.Terminate.ReturnType, this.function.ReturnType, out var result, out var refusal)
+            ? result
+            : throw SimulatedSqlException.ClrRoutineThrew(this.function.Name, refusal, state: 2);
     }
 
     [System.Diagnostics.CodeAnalysis.UnconditionalSuppressMessage(

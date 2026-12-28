@@ -157,13 +157,13 @@ partial class Simulation
             throw NonConforming("Merge");
 
         var terminate = type.GetMethod("Terminate", instanceMethods, Type.EmptyTypes);
-        if (terminate is null || !ClrTypeMarshaller.Matches(returnType, terminate.ReturnType))
+        if (terminate is null || !ClrTypeMarshaller.Matches(returnType, terminate.ReturnType, ClrBinding.Result))
             throw NonConforming("Terminate");
 
         var accumulateParameters = accumulate.GetParameters();
         for (var i = 0; i < accumulateParameters.Length; i++)
         {
-            if (!ClrTypeMarshaller.Matches(parameters[i].Type, accumulateParameters[i].ParameterType))
+            if (!ClrTypeMarshaller.Matches(parameters[i].Type, accumulateParameters[i].ParameterType, ClrBinding.Parameter))
                 throw SimulatedSqlException.ClrParameterTypeMismatch("CREATE", aggregateName, "@" + parameters[i].Name);
         }
 

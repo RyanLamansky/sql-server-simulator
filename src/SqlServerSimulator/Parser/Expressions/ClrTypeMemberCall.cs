@@ -274,7 +274,7 @@ internal sealed class ClrTypeMemberCall : Expression
             return udtType.Udt.FromClr(result);
         var value = ClrTypeMarshaller.FromRecordValue(result, resultType);
         return ClrTypeMarshaller.OverflowedWidth(value, resultType) is { } width
-            ? throw SimulatedSqlException.ClrRoutineThrew(typeName, ClrExceptionReport.Truncation(value.AsString.Length, width), state: 1)
+            ? throw SimulatedSqlException.ClrRoutineThrew(typeName, ClrExceptionReport.Truncation(value.AsString.Length * sizeof(char), width * sizeof(char), ClrExceptionReport.FromString), state: 1)
             : value;
     }
 

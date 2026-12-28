@@ -83,7 +83,7 @@ partial class Simulation
             throw SimulatedSqlException.ClrReturnTypeMismatch("CREATE FUNCTION", functionName.Leaf);
         for (var i = 0; i < methodParameters.Length; i++)
         {
-            if (!ClrTypeMarshaller.Matches(parameters[i].Type, methodParameters[i].ParameterType))
+            if (!ClrTypeMarshaller.Matches(parameters[i].Type, methodParameters[i].ParameterType, ClrBinding.Parameter))
                 throw SimulatedSqlException.ClrParameterTypeMismatch("CREATE FUNCTION", functionName.Leaf, "@" + parameters[i].Name);
         }
 
@@ -97,7 +97,7 @@ partial class Simulation
         for (var i = 0; i < outputColumns.Length; i++)
         {
             var clrType = fillParameters[i + 1].ParameterType;
-            if (!clrType.IsByRef || !ClrTypeMarshaller.Matches(outputColumns[i].Type, clrType.GetElementType()!))
+            if (!clrType.IsByRef || !ClrTypeMarshaller.Matches(outputColumns[i].Type, clrType.GetElementType()!, ClrBinding.Column))
                 throw SimulatedSqlException.ClrFillRowColumnMismatch(functionName.Leaf, i + 1);
         }
 
@@ -244,9 +244,9 @@ partial class Simulation
                 : parameter.Default is { } defaultExpression
                     ? defaultExpression.Run(new RuntimeContext(_ => throw SimulatedSqlException.MustDeclareScalarVariable(""), outerBatch))
                     : SqlValue.Null(parameter.Type);
-            values[i] = ClrTypeMarshaller.ToClr(
+            values[i] = ClrTypeMarshaller.Argument(
                 Parser.Expressions.Cast.ApplyCoercion(value.CoerceTo(parameter.Type), parameter.Type, parameter.DeclaredMaxLength),
-                clrParameters[i].ParameterType);
+                clrParameters[i].ParameterType, function.Name, i + 1, throwState: 2);
         }
 
         var usesContext = function.Entry.Assembly.UsesServerContext;
@@ -291,6 +291,7 @@ partial class Simulation
 
         var columns = function.OutputColumns;
         var fillArguments = new object?[columns.Length + 1];
+        var fillTypes = Array.ConvertAll(function.FillRow.GetParameters(), static parameter => parameter.ParameterType.GetElementType() ?? parameter.ParameterType);
         var row = new SqlValue[columns.Length];
         while (true)
         {
@@ -326,10 +327,8 @@ partial class Simulation
 
             for (var i = 0; i < columns.Length; i++)
             {
-                var value = ClrTypeMarshaller.FromClr(fillArguments[i + 1], columns[i].Type);
-                if (ClrTypeMarshaller.OverflowedWidth(value, columns[i].Type) is { } width)
-                    throw SimulatedSqlException.ClrFillRowThrew(ClrExceptionReport.Truncation(value.AsString.Length, width));
-                row[i] = value;
+                if (!ClrTypeMarshaller.TryFromClr(fillArguments[i + 1], fillTypes[i + 1], columns[i].Type, out row[i], out var refusal))
+                    throw SimulatedSqlException.ClrFillRowThrew(refusal);
             }
 
             yield return RowEncoder.EncodeRow(columns, row);

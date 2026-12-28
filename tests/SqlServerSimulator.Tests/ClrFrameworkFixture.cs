@@ -37,14 +37,15 @@ internal static class ClrFrameworkFixture
         return simulation;
     }
 
-    /// <summary>Compiles <paramref name="source"/> as the assembly <paramref name="name"/>, against the .NET Framework 4.8 reference assemblies.</summary>
-    public static byte[] Compile(string name, string source)
+    /// <summary>Compiles <paramref name="source"/> as the assembly <paramref name="name"/>, against the .NET Framework 4.8 reference assemblies and <paramref name="references"/>.</summary>
+    public static byte[] Compile(string name, string source, params ReadOnlySpan<byte[]> references)
     {
         var referenceDirectory = Path.Combine(AppContext.BaseDirectory, "net48ref");
         var compilation = CSharpCompilation.Create(
             name,
             [CSharpSyntaxTree.ParseText(source, new CSharpParseOptions(LanguageVersion.CSharp7_3))],
-            new[] { "mscorlib.dll", "System.dll", "System.Data.dll", "System.Xml.dll" }.Select(file => MetadataReference.CreateFromFile(Path.Combine(referenceDirectory, file))),
+            new[] { "mscorlib.dll", "System.dll", "System.Data.dll", "System.Xml.dll" }.Select(file => MetadataReference.CreateFromFile(Path.Combine(referenceDirectory, file)))
+                .Concat(references.ToArray().Select(static image => MetadataReference.CreateFromImage(image))),
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, optimizationLevel: OptimizationLevel.Release, deterministic: true));
         using var image = new MemoryStream();
         var result = compilation.Emit(image);

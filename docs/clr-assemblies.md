@@ -36,6 +36,7 @@ With the option off, real (probed 2026-10-07 and 2026-10-17 against SQL Server 2
 
 - **Only `SAFE` loads.** The simulator models the Linux server, which refuses `PERMISSION_SET = EXTERNAL_ACCESS` and `UNSAFE` outright with **Msg 10342** state 100, naming the assembly by its manifest's name rather than the `CREATE`'s, as Msg 10343 does too (probed 2026-10-08 against SQL Server 2025).
 - **Only a .NET Framework assembly loads.** Real resolves every `AssemblyRef` against a fixed catalog of Framework assemblies — `mscorlib`, `System`, `System.Data`, `System.Xml`, `System.Core`, `System.Xml.Linq`, `System.Transactions`, `System.Security`, `System.Configuration`, `System.Numerics`, `System.Data.SqlXml`, `System.Data.OracleClient`, `System.Deployment`, `System.Web.Services`, `Microsoft.VisualBasic`, `Microsoft.VisualC`, `CustomMarshalers`, and `Microsoft.SqlServer.Types` 10.0 through 17.x — by name and public key token, the version otherwise ignored (`ClrAssemblyMetadata.catalogReferences`).
+  Another reference is looked for among the database's own assemblies, by its CLR identity and not the name it is registered under, an unsigned one's version ignored (probed 2026-12-28); `sys.assembly_references` lists those found, and each assembly loads what it references from the context that one has.
   Anything else is **Msg 6503** naming the reference, an unsigned one with version `0.0.0.0`: so an assembly built for .NET (Core) or .NET Standard (`System.Runtime`, `System.Private.CoreLib`, `netstandard`), one built against the `Microsoft.SqlServer.Server` NuGet package, and a Framework assembly outside the list (`System.Drawing`, `System.Runtime.Serialization`, `Microsoft.CSharp`) are refused.
   An assembly has to target `net4x` to load, here as on real; the tests compile theirs with Roslyn against the Framework 4.8 reference assemblies (`ClrFrameworkFixture.Compile`).
 - **`clr strict security` is on, as real installs it.** While its value in use is 1 — the default, and whatever `sp_configure` and `RECONFIGURE` last installed — `CREATE ASSEMBLY` takes only an assembly the server trusts and refuses the rest with **Msg 10343**, a severity-14 error ending only its statement.
@@ -70,6 +71,8 @@ The class segment is commonly bracketed (`asm.[Namespace.Class].Method`) because
 `CREATE AGGREGATE` is the odd one out: its parameter list needs its parentheses (`@v int` bare is Msg 102), `EXTERNAL NAME` follows `RETURNS` with no `AS` (Msg 156 at `AS`), and it names a class alone — a method segment is Msg 102 at its dot.
 
 `DROP ASSEMBLY` naming one that isn't there is Msg 15151 and drops none of its list.
+One a routine is bound to is Msg 6590, and one referenced by an assembly the statement leaves Msg 6589, `WITH NO DEPENDENTS` or not (probed 2026-12-28 against SQL Server 2025).
+A second unsigned assembly of the same name and another version is Msg 10326, since its version is no part of its identity.
 Both statements roll back, the modules' code with them, and hold what they changed to the transaction's end: two of them go one at a time, a module or type made from an assembly holds it alone, and `sys.assemblies` and `ASSEMBLYPROPERTY` wait for them (`scenarios/assemblies.txt`, captured 2026-12-27) → [`locking.md`](locking.md#security-changes-across-transactions).
 
 Assemblies are **database-scoped**, living in `Database.Assemblies` rather than on a `Schema`, and carry an `assembly_id` rather than an `object_id`.
@@ -129,31 +132,37 @@ The real control is `EnableClr`.
 
 ## Type mapping
 
-Strict and one-to-one, matching real (probe-confirmed that `varchar` does **not** bind to `SqlString`, and `bit` / `bigint` do **not** bind to `SqlInt32`).
+Strict, matching real over every pair of 40 T-SQL and 48 CLR types, as a parameter, a return value, an `OUTPUT` parameter and a column (probed 2026-12-28 against SQL Server 2025; `ClrSignatureTests`): `varchar` binds to no string type, and `bit` and `bigint` to no `int`.
+A plain value type stands for its nullable form too.
 
 | T-SQL | CLR |
 | --- | --- |
-| `nvarchar` / `nchar` (any length, incl. MAX) | `SqlString` (`nchar` probed as a table-valued function column) |
-| `int` / `bigint` / `smallint` / `tinyint` | `SqlInt32` / `SqlInt64` / `SqlInt16` / `SqlByte` |
-| `bit` | `SqlBoolean` |
-| `float` / `real` | `SqlDouble` / `SqlSingle` |
-| `decimal` / `numeric` | `SqlDecimal` |
-| `money` / `smallmoney` | `SqlMoney` |
-| `datetime` / `smalldatetime` | `SqlDateTime` |
-| `varbinary` / `binary` | `SqlBinary` |
-| `uniqueidentifier` | `SqlGuid` |
+| `nvarchar` / `nchar` / `sysname` | `SqlString`, `string`, `SqlChars`, `char[]`, and of length 1 `char` |
+| `int` / `bigint` / `smallint` / `tinyint` | `SqlInt32` / `SqlInt64` / `SqlInt16` / `SqlByte`, and `int` / `long` / `short` / `byte` |
+| `bit` | `SqlBoolean`, `bool` |
+| `float` / `real` | `SqlDouble` / `SqlSingle`, and `double` / `float` |
+| `decimal` / `numeric` | `SqlDecimal`, `decimal` |
+| `money` | `SqlMoney`, and as a parameter passed in `decimal` |
+| `smallmoney` | `SqlMoney` as a parameter passed in or a column, and as the former `decimal`; no return value or `OUTPUT` parameter |
+| `datetime` | `SqlDateTime`, `DateTime` |
+| `smalldatetime` | `SqlDateTime` as a parameter passed in or a column, and as the former `DateTime`; no return value or `OUTPUT` parameter |
+| `date` / `datetime2` | `DateTime` |
+| `time` / `datetimeoffset` | `TimeSpan` / `DateTimeOffset` |
+| `varbinary` / `binary` / `vector` | `SqlBinary`, `SqlBytes`, `byte[]` |
+| `uniqueidentifier` | `SqlGuid`, `Guid` |
 | `xml` | `SqlXml` |
-
-Every row round-trips a value in and back out, `ClrAssemblyTests.ClrFunction_TypeBinding_RoundTripsAndCarriesNull` driving one identity routine per pair off `ClrAssemblyFixture.EchoTypes`.
-The two pairs sharing a CLR type (`money` / `smallmoney`, `datetime` / `smalldatetime`, `varbinary` / `binary`) are separate rows there because the *declared* T-SQL type is what the return conversion reads.
+| `sql_variant` | `object` |
 
 Binding happens at CREATE time so the diagnostics fire there rather than at first call, matching real: **Msg 6528** (unknown assembly), **Msg 6505** (unknown type, state 2), **Msg 6506** (unknown method — real's text has no terminating period), **Msg 6550** (arity mismatch), **Msg 6551** (return type), **Msg 6552** (parameter type, state 3).
 A CLR module's errors at CREATE name it as their procedure, save an aggregate's, which name none.
 
-NULL arguments marshal to the CLR struct's own `Null` sentinel, not to a CLR `null` — a SQLCLR routine is expected to test `IsNull` itself.
+A NULL argument is a `System.Data.SqlTypes` type's own `Null`, `DBNull` to an `object`, `null` to a string, an array or a nullable type, and to any other value type **Msg 6569** naming the parameter's place.
+What an `out` parameter was called with never reaches the routine.
+An `object` receives a `sql_variant`'s base value as its `SqlTypes` struct (`SqlBytes` for bytes), the types without one as their plain CLR form, and what a routine returns as one becomes a `sql_variant` by its CLR type: a `DateTime` a `datetime`, a `decimal` a `numeric` of its own precision.
+.NET's `decimal` holds 96 bits of an exact numeric's 128, and real drops the others without a word.
 Real only short-circuits NULL input when the routine opted into `RETURNS NULL ON NULL INPUT`, which the simulator does not accept on a CLR routine.
 
-A string return value or output parameter longer than its declared `nvarchar(n)` is not cut: real raises the server's own `TruncationException` inside Msg 6522 (Msg 6260 from `FillRow`), sized in bytes.
+A return value or output parameter its declared type can't hold is not cut: real raises the exception its marshalling meets inside Msg 6522 (Msg 6260 from `FillRow`) — the server's own `TruncationException` for a string or bytes, sized in bytes, `SqlTruncateException` for a `decimal` past its precision, `SqlTypeException` for a `datetime` before 1753, `OverflowException` for a `TimeSpan` that is no time of day — while digits past a scale round.
 
 ## What a throw reports
 
@@ -356,7 +365,7 @@ Of tSQLt 1.0.8083's own tests, run here on Linux and on real, 39 of 1,070 differ
 
 ## Not modeled yet
 
-- A CLR parameter, return value, UDT member or `SqlMetaData` column of a type the marshaller doesn't map raises `NotSupportedException` when called.
+- A UDT member or `SqlMetaData` column of a type the marshaller doesn't map raises `NotSupportedException` when called.
 - **Context-connection shapes**: a function's `SELECT` over a side-effecting built-in (real's Msg 443 names it `SELECT WITHOUT QUERY`) and its `EXEC sp_executesql` (Msg 557) run; `ExecuteXmlReader`, the async methods and `FireInfoMessageEventOnUserErrors`; a `SqlTransaction` the server's own rollback ended; a type's properties and an aggregate marked to read data; and the `hierarchyid` and spatial columns as their `Microsoft.SqlServer.Types` instances, or a `SqlDataRecord`'s of any CLR type, so `GetSqlBytes` over such a column and a parameter made from its value fail.
 - **Connections other than the context connection** from an `EXTERNAL_ACCESS` or `UNSAFE` assembly throw `NotSupportedException` inside Msg 6522 rather than connecting.
 - CLR type members beyond the modeled shapes: a member through a three-part column name, an `UPDATE … FROM` alias target's mutator, `SqlMethod(OnNullCall = false)` / `InvokeIfReceiverIsNull`, `SqlFacet` on a member, `ValidationMethodName`, and the `IsDeterministic` / `IsPrecise` flags a persisted computed column or index would read.
@@ -364,8 +373,8 @@ Of tSQLt 1.0.8083's own tests, run here on Linux and on real, 39 of 1,070 differ
 - `SqlMetaData`'s constructors taking a `SortOrder` or a UDT type.
 - The `SqlUserDefinedAggregate` flags `IsNullIfEmpty` / `IsInvariantTo*` and `MaxByteSize` — read by real's optimizer and serializer, ignored here.
 - `INSERT` into a CLR table-valued function reports Msg 208 where real reports its "derived table is not updatable" error; a T-SQL multi-statement function's is real's Msg 270.
-- Plain-CLR parameter and return forms real also accepts (`string`, `int?`, `SqlChars`, `SqlBytes`) — only the `System.Data.SqlTypes` family binds, save a procedure's `int` / `int?` status.
-- `ALTER ASSEMBLY`, `CREATE ASSEMBLY … FROM '<path>'`, assembly signing (a signed assembly isn't trusted for its signature), `sp_add_trusted_assembly`'s `CONTROL SERVER` gate, and a reference to another assembly registered in the database (real resolves it by name, with `sys.assembly_references` and Msg 6589 on `DROP`; here it is Msg 6503).
+- A `max` argument in a `SqlChars` arrives as a stream on real, its `MaxLength` -1, and in a buffer here; a `SqlBytes` is a stream on both.
+- `ALTER ASSEMBLY`, `CREATE ASSEMBLY … FROM '<path>'`, assembly signing (a signed assembly isn't trusted for its signature), and `sp_add_trusted_assembly`'s `CONTROL SERVER` gate.
 - BACPAC round-trip of `SqlAssembly` model elements.
 - Out-of-process execution.
   Measured cost of a cross-process round trip is ~56 µs versus ~0.12 µs for an in-process cached delegate — roughly 470× — and a child process is not a sandbox without per-OS restriction work (seccomp/namespaces, restricted tokens, `sandbox_init`), so it is only worth building together with that.

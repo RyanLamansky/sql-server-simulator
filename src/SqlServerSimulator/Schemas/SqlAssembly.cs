@@ -51,7 +51,8 @@ internal sealed class SqlAssembly(
     byte[] content,
     AssemblyPermissionSet permissionSet,
     int principalId,
-    DateTime createDate)
+    DateTime createDate,
+    SqlAssembly[] references)
 {
     /// <summary>
     /// The instance the assembly is registered on, whose <c>clr enabled</c>
@@ -87,11 +88,15 @@ internal sealed class SqlAssembly(
     /// </summary>
     public readonly string ClrName = ClrAssemblyMetadata.BuildClrName(content);
 
+    /// <summary>The database's other assemblies this one references.</summary>
+    public readonly SqlAssembly[] References = references;
+
     private readonly Lock loadLock = new();
 
     /// <summary>
-    /// Whether the loaded assembly references <c>System.Data</c> or
-    /// <c>Microsoft.SqlServer.Server</c>, and so may read <c>SqlContext</c>: a
+    /// Whether the loaded assembly, or one it references, references
+    /// <c>System.Data</c> or <c>Microsoft.SqlServer.Server</c>, and so may read
+    /// <c>SqlContext</c>: a
     /// call into it opens a <see cref="ClrHost.Enter"/> scope. Set by
     /// <see cref="Load"/>.
     /// </summary>
@@ -114,11 +119,16 @@ internal sealed class SqlAssembly(
             if (this.loaded is not null)
                 return this.loaded;
 
-            var context = new SqlAssemblyLoadContext($"SqlAssembly:{this.Name}");
+            var context = new SqlAssemblyLoadContext($"SqlAssembly:{this.Name}", this.References);
             try
             {
                 this.loaded = context.LoadFromStream(new MemoryStream(this.Content, writable: false));
                 this.UsesServerContext = Array.Exists(this.loaded.GetReferencedAssemblies(), ClrHost.Hosts);
+                foreach (var reference in this.References)
+                {
+                    _ = reference.Load();
+                    this.UsesServerContext |= reference.UsesServerContext;
+                }
             }
             catch
             {

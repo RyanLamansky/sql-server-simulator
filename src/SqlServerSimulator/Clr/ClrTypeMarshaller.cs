@@ -5,57 +5,111 @@ using SqlServerSimulator.Storage;
 namespace SqlServerSimulator.Clr;
 
 /// <summary>
+/// Where a T-SQL type meets a routine's signature, which decides how narrowly
+/// real matches the money and smalldatetime types.
+/// </summary>
+internal enum ClrBinding
+{
+    /// <summary>An argument passed in.</summary>
+    Parameter,
+
+    /// <summary>A return value, or a parameter passed by reference.</summary>
+    Result,
+
+    /// <summary>A column a table-valued function's <c>FillRow</c> sets.</summary>
+    Column,
+}
+
+/// <summary>
 /// Maps between the storage layer's <see cref="SqlValue"/> / <see cref="SqlType"/>
-/// pair and the <see cref="System.Data.SqlTypes"/> structs a SQLCLR routine
-/// declares.
+/// pair and the CLR types a SQLCLR routine declares: a
+/// <see cref="System.Data.SqlTypes"/> struct, or the plain type, nullable or
+/// not, it wraps.
 /// </summary>
 /// <remarks>
-/// <para>
-/// The mapping is <strong>strict and one-to-one</strong>, matching real SQL
-/// Server: probe-confirmed that <c>varchar</c> does not bind to
-/// <see cref="SqlString"/> (only <c>nvarchar</c> / <c>nchar</c> do) and that
-/// <c>bit</c> / <c>bigint</c> do not bind to <see cref="SqlInt32"/> — each
+/// The mapping is <strong>strict</strong>, matching real SQL Server over every
+/// pair of T-SQL and CLR types (probed 2026-12-28 against SQL Server 2025):
+/// <c>varchar</c> binds to no string type, <c>bit</c> and <c>bigint</c> to no
+/// <c>int</c>, <c>money</c> to <see cref="decimal"/> only on the way in. Each
 /// mismatch raises Msg 6551 (return) or Msg 6552 (parameter) at CREATE.
-/// </para>
-/// <para>
-/// Only the <see cref="System.Data.SqlTypes"/> family is bound. The plain-CLR
-/// form real SQL Server also accepts (<c>string</c>, <c>int?</c>,
-/// <see cref="SqlChars"/>, <see cref="SqlBytes"/>) is not modeled — a routine
-/// declaring one binds nothing and fails with the same Msg 6551 / 6552 as any
-/// other mismatch.
-/// </para>
 /// </remarks>
 internal static class ClrTypeMarshaller
 {
     /// <summary>
-    /// Whether <paramref name="sqlType"/> is the T-SQL type that binds to
-    /// <paramref name="clrType"/>.
+    /// Whether <paramref name="sqlType"/> is a T-SQL type that binds to
+    /// <paramref name="clrType"/> there.
     /// </summary>
-    public static bool Matches(SqlType sqlType, Type clrType) => sqlType switch
+    public static bool Matches(SqlType sqlType, Type clrType, ClrBinding binding)
     {
-        NVarcharSqlType or NCharSqlType => clrType == typeof(SqlString),
-        Int32SqlType => clrType == typeof(SqlInt32),
-        BigIntSqlType => clrType == typeof(SqlInt64),
-        SmallIntSqlType => clrType == typeof(SqlInt16),
-        TinyIntSqlType => clrType == typeof(SqlByte),
-        BitSqlType => clrType == typeof(SqlBoolean),
-        FloatSqlType => clrType == typeof(SqlDouble),
-        RealSqlType => clrType == typeof(SqlSingle),
-        DecimalSqlType => clrType == typeof(SqlDecimal),
-        MoneySqlType or SmallMoneySqlType => clrType == typeof(SqlMoney),
-        DateTimeSqlType or SmallDateTimeSqlType => clrType == typeof(SqlDateTime),
-        VarbinarySqlType or BinarySqlType => clrType == typeof(SqlBinary),
-        UniqueIdentifierSqlType => clrType == typeof(SqlGuid),
-        XmlSqlType => clrType == typeof(SqlXml),
-        ClrUdtSqlType udt => clrType == udt.Udt.Type,
-        _ => false,
+        var plain = Nullable.GetUnderlyingType(clrType) ?? clrType;
+        return sqlType switch
+        {
+            NVarcharSqlType or NCharSqlType or SystemNameSqlType => clrType == typeof(SqlString) || clrType == typeof(string) || clrType == typeof(SqlChars) || clrType == typeof(char[])
+                || (clrType == typeof(char) && Limit(sqlType) == 1),
+            Int32SqlType => clrType == typeof(SqlInt32) || plain == typeof(int),
+            BigIntSqlType => clrType == typeof(SqlInt64) || plain == typeof(long),
+            SmallIntSqlType => clrType == typeof(SqlInt16) || plain == typeof(short),
+            TinyIntSqlType => clrType == typeof(SqlByte) || plain == typeof(byte),
+            BitSqlType => clrType == typeof(SqlBoolean) || plain == typeof(bool),
+            FloatSqlType => clrType == typeof(SqlDouble) || plain == typeof(double),
+            RealSqlType => clrType == typeof(SqlSingle) || plain == typeof(float),
+            DecimalSqlType => clrType == typeof(SqlDecimal) || plain == typeof(decimal),
+            MoneySqlType => clrType == typeof(SqlMoney) || (plain == typeof(decimal) && binding == ClrBinding.Parameter),
+            SmallMoneySqlType => (clrType == typeof(SqlMoney) && binding != ClrBinding.Result) || (plain == typeof(decimal) && binding == ClrBinding.Parameter),
+            DateTimeSqlType => clrType == typeof(SqlDateTime) || plain == typeof(DateTime),
+            SmallDateTimeSqlType => (clrType == typeof(SqlDateTime) && binding != ClrBinding.Result) || (plain == typeof(DateTime) && binding == ClrBinding.Parameter),
+            DateSqlType or DateTime2SqlType => plain == typeof(DateTime),
+            TimeSqlType => plain == typeof(TimeSpan),
+            DateTimeOffsetSqlType => plain == typeof(DateTimeOffset),
+            VarbinarySqlType or BinarySqlType or VectorSqlType => clrType == typeof(SqlBinary) || clrType == typeof(byte[]) || clrType == typeof(SqlBytes),
+            UniqueIdentifierSqlType => clrType == typeof(SqlGuid) || plain == typeof(Guid),
+            XmlSqlType => clrType == typeof(SqlXml),
+            SqlVariantSqlType => clrType == typeof(object),
+            ClrUdtSqlType udt => clrType == udt.Udt.Type,
+            _ => false,
+        };
+    }
+
+    /// <summary>The characters or bytes <paramref name="type"/> declares, none for a <c>max</c> type or one that declares no length.</summary>
+    private static int? Limit(SqlType type) => type switch
+    {
+        NVarcharSqlType { length: > 0 } nvarchar => nvarchar.length,
+        NCharSqlType nchar => nchar.length,
+        SystemNameSqlType => 128,
+        VarbinarySqlType { length: > 0 } varbinary => varbinary.length,
+        BinarySqlType binary => binary.length,
+        // Its own, which nothing marshalled is held to.
+        VectorSqlType => int.MaxValue,
+        _ => null,
     };
 
     /// <summary>
-    /// Converts an argument value into the boxed
-    /// <see cref="System.Data.SqlTypes"/> struct the bound method expects.
-    /// NULL maps to the type's own <c>Null</c> sentinel, so the routine sees
-    /// <c>IsNull</c> rather than a CLR <see langword="null"/>.
+    /// An argument as the routine takes it: <see cref="ToClr"/>, refusing a
+    /// NULL to a parameter that can't hold one (Msg 6569, numbering it from
+    /// 1), and a <c>decimal</c> of a scale .NET's can't with the exception
+    /// real raises.
+    /// </summary>
+    public static object? Argument(SqlValue value, Type clrType, string routineName, int position, byte throwState)
+    {
+        if (value.IsNull)
+        {
+            if (value.Type is not ClrUdtSqlType && clrType.IsValueType && Nullable.GetUnderlyingType(clrType) is null && !typeof(INullable).IsAssignableFrom(clrType))
+                throw SimulatedSqlException.ClrParameterNotNull(routineName, position);
+        }
+        else if (value.Type is DecimalSqlType { scale: > 28 } && clrType != typeof(SqlDecimal))
+        {
+            throw SimulatedSqlException.ClrRoutineThrew(routineName, ClrExceptionReport.DecimalScale, throwState);
+        }
+        return ToClr(value, clrType);
+    }
+
+    /// <summary>
+    /// Converts an argument value into what a routine's parameter of
+    /// <paramref name="clrType"/> takes, boxed. NULL maps to a
+    /// <see cref="System.Data.SqlTypes"/> type's own <c>Null</c>, so the
+    /// routine sees <c>IsNull</c> rather than a CLR <see langword="null"/>; to
+    /// <see cref="DBNull"/> for an <see cref="object"/>; and otherwise to
+    /// <see langword="null"/>.
     /// </summary>
     public static object? ToClr(SqlValue value, Type clrType) => value.Type is ClrUdtSqlType udt
         ? udt.Udt.ToClr(value)
@@ -72,37 +126,210 @@ internal static class ClrTypeMarshaller
             : clrType == typeof(SqlDecimal) ? ToSqlDecimal(value.AsDecimal38)
             : clrType == typeof(SqlMoney) ? new SqlMoney(value.AsMoney)
             : clrType == typeof(SqlDateTime) ? new SqlDateTime(value.Type is SmallDateTimeSqlType ? value.AsSmallDateTime : value.AsDateTime)
-            : clrType == typeof(SqlBinary) ? new SqlBinary(value.AsBytes)
+            : clrType == typeof(SqlBinary) ? new SqlBinary(BytesOf(value))
             : clrType == typeof(SqlGuid) ? new SqlGuid(value.AsGuid)
             : clrType == typeof(SqlXml) ? new SqlXml(new MemoryStream(System.Text.Encoding.Unicode.GetBytes(value.AsString)))
-            : throw new NotSupportedException($"CLR type '{clrType.FullName}' is not a modeled SQLCLR parameter type.");
+            : ToPlain(value, Nullable.GetUnderlyingType(clrType) ?? clrType);
+
+    private static object ToPlain(SqlValue value, Type clrType) =>
+        clrType == typeof(string) ? value.AsString
+        : clrType == typeof(int) ? value.AsInt32
+        : clrType == typeof(long) ? value.AsInt64
+        : clrType == typeof(short) ? value.AsInt16
+        : clrType == typeof(byte) ? value.AsByte
+        : clrType == typeof(bool) ? value.AsBoolean
+        : clrType == typeof(double) ? value.AsDouble
+        : clrType == typeof(float) ? value.AsSingle
+        : clrType == typeof(decimal) ? ToDecimal(value)
+        : clrType == typeof(DateTime) ? value.Type switch
+        {
+            DateSqlType => value.AsDate.ToDateTime(TimeOnly.MinValue),
+            DateTime2SqlType => value.AsDateTime2,
+            SmallDateTimeSqlType => value.AsSmallDateTime,
+            _ => value.AsDateTime,
+        }
+        : clrType == typeof(TimeSpan) ? value.AsTime
+        : clrType == typeof(DateTimeOffset) ? value.AsDateTimeOffset
+        : clrType == typeof(Guid) ? value.AsGuid
+        : clrType == typeof(char[]) ? value.AsString.ToCharArray()
+        : clrType == typeof(char) ? value.AsString is { Length: > 0 } text ? text[0] : '\0'
+        : clrType == typeof(SqlChars) ? new SqlChars(value.AsString.ToCharArray())
+        : clrType == typeof(byte[]) ? BytesOf(value).Clone()
+        // A max value arrives as a stream, its MaxLength -1.
+        : clrType == typeof(SqlBytes) ? value.Type is VarbinarySqlType { length: < 0 } ? new SqlBytes(new MemoryStream((byte[])BytesOf(value).Clone())) : new SqlBytes((byte[])BytesOf(value).Clone())
+        : clrType == typeof(object) ? ToContextValue(value, Collation.Baseline) is var inner && inner is SqlBinary binary ? new SqlBytes(binary.Value) : inner!
+        : throw new NotSupportedException($"CLR type '{clrType.FullName}' is not a modeled SQLCLR parameter type.");
+
+    private static byte[] BytesOf(SqlValue value) => value.Type is VectorSqlType ? value.AsVectorBytes : value.AsBytes;
 
     /// <summary>
-    /// Converts the method's return value back into a <see cref="SqlValue"/> of
-    /// the routine's declared <c>RETURNS</c> type.
+    /// An exact-numeric value as .NET's <see cref="decimal"/>, which holds 96
+    /// bits of its 128: real drops the others without a word (probed
+    /// 2026-12-28 against SQL Server 2025, where thirty-eight nines arrive as
+    /// 28016574778770235489068777471).
     /// </summary>
-    public static SqlValue FromClr(object? result, SqlType returnType) => returnType is ClrUdtSqlType udt
-        ? udt.Udt.FromClr(result)
-        : result is null or INullable { IsNull: true }
-        ? SqlValue.Null(returnType)
-        : result switch
+    private static decimal ToDecimal(SqlValue value)
+    {
+        if (value.Type is MoneySqlType or SmallMoneySqlType)
+            return value.AsMoney;
+        var exact = value.AsDecimal38;
+        return new decimal(unchecked((int)(uint)exact.Magnitude), unchecked((int)(uint)(exact.Magnitude >> 32)), unchecked((int)(uint)(exact.Magnitude >> 64)), exact.IsNegative, exact.Scale);
+    }
+
+    /// <summary>
+    /// Converts what a routine returned, or left in a parameter or column of
+    /// <paramref name="clrType"/>, into a <see cref="SqlValue"/> of the
+    /// <paramref name="declared"/> type.
+    /// </summary>
+    /// <returns>False where real's marshalling throws, with the report of the exception it raises in <paramref name="refusal"/>.</returns>
+    public static bool TryFromClr(object? result, Type clrType, SqlType declared, out SqlValue value, [System.Diagnostics.CodeAnalysis.NotNullWhen(false)] out string? refusal)
+    {
+        refusal = null;
+        value = SqlValue.Null(declared);
+        if (declared is ClrUdtSqlType udt)
         {
-            SqlString s => SqlValue.FromString(returnType, s.Value),
-            SqlInt32 i => SqlValue.FromInt32(i.Value),
-            SqlInt64 i => SqlValue.FromInt64(i.Value),
-            SqlInt16 i => SqlValue.FromInt16(i.Value),
-            SqlByte b => SqlValue.FromByte(b.Value),
-            SqlBoolean b => SqlValue.FromBoolean(b.Value),
-            SqlDouble d => SqlValue.FromDouble(d.Value),
-            SqlSingle f => SqlValue.FromSingle(f.Value),
-            SqlDecimal d => SqlValue.FromDecimal(returnType, FromSqlDecimal(d)),
-            SqlMoney m => SqlValue.FromMoney(returnType, m.Value),
-            SqlDateTime d => returnType is SmallDateTimeSqlType ? SqlValue.FromSmallDateTime(d.Value) : SqlValue.FromDateTime(d.Value),
-            SqlBinary b => SqlValue.FromVarbinary(b.Value),
-            SqlGuid g => SqlValue.FromGuid(g.Value),
-            SqlXml x => SqlValue.FromXml(x.Value),
-            _ => throw new NotSupportedException($"CLR type '{result.GetType().FullName}' is not a modeled SQLCLR return type."),
+            value = udt.Udt.FromClr(result);
+            return true;
+        }
+        if (declared is SqlVariantSqlType)
+            return TryVariantFromClr(result, out value, out refusal);
+        if (result is null)
+        {
+            if ((clrType == typeof(SqlChars) || clrType == typeof(SqlBytes)) && Limit(declared) is not null)
+                refusal = ClrExceptionReport.NullReference;
+            return refusal is null;
+        }
+        if (result is INullable { IsNull: true })
+            return true;
+
+        switch (declared)
+        {
+            case NVarcharSqlType or NCharSqlType or SystemNameSqlType:
+                var text = result switch
+                {
+                    SqlString s => s.Value,
+                    SqlChars chars => new string(chars.Value),
+                    char[] chars => new string(chars),
+                    char character => character.ToString(),
+                    _ => (string)result,
+                };
+                if (Limit(declared) is { } characters && text.Length > characters)
+                {
+                    refusal = ClrExceptionReport.Truncation(text.Length * sizeof(char), characters * sizeof(char), result is SqlString or string ? ClrExceptionReport.FromString : ClrExceptionReport.FromChars);
+                    return false;
+                }
+                value = declared is NCharSqlType ? SqlValue.FromNVarchar(text).CoerceTo(declared) : SqlValue.FromString(declared, text);
+                return true;
+            case VarbinarySqlType or BinarySqlType or VectorSqlType:
+                var bytes = result switch
+                {
+                    SqlBinary binary => binary.Value,
+                    SqlBytes wrapped => wrapped.Value,
+                    _ => (byte[])result,
+                };
+                if (Limit(declared) is { } most && bytes.Length > most)
+                {
+                    refusal = ClrExceptionReport.Truncation(bytes.Length, most, result is SqlBinary ? ClrExceptionReport.FromSqlBinary : ClrExceptionReport.FromBytes);
+                    return false;
+                }
+                // Real reads a max SqlBytes with nothing in it as NULL.
+                if (declared is not VarbinarySqlType { length: < 0 } || bytes.Length != 0 || result is not SqlBytes)
+                    value = declared is VectorSqlType vector ? SqlValue.FromVector(vector, bytes) : SqlValue.FromVarbinary(bytes).CoerceTo(declared);
+                return true;
+            case DecimalSqlType:
+                try
+                {
+                    var exact = FromSqlDecimal(result is decimal number ? new SqlDecimal(number) : (SqlDecimal)result);
+                    value = SqlValue.FromDecimal(DecimalSqlType.Get(Decimal38.MaxPrecision, exact.Scale), exact).CoerceTo(declared);
+                }
+                catch (SimulatedSqlException)
+                {
+                    refusal = ClrExceptionReport.NumericTruncation;
+                }
+                return refusal is null;
+            case DateTimeSqlType when result is DateTime moment:
+                if (moment < SqlDateTime.MinValue.Value)
+                    refusal = ClrExceptionReport.DateTimeOverflow;
+                else
+                    value = SqlValue.FromDateTime(new SqlDateTime(moment).Value);
+                return refusal is null;
+            case DateSqlType:
+                value = SqlValue.FromDate(DateOnly.FromDateTime((DateTime)result));
+                return true;
+            case DateTime2SqlType:
+                value = SqlValue.FromDateTime2(SqlType.GetDateTime2(7), (DateTime)result).CoerceTo(declared);
+                return true;
+            case DateTimeOffsetSqlType:
+                value = SqlValue.FromDateTimeOffset(SqlType.GetDateTimeOffset(7), (DateTimeOffset)result).CoerceTo(declared);
+                return true;
+            case TimeSqlType:
+                var time = (TimeSpan)result;
+                if (time < TimeSpan.Zero || time >= TimeSpan.FromDays(1))
+                    refusal = ClrExceptionReport.TimeOverflow;
+                else
+                    value = SqlValue.FromTime(SqlType.GetTime(7), time).CoerceTo(declared);
+                return refusal is null;
+            default:
+                value = result is INullable ? FromSqlType(result, declared) : FromRecordValue(result, declared);
+                return true;
+        }
+    }
+
+    /// <summary>
+    /// What a routine returns as an <see cref="object"/>, in the
+    /// <c>sql_variant</c> real makes of it (probed 2026-12-28 against SQL
+    /// Server 2025): a <see cref="DateTime"/> is a <c>datetime</c>, a
+    /// <see cref="decimal"/> a <c>numeric</c> of its own precision and scale.
+    /// </summary>
+    private static bool TryVariantFromClr(object? result, out SqlValue value, [System.Diagnostics.CodeAnalysis.NotNullWhen(false)] out string? refusal)
+    {
+        value = SqlValue.Null(SqlType.SqlVariant);
+        refusal = result switch
+        {
+            INullable { IsNull: true } => ClrExceptionReport.VariantOfNull(result.GetType().Name),
+            sbyte or ushort or uint or ulong => ClrExceptionReport.VariantRefused($"The parameter data type of {result.GetType().Name} is invalid."),
+            string { Length: > 4000 } text => ClrExceptionReport.VariantTruncation(text.Length * sizeof(char), characters: true),
+            char[] { Length: > 4000 } text => ClrExceptionReport.VariantTruncation(text.Length * sizeof(char), characters: true),
+            SqlString { Value.Length: > 4000 } text => ClrExceptionReport.VariantTruncation(text.Value.Length * sizeof(char), characters: true),
+            SqlChars { Length: > 4000 } text => ClrExceptionReport.VariantTruncation((int)text.Length * sizeof(char), characters: true),
+            byte[] { Length: > 8000 } bytes => ClrExceptionReport.VariantTruncation(bytes.Length, characters: false),
+            SqlBinary { Length: > 8000 } bytes => ClrExceptionReport.VariantTruncation(bytes.Length, characters: false),
+            SqlBytes { Length: > 8000 } bytes => ClrExceptionReport.VariantTruncation((int)bytes.Length, characters: false),
+            DateTime moment when moment < SqlDateTime.MinValue.Value => ClrExceptionReport.VariantDateTimeOverflow,
+            null or DBNull or INullable or string or char or char[] or byte[] or bool or byte or short or int or long or float or double or decimal or DateTime or DateTimeOffset or TimeSpan or Guid => null,
+            _ => ClrExceptionReport.VariantRefused($"No mapping exists from object type {result.GetType().FullName} to a known managed provider native type."),
         };
+        if (refusal is not null)
+            return false;
+        value = result switch
+        {
+            null or DBNull => value,
+            decimal number => FromRecordValue(new SqlDecimal(number), SqlType.SqlVariant),
+            DateTime moment => SqlValue.FromVariant(SqlValue.FromDateTime(new SqlDateTime(moment).Value)),
+            _ => FromRecordValue(result, SqlType.SqlVariant),
+        };
+        return true;
+    }
+
+    /// <summary>A <see cref="System.Data.SqlTypes"/> struct that isn't NULL as a value of <paramref name="returnType"/>, one of the types it binds to.</summary>
+    private static SqlValue FromSqlType(object result, SqlType returnType) => result switch
+    {
+        SqlString s => SqlValue.FromString(returnType, s.Value),
+        SqlInt32 i => SqlValue.FromInt32(i.Value),
+        SqlInt64 i => SqlValue.FromInt64(i.Value),
+        SqlInt16 i => SqlValue.FromInt16(i.Value),
+        SqlByte b => SqlValue.FromByte(b.Value),
+        SqlBoolean b => SqlValue.FromBoolean(b.Value),
+        SqlDouble d => SqlValue.FromDouble(d.Value),
+        SqlSingle f => SqlValue.FromSingle(f.Value),
+        SqlDecimal d => SqlValue.FromDecimal(returnType, FromSqlDecimal(d)),
+        SqlMoney m => SqlValue.FromMoney(returnType, m.Value),
+        SqlDateTime d => returnType is SmallDateTimeSqlType ? SqlValue.FromSmallDateTime(d.Value) : SqlValue.FromDateTime(d.Value),
+        SqlBinary b => SqlValue.FromVarbinary(b.Value),
+        SqlGuid g => SqlValue.FromGuid(g.Value),
+        SqlXml x => SqlValue.FromXml(x.Value),
+        _ => throw new NotSupportedException($"CLR type '{result.GetType().FullName}' is not a modeled SQLCLR return type."),
+    };
 
     /// <summary>
     /// The exact-numeric value as a <see cref="SqlDecimal"/>, all 38 digits of
@@ -135,9 +362,8 @@ internal static class ClrTypeMarshaller
         return Decimal38.FromParts(magnitude, !value.IsPositive, value.Scale);
     }
 
-    /// <summary>The <c>Null</c> sentinel for a
-    /// <see cref="System.Data.SqlTypes"/> struct, boxed.</summary>
-    private static object NullOf(Type clrType) =>
+    /// <summary>What a parameter of <paramref name="clrType"/> takes for NULL (see <see cref="ToClr"/>).</summary>
+    private static object? NullOf(Type clrType) =>
         clrType == typeof(SqlString) ? SqlString.Null
         : clrType == typeof(SqlInt32) ? SqlInt32.Null
         : clrType == typeof(SqlInt64) ? SqlInt64.Null
@@ -152,11 +378,14 @@ internal static class ClrTypeMarshaller
         : clrType == typeof(SqlBinary) ? SqlBinary.Null
         : clrType == typeof(SqlGuid) ? SqlGuid.Null
         : clrType == typeof(SqlXml) ? SqlXml.Null
-        : throw new NotSupportedException($"CLR type '{clrType.FullName}' is not a modeled SQLCLR parameter type.");
+        : clrType == typeof(SqlChars) ? SqlChars.Null
+        : clrType == typeof(SqlBytes) ? SqlBytes.Null
+        : clrType == typeof(object) ? DBNull.Value
+        : null;
 
     /// <summary>
     /// The declared width, in characters, that <paramref name="value"/>
-    /// overflows as the return value or output parameter of a CLR routine
+    /// overflows as the result of a CLR type's member
     /// declaring <paramref name="declared"/>, or <see langword="null"/> when it
     /// fits. Real refuses such a value with a TruncationException rather than
     /// cutting it (probed 2026-09-28 against SQL Server 2025).
@@ -248,12 +477,12 @@ internal static class ClrTypeMarshaller
             Guid guid => SqlValue.FromGuid(guid),
             byte[] bytes => SqlValue.FromVarbinary(bytes),
             SqlString text => SqlValue.FromNVarchar(text.Value),
-            SqlDecimal number => FromClr(number, DecimalSqlType.Get(Math.Max(number.Precision, (byte)1), number.Scale)),
+            SqlDecimal number => FromSqlType(number, DecimalSqlType.Get(Math.Max(number.Precision, (byte)1), number.Scale)),
             SqlMoney money => SqlValue.FromMoney(SqlType.Money, money.Value),
             SqlBinary bytes => SqlValue.FromVarbinary(bytes.Value),
             SqlBytes bytes => SqlValue.FromVarbinary(bytes.Value),
             SqlChars chars => SqlValue.FromNVarchar(new string(chars.Value)),
-            INullable => FromClr(value, SqlType.SqlVariant),
+            INullable => FromSqlType(value, SqlType.SqlVariant),
             _ => throw new InvalidCastException($"A value of type {value.GetType().FullName} cannot be sent in a SqlDataRecord."),
         };
         return natural.CoerceTo(target);

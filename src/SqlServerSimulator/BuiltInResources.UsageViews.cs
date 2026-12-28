@@ -51,13 +51,12 @@ partial class BuiltInResources
             return row => [row[objectId], row[assemblyId]];
         }));
 
-        // An assembly referencing another registered one is refused (Msg
-        // 6503), so no reference is ever recorded.
         views["sys.assembly_references"] = new CatalogView("assembly_references",
         [
             new("assembly_id", SqlType.Int32, null, false),
             new("referenced_assembly_id", SqlType.Int32, null, false),
-        ], static (_, _) => EmptyCatalogRows);
+        ], static (_, database) => database.Assemblies.EnumerateValues()
+            .SelectMany(static assembly => assembly.References.Select(reference => new[] { SqlValue.FromInt32(assembly.AssemblyId), SqlValue.FromInt32(reference.AssemblyId) })));
 
         var classDesc = NVarcharSqlType.Get(60, Collation.Catalog, Coercibility.Implicit);
         var classRows = Array.ConvertAll(SecurableClasses, securable => new[]

@@ -307,8 +307,7 @@ public class ClrAssemblyTests
     /// The whole T-SQL&#8596;<see cref="System.Data.SqlTypes"/> binding table,
     /// one row per pair, driven through an identity routine so a value has to
     /// convert in and back out to survive. The pairs that share a CLR type
-    /// (<c>money</c> / <c>smallmoney</c>, <c>datetime</c> / <c>smalldatetime</c>,
-    /// <c>varbinary</c> / <c>binary</c>) each get their own row, since the
+    /// (<c>varbinary</c> / <c>binary</c>) each get their own row, since the
     /// declared T-SQL type is what the return conversion reads.
     /// </summary>
     [TestMethod]
@@ -322,9 +321,7 @@ public class ClrAssemblyTests
     [DataRow("real", "SqlSingle", "cast(1.25 as real)")]
     [DataRow("decimal(12,3)", "SqlDecimal", "cast(123.456 as decimal(12,3))")]
     [DataRow("money", "SqlMoney", "cast(19.99 as money)")]
-    [DataRow("smallmoney", "SqlMoney", "cast(4.50 as smallmoney)")]
     [DataRow("datetime", "SqlDateTime", "cast('2021-06-15T13:30:00' as datetime)")]
-    [DataRow("smalldatetime", "SqlDateTime", "cast('2024-03-15T13:45:00' as smalldatetime)")]
     [DataRow("varbinary(10)", "SqlBinary", "0x010203")]
     [DataRow("binary(3)", "SqlBinary", "cast(0x010203 as binary(3))")]
     [DataRow("uniqueidentifier", "SqlGuid", "cast('11111111-2222-3333-4444-555555555555' as uniqueidentifier)")]

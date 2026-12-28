@@ -728,6 +728,14 @@ partial class Simulation
             ex.PreserveDiagnostics(0, procedure);
             throw;
         }
+        catch (SimulatedSqlException ex) when (ex.Number is 6235 or 6522 && target is ClrUdtSqlType)
+        {
+            // The type's own refusal of the text or bytes is a conversion's
+            // failure here (probed 2026-12-28 against SQL Server 2025).
+            var refused = SimulatedSqlException.ConvertingDataTypeError(value.Type, SimulatedSqlException.FamilyRootName(target), SqlType.IsStringCategory(value.Type) ? (byte)1 : conversionState);
+            refused.PreserveDiagnostics(0, procedure);
+            throw refused;
+        }
         catch (Exception ex) when (ex is OverflowException || (ex is SimulatedSqlException sql && Parser.Expressions.Cast.IsConversionFailure(sql.Number)))
         {
             var converting = sourceName is not null

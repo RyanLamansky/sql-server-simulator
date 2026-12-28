@@ -226,17 +226,30 @@ internal static class ClrAssemblyMetadata
     /// <summary>
     /// The check real makes after the permission-set refusal and ahead of its
     /// duplicate-MVID and <c>clr strict security</c> checks: every reference
-    /// the assembly makes resolves in the catalog (Msg 6503).
+    /// the assembly makes resolves in the catalog (Msg 6503) — to one of the
+    /// Framework assemblies real hosts, or by its identity, whatever name it is
+    /// registered under, to one of the database's own, which are returned
+    /// (probed 2026-12-28 against SQL Server 2025).
     /// </summary>
-    public static void VerifyCatalogReferences(byte[] content, string assemblyName, string verb)
+    public static SqlAssembly[] ResolveReferences(byte[] content, string assemblyName, string verb, Database database)
     {
+        var resolved = new List<SqlAssembly>();
         using var peReader = OpenPortableExecutable(content, verb, assemblyName);
         var metadata = peReader.GetMetadataReader();
         foreach (var handle in metadata.AssemblyReferences)
         {
-            if (!InCatalog(metadata, handle))
-                throw SimulatedSqlException.ReferencedAssemblyNotInCatalog(DescribeReference(metadata, handle));
+            if (InCatalog(metadata, handle))
+                continue;
+            var identity = DescribeReference(metadata, handle);
+            SqlAssembly? registered = null;
+            foreach (var (_, candidate) in database.Assemblies)
+            {
+                if (candidate.ClrName.StartsWith(identity + ",", StringComparison.Ordinal))
+                    registered = candidate;
+            }
+            resolved.Add(registered ?? throw SimulatedSqlException.ReferencedAssemblyNotInCatalog(identity + "."));
         }
+        return [.. resolved];
     }
 
     private static bool InCatalog(MetadataReader metadata, AssemblyReferenceHandle handle)
@@ -409,7 +422,7 @@ internal static class ClrAssemblyMetadata
             ? "neutral"
             : metadata.GetString(reference.Culture).ToLowerInvariant();
 
-        return $"{metadata.GetString(reference.Name).ToLowerInvariant()}, version={(token is null ? new Version(0, 0, 0, 0) : reference.Version)}, culture={culture}, publickeytoken={token ?? "null"}.";
+        return $"{metadata.GetString(reference.Name).ToLowerInvariant()}, version={(token is null ? new Version(0, 0, 0, 0) : reference.Version)}, culture={culture}, publickeytoken={token ?? "null"}";
     }
 
     /// <summary>

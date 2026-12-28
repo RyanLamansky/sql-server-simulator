@@ -5,6 +5,7 @@ using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 using System.Reflection.PortableExecutable;
 using System.Runtime.Loader;
+using SqlServerSimulator.Schemas;
 
 namespace SqlServerSimulator.Clr;
 
@@ -269,12 +270,23 @@ internal static class ClrHost
 /// <summary>
 /// The collectible context one registered assembly loads into. It answers
 /// <c>System.Data</c> and <c>Microsoft.SqlServer.Server</c> from
-/// <see cref="ClrHost"/> and leaves every other reference to the default
-/// context.
+/// <see cref="ClrHost"/> and one of the database's own <paramref name="references"/>
+/// from the context that one loads into, and leaves every other reference to
+/// the default context.
 /// </summary>
-internal sealed class SqlAssemblyLoadContext(string name) : AssemblyLoadContext(name, isCollectible: true)
+internal sealed class SqlAssemblyLoadContext(string name, SqlAssembly[] references) : AssemblyLoadContext(name, isCollectible: true)
 {
-    protected override Assembly? Load(AssemblyName assemblyName) => ClrHost.Resolve(assemblyName);
+    protected override Assembly? Load(AssemblyName assemblyName)
+    {
+        if (ClrHost.Resolve(assemblyName) is { } hosted)
+            return hosted;
+        foreach (var reference in references)
+        {
+            if (reference.Load() is var loaded && string.Equals(loaded.GetName().Name, assemblyName.Name, StringComparison.OrdinalIgnoreCase))
+                return loaded;
+        }
+        return null;
+    }
 }
 
 /// <summary>

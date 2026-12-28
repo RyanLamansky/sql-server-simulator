@@ -54,15 +54,14 @@ internal sealed class ClrFunctionCall(ClrScalarFunction function, Expression?[] 
             var value = argExpr is null
                 ? SqlValue.Null(declared)
                 : argExpr.Run(runtime).CoerceTo(declared);
-            values[i] = ClrTypeMarshaller.ToClr(value, parameters[i].ParameterType);
+            values[i] = ClrTypeMarshaller.Argument(value, parameters[i].ParameterType, this.function.Name, i + 1, throwState: 2);
         }
 
         var entry = this.function.Entry;
         var result = Invoke(runtime.Batch, this.function.Name, entry.Assembly, this.function.DataAccess, entry.Method!, target: null, values, this.function.ThrowState);
-        var returned = ClrTypeMarshaller.FromClr(result, this.function.ReturnType);
-        return ClrTypeMarshaller.OverflowedWidth(returned, this.function.ReturnType) is { } width
-            ? throw SimulatedSqlException.ClrRoutineThrew(this.function.Name, ClrExceptionReport.Truncation(returned.AsString.Length, width), state: 2)
-            : returned;
+        return ClrTypeMarshaller.TryFromClr(result, entry.Method!.ReturnType, this.function.ReturnType, out var returned, out var refusal)
+            ? returned
+            : throw SimulatedSqlException.ClrRoutineThrew(this.function.Name, refusal, state: 2);
     }
 
     /// <summary>

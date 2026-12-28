@@ -18,7 +18,7 @@ partial class Simulation
     /// </summary>
     /// <remarks>
     /// <para>
-    /// The bytes are validated by <see cref="ClrAssemblyMetadata.VerifyImage"/>, <see cref="ClrAssemblyMetadata.VerifyCatalogReferences"/> and <see cref="ClrAssemblyMetadata.VerifySafeContent"/>
+    /// The bytes are validated by <see cref="ClrAssemblyMetadata.VerifyImage"/>, <see cref="ClrAssemblyMetadata.ResolveReferences"/> and <see cref="ClrAssemblyMetadata.VerifySafeContent"/>
     /// before anything is loaded, so a rejected candidate never gets to run a
     /// module initializer. Registration itself does not load the assembly at
     /// all — that happens lazily on first invocation.
@@ -163,12 +163,19 @@ partial class Simulation
         if (permissionSet != AssemblyPermissionSet.Safe)
             throw SimulatedSqlException.AssemblyNotSafeOnThisEdition(identity.Name);
 
-        ClrAssemblyMetadata.VerifyCatalogReferences(content, assemblyName, "CREATE");
+        var references = ClrAssemblyMetadata.ResolveReferences(content, assemblyName, "CREATE", database);
 
         foreach (var (_, existing) in database.Assemblies)
         {
             if (ClrAssemblyMetadata.ReadIdentity(existing.Content, "CREATE", existing.Name).Mvid == identity.Mvid)
                 throw SimulatedSqlException.AssemblyDuplicateMvid("CREATE", existing.Name);
+        }
+
+        var clrName = ClrAssemblyMetadata.BuildClrName(content);
+        foreach (var (_, existing) in database.Assemblies)
+        {
+            if (existing.ClrName == clrName)
+                throw SimulatedSqlException.AssemblyVersionsCannotCoexist(clrName, database.Name);
         }
 
         // Under clr strict security the server takes an assembly it trusts:
@@ -192,7 +199,8 @@ partial class Simulation
             content,
             permissionSet,
             principalId,
-            context.Batch.CurrentStatement.UtcNow));
+            context.Batch.CurrentStatement.UtcNow,
+            references));
         RecordSlotUndo<SqlAssembly>(context, database.Assemblies, assemblyName, null);
     }
 
@@ -253,12 +261,12 @@ partial class Simulation
         if (methodParameters.Length != parameters.Count)
             throw SimulatedSqlException.ClrParameterCountMismatch("CREATE FUNCTION");
 
-        if (!ClrTypeMarshaller.Matches(returnType, method.ReturnType))
+        if (!ClrTypeMarshaller.Matches(returnType, method.ReturnType, ClrBinding.Result))
             throw SimulatedSqlException.ClrReturnTypeMismatch("CREATE FUNCTION", functionName.Leaf);
 
         for (var i = 0; i < methodParameters.Length; i++)
         {
-            if (!ClrTypeMarshaller.Matches(parameters[i].Type, methodParameters[i].ParameterType))
+            if (!ClrTypeMarshaller.Matches(parameters[i].Type, methodParameters[i].ParameterType, ClrBinding.Parameter))
                 throw SimulatedSqlException.ClrParameterTypeMismatch("CREATE FUNCTION", functionName.Leaf, "@" + parameters[i].Name);
         }
 
@@ -345,8 +353,11 @@ partial class Simulation
     /// <summary>
     /// Parses <c>DROP ASSEMBLY [IF EXISTS] name [, …] [WITH NO DEPENDENTS]</c>.
     /// Cursor on entry: the <c>ASSEMBLY</c> word (matched by the DROP
-    /// dispatcher). An assembly still bound by a CLR routine raises Msg 6590
-    /// unless <c>WITH NO DEPENDENTS</c> was given.
+    /// dispatcher). An assembly still bound by a CLR routine raises Msg 6590,
+    /// and one another assembly the statement leaves references Msg 6589,
+    /// <c>WITH NO DEPENDENTS</c> or not (probed 2026-12-28 against SQL Server
+    /// 2025): the option only spares the assemblies real registered unasked
+    /// beside a file's.
     /// </summary>
     private static bool TryParseDropAssembly(ParserContext context)
     {
@@ -370,14 +381,12 @@ partial class Simulation
             context.MoveNextRequired();
         }
 
-        var checkDependents = true;
         if (context.Token is ReservedKeyword { Keyword: Keyword.With })
         {
             if (context.GetNextRequired() is not Name noWord || !noWord.Value.Equals("NO", StringComparison.OrdinalIgnoreCase))
                 throw SimulatedSqlException.SyntaxErrorNear(context);
             if (context.GetNextRequired() is not Name dependentsWord || !dependentsWord.Value.Equals("DEPENDENTS", StringComparison.OrdinalIgnoreCase))
                 throw SimulatedSqlException.SyntaxErrorNear(context);
-            checkDependents = false;
             context.MoveNextOptional();
         }
 
@@ -400,6 +409,7 @@ partial class Simulation
         }
         if (found.Count == 0)
             return true;
+        RequireUnreferenced();
         LockAssemblies(context.Batch, database);
         for (var i = 0; i < found.Count; i++)
         {
@@ -407,6 +417,7 @@ partial class Simulation
             if (Judge(found[i].Name) is { } locked)
                 found[i] = locked;
         }
+        RequireUnreferenced();
 
         foreach (var assembly in found)
         {
@@ -427,9 +438,18 @@ partial class Simulation
         SqlAssembly? Judge(string name) =>
             !database.Assemblies.TryGetValue(name, out var assembly)
                 ? ifExists ? null : throw SimulatedSqlException.CannotDropSecurable("assembly", name, state: 1)
-            : checkDependents && FindClrDependent(database, assembly) is { } dependent ? throw SimulatedSqlException.DropAssemblyHasDependent(name, dependent)
+            : FindClrDependent(database, assembly) is { } dependent ? throw SimulatedSqlException.DropAssemblyHasDependent(name, dependent)
             : FindClrTypeDependent(database, assembly) is { } dependentType ? throw SimulatedSqlException.DropAssemblyReferencedByType(name, dependentType)
             : assembly;
+
+        void RequireUnreferenced()
+        {
+            foreach (var other in database.Assemblies.EnumerateValues().OrderBy(static a => a.AssemblyId))
+            {
+                if (!found.Contains(other) && other.References.Any(found.Contains))
+                    throw SimulatedSqlException.DropAssemblyReferencedByAssembly(other.Name);
+            }
+        }
     }
 
     /// <summary>
