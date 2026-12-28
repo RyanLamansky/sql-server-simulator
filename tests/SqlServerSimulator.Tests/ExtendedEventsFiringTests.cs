@@ -343,6 +343,18 @@ public sealed class ExtendedEventsFiringTests
         AreEqual($"{completed}\n{completed}", string.Join("\n", Summaries(RingBuffer(sim), "row_count")));
     }
 
+    /// <summary>An action and a predicate's source are found without their package (probed 2026-12-28 against SQL Server 2025).</summary>
+    [TestMethod]
+    public void UnqualifiedActionAndPredicateSource()
+    {
+        var sim = WithSession("add event sql_batch_completed (action (client_app_name) where client_app_name = N'app' and row_count > 1) add target ring_buffer");
+        using var client = Client(sim, "app");
+        Run(client, "select 1");
+        Run(client, "select 1 union all select 2");
+        AreEqual("sql_batch_completed row_count=2", string.Join("\n", Summaries(RingBuffer(sim), "row_count")));
+        AreEqual(25706, new Simulation().AssertSqlError("create event session s on server add event sql_batch_completed (where nope = 5)", 25706).Number);
+    }
+
     /// <summary>A session tracking causality numbers each request's events under an activity of the request's own.</summary>
     [TestMethod]
     public void TrackCausality_NumbersARequestsEvents()

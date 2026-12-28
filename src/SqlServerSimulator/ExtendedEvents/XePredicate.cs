@@ -295,9 +295,10 @@ internal sealed class XePredicateLeafSyntax : XePredicateSyntax
                 if (column.ColumnType == "data" && column.Name.Equals(fieldName, StringComparison.OrdinalIgnoreCase))
                     return (column, null, XeType.Of(column.TypeName, column.TypePackage), parts[^1]);
             }
-            throw SimulatedSqlException.XeObjectNotFound("event attribute or predicate source", written, state: 8);
         }
-        if (parts.Count == 2 && XeMetadata.Instance.Find(parts[0], parts[1], "pred_source") is { IsPrivate: false } source)
+        // A source is found without its package too, a field of the event's
+        // coming first (probed 2026-12-28 against SQL Server 2025).
+        if (parts.Count <= 2 && XeMetadata.Instance.Find(parts.Count == 2 ? parts[0] : null, parts[^1], "pred_source") is { IsPrivate: false } source)
             return (null, source, XeType.Of(source.TypeName!, source.TypePackage), parts[^1]);
         throw SimulatedSqlException.XeObjectNotFound("event attribute or predicate source", written, state: 8);
     }
