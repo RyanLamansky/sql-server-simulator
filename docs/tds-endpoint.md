@@ -11,6 +11,7 @@ Oracle: `NetworkListenerTests`.
 A listener isn't a catalog endpoint: `sys.endpoints` lists the five system endpoints a real instance ships whatever the simulator listens on, and a TDS session is told apart from an in-process one only by `sysprocesses`' `net_library` (`TCP/IP`) and `net_address` — see [`catalog-views.md`](catalog-views.md).
 
 Connection-string requirements: `TrustServerCertificate=true` where everything is encrypted (the endpoint presents an in-memory self-signed cert, unless the options overload supplied one — a CA-trusted supplied certificate makes the flag unnecessary) and credentials per the enforcement rule below (any credentials when no logins exist).
+A loopback listener is reached as `127.0.0.1` or `::1`; Microsoft's ODBC driver on Linux, and so `sqlcmd` and pyodbc, connects `localhost` to the address of the machine's host name instead and times out (traced 2026-12-28 with driver 18), where SqlClient takes either.
 
 **The default certificate is created once per process and shared by every listener that does not supply one** (`TdsServerCertificate.Shared`, a lazily-materialized RSA-2048 self-signed cert).
 Generating it costs far more than standing up the listener around it, so a host creating many listeners — a test suite with one per case — would otherwise pay for a key pair per listener; sharing also matches a real server, which presents one identity rather than a fresh one per endpoint.

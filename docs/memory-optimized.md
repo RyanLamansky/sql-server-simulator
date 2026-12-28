@@ -18,7 +18,7 @@ A container's id is past `smallint`, so `FILE_ID` answers NULL and `FILE_IDEX` t
 `CREATE TABLE … WITH (MEMORY_OPTIMIZED = ON)` in a database without the filegroup is Msg 41337 state 100, and with the filegroup but no container state 1.
 This is what EF Core's migrations script checks for: it joins `sys.filegroups` (type `FX`) to `sys.database_files` (type 2) before adding either.
 
-`ALTER DATABASE … SET MEMORY_OPTIMIZED_ELEVATE_TO_SNAPSHOT { ON | OFF }` is recorded (`DatabaseSwitches.MemoryOptimizedElevateToSnapshot`) and reported by `sys.databases` and `DATABASEPROPERTYEX`; it lifts Msg 41368 (see [Isolation](#isolation)).
+`ALTER DATABASE … SET MEMORY_OPTIMIZED_ELEVATE_TO_SNAPSHOT [=] { ON | OFF }` is recorded (`DatabaseSwitches.MemoryOptimizedElevateToSnapshot`) and reported by `sys.databases` and `DATABASEPROPERTYEX`; it lifts Msg 41368 (see [Isolation](#isolation)).
 
 ## Declaring a table
 

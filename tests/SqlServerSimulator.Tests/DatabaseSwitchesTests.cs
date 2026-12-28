@@ -74,4 +74,18 @@ public sealed class DatabaseSwitchesTests
         _ = sim.ExecuteNonQuery("alter database current set auto_create_statistics on (incremental = on); alter database current set auto_create_statistics off");
         AreEqual("0:0", sim.ExecuteScalar("select concat(0 + is_auto_create_stats_on, ':', 0 + is_auto_create_stats_incremental_on) from sys.databases where name = db_name()"));
     }
+
+    /// <summary>The one bare toggle that takes an <c>=</c> as well, as its documentation has it (probed 2026-12-28 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("MEMORY_OPTIMIZED_ELEVATE_TO_SNAPSHOT = ON", true)]
+    [DataRow("MEMORY_OPTIMIZED_ELEVATE_TO_SNAPSHOT ON", true)]
+    [DataRow("MEMORY_OPTIMIZED_ELEVATE_TO_SNAPSHOT = OFF", false)]
+    public void ElevateToSnapshot_TakesAnEqualsSign(string option, bool on)
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery($"alter database simulated set {option}");
+        Assert.AreEqual(on, sim.ExecuteScalar("select is_memory_optimized_elevate_to_snapshot_on from sys.databases where database_id = db_id()"));
+        _ = sim.AssertSqlError("alter database simulated set MEMORY_OPTIMIZED_ELEVATE_TO_SNAPSHOT = MAYBE", 102);
+        _ = sim.AssertSqlError("alter database simulated set AUTO_SHRINK = ON", 102);
+    }
 }

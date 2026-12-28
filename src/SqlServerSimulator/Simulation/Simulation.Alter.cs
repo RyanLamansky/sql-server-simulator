@@ -702,7 +702,12 @@ partial class Simulation
         {
             case AlterDatabaseOptionKind.OnOff:
                 var atName = context.SaveCheckpoint();
-                if (context.GetNextRequired() is not ReservedKeyword { Keyword: Keyword.On or Keyword.Off } toggle)
+                // The one bare toggle that may be written with an `=` too, as
+                // its documentation has it (probed 2026-12-28 against SQL
+                // Server 2025).
+                if (context.GetNextRequired() is Operator { Character: '=' } && name.Equals("MEMORY_OPTIMIZED_ELEVATE_TO_SNAPSHOT", StringComparison.OrdinalIgnoreCase))
+                    context.MoveNextRequired();
+                if (context.Token is not ReservedKeyword { Keyword: Keyword.On or Keyword.Off } toggle)
                 {
                     // An `=` where the bare toggle belongs is Msg 102 near the
                     // option's name (probed 2026-10-09 against SQL Server 2025).
