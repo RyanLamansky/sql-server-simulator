@@ -225,6 +225,7 @@ internal sealed partial class Selection
         // the rotated source.
         SqlType? valueType = null;
         var valueIsUntypedNull = false;
+        var valueSpelledNumeric = false;
         var report = context.Batch.BindErrors;
         var namesMissing = false;
         var bound = new int[unpivotColumns.Count];
@@ -248,10 +249,19 @@ internal sealed partial class Selection
             {
                 valueType = column.Type;
                 valueIsUntypedNull = column.IsUntypedNull;
+                valueSpelledNumeric = column.SpelledNumeric;
             }
-            else if (!valueType.Equals(column.Type) || valueIsUntypedNull != column.IsUntypedNull)
+            // Strings of one length and collation are of one type however each
+            // came by the collation — a column's, a cast number's — and numeric
+            // isn't decimal's (probed 2026-12-28 against SQL Server 2025).
+            else if (valueIsUntypedNull != column.IsUntypedNull || valueSpelledNumeric != column.SpelledNumeric
+                || !(valueType.Equals(column.Type) || (ReferenceEquals(valueType.Collation, column.Type.Collation) && DataMask.SameDeclaredType(valueType, column.Type))))
             {
                 throw SimulatedSqlException.UnpivotColumnTypeConflict(col);
+            }
+            else if (!valueType.Equals(column.Type) && valueType.Collation is { } collation)
+            {
+                valueType = valueType.WithCollation(collation, Coercibility.Implicit);
             }
         }
         // A column the list names twice is Msg 277, after the list's other

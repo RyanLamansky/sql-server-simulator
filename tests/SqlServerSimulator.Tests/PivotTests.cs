@@ -235,6 +235,23 @@ public sealed class PivotTests
     public void Unpivot_UntypedNullsTogetherOrATypedNull_Unfold(string sql, int rows)
         => AreEqual(rows, new Simulation().ExecuteScalar(sql));
 
+    /// <summary>Strings of one length and collation are of one type, whichever came from a number or a literal; numeric isn't decimal (probed 2026-12-28 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("cast(n as varchar(40)) as a, cast(s as varchar(40)) as b", "5,y")]
+    [DataRow("cast(s as varchar(40)) as a, cast('l' as varchar(40)) as b", "y,l")]
+    [DataRow("cast(n as decimal(9, 2)) as a, cast(n as numeric(9, 2)) as b", null)]
+    [DataRow("cast(s as varchar(40)) as a, cast(s as varchar(40)) collate Latin1_General_BIN2 as b", null)]
+    public void Unpivot_CastColumns(string columns, string? expected)
+    {
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery("create table t (id int, n int, s varchar(20)); insert t values (1, 5, 'y')");
+        var sql = $"select string_agg(cast(v as varchar(40)), ',') within group (order by k) from (select id, {columns} from t) p unpivot (v for k in (a, b)) u";
+        if (expected is null)
+            _ = simulation.AssertSqlError(sql, 8167);
+        else
+            AreEqual(expected, simulation.ExecuteScalar(sql));
+    }
+
     [TestMethod]
     public void Unpivot_TypeConflict_Msg8167()
     {
