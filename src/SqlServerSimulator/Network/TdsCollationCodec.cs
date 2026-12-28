@@ -7,7 +7,9 @@ using SqlServerSimulator.Storage;
 namespace SqlServerSimulator.Network;
 
 /// <summary>
-/// The COLMETADATA 5-byte collation structure and the code page a client
+/// The COLMETADATA 5-byte collation structure, which is
+/// <c>COLLATIONPROPERTY(name, 'TDSCollation')</c> as well (compared 2026-12-28
+/// with SQL Server 2025 for every collation), and the code page a client
 /// will use to decode <c>varchar</c> values described by it. Flags, version,
 /// and sort id derive from the collation name; LCID and code page come from
 /// <see cref="Collation.LcidAndCodePageByPrefix"/> (probed per prefix). Instances cache by
@@ -17,8 +19,8 @@ internal sealed class TdsCollationCodec
 {
     private const uint IgnoreCase = 1u << 20;
     private const uint IgnoreAccent = 1u << 21;
-    private const uint IgnoreWidth = 1u << 22;
-    private const uint IgnoreKana = 1u << 23;
+    private const uint IgnoreKana = 1u << 22;
+    private const uint IgnoreWidth = 1u << 23;
     private const uint Binary = 1u << 24;
     private const uint Binary2 = 1u << 25;
     private const uint Utf8 = 1u << 26;
@@ -26,7 +28,7 @@ internal sealed class TdsCollationCodec
     /// <summary>LCID, flags, and version packed as the wire's first four bytes.</summary>
     public readonly uint Info;
 
-    /// <summary>Nonzero only for the SQL_* family.</summary>
+    /// <summary>Nonzero only for the SQL_* family: the collation's sort order, or the base one's for the two EBCDIC variants.</summary>
     public readonly byte SortId;
 
     /// <summary>The encoding matching the code page a client derives from the structure.</summary>
@@ -75,51 +77,32 @@ internal sealed class TdsCollationCodec
         return encodings.ToFrozenDictionary();
     });
 
-    /// <summary>
-    /// <c>COLLATIONPROPERTY(name, 'TDSCollation')</c>, which is not quite the
-    /// wire structure but for a UTF-8 collation: it swaps the ignore-width and
-    /// ignore-kana bits and gives the two EBCDIC sort variants their base
-    /// collation's sort id (probed 2026-09-26 against SQL Server 2025, all
-    /// 5540 collations).
-    /// </summary>
-    public byte[] PropertyBytes()
-    {
-        var info = this.Info;
-        if ((info & Utf8) == 0)
-        {
-            info &= ~(IgnoreWidth | IgnoreKana);
-            if ((this.Info & IgnoreWidth) != 0)
-                info |= IgnoreKana;
-            if ((this.Info & IgnoreKana) != 0)
-                info |= IgnoreWidth;
-        }
-        var sortId = this.SortId switch { 218 => (byte)212, 219 => (byte)211, var own => own };
-        return [(byte)info, (byte)(info >> 8), (byte)(info >> 16), (byte)(info >> 24), sortId];
-    }
+    /// <summary>The structure's five bytes.</summary>
+    public byte[] Bytes => [(byte)this.Info, (byte)(this.Info >> 8), (byte)(this.Info >> 16), (byte)(this.Info >> 24), this.SortId];
 
     /// <summary>
-    /// The collation whose <see cref="PropertyBytes"/> are
+    /// The collation whose <see cref="Bytes"/> are
     /// <paramref name="bytes"/> — of several sharing them, the one of smallest
     /// collation id — or null for bytes no collation has.
     /// </summary>
-    public static string? NameForPropertyBytes(byte[] bytes) =>
-        bytes.Length == 5 && ByPropertyBytes.Value.TryGetValue(PropertyKey(bytes), out var name) ? name : null;
+    public static string? NameForBytes(byte[] bytes) =>
+        bytes.Length == 5 && ByBytes.Value.TryGetValue(KeyOf(bytes), out var name) ? name : null;
 
-    private static readonly Lazy<FrozenDictionary<ulong, string>> ByPropertyBytes = new(static () =>
+    private static readonly Lazy<FrozenDictionary<ulong, string>> ByBytes = new(static () =>
     {
         var byKey = new Dictionary<ulong, (string Name, int Id)>();
         foreach (var (name, _) in Collation.EnumerateRecognized())
         {
             if (!Collation.TryGetMetrics(name, out var metrics))
                 continue;
-            var key = PropertyKey(For(Collation.Get(name)).PropertyBytes());
+            var key = KeyOf(For(Collation.Get(name)).Bytes);
             if (!byKey.TryGetValue(key, out var held) || metrics.CollationId < held.Id)
                 byKey[key] = (name, metrics.CollationId);
         }
         return byKey.ToDictionary(static entry => entry.Key, static entry => entry.Value.Name).ToFrozenDictionary();
     });
 
-    private static ulong PropertyKey(byte[] bytes)
+    private static ulong KeyOf(byte[] bytes)
     {
         ulong key = 0;
         foreach (var b in bytes)
@@ -216,22 +199,12 @@ internal sealed class TdsCollationCodec
                 lcid = 0x041F;
 
             if (Collation.SqlServerSortOrders.TryGetValue(name, out var sortOrder))
-                this.SortId = checked((byte)sortOrder.OrderNumber);
+                this.SortId = sortOrder.OrderNumber switch { 218 => 212, 219 => 211, var own => checked((byte)own) };
         }
 
-        // A UTF-8 collation's wire form is its COLLATIONPROPERTY form: the
-        // fUTF8 bit beside a _BIN2's binary-sort bit, and the ignore-width and
-        // ignore-kana bits the other way round from every other collation's
-        // (captured 2026-10-18 against SQL Server 2025 for each of 1400 UTF-8
-        // collations, the client having negotiated UTF-8 support).
         if (utf8)
         {
-            var swapped = flags & ~(IgnoreWidth | IgnoreKana);
-            if ((flags & IgnoreWidth) != 0)
-                swapped |= IgnoreKana;
-            if ((flags & IgnoreKana) != 0)
-                swapped |= IgnoreWidth;
-            flags = swapped | Utf8;
+            flags |= Utf8;
             codePage = 65001;
         }
 

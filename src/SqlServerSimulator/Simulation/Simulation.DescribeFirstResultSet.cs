@@ -286,7 +286,7 @@ partial class Simulation
             // tds_collation_id is COLLATIONPROPERTY's form of the word, its
             // width and kana bits the other way round from the wire's but for a
             // UTF-8 collation (probed 2026-10-18 against SQL Server 2025).
-            codec is null ? nullInt : SqlValue.FromInt32(System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(codec.PropertyBytes())),
+            codec is null ? nullInt : SqlValue.FromInt32(System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(codec.Bytes)),
             codec is null ? SqlValue.Null(SqlType.TinyInt) : SqlValue.FromByte(codec.SortId),
         ];
     }

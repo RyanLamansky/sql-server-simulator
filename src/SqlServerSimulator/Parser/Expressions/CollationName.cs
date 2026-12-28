@@ -41,7 +41,7 @@ internal sealed class CollationName : Expression
                 _ = flagValue.CoerceTo(SqlType.Int32);
             return SqlValue.Null(type);
         }
-        return !value.IsNull && Network.TdsCollationCodec.NameForPropertyBytes(value.CoerceTo(SqlType.VarbinaryMax).AsBytes) is { } name
+        return !value.IsNull && Network.TdsCollationCodec.NameForBytes(value.CoerceTo(SqlType.VarbinaryMax).AsBytes) is { } name
             ? SqlValue.FromNVarchar(type, name)
             : SqlValue.Null(type);
     }

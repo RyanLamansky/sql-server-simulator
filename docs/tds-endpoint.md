@@ -655,16 +655,16 @@ Oracles: `LegacyLobWireTests`, `BulkCopyTests.LegacyLobColumns_TextNtextImage_In
 COLMETADATA's 5 bytes = packed uint (LCID bits 0–19, flags 20–27, version nibble 28–31, little-endian) + sortId byte.
 Derived generatively per collation (cached by interned reference), validated against a full 5540-name probe of the live reference:
 
-- Flags from name tokens: CI→bit20, AI→bit21, absent WS→bit22 (ignore-width), absent KS→bit23 (ignore-kana), BIN→bit24, BIN2→bit25.
-  **Width=22/Kana=23 is load-bearing** for KS/WS-only names and contradicts MS-TDS's field-declaration order — the spec's own assembly line and SqlClient's constants agree with 22/23, probe-confirmed via `_CI_AS_KS` (0x05) / `_CI_AS_WS` (0x09).
-- `_UTF8` → bit26, beside a `_BIN2`'s binary-sort bit (`_BIN2_UTF8` reports 0x60), and a UTF-8 collation's width and kana bits are the other way round from the rest's — its wire form is `COLLATIONPROPERTY`'s, for each of the 1585 UTF-8 collations (captured 2026-10-18 against SQL Server 2025, the client having negotiated UTF-8 support).
+- Flags from name tokens: CI→bit20, AI→bit21, absent KS→bit22 (ignore-kana), absent WS→bit23 (ignore-width), BIN→bit24, BIN2→bit25, as MS-TDS orders them.
+- `_UTF8` → bit26, beside a `_BIN2`'s binary-sort bit (`_BIN2_UTF8` reports 0x60).
   Code page becomes 65001.
 - `_SC` / `_VSS` set no wire bit — the structure is lossy (5540 names → 3987 distinct tuples).
 - Version nibble from the name's number token: none/SQL_*→0, 90→1, 100→2, 140→3, **160→4**.
 - LCID + ANSI code page per name-prefix from the core-layer `Collation.LcidAndCodePageByPrefix` (probe-derived, one entry per `KnownPrefixes` key); SQL_* code page comes from the CPnnn token (CP1→1252).
   Anomaly: `SQL_Latin1_General_CP1254_*` reports the Turkish LCID 0x041F (special-cased).
 - Baseline `SQL_Latin1_General_CP1_CI_AS` derives to the canonical `09 04 D0 00 34` (sortId 52).
-- `COLLATIONPROPERTY(name, 'TDSCollation')` — and `sp_describe_first_result_set`'s `tds_collation_id` (probed 2026-10-18) — is **not** this structure byte for byte but for a UTF-8 collation: real's property swaps the width and kana bits and reports the two EBCDIC sort variants with their base sort id (probed 2026-09-26), so `TdsCollationCodec.PropertyBytes` derives it from the wire form rather than the reverse.
+- `COLLATIONPROPERTY(name, 'TDSCollation')`, and `sp_describe_first_result_set`'s `tds_collation_id`, are this structure byte for byte, the two EBCDIC sort variants under their base sort id in all three: captured 2026-12-28 for every collation with a code page, bounded and `max`, column and expression alike, whether or not the client negotiates UTF-8 support.
+  An earlier note had the kana and width bits the other way round on the wire, which that capture disproves.
 
 ## Login response shape
 

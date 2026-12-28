@@ -633,7 +633,7 @@ partial class Simulation
             row[23] = Name(collation.Name);
             row[28] = SqlValue.FromInt32(metrics.Lcid);
             row[29] = SqlValue.FromInt32(ComparisonFlags(collation.Name, metrics.ComparisonStyle));
-            row[31] = SqlValue.FromBinary(BinarySqlType.Get(5), Network.TdsCollationCodec.For(collation).PropertyBytes());
+            row[31] = SqlValue.FromBinary(BinarySqlType.Get(5), Network.TdsCollationCodec.For(collation).Bytes);
         }
         else
         {
