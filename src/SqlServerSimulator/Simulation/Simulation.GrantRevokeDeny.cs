@@ -1147,6 +1147,7 @@ partial class Simulation
         // A synonym takes either family: real accepts GRANT SELECT and GRANT
         // EXECUTE on the same synonym (probe-confirmed), since the base object's
         // kind isn't consulted at grant time.
+        permName = CanonicalPermissionName(permName);
         var kindIsExecutable = objectTypeCode is "P " or "FN" or "PC" or "FS" or "FT" or "SN";
         var kindIsTabular = objectTypeCode is "U " or "V " or "IF" or "TF" or "SN";
         var queue = objectTypeCode == "SQ";
@@ -1188,9 +1189,13 @@ partial class Simulation
     private static bool PermissionAcceptedOnDerivedClass(byte permClass, string permName) =>
         permClass is (>= PermissionChecker.ClassMessageType and <= PermissionChecker.ClassRoute) or PermissionChecker.ClassAssembly
             ? PermissionGraph.IsPermissionOf(permClass == PermissionChecker.ClassAssembly ? "ASSEMBLY" : BrokerClassWord(permClass), CanonicalPermissionName(permName))
-            : BuiltInToken.EqualsAny(permName.Trim(), "CONTROL", "REFERENCES", "TAKE OWNERSHIP", "VIEW DEFINITION")
-        || ((permClass is PermissionChecker.ClassType or PermissionChecker.ClassXmlSchemaCollection) && BuiltInToken.Equals(permName.Trim(), "EXECUTE"))
-        || (permClass != PermissionChecker.ClassType && BuiltInToken.Equals(permName.Trim(), "ALTER"));
+            : CanonicalPermissionName(permName) switch
+            {
+                "ALTER" => permClass != PermissionChecker.ClassType,
+                "CONTROL" or "REFERENCES" or "TAKE OWNERSHIP" or "VIEW DEFINITION" => true,
+                "EXECUTE" => permClass is PermissionChecker.ClassType or PermissionChecker.ClassXmlSchemaCollection,
+                _ => false,
+            };
 
     /// <summary>The class word a Service Broker securable class is granted under.</summary>
     private static string BrokerClassWord(byte permClass) => permClass switch

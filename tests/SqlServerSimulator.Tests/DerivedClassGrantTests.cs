@@ -74,6 +74,7 @@ public sealed class DerivedClassGrantTests
     [DataRow("grant alter on xml schema collection::dbo.xsc to u")]
     [DataRow("grant alter on fulltext catalog::fc to u")]
     [DataRow("grant execute on type::dbo.myint to u")]
+    [DataRow("grant exec on type::dbo.myint to u")]
     [DataRow("grant take ownership, view definition, references on fulltext catalog::fc to u")]
     [DataRow("grant control on type::myint to u")]
     public void APermissionTheClassHas_IsStored(string grant)
