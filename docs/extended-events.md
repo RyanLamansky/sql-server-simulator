@@ -81,7 +81,7 @@ None of them opens the views: `sys.server_event_sessions` and three of its compa
   Every other statement ends at the character before the next statement, its terminator, white space and comments included (`set nocount on` takes the line break after it, `create synonym s for t;` its `;` and line break, `drop schema s` its line break where `drop synonym s` stops at its `s`), or -1 when it runs to the batch's end — so a module's `CREATE`, which owns its batch, is -1, and `CREATE TABLE` alone in its batch its last character.
   `sys.dm_exec_requests.statement_end_offset` reads the same ends: a blocked `select a from t -- c` ends at its `t`, last in its batch or not.
   The compile walk records each statement's two ends as it reads it whole (`Parser.StatementEnds`, per batch text); a statement the walk stops inside — an `ALTER TABLE` of a table the batch creates, deferred mid-statement — or never reaches is recorded by the batch's first run, which then places its events again, so its completed event reads the true end where its first starting event read -1.
-  `row_count` is the statement's own, an `EXEC` of a procedure the sum of its body's; `last_row_count` stays at the last count a query, `SET @v` or initializing `DECLARE` set, which a session option or `PRINT` leaves standing.
+  `row_count` is the statement's own, an `EXEC` of a procedure the sum of its body's, and a batch's or an RPC's completed event the sum of all; `last_row_count` stays at the last count a query, `SET @v` or initializing `DECLARE` set, which a session option or `PRINT` leaves standing.
   A block, `TRY` / `CATCH`, a label, a `DECLARE` of variables initializing nothing and `CREATE SCHEMA` fire none.
   A statement an error ended completes only when the error was a `RAISERROR`'s, of severity 11 or less (`drop table missing`), or one real follows with Msg 3621 — a write it terminated (`update t set a = a / 0`, a key violation); a `SELECT`'s divide by zero, `THROW`, a `CREATE` of a taken name, a missing procedure, `KILL` of no session report their start alone (probed 2026-10-16 against SQL Server 2025).
 - The statements of dynamic SQL — `EXEC ('…')`, `sp_executesql`, a parameterized command — are `sp_statement_*` ones, of an `ADHOC` batch or, with parameters declared, a `PREPARED` one: `object_id` is a number of the text's own, `nest_level` 1 under `EXEC` and 2 under `sp_executesql`, a client's included, and the offsets count the declaration real compiles ahead of the text, `(@p int)` (probed 2026-12-28 against SQL Server 2025).
@@ -178,7 +178,9 @@ The client's is the one the request's trace header names (ALL_HEADERS type 3), w
   Within one statement real's order between loading one column's statistic and creating another's varies from run to run; the simulator follows the predicate's order.
 - An `IF` or `WHILE` condition's own statement events (real reports `if 1=1` as a statement, a loop's condition once per evaluation), `module_start` / `module_end` for a trigger or function, `wait_info`'s `Begin`, `wait_completed`'s `wait_resource` text (empty here), and `attention` for a TDS attention, which goes no way through the command.
 - The live event stream (`event_stream`, `sys.fn_MSxe_read_event_stream`), and a file target on a host disk: the event file never leaves the simulation.
-- `cpu_time` and the read and write counts read zero, as do the batch events' `row_count`; `duration` is the measured time.
+- `cpu_time` and the read and write counts read zero; `duration` is the measured time.
+- A timeout fires the cut statement's completed event and no `attention`, where real fires `attention` and the batch's completed event alone (captured 2026-12-28 against SQL Server 2025).
+- SqlClient's `Prepare()` shows as `sp_executesql` calls in process, where real shows `sp_prepexec` and `sp_execute`.
 
 ### Divergences
 

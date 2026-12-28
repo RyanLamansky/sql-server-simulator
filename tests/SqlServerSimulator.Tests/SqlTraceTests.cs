@@ -364,7 +364,7 @@ public sealed class SqlTraceTests
             "41 select 2 as b 1 0 24 1 1 0",
             "40 select 3 as c 1 30 54 0",
             "41 select 3 as c 1 30 54 1 1 0",
-            "12 select 2 as b; select 3 as c 0 0",
+            "12 select 2 as b; select 3 as c 2 0",
             "13 select 1/0",
             "40 select 1/0 1 0 18 0",
             "33 Divide by zero error encountered. 8134 16 1",

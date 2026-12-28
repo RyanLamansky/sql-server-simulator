@@ -291,6 +291,58 @@ public sealed class ExtendedEventsFiringTests
         }), string.Join("\n", Summaries(RingBuffer(sim), "row_count", "object_type", "nest_level", "offset", "offset_end", "statement")));
     }
 
+    /// <summary>A statement run again from the plan cache fires as it did the first time.</summary>
+    [TestMethod]
+    [DataRow("select 1 as a", false)]
+    [DataRow("select a from t where a = @p", true)]
+    [DataRow("exec sp_executesql N'select a from t where a = @q', N'@q int', 1", false)]
+    [DataRow("exec('select a from t')", false)]
+    public void StatementEvents_OfARepeatedBatch(string sql, bool parameterized)
+    {
+        var sim = WithSession("""
+            add event sqlserver.sql_statement_completed (where sqlserver.client_app_name = N'app'),
+            add event sqlserver.sp_statement_completed (where sqlserver.client_app_name = N'app')
+            add target package0.ring_buffer
+            """);
+        _ = sim.ExecuteNonQuery("create table t (a int); insert t values (1)");
+        using var client = Client(sim, "app");
+        var each = new List<int>();
+        for (var run = 0; run < 3; run++)
+        {
+            using var command = client.CreateCommand(sql);
+            if (parameterized)
+            {
+                var parameter = command.CreateParameter();
+                (parameter.ParameterName, parameter.Value) = ("@p", 1);
+                _ = command.Parameters.Add(parameter);
+            }
+            using (var reader = command.ExecuteReader())
+                IsTrue(reader.Read());
+            each.Add(Summaries(RingBuffer(sim)).Count);
+        }
+        AreEqual((2 * each[0], 3 * each[0]), (each[1], each[2]));
+        AreNotEqual(0, each[0]);
+    }
+
+    /// <summary>A request's completed event sums the rows of its statements, a procedure's among them (captured 2026-12-28 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("select a from t; select top 1 a from t", 4)]
+    [DataRow("exec p; select 1", 7)]
+    [DataRow("declare @x int = 5; set @x = 6", 2)]
+    [DataRow("exec('select a from t')", 3)]
+    [DataRow("print 'x'", 0)]
+    [DataRow("if exists (select * from t) select 1", 1)]
+    public void BatchCompleted_SumsItsStatementsRows(string sql, int rows)
+    {
+        var sim = WithSession("add event sqlserver.sql_batch_completed (where sqlserver.client_app_name = N'app') add target package0.ring_buffer");
+        sim.ExecuteBatches("create table t (a int); insert t values (1), (2), (3)", "create procedure p as select a from t; update t set a = a");
+        using var client = Client(sim, "app");
+        Run(client, sql);
+        Run(client, sql);
+        var completed = $"sql_batch_completed row_count={rows}";
+        AreEqual($"{completed}\n{completed}", string.Join("\n", Summaries(RingBuffer(sim), "row_count")));
+    }
+
     /// <summary>A session tracking causality numbers each request's events under an activity of the request's own.</summary>
     [TestMethod]
     public void TrackCausality_NumbersARequestsEvents()

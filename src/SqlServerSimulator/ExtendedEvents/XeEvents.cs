@@ -146,11 +146,16 @@ internal static class XeEvents
     private static void FireRequestCompleted(SimulatedDbConnection connection, SimulatedDbCommand command, long durationMicroseconds, bool ended)
     {
         var result = ended ? XeValue.FromMap(1, "Error") : XeValue.FromMap(0, "OK");
+        // What its statements counted, a procedure's called with no statement
+        // of the batch's own to take them (captured 2026-12-28 against SQL
+        // Server 2025).
+        var rows = XeValue.FromUnsigned((ulong)(connection.XeModuleRows + Math.Max(0, connection.XeCallRows)));
         if (IsRpc(command, out var objectName))
         {
             Fire(connection, XeEventKind.RpcCompleted, @event => Data(@event,
                 ("duration", XeValue.FromUnsigned((ulong)durationMicroseconds)),
                 ("result", result),
+                ("row_count", rows),
                 ("connection_reset_option", XeValue.FromMap(0, "None")),
                 ("object_name", XeValue.FromUnicode(objectName)),
                 ("statement", XeValue.FromUnicode(RpcStatement(command))),
@@ -160,6 +165,7 @@ internal static class XeEvents
         Fire(connection, XeEventKind.SqlBatchCompleted, @event => Data(@event,
             ("duration", XeValue.FromUnsigned((ulong)durationMicroseconds)),
             ("result", result),
+            ("row_count", rows),
             ("batch_text", XeValue.FromUnicode(connection.Simulation.MaskedBatchText(command.CommandText) ?? command.CommandText))));
     }
 

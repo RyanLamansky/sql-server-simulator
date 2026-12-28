@@ -1892,7 +1892,10 @@ public sealed partial class Simulation
         var schemaVersionAtStart = Volatile.Read(ref this.SchemaVersion);
         if (cacheKey is { } key
             && this.planCache.TryGetValue(key, out var entry)
-            && entry.SchemaVersionAtParse == schemaVersionAtStart)
+            && entry.SchemaVersionAtParse == schemaVersionAtStart
+            // The replay runs its statements outside the lifecycle the
+            // statement events fire from.
+            && !ExtendedEvents.XeStatementEvents.AnyTaken(this))
         {
             _ = Interlocked.Increment(ref this.PlanCacheHits);
             var stale = new System.Runtime.CompilerServices.StrongBox<bool>();

@@ -14,8 +14,9 @@ namespace SqlServerSimulator.ExtendedEvents;
 internal static class XeStatementEvents
 {
     /// <summary>
-    /// Whether a running session takes any statement event — one array read
-    /// for each of the four, which is all a statement pays when none does.
+    /// Whether a running session takes any statement event, or a request's
+    /// completed one, whose <c>row_count</c> sums its statements' — one array
+    /// read for each, which is all a statement pays when none does.
     /// </summary>
     public static bool AnyTaken(Simulation simulation) =>
         (simulation.ExtendedEventsIfMade is { } server && AnyStatementEvent(server.Taken))
@@ -23,7 +24,8 @@ internal static class XeStatementEvents
 
     private static bool AnyStatementEvent(bool[] taken) =>
         taken[(int)XeEventKind.SqlStatementStarting] || taken[(int)XeEventKind.SqlStatementCompleted]
-        || taken[(int)XeEventKind.SpStatementStarting] || taken[(int)XeEventKind.SpStatementCompleted];
+        || taken[(int)XeEventKind.SpStatementStarting] || taken[(int)XeEventKind.SpStatementCompleted]
+        || taken[(int)XeEventKind.SqlBatchCompleted] || taken[(int)XeEventKind.RpcCompleted];
 
     /// <summary>
     /// The statement at <paramref name="start"/> of <paramref name="batch"/>'s

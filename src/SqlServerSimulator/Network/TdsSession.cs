@@ -2115,7 +2115,11 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
         return null;
     }
 
-    /// <summary>Takes the connection and activity ids a client's PRELOGIN names it by, 36 bytes with the activity's sequence.</summary>
+    /// <summary>
+    /// Takes the connection and activity ids a client's PRELOGIN names it by,
+    /// 36 bytes with the activity's sequence, which real's events leave at 0
+    /// (captured 2026-12-28 against SQL Server 2025).
+    /// </summary>
     private static void ParsePreloginTraceId(ReadOnlySpan<byte> payload, ConnectionTransport transport)
     {
         for (var i = 0; (i + 5) <= payload.Length && payload[i] != Tds.PreloginTerminator; i += 5)
@@ -2124,7 +2128,7 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
             if (payload[i] != Tds.PreloginTraceId || ((payload[i + 3] << 8) | payload[i + 4]) < 36 || offset + 36 > payload.Length)
                 continue;
             transport.ClientConnectionId = new Guid(payload.Slice(offset, 16));
-            transport.ClientActivity = (new Guid(payload.Slice(offset + 16, 16)), System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(payload[(offset + 32)..]));
+            transport.ClientActivity = (new Guid(payload.Slice(offset + 16, 16)), 0);
             return;
         }
     }
