@@ -763,8 +763,8 @@ internal sealed partial class BatchContext
         // 2026-10-02 against SQL Server 2025).
         if (table.IsMemoryOptimized)
         {
-            if (hints.RefusedByMemoryOptimized is { } refusedHint)
-                throw SimulatedSqlException.NotSupportedWithMemoryOptimized($"The table option '{refusedHint}'", 82);
+            if (hints.RefusedByMemoryOptimized is { } refusedHints)
+                throw SimulatedSqlException.TableOptionsNotSupportedWithMemoryOptimized(refusedHints);
             if (table.IsTableVariable)
                 return DataLockPlan.Bypass;
             if (this.IsSkipping || this.BindsOnly)

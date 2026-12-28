@@ -310,10 +310,10 @@ internal sealed partial class Selection
         /// </summary>
         public bool Snapshot;
         /// <summary>
-        /// The first hint written that a memory-optimized table refuses (Msg
-        /// 10794), lower-cased as real names it; null when none was.
+        /// The hints written that a memory-optimized table refuses (Msg
+        /// 10794), lower-cased as real names them; null when none was.
         /// </summary>
-        public string? RefusedByMemoryOptimized;
+        public List<string>? RefusedByMemoryOptimized;
         /// <summary><c>ROWLOCK</c>, which no other granularity hint may join (Msg 1047).</summary>
         public bool RowLock;
         /// <summary><c>PAGLOCK</c>, which no other granularity hint may join (Msg 1047).</summary>
@@ -881,7 +881,8 @@ internal sealed partial class Selection
         // granularity. READPAST skips blocked rows instead of waiting, and
         // NOWAIT zeroes the lock timeout for the hinted table so a conflict
         // raises Msg 1222 at once. Everything else parses-and-discards.
-        info.RefusedByMemoryOptimized ??= MemoryOptimizedRefusedHint(sourceSpan);
+        if (MemoryOptimizedRefusedHint(sourceSpan) is { } refused)
+            (info.RefusedByMemoryOptimized ??= []).Add(refused);
         if (kind is not (TableHintKind.Discard or TableHintKind.Index or TableHintKind.ForceSeek or TableHintKind.ForceScan or TableHintKind.BulkLoadOnly or TableHintKind.BulkLoadKeep)
             || sourceSpan.Equals("SNAPSHOT", StringComparison.OrdinalIgnoreCase))
         {

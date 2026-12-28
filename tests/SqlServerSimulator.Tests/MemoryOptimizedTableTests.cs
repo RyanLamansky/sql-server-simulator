@@ -228,6 +228,20 @@ public sealed class MemoryOptimizedTableTests
             insert t values (1, 9)
             """, 547);
 
+    /// <summary>Every refused hint is reported, in an order of real's own (probed 2026-12-28 against SQL Server 2025 over every pair).</summary>
+    [TestMethod]
+    [DataRow("updlock, rowlock", "rowlock updlock")]
+    [DataRow("holdlock, updlock, rowlock", "rowlock updlock holdlock")]
+    [DataRow("readpast, readcommitted", "readcommitted readpast")]
+    [DataRow("xlock", "xlock")]
+    public void EveryRefusedHint_IsReported(string hints, string named)
+    {
+        using var connection = WithContainer().CreateOpenConnection();
+        _ = connection.CreateCommand("create table m (id int not null primary key nonclustered) with (memory_optimized = on)").ExecuteNonQuery();
+        var refused = Assert.ThrowsExactly<SimulatedSqlException>(() => connection.CreateCommand($"select id from m with ({hints})").ExecuteNonQuery());
+        Assert.AreEqual(named, string.Join(' ', refused.Errors.Cast<SimulatedError>().Select(static error => error.Message.Split('\'')[1])));
+    }
+
     [TestMethod]
     public void CreateIndex_IsMsg10794()
         => WithContainer().AssertSqlError("""

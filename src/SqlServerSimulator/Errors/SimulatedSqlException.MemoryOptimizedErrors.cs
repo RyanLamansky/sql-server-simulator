@@ -15,6 +15,17 @@ partial class SimulatedSqlException
     internal static SimulatedSqlException NotSupportedWithMemoryOptimized(string what, byte state) =>
         new($"{what} is not supported with memory optimized tables.", 10794, 16, state);
 
+    /// <summary>
+    /// Msg 10794 for each hint a memory-optimized table refuses, in the order
+    /// real names them however they are written (probed 2026-12-28 against SQL
+    /// Server 2025).
+    /// </summary>
+    internal static SimulatedSqlException TableOptionsNotSupportedWithMemoryOptimized(List<string> hints)
+    {
+        string[] order = ["paglock", "rowlock", "tablock", "tablockx", "updlock", "readcommitted", "nowait", "readpast", "xlock", "noexpand", "holdlock", "readcommittedlock", "readuncommitted"];
+        return Aggregate([.. order.Where(hints.Contains).Select(static hint => NotSupportedWithMemoryOptimized($"The table option '{hint}'", 82))]);
+    }
+
     /// <summary>Msg 10794 state 81: an index option memory-optimized tables' indexes don't take, spelled lower-case.</summary>
     internal static SimulatedSqlException IndexOptionOnMemoryOptimized(string option) =>
         new($"The index option '{option}' is not supported with indexes on memory optimized tables.", 10794, 16, 81);
