@@ -131,6 +131,7 @@ internal static class VersionStore
     {
         var pendingEntries = batch.ActivePendingVersionEntries();
         var chain = table.Heap.RowVersions.GetOrAdd(newRid, static _ => new RowVersionChain());
+        table.Heap.VersionsCaptured++;
         NoteVersioned(batch.DatabaseFor(table), table);
         using var change = chain.Change();
 
@@ -525,6 +526,7 @@ internal static class VersionStore
                 // empty here leaves until its next capture enters it again.
                 if (table.Heap.RowVersions.IsEmptyLockFree() && ReferenceEquals(table.VersionedIn, database))
                 {
+                    table.Heap.LetVersionsGo();
                     table.VersionedIn = null;
                     _ = database.VersionedTables.TryRemove(table, out _);
                 }

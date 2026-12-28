@@ -335,8 +335,26 @@ internal sealed class Heap(bool sessionPrivate = false)
     /// the new heap's rows at the same addresses, hiding some and showing
     /// others twice.
     /// </para>
+    /// <para>
+    /// Every versioned read looks through it for the rows changed since its
+    /// snapshot, a lookup by key included, and a dictionary emptied again keeps
+    /// the buckets it grew: the sweep that finds it empty puts another in its
+    /// place (<see cref="LetVersionsGo"/>), or each lookup in a table loaded in
+    /// bulk would walk as many as it had rows.
+    /// </para>
     /// </summary>
-    public readonly ConcurrentDictionary<(int PageIndex, int SlotIndex), RowVersionChain> RowVersions = sessionPrivate ? new(concurrencyLevel: 1, capacity: 0) : new();
+    public volatile ConcurrentDictionary<(int PageIndex, int SlotIndex), RowVersionChain> RowVersions = sessionPrivate ? new(concurrencyLevel: 1, capacity: 0) : new();
+
+    /// <summary>The writes captured in <see cref="RowVersions"/> since it was last put in place, under the owner's <see cref="HeapTable.RowVersionsGate"/>.</summary>
+    internal int VersionsCaptured;
+
+    /// <summary>Has <see cref="RowVersions"/>, found empty under the owner's <see cref="HeapTable.RowVersionsGate"/>, give up the room it grew.</summary>
+    internal void LetVersionsGo()
+    {
+        if (this.VersionsCaptured > 256)
+            this.RowVersions = new();
+        this.VersionsCaptured = 0;
+    }
 
     /// <summary>
     /// Monotonic counter bumped by every <see cref="Insert"/>,
