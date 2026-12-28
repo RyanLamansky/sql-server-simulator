@@ -93,15 +93,16 @@ internal sealed class UndoLog(LobReclamation? reclamation)
     /// with <paramref name="temporaryTables"/> — created or dropped a temporary
     /// table: what <c>DBCC OPENTRAN</c> and
     /// <c>sys.dm_tran_database_transactions</c> ask of another session's
-    /// transaction. Walked by index, since that session may be appending
-    /// meanwhile.
+    /// transaction. That session may be appending or rolling back meanwhile, so
+    /// the entries are walked as they stood, one it has yet to store skipped.
     /// </summary>
     public int Changes(HashSet<Heap> heaps, bool temporaryTables)
     {
         var changes = 0;
-        for (var i = 0; i < this.entries.Count; i++)
+        foreach (var stored in System.Runtime.InteropServices.CollectionsMarshal.AsSpan(this.entries))
         {
-            var entry = this.entries[i];
+            if (stored is not { } entry)
+                continue;
             if (entry.AffectedHeap is { } heap
                 ? heaps.Contains(heap)
                 : temporaryTables && entry is TempTableCreation or TempTableRemoval or LocalTempTableCreation or LocalTempTableRemoval)

@@ -83,7 +83,13 @@ internal readonly struct ExecuteAsGuard(string? databaseName = null, bool noReve
 /// </remarks>
 internal sealed class SessionSecurityContext(SecurityPrincipalFrame baseFrame, string originalLoginName)
 {
-    private readonly List<SecurityPrincipalFrame> impersonation = [];
+    /// <summary>
+    /// The base identity, then the impersonation frames above it. Replaced
+    /// whole on each change, since other sessions' views of this one
+    /// (<c>sys.dm_exec_sessions</c>, <c>sys.dm_exec_requests</c>) read whom it
+    /// runs as while it changes.
+    /// </summary>
+    private volatile SecurityPrincipalFrame[] frames = [baseFrame];
 
     /// <summary>The session's original login, before any impersonation — the value <c>ORIGINAL_LOGIN()</c> reports.</summary>
     public readonly string OriginalLoginName = originalLoginName;
@@ -105,7 +111,7 @@ internal sealed class SessionSecurityContext(SecurityPrincipalFrame baseFrame, s
 #if DEBUG
             PlanCacheCaptureAudit.NotePrincipalRead(this);
 #endif
-            return this.impersonation.Count > 0 ? this.impersonation[^1] : baseFrame;
+            return this.frames[^1];
         }
     }
 
@@ -145,7 +151,7 @@ internal sealed class SessionSecurityContext(SecurityPrincipalFrame baseFrame, s
     public bool EffectiveIsDbo => this.Effective.DatabasePrincipalId == Database.DboPrincipalId;
 
     /// <summary>Current impersonation-stack depth, captured on module entry so the matching exit can unwind exactly its own frames.</summary>
-    public int ImpersonationDepth => this.impersonation.Count;
+    public int ImpersonationDepth => this.frames.Length - 1;
 
     /// <summary>
     /// How many frames at the bottom of the stack a batch's own <c>EXECUTE
@@ -162,19 +168,19 @@ internal sealed class SessionSecurityContext(SecurityPrincipalFrame baseFrame, s
     /// </summary>
     public SecurityPrincipalFrame[]? TakeRequestFrames()
     {
-        var count = this.impersonation.Count - this.SessionFrames;
-        if (count <= 0)
+        var kept = this.SessionFrames + 1;
+        var all = this.frames;
+        if (all.Length <= kept)
             return null;
-        var frames = this.impersonation.GetRange(this.SessionFrames, count).ToArray();
-        this.impersonation.RemoveRange(this.SessionFrames, count);
+        this.frames = all[..kept];
         this.Generation++;
-        return frames;
+        return all[kept..];
     }
 
     /// <summary>Puts back the frames <see cref="TakeRequestFrames"/> took, for the request resuming.</summary>
     public void RestoreRequestFrames(SecurityPrincipalFrame[] frames)
     {
-        this.impersonation.AddRange(frames);
+        this.frames = [.. this.frames, .. frames];
         this.Generation++;
     }
 
@@ -204,8 +210,8 @@ internal sealed class SessionSecurityContext(SecurityPrincipalFrame baseFrame, s
     /// </summary>
     public void SetApplicationRole(string roleName, int rolePrincipalId, string loginName, byte[]? cookie)
     {
-        this.preApplicationRoleFrame = baseFrame;
-        baseFrame = new SecurityPrincipalFrame(rolePrincipalId, roleName, loginName, isDatabaseScoped: true);
+        this.preApplicationRoleFrame = this.frames[0];
+        this.frames = [new SecurityPrincipalFrame(rolePrincipalId, roleName, loginName, isDatabaseScoped: true), .. this.frames[1..]];
         this.Generation++;
         this.ApplicationRoleName = roleName;
         this.ApplicationRoleCookie = cookie;
@@ -226,7 +232,7 @@ internal sealed class SessionSecurityContext(SecurityPrincipalFrame baseFrame, s
         {
             return false;
         }
-        baseFrame = this.preApplicationRoleFrame;
+        this.frames = [this.preApplicationRoleFrame, .. this.frames[1..]];
         this.Generation++;
         this.ApplicationRoleName = null;
         this.ApplicationRoleCookie = null;
@@ -245,21 +251,21 @@ internal sealed class SessionSecurityContext(SecurityPrincipalFrame baseFrame, s
         // An impersonating session rebinds the frame in effect, keeping its
         // login and the guard its REVERT answers to (probed 2026-10-04 against
         // SQL Server 2025: EXECUTE AS USER then USE master answers guest).
-        if (this.impersonation.Count > 0)
-        {
-            var top = this.impersonation[^1];
-            this.impersonation[^1] = new SecurityPrincipalFrame(principal.PrincipalId, principal.Name, top.LoginName, top.IsDatabaseScoped, top.Guard, top.HomePrincipalName);
-            this.Generation++;
-            return;
-        }
-        baseFrame = new SecurityPrincipalFrame(principal.PrincipalId, principal.Name, baseFrame.LoginName);
+        var top = this.frames[^1];
+        this.frames =
+        [
+            .. this.frames.AsSpan(..^1),
+            this.ImpersonationDepth > 0
+                ? new SecurityPrincipalFrame(principal.PrincipalId, principal.Name, top.LoginName, top.IsDatabaseScoped, top.Guard, top.HomePrincipalName)
+                : new SecurityPrincipalFrame(principal.PrincipalId, principal.Name, top.LoginName),
+        ];
         this.Generation++;
     }
 
     /// <summary>Pushes one impersonation frame (<c>EXECUTE AS</c> or a module's <c>WITH EXECUTE AS</c>).</summary>
     public void Push(SecurityPrincipalFrame frame)
     {
-        this.impersonation.Add(frame);
+        this.frames = [.. this.frames, frame];
         this.Generation++;
     }
 
@@ -272,9 +278,9 @@ internal sealed class SessionSecurityContext(SecurityPrincipalFrame baseFrame, s
     /// </summary>
     public void Revert(string currentDatabase, byte[]? cookie)
     {
-        if (this.impersonation.Count == 0)
+        if (this.ImpersonationDepth == 0)
             return;
-        var guard = this.impersonation[^1].Guard;
+        var guard = this.frames[^1].Guard;
         if (guard.Module)
             return;
         if (guard.DatabaseName is { } database && !BuiltInToken.Comparer.Equals(database, currentDatabase))
@@ -283,19 +289,17 @@ internal sealed class SessionSecurityContext(SecurityPrincipalFrame baseFrame, s
             throw SimulatedSqlException.RevertOfNonRevertibleContext();
         if (guard.Cookie is { } issued ? cookie is null || !issued.AsSpan().SequenceEqual(cookie) : cookie is not null)
             throw SimulatedSqlException.RevertNeedsMatchingCookie();
-        this.impersonation.RemoveAt(this.impersonation.Count - 1);
-        this.SessionFrames = Math.Min(this.SessionFrames, this.impersonation.Count);
-        this.Generation++;
+        this.RevertTo(this.ImpersonationDepth - 1);
     }
 
     /// <summary>Unwinds the stack back to <paramref name="depth"/> frames — the module-exit revert that survives a body that left frames pushed.</summary>
     public void RevertTo(int depth)
     {
-        while (this.impersonation.Count > depth)
+        if (this.ImpersonationDepth > depth)
         {
-            this.impersonation.RemoveAt(this.impersonation.Count - 1);
+            this.frames = this.frames[..(depth + 1)];
             this.Generation++;
         }
-        this.SessionFrames = Math.Min(this.SessionFrames, this.impersonation.Count);
+        this.SessionFrames = Math.Min(this.SessionFrames, this.ImpersonationDepth);
     }
 }

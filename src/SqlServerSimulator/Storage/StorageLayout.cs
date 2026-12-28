@@ -144,8 +144,12 @@ internal sealed class StorageLayout
         }
     }
 
-    /// <summary>Whether <paramref name="raised"/> is what reading a row by columns it wasn't written under raises.</summary>
-    public static bool IsTorn(Exception raised) => raised is InvalidDataException or ArgumentException or IndexOutOfRangeException;
+    /// <summary>
+    /// Whether <paramref name="raised"/> is what reading a row by columns it
+    /// wasn't written under raises, or reading again a page a <c>TRUNCATE</c>
+    /// has taken away since.
+    /// </summary>
+    public static bool IsTorn(Exception raised) => raised is InvalidDataException or ArgumentException or IndexOutOfRangeException or NullReferenceException;
 
     private static RowsetFigures[] Empty(PartitionPlacement? placement)
     {

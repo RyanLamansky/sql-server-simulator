@@ -555,7 +555,7 @@ partial class Simulation
         }
         else if (batch.Connection.Cursors.TryGetValue(reference.Name, out removed!))
         {
-            _ = batch.Connection.Cursors.Remove(reference.Name);
+            _ = batch.Connection.Cursors.TryRemove(reference.Name, out _);
         }
         else
         {
@@ -845,10 +845,8 @@ partial class Simulation
     /// </summary>
     private static void DeclareCursorInScope(BatchContext batch, string name, Cursor cursor, bool local)
     {
-        var scope = local ? (batch.LocalCursors ??= new(BuiltInToken.Comparer)) : batch.Connection.Cursors;
-        if (scope.ContainsKey(name))
+        if (!(local ? (batch.LocalCursors ??= new(BuiltInToken.Comparer)).TryAdd(name, cursor) : batch.Connection.Cursors.TryAdd(name, cursor)))
             throw SimulatedSqlException.CursorAlreadyExists(name);
-        scope[name] = cursor;
         if (local)
         {
             batch.Connection.FrameCursors[cursor] = name;

@@ -126,7 +126,7 @@ partial class Simulation
         }
         catch (SimulatedSqlException failure) when (!connection.ExecutionCancellationRequested)
         {
-            _ = connection.Cursors.Remove(name);
+            _ = connection.Cursors.TryRemove(name, out _);
             var notOpened = preparing ? SimulatedSqlException.StatementsCouldNotBePrepared() : SimulatedSqlException.ApiCursorNotDeclared();
             opening.Error = SimulatedSqlException.Aggregate([failure, AtProcedureLine(notOpened, procedure, 1)]);
             opening.ReturnStatus = preparing ? notOpened.Number : failure.Number;
@@ -141,7 +141,7 @@ partial class Simulation
         {
             if (cursor.IsOpen)
                 cursor.Close(connection);
-            _ = connection.Cursors.Remove(name);
+            _ = connection.Cursors.TryRemove(name, out _);
             opening.Error = SimulatedSqlException.Aggregate([
                 AtProcedureLine(SimulatedSqlException.ApiCursorNotAcceptable(), procedure, 1),
                 AtProcedureLine(SimulatedSqlException.ApiCursorNotDeclared(), procedure, 1)]);
@@ -366,9 +366,9 @@ partial class Simulation
             return AtProcedureLine(SimulatedSqlException.ApiCursorHandleInvalid("sp_cursorclose", handle), "sp_cursorclose", 1);
         if (api.Cursor.IsOpen)
             api.Cursor.Close(connection);
-        _ = connection.Cursors.Remove(api.InternalName);
+        _ = connection.Cursors.TryRemove(api.InternalName, out _);
         if (api.Alias is { } alias)
-            _ = connection.Cursors.Remove(alias);
+            _ = connection.Cursors.TryRemove(alias, out _);
         return null;
     }
 
@@ -405,7 +405,7 @@ partial class Simulation
                     break;
                 }
                 if (api.Alias is { } previous)
-                    _ = connection.Cursors.Remove(previous);
+                    _ = connection.Cursors.TryRemove(previous, out _);
                 api.Alias = value.CoerceTo(SqlType.NVarchar).AsString;
                 connection.Cursors[api.Alias] = api.Cursor;
                 break;

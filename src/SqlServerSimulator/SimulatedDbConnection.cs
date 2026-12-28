@@ -1754,7 +1754,7 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
             // An API cursor may go by the name sp_cursoroption gave it too.
             string[] names = [.. this.Cursors.Where(entry => ReferenceEquals(entry.Value, cursor)).Select(static entry => entry.Key)];
             foreach (var name in names)
-                _ = this.Cursors.Remove(name);
+                _ = this.Cursors.TryRemove(name, out _);
             if (names.Length != 0 && cursor.VariableRefCount == 0)
                 cursor.ReleaseScrollLocks(this);
             if (this.ApiCursors.TryGetValue(cursor.Handle, out var api) && ReferenceEquals(api.Cursor, cursor))
@@ -2842,7 +2842,7 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
     /// collapses SQL Server's GLOBAL/LOCAL cursor-scope distinction into this
     /// single per-connection map.
     /// </summary>
-    internal readonly Dictionary<string, Cursor> Cursors = new(BuiltInToken.Comparer);
+    internal readonly ConcurrentDictionary<string, Cursor> Cursors = new(concurrencyLevel: 1, capacity: 0, BuiltInToken.Comparer);
 
     /// <summary>
     /// The session's live LOCAL cursors and cursor-variable cursors, each with
@@ -3356,7 +3356,7 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
         lock (this.OpenMasterKeys)
             this.OpenMasterKeys.Clear();
         // The open GLOBAL cursors may still hold SCROLL_LOCKS locks.
-        foreach (var cursor in this.Cursors.Values)
+        foreach (var (_, cursor) in this.Cursors)
             cursor.ReleaseScrollLocks(this);
         this.Cursors.Clear();
         this.FrameCursors.Clear();
