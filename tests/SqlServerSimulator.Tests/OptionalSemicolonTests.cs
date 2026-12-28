@@ -91,6 +91,19 @@ public sealed class OptionalSemicolonTests
         AreEqual(-1, conn.CreateCommand(";;").ExecuteNonQuery());
     }
 
+    /// <summary>A FROM of a later statement, <c>FETCH NEXT FROM c</c>, is none of a query's written without one.</summary>
+    [TestMethod]
+    [DataRow("create function f () returns int as begin declare @v int = 1 declare c cursor local for select 5 where 1 = 1 open c fetch next from c into @v return @v end", "select dbo.f()", 5)]
+    [DataRow("create table t (a int)", "declare @r int = 4 select @r = 7 where 1 = 1 truncate table t select @r from (values (1)) q (a)", 7)]
+    [DataRow("create table t (a int)", "declare @v int declare c cursor local for select 6 open c fetch next from c into @v close c deallocate c select @v", 6)]
+    [DataRow("create table t (a int)", "declare @v int select @v = case when 1 = 1 then 8 else 9 end from (values (1)) q (a) select @v", 8)]
+    public void SelectWithoutFrom_LeavesTheNextStatementsFromAlone(string setup, string sql, int expected)
+    {
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery(setup);
+        AreEqual(expected, simulation.ExecuteScalar(sql));
+    }
+
     [TestMethod]
     public void CteAtBatchStart_NoSemicolonNeeded()
         => AreEqual(1, ExecuteScalar<int>("with cte as (select 1 as x) select x from cte"));

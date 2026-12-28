@@ -57,10 +57,14 @@ internal sealed partial class Selection
                         return context.SaveCheckpoint();
                     case ReservedKeyword { Keyword: Keyword.Union or Keyword.Except or Keyword.Intersect } when parenDepth == 0:
                         return null;
-                    // A statement keyword outside parentheses starts the next
-                    // statement of a batch written without semicolons, whose
-                    // FROM isn't this one's.
-                    case ReservedKeyword { Keyword: Keyword.Select or Keyword.Insert or Keyword.Update or Keyword.Delete or Keyword.Merge or Keyword.Declare or Keyword.Set or Keyword.If or Keyword.While or Keyword.Exec or Keyword.Execute or Keyword.Print } when parenDepth == 0:
+                    // A FROM comes ahead of the WHERE, and a statement keyword
+                    // outside parentheses starts the next statement of a batch
+                    // written without semicolons, whose FROM isn't this one's
+                    // (`FETCH NEXT FROM c`); a CASE has its own ELSE and END,
+                    // and a function's clause may be a WITH.
+                    case ReservedKeyword { Keyword: Keyword.Where } when parenDepth == 0:
+                        return null;
+                    case ReservedKeyword { Keyword: not (Keyword.Else or Keyword.End or Keyword.With) } when parenDepth == 0 && Simulation.IsStatementBoundary(context.Token):
                         return null;
                 }
 
