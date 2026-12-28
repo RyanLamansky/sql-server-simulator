@@ -543,7 +543,7 @@ The two deadlines keep their own errors: `SET LOCK_TIMEOUT` elapsing is Msg 1222
 | `READPAST`                        | Skip rows another connection holds incompatibly instead of waiting — the row-X a writer holds, and the row-U / row-X the `UPDLOCK` / `XLOCK` pairing meets, or [a write's target read](#a-writers-target-read). |
 | `TABLOCK`                         | Reader: table-S, or table-X to the transaction's end beside `UPDLOCK` or `XLOCK` at any level (probed 2026-10-09 against SQL Server 2025); Writer: table-X. Skip row-level. |
 | `TABLOCKX`                        | Take table-X regardless of direction.          |
-| `READCOMMITTED`                   | The default READ COMMITTED read — versioned under `READ_COMMITTED_SNAPSHOT`. |
+| `READCOMMITTED`                   | The default READ COMMITTED read — versioned under `READ_COMMITTED_SNAPSHOT`, and in a SNAPSHOT transaction a locking one without it. |
 | `READCOMMITTEDLOCK`               | A locking READ COMMITTED read, under `READ_COMMITTED_SNAPSHOT` too. |
 | `ROWLOCK`                         | Parse-and-discard (row-level is default). |
 | `PAGLOCK`                         | Lock the pages the rows are on in place of the rows ([Page locks](#page-locks-paglock)). |
@@ -572,6 +572,11 @@ Per-isolation reader behavior:
 | `SNAPSHOT`         | Reads at the transaction's snapshot (see [Snapshot isolation + MVCC](#snapshot-isolation--mvcc)), holding the Sch-S its name took and no IS. |
 
 A `READCOMMITTED` or `READCOMMITTEDLOCK` hint reads its table at READ COMMITTED under a `REPEATABLE READ` or `SERIALIZABLE` session, keeping no row or range lock past the row (probed 2026-10-08 against SQL Server 2025).
+`REPEATABLEREAD` reads its table at REPEATABLE READ under a `SERIALIZABLE` session, keeping its rows and no range.
+Any of the three on the table a write changes leaves a `SERIALIZABLE` transaction the X of the rows it writes alone, which is how a queue is read under `TransactionScope`'s default level: `DELETE TOP (1) FROM q WITH (READCOMMITTED, READPAST)` (probed 2026-12-28 against SQL Server 2025, `tools/concurrency`, `level-hints`).
+An `UPDLOCK` beside `READCOMMITTED` or `READCOMMITTEDLOCK` voids it, so `UPDATE … WITH (UPDLOCK, READCOMMITTED)` of a missing key still keeps a second upsert out, while an `XLOCK` doesn't (`TableHintInfo.NamedLevel`).
+A write through a view counts the hints in its body beside its own (`View.TargetHints`), so an `UPDLOCK` there voids a `READCOMMITTED` on the reference, a `SERIALIZABLE` there locks the range at any level, and two levels that differ are Msg 4138.
+In a `SNAPSHOT` transaction a hint naming a level takes the read out of the snapshot: it reads by that level's rules, whatever has been committed or redefined since, and fixes no snapshot, save a `READCOMMITTED` read that `READ_COMMITTED_SNAPSHOT` versions (`DataLockPlan.LeavesSnapshot`).
 
 Real's READ COMMITTED read takes no row lock on a page holding no uncommitted change, so it reads past a row another transaction locked `WITH (XLOCK)` without changing it.
 The probe here passes a row-X or `RangeX-X` holder whose transaction began after the table's last change (`ChangedWhileOpen`), and waits on any other.
@@ -925,6 +930,8 @@ Divergences:
 - **Where `READPAST` passes a row follows real's plan**, which the simulator doesn't have: real waits, where the write here passes the row, when it reads a nonclustered index whose entry nobody holds and then writes the row — a scan of an index narrower than the table, a nonclustered key over a heap — or when a CTE's own `WHERE` is the seek of the clustered key (probed 2026-12-25 against SQL Server 2025);
 - **`READPAST` through a join view or a partitioned view**, in its body or on its name, waits as a write without the hint does — not modeled yet;
 - **`READPAST` on the name of a view or CTE** passes locked rows of the table written alone, where real's reaches every table the body reads, its subqueries' included (probed 2026-12-25 against SQL Server 2025) — not modeled yet;
+- **A joined write naming its target twice**, with a level hint on the other name, locks the target's range under `SERIALIZABLE`, where real reads through the hinted name and locks none (probed 2026-12-28 against SQL Server 2025);
+- **`READPAST` under `SERIALIZABLE` or `SNAPSHOT`** is refused with Msg 650 on a write wholly through a seek of the clustered key too, where real, which reads nothing there to refuse, writes the row or waits for it (probed 2026-12-28 against SQL Server 2025);
 - **`READPAST` under `READ UNCOMMITTED`** is taken on a write's own target, and refused with Msg 650 on its source in a `FROM` or CTE, where real, reading a write's target at `READ COMMITTED`, takes both;
 - **The partner row's S** — real holds S on the row of the other source while it waits on the target where it read that row by a single-row seek (probed 2026-10-07 against SQL Server 2025: `WHERE c1.k = 5` or `WHERE d1.k = 5` over `c1 JOIN d1 ON c1.k = d1.k` hold the partner key's S), and none where it scanned the partner; the simulator's READ COMMITTED read of the partner holds nothing by then.
 - **A non-joining row**: the joined forms wait only on rows that join, where real's scan of a target it can't seek — a heap, an unindexed join column — waits on every row another session holds; the outcome is the same.

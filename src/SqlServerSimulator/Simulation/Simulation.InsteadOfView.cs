@@ -44,7 +44,7 @@ partial class Simulation
         View view,
         List<(string? ColumnName, Expression Expr)> rawAssignments,
         Selection.DmlTopLimit? top,
-        bool serializableHint,
+        bool? serializableHint,
         Selection.PreParsedFrom? from = null)
     {
         var batch = context.Batch;
@@ -165,7 +165,7 @@ partial class Simulation
         MultiPartName targetName,
         View view,
         Selection.DmlTopLimit? top,
-        bool serializableHint,
+        bool? serializableHint,
         Selection.PreParsedFrom? from = null)
     {
         var batch = context.Batch;

@@ -23,7 +23,8 @@ internal readonly struct DataLockPlan(
     PagePosition? pages = null,
     bool heldByStatement = false,
     CursorReadSite? site = null,
-    TargetRead? target = null, long? writeTargetSnapshot = null)
+    TargetRead? target = null, long? writeTargetSnapshot = null,
+    bool leavesSnapshot = false)
 {
     /// <summary>
     /// Lock mode to acquire per touched row, or <c>null</c> when no row-
@@ -131,11 +132,23 @@ internal readonly struct DataLockPlan(
 
     /// <summary>This plan, bound at <paramref name="site"/>.</summary>
     public DataLockPlan At(CursorReadSite site) =>
-        new(this.RowMode, this.RowTxScoped, this.SkipBlockedRows, this.NoLockReader, this.SerializableRangeMode, this.Fence, this.LockingRead, this.SnapshotConflictCheck, this.WriteTargetAddresses, this.Pages, this.HeldByStatement, site);
+        new(this.RowMode, this.RowTxScoped, this.SkipBlockedRows, this.NoLockReader, this.SerializableRangeMode, this.Fence, this.LockingRead, this.SnapshotConflictCheck, this.WriteTargetAddresses, this.Pages, this.HeldByStatement, site, leavesSnapshot: this.LeavesSnapshot);
 
     /// <summary>This plan with <see cref="LockingRead"/> and <see cref="SnapshotConflictCheck"/> set as given.</summary>
     public DataLockPlan WithVersioningRule(bool lockingRead, bool snapshotConflictCheck) =>
         new(this.RowMode, this.RowTxScoped, this.SkipBlockedRows, this.NoLockReader, this.SerializableRangeMode, this.Fence, lockingRead, snapshotConflictCheck, this.WriteTargetAddresses, this.Pages, writeTargetSnapshot: this.WriteTargetSnapshot);
+
+    /// <summary>
+    /// The read is one of a <c>SNAPSHOT</c> transaction whose hint names a level
+    /// (<c>Selection.TableHintInfo.NamedLevel</c>): it reads by that level's
+    /// rules, neither at the transaction's snapshot nor fixing it (probed
+    /// 2026-12-28 against SQL Server 2025).
+    /// </summary>
+    public readonly bool LeavesSnapshot = leavesSnapshot;
+
+    /// <summary>This plan with <see cref="LeavesSnapshot"/> set.</summary>
+    public DataLockPlan LeavingSnapshot() =>
+        new(this.RowMode, this.RowTxScoped, this.SkipBlockedRows, this.NoLockReader, this.SerializableRangeMode, this.Fence, this.LockingRead, this.SnapshotConflictCheck, this.WriteTargetAddresses, this.Pages, leavesSnapshot: true);
 
     /// <summary>
     /// Whether the row locks go with the statement rather than its

@@ -130,14 +130,14 @@ partial class Simulation
         // alias-then-hint. Legacy bare-paren form is rejected. Table-
         // variable targets reject hints — skip the parser for `@t`.
         context.MoveNextRequired();
-        var serializableHint = false;
+        bool? serializableHint = null;
         var targetHints = default(Selection.TableHintInfo);
         if (!BatchContext.IsTableVariableName(destinationName))
         {
             targetHints = Selection.ParseOptionalTableHints(context, allowLegacyParenForm: false);
             Selection.ValidateDmlTargetHints(targetHints, destinationName.ToString(), "MERGE");
             Selection.ValidateIndexHintArguments(context.Batch.CurrentDatabase.Collation, targetHints, destinationTable, Selection.IndexHintTableName(destinationName, destinationTable));
-            serializableHint = targetHints.Serializable;
+            serializableHint = SerializesWrite(targetHints, sourceView);
         }
         // Acquire table-IX on the MERGE target; row-X on each
         // affected row at mutation time.
@@ -361,7 +361,7 @@ partial class Simulation
         List<WhenClause> whenClauses,
         DataMask?[]? writeMasks,
         OutputProjection? output,
-        bool serializableHint,
+        bool? serializableHint,
         View? viewRowsTarget,
         JoinViewMergePlan? joinWrite,
         Selection.DmlTopLimit? top,
@@ -391,7 +391,7 @@ partial class Simulation
         /// <summary>See <see cref="MergeWriteMasks"/>.</summary>
         public readonly DataMask?[]? WriteMasks = writeMasks;
         public readonly OutputProjection? Output = output;
-        public readonly bool SerializableHint = serializableHint;
+        public readonly bool? SerializableHint = serializableHint;
         public readonly View? ViewRowsTarget = viewRowsTarget;
         public readonly JoinViewMergePlan? JoinWrite = joinWrite;
         public readonly Selection.DmlTopLimit? Top = top;

@@ -207,7 +207,7 @@ partial class Simulation
         // Refused as the statement runs, at the levels whose reads keep what
         // they read or read versions; a write under READ UNCOMMITTED reads its
         // target at READ COMMITTED (probed 2026-12-25 against SQL Server 2025).
-        if (hints.ReadPast && !batch.IsSkipping && !(hints.ReadCommitted || hints.ReadCommittedLock || hints.Repeatable)
+        if (hints.ReadPast && !batch.IsSkipping && hints.NamedLevel is null
             && batch.Connection.SessionIsolationLevel is System.Data.IsolationLevel.Serializable or System.Data.IsolationLevel.Snapshot)
         {
             throw SimulatedSqlException.ReadPastOutsideReadCommitted();

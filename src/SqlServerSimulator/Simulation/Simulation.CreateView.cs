@@ -268,6 +268,7 @@ partial class Simulation
             IsWindowed = IsWindowedBody(bodySelection),
             ReadsPastLocks = ReadsPastLocks(bodySelection),
             BodyReadsPast = BodyReadsPast(bodySelection),
+            TargetHints = TargetHints(bodySelection),
             VolatileColumns = bodySelection.VolatileColumns,
             UpstreamView = upstreamView,
             UpstreamColumnOrdinals = upstreamOrdinals,

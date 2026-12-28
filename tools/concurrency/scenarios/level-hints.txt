@@ -1,0 +1,194 @@
+-- A level hint on a table in a transaction at another level: what a write or read of it locks, and what a read sees
+@level: serializable = serializable
+@level: snapshot = snapshot
+@level: repeatable read = repeatable read
+@hint: readcommitted = with (readcommitted)
+@hint: readcommittedlock = with (readcommittedlock)
+@hint: repeatableread = with (repeatableread)
+@w: delete range = delete q {hint} where id >= 3
+@w: delete top = delete top (1) from q {hint} where id >= 3
+@w: delete scan = delete q {hint} where v = 3
+@w: update point = update q {hint} set v = 8 where id = 3
+@w: update missing = update q {hint} set v = 8 where id = 7
+@w: select range = select id from q {hint} where id >= 3
+@w: update joined = update q set v = 8 from q {hint} join (values (3), (7)) x (k) on q.id = x.k
+@w: merge = merge q {hint} using (values (3), (7)) x (k) on q.id = x.k when matched then update set v = 8;
+
+## locks, {level}, {w}, {hint}
+S: alter database current set allow_snapshot_isolation on
+S: create table q (id int not null primary key, v int not null); insert q values (1, 1), (2, 2), (3, 3), (4, 4)
+B: set transaction isolation level {level}; begin tran; {w}
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+B: rollback
+
+@r: select range = select id, v from q {hint} where id >= 2
+@r: select point = select id, v from q {hint} where id = 2
+## read beside a write, {level}, {r}, {hint}
+S: alter database current set allow_snapshot_isolation on
+S: create table q (id int not null primary key, v int not null); insert q values (1, 1), (2, 2), (3, 3), (4, 4)
+A: begin tran; update q set v = 9 where id = 2
+B: set lock_timeout 0; set transaction isolation level {level}; begin tran; {r}
+B: if @@trancount > 0 rollback
+A: rollback
+
+-- READPAST at each level
+@rlevel: serializable = serializable
+@rlevel: snapshot = snapshot
+@rlevel: read uncommitted = read uncommitted
+@rlevel: repeatable read = repeatable read
+@rw: select = select id from q with (readpast) where id >= 2
+@rw: select point = select id from q with (readpast) where id = 3
+@rw: select updlock = select top (1) id from q with (updlock, readpast) where id >= 2
+@rw: select rc hint = select id from q with (readcommitted, readpast) where id >= 2
+@rw: select rc lock hint = select id from q with (readcommittedlock, readpast) where id >= 2
+@rw: delete top range = delete top (1) from q with (readpast) output deleted.id where id >= 2
+@rw: delete top all = delete top (1) from q with (readpast) output deleted.id
+@rw: delete other column = delete q with (readpast) output deleted.id where v = 3
+@rw: delete top rc hint = delete top (1) from q with (readcommitted, readpast) output deleted.id where id >= 2
+@rw: update top range = update top (1) q with (rowlock, readpast) set v = 8 output inserted.id where id >= 2
+@rw: update cte = with c as (select top (1) * from q with (updlock, readpast) order by id) update c set v = 8 output inserted.id
+@rw: merge = merge q with (readpast) using (values (3)) x (k) on q.id = x.k when matched then update set v = 8 output inserted.id;
+@rw: insert = insert q with (readpast) output inserted.id values (9, 9)
+
+## {rlevel}, {rw}
+S: alter database current set allow_snapshot_isolation on
+S: create table q (id int not null primary key, v int not null); insert q values (1, 1), (2, 2), (3, 3), (4, 4)
+A: begin tran; update q set v = 9 where id = 2
+B: set lock_timeout 0; set transaction isolation level {rlevel}; begin tran; {rw}
+B: if @@trancount > 0 rollback
+A: rollback
+
+@klevel: serializable = serializable
+@klevel: snapshot = snapshot
+@kw: delete point = delete q with (readpast) output deleted.id where id = 3
+@kw: delete range = delete q with (readpast) output deleted.id where id >= 3
+@kw: update point = update q with (readpast) set v = 8 output inserted.id where id = 3
+@kw: delete joined = delete q output deleted.id from q with (readpast) join (values (3)) x (k) on q.id = x.k
+## sought by the key, {klevel}, {kw}
+known: a write wholly through its seek reads nothing to refuse on real (docs/locking.md, Divergences)
+S: alter database current set allow_snapshot_isolation on
+S: create table q (id int not null primary key, v int not null); insert q values (1, 1), (2, 2), (3, 3), (4, 4)
+A: begin tran; update q set v = 9 where id = 2
+B: set lock_timeout 0; set transaction isolation level {klevel}; begin tran; {kw}
+B: if @@trancount > 0 rollback
+A: rollback
+
+-- A level hint beside another
+@ulevel: serializable = serializable
+@ulevel: repeatable read = repeatable read
+@lv: readcommitted = readcommitted
+@lv: readcommittedlock = readcommittedlock
+@lv: repeatableread = repeatableread
+@also: updlock = , updlock
+@also: xlock = , xlock
+@also: rowlock = , rowlock
+@also: paglock = , paglock
+@also: readpast = , readpast
+@uw: update = update q with ({lv}{also}) set v = 8 where id = 7
+@uw: delete range = delete q with ({lv}{also}) where id >= 4
+@uw: select = select id from q with ({lv}{also}) where id >= 4
+@uw: merge = merge q with ({lv}{also}) using (values (7)) x (k) on q.id = x.k when matched then update set v = 8;
+## {ulevel}, {uw}, {lv}, {also}
+S: create table q (id int not null primary key, v int not null); insert q values (1, 1), (2, 2), (3, 3), (4, 4)
+B: set transaction isolation level {ulevel}; begin tran; {uw}
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+B: rollback
+
+@ulv: readcommitted = readcommitted
+## upsert of a missing key, {ulv}
+S: create table q (id int not null primary key, v int not null); insert q values (1, 1), (9, 9)
+A: set transaction isolation level serializable; begin tran; update q with ({ulv}) set v = 8 where id = 4
+B: set lock_timeout 0; set transaction isolation level serializable; begin tran; update q with ({ulv}) set v = 8 where id = 4
+A: insert q values (4, 4)
+A: commit
+B: if @@trancount > 0 rollback
+
+-- as above, held up at the UPDATE, which the scenario shows by its rows
+## upsert of a missing key, updlock beside the level
+S: create table q (id int not null primary key, v int not null); insert q values (1, 1), (9, 9)
+A: set transaction isolation level serializable; begin tran; update q with (updlock, readcommitted) set v = 8 where id = 4
+B: set lock_timeout 0; set transaction isolation level serializable; begin tran; begin try update q with (updlock, readcommitted) set v = 8 where id = 4 end try begin catch select error_number() end catch
+A: insert q values (4, 4)
+A: commit
+B: if @@trancount > 0 rollback
+
+@twice: hint on the target = from q a with (readcommitted) join q b on b.id = a.id
+## a target named twice, {twice}
+S: create table q (id int not null primary key, v int not null); insert q values (1, 1), (9, 9)
+A: set transaction isolation level serializable; begin tran; update a set v = 8 {twice} where a.id = 4
+B: set lock_timeout 0; insert q values (4, 4)
+A: rollback
+
+## a target named twice, the hint on the other
+known: the target's range is locked where real reads through the hinted name alone (docs/locking.md, Divergences)
+S: create table q (id int not null primary key, v int not null); insert q values (1, 1), (9, 9)
+A: set transaction isolation level serializable; begin tran; update a set v = 8 from q a join q b with (readcommitted) on b.id = a.id where a.id = 4
+B: set lock_timeout 0; insert q values (4, 4)
+A: rollback
+
+@qlv: readcommitted, updlock = readcommitted, updlock
+@qlv: readcommitted, xlock = readcommitted, xlock
+@qlv: repeatableread, updlock = repeatableread, updlock
+## READPAST beside a voided level, {qlv}
+S: create table q (id int not null primary key, v int not null); insert q values (1, 1), (2, 2), (3, 3)
+A: begin tran; update q set v = 9 where id = 1
+B: set lock_timeout 0; set transaction isolation level serializable; begin tran; delete top (1) from q with ({qlv}, readpast) output deleted.id where id >= 1
+B: if @@trancount > 0 rollback
+B: set transaction isolation level serializable; begin tran; select top (1) id from q with ({qlv}, readpast) where id >= 1
+B: if @@trancount > 0 rollback
+A: rollback
+
+-- A level hint in a SNAPSHOT transaction
+@rcsi: versions off = off
+@rcsi: versions on = on
+@shint: readcommitted = readcommitted
+@shint: readcommittedlock = readcommittedlock
+@shint: repeatableread = repeatableread
+@shint: updlock = updlock
+@shint: readcommittedlock, rowlock = readcommittedlock, rowlock
+@shint: serializable = serializable
+## first read hinted, {shint}, {rcsi}
+S: alter database current set allow_snapshot_isolation on; alter database current set read_committed_snapshot {rcsi}
+S: create table q (id int not null primary key, v int not null); insert q values (1, 1), (2, 2); create table o (id int not null primary key, v int not null); insert o values (1, 1)
+B: set transaction isolation level snapshot; begin tran; select v from o with ({shint}) where id = 1
+A: update q set v = 9 where id = 2
+B: select v from q where id = 2
+B: rollback
+
+## hinted read after the snapshot, {shint}, {rcsi}
+S: alter database current set allow_snapshot_isolation on; alter database current set read_committed_snapshot {rcsi}
+S: create table q (id int not null primary key, v int not null); insert q values (1, 1), (2, 2)
+B: set transaction isolation level snapshot; begin tran; select v from q where id = 1
+A: update q set v = 9 where id = 2
+B: select v from q with ({shint}) where id = 2
+B: select v from q where id = 2
+B: rollback
+
+## hinted read after a redefinition, {shint}, {rcsi}
+S: alter database current set allow_snapshot_isolation on; alter database current set read_committed_snapshot {rcsi}
+S: create table q (id int not null primary key, v int not null); insert q values (1, 1), (2, 2); create table o (id int not null primary key, v int not null); insert o values (1, 1)
+B: set transaction isolation level snapshot; begin tran; select v from o where id = 1
+A: alter table q add w int null
+B: select v from q with ({shint}) where id = 2
+B: if @@trancount > 0 rollback
+
+-- A level hint in the body of the view a write goes through, and on the reference to it
+@vh: none =
+@vh: updlock = with (updlock)
+@vh: readcommitted = with (readcommitted)
+@vh: readcommitted, updlock = with (readcommitted, updlock)
+@vh: repeatableread = with (repeatableread)
+@vh: serializable = with (serializable)
+@rh: none =
+@rh: readcommitted = with (readcommitted)
+@rh: updlock = with (updlock)
+@vlevel: serializable = serializable
+@vlevel: read committed = read committed
+@vw: update = update w {rh} set v = v + 1 where id = 4
+@vw: delete = delete w {rh} where id = 4
+@vw: merge = merge w {rh} using (values (4)) x (k) on w.id = x.k when matched then update set v = 8;
+## through a view, {vlevel}, {vw}, body {vh}, reference {rh}
+S: create table q (id int not null primary key, v int not null); insert q values (1, 1), (9, 9); exec('create view w as select id, v from q {vh}')
+A: set transaction isolation level {vlevel}; begin tran; {vw}
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+A: if @@trancount > 0 rollback

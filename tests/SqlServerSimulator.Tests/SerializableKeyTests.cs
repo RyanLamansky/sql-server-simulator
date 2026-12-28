@@ -259,4 +259,131 @@ public sealed class SerializableKeyTests
         _ = reader.CreateCommand("set transaction isolation level serializable; declare @n int = 2; begin tran; while (select count(*) from c) = 2 and @n > 0 begin commit; begin tran; set @n -= 1 end").ExecuteNonQuery();
         _ = sim.AssertSqlError("set lock_timeout 0; insert c values (20)", 1222);
     }
+
+    /// <summary>
+    /// A hint naming a lower level on the table a write changes, or
+    /// REPEATABLEREAD on one read, locks no range in a SERIALIZABLE
+    /// transaction (probed 2026-12-28 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("delete q {0} where id >= 3", "X2")]
+    [DataRow("delete q {0} where v = 3", "X1")]
+    [DataRow("update q {0} set v = 8 where id = 7", "")]
+    [DataRow("update q set v = 8 from q {0} join (values (3), (7)) x (k) on q.id = x.k", "X1")]
+    [DataRow("merge q {0} using (values (3), (7)) x (k) on q.id = x.k when matched then update set v = 8;", "X1")]
+    public void LevelHintOnAWrite_LocksNoRange(string statement, string locks)
+    {
+        foreach (var hint in new[] { "with (readcommitted)", "with (readcommittedlock)", "with (repeatableread)" })
+        {
+            var sim = new Simulation();
+            _ = sim.ExecuteNonQuery("create table q (id int not null primary key, v int not null); insert q values (1, 1), (2, 2), (3, 3), (4, 4)");
+            using var session = sim.CreateOpenConnection();
+            _ = session.CreateCommand($"set transaction isolation level serializable; begin tran; {string.Format(System.Globalization.CultureInfo.InvariantCulture, statement, hint)}").ExecuteNonQuery();
+            Assert.AreEqual(locks, session.CreateCommand("select isnull(string_agg(concat(m, n), ' ') within group (order by m), '') from (select request_mode m, count(*) n from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by request_mode) l").ExecuteScalar(), hint);
+        }
+    }
+
+    /// <summary>The queue read a TransactionScope's default level asks for passes the rows others hold.</summary>
+    [TestMethod]
+    public void QueueUnderReadCommittedHint_PassesLockedRows()
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("create table q (id int not null primary key, v int not null); insert q values (1, 1), (2, 2), (3, 3), (4, 4)");
+        using var holder = sim.CreateOpenConnection();
+        _ = holder.CreateCommand("begin tran; update q set v = 9 where id = 2").ExecuteNonQuery();
+        using var taker = sim.CreateOpenConnection();
+        using var command = taker.CreateCommand("set lock_timeout 0; set transaction isolation level serializable; begin tran; delete top (1) from q with (readcommitted, readpast) output deleted.id where id >= 2");
+        Assert.AreEqual(3, command.ExecuteScalar());
+    }
+
+    /// <summary>READCOMMITTED in a SNAPSHOT transaction reads under locks, unless the database versions READ COMMITTED reads.</summary>
+    [TestMethod]
+    [DataRow("off", 1222)]
+    [DataRow("on", 2)]
+    public void ReadCommittedHintInASnapshot(string versions, int expected)
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches("alter database current set allow_snapshot_isolation on", $"alter database current set read_committed_snapshot {versions}", "create table q (id int not null primary key, v int not null); insert q values (2, 2)");
+        using var holder = sim.CreateOpenConnection();
+        _ = holder.CreateCommand("begin tran; update q set v = 9 where id = 2").ExecuteNonQuery();
+        const string Read = "set lock_timeout 0; set transaction isolation level snapshot; begin tran; select v from q with (readcommitted) where id = 2";
+        if (expected == 1222)
+            _ = sim.AssertSqlError(Read, 1222);
+        else
+            Assert.AreEqual(expected, sim.ExecuteScalar(Read));
+    }
+
+    /// <summary>
+    /// UPDLOCK beside READCOMMITTED voids it, and so does reading the target
+    /// under another name: the range of a missing key is locked still, or two
+    /// upserts would both insert it (probed 2026-12-28 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("update q with (updlock, readcommitted) set v = 8 where id = 4")]
+    [DataRow("update q with (readcommittedlock, updlock) set v = 8 where id = 4")]
+    [DataRow("select * from q with (updlock, readcommitted) where id = 4")]
+    [DataRow("update a set v = 8 from q a with (readcommitted) join q b on b.id = a.id where a.id = 4")]
+    public void LevelHintThatDoesNotHold_LocksTheRange(string statement)
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("create table q (id int not null primary key, v int not null); insert q values (1, 1), (9, 9)");
+        using var first = sim.CreateOpenConnection();
+        _ = first.CreateCommand($"set transaction isolation level serializable; begin tran; {statement}").ExecuteNonQuery();
+        _ = sim.AssertSqlError("set lock_timeout 0; insert q values (4, 4)", 1222);
+    }
+
+    /// <summary>
+    /// The hints in the body of a view count beside those of a write through it
+    /// (probed 2026-12-28 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("serializable", "updlock", "readcommitted", 1222)]
+    [DataRow("serializable", "readcommitted, updlock", "readcommitted", 1222)]
+    [DataRow("serializable", "readcommitted", "rowlock", 0)]
+    [DataRow("serializable", "rowlock", "readcommitted", 0)]
+    [DataRow("read committed", "serializable", "rowlock", 1222)]
+    [DataRow("serializable", "repeatableread", "readcommitted", 4138)]
+    public void LevelHintsOfAViewAndItsReference(string level, string body, string reference, int number)
+    {
+        foreach (var statement in new[] { "update w with ({0}) set v = 8 where id = 4", "delete w with ({0}) where id = 4", "merge w with ({0}) using (values (4)) x (k) on w.id = x.k when matched then update set v = 8;" })
+        {
+            var sim = new Simulation();
+            sim.ExecuteBatches("create table q (id int not null primary key, v int not null); insert q values (1, 1), (9, 9)", $"create view w as select id, v from q with ({body})");
+            using var first = sim.CreateOpenConnection();
+            using var write = first.CreateCommand($"set transaction isolation level {level}; begin tran; {string.Format(System.Globalization.CultureInfo.InvariantCulture, statement, reference)}");
+            if (number == 4138)
+            {
+                Assert.AreEqual(4138, Assert.ThrowsExactly<SimulatedSqlException>(() => write.ExecuteNonQuery()).Number, statement);
+                continue;
+            }
+            _ = write.ExecuteNonQuery();
+            if (number == 0)
+                Assert.AreEqual(1, sim.ExecuteNonQuery("set lock_timeout 0; insert q values (4, 4)"), statement);
+            else
+                _ = sim.AssertSqlError("set lock_timeout 0; insert q values (4, 4)", number);
+        }
+    }
+
+    /// <summary>
+    /// A hint naming a level takes a read out of a SNAPSHOT transaction's
+    /// snapshot, neither at it nor fixing it (probed 2026-12-28 against SQL
+    /// Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("off", "readcommitted", "9|9|9")]
+    [DataRow("off", "repeatableread", "9|9|9")]
+    [DataRow("on", "readcommittedlock", "9|9|9")]
+    [DataRow("on", "readcommitted", "2|9|2")]
+    public void LevelHintInASnapshot_ReadsByItsLevel(string versions, string hint, string expected)
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches("alter database current set allow_snapshot_isolation on", $"alter database current set read_committed_snapshot {versions}", "create table o (id int not null primary key); insert o values (1)", "create table q (id int not null primary key, v int not null); insert q values (2, 2)");
+        using var session = sim.CreateOpenConnection();
+        _ = session.CreateCommand($"set transaction isolation level snapshot; begin tran; select id from o with ({hint})").ExecuteNonQuery();
+        _ = sim.ExecuteNonQuery("update q set v = 9 where id = 2");
+        var first = session.CreateCommand("select v from q where id = 2").ExecuteScalar();
+        var hinted = session.CreateCommand($"select v from q with ({hint}) where id = 2").ExecuteScalar();
+        var after = session.CreateCommand("select v from q where id = 2").ExecuteScalar();
+        Assert.AreEqual(expected, $"{first}|{hinted}|{after}");
+    }
 }

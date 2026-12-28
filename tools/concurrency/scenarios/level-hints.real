@@ -1,0 +1,3646 @@
+## locks, serializable, delete range, readcommitted #8e56422a
+B: set transaction isolation level serializable; begin tran; delete q with (readcommitted) where id >= 3
+  B: 2 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|2]
+B: rollback
+  B: done
+
+## locks, serializable, delete range, readcommittedlock #b20b0a77
+B: set transaction isolation level serializable; begin tran; delete q with (readcommittedlock) where id >= 3
+  B: 2 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|2]
+B: rollback
+  B: done
+
+## locks, serializable, delete range, repeatableread #69df84a9
+B: set transaction isolation level serializable; begin tran; delete q with (repeatableread) where id >= 3
+  B: 2 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|2]
+B: rollback
+  B: done
+
+## locks, serializable, delete top, readcommitted #f142de28
+B: set transaction isolation level serializable; begin tran; delete top (1) from q with (readcommitted) where id >= 3
+  B: 1 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|1]
+B: rollback
+  B: done
+
+## locks, serializable, delete top, readcommittedlock #004a5a7b
+B: set transaction isolation level serializable; begin tran; delete top (1) from q with (readcommittedlock) where id >= 3
+  B: 1 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|1]
+B: rollback
+  B: done
+
+## locks, serializable, delete top, repeatableread #40a469dc
+B: set transaction isolation level serializable; begin tran; delete top (1) from q with (repeatableread) where id >= 3
+  B: 1 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|1]
+B: rollback
+  B: done
+
+## locks, serializable, delete scan, readcommitted #0fc9f8e8
+B: set transaction isolation level serializable; begin tran; delete q with (readcommitted) where v = 3
+  B: 1 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|1]
+B: rollback
+  B: done
+
+## locks, serializable, delete scan, readcommittedlock #85772aec
+B: set transaction isolation level serializable; begin tran; delete q with (readcommittedlock) where v = 3
+  B: 1 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|1]
+B: rollback
+  B: done
+
+## locks, serializable, delete scan, repeatableread #4bbe97e9
+B: set transaction isolation level serializable; begin tran; delete q with (repeatableread) where v = 3
+  B: 1 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|1]
+B: rollback
+  B: done
+
+## locks, serializable, update point, readcommitted #4d16bd8a
+B: set transaction isolation level serializable; begin tran; update q with (readcommitted) set v = 8 where id = 3
+  B: 1 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|1]
+B: rollback
+  B: done
+
+## locks, serializable, update point, readcommittedlock #8adc0b34
+B: set transaction isolation level serializable; begin tran; update q with (readcommittedlock) set v = 8 where id = 3
+  B: 1 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|1]
+B: rollback
+  B: done
+
+## locks, serializable, update point, repeatableread #32678fa2
+B: set transaction isolation level serializable; begin tran; update q with (repeatableread) set v = 8 where id = 3
+  B: 1 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|1]
+B: rollback
+  B: done
+
+## locks, serializable, update missing, readcommitted #cbb32f5c
+B: set transaction isolation level serializable; begin tran; update q with (readcommitted) set v = 8 where id = 7
+  B: 0 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## locks, serializable, update missing, readcommittedlock #a69f4fa4
+B: set transaction isolation level serializable; begin tran; update q with (readcommittedlock) set v = 8 where id = 7
+  B: 0 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## locks, serializable, update missing, repeatableread #055d5f6a
+B: set transaction isolation level serializable; begin tran; update q with (repeatableread) set v = 8 where id = 7
+  B: 0 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## locks, serializable, select range, readcommitted #4ef0cbcc
+B: set transaction isolation level serializable; begin tran; select id from q with (readcommitted) where id >= 3
+  B: 2 rows [3 4]
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## locks, serializable, select range, readcommittedlock #fbbe418c
+B: set transaction isolation level serializable; begin tran; select id from q with (readcommittedlock) where id >= 3
+  B: 2 rows [3 4]
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## locks, serializable, select range, repeatableread #2e878faf
+B: set transaction isolation level serializable; begin tran; select id from q with (repeatableread) where id >= 3
+  B: 2 rows [3 4]
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|S|2]
+B: rollback
+  B: done
+
+## locks, serializable, update joined, readcommitted #23802a94
+B: set transaction isolation level serializable; begin tran; update q set v = 8 from q with (readcommitted) join (values (3), (7)) x (k) on q.id = x.k
+  B: 1 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|1]
+B: rollback
+  B: done
+
+## locks, serializable, update joined, readcommittedlock #7669ef1d
+B: set transaction isolation level serializable; begin tran; update q set v = 8 from q with (readcommittedlock) join (values (3), (7)) x (k) on q.id = x.k
+  B: 1 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|1]
+B: rollback
+  B: done
+
+## locks, serializable, update joined, repeatableread #dfdf33a5
+B: set transaction isolation level serializable; begin tran; update q set v = 8 from q with (repeatableread) join (values (3), (7)) x (k) on q.id = x.k
+  B: 1 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|1]
+B: rollback
+  B: done
+
+## locks, serializable, merge, readcommitted #da5c68e0
+B: set transaction isolation level serializable; begin tran; merge q with (readcommitted) using (values (3), (7)) x (k) on q.id = x.k when matched then update set v = 8;
+  B: 1 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|1]
+B: rollback
+  B: done
+
+## locks, serializable, merge, readcommittedlock #889923c7
+B: set transaction isolation level serializable; begin tran; merge q with (readcommittedlock) using (values (3), (7)) x (k) on q.id = x.k when matched then update set v = 8;
+  B: 1 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|1]
+B: rollback
+  B: done
+
+## locks, serializable, merge, repeatableread #440981a8
+B: set transaction isolation level serializable; begin tran; merge q with (repeatableread) using (values (3), (7)) x (k) on q.id = x.k when matched then update set v = 8;
+  B: 1 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|1]
+B: rollback
+  B: done
+
+## locks, snapshot, delete range, readcommitted #2a63a3b8
+B: set transaction isolation level snapshot; begin tran; delete q with (readcommitted) where id >= 3
+  B: 2 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|2]
+B: rollback
+  B: done
+
+## locks, snapshot, delete range, readcommittedlock #341496fa
+B: set transaction isolation level snapshot; begin tran; delete q with (readcommittedlock) where id >= 3
+  B: 2 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|2]
+B: rollback
+  B: done
+
+## locks, snapshot, delete range, repeatableread #0abac9b8
+B: set transaction isolation level snapshot; begin tran; delete q with (repeatableread) where id >= 3
+  B: 2 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|2]
+B: rollback
+  B: done
+
+## locks, snapshot, delete top, readcommitted #4a8230f5
+B: set transaction isolation level snapshot; begin tran; delete top (1) from q with (readcommitted) where id >= 3
+  B: 1 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|1]
+B: rollback
+  B: done
+
+## locks, snapshot, delete top, readcommittedlock #30454297
+B: set transaction isolation level snapshot; begin tran; delete top (1) from q with (readcommittedlock) where id >= 3
+  B: 1 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|1]
+B: rollback
+  B: done
+
+## locks, snapshot, delete top, repeatableread #c0007664
+B: set transaction isolation level snapshot; begin tran; delete top (1) from q with (repeatableread) where id >= 3
+  B: 1 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|1]
+B: rollback
+  B: done
+
+## locks, snapshot, delete scan, readcommitted #e4d85dd1
+B: set transaction isolation level snapshot; begin tran; delete q with (readcommitted) where v = 3
+  B: 1 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|1]
+B: rollback
+  B: done
+
+## locks, snapshot, delete scan, readcommittedlock #4ae9c515
+B: set transaction isolation level snapshot; begin tran; delete q with (readcommittedlock) where v = 3
+  B: 1 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|1]
+B: rollback
+  B: done
+
+## locks, snapshot, delete scan, repeatableread #79e5650a
+B: set transaction isolation level snapshot; begin tran; delete q with (repeatableread) where v = 3
+  B: 1 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|1]
+B: rollback
+  B: done
+
+## locks, snapshot, update point, readcommitted #cde22c1c
+B: set transaction isolation level snapshot; begin tran; update q with (readcommitted) set v = 8 where id = 3
+  B: 1 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|1]
+B: rollback
+  B: done
+
+## locks, snapshot, update point, readcommittedlock #ca7f6899
+B: set transaction isolation level snapshot; begin tran; update q with (readcommittedlock) set v = 8 where id = 3
+  B: 1 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|1]
+B: rollback
+  B: done
+
+## locks, snapshot, update point, repeatableread #ee1c95b5
+B: set transaction isolation level snapshot; begin tran; update q with (repeatableread) set v = 8 where id = 3
+  B: 1 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|1]
+B: rollback
+  B: done
+
+## locks, snapshot, update missing, readcommitted #929373ed
+B: set transaction isolation level snapshot; begin tran; update q with (readcommitted) set v = 8 where id = 7
+  B: 0 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## locks, snapshot, update missing, readcommittedlock #ff49c615
+B: set transaction isolation level snapshot; begin tran; update q with (readcommittedlock) set v = 8 where id = 7
+  B: 0 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## locks, snapshot, update missing, repeatableread #d5eada3e
+B: set transaction isolation level snapshot; begin tran; update q with (repeatableread) set v = 8 where id = 7
+  B: 0 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## locks, snapshot, select range, readcommitted #f98fae08
+B: set transaction isolation level snapshot; begin tran; select id from q with (readcommitted) where id >= 3
+  B: 2 rows [3 4]
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## locks, snapshot, select range, readcommittedlock #b282b857
+B: set transaction isolation level snapshot; begin tran; select id from q with (readcommittedlock) where id >= 3
+  B: 2 rows [3 4]
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## locks, snapshot, select range, repeatableread #1fac088d
+B: set transaction isolation level snapshot; begin tran; select id from q with (repeatableread) where id >= 3
+  B: 2 rows [3 4]
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|S|2]
+B: rollback
+  B: done
+
+## locks, snapshot, update joined, readcommitted #e683f879
+B: set transaction isolation level snapshot; begin tran; update q set v = 8 from q with (readcommitted) join (values (3), (7)) x (k) on q.id = x.k
+  B: 1 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|1]
+B: rollback
+  B: done
+
+## locks, snapshot, update joined, readcommittedlock #33d842c8
+B: set transaction isolation level snapshot; begin tran; update q set v = 8 from q with (readcommittedlock) join (values (3), (7)) x (k) on q.id = x.k
+  B: 1 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|1]
+B: rollback
+  B: done
+
+## locks, snapshot, update joined, repeatableread #83ddbd42
+B: set transaction isolation level snapshot; begin tran; update q set v = 8 from q with (repeatableread) join (values (3), (7)) x (k) on q.id = x.k
+  B: 1 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|1]
+B: rollback
+  B: done
+
+## locks, snapshot, merge, readcommitted #2b0bbc14
+B: set transaction isolation level snapshot; begin tran; merge q with (readcommitted) using (values (3), (7)) x (k) on q.id = x.k when matched then update set v = 8;
+  B: 1 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|1]
+B: rollback
+  B: done
+
+## locks, snapshot, merge, readcommittedlock #c2a27462
+B: set transaction isolation level snapshot; begin tran; merge q with (readcommittedlock) using (values (3), (7)) x (k) on q.id = x.k when matched then update set v = 8;
+  B: 1 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|1]
+B: rollback
+  B: done
+
+## locks, snapshot, merge, repeatableread #e4e4d6e8
+B: set transaction isolation level snapshot; begin tran; merge q with (repeatableread) using (values (3), (7)) x (k) on q.id = x.k when matched then update set v = 8;
+  B: 1 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|1]
+B: rollback
+  B: done
+
+## locks, repeatable read, delete range, readcommitted #0c064547
+B: set transaction isolation level repeatable read; begin tran; delete q with (readcommitted) where id >= 3
+  B: 2 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|2]
+B: rollback
+  B: done
+
+## locks, repeatable read, delete range, readcommittedlock #dd15e7e2
+B: set transaction isolation level repeatable read; begin tran; delete q with (readcommittedlock) where id >= 3
+  B: 2 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|2]
+B: rollback
+  B: done
+
+## locks, repeatable read, delete range, repeatableread #cca214f3
+B: set transaction isolation level repeatable read; begin tran; delete q with (repeatableread) where id >= 3
+  B: 2 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|2]
+B: rollback
+  B: done
+
+## locks, repeatable read, delete top, readcommitted #492e9009
+B: set transaction isolation level repeatable read; begin tran; delete top (1) from q with (readcommitted) where id >= 3
+  B: 1 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|1]
+B: rollback
+  B: done
+
+## locks, repeatable read, delete top, readcommittedlock #da5c91f1
+B: set transaction isolation level repeatable read; begin tran; delete top (1) from q with (readcommittedlock) where id >= 3
+  B: 1 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|1]
+B: rollback
+  B: done
+
+## locks, repeatable read, delete top, repeatableread #0e18a0d0
+B: set transaction isolation level repeatable read; begin tran; delete top (1) from q with (repeatableread) where id >= 3
+  B: 1 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|1]
+B: rollback
+  B: done
+
+## locks, repeatable read, delete scan, readcommitted #744a383c
+B: set transaction isolation level repeatable read; begin tran; delete q with (readcommitted) where v = 3
+  B: 1 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|1]
+B: rollback
+  B: done
+
+## locks, repeatable read, delete scan, readcommittedlock #3c495684
+B: set transaction isolation level repeatable read; begin tran; delete q with (readcommittedlock) where v = 3
+  B: 1 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|1]
+B: rollback
+  B: done
+
+## locks, repeatable read, delete scan, repeatableread #b522f8a0
+B: set transaction isolation level repeatable read; begin tran; delete q with (repeatableread) where v = 3
+  B: 1 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|1]
+B: rollback
+  B: done
+
+## locks, repeatable read, update point, readcommitted #05024517
+B: set transaction isolation level repeatable read; begin tran; update q with (readcommitted) set v = 8 where id = 3
+  B: 1 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|1]
+B: rollback
+  B: done
+
+## locks, repeatable read, update point, readcommittedlock #0178008c
+B: set transaction isolation level repeatable read; begin tran; update q with (readcommittedlock) set v = 8 where id = 3
+  B: 1 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|1]
+B: rollback
+  B: done
+
+## locks, repeatable read, update point, repeatableread #701a255d
+B: set transaction isolation level repeatable read; begin tran; update q with (repeatableread) set v = 8 where id = 3
+  B: 1 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|1]
+B: rollback
+  B: done
+
+## locks, repeatable read, update missing, readcommitted #28f9977d
+B: set transaction isolation level repeatable read; begin tran; update q with (readcommitted) set v = 8 where id = 7
+  B: 0 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## locks, repeatable read, update missing, readcommittedlock #ddb27f38
+B: set transaction isolation level repeatable read; begin tran; update q with (readcommittedlock) set v = 8 where id = 7
+  B: 0 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## locks, repeatable read, update missing, repeatableread #90bad624
+B: set transaction isolation level repeatable read; begin tran; update q with (repeatableread) set v = 8 where id = 7
+  B: 0 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## locks, repeatable read, select range, readcommitted #05ccb7d1
+B: set transaction isolation level repeatable read; begin tran; select id from q with (readcommitted) where id >= 3
+  B: 2 rows [3 4]
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## locks, repeatable read, select range, readcommittedlock #e6fa71c9
+B: set transaction isolation level repeatable read; begin tran; select id from q with (readcommittedlock) where id >= 3
+  B: 2 rows [3 4]
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## locks, repeatable read, select range, repeatableread #5530527a
+B: set transaction isolation level repeatable read; begin tran; select id from q with (repeatableread) where id >= 3
+  B: 2 rows [3 4]
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|S|2]
+B: rollback
+  B: done
+
+## locks, repeatable read, update joined, readcommitted #9784d41b
+B: set transaction isolation level repeatable read; begin tran; update q set v = 8 from q with (readcommitted) join (values (3), (7)) x (k) on q.id = x.k
+  B: 1 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|1]
+B: rollback
+  B: done
+
+## locks, repeatable read, update joined, readcommittedlock #e889df3c
+B: set transaction isolation level repeatable read; begin tran; update q set v = 8 from q with (readcommittedlock) join (values (3), (7)) x (k) on q.id = x.k
+  B: 1 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|1]
+B: rollback
+  B: done
+
+## locks, repeatable read, update joined, repeatableread #9e7cdb71
+B: set transaction isolation level repeatable read; begin tran; update q set v = 8 from q with (repeatableread) join (values (3), (7)) x (k) on q.id = x.k
+  B: 1 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|1]
+B: rollback
+  B: done
+
+## locks, repeatable read, merge, readcommitted #7c6bb9d8
+B: set transaction isolation level repeatable read; begin tran; merge q with (readcommitted) using (values (3), (7)) x (k) on q.id = x.k when matched then update set v = 8;
+  B: 1 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|1]
+B: rollback
+  B: done
+
+## locks, repeatable read, merge, readcommittedlock #671864de
+B: set transaction isolation level repeatable read; begin tran; merge q with (readcommittedlock) using (values (3), (7)) x (k) on q.id = x.k when matched then update set v = 8;
+  B: 1 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|1]
+B: rollback
+  B: done
+
+## locks, repeatable read, merge, repeatableread #703dee26
+B: set transaction isolation level repeatable read; begin tran; merge q with (repeatableread) using (values (3), (7)) x (k) on q.id = x.k when matched then update set v = 8;
+  B: 1 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|1]
+B: rollback
+  B: done
+
+## read beside a write, serializable, select range, readcommitted #bdc91258
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level serializable; begin tran; select id, v from q with (readcommitted) where id >= 2
+  B: Msg 1222 state 51: Lock request time out period exceeded.
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## read beside a write, serializable, select range, readcommittedlock #4c9ac876
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level serializable; begin tran; select id, v from q with (readcommittedlock) where id >= 2
+  B: Msg 1222 state 51: Lock request time out period exceeded.
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## read beside a write, serializable, select range, repeatableread #7f169116
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level serializable; begin tran; select id, v from q with (repeatableread) where id >= 2
+  B: Msg 1222 state 51: Lock request time out period exceeded.
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## read beside a write, serializable, select point, readcommitted #bedf2af6
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level serializable; begin tran; select id, v from q with (readcommitted) where id = 2
+  B: Msg 1222 state 51: Lock request time out period exceeded.
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## read beside a write, serializable, select point, readcommittedlock #79cbab1d
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level serializable; begin tran; select id, v from q with (readcommittedlock) where id = 2
+  B: Msg 1222 state 51: Lock request time out period exceeded.
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## read beside a write, serializable, select point, repeatableread #f407431f
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level serializable; begin tran; select id, v from q with (repeatableread) where id = 2
+  B: Msg 1222 state 51: Lock request time out period exceeded.
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## read beside a write, snapshot, select range, readcommitted #743f3db5
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level snapshot; begin tran; select id, v from q with (readcommitted) where id >= 2
+  B: Msg 1222 state 51: Lock request time out period exceeded.
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## read beside a write, snapshot, select range, readcommittedlock #cad7f132
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level snapshot; begin tran; select id, v from q with (readcommittedlock) where id >= 2
+  B: Msg 1222 state 51: Lock request time out period exceeded.
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## read beside a write, snapshot, select range, repeatableread #de51b4ce
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level snapshot; begin tran; select id, v from q with (repeatableread) where id >= 2
+  B: Msg 1222 state 51: Lock request time out period exceeded.
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## read beside a write, snapshot, select point, readcommitted #dfdcbe6f
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level snapshot; begin tran; select id, v from q with (readcommitted) where id = 2
+  B: Msg 1222 state 51: Lock request time out period exceeded.
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## read beside a write, snapshot, select point, readcommittedlock #b07a9142
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level snapshot; begin tran; select id, v from q with (readcommittedlock) where id = 2
+  B: Msg 1222 state 51: Lock request time out period exceeded.
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## read beside a write, snapshot, select point, repeatableread #36c16100
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level snapshot; begin tran; select id, v from q with (repeatableread) where id = 2
+  B: Msg 1222 state 51: Lock request time out period exceeded.
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## read beside a write, repeatable read, select range, readcommitted #a420631f
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level repeatable read; begin tran; select id, v from q with (readcommitted) where id >= 2
+  B: Msg 1222 state 51: Lock request time out period exceeded.
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## read beside a write, repeatable read, select range, readcommittedlock #a5a43b84
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level repeatable read; begin tran; select id, v from q with (readcommittedlock) where id >= 2
+  B: Msg 1222 state 51: Lock request time out period exceeded.
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## read beside a write, repeatable read, select range, repeatableread #f3366388
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level repeatable read; begin tran; select id, v from q with (repeatableread) where id >= 2
+  B: Msg 1222 state 51: Lock request time out period exceeded.
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## read beside a write, repeatable read, select point, readcommitted #a7af2b7e
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level repeatable read; begin tran; select id, v from q with (readcommitted) where id = 2
+  B: Msg 1222 state 51: Lock request time out period exceeded.
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## read beside a write, repeatable read, select point, readcommittedlock #94beaa2e
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level repeatable read; begin tran; select id, v from q with (readcommittedlock) where id = 2
+  B: Msg 1222 state 51: Lock request time out period exceeded.
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## read beside a write, repeatable read, select point, repeatableread #dc508c87
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level repeatable read; begin tran; select id, v from q with (repeatableread) where id = 2
+  B: Msg 1222 state 51: Lock request time out period exceeded.
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## serializable, select #eb02f42e
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level serializable; begin tran; select id from q with (readpast) where id >= 2
+  B: Msg 650 state 1: You can only specify the READPAST lock in the READ COMMITTED or REPEATABLE READ isolation levels.
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## serializable, select point #ae31c579
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level serializable; begin tran; select id from q with (readpast) where id = 3
+  B: Msg 650 state 1: You can only specify the READPAST lock in the READ COMMITTED or REPEATABLE READ isolation levels.
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## serializable, select updlock #1b318338
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level serializable; begin tran; select top (1) id from q with (updlock, readpast) where id >= 2
+  B: Msg 650 state 1: You can only specify the READPAST lock in the READ COMMITTED or REPEATABLE READ isolation levels.
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## serializable, select rc hint #811a6918
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level serializable; begin tran; select id from q with (readcommitted, readpast) where id >= 2
+  B: 2 rows [3 4]
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## serializable, select rc lock hint #e1ad965b
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level serializable; begin tran; select id from q with (readcommittedlock, readpast) where id >= 2
+  B: 2 rows [3 4]
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## serializable, delete top range #d64e841a
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level serializable; begin tran; delete top (1) from q with (readpast) output deleted.id where id >= 2
+  B: Msg 650 state 1: You can only specify the READPAST lock in the READ COMMITTED or REPEATABLE READ isolation levels.
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## serializable, delete top all #241ac261
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level serializable; begin tran; delete top (1) from q with (readpast) output deleted.id
+  B: Msg 650 state 1: You can only specify the READPAST lock in the READ COMMITTED or REPEATABLE READ isolation levels.
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## serializable, delete other column #34fa0189
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level serializable; begin tran; delete q with (readpast) output deleted.id where v = 3
+  B: Msg 650 state 1: You can only specify the READPAST lock in the READ COMMITTED or REPEATABLE READ isolation levels.
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## serializable, delete top rc hint #8240a97b
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level serializable; begin tran; delete top (1) from q with (readcommitted, readpast) output deleted.id where id >= 2
+  B: 1 rows [3] 1 affected
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## serializable, update top range #7628fa88
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level serializable; begin tran; update top (1) q with (rowlock, readpast) set v = 8 output inserted.id where id >= 2
+  B: Msg 650 state 1: You can only specify the READPAST lock in the READ COMMITTED or REPEATABLE READ isolation levels.
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## serializable, update cte #6a07c0b2
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level serializable; begin tran; with c as (select top (1) * from q with (updlock, readpast) order by id) update c set v = 8 output inserted.id
+  B: Msg 650 state 1: You can only specify the READPAST lock in the READ COMMITTED or REPEATABLE READ isolation levels.
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## serializable, merge #830ae5ba
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level serializable; begin tran; merge q with (readpast) using (values (3)) x (k) on q.id = x.k when matched then update set v = 8 output inserted.id;
+  B: Msg 650 state 1: You can only specify the READPAST lock in the READ COMMITTED or REPEATABLE READ isolation levels.
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## serializable, insert #ba0e0085
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level serializable; begin tran; insert q with (readpast) output inserted.id values (9, 9)
+  B: Msg 4102 state 1: The READPAST lock hint is only allowed on target tables of UPDATE and DELETE and on tables specified in an explicit FROM clause.
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## snapshot, select #8a95f08e
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level snapshot; begin tran; select id from q with (readpast) where id >= 2
+  B: Msg 650 state 1: You can only specify the READPAST lock in the READ COMMITTED or REPEATABLE READ isolation levels.
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## snapshot, select point #1826eaf8
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level snapshot; begin tran; select id from q with (readpast) where id = 3
+  B: Msg 650 state 1: You can only specify the READPAST lock in the READ COMMITTED or REPEATABLE READ isolation levels.
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## snapshot, select updlock #94575e23
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level snapshot; begin tran; select top (1) id from q with (updlock, readpast) where id >= 2
+  B: Msg 650 state 1: You can only specify the READPAST lock in the READ COMMITTED or REPEATABLE READ isolation levels.
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## snapshot, select rc hint #796d75c8
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level snapshot; begin tran; select id from q with (readcommitted, readpast) where id >= 2
+  B: 2 rows [3 4]
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## snapshot, select rc lock hint #00fe203b
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level snapshot; begin tran; select id from q with (readcommittedlock, readpast) where id >= 2
+  B: 2 rows [3 4]
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## snapshot, delete top range #2f6c2967
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level snapshot; begin tran; delete top (1) from q with (readpast) output deleted.id where id >= 2
+  B: Msg 650 state 1: You can only specify the READPAST lock in the READ COMMITTED or REPEATABLE READ isolation levels.
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## snapshot, delete top all #3235f5be
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level snapshot; begin tran; delete top (1) from q with (readpast) output deleted.id
+  B: Msg 650 state 1: You can only specify the READPAST lock in the READ COMMITTED or REPEATABLE READ isolation levels.
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## snapshot, delete other column #a0b2c209
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level snapshot; begin tran; delete q with (readpast) output deleted.id where v = 3
+  B: Msg 650 state 1: You can only specify the READPAST lock in the READ COMMITTED or REPEATABLE READ isolation levels.
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## snapshot, delete top rc hint #c9863192
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level snapshot; begin tran; delete top (1) from q with (readcommitted, readpast) output deleted.id where id >= 2
+  B: 1 rows [3] 1 affected
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## snapshot, update top range #ab35b42a
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level snapshot; begin tran; update top (1) q with (rowlock, readpast) set v = 8 output inserted.id where id >= 2
+  B: Msg 650 state 1: You can only specify the READPAST lock in the READ COMMITTED or REPEATABLE READ isolation levels.
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## snapshot, update cte #ceaf70a6
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level snapshot; begin tran; with c as (select top (1) * from q with (updlock, readpast) order by id) update c set v = 8 output inserted.id
+  B: Msg 650 state 1: You can only specify the READPAST lock in the READ COMMITTED or REPEATABLE READ isolation levels.
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## snapshot, merge #c3adfaa4
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level snapshot; begin tran; merge q with (readpast) using (values (3)) x (k) on q.id = x.k when matched then update set v = 8 output inserted.id;
+  B: Msg 650 state 1: You can only specify the READPAST lock in the READ COMMITTED or REPEATABLE READ isolation levels.
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## snapshot, insert #7e9fdcf8
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level snapshot; begin tran; insert q with (readpast) output inserted.id values (9, 9)
+  B: Msg 4102 state 1: The READPAST lock hint is only allowed on target tables of UPDATE and DELETE and on tables specified in an explicit FROM clause.
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## read uncommitted, select #11dc497c
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level read uncommitted; begin tran; select id from q with (readpast) where id >= 2
+  B: Msg 650 state 1: You can only specify the READPAST lock in the READ COMMITTED or REPEATABLE READ isolation levels.
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## read uncommitted, select point #31f8ffe3
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level read uncommitted; begin tran; select id from q with (readpast) where id = 3
+  B: Msg 650 state 1: You can only specify the READPAST lock in the READ COMMITTED or REPEATABLE READ isolation levels.
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## read uncommitted, select updlock #ac296c1c
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level read uncommitted; begin tran; select top (1) id from q with (updlock, readpast) where id >= 2
+  B: 1 rows [3]
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## read uncommitted, select rc hint #5b58f9f8
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level read uncommitted; begin tran; select id from q with (readcommitted, readpast) where id >= 2
+  B: 2 rows [3 4]
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## read uncommitted, select rc lock hint #de31915a
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level read uncommitted; begin tran; select id from q with (readcommittedlock, readpast) where id >= 2
+  B: 2 rows [3 4]
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## read uncommitted, delete top range #aab2e462
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level read uncommitted; begin tran; delete top (1) from q with (readpast) output deleted.id where id >= 2
+  B: 1 rows [3] 1 affected
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## read uncommitted, delete top all #884683a6
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level read uncommitted; begin tran; delete top (1) from q with (readpast) output deleted.id
+  B: 1 rows [1] 1 affected
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## read uncommitted, delete other column #70a53238
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level read uncommitted; begin tran; delete q with (readpast) output deleted.id where v = 3
+  B: 1 rows [3] 1 affected
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## read uncommitted, delete top rc hint #2a91016b
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level read uncommitted; begin tran; delete top (1) from q with (readcommitted, readpast) output deleted.id where id >= 2
+  B: 1 rows [3] 1 affected
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## read uncommitted, update top range #86aff95d
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level read uncommitted; begin tran; update top (1) q with (rowlock, readpast) set v = 8 output inserted.id where id >= 2
+  B: 1 rows [3] 1 affected
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## read uncommitted, update cte #837fad0b
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level read uncommitted; begin tran; with c as (select top (1) * from q with (updlock, readpast) order by id) update c set v = 8 output inserted.id
+  B: 1 rows [1] 1 affected
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## read uncommitted, merge #170e5e60
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level read uncommitted; begin tran; merge q with (readpast) using (values (3)) x (k) on q.id = x.k when matched then update set v = 8 output inserted.id;
+  B: 1 rows [3] 1 affected
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## read uncommitted, insert #a6010d3e
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level read uncommitted; begin tran; insert q with (readpast) output inserted.id values (9, 9)
+  B: Msg 4102 state 1: The READPAST lock hint is only allowed on target tables of UPDATE and DELETE and on tables specified in an explicit FROM clause.
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## repeatable read, select #dd52fa86
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level repeatable read; begin tran; select id from q with (readpast) where id >= 2
+  B: 2 rows [3 4]
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## repeatable read, select point #cac6894f
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level repeatable read; begin tran; select id from q with (readpast) where id = 3
+  B: 1 rows [3]
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## repeatable read, select updlock #f0dd4ee5
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level repeatable read; begin tran; select top (1) id from q with (updlock, readpast) where id >= 2
+  B: 1 rows [3]
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## repeatable read, select rc hint #cc49f2b8
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level repeatable read; begin tran; select id from q with (readcommitted, readpast) where id >= 2
+  B: 2 rows [3 4]
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## repeatable read, select rc lock hint #086c64b4
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level repeatable read; begin tran; select id from q with (readcommittedlock, readpast) where id >= 2
+  B: 2 rows [3 4]
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## repeatable read, delete top range #3007d70e
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level repeatable read; begin tran; delete top (1) from q with (readpast) output deleted.id where id >= 2
+  B: 1 rows [3] 1 affected
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## repeatable read, delete top all #b8d21d47
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level repeatable read; begin tran; delete top (1) from q with (readpast) output deleted.id
+  B: 1 rows [1] 1 affected
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## repeatable read, delete other column #1d2c8767
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level repeatable read; begin tran; delete q with (readpast) output deleted.id where v = 3
+  B: 1 rows [3] 1 affected
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## repeatable read, delete top rc hint #df53e7bf
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level repeatable read; begin tran; delete top (1) from q with (readcommitted, readpast) output deleted.id where id >= 2
+  B: 1 rows [3] 1 affected
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## repeatable read, update top range #565b79b0
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level repeatable read; begin tran; update top (1) q with (rowlock, readpast) set v = 8 output inserted.id where id >= 2
+  B: 1 rows [3] 1 affected
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## repeatable read, update cte #028003a4
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level repeatable read; begin tran; with c as (select top (1) * from q with (updlock, readpast) order by id) update c set v = 8 output inserted.id
+  B: 1 rows [1] 1 affected
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## repeatable read, merge #84151aa3
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level repeatable read; begin tran; merge q with (readpast) using (values (3)) x (k) on q.id = x.k when matched then update set v = 8 output inserted.id;
+  B: 1 rows [3] 1 affected
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## repeatable read, insert #910c9bab
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level repeatable read; begin tran; insert q with (readpast) output inserted.id values (9, 9)
+  B: Msg 4102 state 1: The READPAST lock hint is only allowed on target tables of UPDATE and DELETE and on tables specified in an explicit FROM clause.
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## sought by the key, serializable, delete point #e8c8df30
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level serializable; begin tran; delete q with (readpast) output deleted.id where id = 3
+  B: 1 rows [3] 1 affected
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## sought by the key, serializable, delete range #a76b83c4
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level serializable; begin tran; delete q with (readpast) output deleted.id where id >= 3
+  B: 2 rows [3 4] 2 affected
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## sought by the key, serializable, update point #228378b5
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level serializable; begin tran; update q with (readpast) set v = 8 output inserted.id where id = 3
+  B: 1 rows [3] 1 affected
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## sought by the key, serializable, delete joined #a3cf09a8
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level serializable; begin tran; delete q output deleted.id from q with (readpast) join (values (3)) x (k) on q.id = x.k
+  B: 1 rows [3] 1 affected
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## sought by the key, snapshot, delete point #3eb10143
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level snapshot; begin tran; delete q with (readpast) output deleted.id where id = 3
+  B: 1 rows [3] 1 affected
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## sought by the key, snapshot, delete range #ea66fc4c
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level snapshot; begin tran; delete q with (readpast) output deleted.id where id >= 3
+  B: 2 rows [3 4] 2 affected
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## sought by the key, snapshot, update point #b9a98a5d
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level snapshot; begin tran; update q with (readpast) set v = 8 output inserted.id where id = 3
+  B: 1 rows [3] 1 affected
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## sought by the key, snapshot, delete joined #f9c4e570
+A: begin tran; update q set v = 9 where id = 2
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level snapshot; begin tran; delete q output deleted.id from q with (readpast) join (values (3)) x (k) on q.id = x.k
+  B: 1 rows [3] 1 affected
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## serializable, update, readcommitted, updlock #f31f9dcb
+B: set transaction isolation level serializable; begin tran; update q with (readcommitted, updlock) set v = 8 where id = 7
+  B: 0 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|RangeX-X|1]
+B: rollback
+  B: done
+
+## serializable, update, readcommitted, xlock #fc12e4a8
+B: set transaction isolation level serializable; begin tran; update q with (readcommitted, xlock) set v = 8 where id = 7
+  B: 0 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## serializable, update, readcommitted, rowlock #3f8b0871
+B: set transaction isolation level serializable; begin tran; update q with (readcommitted, rowlock) set v = 8 where id = 7
+  B: 0 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## serializable, update, readcommitted, paglock #21f5149b
+B: set transaction isolation level serializable; begin tran; update q with (readcommitted, paglock) set v = 8 where id = 7
+  B: 0 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## serializable, update, readcommitted, readpast #12875488
+B: set transaction isolation level serializable; begin tran; update q with (readcommitted, readpast) set v = 8 where id = 7
+  B: 0 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## serializable, update, readcommittedlock, updlock #0c32a770
+B: set transaction isolation level serializable; begin tran; update q with (readcommittedlock, updlock) set v = 8 where id = 7
+  B: 0 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|RangeX-X|1]
+B: rollback
+  B: done
+
+## serializable, update, readcommittedlock, xlock #d07a21c7
+B: set transaction isolation level serializable; begin tran; update q with (readcommittedlock, xlock) set v = 8 where id = 7
+  B: 0 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## serializable, update, readcommittedlock, rowlock #b29b8cd0
+B: set transaction isolation level serializable; begin tran; update q with (readcommittedlock, rowlock) set v = 8 where id = 7
+  B: 0 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## serializable, update, readcommittedlock, paglock #f90e190d
+B: set transaction isolation level serializable; begin tran; update q with (readcommittedlock, paglock) set v = 8 where id = 7
+  B: 0 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## serializable, update, readcommittedlock, readpast #95124b63
+B: set transaction isolation level serializable; begin tran; update q with (readcommittedlock, readpast) set v = 8 where id = 7
+  B: 0 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## serializable, update, repeatableread, updlock #78b8d1dc
+B: set transaction isolation level serializable; begin tran; update q with (repeatableread, updlock) set v = 8 where id = 7
+  B: 0 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## serializable, update, repeatableread, xlock #b590dd9d
+B: set transaction isolation level serializable; begin tran; update q with (repeatableread, xlock) set v = 8 where id = 7
+  B: 0 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## serializable, update, repeatableread, rowlock #5fa9833a
+B: set transaction isolation level serializable; begin tran; update q with (repeatableread, rowlock) set v = 8 where id = 7
+  B: 0 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## serializable, update, repeatableread, paglock #a61b1018
+B: set transaction isolation level serializable; begin tran; update q with (repeatableread, paglock) set v = 8 where id = 7
+  B: 0 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## serializable, update, repeatableread, readpast #aeab9791
+B: set transaction isolation level serializable; begin tran; update q with (repeatableread, readpast) set v = 8 where id = 7
+  B: 0 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## serializable, delete range, readcommitted, updlock #f7e30ec3
+B: set transaction isolation level serializable; begin tran; delete q with (readcommitted, updlock) where id >= 4
+  B: 1 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|RangeX-X|2]
+B: rollback
+  B: done
+
+## serializable, delete range, readcommitted, xlock #38b17ce8
+B: set transaction isolation level serializable; begin tran; delete q with (readcommitted, xlock) where id >= 4
+  B: 1 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|1]
+B: rollback
+  B: done
+
+## serializable, delete range, readcommitted, rowlock #40f252de
+B: set transaction isolation level serializable; begin tran; delete q with (readcommitted, rowlock) where id >= 4
+  B: 1 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|1]
+B: rollback
+  B: done
+
+## serializable, delete range, readcommitted, paglock #45fbe7f7
+B: set transaction isolation level serializable; begin tran; delete q with (readcommitted, paglock) where id >= 4
+  B: 1 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## serializable, delete range, readcommitted, readpast #50217f28
+B: set transaction isolation level serializable; begin tran; delete q with (readcommitted, readpast) where id >= 4
+  B: 1 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|1]
+B: rollback
+  B: done
+
+## serializable, delete range, readcommittedlock, updlock #f5ca7190
+B: set transaction isolation level serializable; begin tran; delete q with (readcommittedlock, updlock) where id >= 4
+  B: 1 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|RangeX-X|2]
+B: rollback
+  B: done
+
+## serializable, delete range, readcommittedlock, xlock #a3991fca
+B: set transaction isolation level serializable; begin tran; delete q with (readcommittedlock, xlock) where id >= 4
+  B: 1 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|1]
+B: rollback
+  B: done
+
+## serializable, delete range, readcommittedlock, rowlock #8d7e5703
+B: set transaction isolation level serializable; begin tran; delete q with (readcommittedlock, rowlock) where id >= 4
+  B: 1 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|1]
+B: rollback
+  B: done
+
+## serializable, delete range, readcommittedlock, paglock #edc302ef
+B: set transaction isolation level serializable; begin tran; delete q with (readcommittedlock, paglock) where id >= 4
+  B: 1 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## serializable, delete range, readcommittedlock, readpast #9861f133
+B: set transaction isolation level serializable; begin tran; delete q with (readcommittedlock, readpast) where id >= 4
+  B: 1 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|1]
+B: rollback
+  B: done
+
+## serializable, delete range, repeatableread, updlock #bfa330b3
+B: set transaction isolation level serializable; begin tran; delete q with (repeatableread, updlock) where id >= 4
+  B: 1 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|1]
+B: rollback
+  B: done
+
+## serializable, delete range, repeatableread, xlock #0458a0dc
+B: set transaction isolation level serializable; begin tran; delete q with (repeatableread, xlock) where id >= 4
+  B: 1 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|1]
+B: rollback
+  B: done
+
+## serializable, delete range, repeatableread, rowlock #4e7cf76f
+B: set transaction isolation level serializable; begin tran; delete q with (repeatableread, rowlock) where id >= 4
+  B: 1 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|1]
+B: rollback
+  B: done
+
+## serializable, delete range, repeatableread, paglock #5e427ce6
+B: set transaction isolation level serializable; begin tran; delete q with (repeatableread, paglock) where id >= 4
+  B: 1 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## serializable, delete range, repeatableread, readpast #a1e1bd68
+B: set transaction isolation level serializable; begin tran; delete q with (repeatableread, readpast) where id >= 4
+  B: 1 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|1]
+B: rollback
+  B: done
+
+## serializable, select, readcommitted, updlock #a61f9d57
+B: set transaction isolation level serializable; begin tran; select id from q with (readcommitted, updlock) where id >= 4
+  B: 1 rows [4]
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|RangeS-U|2]
+B: rollback
+  B: done
+
+## serializable, select, readcommitted, xlock #8721b463
+B: set transaction isolation level serializable; begin tran; select id from q with (readcommitted, xlock) where id >= 4
+  B: 1 rows [4]
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|1]
+B: rollback
+  B: done
+
+## serializable, select, readcommitted, rowlock #f65ca44e
+B: set transaction isolation level serializable; begin tran; select id from q with (readcommitted, rowlock) where id >= 4
+  B: 1 rows [4]
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## serializable, select, readcommitted, paglock #6661ffd1
+B: set transaction isolation level serializable; begin tran; select id from q with (readcommitted, paglock) where id >= 4
+  B: 1 rows [4]
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## serializable, select, readcommitted, readpast #0d262e28
+B: set transaction isolation level serializable; begin tran; select id from q with (readcommitted, readpast) where id >= 4
+  B: 1 rows [4]
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## serializable, select, readcommittedlock, updlock #9e54c6a6
+B: set transaction isolation level serializable; begin tran; select id from q with (readcommittedlock, updlock) where id >= 4
+  B: 1 rows [4]
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|RangeS-U|2]
+B: rollback
+  B: done
+
+## serializable, select, readcommittedlock, xlock #c6a21fae
+B: set transaction isolation level serializable; begin tran; select id from q with (readcommittedlock, xlock) where id >= 4
+  B: 1 rows [4]
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|1]
+B: rollback
+  B: done
+
+## serializable, select, readcommittedlock, rowlock #7ab34455
+B: set transaction isolation level serializable; begin tran; select id from q with (readcommittedlock, rowlock) where id >= 4
+  B: 1 rows [4]
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## serializable, select, readcommittedlock, paglock #a205c494
+B: set transaction isolation level serializable; begin tran; select id from q with (readcommittedlock, paglock) where id >= 4
+  B: 1 rows [4]
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## serializable, select, readcommittedlock, readpast #2d1fc4f9
+B: set transaction isolation level serializable; begin tran; select id from q with (readcommittedlock, readpast) where id >= 4
+  B: 1 rows [4]
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## serializable, select, repeatableread, updlock #76b5c0aa
+B: set transaction isolation level serializable; begin tran; select id from q with (repeatableread, updlock) where id >= 4
+  B: 1 rows [4]
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|U|1]
+B: rollback
+  B: done
+
+## serializable, select, repeatableread, xlock #6731de91
+B: set transaction isolation level serializable; begin tran; select id from q with (repeatableread, xlock) where id >= 4
+  B: 1 rows [4]
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|1]
+B: rollback
+  B: done
+
+## serializable, select, repeatableread, rowlock #33320c6f
+B: set transaction isolation level serializable; begin tran; select id from q with (repeatableread, rowlock) where id >= 4
+  B: 1 rows [4]
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|S|1]
+B: rollback
+  B: done
+
+## serializable, select, repeatableread, paglock #d50155ea
+B: set transaction isolation level serializable; begin tran; select id from q with (repeatableread, paglock) where id >= 4
+  B: 1 rows [4]
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## serializable, select, repeatableread, readpast #a01c7017
+B: set transaction isolation level serializable; begin tran; select id from q with (repeatableread, readpast) where id >= 4
+  B: 1 rows [4]
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|S|1]
+B: rollback
+  B: done
+
+## serializable, merge, readcommitted, updlock #c98309e9
+B: set transaction isolation level serializable; begin tran; merge q with (readcommitted, updlock) using (values (7)) x (k) on q.id = x.k when matched then update set v = 8;
+  B: 0 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|RangeS-U|1]
+B: rollback
+  B: done
+
+## serializable, merge, readcommitted, xlock #58476cd1
+B: set transaction isolation level serializable; begin tran; merge q with (readcommitted, xlock) using (values (7)) x (k) on q.id = x.k when matched then update set v = 8;
+  B: 0 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## serializable, merge, readcommitted, rowlock #91cddc0a
+B: set transaction isolation level serializable; begin tran; merge q with (readcommitted, rowlock) using (values (7)) x (k) on q.id = x.k when matched then update set v = 8;
+  B: 0 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## serializable, merge, readcommitted, paglock #6bc1e8f6
+B: set transaction isolation level serializable; begin tran; merge q with (readcommitted, paglock) using (values (7)) x (k) on q.id = x.k when matched then update set v = 8;
+  B: 0 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## serializable, merge, readcommitted, readpast #8b8ca831
+B: set transaction isolation level serializable; begin tran; merge q with (readcommitted, readpast) using (values (7)) x (k) on q.id = x.k when matched then update set v = 8;
+  B: 0 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## serializable, merge, readcommittedlock, updlock #a528cefb
+B: set transaction isolation level serializable; begin tran; merge q with (readcommittedlock, updlock) using (values (7)) x (k) on q.id = x.k when matched then update set v = 8;
+  B: 0 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|RangeS-U|1]
+B: rollback
+  B: done
+
+## serializable, merge, readcommittedlock, xlock #588c10c1
+B: set transaction isolation level serializable; begin tran; merge q with (readcommittedlock, xlock) using (values (7)) x (k) on q.id = x.k when matched then update set v = 8;
+  B: 0 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## serializable, merge, readcommittedlock, rowlock #3fbd1f9c
+B: set transaction isolation level serializable; begin tran; merge q with (readcommittedlock, rowlock) using (values (7)) x (k) on q.id = x.k when matched then update set v = 8;
+  B: 0 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## serializable, merge, readcommittedlock, paglock #cb443875
+B: set transaction isolation level serializable; begin tran; merge q with (readcommittedlock, paglock) using (values (7)) x (k) on q.id = x.k when matched then update set v = 8;
+  B: 0 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## serializable, merge, readcommittedlock, readpast #4b093e6f
+B: set transaction isolation level serializable; begin tran; merge q with (readcommittedlock, readpast) using (values (7)) x (k) on q.id = x.k when matched then update set v = 8;
+  B: 0 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## serializable, merge, repeatableread, updlock #6473fbb3
+B: set transaction isolation level serializable; begin tran; merge q with (repeatableread, updlock) using (values (7)) x (k) on q.id = x.k when matched then update set v = 8;
+  B: 0 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## serializable, merge, repeatableread, xlock #31acac48
+B: set transaction isolation level serializable; begin tran; merge q with (repeatableread, xlock) using (values (7)) x (k) on q.id = x.k when matched then update set v = 8;
+  B: 0 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## serializable, merge, repeatableread, rowlock #9371e713
+B: set transaction isolation level serializable; begin tran; merge q with (repeatableread, rowlock) using (values (7)) x (k) on q.id = x.k when matched then update set v = 8;
+  B: 0 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## serializable, merge, repeatableread, paglock #2f3f6776
+B: set transaction isolation level serializable; begin tran; merge q with (repeatableread, paglock) using (values (7)) x (k) on q.id = x.k when matched then update set v = 8;
+  B: 0 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## serializable, merge, repeatableread, readpast #976025ff
+B: set transaction isolation level serializable; begin tran; merge q with (repeatableread, readpast) using (values (7)) x (k) on q.id = x.k when matched then update set v = 8;
+  B: 0 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## repeatable read, update, readcommitted, updlock #21fb764f
+B: set transaction isolation level repeatable read; begin tran; update q with (readcommitted, updlock) set v = 8 where id = 7
+  B: 0 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## repeatable read, update, readcommitted, xlock #284737b7
+B: set transaction isolation level repeatable read; begin tran; update q with (readcommitted, xlock) set v = 8 where id = 7
+  B: 0 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## repeatable read, update, readcommitted, rowlock #8d0ab53b
+B: set transaction isolation level repeatable read; begin tran; update q with (readcommitted, rowlock) set v = 8 where id = 7
+  B: 0 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## repeatable read, update, readcommitted, paglock #89c7f322
+B: set transaction isolation level repeatable read; begin tran; update q with (readcommitted, paglock) set v = 8 where id = 7
+  B: 0 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## repeatable read, update, readcommitted, readpast #b9f2217b
+B: set transaction isolation level repeatable read; begin tran; update q with (readcommitted, readpast) set v = 8 where id = 7
+  B: 0 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## repeatable read, update, readcommittedlock, updlock #49edfbfd
+B: set transaction isolation level repeatable read; begin tran; update q with (readcommittedlock, updlock) set v = 8 where id = 7
+  B: 0 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## repeatable read, update, readcommittedlock, xlock #0dba5596
+B: set transaction isolation level repeatable read; begin tran; update q with (readcommittedlock, xlock) set v = 8 where id = 7
+  B: 0 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## repeatable read, update, readcommittedlock, rowlock #c535aaa0
+B: set transaction isolation level repeatable read; begin tran; update q with (readcommittedlock, rowlock) set v = 8 where id = 7
+  B: 0 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## repeatable read, update, readcommittedlock, paglock #0130544e
+B: set transaction isolation level repeatable read; begin tran; update q with (readcommittedlock, paglock) set v = 8 where id = 7
+  B: 0 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## repeatable read, update, readcommittedlock, readpast #8e5973f7
+B: set transaction isolation level repeatable read; begin tran; update q with (readcommittedlock, readpast) set v = 8 where id = 7
+  B: 0 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## repeatable read, update, repeatableread, updlock #f51ac0d9
+B: set transaction isolation level repeatable read; begin tran; update q with (repeatableread, updlock) set v = 8 where id = 7
+  B: 0 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## repeatable read, update, repeatableread, xlock #a5948e93
+B: set transaction isolation level repeatable read; begin tran; update q with (repeatableread, xlock) set v = 8 where id = 7
+  B: 0 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## repeatable read, update, repeatableread, rowlock #d7e3e141
+B: set transaction isolation level repeatable read; begin tran; update q with (repeatableread, rowlock) set v = 8 where id = 7
+  B: 0 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## repeatable read, update, repeatableread, paglock #85169c37
+B: set transaction isolation level repeatable read; begin tran; update q with (repeatableread, paglock) set v = 8 where id = 7
+  B: 0 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## repeatable read, update, repeatableread, readpast #fb67eeb6
+B: set transaction isolation level repeatable read; begin tran; update q with (repeatableread, readpast) set v = 8 where id = 7
+  B: 0 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## repeatable read, delete range, readcommitted, updlock #896aba21
+B: set transaction isolation level repeatable read; begin tran; delete q with (readcommitted, updlock) where id >= 4
+  B: 1 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|1]
+B: rollback
+  B: done
+
+## repeatable read, delete range, readcommitted, xlock #b684a3f7
+B: set transaction isolation level repeatable read; begin tran; delete q with (readcommitted, xlock) where id >= 4
+  B: 1 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|1]
+B: rollback
+  B: done
+
+## repeatable read, delete range, readcommitted, rowlock #a783c4df
+B: set transaction isolation level repeatable read; begin tran; delete q with (readcommitted, rowlock) where id >= 4
+  B: 1 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|1]
+B: rollback
+  B: done
+
+## repeatable read, delete range, readcommitted, paglock #bab7526b
+B: set transaction isolation level repeatable read; begin tran; delete q with (readcommitted, paglock) where id >= 4
+  B: 1 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## repeatable read, delete range, readcommitted, readpast #fa1666b8
+B: set transaction isolation level repeatable read; begin tran; delete q with (readcommitted, readpast) where id >= 4
+  B: 1 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|1]
+B: rollback
+  B: done
+
+## repeatable read, delete range, readcommittedlock, updlock #bce62c84
+B: set transaction isolation level repeatable read; begin tran; delete q with (readcommittedlock, updlock) where id >= 4
+  B: 1 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|1]
+B: rollback
+  B: done
+
+## repeatable read, delete range, readcommittedlock, xlock #7d0ca818
+B: set transaction isolation level repeatable read; begin tran; delete q with (readcommittedlock, xlock) where id >= 4
+  B: 1 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|1]
+B: rollback
+  B: done
+
+## repeatable read, delete range, readcommittedlock, rowlock #326e0d6b
+B: set transaction isolation level repeatable read; begin tran; delete q with (readcommittedlock, rowlock) where id >= 4
+  B: 1 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|1]
+B: rollback
+  B: done
+
+## repeatable read, delete range, readcommittedlock, paglock #46485257
+B: set transaction isolation level repeatable read; begin tran; delete q with (readcommittedlock, paglock) where id >= 4
+  B: 1 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## repeatable read, delete range, readcommittedlock, readpast #67686f84
+B: set transaction isolation level repeatable read; begin tran; delete q with (readcommittedlock, readpast) where id >= 4
+  B: 1 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|1]
+B: rollback
+  B: done
+
+## repeatable read, delete range, repeatableread, updlock #c6b02a09
+B: set transaction isolation level repeatable read; begin tran; delete q with (repeatableread, updlock) where id >= 4
+  B: 1 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|1]
+B: rollback
+  B: done
+
+## repeatable read, delete range, repeatableread, xlock #64c205b4
+B: set transaction isolation level repeatable read; begin tran; delete q with (repeatableread, xlock) where id >= 4
+  B: 1 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|1]
+B: rollback
+  B: done
+
+## repeatable read, delete range, repeatableread, rowlock #fcc789dd
+B: set transaction isolation level repeatable read; begin tran; delete q with (repeatableread, rowlock) where id >= 4
+  B: 1 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|1]
+B: rollback
+  B: done
+
+## repeatable read, delete range, repeatableread, paglock #d1207954
+B: set transaction isolation level repeatable read; begin tran; delete q with (repeatableread, paglock) where id >= 4
+  B: 1 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## repeatable read, delete range, repeatableread, readpast #67fad9d3
+B: set transaction isolation level repeatable read; begin tran; delete q with (repeatableread, readpast) where id >= 4
+  B: 1 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|1]
+B: rollback
+  B: done
+
+## repeatable read, select, readcommitted, updlock #5dd5d43b
+B: set transaction isolation level repeatable read; begin tran; select id from q with (readcommitted, updlock) where id >= 4
+  B: 1 rows [4]
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|U|1]
+B: rollback
+  B: done
+
+## repeatable read, select, readcommitted, xlock #3e7f6a2e
+B: set transaction isolation level repeatable read; begin tran; select id from q with (readcommitted, xlock) where id >= 4
+  B: 1 rows [4]
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|1]
+B: rollback
+  B: done
+
+## repeatable read, select, readcommitted, rowlock #88b9bee2
+B: set transaction isolation level repeatable read; begin tran; select id from q with (readcommitted, rowlock) where id >= 4
+  B: 1 rows [4]
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## repeatable read, select, readcommitted, paglock #b4711fca
+B: set transaction isolation level repeatable read; begin tran; select id from q with (readcommitted, paglock) where id >= 4
+  B: 1 rows [4]
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## repeatable read, select, readcommitted, readpast #8a4d3451
+B: set transaction isolation level repeatable read; begin tran; select id from q with (readcommitted, readpast) where id >= 4
+  B: 1 rows [4]
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## repeatable read, select, readcommittedlock, updlock #cd90d56c
+B: set transaction isolation level repeatable read; begin tran; select id from q with (readcommittedlock, updlock) where id >= 4
+  B: 1 rows [4]
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|U|1]
+B: rollback
+  B: done
+
+## repeatable read, select, readcommittedlock, xlock #4f1209bb
+B: set transaction isolation level repeatable read; begin tran; select id from q with (readcommittedlock, xlock) where id >= 4
+  B: 1 rows [4]
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|1]
+B: rollback
+  B: done
+
+## repeatable read, select, readcommittedlock, rowlock #682284f4
+B: set transaction isolation level repeatable read; begin tran; select id from q with (readcommittedlock, rowlock) where id >= 4
+  B: 1 rows [4]
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## repeatable read, select, readcommittedlock, paglock #9ce36435
+B: set transaction isolation level repeatable read; begin tran; select id from q with (readcommittedlock, paglock) where id >= 4
+  B: 1 rows [4]
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## repeatable read, select, readcommittedlock, readpast #3c0101b3
+B: set transaction isolation level repeatable read; begin tran; select id from q with (readcommittedlock, readpast) where id >= 4
+  B: 1 rows [4]
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## repeatable read, select, repeatableread, updlock #4a0ea344
+B: set transaction isolation level repeatable read; begin tran; select id from q with (repeatableread, updlock) where id >= 4
+  B: 1 rows [4]
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|U|1]
+B: rollback
+  B: done
+
+## repeatable read, select, repeatableread, xlock #fc62b73a
+B: set transaction isolation level repeatable read; begin tran; select id from q with (repeatableread, xlock) where id >= 4
+  B: 1 rows [4]
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|X|1]
+B: rollback
+  B: done
+
+## repeatable read, select, repeatableread, rowlock #83fee4d0
+B: set transaction isolation level repeatable read; begin tran; select id from q with (repeatableread, rowlock) where id >= 4
+  B: 1 rows [4]
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|S|1]
+B: rollback
+  B: done
+
+## repeatable read, select, repeatableread, paglock #732d1ad3
+B: set transaction isolation level repeatable read; begin tran; select id from q with (repeatableread, paglock) where id >= 4
+  B: 1 rows [4]
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## repeatable read, select, repeatableread, readpast #0611d24b
+B: set transaction isolation level repeatable read; begin tran; select id from q with (repeatableread, readpast) where id >= 4
+  B: 1 rows [4]
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 1 rows [KEY|S|1]
+B: rollback
+  B: done
+
+## repeatable read, merge, readcommitted, updlock #0b107b55
+B: set transaction isolation level repeatable read; begin tran; merge q with (readcommitted, updlock) using (values (7)) x (k) on q.id = x.k when matched then update set v = 8;
+  B: 0 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## repeatable read, merge, readcommitted, xlock #b18c2f3a
+B: set transaction isolation level repeatable read; begin tran; merge q with (readcommitted, xlock) using (values (7)) x (k) on q.id = x.k when matched then update set v = 8;
+  B: 0 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## repeatable read, merge, readcommitted, rowlock #808b5be9
+B: set transaction isolation level repeatable read; begin tran; merge q with (readcommitted, rowlock) using (values (7)) x (k) on q.id = x.k when matched then update set v = 8;
+  B: 0 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## repeatable read, merge, readcommitted, paglock #f289500e
+B: set transaction isolation level repeatable read; begin tran; merge q with (readcommitted, paglock) using (values (7)) x (k) on q.id = x.k when matched then update set v = 8;
+  B: 0 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## repeatable read, merge, readcommitted, readpast #2692f7ba
+B: set transaction isolation level repeatable read; begin tran; merge q with (readcommitted, readpast) using (values (7)) x (k) on q.id = x.k when matched then update set v = 8;
+  B: 0 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## repeatable read, merge, readcommittedlock, updlock #e2bde02a
+B: set transaction isolation level repeatable read; begin tran; merge q with (readcommittedlock, updlock) using (values (7)) x (k) on q.id = x.k when matched then update set v = 8;
+  B: 0 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## repeatable read, merge, readcommittedlock, xlock #4844ff13
+B: set transaction isolation level repeatable read; begin tran; merge q with (readcommittedlock, xlock) using (values (7)) x (k) on q.id = x.k when matched then update set v = 8;
+  B: 0 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## repeatable read, merge, readcommittedlock, rowlock #f66ab5ad
+B: set transaction isolation level repeatable read; begin tran; merge q with (readcommittedlock, rowlock) using (values (7)) x (k) on q.id = x.k when matched then update set v = 8;
+  B: 0 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## repeatable read, merge, readcommittedlock, paglock #6896e94d
+B: set transaction isolation level repeatable read; begin tran; merge q with (readcommittedlock, paglock) using (values (7)) x (k) on q.id = x.k when matched then update set v = 8;
+  B: 0 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## repeatable read, merge, readcommittedlock, readpast #c8529f4f
+B: set transaction isolation level repeatable read; begin tran; merge q with (readcommittedlock, readpast) using (values (7)) x (k) on q.id = x.k when matched then update set v = 8;
+  B: 0 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## repeatable read, merge, repeatableread, updlock #9e61e7ca
+B: set transaction isolation level repeatable read; begin tran; merge q with (repeatableread, updlock) using (values (7)) x (k) on q.id = x.k when matched then update set v = 8;
+  B: 0 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## repeatable read, merge, repeatableread, xlock #c3cfd830
+B: set transaction isolation level repeatable read; begin tran; merge q with (repeatableread, xlock) using (values (7)) x (k) on q.id = x.k when matched then update set v = 8;
+  B: 0 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## repeatable read, merge, repeatableread, rowlock #9cc7f51d
+B: set transaction isolation level repeatable read; begin tran; merge q with (repeatableread, rowlock) using (values (7)) x (k) on q.id = x.k when matched then update set v = 8;
+  B: 0 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## repeatable read, merge, repeatableread, paglock #c0c41fce
+B: set transaction isolation level repeatable read; begin tran; merge q with (repeatableread, paglock) using (values (7)) x (k) on q.id = x.k when matched then update set v = 8;
+  B: 0 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## repeatable read, merge, repeatableread, readpast #7f24bdca
+B: set transaction isolation level repeatable read; begin tran; merge q with (repeatableread, readpast) using (values (7)) x (k) on q.id = x.k when matched then update set v = 8;
+  B: 0 affected
+B: select resource_type, request_mode, count(*) from sys.dm_tran_locks where request_session_id = @@spid and resource_type = 'KEY' group by resource_type, request_mode order by request_mode
+  B: 0 rows []
+B: rollback
+  B: done
+
+## upsert of a missing key, readcommitted #b4b25c68
+A: set transaction isolation level serializable; begin tran; update q with (readcommitted) set v = 8 where id = 4
+  A: 0 affected
+B: set lock_timeout 0; set transaction isolation level serializable; begin tran; update q with (readcommitted) set v = 8 where id = 4
+  B: 0 affected
+A: insert q values (4, 4)
+  A: 1 affected
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## upsert of a missing key, updlock beside the level #058158ff
+A: set transaction isolation level serializable; begin tran; update q with (updlock, readcommitted) set v = 8 where id = 4
+  A: 0 affected
+B: set lock_timeout 0; set transaction isolation level serializable; begin tran; begin try update q with (updlock, readcommitted) set v = 8 where id = 4 end try begin catch select error_number() end catch
+  B: 1 rows [1222] 0 affected
+A: insert q values (4, 4)
+  A: 1 affected
+A: commit
+  A: done
+B: if @@trancount > 0 rollback
+  B: done
+
+## a target named twice, hint on the target #265cf55f
+A: set transaction isolation level serializable; begin tran; update a set v = 8 from q a with (readcommitted) join q b on b.id = a.id where a.id = 4
+  A: 0 affected
+B: set lock_timeout 0; insert q values (4, 4)
+  B: Msg 1222 state 48: Lock request time out period exceeded. The statement has been terminated.
+A: rollback
+  A: done
+
+## a target named twice, the hint on the other #1062d022
+A: set transaction isolation level serializable; begin tran; update a set v = 8 from q a join q b with (readcommitted) on b.id = a.id where a.id = 4
+  A: 0 affected
+B: set lock_timeout 0; insert q values (4, 4)
+  B: 1 affected
+A: rollback
+  A: done
+
+## READPAST beside a voided level, readcommitted, updlock #0bd8e364
+A: begin tran; update q set v = 9 where id = 1
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level serializable; begin tran; delete top (1) from q with (readcommitted, updlock, readpast) output deleted.id where id >= 1
+  B: Msg 650 state 1: You can only specify the READPAST lock in the READ COMMITTED or REPEATABLE READ isolation levels.
+B: if @@trancount > 0 rollback
+  B: done
+B: set transaction isolation level serializable; begin tran; select top (1) id from q with (readcommitted, updlock, readpast) where id >= 1
+  B: Msg 650 state 1: You can only specify the READPAST lock in the READ COMMITTED or REPEATABLE READ isolation levels.
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## READPAST beside a voided level, readcommitted, xlock #0b28b4d4
+A: begin tran; update q set v = 9 where id = 1
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level serializable; begin tran; delete top (1) from q with (readcommitted, xlock, readpast) output deleted.id where id >= 1
+  B: 1 rows [2] 1 affected
+B: if @@trancount > 0 rollback
+  B: done
+B: set transaction isolation level serializable; begin tran; select top (1) id from q with (readcommitted, xlock, readpast) where id >= 1
+  B: 1 rows [2]
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## READPAST beside a voided level, repeatableread, updlock #64180558
+A: begin tran; update q set v = 9 where id = 1
+  A: 1 affected
+B: set lock_timeout 0; set transaction isolation level serializable; begin tran; delete top (1) from q with (repeatableread, updlock, readpast) output deleted.id where id >= 1
+  B: 1 rows [2] 1 affected
+B: if @@trancount > 0 rollback
+  B: done
+B: set transaction isolation level serializable; begin tran; select top (1) id from q with (repeatableread, updlock, readpast) where id >= 1
+  B: 1 rows [2]
+B: if @@trancount > 0 rollback
+  B: done
+A: rollback
+  A: done
+
+## first read hinted, readcommitted, versions off #0d466f0d
+B: set transaction isolation level snapshot; begin tran; select v from o with (readcommitted) where id = 1
+  B: 1 rows [1]
+A: update q set v = 9 where id = 2
+  A: 1 affected
+B: select v from q where id = 2
+  B: 1 rows [9]
+B: rollback
+  B: done
+
+## first read hinted, readcommitted, versions on #03d8e074
+B: set transaction isolation level snapshot; begin tran; select v from o with (readcommitted) where id = 1
+  B: 1 rows [1]
+A: update q set v = 9 where id = 2
+  A: 1 affected
+B: select v from q where id = 2
+  B: 1 rows [2]
+B: rollback
+  B: done
+
+## first read hinted, readcommittedlock, versions off #8686b2bc
+B: set transaction isolation level snapshot; begin tran; select v from o with (readcommittedlock) where id = 1
+  B: 1 rows [1]
+A: update q set v = 9 where id = 2
+  A: 1 affected
+B: select v from q where id = 2
+  B: 1 rows [9]
+B: rollback
+  B: done
+
+## first read hinted, readcommittedlock, versions on #c929143d
+B: set transaction isolation level snapshot; begin tran; select v from o with (readcommittedlock) where id = 1
+  B: 1 rows [1]
+A: update q set v = 9 where id = 2
+  A: 1 affected
+B: select v from q where id = 2
+  B: 1 rows [9]
+B: rollback
+  B: done
+
+## first read hinted, repeatableread, versions off #bc8a0de8
+B: set transaction isolation level snapshot; begin tran; select v from o with (repeatableread) where id = 1
+  B: 1 rows [1]
+A: update q set v = 9 where id = 2
+  A: 1 affected
+B: select v from q where id = 2
+  B: 1 rows [9]
+B: rollback
+  B: done
+
+## first read hinted, repeatableread, versions on #d14a35b3
+B: set transaction isolation level snapshot; begin tran; select v from o with (repeatableread) where id = 1
+  B: 1 rows [1]
+A: update q set v = 9 where id = 2
+  A: 1 affected
+B: select v from q where id = 2
+  B: 1 rows [9]
+B: rollback
+  B: done
+
+## first read hinted, updlock, versions off #bc496d50
+B: set transaction isolation level snapshot; begin tran; select v from o with (updlock) where id = 1
+  B: 1 rows [1]
+A: update q set v = 9 where id = 2
+  A: 1 affected
+B: select v from q where id = 2
+  B: 1 rows [2]
+B: rollback
+  B: done
+
+## first read hinted, updlock, versions on #40cd8924
+B: set transaction isolation level snapshot; begin tran; select v from o with (updlock) where id = 1
+  B: 1 rows [1]
+A: update q set v = 9 where id = 2
+  A: 1 affected
+B: select v from q where id = 2
+  B: 1 rows [2]
+B: rollback
+  B: done
+
+## first read hinted, readcommittedlock, rowlock, versions off #e1603d4d
+B: set transaction isolation level snapshot; begin tran; select v from o with (readcommittedlock, rowlock) where id = 1
+  B: 1 rows [1]
+A: update q set v = 9 where id = 2
+  A: 1 affected
+B: select v from q where id = 2
+  B: 1 rows [9]
+B: rollback
+  B: done
+
+## first read hinted, readcommittedlock, rowlock, versions on #f3dd47c9
+B: set transaction isolation level snapshot; begin tran; select v from o with (readcommittedlock, rowlock) where id = 1
+  B: 1 rows [1]
+A: update q set v = 9 where id = 2
+  A: 1 affected
+B: select v from q where id = 2
+  B: 1 rows [9]
+B: rollback
+  B: done
+
+## first read hinted, serializable, versions off #f5a808d7
+B: set transaction isolation level snapshot; begin tran; select v from o with (serializable) where id = 1
+  B: 1 rows [1]
+A: update q set v = 9 where id = 2
+  A: 1 affected
+B: select v from q where id = 2
+  B: 1 rows [9]
+B: rollback
+  B: done
+
+## first read hinted, serializable, versions on #321c150d
+B: set transaction isolation level snapshot; begin tran; select v from o with (serializable) where id = 1
+  B: 1 rows [1]
+A: update q set v = 9 where id = 2
+  A: 1 affected
+B: select v from q where id = 2
+  B: 1 rows [9]
+B: rollback
+  B: done
+
+## hinted read after the snapshot, readcommitted, versions off #091ee932
+B: set transaction isolation level snapshot; begin tran; select v from q where id = 1
+  B: 1 rows [1]
+A: update q set v = 9 where id = 2
+  A: 1 affected
+B: select v from q with (readcommitted) where id = 2
+  B: 1 rows [9]
+B: select v from q where id = 2
+  B: 1 rows [2]
+B: rollback
+  B: done
+
+## hinted read after the snapshot, readcommitted, versions on #f1cdbd38
+B: set transaction isolation level snapshot; begin tran; select v from q where id = 1
+  B: 1 rows [1]
+A: update q set v = 9 where id = 2
+  A: 1 affected
+B: select v from q with (readcommitted) where id = 2
+  B: 1 rows [9]
+B: select v from q where id = 2
+  B: 1 rows [2]
+B: rollback
+  B: done
+
+## hinted read after the snapshot, readcommittedlock, versions off #a5abcd06
+B: set transaction isolation level snapshot; begin tran; select v from q where id = 1
+  B: 1 rows [1]
+A: update q set v = 9 where id = 2
+  A: 1 affected
+B: select v from q with (readcommittedlock) where id = 2
+  B: 1 rows [9]
+B: select v from q where id = 2
+  B: 1 rows [2]
+B: rollback
+  B: done
+
+## hinted read after the snapshot, readcommittedlock, versions on #f5ca9108
+B: set transaction isolation level snapshot; begin tran; select v from q where id = 1
+  B: 1 rows [1]
+A: update q set v = 9 where id = 2
+  A: 1 affected
+B: select v from q with (readcommittedlock) where id = 2
+  B: 1 rows [9]
+B: select v from q where id = 2
+  B: 1 rows [2]
+B: rollback
+  B: done
+
+## hinted read after the snapshot, repeatableread, versions off #56844d93
+B: set transaction isolation level snapshot; begin tran; select v from q where id = 1
+  B: 1 rows [1]
+A: update q set v = 9 where id = 2
+  A: 1 affected
+B: select v from q with (repeatableread) where id = 2
+  B: 1 rows [9]
+B: select v from q where id = 2
+  B: 1 rows [2]
+B: rollback
+  B: done
+
+## hinted read after the snapshot, repeatableread, versions on #34dd4c27
+B: set transaction isolation level snapshot; begin tran; select v from q where id = 1
+  B: 1 rows [1]
+A: update q set v = 9 where id = 2
+  A: 1 affected
+B: select v from q with (repeatableread) where id = 2
+  B: 1 rows [9]
+B: select v from q where id = 2
+  B: 1 rows [2]
+B: rollback
+  B: done
+
+## hinted read after the snapshot, updlock, versions off #9e281a3b
+B: set transaction isolation level snapshot; begin tran; select v from q where id = 1
+  B: 1 rows [1]
+A: update q set v = 9 where id = 2
+  A: 1 affected
+B: select v from q with (updlock) where id = 2
+  B: Msg 3960 state 2: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.q' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+B: select v from q where id = 2
+  B: 1 rows [9]
+B: rollback
+  B: Msg 3903 state 1: The ROLLBACK TRANSACTION request has no corresponding BEGIN TRANSACTION.
+
+## hinted read after the snapshot, updlock, versions on #160e6d58
+B: set transaction isolation level snapshot; begin tran; select v from q where id = 1
+  B: 1 rows [1]
+A: update q set v = 9 where id = 2
+  A: 1 affected
+B: select v from q with (updlock) where id = 2
+  B: Msg 3960 state 2: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.q' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+B: select v from q where id = 2
+  B: 1 rows [9]
+B: rollback
+  B: Msg 3903 state 1: The ROLLBACK TRANSACTION request has no corresponding BEGIN TRANSACTION.
+
+## hinted read after the snapshot, readcommittedlock, rowlock, versions off #74304859
+B: set transaction isolation level snapshot; begin tran; select v from q where id = 1
+  B: 1 rows [1]
+A: update q set v = 9 where id = 2
+  A: 1 affected
+B: select v from q with (readcommittedlock, rowlock) where id = 2
+  B: 1 rows [9]
+B: select v from q where id = 2
+  B: 1 rows [2]
+B: rollback
+  B: done
+
+## hinted read after the snapshot, readcommittedlock, rowlock, versions on #246de1da
+B: set transaction isolation level snapshot; begin tran; select v from q where id = 1
+  B: 1 rows [1]
+A: update q set v = 9 where id = 2
+  A: 1 affected
+B: select v from q with (readcommittedlock, rowlock) where id = 2
+  B: 1 rows [9]
+B: select v from q where id = 2
+  B: 1 rows [2]
+B: rollback
+  B: done
+
+## hinted read after the snapshot, serializable, versions off #eb988770
+B: set transaction isolation level snapshot; begin tran; select v from q where id = 1
+  B: 1 rows [1]
+A: update q set v = 9 where id = 2
+  A: 1 affected
+B: select v from q with (serializable) where id = 2
+  B: 1 rows [9]
+B: select v from q where id = 2
+  B: 1 rows [2]
+B: rollback
+  B: done
+
+## hinted read after the snapshot, serializable, versions on #7ea491e3
+B: set transaction isolation level snapshot; begin tran; select v from q where id = 1
+  B: 1 rows [1]
+A: update q set v = 9 where id = 2
+  A: 1 affected
+B: select v from q with (serializable) where id = 2
+  B: 1 rows [9]
+B: select v from q where id = 2
+  B: 1 rows [2]
+B: rollback
+  B: done
+
+## hinted read after a redefinition, readcommitted, versions off #8a9fab7d
+B: set transaction isolation level snapshot; begin tran; select v from o where id = 1
+  B: 1 rows [1]
+A: alter table q add w int null
+  A: done
+B: select v from q with (readcommitted) where id = 2
+  B: 1 rows [2]
+B: if @@trancount > 0 rollback
+  B: done
+
+## hinted read after a redefinition, readcommitted, versions on #58373b07
+B: set transaction isolation level snapshot; begin tran; select v from o where id = 1
+  B: 1 rows [1]
+A: alter table q add w int null
+  A: done
+B: select v from q with (readcommitted) where id = 2
+  B: 1 rows [2]
+B: if @@trancount > 0 rollback
+  B: done
+
+## hinted read after a redefinition, readcommittedlock, versions off #6e9e8fa7
+B: set transaction isolation level snapshot; begin tran; select v from o where id = 1
+  B: 1 rows [1]
+A: alter table q add w int null
+  A: done
+B: select v from q with (readcommittedlock) where id = 2
+  B: 1 rows [2]
+B: if @@trancount > 0 rollback
+  B: done
+
+## hinted read after a redefinition, readcommittedlock, versions on #030e3e70
+B: set transaction isolation level snapshot; begin tran; select v from o where id = 1
+  B: 1 rows [1]
+A: alter table q add w int null
+  A: done
+B: select v from q with (readcommittedlock) where id = 2
+  B: 1 rows [2]
+B: if @@trancount > 0 rollback
+  B: done
+
+## hinted read after a redefinition, repeatableread, versions off #ee4c0abb
+B: set transaction isolation level snapshot; begin tran; select v from o where id = 1
+  B: 1 rows [1]
+A: alter table q add w int null
+  A: done
+B: select v from q with (repeatableread) where id = 2
+  B: 1 rows [2]
+B: if @@trancount > 0 rollback
+  B: done
+
+## hinted read after a redefinition, repeatableread, versions on #4f8b7bed
+B: set transaction isolation level snapshot; begin tran; select v from o where id = 1
+  B: 1 rows [1]
+A: alter table q add w int null
+  A: done
+B: select v from q with (repeatableread) where id = 2
+  B: 1 rows [2]
+B: if @@trancount > 0 rollback
+  B: done
+
+## hinted read after a redefinition, updlock, versions off #435edf97
+B: set transaction isolation level snapshot; begin tran; select v from o where id = 1
+  B: 1 rows [1]
+A: alter table q add w int null
+  A: done
+B: select v from q with (updlock) where id = 2
+  B: Msg 3961 state 1: Snapshot isolation transaction failed in database 'db' because the object accessed by the statement has been modified by a DDL statement in another concurrent transaction since the start of this transaction.  It is disallowed because the metadata is not versioned. A concurrent update to metadata can lead to inconsistency if mixed with snapshot isolation.
+B: if @@trancount > 0 rollback
+  B: done
+
+## hinted read after a redefinition, updlock, versions on #a9304032
+B: set transaction isolation level snapshot; begin tran; select v from o where id = 1
+  B: 1 rows [1]
+A: alter table q add w int null
+  A: done
+B: select v from q with (updlock) where id = 2
+  B: Msg 3961 state 1: Snapshot isolation transaction failed in database 'db' because the object accessed by the statement has been modified by a DDL statement in another concurrent transaction since the start of this transaction.  It is disallowed because the metadata is not versioned. A concurrent update to metadata can lead to inconsistency if mixed with snapshot isolation.
+B: if @@trancount > 0 rollback
+  B: done
+
+## hinted read after a redefinition, readcommittedlock, rowlock, versions off #90061b37
+B: set transaction isolation level snapshot; begin tran; select v from o where id = 1
+  B: 1 rows [1]
+A: alter table q add w int null
+  A: done
+B: select v from q with (readcommittedlock, rowlock) where id = 2
+  B: 1 rows [2]
+B: if @@trancount > 0 rollback
+  B: done
+
+## hinted read after a redefinition, readcommittedlock, rowlock, versions on #fb0b414f
+B: set transaction isolation level snapshot; begin tran; select v from o where id = 1
+  B: 1 rows [1]
+A: alter table q add w int null
+  A: done
+B: select v from q with (readcommittedlock, rowlock) where id = 2
+  B: 1 rows [2]
+B: if @@trancount > 0 rollback
+  B: done
+
+## hinted read after a redefinition, serializable, versions off #93dc82e7
+B: set transaction isolation level snapshot; begin tran; select v from o where id = 1
+  B: 1 rows [1]
+A: alter table q add w int null
+  A: done
+B: select v from q with (serializable) where id = 2
+  B: 1 rows [2]
+B: if @@trancount > 0 rollback
+  B: done
+
+## hinted read after a redefinition, serializable, versions on #a0b3a74c
+B: set transaction isolation level snapshot; begin tran; select v from o where id = 1
+  B: 1 rows [1]
+A: alter table q add w int null
+  A: done
+B: select v from q with (serializable) where id = 2
+  B: 1 rows [2]
+B: if @@trancount > 0 rollback
+  B: done
+
+## through a view, serializable, update, body none, reference none #7c7c5f6c
+A: set transaction isolation level serializable; begin tran; update w  set v = v + 1 where id = 4
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 rows [1222] 0 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, serializable, update, body none, reference readcommitted #d43e7d1d
+A: set transaction isolation level serializable; begin tran; update w with (readcommitted) set v = v + 1 where id = 4
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, serializable, update, body none, reference updlock #9ce63799
+A: set transaction isolation level serializable; begin tran; update w with (updlock) set v = v + 1 where id = 4
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 rows [1222] 0 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, serializable, update, body updlock, reference none #9c97df24
+A: set transaction isolation level serializable; begin tran; update w  set v = v + 1 where id = 4
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 rows [1222] 0 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, serializable, update, body updlock, reference readcommitted #a02e1c7f
+A: set transaction isolation level serializable; begin tran; update w with (readcommitted) set v = v + 1 where id = 4
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 rows [1222] 0 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, serializable, update, body updlock, reference updlock #a5e93b11
+A: set transaction isolation level serializable; begin tran; update w with (updlock) set v = v + 1 where id = 4
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 rows [1222] 0 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, serializable, update, body readcommitted, reference none #a93ef999
+A: set transaction isolation level serializable; begin tran; update w  set v = v + 1 where id = 4
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, serializable, update, body readcommitted, reference readcommitted #015cd7d0
+A: set transaction isolation level serializable; begin tran; update w with (readcommitted) set v = v + 1 where id = 4
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, serializable, update, body readcommitted, reference updlock #92db9ecd
+A: set transaction isolation level serializable; begin tran; update w with (updlock) set v = v + 1 where id = 4
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 rows [1222] 0 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, serializable, update, body readcommitted, updlock, reference none #099f472c
+A: set transaction isolation level serializable; begin tran; update w  set v = v + 1 where id = 4
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 rows [1222] 0 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, serializable, update, body readcommitted, updlock, reference readcommitted #99dccd2e
+A: set transaction isolation level serializable; begin tran; update w with (readcommitted) set v = v + 1 where id = 4
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 rows [1222] 0 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, serializable, update, body readcommitted, updlock, reference updlock #80c807de
+A: set transaction isolation level serializable; begin tran; update w with (updlock) set v = v + 1 where id = 4
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 rows [1222] 0 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, serializable, update, body repeatableread, reference none #fc44a643
+A: set transaction isolation level serializable; begin tran; update w  set v = v + 1 where id = 4
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, serializable, update, body repeatableread, reference readcommitted #91684422
+A: set transaction isolation level serializable; begin tran; update w with (readcommitted) set v = v + 1 where id = 4
+  A: Msg 4138 state 1: Conflicting locking hints are specified for table "q". This may be caused by a conflicting hint specified for a view.
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, serializable, update, body repeatableread, reference updlock #badd8c79
+A: set transaction isolation level serializable; begin tran; update w with (updlock) set v = v + 1 where id = 4
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, serializable, update, body serializable, reference none #add44c9e
+A: set transaction isolation level serializable; begin tran; update w  set v = v + 1 where id = 4
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 rows [1222] 0 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, serializable, update, body serializable, reference readcommitted #d0a9e0b7
+A: set transaction isolation level serializable; begin tran; update w with (readcommitted) set v = v + 1 where id = 4
+  A: Msg 4138 state 1: Conflicting locking hints are specified for table "q". This may be caused by a conflicting hint specified for a view.
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, serializable, update, body serializable, reference updlock #0744cf24
+A: set transaction isolation level serializable; begin tran; update w with (updlock) set v = v + 1 where id = 4
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 rows [1222] 0 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, serializable, delete, body none, reference none #3a2215d6
+A: set transaction isolation level serializable; begin tran; delete w  where id = 4
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 rows [1222] 0 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, serializable, delete, body none, reference readcommitted #4e8b33df
+A: set transaction isolation level serializable; begin tran; delete w with (readcommitted) where id = 4
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, serializable, delete, body none, reference updlock #5a2de751
+A: set transaction isolation level serializable; begin tran; delete w with (updlock) where id = 4
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 rows [1222] 0 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, serializable, delete, body updlock, reference none #fef8ac6f
+A: set transaction isolation level serializable; begin tran; delete w  where id = 4
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 rows [1222] 0 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, serializable, delete, body updlock, reference readcommitted #7f81f206
+A: set transaction isolation level serializable; begin tran; delete w with (readcommitted) where id = 4
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 rows [1222] 0 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, serializable, delete, body updlock, reference updlock #185453b9
+A: set transaction isolation level serializable; begin tran; delete w with (updlock) where id = 4
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 rows [1222] 0 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, serializable, delete, body readcommitted, reference none #0be88d01
+A: set transaction isolation level serializable; begin tran; delete w  where id = 4
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, serializable, delete, body readcommitted, reference readcommitted #02ecaf84
+A: set transaction isolation level serializable; begin tran; delete w with (readcommitted) where id = 4
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, serializable, delete, body readcommitted, reference updlock #4e63d1ad
+A: set transaction isolation level serializable; begin tran; delete w with (updlock) where id = 4
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 rows [1222] 0 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, serializable, delete, body readcommitted, updlock, reference none #58f0203c
+A: set transaction isolation level serializable; begin tran; delete w  where id = 4
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 rows [1222] 0 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, serializable, delete, body readcommitted, updlock, reference readcommitted #c4b8f0c2
+A: set transaction isolation level serializable; begin tran; delete w with (readcommitted) where id = 4
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 rows [1222] 0 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, serializable, delete, body readcommitted, updlock, reference updlock #b9fac613
+A: set transaction isolation level serializable; begin tran; delete w with (updlock) where id = 4
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 rows [1222] 0 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, serializable, delete, body repeatableread, reference none #61ddf854
+A: set transaction isolation level serializable; begin tran; delete w  where id = 4
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, serializable, delete, body repeatableread, reference readcommitted #9fc9f71b
+A: set transaction isolation level serializable; begin tran; delete w with (readcommitted) where id = 4
+  A: Msg 4138 state 1: Conflicting locking hints are specified for table "q". This may be caused by a conflicting hint specified for a view.
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, serializable, delete, body repeatableread, reference updlock #61391aa9
+A: set transaction isolation level serializable; begin tran; delete w with (updlock) where id = 4
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, serializable, delete, body serializable, reference none #afb26449
+A: set transaction isolation level serializable; begin tran; delete w  where id = 4
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 rows [1222] 0 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, serializable, delete, body serializable, reference readcommitted #84b24efa
+A: set transaction isolation level serializable; begin tran; delete w with (readcommitted) where id = 4
+  A: Msg 4138 state 1: Conflicting locking hints are specified for table "q". This may be caused by a conflicting hint specified for a view.
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, serializable, delete, body serializable, reference updlock #0ac7c2ec
+A: set transaction isolation level serializable; begin tran; delete w with (updlock) where id = 4
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 rows [1222] 0 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, serializable, merge, body none, reference none #b9e6353a
+A: set transaction isolation level serializable; begin tran; merge w  using (values (4)) x (k) on w.id = x.k when matched then update set v = 8;
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 rows [1222] 0 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, serializable, merge, body none, reference readcommitted #33dbad7c
+A: set transaction isolation level serializable; begin tran; merge w with (readcommitted) using (values (4)) x (k) on w.id = x.k when matched then update set v = 8;
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, serializable, merge, body none, reference updlock #04b3e868
+A: set transaction isolation level serializable; begin tran; merge w with (updlock) using (values (4)) x (k) on w.id = x.k when matched then update set v = 8;
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 rows [1222] 0 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, serializable, merge, body updlock, reference none #22c3e28c
+A: set transaction isolation level serializable; begin tran; merge w  using (values (4)) x (k) on w.id = x.k when matched then update set v = 8;
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 rows [1222] 0 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, serializable, merge, body updlock, reference readcommitted #55b1459f
+A: set transaction isolation level serializable; begin tran; merge w with (readcommitted) using (values (4)) x (k) on w.id = x.k when matched then update set v = 8;
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 rows [1222] 0 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, serializable, merge, body updlock, reference updlock #659e106c
+A: set transaction isolation level serializable; begin tran; merge w with (updlock) using (values (4)) x (k) on w.id = x.k when matched then update set v = 8;
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 rows [1222] 0 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, serializable, merge, body readcommitted, reference none #6d02f306
+A: set transaction isolation level serializable; begin tran; merge w  using (values (4)) x (k) on w.id = x.k when matched then update set v = 8;
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, serializable, merge, body readcommitted, reference readcommitted #2ad98d01
+A: set transaction isolation level serializable; begin tran; merge w with (readcommitted) using (values (4)) x (k) on w.id = x.k when matched then update set v = 8;
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, serializable, merge, body readcommitted, reference updlock #6394bfdc
+A: set transaction isolation level serializable; begin tran; merge w with (updlock) using (values (4)) x (k) on w.id = x.k when matched then update set v = 8;
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 rows [1222] 0 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, serializable, merge, body readcommitted, updlock, reference none #7ea51ee7
+A: set transaction isolation level serializable; begin tran; merge w  using (values (4)) x (k) on w.id = x.k when matched then update set v = 8;
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 rows [1222] 0 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, serializable, merge, body readcommitted, updlock, reference readcommitted #5d6b7461
+A: set transaction isolation level serializable; begin tran; merge w with (readcommitted) using (values (4)) x (k) on w.id = x.k when matched then update set v = 8;
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 rows [1222] 0 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, serializable, merge, body readcommitted, updlock, reference updlock #8abbd84d
+A: set transaction isolation level serializable; begin tran; merge w with (updlock) using (values (4)) x (k) on w.id = x.k when matched then update set v = 8;
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 rows [1222] 0 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, serializable, merge, body repeatableread, reference none #528de4dc
+A: set transaction isolation level serializable; begin tran; merge w  using (values (4)) x (k) on w.id = x.k when matched then update set v = 8;
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, serializable, merge, body repeatableread, reference readcommitted #52d52b96
+A: set transaction isolation level serializable; begin tran; merge w with (readcommitted) using (values (4)) x (k) on w.id = x.k when matched then update set v = 8;
+  A: Msg 4138 state 1: Conflicting locking hints are specified for table "q". This may be caused by a conflicting hint specified for a view.
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, serializable, merge, body repeatableread, reference updlock #018ddece
+A: set transaction isolation level serializable; begin tran; merge w with (updlock) using (values (4)) x (k) on w.id = x.k when matched then update set v = 8;
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, serializable, merge, body serializable, reference none #2a633baf
+A: set transaction isolation level serializable; begin tran; merge w  using (values (4)) x (k) on w.id = x.k when matched then update set v = 8;
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 rows [1222] 0 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, serializable, merge, body serializable, reference readcommitted #ca062b7f
+A: set transaction isolation level serializable; begin tran; merge w with (readcommitted) using (values (4)) x (k) on w.id = x.k when matched then update set v = 8;
+  A: Msg 4138 state 1: Conflicting locking hints are specified for table "q". This may be caused by a conflicting hint specified for a view.
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, serializable, merge, body serializable, reference updlock #525d9567
+A: set transaction isolation level serializable; begin tran; merge w with (updlock) using (values (4)) x (k) on w.id = x.k when matched then update set v = 8;
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 rows [1222] 0 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, read committed, update, body none, reference none #a9d9082f
+A: set transaction isolation level read committed; begin tran; update w  set v = v + 1 where id = 4
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, read committed, update, body none, reference readcommitted #23a126bb
+A: set transaction isolation level read committed; begin tran; update w with (readcommitted) set v = v + 1 where id = 4
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, read committed, update, body none, reference updlock #1afc7b8b
+A: set transaction isolation level read committed; begin tran; update w with (updlock) set v = v + 1 where id = 4
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, read committed, update, body updlock, reference none #2dc8bd46
+A: set transaction isolation level read committed; begin tran; update w  set v = v + 1 where id = 4
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, read committed, update, body updlock, reference readcommitted #3507e104
+A: set transaction isolation level read committed; begin tran; update w with (readcommitted) set v = v + 1 where id = 4
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, read committed, update, body updlock, reference updlock #3fe0214d
+A: set transaction isolation level read committed; begin tran; update w with (updlock) set v = v + 1 where id = 4
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, read committed, update, body readcommitted, reference none #b476902e
+A: set transaction isolation level read committed; begin tran; update w  set v = v + 1 where id = 4
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, read committed, update, body readcommitted, reference readcommitted #08415df1
+A: set transaction isolation level read committed; begin tran; update w with (readcommitted) set v = v + 1 where id = 4
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, read committed, update, body readcommitted, reference updlock #5fc521af
+A: set transaction isolation level read committed; begin tran; update w with (updlock) set v = v + 1 where id = 4
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, read committed, update, body readcommitted, updlock, reference none #e537f816
+A: set transaction isolation level read committed; begin tran; update w  set v = v + 1 where id = 4
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, read committed, update, body readcommitted, updlock, reference readcommitted #a8534401
+A: set transaction isolation level read committed; begin tran; update w with (readcommitted) set v = v + 1 where id = 4
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, read committed, update, body readcommitted, updlock, reference updlock #603b77de
+A: set transaction isolation level read committed; begin tran; update w with (updlock) set v = v + 1 where id = 4
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, read committed, update, body repeatableread, reference none #56d8a945
+A: set transaction isolation level read committed; begin tran; update w  set v = v + 1 where id = 4
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, read committed, update, body repeatableread, reference readcommitted #e511aa23
+A: set transaction isolation level read committed; begin tran; update w with (readcommitted) set v = v + 1 where id = 4
+  A: Msg 4138 state 1: Conflicting locking hints are specified for table "q". This may be caused by a conflicting hint specified for a view.
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, read committed, update, body repeatableread, reference updlock #7864e8a9
+A: set transaction isolation level read committed; begin tran; update w with (updlock) set v = v + 1 where id = 4
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, read committed, update, body serializable, reference none #2e1a22cf
+A: set transaction isolation level read committed; begin tran; update w  set v = v + 1 where id = 4
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 rows [1222] 0 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, read committed, update, body serializable, reference readcommitted #58cd6e74
+A: set transaction isolation level read committed; begin tran; update w with (readcommitted) set v = v + 1 where id = 4
+  A: Msg 4138 state 1: Conflicting locking hints are specified for table "q". This may be caused by a conflicting hint specified for a view.
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, read committed, update, body serializable, reference updlock #f963a7ae
+A: set transaction isolation level read committed; begin tran; update w with (updlock) set v = v + 1 where id = 4
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 rows [1222] 0 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, read committed, delete, body none, reference none #27688810
+A: set transaction isolation level read committed; begin tran; delete w  where id = 4
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, read committed, delete, body none, reference readcommitted #0e008dd9
+A: set transaction isolation level read committed; begin tran; delete w with (readcommitted) where id = 4
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, read committed, delete, body none, reference updlock #e993f7c7
+A: set transaction isolation level read committed; begin tran; delete w with (updlock) where id = 4
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, read committed, delete, body updlock, reference none #a0b64ddd
+A: set transaction isolation level read committed; begin tran; delete w  where id = 4
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, read committed, delete, body updlock, reference readcommitted #956e34b1
+A: set transaction isolation level read committed; begin tran; delete w with (readcommitted) where id = 4
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, read committed, delete, body updlock, reference updlock #d592da50
+A: set transaction isolation level read committed; begin tran; delete w with (updlock) where id = 4
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, read committed, delete, body readcommitted, reference none #65a15dd5
+A: set transaction isolation level read committed; begin tran; delete w  where id = 4
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, read committed, delete, body readcommitted, reference readcommitted #eb5a3f86
+A: set transaction isolation level read committed; begin tran; delete w with (readcommitted) where id = 4
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, read committed, delete, body readcommitted, reference updlock #dcf88cc0
+A: set transaction isolation level read committed; begin tran; delete w with (updlock) where id = 4
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, read committed, delete, body readcommitted, updlock, reference none #c882c037
+A: set transaction isolation level read committed; begin tran; delete w  where id = 4
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, read committed, delete, body readcommitted, updlock, reference readcommitted #da698bc2
+A: set transaction isolation level read committed; begin tran; delete w with (readcommitted) where id = 4
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, read committed, delete, body readcommitted, updlock, reference updlock #7b99e45b
+A: set transaction isolation level read committed; begin tran; delete w with (updlock) where id = 4
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, read committed, delete, body repeatableread, reference none #f08506d5
+A: set transaction isolation level read committed; begin tran; delete w  where id = 4
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, read committed, delete, body repeatableread, reference readcommitted #daf3e503
+A: set transaction isolation level read committed; begin tran; delete w with (readcommitted) where id = 4
+  A: Msg 4138 state 1: Conflicting locking hints are specified for table "q". This may be caused by a conflicting hint specified for a view.
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, read committed, delete, body repeatableread, reference updlock #96f43533
+A: set transaction isolation level read committed; begin tran; delete w with (updlock) where id = 4
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, read committed, delete, body serializable, reference none #de1308b5
+A: set transaction isolation level read committed; begin tran; delete w  where id = 4
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 rows [1222] 0 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, read committed, delete, body serializable, reference readcommitted #a01d6a8f
+A: set transaction isolation level read committed; begin tran; delete w with (readcommitted) where id = 4
+  A: Msg 4138 state 1: Conflicting locking hints are specified for table "q". This may be caused by a conflicting hint specified for a view.
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, read committed, delete, body serializable, reference updlock #4c37695c
+A: set transaction isolation level read committed; begin tran; delete w with (updlock) where id = 4
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 rows [1222] 0 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, read committed, merge, body none, reference none #54267da0
+A: set transaction isolation level read committed; begin tran; merge w  using (values (4)) x (k) on w.id = x.k when matched then update set v = 8;
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, read committed, merge, body none, reference readcommitted #7881a1cd
+A: set transaction isolation level read committed; begin tran; merge w with (readcommitted) using (values (4)) x (k) on w.id = x.k when matched then update set v = 8;
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, read committed, merge, body none, reference updlock #f1fb1835
+A: set transaction isolation level read committed; begin tran; merge w with (updlock) using (values (4)) x (k) on w.id = x.k when matched then update set v = 8;
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, read committed, merge, body updlock, reference none #99a26c55
+A: set transaction isolation level read committed; begin tran; merge w  using (values (4)) x (k) on w.id = x.k when matched then update set v = 8;
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, read committed, merge, body updlock, reference readcommitted #81b01b9f
+A: set transaction isolation level read committed; begin tran; merge w with (readcommitted) using (values (4)) x (k) on w.id = x.k when matched then update set v = 8;
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, read committed, merge, body updlock, reference updlock #64c43c42
+A: set transaction isolation level read committed; begin tran; merge w with (updlock) using (values (4)) x (k) on w.id = x.k when matched then update set v = 8;
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, read committed, merge, body readcommitted, reference none #b804ddc3
+A: set transaction isolation level read committed; begin tran; merge w  using (values (4)) x (k) on w.id = x.k when matched then update set v = 8;
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, read committed, merge, body readcommitted, reference readcommitted #a3b9df3a
+A: set transaction isolation level read committed; begin tran; merge w with (readcommitted) using (values (4)) x (k) on w.id = x.k when matched then update set v = 8;
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, read committed, merge, body readcommitted, reference updlock #80adbc3c
+A: set transaction isolation level read committed; begin tran; merge w with (updlock) using (values (4)) x (k) on w.id = x.k when matched then update set v = 8;
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, read committed, merge, body readcommitted, updlock, reference none #e9baab56
+A: set transaction isolation level read committed; begin tran; merge w  using (values (4)) x (k) on w.id = x.k when matched then update set v = 8;
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, read committed, merge, body readcommitted, updlock, reference readcommitted #4fc999c6
+A: set transaction isolation level read committed; begin tran; merge w with (readcommitted) using (values (4)) x (k) on w.id = x.k when matched then update set v = 8;
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, read committed, merge, body readcommitted, updlock, reference updlock #478990ef
+A: set transaction isolation level read committed; begin tran; merge w with (updlock) using (values (4)) x (k) on w.id = x.k when matched then update set v = 8;
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, read committed, merge, body repeatableread, reference none #c5395933
+A: set transaction isolation level read committed; begin tran; merge w  using (values (4)) x (k) on w.id = x.k when matched then update set v = 8;
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, read committed, merge, body repeatableread, reference readcommitted #8edee47c
+A: set transaction isolation level read committed; begin tran; merge w with (readcommitted) using (values (4)) x (k) on w.id = x.k when matched then update set v = 8;
+  A: Msg 4138 state 1: Conflicting locking hints are specified for table "q". This may be caused by a conflicting hint specified for a view.
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, read committed, merge, body repeatableread, reference updlock #491beeff
+A: set transaction isolation level read committed; begin tran; merge w with (updlock) using (values (4)) x (k) on w.id = x.k when matched then update set v = 8;
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, read committed, merge, body serializable, reference none #88f526ae
+A: set transaction isolation level read committed; begin tran; merge w  using (values (4)) x (k) on w.id = x.k when matched then update set v = 8;
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 rows [1222] 0 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, read committed, merge, body serializable, reference readcommitted #4dd4f0de
+A: set transaction isolation level read committed; begin tran; merge w with (readcommitted) using (values (4)) x (k) on w.id = x.k when matched then update set v = 8;
+  A: Msg 4138 state 1: Conflicting locking hints are specified for table "q". This may be caused by a conflicting hint specified for a view.
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 affected
+A: if @@trancount > 0 rollback
+  A: done
+
+## through a view, read committed, merge, body serializable, reference updlock #aa1bc9bd
+A: set transaction isolation level read committed; begin tran; merge w with (updlock) using (values (4)) x (k) on w.id = x.k when matched then update set v = 8;
+  A: 0 affected
+B: set lock_timeout 0; begin try insert q values (4, 4) end try begin catch select error_number() end catch
+  B: 1 rows [1222] 0 affected
+A: if @@trancount > 0 rollback
+  A: done
+

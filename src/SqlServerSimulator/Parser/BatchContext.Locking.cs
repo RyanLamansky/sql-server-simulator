@@ -700,9 +700,17 @@ internal sealed partial class BatchContext
     /// </remarks>
     public DataLockPlan AcquireDataLockIfApplicable(HeapTable table, Selection.TableHintInfo hints, bool isWrite, bool readsRows = true)
     {
+        // READCOMMITTED in a SNAPSHOT transaction reads as a READ COMMITTED
+        // session does: under locks, unless the database versions those reads
+        // (probed 2026-12-28 against SQL Server 2025).
+        var leavesSnapshot = !isWrite && hints.NamedLevel is not null && !table.IsMemoryOptimized && this.Connection.SessionIsolationLevel == System.Data.IsolationLevel.Snapshot;
+        if (leavesSnapshot && hints.ReadCommitted && !this.DatabaseFor(table).ReadCommittedSnapshot)
+            hints.ReadCommittedLock = true;
         var plan = this.AcquireDataLockCore(table, hints, isWrite, readsRows);
         if (!isWrite && !plan.NoLockReader && hints.LocksRead)
             plan = plan.WithVersioningRule(lockingRead: true, snapshotConflictCheck: hints.UpdLock || hints.XLock || hints.TabLockX);
+        if (leavesSnapshot)
+            plan = plan.LeavingSnapshot();
         if (this.CursorTables is not { } declared || isWrite || this.IsSkipping || table.IsTableVariable)
             return plan;
         declared.Add(new(table, hints.NoWait));
@@ -839,11 +847,10 @@ internal sealed partial class BatchContext
         // COMMITTED under a REPEATABLE READ or SERIALIZABLE session too,
         // keeping no row lock past the row (probed 2026-10-08 against SQL
         // Server 2025: a reader suspended mid-result holding OBJECT IS and
-        // the current page's S alone).
-        var lockingLevel = !isWrite && (hints.ReadCommitted || hints.ReadCommittedLock)
-            && isolation is System.Data.IsolationLevel.RepeatableRead or System.Data.IsolationLevel.Serializable
-            ? System.Data.IsolationLevel.ReadCommitted
-            : isolation;
+        // the current page's S alone), and REPEATABLEREAD at REPEATABLE READ
+        // under a SERIALIZABLE one, locking no range (probed 2026-12-28).
+        var lockingLevel = isWrite || isolation is not (System.Data.IsolationLevel.RepeatableRead or System.Data.IsolationLevel.Serializable) ? isolation
+            : hints.NamedLevel ?? isolation;
 
         // A row-versioned read — READ_COMMITTED_SNAPSHOT's or a SNAPSHOT
         // transaction's — carrying TABLOCK and no locking hint reads its
@@ -858,8 +865,9 @@ internal sealed partial class BatchContext
 
         // A snapshot older than the table's definition can't reach it, since
         // metadata isn't versioned (see VersionStore.NoteDefinitionChange); a
-        // NOLOCK read reads no snapshot and goes ahead (probed 2026-10-01).
-        if (isolation == System.Data.IsolationLevel.Snapshot
+        // NOLOCK read reads no snapshot and goes ahead (probed 2026-10-01), as
+        // does one whose hint names a level (probed 2026-12-28).
+        if (isolation == System.Data.IsolationLevel.Snapshot && (isWrite || hints.NamedLevel is null)
             && connection.CurrentTransaction is { SnapshotXid: { } snapshotXid }
             && Volatile.Read(ref table.DefinitionXid) > snapshotXid)
         {
@@ -4078,6 +4086,17 @@ internal sealed partial class BatchContext
             return written;
         if (plan.WriteTargetAddresses is not null || plan.NoLockReader)
             return null;
+        // Nor does one whose hint names a level, which reads by that level's
+        // rules, save that a versioned one, reading the rows committed as the
+        // statement began, fixes the transaction's all the same (probed
+        // 2026-12-28 against SQL Server 2025).
+        if (plan.LeavesSnapshot)
+        {
+            if (plan.LockingRead || !this.DatabaseFor(table).ReadCommittedSnapshot)
+                return null;
+            _ = this.ResolveTableSnapshotXid(table);
+            return this.StatementSnapshotXid(this.Connection.Simulation);
+        }
         var snapshotXid = this.ResolveTableSnapshotXid(table);
         // A locking read reads the latest committed row under its locks. A
         // SNAPSHOT transaction's snapshot is still fixed by it, as its first

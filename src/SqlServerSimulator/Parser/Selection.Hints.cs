@@ -255,6 +255,26 @@ internal sealed partial class Selection
         /// <c>TABLOCK</c> without its table S.
         /// </summary>
         public readonly bool LocksRead => this.UpdLock || this.XLock || this.TabLockX || this.Serializable || this.Repeatable || this.ReadCommittedLock;
+
+        /// <summary>
+        /// The level the hints have the table read or written at, whatever the
+        /// session's is; null where they name none, as <c>READCOMMITTED</c> and
+        /// <c>READCOMMITTEDLOCK</c> do beside an <c>UPDLOCK</c>, though not
+        /// beside an <c>XLOCK</c> (probed 2026-12-28 against SQL Server 2025).
+        /// </summary>
+        public readonly System.Data.IsolationLevel? NamedLevel =>
+            this.Serializable ? System.Data.IsolationLevel.Serializable
+            : this.Repeatable ? System.Data.IsolationLevel.RepeatableRead
+            : (this.ReadCommitted || this.ReadCommittedLock) && !this.UpdLock ? System.Data.IsolationLevel.ReadCommitted
+            : null;
+
+        /// <summary>
+        /// Whether a write of the table locks the ranges its predicate reaches,
+        /// by <see cref="NamedLevel"/>: one below SERIALIZABLE leaves such a
+        /// transaction the X of the rows it writes alone.
+        /// </summary>
+        public readonly bool? SerializesWrite => this.NamedLevel is { } level ? level == System.Data.IsolationLevel.Serializable : null;
+
         /// <summary><c>TABLOCKX</c> — escalate to table-X regardless of read / write direction.</summary>
         public bool TabLockX;
         /// <summary>
@@ -786,14 +806,17 @@ internal sealed partial class Selection
     /// The hint checks that read the session or the table rather than the
     /// hint list alone: <c>READPAST</c> in a READ UNCOMMITTED, SERIALIZABLE or
     /// SNAPSHOT session without a hint naming a level it takes (Msg 650,
-    /// ahead of the snapshot refusal Msg 3952), and <c>PAGLOCK</c> on a table
+    /// ahead of the snapshot refusal Msg 3952) — a READ UNCOMMITTED one reads
+    /// under <c>UPDLOCK</c> or <c>XLOCK</c> at READ COMMITTED, which takes it
+    /// (probed 2026-12-28) — and <c>PAGLOCK</c> on a table
     /// whose heap or clustered index disallows page locks (Msg 651). Both
     /// probed 2026-10-05 against SQL Server 2025.
     /// </summary>
     private static void ValidateLockGranularityHints(ParserContext context, TableHintInfo hints, HeapTable table, MultiPartName writtenName)
     {
-        if (hints.ReadPast && !context.Batch.IsSkipping && !(hints.ReadCommitted || hints.ReadCommittedLock || hints.Repeatable)
-            && context.Connection.SessionIsolationLevel is System.Data.IsolationLevel.ReadUncommitted or System.Data.IsolationLevel.Serializable or System.Data.IsolationLevel.Snapshot)
+        if (hints.ReadPast && !context.Batch.IsSkipping && hints.NamedLevel is null
+            && context.Connection.SessionIsolationLevel is var level
+            && (level is System.Data.IsolationLevel.Serializable or System.Data.IsolationLevel.Snapshot || (level == System.Data.IsolationLevel.ReadUncommitted && !(hints.UpdLock || hints.XLock))))
         {
             throw SimulatedSqlException.ReadPastOutsideReadCommitted();
         }

@@ -5785,10 +5785,11 @@ internal sealed partial class Selection
     /// the same readers and refuses the same writers; else, over a keyless
     /// heap, a table X, as real takes an object X (probed 2026-09-26 against
     /// SQL Server 2025). A <c>HOLDLOCK</c> / <c>SERIALIZABLE</c> hint on the
-    /// target does the same under any isolation level; otherwise the writer
-    /// takes no fence.
+    /// target does the same under any isolation level, and one naming a lower
+    /// level takes no fence under SERIALIZABLE
+    /// (<see cref="TableHintInfo.SerializesWrite"/>).
     /// </summary>
-    internal static void SettleSerializableWriteFence(HeapTable table, BooleanExpression? where, bool serializableHint, BatchContext batch, string? qualifier = null)
+    internal static void SettleSerializableWriteFence(HeapTable table, BooleanExpression? where, bool? serializableHint, BatchContext batch, string? qualifier = null)
     {
         if (!WriterFences(table, serializableHint, batch) || where?.IsNeverTrue == true)
             return;
@@ -5808,7 +5809,7 @@ internal sealed partial class Selection
     /// </summary>
     internal static void SettleSerializableMergeFence(
         HeapTable table, string targetAlias, BooleanExpression on, bool visitsEveryTarget, List<SqlValue[]> sourceRows,
-        Func<SqlValue[], Func<MultiPartName, SqlValue>> sourceResolver, bool serializableHint, BatchContext batch)
+        Func<SqlValue[], Func<MultiPartName, SqlValue>> sourceResolver, bool? serializableHint, BatchContext batch)
     {
         if (!WriterFences(table, serializableHint, batch))
             return;
@@ -5827,8 +5828,8 @@ internal sealed partial class Selection
         FenceWriterTable(table, batch);
     }
 
-    private static bool WriterFences(HeapTable table, bool serializableHint, BatchContext batch) =>
-        !batch.IsSkipping && (serializableHint || batch.Connection.SessionIsolationLevel == System.Data.IsolationLevel.Serializable)
+    private static bool WriterFences(HeapTable table, bool? serializableHint, BatchContext batch) =>
+        !batch.IsSkipping && (serializableHint ?? (batch.Connection.SessionIsolationLevel == System.Data.IsolationLevel.Serializable))
             && !table.IsTableVariable && !BatchContext.IsLocalTempName(table.Name);
 
     // A clustered table's fallback is RangeS-U on every key and the infinity

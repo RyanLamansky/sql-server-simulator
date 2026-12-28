@@ -308,7 +308,7 @@ partial class Simulation
         List<WhenClause> whenClauses,
         MaskingFunction?[]? writeMasks,
         OutputProjection? output,
-        bool serializableHint,
+        bool? serializableHint,
         View? viewRowsTarget,
         JoinViewMergePlan? joinWrite,
         Selection.DmlTopLimit? top)
@@ -348,7 +348,7 @@ partial class Simulation
         var streamedSource = streamsBySource
             && materializeSource.Target is BareTableMergeSource bare
             && !ReferenceEquals(bare.Table, destinationTable)
-            && !(serializableHint || context.Connection.SessionIsolationLevel == System.Data.IsolationLevel.Serializable)
+            && !(serializableHint ?? (context.Connection.SessionIsolationLevel == System.Data.IsolationLevel.Serializable))
             && bare.ArrivesInKeyOrderOf(destinationTable, onPredicate, new MergeSides(names, destinationTable, sourceView, targetAlias, destinationTable.Name, sourceAlias, sourceColumnNames, sourceSchema))
             ? bare.Rows(context.Batch).GetEnumerator()
             : null;

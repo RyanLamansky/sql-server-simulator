@@ -322,7 +322,7 @@ partial class Simulation
         // view's own rows; a multi-source view's SET list names the base
         // table it writes, so its OUTPUT binds only once that is known.
         if (leadingView is not null && viewRoute == DmlViewRoute.InsteadOf)
-            return ExecuteInsteadOfViewUpdate(context, leadingIdent, leadingView, rawAssignments, top, targetHints.Serializable);
+            return ExecuteInsteadOfViewUpdate(context, leadingIdent, leadingView, rawAssignments, top, SerializesWrite(targetHints, leadingView));
         if (leadingView is not null && viewRoute == DmlViewRoute.JoinView)
             return ExecuteJoinViewUpdate(context, leadingIdent, leadingView, rawAssignments, top);
 
@@ -336,7 +336,7 @@ partial class Simulation
             return ExecuteJoinedUpdate(context, leadingIdent, leadingTable, rawAssignments, output, top, preParsedFrom);
 
         var table = RequireMutationTable(context, leadingIdent, leadingTable, "UPDATE");
-        return ExecuteUpdateAgainstTable(context, leadingIdent, table, rawAssignments, output, top, targetHints.Serializable, leadingView);
+        return ExecuteUpdateAgainstTable(context, leadingIdent, table, rawAssignments, output, top, SerializesWrite(targetHints, leadingView), leadingView);
     }
 
     /// <summary>
@@ -653,7 +653,7 @@ partial class Simulation
         List<(string? ColumnName, Expression Expr)> rawAssignments,
         OutputProjection? output,
         Selection.DmlTopLimit? top,
-        bool serializableHint,
+        bool? serializableHint,
         View? sourceView = null)
     {
         BindDeferredXmlMutators(context, table, rawAssignments, targetName.ToString());
@@ -728,7 +728,7 @@ partial class Simulation
         PositionedCursorTarget? positionedCursor,
         OutputProjection? output,
         Selection.DmlTopLimit? top,
-        bool serializableHint,
+        bool? serializableHint,
         View? sourceView,
         List<string>? targetReads) : DmlStatementPlan
     {
@@ -748,7 +748,7 @@ partial class Simulation
         public readonly PositionedCursorTarget? PositionedCursor = positionedCursor;
         public readonly OutputProjection? Output = output;
         public readonly Selection.DmlTopLimit? Top = top;
-        public readonly bool SerializableHint = serializableHint;
+        public readonly bool? SerializableHint = serializableHint;
         public readonly View? SourceView = sourceView;
 
         /// <summary>
@@ -1383,7 +1383,7 @@ partial class Simulation
         if (where?.IsNeverTrue != true && !DmlTopIsZero(top, context.Batch))
             RunUpdateStartupConstants(context, table, JoinedPredicates(joins, where), assignments);
 
-        Selection.SettleSerializableWriteFence(table, where, serializableHint: false, context.Batch, sources[targetIndex].Qualifier);
+        Selection.SettleSerializableWriteFence(table, where, SerializesJoinedWrite(sources, targetIndex), context.Batch, sources[targetIndex].Qualifier);
         // Noted before the target is read, as the plain walk notes it.
         var keysPutBack = Volatile.Read(ref table.KeysPutBack);
         // Settled ahead of the target's read, over the FROM clause as written,
@@ -2932,6 +2932,20 @@ partial class Simulation
         && Selection.JoinedWriteIsClusteredKeySeek(table, sources, targetIndex, joins, where, top)
             ? LockMode.Exclusive
             : LockMode.Update;
+
+    /// <summary>
+    /// <see cref="Selection.TableHintInfo.SerializesWrite"/> for a joined
+    /// write's target: false where its own hint names a lower level, unless the
+    /// join reads the table under another name too, whose read locks its ranges
+    /// still (probed 2026-12-28 against SQL Server 2025).
+    /// </summary>
+    private static bool? SerializesJoinedWrite(FromSource[] sources, int targetIndex)
+    {
+        var target = sources[targetIndex];
+        return target.WrittenHints is { SerializesWrite: false } && !Array.Exists(sources, source => !ReferenceEquals(source, target) && ReferenceEquals(source.BackingTable, target.BackingTable))
+            ? false
+            : null;
+    }
 
     /// <summary>A joined UPDATE / DELETE's predicates: every JOIN ON, then the WHERE.</summary>
     private static List<BooleanExpression> JoinedPredicates(JoinSpec[] joins, BooleanExpression? where)

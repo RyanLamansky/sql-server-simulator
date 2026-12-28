@@ -123,7 +123,7 @@ partial class Simulation
         var joins = from.Joins.ToArray();
         var view = sources[targetIndex].WriteTargetView()!;
         if (sources.Length == 1 && (HasInsteadOfTrigger(batch, view, TriggerActions.Update) || InsteadOfTriggerViewUnder(batch, view, TriggerActions.Update) is not null))
-            return ExecuteInsteadOfViewUpdate(context, InsteadOfTargetName(leadingIdent, sources[0], view), view, rawAssignments, top, serializableHint: false, from);
+            return ExecuteInsteadOfViewUpdate(context, InsteadOfTargetName(leadingIdent, sources[0], view), view, rawAssignments, top, serializableHint: null, from);
         if (view.PartitionedBase is not null && !HasInsteadOfTrigger(batch, view, TriggerActions.Update))
             return ExecutePartitionedViewUpdate(context, leadingIdent, view, rawAssignments, top, from, targetIndex, partitionedReads ?? []);
         if (RefuseJoinedViewWrite(context, view, sources[targetIndex].WrittenObjectName ?? view.Name, TriggerActions.Update, written, [.. SetColumnNames(rawAssignments)], sources, joins, from.After))
@@ -303,7 +303,7 @@ partial class Simulation
         var joins = from.Joins.ToArray();
         var view = sources[targetIndex].WriteTargetView()!;
         if (sources.Length == 1 && (HasInsteadOfTrigger(batch, view, TriggerActions.Delete) || InsteadOfTriggerViewUnder(batch, view, TriggerActions.Delete) is not null))
-            return ExecuteInsteadOfViewDelete(context, InsteadOfTargetName(leadingIdent, sources[0], view), view, top, serializableHint: false, from);
+            return ExecuteInsteadOfViewDelete(context, InsteadOfTargetName(leadingIdent, sources[0], view), view, top, serializableHint: null, from);
         if (view.PartitionedBase is not null && !HasInsteadOfTrigger(batch, view, TriggerActions.Delete))
             return ExecutePartitionedViewDelete(context, leadingIdent, view, top, from, targetIndex);
         if (RefuseJoinedViewWrite(context, view, sources[targetIndex].WrittenObjectName ?? view.Name, TriggerActions.Delete, written, setColumns: null, sources, joins, from.After))

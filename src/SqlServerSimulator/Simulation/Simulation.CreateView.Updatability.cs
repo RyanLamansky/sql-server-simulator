@@ -638,6 +638,28 @@ partial class Simulation
         body.UpdatabilityProfile is { Sources: [var source] }
         && (source.WrittenHints is { ReadPast: true } || source.ReadsPastLocks || source.UpdatableView() is { ReadsPastLocks: true });
 
+    /// <summary>See <see cref="View.TargetHints"/>.</summary>
+    private static Selection.TableHintInfo TargetHints(Selection body) =>
+        body.UpdatabilityProfile is { Sources: [var source] }
+            ? (source.WrittenHints ?? source.BodyLockHints).Beneath(source.UpdatableView()?.TargetHints ?? default)
+            : default;
+
+    /// <summary>
+    /// <see cref="Selection.TableHintInfo.SerializesWrite"/> of a write under
+    /// <paramref name="hints"/>, with those of the view's body it goes
+    /// <paramref name="through"/>.
+    /// </summary>
+    /// <exception cref="SimulatedSqlException">Msg 4138: the two conflict, as they would under a read.</exception>
+    private static bool? SerializesWrite(in Selection.TableHintInfo hints, View? through)
+    {
+        if (through is null)
+            return hints.SerializesWrite;
+        var joined = through.TargetHints.Beneath(hints);
+        return joined.HasConflictingLocks && through.BaseTable is { } table
+            ? throw SimulatedSqlException.ConflictingLockingHintsUnderView(table.Name)
+            : joined.SerializesWrite;
+    }
+
     /// <summary>See <see cref="View.BodyReadsPast"/>.</summary>
     private static bool BodyReadsPast(Selection body) =>
         body.UpdatabilityProfile is { Sources: [var source] }
@@ -677,6 +699,7 @@ partial class Simulation
             IsWindowed = IsWindowedBody(body),
             ReadsPastLocks = ReadsPastLocks(body),
             BodyReadsPast = BodyReadsPast(body),
+            TargetHints = TargetHints(body),
             VolatileColumns = body.VolatileColumns,
             UnstoredBody = body,
             CalledFunction = calledFunction,

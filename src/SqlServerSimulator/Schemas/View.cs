@@ -291,6 +291,13 @@ internal sealed class View(
     /// </summary>
     public bool ReadsPastLocks;
 
+    /// <summary>
+    /// The lock hints the body reads towards <see cref="BaseTable"/> under, at
+    /// this level and those below, which count beside a write's own on the
+    /// level it is made at (probed 2026-12-28 against SQL Server 2025).
+    /// </summary>
+    public Selection.TableHintInfo TargetHints;
+
     /// <summary>The inline function a write names as its target, on the unstored view its call is; null for any other.</summary>
     public UserDefinedFunction? CalledFunction;
 

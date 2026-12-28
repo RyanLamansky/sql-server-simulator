@@ -75,7 +75,7 @@ partial class Simulation
         // An INSTEAD OF DELETE trigger on a view takes the write whatever the
         // view's shape, reading the view's own rows.
         if (leadingView is not null && RouteViewWrite(context.Batch, leadingView, TriggerActions.Delete) == DmlViewRoute.InsteadOf)
-            return ExecuteInsteadOfViewDelete(context, leadingIdent, leadingView, top, targetHints.Serializable);
+            return ExecuteInsteadOfViewDelete(context, leadingIdent, leadingView, top, SerializesWrite(targetHints, leadingView));
         if (leadingView is { PartitionedBase: not null })
             return ExecutePartitionedViewDelete(context, leadingIdent, leadingView, top, from: null, targetIndex: 0);
         // Lock the resolved DELETE target. The multi-source alias form, whose
@@ -96,7 +96,7 @@ partial class Simulation
             return ExecuteJoinedDelete(context, leadingIdent, leadingTable, output, top, preParsedFrom);
 
         var table = RequireMutationTable(context, leadingIdent, leadingTable, "DELETE");
-        return ExecuteDeleteAgainstTable(context, leadingIdent, table, output, top, targetHints.Serializable, leadingView);
+        return ExecuteDeleteAgainstTable(context, leadingIdent, table, output, top, SerializesWrite(targetHints, leadingView), leadingView);
     }
 
     /// <summary>
@@ -109,7 +109,7 @@ partial class Simulation
         HeapTable table,
         OutputProjection? output,
         Selection.DmlTopLimit? top,
-        bool serializableHint,
+        bool? serializableHint,
         View? sourceView = null)
     {
         BooleanExpression? where = null;
@@ -155,7 +155,7 @@ partial class Simulation
         PositionedCursorTarget? positionedCursor,
         OutputProjection? output,
         Selection.DmlTopLimit? top,
-        bool serializableHint,
+        bool? serializableHint,
         View? sourceView,
         List<string>? targetReads) : DmlStatementPlan
     {
@@ -167,7 +167,7 @@ partial class Simulation
         public readonly PositionedCursorTarget? PositionedCursor = positionedCursor;
         public readonly OutputProjection? Output = output;
         public readonly Selection.DmlTopLimit? Top = top;
-        public readonly bool SerializableHint = serializableHint;
+        public readonly bool? SerializableHint = serializableHint;
         public readonly View? SourceView = sourceView;
 
         /// <summary>Whether the <c>WHERE</c> holds a subquery, once a run writing as it sends has asked (<see cref="Simulation.ReadsSubquery"/>).</summary>
@@ -615,7 +615,7 @@ partial class Simulation
         if (where?.IsNeverTrue != true && !DmlTopIsZero(top, context.Batch))
             RunUpdateStartupConstants(context, table, JoinedPredicates(joins, where), []);
 
-        Selection.SettleSerializableWriteFence(table, where, serializableHint: false, context.Batch, sources[targetIndex].Qualifier);
+        Selection.SettleSerializableWriteFence(table, where, SerializesJoinedWrite(sources, targetIndex), context.Batch, sources[targetIndex].Qualifier);
         // Noted before the target is read, as the plain walk notes it.
         var keysPutBack = Volatile.Read(ref table.KeysPutBack);
         // Settled ahead of the target's read, over the FROM clause as written,
