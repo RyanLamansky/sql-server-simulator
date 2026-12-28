@@ -1174,7 +1174,7 @@ partial class Simulation
             {
                 sourceSchema[i] = heapTable.Columns[i].Type;
                 columnNames[i] = heapTable.Columns[i].Name;
-                if (context.Batch.Connection.Simulation.DeclaresDataMasks && DataMask.ForTableColumn(heapTable, i) is { } columnMask)
+                if (context.Batch.Connection.Simulation.TracksColumnReads && DataMask.ForTableColumn(heapTable, i) is { } columnMask)
                     (masks ??= new DataMask?[heapTable.Columns.Length])[i] = columnMask;
             }
             var sourceTable = heapTable;

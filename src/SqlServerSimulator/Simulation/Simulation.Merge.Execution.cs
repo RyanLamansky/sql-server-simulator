@@ -2008,7 +2008,7 @@ partial class Simulation
         // An INTO target consumed the rows, so the statement is a non-query —
         // the same suppression INSERT / UPDATE / DELETE apply.
         return output is { HasTarget: false }
-            ? new SimulatedSqlResultSet(output.Schema, output.ColumnNames, outputRows!, totalAffected) { ColumnNullability = output.Nullability }
+            ? new SimulatedSqlResultSet(output.Schema, output.ColumnNames, outputRows!, totalAffected) { ColumnNullability = output.Nullability, ColumnMasks = output.Masks }
             : new SimulatedNonQuery(totalAffected);
     }
 

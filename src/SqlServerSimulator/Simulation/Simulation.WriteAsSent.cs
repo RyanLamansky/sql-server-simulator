@@ -332,6 +332,7 @@ partial class Simulation
         new(output.Schema, output.ColumnNames, rows, recordsAffected: 0)
         {
             ColumnNullability = output.Nullability,
+            ColumnMasks = output.Masks,
             WritesAsItSends = true,
         };
 }

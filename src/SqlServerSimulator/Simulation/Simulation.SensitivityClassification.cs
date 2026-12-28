@@ -26,6 +26,7 @@ partial class Simulation
         {
             RecordTableDdlUndo(context, table);
             column.Sensitivity = classification;
+            context.Connection.Simulation.DeclaresSensitivity = true;
             RecordDdlEvent(context, "ADD_SENSITIVITY_CLASSIFICATION", GraphColumns.SchemaOf(context.CurrentDatabase, table)?.Name, table.Name, "TABLE");
         }
         context.Connection.Simulation.BumpSchemaVersion();
@@ -170,7 +171,7 @@ partial class Simulation
 }
 
 /// <summary>What <c>ADD SENSITIVITY CLASSIFICATION</c> says of a column, a <c>sys.sensitivity_classifications</c> row; shared by the columns one statement names and never changed.</summary>
-internal sealed class SensitivityClassification
+internal sealed class SensitivityClassification : IEquatable<SensitivityClassification>
 {
     // Assigned as the statement's options are read, and never after.
     public string? Label;
@@ -186,6 +187,14 @@ internal sealed class SensitivityClassification
     public static int? RankOf(string name) => Array.FindIndex(ranks, rank => BuiltInToken.Equals(rank, name)) is >= 0 and var at ? at * 10 : null;
 
     public string? RankName => this.Rank is { } rank ? ranks[rank / 10] : null;
+
+    public bool Equals(SensitivityClassification? other) =>
+        other is not null && this.Rank == other.Rank
+        && (this.Label, this.LabelId, this.InformationType, this.InformationTypeId) == (other.Label, other.LabelId, other.InformationType, other.InformationTypeId);
+
+    public override bool Equals(object? obj) => this.Equals(obj as SensitivityClassification);
+
+    public override int GetHashCode() => HashCode.Combine(this.Label, this.LabelId, this.InformationType, this.InformationTypeId, this.Rank);
 
     /// <summary>The options as the statement takes them, for a script that classifies the column again.</summary>
     public string OptionsSql

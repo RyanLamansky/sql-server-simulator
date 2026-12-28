@@ -42,7 +42,9 @@ internal sealed partial class Selection
     /// branch again through the self-reference, whose columns were bound before
     /// it was known and may feed any other: one on a column the anchor leaves
     /// clear masks them all, and one that adds to a column's own mask masks
-    /// every masked one alike, an unmasked one having read none of them.
+    /// every masked one alike, an unmasked one having read none of them. A
+    /// column's classifications are the ones its branches read from elsewhere
+    /// than the CTE (probed 2026-12-28 against SQL Server 2025).
     /// </summary>
     private static DataMask?[]? RecursiveMasks(DataMask?[]? anchors, Selection[] recursiveBranches, int width)
     {
@@ -55,19 +57,19 @@ internal sealed partial class Selection
         var (spreads, reachesClear, masked) = (false, false, 0);
         for (var i = 0; i < width; i++)
         {
-            if (masks[i] is not { } mask)
+            if (masks[i] is not { Masks: true } mask)
                 continue;
             masked++;
             every = DataMask.Merge(every, mask);
-            reachesClear |= anchors?[i] is null;
-            spreads |= anchors?[i] is not { } anchor || !anchor.Covers(mask);
+            reachesClear |= anchors?[i] is not { Masks: true };
+            spreads |= anchors?[i] is not { Masks: true } anchor || !anchor.Covers(mask);
         }
         // One masked column alone that no clear one feeds has only itself to
         // pass its mask on to.
         if (!spreads || (masked == 1 && !reachesClear))
             return masks;
-        var spread = new DataMask(MaskingFunction.Default, every!.Sources);
-        return Array.ConvertAll(masks, mask => mask is null && !reachesClear ? null : spread);
+        var spread = every!.AsDefault();
+        return Array.ConvertAll(masks, mask => mask is not { Masks: true } && !reachesClear ? mask : DataMask.WithClassified(spread, mask?.Classified ?? []));
     }
 
     private static IEnumerable<byte[]> RunRecursiveCte(

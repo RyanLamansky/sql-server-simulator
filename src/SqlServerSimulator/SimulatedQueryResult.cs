@@ -105,6 +105,13 @@ internal abstract class SimulatedQueryResult : SimulatedStatementOutcome
     internal ushort[]? OrderColumns;
 
     /// <summary>
+    /// What each column reads through (<c>Selection.ColumnMasks</c>), whose
+    /// classifications the TDS endpoint sends after COLMETADATA to a client
+    /// that asked for them; the rows have been masked already.
+    /// </summary>
+    internal Parser.DataMask?[]? ColumnMasks;
+
+    /// <summary>
     /// Per column, the base-table column it reads directly, or null for an
     /// expression — set only by the <c>SET FMTONLY</c> metadata path, which
     /// is what <c>sp_describe_first_result_set</c> describes through.

@@ -8,7 +8,9 @@ namespace SqlServerSimulator.Parser;
 /// <c>UNMASK</c>: the function its values take and the masked table columns it
 /// reads, whose <c>UNMASK</c> grants decide whether it applies at all. Settled
 /// while the query compiles — it depends on the plan, not the principal — and
-/// applied at the statement's output (<see cref="DataMasking"/>).
+/// applied at the statement's output (<see cref="DataMasking"/>). It carries
+/// the sensitivity classifications of the columns it reads too, which the same
+/// walk finds: one with no <see cref="Sources"/> masks nothing.
 /// </summary>
 /// <remarks>
 /// The propagation rules, probed 2026-09-27 against SQL Server 2025: a bare
@@ -23,13 +25,31 @@ namespace SqlServerSimulator.Parser;
 /// <c>default()</c> of its own type. A predicate reads the real value: a
 /// <c>WHERE</c>, a join, a <c>CASE WHEN</c> condition, a simple <c>CASE</c>'s
 /// input, a window's <c>PARTITION BY</c> / <c>ORDER BY</c> all filter and
-/// order on what is stored.
+/// order on what is stored. Classifications go by the same rules, except that
+/// an INTERSECT or EXCEPT has its first query's alone and a function's come
+/// from what its body reads as it stands (probed 2026-12-28 against SQL Server
+/// 2025).
 /// </remarks>
-internal sealed class DataMask(MaskingFunction function, MaskSource[] sources)
+internal sealed class DataMask(MaskingFunction function, MaskSource[] sources, SensitivityClassification[] classified)
 {
     public readonly MaskingFunction Function = function;
 
     public readonly MaskSource[] Sources = sources;
+
+    /// <summary>The classifications of the columns read, each once, in the order they are met.</summary>
+    public readonly SensitivityClassification[] Classified = classified;
+
+    /// <summary>Whether a masked column is read, rather than a classified one alone.</summary>
+    public bool Masks => this.Sources.Length > 0;
+
+    /// <summary>What an expression over this one reads through: <c>default()</c>.</summary>
+    public DataMask AsDefault() => new(MaskingFunction.Default, this.Sources, this.Classified);
+
+    /// <summary>The same mask over <paramref name="classified"/>, or null when nothing is left of it.</summary>
+    public static DataMask? WithClassified(DataMask? mask, SensitivityClassification[] classified) =>
+        mask is not { Masks: true }
+            ? classified.Length == 0 ? null : new(MaskingFunction.Default, [], classified)
+            : new(mask.Function, mask.Sources, classified);
 
     /// <summary>Whether <paramref name="other"/> applies the same function and reads no column this mask doesn't.</summary>
     public bool Covers(DataMask other) =>
@@ -42,23 +62,25 @@ internal sealed class DataMask(MaskingFunction function, MaskSource[] sources)
     public static DataMask? ForTableColumn(HeapTable table, int columnIndex)
     {
         var column = table.Columns[columnIndex];
-        if (column.MaskingFunction is { } function)
-            return table.Name.StartsWith('#') ? null : new(function, [new(table, column.ColumnId)]);
+        if (table.Name.StartsWith('#'))
+            return null;
+        if (column.MaskingFunction is not null || column.Sensitivity is not null)
+            return new(column.MaskingFunction ?? MaskingFunction.Default, column.MaskingFunction is null ? [] : [new(table, column.ColumnId)], column.Sensitivity is { } given ? [given] : []);
 
         // A computed column over masked columns reads as default() of its own
         // type, persisted or not.
-        if (column.Computed is not { } computed || table.Name.StartsWith('#'))
+        if (column.Computed is not { } computed)
             return null;
-        List<MaskSource>? sources = null;
+        DataMask? read = null;
         computed.VisitColumnReferences(name =>
         {
             for (var i = 0; i < table.Columns.Length; i++)
             {
-                if (table.Columns[i].MaskingFunction is not null && Collation.Baseline.Equals(table.Columns[i].Name, name.Leaf))
-                    (sources ??= []).Add(new(table, table.Columns[i].ColumnId));
+                if (table.Columns[i] is { Computed: null } operand && Collation.Baseline.Equals(operand.Name, name.Leaf))
+                    read = Merge(read, ForTableColumn(table, i));
             }
         });
-        return sources is null ? null : new(MaskingFunction.Default, [.. sources]);
+        return read?.AsDefault();
     }
 
     /// <summary>
@@ -99,7 +121,8 @@ internal sealed class DataMask(MaskingFunction function, MaskSource[] sources)
                 case Choose choose:
                     return Combine(choose.Values, columnMask, typeOf, functionResults);
                 case NullIf nullIf:
-                    return Of(nullIf.First, columnMask, typeOf, functionResults) ?? Taint(expression, columnMask, functionResults);
+                    var first = Of(nullIf.First, columnMask, typeOf, functionResults);
+                    return first is { Masks: true } ? first : WithClassified(Taint(expression, columnMask, functionResults), first?.Classified ?? []);
             }
             if (typeOf is not null
                 && expression is { ConversionTarget: { } target, PureConversionOperand: { } operand }
@@ -121,7 +144,10 @@ internal sealed class DataMask(MaskingFunction function, MaskSource[] sources)
     public static DataMask? Merge(DataMask? left, DataMask? right) =>
         left is null ? right
         : right is null ? left
-        : new(SameFunction(left.Function, right.Function) ? left.Function : MaskingFunction.Default, [.. left.Sources, .. right.Sources]);
+        : new(
+            !left.Masks ? right.Function : !right.Masks || SameFunction(left.Function, right.Function) ? left.Function : MaskingFunction.Default,
+            [.. left.Sources, .. right.Sources],
+            [.. left.Classified.Union(right.Classified)]);
 
     private static bool SameFunction(MaskingFunction left, MaskingFunction right) =>
         ReferenceEquals(left, right) || string.Equals(left.Definition, right.Definition, StringComparison.Ordinal);
@@ -149,7 +175,7 @@ internal sealed class DataMask(MaskingFunction function, MaskSource[] sources)
     /// </summary>
     private static DataMask? Taint(Expression root, Func<MultiPartName, DataMask?> columnMask, bool functionResults)
     {
-        List<MaskSource>? sources = null;
+        DataMask? taint = null;
         var shape = new NodeShape();
         var pending = new Stack<ExpressionNode>();
         pending.Push(root);
@@ -173,13 +199,14 @@ internal sealed class DataMask(MaskingFunction function, MaskSource[] sources)
                     found = call.ReturnMask;
                     break;
             }
-            if (found is not null)
-                (sources ??= []).AddRange(found.Sources);
+            taint = Merge(taint, found);
+            // Last first onto the stack, so an expression's classifications
+            // come in the order it reads its columns.
             if (expression.MaskValueChildren is { } valueChildren)
             {
-                foreach (var child in valueChildren)
+                for (var i = valueChildren.Length - 1; i >= 0; i--)
                 {
-                    if (child is not null)
+                    if (valueChildren[i] is { } child)
                         pending.Push(child);
                 }
                 continue;
@@ -191,29 +218,38 @@ internal sealed class DataMask(MaskingFunction function, MaskSource[] sources)
                 if (local is Selection { ColumnMasks: { } innerMasks })
                 {
                     foreach (var innerMask in innerMasks)
-                    {
-                        if (innerMask is not null)
-                            (sources ??= []).AddRange(innerMask.Sources);
-                    }
+                        taint = Merge(taint, innerMask);
                 }
             }
-            foreach (var child in shape.ChildNodes)
+            // What each of these answers is nothing of the value's own (probed
+            // 2026-12-28 against SQL Server 2025).
+            if (expression is Grouping or GroupingId or XmlMethodCall { IsExist: true })
             {
-                if (child is Expression)
+                foreach (var child in shape.ChildNodes)
+                {
+                    if (child is Expression asked)
+                        taint = Merge(taint, WithClassified(Taint(asked, columnMask, functionResults), []));
+                }
+                continue;
+            }
+            for (var i = shape.ChildNodes.Count - 1; i >= 0; i--)
+            {
+                if (shape.ChildNodes[i] is Expression child)
                     pending.Push(child);
             }
         }
-        return sources is null ? null : new(MaskingFunction.Default, [.. sources]);
+        return taint?.AsDefault();
     }
 
     /// <summary>
     /// The masks of <paramref name="expressions"/>, or null when none reads a
     /// masked column. Skips the walk outright while the simulation has never
-    /// declared a mask, so a query compiled anywhere else pays nothing.
+    /// declared a mask or a classification, so a query compiled anywhere else
+    /// pays nothing.
     /// </summary>
     public static DataMask?[]? OfProjection(BatchContext batch, List<Expression> expressions, Func<MultiPartName, DataMask?> columnMask, Func<Expression, SqlType>? typeOf)
     {
-        if (!batch.Connection.Simulation.DeclaresDataMasks)
+        if (!batch.Connection.Simulation.TracksColumnReads)
             return null;
         DataMask?[]? masks = null;
         for (var i = 0; i < expressions.Count; i++)

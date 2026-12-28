@@ -850,7 +850,7 @@ partial class Simulation
             FireInsteadOfDeleteTrigger(context, table, insteadOfView, deleted);
             return output is null || output.HasTarget
                 ? new SimulatedNonQuery(deleted.Count)
-                : new SimulatedSqlResultSet(output.Schema, output.ColumnNames, outputRows!, deleted.Count) { ColumnNullability = output.Nullability };
+                : new SimulatedSqlResultSet(output.Schema, output.ColumnNames, outputRows!, deleted.Count) { ColumnNullability = output.Nullability, ColumnMasks = output.Masks };
         }
 
         // A BEFORE DELETE block predicate judges each row as it stands, ahead
@@ -901,7 +901,7 @@ partial class Simulation
             if (!output.HasTarget)
             {
                 FireAfterDeleteTriggers(context, table, deleted);
-                return new SimulatedSqlResultSet(output.Schema, output.ColumnNames, rows, deleted.Count) { ColumnNullability = output.Nullability };
+                return new SimulatedSqlResultSet(output.Schema, output.ColumnNames, rows, deleted.Count) { ColumnNullability = output.Nullability, ColumnMasks = output.Masks };
             }
         }
         FireAfterDeleteTriggers(context, table, deleted);

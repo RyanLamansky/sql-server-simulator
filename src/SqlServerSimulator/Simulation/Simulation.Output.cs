@@ -914,7 +914,7 @@ partial class Simulation
         /// Server 2025), both to the client and into an <c>INTO</c> target,
         /// and a MERGE's source columns as its source query projects them.
         /// </summary>
-        private readonly DataMask?[]? masks = MasksOf(parseBatch, expressions, destinationTable, source, sourceMasks, view);
+        public readonly DataMask?[]? Masks = MasksOf(parseBatch, expressions, destinationTable, source, sourceMasks, view);
 
         // A static helper rather than a field initializer's lambdas, so no
         // closure over the parsing batch outlives the constructor.
@@ -1101,7 +1101,7 @@ partial class Simulation
 
             // Which masks apply is the executing principal's to answer; an
             // OUTPUT clause declaring none never asks.
-            if (this.masks is not null && DataMasking.Applying(batch, this.masks) is { } applying)
+            if (this.Masks is not null && DataMasking.Applying(batch, this.Masks) is { } applying)
                 projected = DataMasking.MaskRowForStorage(projected, applying, this.Schema);
 
             if (outputTarget is null)

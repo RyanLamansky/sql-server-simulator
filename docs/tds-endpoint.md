@@ -615,6 +615,8 @@ Specifics:
 
 ### UTF-8 support
 
+A client asking for `FEATUREEXT_DATACLASSIFICATION` (0x09) is told of the classified columns a result reads → [`extended-properties.md`](extended-properties.md#the-data-classification-token).
+
 A client asking for `FEATUREEXT_UTF8_SUPPORT` (0x0A, sent by every SqlClient) has it acknowledged at version 1, ahead of the json and vector acknowledgements in the one FEATUREEXTACK, and receives a UTF-8-collated `varchar` / `char` as itself, its value in UTF-8 bytes.
 One that doesn't ask gets it as the `nvarchar` of the same width in the same collation — `char(n)` too, `nvarchar(max)` past 4000 — its value as UTF-16, and a `json` or `vector` it takes no native form of as `nvarchar(max)` in the session database's collation, `vector` keeping user type 255 (captured 2026-10-18 against SQL Server 2025 with a raw TDS 7.4 client sending no feature extension; `TdsTypeCodec.WireType`); a `sql_variant`'s inner value keeps its own type, and the collation ENVCHANGE is the same either way.
 An output parameter goes the same way, sent as a result column of its declared type is.

@@ -696,6 +696,7 @@ internal sealed class Cursor(
             // The cursor's ORDER BY reaches every fetch as its ORDER token
             // (probed 2026-10-17 against SQL Server 2025).
             OrderColumns = selection.OrderColumns,
+            ColumnMasks = selection.ColumnMasks,
         };
     }
 

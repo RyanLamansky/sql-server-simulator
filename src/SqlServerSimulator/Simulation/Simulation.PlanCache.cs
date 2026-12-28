@@ -553,6 +553,8 @@ public sealed partial class Simulation
                             ColumnWireFlags = selection.ColumnWireFlags,
                             HiddenColumnCount = selection.HiddenColumnCount,
                             Browse = selection.Browse,
+                            OrderColumns = selection.OrderColumns,
+                            ColumnMasks = selection.ColumnMasks,
                         };
                         executed.EndedByError = true;
                         executed.ErrorCaught = CaughtByTryFrame(batch, error);

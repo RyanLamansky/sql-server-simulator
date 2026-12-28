@@ -43,7 +43,7 @@ internal static class TdsTypeCodec
     /// trailing <c>ROWSTAT</c> that way, with COLMETADATA flags of zero
     /// (captured against SQL Server 2025, 2026-09-25).
     /// </summary>
-    public static void WriteColMetadata(TdsTokenWriter writer, SqlType[] schema, string[] columnNames, bool[]? columnNullability, bool[]? columnReportsNumeric = null, int hiddenColumnCount = 0, byte[]? columnWireFlags = null, string databaseName = "", BrowseInfo? browse = null, ushort[]? orderColumns = null, Schemas.AliasType?[]? columnAliasTypes = null)
+    public static void WriteColMetadata(TdsTokenWriter writer, SqlType[] schema, string[] columnNames, bool[]? columnNullability, bool[]? columnReportsNumeric = null, int hiddenColumnCount = 0, byte[]? columnWireFlags = null, string databaseName = "", BrowseInfo? browse = null, ushort[]? orderColumns = null, Schemas.AliasType?[]? columnAliasTypes = null, Parser.DataMask?[]? columnMasks = null)
     {
         var firstHidden = schema.Length - hiddenColumnCount;
         writer.EnterComposite();
@@ -68,6 +68,9 @@ internal static class TdsTypeCodec
             WriteTypeInfo(writer, type, notNull, reportsNumeric, databaseName);
             writer.WriteBVarchar(columnNames[i]);
         }
+
+        if (writer.DataClassificationVersion > 0 && columnMasks is not null)
+            WriteDataClassification(writer, columnMasks, firstHidden);
 
         if (browse is not null)
         {
@@ -99,6 +102,73 @@ internal static class TdsTypeCodec
         }
 
         writer.LeaveComposite();
+    }
+
+    // The classifications of the columns each result column reads, straight
+    // after the columns themselves: the labels and the information types, each
+    // once, then per column its classifications by their places in those lists,
+    // 0xFFFF for one without, and in version 2 their ranks, -1 for none, with
+    // the highest ahead of the columns. A result reading no classified column
+    // has no token (captured 2026-12-28 against SQL Server 2025).
+    private static void WriteDataClassification(TdsTokenWriter writer, Parser.DataMask?[] masks, int width)
+    {
+        var (labels, types, highest) = (new List<(string, string)>(), new List<(string, string)>(), -1);
+        var any = false;
+        foreach (var mask in masks)
+        {
+            foreach (var given in mask?.Classified ?? [])
+            {
+                any = true;
+                highest = Math.Max(highest, given.Rank ?? -1);
+                _ = PlaceOf(labels, given.Label, given.LabelId);
+                _ = PlaceOf(types, given.InformationType, given.InformationTypeId);
+            }
+        }
+        if (!any)
+            return;
+        writer.WriteByte(Tds.TokenDataClassification);
+        WriteNames(writer, labels);
+        WriteNames(writer, types);
+        var ranked = writer.DataClassificationVersion > 1;
+        if (ranked)
+            writer.WriteInt32(highest);
+        writer.WriteUInt16(checked((ushort)width));
+        for (var i = 0; i < width; i++)
+        {
+            var classified = i < masks.Length && masks[i] is { } mask ? mask.Classified : [];
+            writer.WriteUInt16(checked((ushort)classified.Length));
+            foreach (var given in classified)
+            {
+                writer.WriteUInt16(PlaceOf(labels, given.Label, given.LabelId));
+                writer.WriteUInt16(PlaceOf(types, given.InformationType, given.InformationTypeId));
+                if (ranked)
+                    writer.WriteInt32(given.Rank ?? -1);
+            }
+        }
+
+        static ushort PlaceOf(List<(string, string)> names, string? name, string? id)
+        {
+            if (name is null && id is null)
+                return ushort.MaxValue;
+            var pair = (name ?? "", id ?? "");
+            var place = names.IndexOf(pair);
+            if (place < 0)
+            {
+                place = names.Count;
+                names.Add(pair);
+            }
+            return checked((ushort)place);
+        }
+
+        static void WriteNames(TdsTokenWriter writer, List<(string Name, string Id)> names)
+        {
+            writer.WriteUInt16(checked((ushort)names.Count));
+            foreach (var (name, id) in names)
+            {
+                writer.WriteBVarchar(name);
+                writer.WriteBVarchar(id);
+            }
+        }
     }
 
     // Browse mode's TABNAME — each base table as a count of name parts, each

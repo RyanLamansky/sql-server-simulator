@@ -1309,6 +1309,12 @@ public sealed partial class Simulation
     /// </summary>
     internal volatile bool DeclaresDataMasks;
 
+    /// <summary>Set once any column is given a sensitivity classification, and never cleared.</summary>
+    internal volatile bool DeclaresSensitivity;
+
+    /// <summary>Whether a query's compile follows the columns its own read, for a mask or a classification one may carry.</summary>
+    internal bool TracksColumnReads => this.DeclaresDataMasks || this.DeclaresSensitivity;
+
     /// <summary>
     /// Set once any security policy in the simulation is created, and never
     /// cleared: until then no read or write asks whether a table carries
@@ -4413,6 +4419,7 @@ public sealed partial class Simulation
                 HiddenColumnCount = selection.HiddenColumnCount,
                 Browse = selection.Browse,
                 OrderColumns = selection.OrderColumns,
+                ColumnMasks = selection.ColumnMasks,
             };
             executed.EndedByError = true;
             executed.ErrorCaught = CaughtByTryFrame(batch, error);

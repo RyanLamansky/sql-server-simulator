@@ -365,16 +365,13 @@ internal sealed partial class Selection
             if (SourceColumnMask([source], new MultiPartName(capturedPassthrough[i])) is { } passthroughMask)
                 (masks ??= new DataMask?[schema.Length])[i] = passthroughMask;
         }
-        List<MaskSource>? foldedSources = null;
+        DataMask? foldedMask = null;
         foreach (var col in capturedUnpivot)
-        {
-            if (SourceColumnMask([source], new MultiPartName(col)) is { } foldedMask)
-                (foldedSources ??= []).AddRange(foldedMask.Sources);
-        }
-        if (foldedSources is not null)
+            foldedMask = DataMask.Merge(foldedMask, SourceColumnMask([source], new MultiPartName(col)));
+        if (foldedMask is not null)
         {
             masks ??= new DataMask?[schema.Length];
-            masks[^2] = masks[^1] = new DataMask(MaskingFunction.Default, [.. foldedSources]);
+            masks[^2] = masks[^1] = foldedMask.AsDefault();
         }
         plan.ColumnMasks = masks;
 

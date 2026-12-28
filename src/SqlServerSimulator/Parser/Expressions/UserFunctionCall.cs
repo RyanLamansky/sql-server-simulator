@@ -146,7 +146,7 @@ internal sealed class UserFunctionCall(ScalarFunction function, Expression?[] ar
         var simulation = context.Batch.Connection.Simulation;
         return new(function, ParseFunctionArguments(function, context))
         {
-            ReturnMask = simulation.DeclaresDataMasks ? simulation.ScalarFunctionReturnMask(context.Batch, function) : null,
+            ReturnMask = simulation.TracksColumnReads ? simulation.ScalarFunctionReturnMask(context.Batch, function) : null,
         };
     }
 

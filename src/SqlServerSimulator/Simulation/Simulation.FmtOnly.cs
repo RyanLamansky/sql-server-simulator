@@ -102,6 +102,7 @@ partial class Simulation
                     ColumnIsComputed = Selection.ComputedColumnsOf(metadataSelection),
                     IsGrouped = metadataSelection.IsGrouped,
                     Browse = metadataSelection.Browse,
+                    ColumnMasks = metadataSelection.ColumnMasks,
                 };
             }
             else
@@ -160,7 +161,7 @@ partial class Simulation
     /// </summary>
     private static SimulatedStatementOutcome SkippedWrite(BatchContext batch, OutputProjection? output) =>
         batch.Connection.FmtOnly && output is { HasTarget: false }
-            ? new SimulatedSqlResultSet(output.Schema, output.ColumnNames, new List<byte[]>(), recordsAffected: 0) { ColumnNullability = output.Nullability }
+            ? new SimulatedSqlResultSet(output.Schema, output.ColumnNames, new List<byte[]>(), recordsAffected: 0) { ColumnNullability = output.Nullability, ColumnMasks = output.Masks }
             : new SimulatedNonQuery(0);
 
     /// <summary>

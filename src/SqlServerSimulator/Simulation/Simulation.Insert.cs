@@ -959,6 +959,7 @@ partial class Simulation
             return new SimulatedSqlResultSet(output.Schema, output.ColumnNames, WriteAsSent(context.Batch.SequenceValuesByRow), recordsAffected: 0)
             {
                 ColumnNullability = output.Nullability,
+                ColumnMasks = output.Masks,
                 WritesAsItSends = true,
             };
         }
@@ -1294,7 +1295,7 @@ partial class Simulation
         // surfaces to the client (probe-confirmed). When the OUTPUT clause
         // has no target, the projected rows flow back as a result set.
         return output is { HasTarget: false } o2
-            ? new SimulatedSqlResultSet(o2.Schema, o2.ColumnNames, outputRows!, insertedCount) { ColumnNullability = o2.Nullability }
+            ? new SimulatedSqlResultSet(o2.Schema, o2.ColumnNames, outputRows!, insertedCount) { ColumnNullability = o2.Nullability, ColumnMasks = o2.Masks }
             : new SimulatedNonQuery(insertedCount);
     }
 

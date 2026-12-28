@@ -511,13 +511,13 @@ internal sealed partial class Selection
 
     private static DataMask? ArgumentMask(ParserContext context, params ReadOnlySpan<Expression?> arguments)
     {
-        if (!context.Batch.Connection.Simulation.DeclaresDataMasks)
+        if (!context.Batch.Connection.Simulation.TracksColumnReads)
             return null;
         DataMask? mask = null;
         foreach (var argument in arguments)
         {
             if (argument is not null && DataMask.Of(argument, context.OuterMaskResolver ?? (static _ => null), typeOf: null) is { } read)
-                mask = DataMask.Merge(mask, new DataMask(MaskingFunction.Default, read.Sources));
+                mask = DataMask.Merge(mask, read.AsDefault());
         }
         return mask;
     }
@@ -894,7 +894,7 @@ internal sealed partial class Selection
             // function's columns.
             var argumentOuterMask = context.OuterMaskResolver;
             using var argumentMask = ParserScope.Save(ref context.OuterMaskResolver);
-            if (context.Batch.Connection.Simulation.DeclaresDataMasks)
+            if (context.Batch.Connection.Simulation.TracksColumnReads)
                 context.OuterMaskResolver = name => ScopedColumnMask(leftSources, name, argumentOuterMask);
             // The right-side source's column references can correlate to the
             // left sources of the APPLY — wire the chained resolver up front
@@ -997,7 +997,7 @@ internal sealed partial class Selection
             // A cell reading the left side's masked column masks the column it feeds.
             var valuesOuterMask = context.OuterMaskResolver;
             using var outerMask = ParserScope.Save(ref context.OuterMaskResolver);
-            if (context.Batch.Connection.Simulation.DeclaresDataMasks)
+            if (context.Batch.Connection.Simulation.TracksColumnReads)
                 context.OuterMaskResolver = name => ScopedColumnMask(leftSources, name, valuesOuterMask);
             return AcrossApplyBoundary(context, leftSources, () => ParseValuesDerivedTable(context, chainedResolver));
         }
@@ -1010,7 +1010,7 @@ internal sealed partial class Selection
         Selection lateralPlan;
         using (ParserScope.Save(ref context.OuterMaskResolver))
         {
-            if (context.Batch.Connection.Simulation.DeclaresDataMasks)
+            if (context.Batch.Connection.Simulation.TracksColumnReads)
                 context.OuterMaskResolver = name => ScopedColumnMask(leftSources, name, savedOuterMask);
             lateralPlan = AcrossApplyBoundary(context, leftSources, () => ParseNestedQueryRejectingNextValueFor(context, QueryScope.Nested(QueryPosition.Derived, chainedResolver)));
         }
@@ -1510,7 +1510,7 @@ internal sealed partial class Selection
                         cteBinding.SelfReferenceCountInCurrentBranch++;
                         var recursiveColumns = new HeapColumn[recursiveSchema.Length];
                         for (var ci = 0; ci < recursiveColumns.Length; ci++)
-                            recursiveColumns[ci] = new HeapColumn(string.Empty, recursiveSchema[ci], maxLength: null, nullable: true) { DerivedMask = cteBinding.Masks?[ci] };
+                            recursiveColumns[ci] = new HeapColumn(string.Empty, recursiveSchema[ci], maxLength: null, nullable: true) { DerivedMask = DataMask.WithClassified(cteBinding.Masks?[ci], []) };
                         var recursiveAlias = ConsumeOptionalAlias(context);
                         return new FromSource(
                             qualifier: recursiveAlias ?? cteBinding.Name,
@@ -1855,13 +1855,13 @@ internal sealed partial class Selection
                         // An argument reading a masked column taints every column the
                         // function returns, as default() (probed 2026-09-29 against SQL
                         // Server 2025: an email() argument reads `xxxx` too).
-                        if (context.Batch.Connection.Simulation.DeclaresDataMasks && context.OuterMaskResolver is { } argumentMasks)
+                        if (context.Batch.Connection.Simulation.TracksColumnReads && context.OuterMaskResolver is { } argumentMasks)
                         {
                             DataMask? taint = null;
                             foreach (var argument in tvfArgs)
                             {
                                 if (argument is not null && DataMask.Of(argument, argumentMasks, typeOf: null) is { } argumentMask)
-                                    taint = DataMask.Merge(taint, new DataMask(MaskingFunction.Default, argumentMask.Sources));
+                                    taint = DataMask.Merge(taint, argumentMask.AsDefault());
                             }
                             if (taint is not null)
                                 outputColumns = [.. outputColumns.Select(column => column.WithDerivedMask(DataMask.Merge(column.DerivedMask, taint)))];
@@ -2646,7 +2646,7 @@ internal sealed partial class Selection
     /// </summary>
     internal static DataMask? ValuesColumnMask(ParserContext context, List<Expression[]> tuples, int column, Func<MultiPartName, SqlType> typeResolver)
     {
-        if (!context.Batch.Connection.Simulation.DeclaresDataMasks)
+        if (!context.Batch.Connection.Simulation.TracksColumnReads)
             return null;
         DataMask? mask = null;
         foreach (var tuple in tuples)

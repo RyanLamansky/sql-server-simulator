@@ -3155,7 +3155,7 @@ internal sealed partial class Selection
 
     /// <summary>The masks of every column of <paramref name="sources"/> in turn; null where the server declares none.</summary>
     internal static DataMask?[]? SourceMasks(ParserContext context, FromSource[] sources) =>
-        context.Batch.Connection.Simulation.DeclaresDataMasks
+        context.Batch.Connection.Simulation.TracksColumnReads
             ? [.. sources.SelectMany(static source => source.Columns.Take(source.ColumnNames.Length).Select((_, column) => ColumnMaskOf(source, column)))]
             : null;
 

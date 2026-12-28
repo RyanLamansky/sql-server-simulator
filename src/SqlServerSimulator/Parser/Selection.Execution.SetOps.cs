@@ -502,7 +502,7 @@ internal sealed partial class Selection
             ColumnReportsNumeric = combinedReportsNumeric,
             ColumnAliasTypes = combinedAliasTypes,
             ColumnXmlTypings = combinedXmlTypings,
-            ColumnMasks = CombinedMasks(left.ColumnMasks, right.ColumnMasks, combinedSchema.Length),
+            ColumnMasks = CombinedMasks(left.ColumnMasks, right.ColumnMasks, combinedSchema.Length, classifiesByFirst: kind is SetOpKind.Except or SetOpKind.Intersect),
             ColumnNullability = combinedNullability,
             // A set operation's columns read as neither updatable nor computed
             // (captured 2026-09-26), and as updatability-unknown through a view.
@@ -636,15 +636,20 @@ internal sealed partial class Selection
     /// masked in the result, every row of it, through the function the masked
     /// branches agree on — <c>SELECT plain … UNION ALL SELECT email_col …</c>
     /// shows the plain rows as masked addresses (probed 2026-09-27 against SQL
-    /// Server 2025).
+    /// Server 2025). Its classifications are both branches' too, or with
+    /// <paramref name="classifiesByFirst"/> the first's alone (probed 2026-12-28).
     /// </summary>
-    internal static DataMask?[]? CombinedMasks(DataMask?[]? left, DataMask?[]? right, int length)
+    internal static DataMask?[]? CombinedMasks(DataMask?[]? left, DataMask?[]? right, int length, bool classifiesByFirst = false)
     {
         if (left is null && right is null)
             return null;
         var combined = new DataMask?[length];
         for (var i = 0; i < length; i++)
+        {
             combined[i] = DataMask.Merge(left?[i], right?[i]);
+            if (classifiesByFirst)
+                combined[i] = DataMask.WithClassified(combined[i], left?[i]?.Classified ?? []);
+        }
         return combined;
     }
 

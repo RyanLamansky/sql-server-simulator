@@ -351,7 +351,8 @@ internal sealed partial class Selection
     /// without <c>UNMASK</c> (see <see cref="DataMask"/>); null when no column
     /// reads a masked one, which is every query while no mask exists. Settled
     /// at compile, so it rides the cached plan; whether it applies is asked of
-    /// the executing principal at the statement's output.
+    /// the executing principal at the statement's output. The classified columns
+    /// each reads ride along.
     /// </summary>
     internal DataMask?[]? ColumnMasks;
 
@@ -710,8 +711,8 @@ internal sealed partial class Selection
 
     private SimulatedSqlResultSet ExecuteRows(BatchContext batch, Func<MultiPartName, SqlValue>? outerResolver) =>
         this.valueRowSource is { } values
-            ? new SimulatedSqlResultSet(this.Schema, this.ColumnNames, values(batch, outerResolver)) { ColumnNullability = this.ColumnNullability, ColumnReportsNumeric = this.ColumnReportsNumeric, ColumnAliasTypes = this.ColumnAliasTypes, ColumnIdentitySources = this.ColumnIdentitySources, ColumnWireFlags = this.ColumnWireFlags, HiddenColumnCount = this.HiddenColumnCount, Browse = this.Browse, OrderColumns = this.OrderColumns }
-            : new SimulatedSqlResultSet(this.Schema, this.ColumnNames, this.rowSource!(batch, outerResolver)) { ColumnNullability = this.ColumnNullability, ColumnReportsNumeric = this.ColumnReportsNumeric, ColumnAliasTypes = this.ColumnAliasTypes, ColumnIdentitySources = this.ColumnIdentitySources, ColumnWireFlags = this.ColumnWireFlags, HiddenColumnCount = this.HiddenColumnCount, Browse = this.Browse, OrderColumns = this.OrderColumns };
+            ? new SimulatedSqlResultSet(this.Schema, this.ColumnNames, values(batch, outerResolver)) { ColumnNullability = this.ColumnNullability, ColumnReportsNumeric = this.ColumnReportsNumeric, ColumnAliasTypes = this.ColumnAliasTypes, ColumnIdentitySources = this.ColumnIdentitySources, ColumnWireFlags = this.ColumnWireFlags, HiddenColumnCount = this.HiddenColumnCount, Browse = this.Browse, OrderColumns = this.OrderColumns, ColumnMasks = this.ColumnMasks }
+            : new SimulatedSqlResultSet(this.Schema, this.ColumnNames, this.rowSource!(batch, outerResolver)) { ColumnNullability = this.ColumnNullability, ColumnReportsNumeric = this.ColumnReportsNumeric, ColumnAliasTypes = this.ColumnAliasTypes, ColumnIdentitySources = this.ColumnIdentitySources, ColumnWireFlags = this.ColumnWireFlags, HiddenColumnCount = this.HiddenColumnCount, Browse = this.Browse, OrderColumns = this.OrderColumns, ColumnMasks = this.ColumnMasks };
 
     /// <summary>
     /// Runs this plan with the heap address of its first FROM source's row
@@ -763,7 +764,7 @@ internal sealed partial class Selection
             }
             return bytes;
         }))
-        { ColumnNullability = this.ColumnNullability, ColumnReportsNumeric = this.ColumnReportsNumeric, ColumnAliasTypes = this.ColumnAliasTypes, ColumnIdentitySources = this.ColumnIdentitySources, ColumnWireFlags = this.ColumnWireFlags, HiddenColumnCount = this.HiddenColumnCount, Browse = this.Browse, OrderColumns = this.OrderColumns };
+        { ColumnNullability = this.ColumnNullability, ColumnReportsNumeric = this.ColumnReportsNumeric, ColumnAliasTypes = this.ColumnAliasTypes, ColumnIdentitySources = this.ColumnIdentitySources, ColumnWireFlags = this.ColumnWireFlags, HiddenColumnCount = this.HiddenColumnCount, Browse = this.Browse, OrderColumns = this.OrderColumns, ColumnMasks = this.ColumnMasks };
     }
 
     /// <summary>
@@ -2315,7 +2316,7 @@ internal sealed partial class Selection
             {
                 var scopeSources = preParsed.ToArray();
                 context.OuterTypeResolver = name => ResolveColumnTypeAcrossSources(scopeSources, name, scope.OuterTypeResolver, forNestedQueries: true);
-                if (context.Batch.Connection.Simulation.DeclaresDataMasks)
+                if (context.Batch.Connection.Simulation.TracksColumnReads)
                 {
                     var outerMask = context.OuterMaskResolver;
                     context.OuterMaskResolver = name => ScopedColumnMask(scopeSources, name, outerMask);

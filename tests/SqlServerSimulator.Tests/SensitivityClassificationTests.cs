@@ -100,4 +100,49 @@ public sealed class SensitivityClassificationTests
             "add sensitivity classification to t.a with (label = 'x'); drop sensitivity classification from t.a");
         AreEqual("ADD_SENSITIVITY_CLASSIFICATION,DROP_SENSITIVITY_CLASSIFICATION", simulation.ExecuteScalar("select string_agg(e, ',') within group (order by e) from l"));
     }
+
+    /// <summary>A classification masks nothing, and takes nothing from the mask of a column beside it or of its own.</summary>
+    [TestMethod]
+    [DataRow("a", "one")]
+    [DataRow("a + 'x'", "onex")]
+    [DataRow("m", "xxxx")]
+    [DataRow("mc", "tXXX@XXXX.com")]
+    [DataRow("nullif(a, m)", "xxxx")]
+    [DataRow("nullif(m, a)", "xxxx")]
+    [DataRow("case when id = 1 then mc else a end", "tXXX@XXXX.com")]
+    [DataRow("case when id = 2 then a else m end", "xxxx")]
+    [DataRow("concat(a, m)", "xxxx")]
+    [DataRow("(select a from t)", "one")]
+    [DataRow("max(a) over ()", "one")]
+    [DataRow("(select top 1 v from (select a, m from t) p unpivot (v for n in (a, m)) u)", "xxxx")]
+    [DataRow("(select top 1 v from (select a, a as aa from t) p unpivot (v for n in (a, aa)) u)", "one")]
+    public void BesideAMask(string expression, string expected)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches(
+            "create table t (id int, a varchar(20), m varchar(20) masked with (function = 'default()'), mc varchar(20) masked with (function = 'email()'))",
+            "insert t values (1, 'one', 'two', 'three@four.com')",
+            "add sensitivity classification to t.a, t.mc with (label = 'L')",
+            "create user u without login; grant select on t to u");
+        AreEqual(expected, simulation.ExecuteScalar($"execute as user = 'u'; select {expression} from t"));
+    }
+
+    /// <summary>The recursive member that brings a classified column masks no column of the CTE beside a masked one.</summary>
+    [TestMethod]
+    [DataRow("x", "oneone")]
+    [DataRow("y", "xxxx")]
+    public void InARecursiveCte_BesideAMask(string column, string expected)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches(
+            "create table t (a varchar(20), m varchar(20) masked with (function = 'default()'))",
+            "insert t values ('one', 'two')",
+            "add sensitivity classification to t.a with (label = 'L')",
+            "create user u without login; grant select on t to u");
+        AreEqual(expected, simulation.ExecuteScalar($"""
+            execute as user = 'u';
+            with r as (select a as x, m as y, 0 as l from t union all select cast(r.x + t.a as varchar(20)), r.y, l + 1 from r cross join t where l < 1)
+            select {column} from r where l = 1
+            """));
+    }
 }

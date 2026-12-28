@@ -66,6 +66,9 @@ internal sealed class TdsTokenWriter(TdsPacketTransport transport)
     /// </summary>
     public bool NativeVector;
 
+    /// <summary>The data classification version acknowledged at login, 0 for none: a result with a classified column says so after its COLMETADATA.</summary>
+    public byte DataClassificationVersion;
+
     private SqlValue[] rowValues = [];
 
     /// <summary>
@@ -588,7 +591,8 @@ internal sealed class TdsTokenWriter(TdsPacketTransport transport)
     /// <summary>
     /// FEATUREEXTACK (<c>0xAE</c>): each acknowledged feature's id, a DWORD
     /// data length and its data — a one-byte version, or the session states of
-    /// session recovery — then the 0xFF terminator (MS-TDS 2.2.7.11).
+    /// session recovery — then the 0xFF terminator (MS-TDS 2.2.7.11). Data
+    /// classification's version is followed by whether it is enabled.
     /// </summary>
     public void WriteFeatureExtAck(byte[]? sessionStates, ReadOnlySpan<(byte FeatureId, byte Version)> features)
     {
@@ -602,8 +606,10 @@ internal sealed class TdsTokenWriter(TdsPacketTransport transport)
         foreach (var (featureId, version) in features)
         {
             this.WriteByte(featureId);
-            this.WriteUInt32(1);
+            this.WriteUInt32(featureId == 0x09 ? 2u : 1u);
             this.WriteByte(version);
+            if (featureId == 0x09)
+                this.WriteByte(1);
         }
         this.WriteByte(0xFF);
     }

@@ -473,6 +473,7 @@ partial class Simulation
             ClientTextSize = source.ClientTextSize,
             ColumnNullability = last.Nullability,
             ColumnReportsNumeric = last.ReportsNumeric,
+            ColumnMasks = source.ColumnMasks,
             OriginLine = source.OriginLine,
             OriginProcedure = source.OriginProcedure,
             SentThrough = through,

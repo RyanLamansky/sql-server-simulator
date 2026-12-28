@@ -110,6 +110,8 @@ internal sealed class XmlMethodCall : Expression
     /// <summary>True when this is a <c>.nodes()</c> call (rowset-producing).</summary>
     public bool IsNodes => this.method == XmlMethod.Nodes;
 
+    public bool IsExist => this.method == XmlMethod.Exist;
+
     /// <summary>The compiled XQuery argument, built at parse time.</summary>
     public XmlQueryExpr XQuery => this.xquery ?? throw new InvalidOperationException("XML method has no captured XQuery argument.");
 

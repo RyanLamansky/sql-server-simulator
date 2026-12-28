@@ -549,7 +549,7 @@ partial class Simulation
             {
                 _ = this.BindWithoutRunning(analysis, []);
                 if (frame.ReturnMask is { } read)
-                    mask = new(MaskingFunction.Default, read.Sources);
+                    mask = read.AsDefault();
             }
             catch (SimulatedSqlException)
             {

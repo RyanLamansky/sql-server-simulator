@@ -29,6 +29,12 @@ internal sealed class Login7Request
     public readonly int ClientProcessId;
 
     /// <summary>
+    /// The data classification version the client's feature extension asked
+    /// for (<c>FEATUREEXT_DATACLASSIFICATION</c>, 0x09), 0 when it asked for none.
+    /// </summary>
+    public byte DataClassificationVersion;
+
+    /// <summary>
     /// The JSON support version the client's feature extension asked for
     /// (<c>FEATUREEXT_JSONSUPPORT</c>, 0x0D), 0 when it asked for none.
     /// </summary>
@@ -111,8 +117,8 @@ internal sealed class Login7Request
     /// fExtension bit: the offset pair at 56 locates a DWORD holding the
     /// block's own offset, and the block is a run of feature id, DWORD
     /// length and data, ended by 0xFF (MS-TDS 2.2.6.4). Session recovery, UTF-8
-    /// support and the JSON and vector support versions are kept; every other
-    /// feature goes unacknowledged.
+    /// support and the data classification, JSON and vector support versions
+    /// are kept; every other feature goes unacknowledged.
     /// </summary>
     private static void ReadFeatureExtension(ReadOnlySpan<byte> payload, Login7Request request)
     {
@@ -141,6 +147,13 @@ internal sealed class Login7Request
                     request.SessionRecovery = true;
                     if (length != 0)
                         ReadRecovery(data, request);
+                    break;
+                // Real closes the connection on a version of none, or of more
+                // than its one byte (probed 2026-12-28 against SQL Server 2025).
+                case 0x09:
+                    request.DataClassificationVersion = data is [not 0]
+                        ? data[0]
+                        : throw new InvalidDataException("LOGIN7 data classification feature asks for no version.");
                     break;
                 case 0x0A:
                     request.Utf8Support = true;

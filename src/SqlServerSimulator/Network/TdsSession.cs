@@ -59,6 +59,9 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
     private SmpMultiplexer? multiplexer;
     private int marsPacketSize = Tds.DefaultPacketSize;
 
+    /// <summary>The data classification version acknowledged at login, 0 for none.</summary>
+    private byte dataClassificationVersion;
+
     /// <summary>The JSON support version acknowledged at login, 0 for none.</summary>
     private byte jsonSupportVersion;
 
@@ -237,7 +240,8 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
             this.jsonSupportVersion = Math.Min(login.JsonSupportVersion, (byte)1);
             this.vectorSupportVersion = Math.Min(login.VectorSupportVersion, (byte)1);
             this.utf8Support = login.Utf8Support;
-            writer = new TdsTokenWriter(transport) { NativeJson = this.jsonSupportVersion > 0, NativeVector = this.vectorSupportVersion > 0, Utf8Support = this.utf8Support };
+            this.dataClassificationVersion = Math.Min(login.DataClassificationVersion, (byte)2);
+            writer = new TdsTokenWriter(transport) { NativeJson = this.jsonSupportVersion > 0, NativeVector = this.vectorSupportVersion > 0, Utf8Support = this.utf8Support, DataClassificationVersion = this.dataClassificationVersion };
             if (simulation.RefuseLogin(login.UserName, login.Password, ClientForErrorLog(socket), login.NewPassword) is { } refusal)
             {
                 // Probe-confirmed shape: one error at severity 14 state 1 — Msg
@@ -744,10 +748,12 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
         // UTF-8 support at version 1 ahead of the json and vector pair
         // (captured 2026-10-18 against SQL Server 2025).
         // Session recovery comes first, with every state (captured 2026-12-28).
-        if (this.sessionStates is not null || this.utf8Support || this.jsonSupportVersion > 0 || this.vectorSupportVersion > 0)
+        if (this.sessionStates is not null || this.dataClassificationVersion > 0 || this.utf8Support || this.jsonSupportVersion > 0 || this.vectorSupportVersion > 0)
         {
-            Span<(byte, byte)> features = stackalloc (byte, byte)[3];
+            Span<(byte, byte)> features = stackalloc (byte, byte)[4];
             var count = 0;
+            if (this.dataClassificationVersion > 0)
+                features[count++] = (0x09, this.dataClassificationVersion);
             if (this.utf8Support)
                 features[count++] = (0x0A, 1);
             if (this.jsonSupportVersion > 0)
@@ -866,7 +872,7 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
             Spid = unchecked((ushort)this.connection!.Spid),
             Counters = session.Transport,
         };
-        var writer = new TdsTokenWriter(transport) { DeferFlush = true, MarsSession = session, NativeJson = this.jsonSupportVersion > 0, NativeVector = this.vectorSupportVersion > 0, Utf8Support = this.utf8Support };
+        var writer = new TdsTokenWriter(transport) { DeferFlush = true, MarsSession = session, NativeJson = this.jsonSupportVersion > 0, NativeVector = this.vectorSupportVersion > 0, Utf8Support = this.utf8Support, DataClassificationVersion = this.dataClassificationVersion };
         try
         {
             while (true)
@@ -1509,7 +1515,7 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
                 if (query is SimulatedSqlResultSet { Stream.PendingWrite: not null })
                     writer.HoldSessionFromResultStart();
                 writer.DatabaseCollation = this.connection!.CurrentDatabase.Collation;
-                TdsTypeCodec.WriteColMetadata(writer, query.Schema, query.ColumnNames, query.ColumnNullability, query.ColumnReportsNumeric, query.HiddenColumnCount, query.ColumnWireFlags, this.connection.CurrentDatabase.Name, query.Browse, query.OrderColumns, query.ColumnAliasTypes);
+                TdsTypeCodec.WriteColMetadata(writer, query.Schema, query.ColumnNames, query.ColumnNullability, query.ColumnReportsNumeric, query.HiddenColumnCount, query.ColumnWireFlags, this.connection.CurrentDatabase.Name, query.Browse, query.OrderColumns, query.ColumnAliasTypes, query.ColumnMasks);
                 long rows = 0;
                 using (var cursor = query.CreateClientCursor())
                 {

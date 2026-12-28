@@ -83,6 +83,7 @@ internal sealed partial class Selection
             CountsForClauseSourceRows = true,
             ReferencedSecurables = this.ReferencedSecurables,
             ReadColumnsByObject = this.ReadColumnsByObject,
+            ColumnMasks = this.ColumnMasks is [{ } document0] ? [DataMask.WithClassified(null, document0.Classified)] : null,
         };
     }
 
@@ -145,7 +146,8 @@ internal sealed partial class Selection
     /// value — a scalar subquery's column reads as <c>default()</c> when the
     /// query it serializes reads a masked column (probed 2026-09-27: a masked
     /// <c>(SELECT … FOR JSON PATH)</c> reads <c>xxxx</c>). A SELECT statement's
-    /// own streamed document doesn't carry it (<see cref="AsStatementResult"/>).
+    /// own streamed document carries its classifications alone, its rows having
+    /// been masked already (<see cref="AsStatementResult"/>).
     /// </summary>
     private static DataMask?[]? ForClauseDocumentMasks(Selection inner)
     {
@@ -153,11 +155,8 @@ internal sealed partial class Selection
         if (inner.ColumnMasks is { } masks)
         {
             foreach (var mask in masks)
-            {
-                if (mask is not null)
-                    merged = new DataMask(MaskingFunction.Default, [.. merged?.Sources ?? [], .. mask.Sources]);
-            }
+                merged = DataMask.Merge(merged, mask);
         }
-        return merged is null ? null : [merged];
+        return merged is null ? null : [merged.AsDefault()];
     }
 }
