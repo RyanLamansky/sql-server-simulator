@@ -622,6 +622,7 @@ partial class Simulation
         }
         var simulation = batch.Connection.Simulation;
         var target = global ? simulation.GlobalTraceFlags : batch.Connection.TraceFlags;
+        batch.Connection.SwitchedTraceFlag |= !global;
         lock (target)
         {
             foreach (var flag in flags)

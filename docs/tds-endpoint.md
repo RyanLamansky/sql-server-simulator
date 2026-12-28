@@ -46,6 +46,21 @@ Login DDL details in [`permissions.md`](permissions.md).
 Once the credentials and the database have settled, the server's **logon triggers** run (`TdsSession.TryFireLogonTriggers`), and again at every pooled connection's reset (`TryResetConnection`).
 A refusal at login is the database and language notices then **Msg 17892** with no `LOGINACK`; at a reset it is Msg 17892 and **Msg 596** with `DONE_SRVERROR`, and the session closes — both shapes, and what the trigger body sees, are in [`triggers.md`](triggers.md#logon-triggers).
 
+### Session recovery
+
+A client that asks for the feature in its LOGIN7 (`FEATUREEXT_SRECOVERY`, as SqlClient does unless `ConnectRetryCount` is 0) is told the session's states: all of them in the `FEATUREEXTACK`, and those a request changed in a `SESSIONSTATE` token ahead of its last DONE (`SessionStates`; captured 2026-12-28 against SQL Server 2025, one statement at a time).
+A connection found broken between commands then logs in again with the states it was told, and the new session starts from them.
+
+- The states are the `SET` options, `DATEFIRST` and `DATEFORMAT`, `DEADLOCK_PRIORITY`, `LOCK_TIMEOUT`, `STATISTICS IO` / `TIME`, the isolation level, `ROWCOUNT`, `TEXTSIZE`, the `IDENTITY_INSERT` table and `CONTEXT_INFO`, under real's ids and in its bytes; the database and the language travel by name.
+  `SESSION_CONTEXT` isn't among them, so a recovered session has none, as on real.
+- State 254 says the session can't be recovered, by the least reason holding: 4 an open transaction, 5 a temporary table or procedure, local or global, 6 a trace flag ever switched, 7 a global or API cursor, 10 an XML document ever prepared, 12 a session's application lock, 13 an impersonation.
+  While it holds nothing else is told, and what changed meanwhile follows once it no longer does.
+- A reset puts the client's idea of the session back to its login's.
+- **A reset under another identity than the login's ends the session**, an `EXECUTE AS`, a `SETUSER` or an application role: Msg 596 with `DONE_SRVERROR`, Msg 18059 in the error log and a closed connection, so the pool's next user of a connection whose last one forgot `REVERT` gets the error.
+  A transaction the reset rolls back is announced ahead of its acknowledgment.
+
+Not modeled yet: the states of `QUERY_GOVERNOR_COST_LIMIT` (1), `STATISTICS XML` / `PROFILE`, `FORCEPLAN` and `REMOTE_PROC_TRANSACTIONS`, which drive nothing here, and a trace flag's hold on the session past a reset.
+
 `SimulatedNetworkListener` is `IDisposable`/`IAsyncDisposable`: disposal is aggressive and waits for nothing — listening sockets close, each session's backing `SimulatedDbConnection` is disposed with normal session teardown semantics (transactions roll back, temp tables drop), and mid-query clients see an abrupt connection reset.
 `DisposeAsync` is the same teardown returning a completed task.
 

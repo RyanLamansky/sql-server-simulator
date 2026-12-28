@@ -713,9 +713,6 @@ All probe-confirmed against SQL Server 2025.
 
 **Divergences.**
 - `@encrypt = 'odbc'` with the ODBC `{Encrypt N'…'}` escape around the password is Msg 155 here, where real accepts the escape (probed 2026-10-04 against SQL Server 2025).
-- **Pooled-connection reset**: real *refuses* to reset a connection with an active application role and kills the session — a reopen from the pool fails with **Msg 596, class 21** (`Cannot continue the execution because the session is in the kill state.`), probe-confirmed over SqlClient.
-  The simulator's TDS `ResetConnection` rebuilds the connection from the original login, so the role is simply **cleared** and the pooled connection stays usable.
-  The simulator is the more forgiving side; a consumer relying on real's poisoning behavior would diverge.
 - `sp_setapprole` under `EXECUTE AS` replaces the base frame beneath the impersonation, so `USER_NAME()` still reports the impersonated user, where real reports the application role (probed 2026-10-04 against SQL Server 2025).
 
 ### DMV server-state gating
@@ -991,7 +988,7 @@ The current-principal / id scalars read the session's effective principal; `HAS_
 - **Server permissions whose statements aren't built** — endpoints and a signed assembly's login's `UNSAFE ASSEMBLY`; every modeled server-scope statement is gated — see [Server permissions and the fixed server roles](#not-modeled-yet).
 - **`msdb`'s own seeded grants** — `EXECUTE` on its procedures and the grants to principals the simulator doesn't carry.
 - **`sys.server_permissions` endpoint rows** — real seeds `public` with per-endpoint `CONNECT` (class 105) alongside the class-100 rows the simulator seeds; the simulator models no endpoint class.
-- **Application-role edges** — a pooled TDS reset clears the role instead of killing the session (real's Msg 596), `sp_setapprole` under `EXECUTE AS` leaves the impersonated identity on top, and the ODBC `{Encrypt}` password escape doesn't parse.
+- **Application-role edges** — `sp_setapprole` under `EXECUTE AS` leaves the impersonated identity on top, and the ODBC `{Encrypt}` password escape doesn't parse.
   See [Application roles](#application-roles).
 - **DDL statement gates** cover every modeled CREATE / ALTER / DROP — see [DDL statement gates](#ddl-statement-gates).
   `CREATE ASSEMBLY` covers through `CONTROL` rather than real's `ALTER ANY ASSEMBLY`, which `sys.fn_builtin_permissions` lists but no check reads.

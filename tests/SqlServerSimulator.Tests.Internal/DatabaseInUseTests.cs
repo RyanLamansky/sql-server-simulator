@@ -105,6 +105,7 @@ public sealed class DatabaseInUseTests
     {
         var simulation = WithDatabase(waitMillis: 0);
         using var other = Open(simulation, "d");
+        _ = Run(other, "create table #t (a int)");
         using var connection = Open(simulation, "master");
         AreEqual(-2, Throws<SimulatedSqlException>(() => Run(connection, $"alter database d set {option}", timeout: 1)).Number);
         AreEqual(5070, Throws<SimulatedSqlException>(() => Run(connection, $"alter database d set {option} with no_wait")).Number);

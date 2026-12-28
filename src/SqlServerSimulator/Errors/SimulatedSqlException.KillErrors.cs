@@ -97,12 +97,15 @@ partial class SimulatedSqlException
     }
 
     /// <summary>
-    /// What the next command on a session killed while idle meets: SqlClient's
-    /// own severity-20 refusal, the connection closed behind it (probed
-    /// 2026-09-30 against SQL Server 2025, for a session holding a transaction —
-    /// one without any is reconnected transparently by SqlClient's idle
-    /// connection resiliency, which an in-process connection can't do).
+    /// What the next command on a session killed while idle meets where the
+    /// session can't be recovered: SqlClient's own severity-20 refusal, the
+    /// connection closed behind it (probed 2026-09-30 against SQL Server 2025,
+    /// for a session holding a transaction).
     /// </summary>
     internal static SimulatedSqlException ConnectionBroken() =>
         new("The connection is broken and recovery is not possible.  The connection is marked by the server as unrecoverable.  No attempt was made to restore the connection.", 0, 20, 0);
+
+    /// <summary>SqlClient's error for a broken connection it could recover, whose new login was refused.</summary>
+    internal static SimulatedSqlException ConnectionNotRecovered() =>
+        new("The connection is broken and recovery is not possible.  The client driver attempted to recover the connection one or more times and all attempts failed.  Increase the value of ConnectRetryCount to increase the number of recovery attempts.", 0, 20, 0);
 }

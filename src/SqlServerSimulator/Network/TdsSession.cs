@@ -53,6 +53,9 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
     /// <summary>The database the login landed in, which a pooled connection's reset goes back to.</summary>
     private string? loginDatabase;
 
+    /// <summary>What the client was told of the session's states, null for one that asked for no session recovery.</summary>
+    private SessionStates? sessionStates;
+
     private SmpMultiplexer? multiplexer;
     private int marsPacketSize = Tds.DefaultPacketSize;
 
@@ -328,6 +331,7 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
                 this.WatchClient(transport, cancellationToken);
                 this.AssertOnEngineThread();
                 await this.ServeRequestAsync(message, resumed, bulk, writer, cancellationToken).ConfigureAwait(true);
+                this.WriteSessionStateChanges(writer);
 
                 // Only the watcher and another session's KILL cancel a request,
                 // and the watcher does as it completes. An attention that
@@ -612,10 +616,11 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
         if (!Simulation.TryMapLoginToDatabaseUser(simulation, target, userName, out var principal))
             return this.FailLogin(writer, target.Name, userName, opened, requestedDatabase);
         opened.Security = Simulation.BuildAuthenticatedSecurityContext(principal, userName);
-        if (login.Language.Length != 0 && Language.Find(login.Language) is null)
+        var askedLanguage = login.RecoveredLanguage.Length != 0 ? login.RecoveredLanguage : login.Language;
+        if (askedLanguage.Length != 0 && Language.Find(askedLanguage) is null)
         {
             simulation.LogLoginFailure(userName, 18456, 17, "Unable to determine the initial language and date format.", ClientForErrorLog(socket));
-            var languageRefusal = SimulatedSqlException.LoginLanguageNotFound(login.Language);
+            var languageRefusal = SimulatedSqlException.LoginLanguageNotFound(askedLanguage);
             writer.WriteErrorOrInfo(Tds.TokenError, languageRefusal.Number, languageRefusal.State, languageRefusal.Class, languageRefusal.Message, ServerName, "", 1);
             writer.WriteErrorOrInfo(Tds.TokenError, 18456, 1, 14, $"Login failed for user '{userName}'.", ServerName, "", 1);
             writer.WriteEnvChange(Tds.EnvDatabase, opened.Database, "master");
@@ -626,6 +631,24 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
         }
         opened.StartLoginSession(userName, login.Language);
         this.loginDatabase = opened.Database;
+        if (login.SessionRecovery)
+        {
+            this.sessionStates = new SessionStates();
+            if (login.RecoveredDatabase.Length != 0)
+            {
+                try
+                {
+                    opened.ChangeDatabase(login.RecoveredDatabase);
+                }
+                catch (SimulatedSqlException)
+                {
+                    return this.FailLogin(writer, login.RecoveredDatabase, userName, opened, login.RecoveredDatabase);
+                }
+            }
+            if (login.RecoveredLanguage.Length != 0)
+                opened.Language = Language.Find(login.RecoveredLanguage)!;
+            SessionStates.Recover(opened, login.RecoveredStates);
+        }
 
         opened.FramesEveryStatement = true;
         opened.AbortTransport = this.CloseGracefully;
@@ -701,15 +724,15 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
         var database = this.connection!.Database;
         writer.WriteEnvChange(Tds.EnvDatabase, database, "master");
         writer.WriteErrorOrInfo(Tds.TokenInfo, 5701, 2, 0, $"Changed database context to '{database}'.", "SIMULATED", "", 1);
+        // The login's database's collation, whose code page the client encodes
+        // its varchar parameters in (probed 2026-12-27 against SQL Server 2025).
+        var collation = TdsCollationCodec.For(this.connection.CurrentDatabase.Collation);
+        writer.WriteEnvChangeSqlCollation(collation.Info, collation.SortId);
         // The session starts in the language its login settled.
         var language = this.connection.Language;
         writer.WriteEnvChange(Tds.EnvLanguage, language.Name, "");
         writer.WriteErrorOrInfo(Tds.TokenInfo, 5703, 1, 0, language.ChangedMessage, "SIMULATED", "", 1);
         this.announcedLanguage = language.Name;
-        // The login's database's collation, whose code page the client encodes
-        // its varchar parameters in (probed 2026-12-27 against SQL Server 2025).
-        var collation = TdsCollationCodec.For(this.connection.CurrentDatabase.Collation);
-        writer.WriteEnvChangeSqlCollation(collation.Info, collation.SortId);
         writer.WriteLoginAck(
             tdsVersion,
             "Microsoft SQL Server",
@@ -720,7 +743,8 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
         // Real acknowledges a requested feature after the packet-size change,
         // UTF-8 support at version 1 ahead of the json and vector pair
         // (captured 2026-10-18 against SQL Server 2025).
-        if (this.utf8Support || this.jsonSupportVersion > 0 || this.vectorSupportVersion > 0)
+        // Session recovery comes first, with every state (captured 2026-12-28).
+        if (this.sessionStates is not null || this.utf8Support || this.jsonSupportVersion > 0 || this.vectorSupportVersion > 0)
         {
             Span<(byte, byte)> features = stackalloc (byte, byte)[3];
             var count = 0;
@@ -730,7 +754,7 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
                 features[count++] = (0x0D, this.jsonSupportVersion);
             if (this.vectorSupportVersion > 0)
                 features[count++] = (0x0E, this.vectorSupportVersion);
-            writer.WriteFeatureExtAck(features[..count]);
+            writer.WriteFeatureExtAck(this.sessionStates?.Acknowledge(this.connection), features[..count]);
         }
         writer.WriteDone(Tds.DoneFinal, 0);
     }
@@ -783,6 +807,7 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
             else
             {
                 await this.ServeRequestAsync(message, resumed: null, session.Bulk, writer, cancellationToken).ConfigureAwait(true);
+                this.WriteSessionStateChanges(writer);
             }
 
             // Read under the lock: the engine settled a cancelled batch (its
@@ -1011,6 +1036,16 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
             writer.WriteDoneToken(Tds.TokenDone, Tds.DoneError, 0, StatementDoneKind.Batch);
         }
 #pragma warning restore CA1031
+    }
+
+    /// <summary>
+    /// Tells a client that may recover the session what the request it just
+    /// answered changed of it.
+    /// </summary>
+    private void WriteSessionStateChanges(TdsTokenWriter writer)
+    {
+        if (this.sessionStates is { } states && writer.EndsInDone && states.Changes(this.connection!) is { } changes)
+            _ = writer.TryWriteSessionState(changes);
     }
 
     /// <summary>
@@ -1819,13 +1854,29 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
     /// again as far as logon triggers go: they fire with <c>IsPooled</c> 1
     /// (probed 2026-09-28 against SQL Server 2025). A refusal kills the
     /// session — Msg 17892 then Msg 596 fail the request that carried the
-    /// reset, and the connection closes — and returns false.
+    /// reset, and the connection closes — and returns false; so does an
+    /// impersonation, a <c>SETUSER</c> or an application role the session still
+    /// stands under, with Msg 596 alone and Msg 18059 in the error log. A
+    /// transaction the reset rolls back is announced ahead of either (probed
+    /// 2026-12-28 against SQL Server 2025).
     /// </summary>
     private bool TryResetConnection(TdsTokenWriter writer)
     {
+        var resetting = this.connection!;
+        if (resetting.CurrentTransaction is { } transaction)
+            writer.WriteEnvChangeTransaction(Tds.EnvRollbackTransaction, (ulong)transaction.TransactionId);
+        if (resetting.Security.IsImpersonating)
+        {
+            simulation.ErrorLog.WriteError(DateTime.UtcNow, ErrorLog.SessionProcess(resetting.Spid), 18059, 20, 1, "The connection has been dropped because the principal that opened it subsequently assumed a new security context, and then tried to reset the connection under its impersonated security context. This scenario is not supported. See \"Impersonation Overview\" in Books Online.");
+            WriteErrors(writer, SimulatedSqlException.SessionInKillState());
+            writer.WriteDone(Tds.DoneError | Tds.DoneServerError, 0);
+            resetting.Close();
+            return false;
+        }
         try
         {
             this.ResetConnection();
+            this.sessionStates?.Settle(this.connection!);
             simulation.FireLogonTriggers(this.connection!, isPooled: true);
             this.connection!.TransactionEvents = [];
             return true;

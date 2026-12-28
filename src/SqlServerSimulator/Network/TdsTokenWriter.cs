@@ -586,12 +586,18 @@ internal sealed class TdsTokenWriter(TdsPacketTransport transport)
 
     /// <summary>
     /// FEATUREEXTACK (<c>0xAE</c>): each acknowledged feature's id, a DWORD
-    /// data length and its one-byte version, then the 0xFF terminator
-    /// (MS-TDS 2.2.7.11).
+    /// data length and its data — a one-byte version, or the session states of
+    /// session recovery — then the 0xFF terminator (MS-TDS 2.2.7.11).
     /// </summary>
-    public void WriteFeatureExtAck(ReadOnlySpan<(byte FeatureId, byte Version)> features)
+    public void WriteFeatureExtAck(byte[]? sessionStates, ReadOnlySpan<(byte FeatureId, byte Version)> features)
     {
         this.WriteByte(Tds.TokenFeatureExtAck);
+        if (sessionStates is not null)
+        {
+            this.WriteByte(SessionStates.FeatureId);
+            this.WriteUInt32((uint)sessionStates.Length);
+            this.WriteBytes(sessionStates);
+        }
         foreach (var (featureId, version) in features)
         {
             this.WriteByte(featureId);
@@ -600,6 +606,30 @@ internal sealed class TdsTokenWriter(TdsPacketTransport transport)
         }
         this.WriteByte(0xFF);
     }
+
+    /// <summary>
+    /// SESSIONSTATE (<c>0xE4</c>), ahead of the response's last DONE, which is
+    /// the last thing buffered; false where it isn't.
+    /// </summary>
+    public bool TryWriteSessionState(byte[] data)
+    {
+        if (!this.FinalDoneBuffered)
+            return false;
+        var at = this.finalDoneAt;
+        var done = this.buffer.AsSpan(at, DoneTokenLength).ToArray();
+        this.length = at;
+        this.WriteByte(Tds.TokenSessionState);
+        this.WriteUInt32((uint)data.Length);
+        this.WriteBytes(data);
+        if (this.trailingDoneAt == at)
+            this.trailingDoneAt = this.length;
+        this.finalDoneAt = this.length;
+        this.WriteBytes(done);
+        return true;
+    }
+
+    /// <summary>Whether the response ends, so far, in a DONE no packet has taken yet.</summary>
+    public bool EndsInDone => this.FinalDoneBuffered;
 
     public void WriteDone(ushort status, long rowCount) => this.WriteDoneToken(Tds.TokenDone, status, rowCount);
 

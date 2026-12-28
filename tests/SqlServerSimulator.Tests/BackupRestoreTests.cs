@@ -539,7 +539,7 @@ public sealed class BackupRestoreTests
     {
         var simulation = WithDatabase();
         using var victim = simulation.CreateOpenConnection();
-        _ = victim.CreateCommand("use d").ExecuteNonQuery();
+        _ = victim.CreateCommand("use d; begin tran").ExecuteNonQuery();
         var elapsed = Stopwatch.StartNew();
         _ = simulation.ExecuteNonQuery("alter database d set restricted_user with rollback immediate");
         IsGreaterThanOrEqualTo(2900, elapsed.ElapsedMilliseconds);
@@ -635,6 +635,7 @@ public sealed class BackupRestoreTests
         _ = simulation.ExecuteNonQuery("backup database d to disk = N'c:\\temp\\d-automated.bak' with noformat, init, name = N'Automated Database Backup', skip, norewind, nounload, stats = 10");
         using var app = simulation.CreateOpenConnection();
         _ = app.CreateCommand("use d; update t set v = N'dirty'").ExecuteNonQuery();
+        var spid = app.CreateCommand("select @@spid").ExecuteScalar();
         _ = simulation.ExecuteNonQuery("""
             declare @kill nvarchar(max) = '';
             select @kill = @kill + 'KILL ' + convert(varchar(5), session_id) + ';' from sys.dm_exec_sessions
@@ -648,7 +649,8 @@ public sealed class BackupRestoreTests
             """);
         AreEqual("ONLINE", simulation.ExecuteScalar("select state_desc from sys.databases where name = 'd'"));
         _ = simulation.ExecuteNonQuery("alter database [d] set multi_user");
-        _ = Throws<SimulatedSqlException>(() => app.CreateCommand("select 1").ExecuteScalar());
+        AreEqual(0, simulation.ExecuteScalar($"select count(*) from sys.dm_exec_sessions where session_id = {spid}"));
+        AreEqual("d", app.CreateCommand("select db_name()").ExecuteScalar());
         AreEqual("a,b", simulation.ExecuteScalar("use d; select string_agg(v, ',') within group (order by id) from t"));
     }
 

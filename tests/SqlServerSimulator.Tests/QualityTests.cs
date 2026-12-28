@@ -675,7 +675,7 @@ public partial class QualityTests
     /// owning feature's <c>Not modeled yet</c> section. The rest are
     /// informational messages a feature builds where it sends them (the
     /// <c>sp_help</c> family's severity-10 texts, Msg 3604) or writes only to
-    /// the error log (a failed backup's Msg 3041 and 18204).
+    /// the error log (a failed backup's Msg 3041 and 18204, the 18059 of a reset under an impersonation).
     /// </summary>
     private static readonly int[] CitedButNotRaised = [
         223, 246, 608, 1724,
@@ -683,7 +683,7 @@ public partial class QualityTests
         4624, 4628, 5061, 5508, 6378, 6947, 7101,
         8711, 9341, 9802, 9937, 10525, 10537,
         11502, 13643, 13656, 14236, 15056, 15354, 15457, 15459, 15460,
-        15461, 15477, 15574, 15575, 15622, 15660, 15662, 16937, 16956, 16961, 17204, 17207, 18204,
+        15461, 15477, 15574, 15575, 15622, 15660, 15662, 16937, 16956, 16961, 17204, 17207, 18059, 18204,
         12311, 13659, 23119, 33053, 41305, 41325,
     ];
 

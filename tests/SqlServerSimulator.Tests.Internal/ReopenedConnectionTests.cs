@@ -17,7 +17,7 @@ public sealed class ReopenedConnectionTests
     private static readonly string[] Kept =
     [
         // The connection's own, whatever session it has.
-        "disposed", "state", "sessionEnded", "connectionString", "allowsOverlappingReaders", "pendingUserId", "pendingPassword", "pendingInitialCatalog",
+        "disposed", "state", "sessionEnded", "connectionString", "allowsOverlappingReaders", "pendingUserId", "pendingPassword", "pendingInitialCatalog", "connectRetryCount",
         "ClientHostName", "ClientApplicationName", "ClientProcessId", "LoginTimeUtc", "FramesEveryStatement", "ScopesTransactionsToBatch", "RunsMars", "MarsPacketBytes", "ReplacedByReset",
         // Counts that only go up, read by how much.
         "commandsInFlight", "requestSequence", "attentionRequest", "WaitedTicks", "VolatileEvaluations", "SubqueryPlanExecutions", "IdentityGenerations", "RowSecurityMarks", "TransactionEventsRecorded",
@@ -25,6 +25,8 @@ public sealed class ReopenedConnectionTests
         "executionTimeout", "executionDeadline", "executionCancelledByUser", "TransactionIdAtExecutionStart", "LastBegunTransactionId", "AttentionEndedWrite", "CancelledUnderXactAbort", "XeModuleRows", "XeCallRows",
         "OpenTryFrames", "NestingLevel", "ExecutesqlLevels", "InlinedBodyDepth", "NestedTriggersThisRequest", "AtomicBlockDepth", "InsertExecActive", "RunningLogonTriggers", "TriggerNestLevel", "TriggerTransactionEnded",
         "TriggerReplacedTransaction", "LogonUnitCommitted", "TriggerUnitDoomed", "TriggerBodyErrorRaised", "SuppressDdlTriggers", "PinnedUtcNow", "ReplayDefaultSchema",
+        // Set by the KILL it goes with.
+        "recoverable",
         // The one setting a pooled connection's reset leaves (probed 2026-12-27 against SQL Server 2025).
         "SessionIsolationLevel",
     ];

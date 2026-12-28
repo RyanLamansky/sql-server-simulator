@@ -2,6 +2,7 @@
 using System.Data;
 using System.Data.Common;
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using SqlServerSimulator.Storage;
 
@@ -1735,7 +1736,10 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
     /// </summary>
     private readonly Lock sessionGate = new();
 
-    /// <summary>Counts a command in; one starting after a <see cref="Kill"/> finds the connection broken.</summary>
+    /// <summary>
+    /// Counts a command in; one a <see cref="Kill"/> overtook since it found
+    /// the connection sound (<see cref="RecoverKilledSession"/>) finds it broken.
+    /// </summary>
     internal void BeginCommand()
     {
         lock (this.sessionGate)
@@ -1748,6 +1752,62 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
         }
         this.Close();
         throw SimulatedSqlException.ConnectionBroken();
+    }
+
+    /// <summary>How often a broken connection may be recovered, <c>ConnectRetryCount</c>'s 1 unless the connection string says 0.</summary>
+    private int connectRetryCount = 1;
+
+    /// <summary>Whether the session was killed idle, holding nothing that keeps SqlClient from recovering one.</summary>
+    private bool recoverable;
+
+    /// <summary>One thread's recovery at a time, taken outside any call into the engine, which closing the old session waits for.</summary>
+    private readonly Lock recoveryGate = new();
+
+    /// <summary>
+    /// Logs in again in place of a session killed since the last command, as
+    /// SqlClient does by itself: its database, language and <c>SET</c> options
+    /// come along and nothing else does, and the connection's
+    /// <c>StateChange</c> says nothing (probed 2026-12-28 against SQL Server
+    /// 2025). One that held what no new session can be given is closed instead.
+    /// </summary>
+    internal void RecoverKilledSession()
+    {
+        if (!this.Killed || this.state != ConnectionState.Open)
+            return;
+        lock (this.recoveryGate)
+        {
+            if (!this.Killed || this.state != ConnectionState.Open)
+                return;
+            if (!this.recoverable)
+            {
+                this.Close();
+                throw SimulatedSqlException.ConnectionBroken();
+            }
+            using var culture = CultureScope.Engine();
+            this.LogInAgain();
+        }
+    }
+
+    private void LogInAgain()
+    {
+        var states = Network.SessionStates.Capture(this);
+        var (database, language) = (this.CurrentDatabase.Name, this.Language);
+        _ = this.CloseSession();
+        try
+        {
+            this.OpenSession();
+            this.Simulation.FireLogonTriggers(this, isPooled: false);
+            if (!string.Equals(this.CurrentDatabase.Name, database, StringComparison.Ordinal))
+                Simulation.SwitchDatabase(this, database);
+        }
+        catch (SimulatedSqlException)
+        {
+            _ = this.CloseSession();
+            this.OnStateChange(ClosedByCaller);
+            throw SimulatedSqlException.ConnectionNotRecovered();
+        }
+        this.Language = language;
+        Network.SessionStates.Recover(this, states);
     }
 
     /// <summary>Counts the running commands over to the session a pooled connection's reset puts in this one's place.</summary>
@@ -1812,6 +1872,7 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
                 }
                 return;
             }
+            this.recoverable = this.connectRetryCount > 0 && this.AbortTransport is null && Network.SessionStates.UnrecoverableReason(this) == 0;
             this.RollBackTransactions();
             this.ReleaseSessionAppLocks();
         }
@@ -2259,6 +2320,30 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
     /// starts one below the first handle.
     /// </summary>
     private int lastPreparedXmlHandle = -1;
+
+    /// <summary>Whether the session ever prepared one, removed since or not.</summary>
+    internal bool PreparedAnXmlDocument => this.lastPreparedXmlHandle >= 0;
+
+    /// <summary>Whether a temporary table or procedure, local or global, is this session's.</summary>
+    internal bool OwnsTemporaryObjects
+    {
+        get
+        {
+            if (!this.TempTables.IsEmptyLockFree())
+                return true;
+            foreach (var (_, table) in this.Simulation.GlobalTempTables)
+            {
+                if (ReferenceEquals(table.OwnerSession, this.Session))
+                    return true;
+            }
+            foreach (var (_, procedure) in this.Simulation.TempdbDbo.Procedures)
+            {
+                if (ReferenceEquals(procedure.OwnerSession, this.Session))
+                    return true;
+            }
+            return false;
+        }
+    }
 
     /// <summary>Allocates the next document handle for this session.</summary>
     internal int NextPreparedXmlHandle() => Interlocked.Add(ref this.lastPreparedXmlHandle, 2);
@@ -2888,6 +2973,9 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
     /// </summary>
     internal readonly HashSet<int> TraceFlags = [];
 
+    /// <summary>Whether the session ever switched one, on or off.</summary>
+    internal bool SwitchedTraceFlag;
+
     /// <summary>
     /// Decides whether string truncation should raise the verbose Msg 2628
     /// (with table, column, and truncated value) or the legacy Msg 8152
@@ -2983,8 +3071,8 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
     /// initial-catalog and client-identity keywords that carry in-process
     /// meaning (<c>User ID</c>/<c>UID</c>, <c>Password</c>/<c>PWD</c>,
     /// <c>Initial Catalog</c>/<c>Database</c>, <c>Workstation ID</c>/<c>WSID</c>,
-    /// <c>Application Name</c>/<c>App</c>) and
-    /// <c>MultipleActiveResultSets</c>. Every other keyword (Server,
+    /// <c>Application Name</c>/<c>App</c>), <c>MultipleActiveResultSets</c> and
+    /// <c>ConnectRetryCount</c>. Every other keyword (Server,
     /// Encrypt, Pooling, …) is accepted and ignored — the connection is already
     /// bound to its Simulation. Values may be wrapped in matching single or
     /// double quotes.
@@ -2993,6 +3081,7 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
     {
         this.connectionString = value ?? "";
         this.allowsOverlappingReaders = false;
+        this.connectRetryCount = 1;
         this.pendingUserId = null;
         this.pendingPassword = null;
         this.pendingInitialCatalog = null;
@@ -3022,6 +3111,8 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
                 this.ClientApplicationName = unquoted;
             else if (KeyMatches(key, "MultipleActiveResultSets", "Multiple Active Result Sets"))
                 this.allowsOverlappingReaders = BuiltInToken.Equals(unquoted, "true") || BuiltInToken.Equals(unquoted, "yes");
+            else if (KeyMatches(key, "Connect Retry Count", "ConnectRetryCount") && int.TryParse(unquoted, NumberStyles.None, CultureInfo.InvariantCulture, out var retries))
+                this.connectRetryCount = retries;
         }
     }
 
@@ -3085,6 +3176,7 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
         // same and is a database that doesn't exist.
         if (string.IsNullOrEmpty(databaseName))
             throw new ArgumentException("Database cannot be null, the empty string, or string of only whitespace.");
+        this.RecoverKilledSession();
         this.RefuseBesideOpenReader();
         using var culture = CultureScope.Engine();
         this.JoinBackgroundProduction();
@@ -3511,6 +3603,7 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
         this.NoBrowseTable = false;
         this.ListedOnlyOptions = default;
         this.TraceFlags.Clear();
+        this.SwitchedTraceFlag = false;
         this.ReportedContextInfo = null;
         this.PendingMessages.Clear();
         this.PendingQueryNotification = null;
@@ -3699,6 +3792,7 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
     /// </remarks>
     protected override DbTransaction BeginDbTransaction(IsolationLevel isolationLevel)
     {
+        this.RecoverKilledSession();
         using var call = this.EnterEngine(ClosedConnection);
         this.RequireOpen();
         using var culture = CultureScope.Engine();

@@ -56,6 +56,7 @@ internal static class Tds
     public const byte TokenReturnValue = 0xAC;
     public const byte TokenLoginAck = 0xAD;
     public const byte TokenFeatureExtAck = 0xAE;
+    public const byte TokenSessionState = 0xE4;
     public const byte TokenRow = 0xD1;
     public const byte TokenNbcRow = 0xD2;
     public const byte TokenEnvChange = 0xE3;

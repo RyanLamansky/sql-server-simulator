@@ -43,6 +43,22 @@ internal sealed class Login7Request
     /// </summary>
     public bool Utf8Support;
 
+    /// <summary>
+    /// The client's feature extension asked for session recovery
+    /// (<c>FEATUREEXT_SRECOVERY</c>, 0x01), as every SqlClient that may retry a
+    /// broken connection does.
+    /// </summary>
+    public bool SessionRecovery;
+
+    /// <summary>The session states to give the new session, each as the FEATUREEXTACK token listed it, empty for a first login.</summary>
+    public byte[] RecoveredStates = [];
+
+    /// <summary>The database the broken connection had moved to, empty where it was in the one it logged in to.</summary>
+    public string RecoveredDatabase = "";
+
+    /// <summary>The language the broken connection had moved to, empty where it kept its login's.</summary>
+    public string RecoveredLanguage = "";
+
     private Login7Request(uint tdsVersion, int packetSize, int clientProcessId, string hostName, string userName, string password, string appName, string database)
     {
         this.TdsVersion = tdsVersion;
@@ -88,9 +104,9 @@ internal sealed class Login7Request
     /// Reads the feature extension block a client flags with OptionFlags3's
     /// fExtension bit: the offset pair at 56 locates a DWORD holding the
     /// block's own offset, and the block is a run of feature id, DWORD
-    /// length and data, ended by 0xFF (MS-TDS 2.2.6.4). Only UTF-8 support
-    /// and the JSON and vector support versions are kept; every other feature
-    /// goes unacknowledged.
+    /// length and data, ended by 0xFF (MS-TDS 2.2.6.4). Session recovery, UTF-8
+    /// support and the JSON and vector support versions are kept; every other
+    /// feature goes unacknowledged.
     /// </summary>
     private static void ReadFeatureExtension(ReadOnlySpan<byte> payload, Login7Request request)
     {
@@ -115,6 +131,11 @@ internal sealed class Login7Request
             var data = payload.Slice((int)offset + 5, (int)length);
             switch (featureId)
             {
+                case SessionStates.FeatureId:
+                    request.SessionRecovery = true;
+                    if (length != 0)
+                        ReadRecovery(data, request);
+                    break;
                 case 0x0A:
                     request.Utf8Support = true;
                     break;
@@ -126,6 +147,41 @@ internal sealed class Login7Request
                     break;
             }
             offset += 5 + length;
+        }
+    }
+
+    /// <summary>
+    /// Reads a recovery's two halves, each behind its DWORD length: how the
+    /// broken connection logged in and what changed since, both a database, a
+    /// collation and a language, then session states.
+    /// </summary>
+    private static void ReadRecovery(ReadOnlySpan<byte> data, Login7Request request)
+    {
+        var initial = TakeHalf(ref data);
+        _ = TakeText(ref initial);
+        _ = Take(ref initial, Take(ref initial, 1)[0]);
+        _ = TakeText(ref initial);
+        var changed = TakeHalf(ref data);
+        request.RecoveredDatabase = TakeText(ref changed);
+        _ = Take(ref changed, Take(ref changed, 1)[0]);
+        request.RecoveredLanguage = TakeText(ref changed);
+        request.RecoveredStates = [.. initial, .. changed];
+
+        static ReadOnlySpan<byte> TakeHalf(ref ReadOnlySpan<byte> from)
+        {
+            var length = BinaryPrimitives.ReadUInt32LittleEndian(Take(ref from, 4));
+            return Take(ref from, length);
+        }
+
+        static string TakeText(ref ReadOnlySpan<byte> from) => Encoding.Unicode.GetString(Take(ref from, Take(ref from, 1)[0] * 2));
+
+        static ReadOnlySpan<byte> Take(ref ReadOnlySpan<byte> from, long length)
+        {
+            if (length > from.Length)
+                throw new InvalidDataException("LOGIN7 session recovery data extends past its end.");
+            var taken = from[..(int)length];
+            from = from[(int)length..];
+            return taken;
         }
     }
 

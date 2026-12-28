@@ -642,11 +642,7 @@ public sealed class SimulatedDbCommand : DbCommand, ICloneable
     {
         if (this.Connection is not { } connection)
             throw new InvalidOperationException($"{method}: Connection property has not been initialized.");
-        if (connection is { Killed: true, State: ConnectionState.Open })
-        {
-            connection.Close();
-            throw SimulatedSqlException.ConnectionBroken();
-        }
+        connection.RecoverKilledSession();
         if (connection.State != ConnectionState.Open)
         {
             var state = connection.State switch

@@ -232,14 +232,14 @@ Every one of these is a statement-level error: the batch carries on, and a `CATC
 The victim, by what it is doing:
 
 - **Idle**: its transaction rolls back at once, so the locks it held and the rows it wrote are gone for the killer's next statement; it leaves `sys.dm_exec_sessions`; a TDS session's socket closes.
-  An in-process connection's next command raises SqlClient's own severity-20 Msg 0 (`The connection is broken and recovery is not possible.`) and closes it, as real does for a session holding a transaction.
+  The client's next command logs in again behind the application's back, SqlClient's doing over the endpoint and the in-process connection's own, with the session's database, language and `SET` options and nothing else of it ([`tds-endpoint.md`](tds-endpoint.md#session-recovery)); a session that held something no other can be given is SqlClient's severity-20 Msg 0 (`The connection is broken and recovery is not possible.`), and the connection closes.
 - **Running** (a `WAITFOR`, a lock wait, a long statement): the command is cancelled at its next safe point, ends with Msg 596 at severity 21 and then SqlClient's severity-20 Msg 0, which no `CATCH` intercepts, and the connection closes with its transaction rolled back.
   Over TDS the two errors and a DONE carrying the server-error bit stand where an attention's acknowledgment would.
 
 Whether the victim is idle or running is decided under the session's own gate, which its command start, `Close` and `Dispose` take too, so a kill landing as a command starts rolls the transaction back once: a kill reading the session idle while its command was starting once rolled back beside the command's own unwind, releasing locks twice.
 
 **Divergences.**
-Over TDS, an idle victim's next command is SqlClient's `A transport-level error has occurred` (error 2) where real's is the `connection is broken` error for a session holding a transaction and a transparent reconnect for one that holds none: SqlClient's idle-connection resiliency needs the server's session-recovery feature acknowledgment in the LOGINACK, which the endpoint doesn't send.
+An in-process connection whose string says `ConnectRetryCount=0` meets the `connection is broken` error where SqlClient reports the transport's.
 Sessions 1 to 50 are all system sessions here (Msg 6107); only session 7 was probed, and real answers Msg 6106 for one of them that doesn't exist.
 `KILL` has no DONE kind of its own on the wire yet (its real code wasn't captured).
 

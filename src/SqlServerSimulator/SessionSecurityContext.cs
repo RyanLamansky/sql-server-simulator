@@ -110,6 +110,9 @@ internal sealed class SessionSecurityContext(SecurityPrincipalFrame baseFrame, s
     public static SessionSecurityContext CreateDefault() =>
         new(new SecurityPrincipalFrame(Database.DboPrincipalId, "dbo", "sa"), "sa");
 
+    /// <summary>Whether an impersonation stands above the session's own identity.</summary>
+    public bool IsImpersonating => this.frames.Length > 1;
+
     /// <summary>The frame every statement runs as: the top impersonation frame, or the base identity.</summary>
     public SecurityPrincipalFrame Effective
     {

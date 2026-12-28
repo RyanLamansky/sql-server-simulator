@@ -104,6 +104,111 @@ public sealed class KillTests
         AreEqual(6106, simulation.AssertSqlError($"kill {spid}", 6106).Number);
     }
 
+    private static object?[] Row(System.Data.Common.DbConnection connection, string sql)
+    {
+        using var reader = connection.CreateCommand(sql).ExecuteReader();
+        IsTrue(reader.Read());
+        var values = new object[reader.FieldCount];
+        _ = reader.GetValues(values);
+        return values;
+    }
+
+    /// <summary>
+    /// SqlClient logs in again for an idle session that holds nothing of its
+    /// own, giving the new one the database, the language and the options of
+    /// the old, but not its <c>SESSION_CONTEXT</c> (probed 2026-12-28 against
+    /// SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    public void IdleVictim_HoldingNothing_IsRecovered()
+    {
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery("create database other");
+        using var victim = simulation.CreateOpenConnection();
+        _ = victim.CreateCommand("""
+            use other; set language french; set dateformat ydm; set datefirst 3; set lock_timeout 1234; set deadlock_priority 5; set rowcount 7; set textsize 100
+            set transaction isolation level serializable; set xact_abort on; set ansi_nulls off; set arithabort on; set ansi_null_dflt_off on; set context_info 0x0102
+            exec sp_set_session_context 'k', 1; create table #t (a int); drop table #t
+            """).ExecuteNonQuery();
+        const string Settings = """
+            select db_name(), @@language, @@datefirst, @@lock_timeout, @@textsize, @@options, date_format, transaction_isolation_level, deadlock_priority, row_count, convert(varchar(10), context_info(), 1)
+            from sys.dm_exec_sessions where session_id = @@spid
+            """;
+        var before = Row(victim, Settings);
+        AreEqual("other", before[0]);
+        var states = new List<System.Data.ConnectionState>();
+        victim.StateChange += (_, change) => states.Add(change.CurrentState);
+
+        _ = simulation.ExecuteNonQuery($"kill {victim.CreateCommand("select @@spid").ExecuteScalar()}");
+
+        CollectionAssert.AreEqual(before, Row(victim, Settings));
+        AreEqual(DBNull.Value, victim.CreateCommand("select session_context(N'k')").ExecuteScalar());
+        IsEmpty(states);
+        AreEqual(System.Data.ConnectionState.Open, victim.State);
+    }
+
+    [TestMethod]
+    [DataRow("begin tran")]
+    [DataRow("create table #t (a int)")]
+    [DataRow("create table ##killed (a int)")]
+    [DataRow("exec('create procedure #p as select 1')")]
+    [DataRow("dbcc traceon(3604); dbcc traceoff(3604)")]
+    [DataRow("declare c cursor global for select 1")]
+    [DataRow("declare @h int; exec sp_xml_preparedocument @h output, '<a/>'; exec sp_xml_removedocument @h")]
+    [DataRow("exec sp_getapplock 'a', 'Exclusive', 'Session'")]
+    [DataRow("create user u without login; execute as user = 'u'")]
+    public void IdleVictim_HoldingWhatNoOtherSessionCanBeGiven_IsNot(string hold)
+    {
+        var simulation = new Simulation();
+        using var victim = simulation.CreateOpenConnection();
+        var spid = victim.CreateCommand("select @@spid").ExecuteScalar();
+        _ = victim.CreateCommand(hold).ExecuteNonQuery();
+        _ = simulation.ExecuteNonQuery($"kill {spid}");
+        Contains("marked by the server as unrecoverable", Throws<SimulatedSqlException>(() => victim.CreateCommand("select 1").ExecuteScalar()).Message);
+        AreEqual(System.Data.ConnectionState.Closed, victim.State);
+    }
+
+    [TestMethod]
+    public void IdleVictim_WhoseLoginIsRefused_IsClosed()
+    {
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery("create database other");
+        using var victim = simulation.CreateOpenConnection();
+        _ = victim.CreateCommand("use other").ExecuteNonQuery();
+        _ = simulation.ExecuteNonQuery($"kill {victim.CreateCommand("select @@spid").ExecuteScalar()}; drop database other");
+        var broken = Throws<SimulatedSqlException>(() => victim.CreateCommand("select 1").ExecuteScalar());
+        AreEqual((0, (byte)20), (broken.Number, broken.Class));
+        Contains("all attempts failed", broken.Message);
+        AreEqual(System.Data.ConnectionState.Closed, victim.State);
+        victim.Open();
+        AreEqual(1, victim.CreateCommand("select 1").ExecuteScalar());
+    }
+
+    [TestMethod]
+    public void IdleVictim_IsRecoveredByATransactionAndADatabaseChange_AsByACommand()
+    {
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery("create database other");
+        using var victim = simulation.CreateOpenConnection();
+        _ = simulation.ExecuteNonQuery($"kill {victim.CreateCommand("select @@spid").ExecuteScalar()}");
+        using (var transaction = victim.BeginTransaction())
+            transaction.Commit();
+        _ = simulation.ExecuteNonQuery($"kill {victim.CreateCommand("select @@spid").ExecuteScalar()}");
+        victim.ChangeDatabase("other");
+        AreEqual("other", victim.CreateCommand("select db_name()").ExecuteScalar());
+    }
+
+    [TestMethod]
+    public void IdleVictim_OfAConnectionThatRetriesNone_IsNotRecovered()
+    {
+        var simulation = new Simulation();
+        using var victim = simulation.CreateDbConnection();
+        victim.ConnectionString = "ConnectRetryCount=0";
+        victim.Open();
+        _ = simulation.ExecuteNonQuery($"kill {victim.CreateCommand("select @@spid").ExecuteScalar()}");
+        AreEqual(20, Throws<SimulatedSqlException>(() => victim.CreateCommand("select 1").ExecuteScalar()).Class);
+    }
+
     [TestMethod]
     public void RunningVictim_AnswersMsg596_AndItsTransactionRollsBack()
     {
@@ -161,6 +266,6 @@ public sealed class KillTests
 
         _ = simulation.ExecuteNonQuery("use master; grant alter any connection to zk");
         _ = killer.CreateCommand($"kill {spid}").ExecuteNonQuery();
-        AreEqual(0, Throws<SimulatedSqlException>(() => victim.CreateCommand("select 1").ExecuteScalar()).Number);
+        AreEqual(0, simulation.ExecuteScalar($"select count(*) from sys.dm_exec_sessions where session_id = {spid}"));
     }
 }
