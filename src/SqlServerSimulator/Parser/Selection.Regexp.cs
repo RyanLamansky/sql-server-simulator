@@ -28,10 +28,11 @@ namespace SqlServerSimulator.Parser;
 /// <list type="bullet">
 /// <item><description><c>REGEXP_MATCHES</c> → <c>(match_id bigint,
 /// start_position int, end_position int, match_value <i>input_string_type</i>,
-/// substring_matches varchar(max))</c>. <c>substring_matches</c> is
-/// <c>varchar(max)</c> whatever the input's family.</description></item>
+/// substring_matches json)</c>.</description></item>
 /// <item><description><c>REGEXP_SPLIT_TO_TABLE</c> → <c>(value
 /// <i>input_string_type</i>, ordinal bigint)</c>.</description></item>
+/// <item><description>Every column is NOT NULL but the input's own, which is
+/// as nullable as the input (probed 2026-12-28).</description></item>
 /// <item><description>A NULL in any argument yields an empty result set rather
 /// than a NULL row.</description></item>
 /// <item><description>Arity is enforced as a table-valued function's — Msg 313
@@ -58,13 +59,16 @@ partial class Selection
     /// </summary>
     public static Selection ParseRegexpMatches(ParserContext context, Func<MultiPartName, SqlType>? outerTypeResolver)
     {
-        var (input, pattern, flags, inputType) = ParseRegexpRowsetArguments(context, outerTypeResolver, "REGEXP_MATCHES");
-        SqlType[] schema = [SqlType.BigInt, SqlType.Int32, SqlType.Int32, inputType, SqlType.VarcharMax];
+        var (input, pattern, flags, inputType, nullable) = ParseRegexpRowsetArguments(context, outerTypeResolver, "REGEXP_MATCHES");
+        SqlType[] schema = [SqlType.BigInt, SqlType.Int32, SqlType.Int32, inputType, SqlType.Json];
         string[] columnNames = ["match_id", "start_position", "end_position", "match_value", "substring_matches"];
         return MaskedByArguments(context, new Selection(schema, columnNames,
             hasOrderBy: false,
             hasTopOrOffsetOrFetch: false,
-            (batch, outerResolver) => EnumerateRegexpMatchRows(input, pattern, flags, schema, inputType, batch, outerResolver)), input, pattern, flags);
+            (batch, outerResolver) => EnumerateRegexpMatchRows(input, pattern, flags, schema, inputType, batch, outerResolver))
+        {
+            ColumnNullability = [false, false, false, nullable, false],
+        }, input, pattern, flags);
     }
 
     /// <summary>
@@ -74,20 +78,23 @@ partial class Selection
     /// </summary>
     public static Selection ParseRegexpSplitToTable(ParserContext context, Func<MultiPartName, SqlType>? outerTypeResolver)
     {
-        var (input, pattern, flags, inputType) = ParseRegexpRowsetArguments(context, outerTypeResolver, "REGEXP_SPLIT_TO_TABLE");
+        var (input, pattern, flags, inputType, nullable) = ParseRegexpRowsetArguments(context, outerTypeResolver, "REGEXP_SPLIT_TO_TABLE");
         SqlType[] schema = [inputType, SqlType.BigInt];
         string[] columnNames = ["value", "ordinal"];
         return MaskedByArguments(context, new Selection(schema, columnNames,
             hasOrderBy: false,
             hasTopOrOffsetOrFetch: false,
-            (batch, outerResolver) => EnumerateRegexpSplitRows(input, pattern, flags, schema, inputType, batch, outerResolver)), input, pattern, flags);
+            (batch, outerResolver) => EnumerateRegexpSplitRows(input, pattern, flags, schema, inputType, batch, outerResolver))
+        {
+            ColumnNullability = [nullable, false],
+        }, input, pattern, flags);
     }
 
     /// <summary>
     /// Shared <c>(string, pattern [, flags])</c> argument parse plus the
     /// parse-time input-family decision that fixes the projected schema.
     /// </summary>
-    private static (Expression Input, Expression Pattern, Expression? Flags, SqlType InputType) ParseRegexpRowsetArguments(
+    private static (Expression Input, Expression Pattern, Expression? Flags, SqlType InputType, bool InputIsNullable) ParseRegexpRowsetArguments(
         ParserContext context,
         Func<MultiPartName, SqlType>? outerTypeResolver,
         string functionName)
@@ -110,9 +117,10 @@ partial class Selection
             throw SimulatedSqlException.SyntaxErrorNear(context);
         context.MoveNextOptional();
 
-        var inputType = input.GetSqlType(context.Batch, outerTypeResolver ?? (_ => SqlType.NVarchar));
+        var typeResolver = outerTypeResolver ?? (_ => SqlType.NVarchar);
+        var inputType = input.GetSqlType(context.Batch, typeResolver);
         BindRegexpRowsetArguments(context.Batch, outerTypeResolver, functionName, input, pattern, flags);
-        return (input, pattern, flags, SqlType.IsStringCategory(inputType) ? inputType : SqlType.NVarchar);
+        return (input, pattern, flags, SqlType.IsStringCategory(inputType) ? inputType : SqlType.NVarchar, ArgumentIsNullable(context, input, typeResolver));
     }
 
     /// <summary>
@@ -206,7 +214,7 @@ partial class Selection
                 SqlValue.FromInt32(start),
                 SqlValue.FromInt32(match.Length == 0 ? start : match.Index + match.Length),
                 SqlValue.FromString(matchValueType, match.Value),
-                SqlValue.FromString(SqlType.VarcharMax, RenderSubstringMatches(match, text.Length)),
+                SqlType.Json.ConvertParameter(RenderSubstringMatches(match, text.Length)),
             ];
             yield return RowEncoder.EncodeRow(schema, values);
         }

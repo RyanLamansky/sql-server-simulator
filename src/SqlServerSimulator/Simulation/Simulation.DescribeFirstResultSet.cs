@@ -306,7 +306,7 @@ partial class Simulation
     /// The TDS type token and length real reports for a column: the
     /// fixed-length token for a NOT NULL fixed-width type and the nullable
     /// variant otherwise (as COLMETADATA carries them), 17 for decimal, 65535
-    /// for a MAX type, 8100 for xml, a legacy LOB's 2³¹ − 1 (an ntext's one byte
+    /// for a MAX type, 8100 for xml and json, a legacy LOB's 2³¹ − 1 (an ntext's one byte
     /// short), and a vector's own 245.
     /// </summary>
     private static (int TypeId, int Length) DescribeTdsType(SqlType type, bool notNull, bool numeric, short maxLength) => type switch
@@ -323,7 +323,7 @@ partial class Simulation
         SmallDateTimeSqlType => (notNull ? 58 : 111, 4),
         DateTimeSqlType => (notNull ? 61 : 111, 8),
         DecimalSqlType => (numeric ? 108 : 106, 17),
-        XmlSqlType => (241, 8100),
+        XmlSqlType or JsonSqlType => (type.SystemTypeId, 8100),
         NTextSqlType => (99, 2147483646),
         TextSqlType or ImageSqlType => (type.SystemTypeId, 2147483647),
         // rowversion travels as BIGBINARY and sql_variant at 8009 (probed

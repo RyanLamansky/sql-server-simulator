@@ -1075,6 +1075,14 @@ internal sealed class ParserContext(SimulatedDbCommand command, BatchContext bat
     public Func<MultiPartName, DataMask?>? OuterMaskResolver;
 
     /// <summary>
+    /// Whether a left source's column an <c>APPLY</c>'s right side reads is
+    /// declared nullable, for the rowset functions whose columns take their
+    /// nullability from their arguments
+    /// (<c>Selection.ArgumentIsNullable</c>); null where nothing is applied.
+    /// </summary>
+    public Func<MultiPartName, bool>? AppliedColumnIsNullable;
+
+    /// <summary>
     /// The joins between <see cref="ScopeSources"/>, installed alongside them,
     /// so a <c>MATCH</c> predicate can tell a comma-listed source from one
     /// joined with <c>JOIN</c> or <c>APPLY</c> (Msg 13920).

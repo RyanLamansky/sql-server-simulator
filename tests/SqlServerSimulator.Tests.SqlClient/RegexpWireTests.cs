@@ -7,10 +7,10 @@ namespace SqlServerSimulator;
 /// The <c>REGEXP_*</c> result types over TDS. The four scalars project ordinary
 /// <c>int</c> / <c>varchar</c> / <c>nvarchar</c> columns, but
 /// <c>REGEXP_MATCHES</c> mixes a <c>bigint</c> ordinal, two <c>int</c>
-/// positions, an input-typed match column and a <c>varchar(max)</c> JSON column
-/// in one rowset — the one shape worth checking on the wire. Expected metadata
-/// matches a live SQL Server 2025 (17.0.4065.4)
-/// <c>sp_describe_first_result_set</c> probe.
+/// positions, an input-typed match column and a <c>json</c> column in one
+/// rowset — the one shape worth checking on the wire. Expected metadata
+/// matches SQL Server 2025's <c>sp_describe_first_result_set</c> (probed
+/// 2026-12-28).
 /// </summary>
 [TestClass]
 public sealed class RegexpWireTests
@@ -30,7 +30,7 @@ public sealed class RegexpWireTests
         AreEqual("int", reader.GetDataTypeName(1));
         AreEqual("int", reader.GetDataTypeName(2));
         AreEqual("varchar", reader.GetDataTypeName(3));
-        AreEqual("varchar", reader.GetDataTypeName(4));
+        AreEqual("json", reader.GetDataTypeName(4));
         AreEqual(typeof(long), reader.GetFieldType(0));
         AreEqual(typeof(string), reader.GetFieldType(4));
 
@@ -47,11 +47,10 @@ public sealed class RegexpWireTests
     }
 
     /// <summary>
-    /// <c>substring_matches</c> is <c>varchar(max)</c> whatever the input's
-    /// family, so an <c>nvarchar</c> input yields a mixed-family rowset.
+    /// <c>substring_matches</c> is <c>json</c> whatever the input's family.
     /// </summary>
     [TestMethod]
-    public async Task RegexpMatches_NvarcharInput_KeepsVarcharMaxJson()
+    public async Task RegexpMatches_NvarcharInput_KeepsJson()
     {
         var simulation = new Simulation();
         await using var listener = await simulation.ListenLocalAsync(0, TestContext.CancellationToken);
@@ -61,7 +60,7 @@ public sealed class RegexpWireTests
         await using var reader = await command.ExecuteReaderAsync(TestContext.CancellationToken);
 
         AreEqual("nvarchar", reader.GetDataTypeName(3));
-        AreEqual("varchar", reader.GetDataTypeName(4));
+        AreEqual("json", reader.GetDataTypeName(4));
         IsTrue(await reader.ReadAsync(TestContext.CancellationToken));
         AreEqual("a", reader.GetString(3));
     }

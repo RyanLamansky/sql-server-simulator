@@ -180,6 +180,18 @@ public sealed class RegexpLikeAndRowsetTests
     public void Matches_SubstringMatchesJson(string source, string expected) =>
         AreEqual(expected, new Simulation().ExecuteScalarString($"select substring_matches from {source}"));
 
+    [TestMethod]
+    public void Matches_SubstringMatchesIsJsonTyped()
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("select * into m from regexp_matches('ab', 'b')");
+        AreEqual("match_id bigint 0,start_position int 0,end_position int 0,match_value varchar 0,substring_matches json 0", sim.ExecuteScalarString("""
+            select string_agg(concat(name, ' ', type_name(user_type_id), ' ', is_nullable), ',') within group (order by column_id)
+            from sys.columns where object_id = object_id('m')
+            """));
+        _ = sim.AssertSqlError("select substring_matches + 'x' from regexp_matches('ab', 'b')", 402);
+    }
+
     /// <summary>
     /// A zero-width match reports the same value for both positions, clamped to
     /// the input's length — so the trailing empty match on <c>'aa'</c> reports

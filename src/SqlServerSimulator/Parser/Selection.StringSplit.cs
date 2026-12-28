@@ -33,18 +33,19 @@ internal sealed partial class Selection
     /// the type-of-input decision at parse time so the projected schema is
     /// stable for downstream column resolution.
     /// </summary>
-    private static Selection FromStringSplit(Expression input, Expression separator, bool emitOrdinal, SqlType valueColumnType)
+    private static Selection FromStringSplit(Expression input, Expression separator, bool emitOrdinal, SqlType valueColumnType, bool nullable)
     {
         SqlType[] schema = emitOrdinal ? [valueColumnType, SqlType.BigInt] : [valueColumnType];
         string[] columnNames = emitOrdinal ? ["value", "ordinal"] : ["value"];
 
-        // Both columns are NOT NULL (probed 2026-10-02 against SQL Server 2025).
+        // The value is as nullable as the string split, the ordinal never
+        // (probed 2026-12-28 against SQL Server 2025).
         return new Selection(schema, columnNames,
             hasOrderBy: false,
             hasTopOrOffsetOrFetch: false,
             (batch, outerResolver) => EnumerateStringSplitRows(input, separator, schema, emitOrdinal, valueColumnType, batch, outerResolver))
         {
-            ColumnNullability = emitOrdinal ? [false, false] : [false],
+            ColumnNullability = emitOrdinal ? [nullable, false] : [nullable],
         };
     }
 
@@ -198,7 +199,8 @@ internal sealed partial class Selection
         // but a non-LOB string is Msg 8116 while compiling — a number, a date,
         // a binary, text and ntext alike (probed 2026-10-01 against SQL Server
         // 2025).
-        var inputType = input.GetSqlType(context.Batch, outerTypeResolver ?? (_ => SqlType.NVarchar));
+        var typeResolver = outerTypeResolver ?? (_ => SqlType.NVarchar);
+        var inputType = input.GetSqlType(context.Batch, typeResolver);
         var valueColumnType = inputType switch
         {
             _ when Expression.IsUntypedNullLiteral(input) => VarcharSqlType.Get(1, context.Batch.CurrentDatabase.Collation, Coercibility.CoercibleDefault),
@@ -207,6 +209,6 @@ internal sealed partial class Selection
             VarcharSqlType or NVarcharSqlType or SystemNameSqlType => inputType,
             _ => throw SimulatedSqlException.InvalidArgumentDataType(SqlType.OperandName(inputType, input), 1, "string_split"),
         };
-        return MaskedByArguments(context, FromStringSplit(input, separator, emitOrdinal, valueColumnType), input, separator);
+        return MaskedByArguments(context, FromStringSplit(input, separator, emitOrdinal, valueColumnType, ArgumentIsNullable(context, input, typeResolver)), input, separator);
     }
 }

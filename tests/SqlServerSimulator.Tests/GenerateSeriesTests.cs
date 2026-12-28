@@ -429,4 +429,41 @@ public sealed class GenerateSeriesTests
         while (reader.Read()) rows.Add(reader.GetDecimal(0));
         CollectionAssert.AreEqual(new[] { 0.0m, 0.3m, 0.6m, 0.9m }, rows);
     }
+
+    /// <summary>
+    /// A rowset function's value column is as nullable as the arguments that
+    /// decide it — a series' stop and step, a split string (probed 2026-12-28
+    /// against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("select value from generate_series(1, 3)", false)]
+    [DataRow("select value from generate_series(@v, 3)", false)]
+    [DataRow("select value from generate_series(1, @v)", true)]
+    [DataRow("select value from generate_series(1, 3, @v)", true)]
+    [DataRow("select value from generate_series(1, 3, null)", false)]
+    [DataRow("select value from generate_series(1, cast(3 as int))", true)]
+    [DataRow("select s.value from t cross apply generate_series(1, t.m) s", false)]
+    [DataRow("select s.value from t cross apply generate_series(1, t.n) s", true)]
+    [DataRow("select s.value from t outer apply generate_series(1, t.m) s", true)]
+    [DataRow("select s.value from t cross apply (select value from generate_series(1, t.m)) s", false)]
+    [DataRow("select s.value from t a left join t b on a.n = b.n cross apply generate_series(1, b.m) s", true)]
+    [DataRow("select s.value from t a left join t b on a.n = b.n cross apply generate_series(1, a.m) s", false)]
+    [DataRow("select s.value from t a cross join (t b left join t c on b.n = c.n cross apply generate_series(1, c.m) s)", true)]
+    [DataRow("select value from string_split('a,b', ',')", false)]
+    [DataRow("select value from string_split(@s, ',')", true)]
+    [DataRow("select value from string_split('a', @s)", false)]
+    [DataRow("select s.value from t cross apply string_split(t.sn, ',') s", true)]
+    [DataRow("select s.value from t cross apply string_split(t.sm, ',') s", false)]
+    [DataRow("select value from regexp_split_to_table('a', 'b')", false)]
+    [DataRow("select s.value from t cross apply regexp_split_to_table(t.sn, 'b') s", true)]
+    [DataRow("select s.match_value from t cross apply regexp_matches(t.sn, 'b') s", true)]
+    [DataRow("select s.match_value from t cross apply regexp_matches(t.sm, 'b') s", false)]
+    public void ValueColumnNullability(string sql, bool nullable)
+    {
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery("create table t (n int null, m int not null, sn varchar(9) null, sm varchar(9) not null)");
+        AreEqual(nullable, simulation.ExecuteScalar($"""
+            select is_nullable from sys.dm_exec_describe_first_result_set(N'{sql.Replace("'", "''", StringComparison.Ordinal)}', N'@v int, @s varchar(9)', 0)
+            """));
+    }
 }

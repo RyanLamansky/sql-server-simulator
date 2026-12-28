@@ -332,7 +332,9 @@ internal sealed partial class Selection
                     }
                     else
                     {
-                        AddSource(context, sources, ParseLateralSourceNotingReads(context, scope, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(sources)[scopeStart..].ToArray()));
+                        var leftSources = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(sources)[scopeStart..].ToArray();
+                        using var nullability = EnterAppliedNullability(context, leftSources, joins);
+                        AddSource(context, sources, ParseLateralSourceNotingReads(context, scope, leftSources));
                         joins.Add(new JoinSpec(kind, onPredicate: null));
                     }
                     if (context.Token is ReservedKeyword { Keyword: Keyword.On } onToken)
@@ -512,6 +514,32 @@ internal sealed partial class Selection
             Array.Fill(plan.ColumnMasks = new DataMask?[plan.Schema.Length], mask);
         return plan;
     }
+
+    /// <summary>
+    /// Has an <c>APPLY</c>'s right side read its left sources' nullability
+    /// (<see cref="ParserContext.AppliedColumnIsNullable"/>), a column on an
+    /// outer join's NULL-filled side reading nullable. The joins among the left
+    /// sources are the last of <paramref name="joins"/>, an enclosing group's
+    /// own being inserted only as it ends.
+    /// </summary>
+    private static ParserScope<Func<MultiPartName, bool>?> EnterAppliedNullability(ParserContext context, FromSource[] leftSources, List<JoinSpec> joins)
+    {
+        var outer = context.AppliedColumnIsNullable;
+        return ParserScope.Enter(ref context.AppliedColumnIsNullable, name =>
+        {
+            var (source, column) = FindSourceColumn(leftSources, name);
+            return source < 0
+                ? outer?.Invoke(name) ?? true
+                : leftSources[source].Columns[column].Nullable || NullFilledSources(leftSources, [.. joins.TakeLast(leftSources.Length - 1)])[source];
+        });
+    }
+
+    /// <summary>
+    /// Whether a rowset function's <paramref name="argument"/> reads as
+    /// nullable, which its column then does too.
+    /// </summary>
+    private static bool ArgumentIsNullable(ParserContext context, Expression argument, Func<MultiPartName, SqlType> resolveColumnType) =>
+        argument.ResultIsNullable(new NullabilityContext(context.Batch, context.AppliedColumnIsNullable ?? (static _ => true), resolveColumnType));
 
     private static DataMask? ArgumentMask(ParserContext context, params ReadOnlySpan<Expression?> arguments)
     {

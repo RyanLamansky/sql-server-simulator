@@ -912,6 +912,7 @@ Yields one row per substring split on the single-character separator.
   The gate first walks the arg for any variable via `Expression.ContainsVariableReference` — **every** variable-bearing shape raises Msg 8748, not only a bare `@v` (probe-confirmed: `cast(@v as int)`, `@v + 0`, and `(@v)` all reject) — then evaluates against an empty resolver to catch column references.
   Constant shapes with no variable are accepted (probe-confirmed: `cast(1 as int)`, `(1)`, `1 + 0` all add the ordinal column).
   `ContainsVariableReference` walks the whole expression, so a variable is found however deep it sits.
+- `value` is as nullable as the input and `ordinal` NOT NULL (probed 2026-12-28 against SQL Server 2025), as `ParserContext.AppliedColumnIsNullable` tells the function of an applied column.
 - NULL `input` → zero rows; empty `input` → one row with empty value (and ordinal 1 in the ordinal-enabled form).
 - NULL / empty / multi-character `separator` → Msg 214 at runtime (probe-confirmed: validated before the input — NULL sep raises 214 even when input is also NULL).
 - The separator is **matched under the collation** the input and separator resolve to (`Collation.IndexOf`), so an accent-insensitive split on `N'e'` also splits at an `é` and a width-insensitive split on `N' '` also splits at an ideographic space.
@@ -931,6 +932,7 @@ Probe-confirmed against SQL Server 2025.
 - All three args must share the same type.
   Integer subtypes are distinct (`int` + `bigint` raises **Msg 5373**, state 1 where start and stop differ and 2 where only the step does, followed by a Msg 206 clash of each argument with `void type`, all while the batch compiles — probed 2026-10-21 against SQL Server 2025); `decimal` / `numeric` collapse to one family and tolerate differing precision / scale (unified via `SqlType.Promote`, so DECIMAL(10,1) + DECIMAL(10,2) projects DECIMAL with the wider scale).
 - Output column type tracks the input type — `tinyint` args project `tinyint`, decimal args project decimal with the unified precision / scale, named `numeric` when any argument is (a decimal literal, a `numeric` cast).
+  It is as nullable as the stop and the step, whatever the start, and a step written as a bare `NULL` leaves it NOT NULL (probed 2026-12-28 against SQL Server 2025).
 - Step omitted: defaults to `-1` when `start > stop`, else `1` — so `GENERATE_SERIES(5, 1)` yields the descending sequence `5, 4, 3, 2, 1` (probe-confirmed; matches Microsoft's docs).
 - Wrong-direction step (positive step with `start > stop`, or negative step with `start < stop`) → empty rowset, no error.
   Step `= 0` → **Msg 4199** (`Argument value 0 is invalid for argument 3 of generate_series function`).
@@ -1097,14 +1099,13 @@ The two rowset members instead report a TVF's **Msg 313** / **Msg 8144** at stat
 
 ### The rowset members
 
-`REGEXP_MATCHES` projects `(match_id bigint, start_position int, end_position int, match_value <input type>, substring_matches varchar(max))`.
-**Divergence**: `substring_matches` is `varchar(max)` here throughout, which is what real's `sp_describe_first_result_set` reports, while the value real sends is the native `json` type — a `SELECT … INTO` makes a `json` column, SqlClient reads its type as `json`, and its `DATALENGTH` is the binary form's (101 for a one-capture match) (probed 2026-10-19 against SQL Server 2025).
-`substring_matches` is `varchar(max)` whatever the input's family.
-It carries one JSON object per capture group with the group's 1-based `start` and its `length`, `null` members for a group that didn't participate, and — when the pattern has **no** capture group — a single entry for the whole match.
+`REGEXP_MATCHES` projects `(match_id bigint, start_position int, end_position int, match_value <input type>, substring_matches json)`.
+Every column is NOT NULL but `match_value`, which is as nullable as the input.
+`substring_matches` carries one JSON object per capture group with the group's 1-based `start` and its `length`, `null` members for a group that didn't participate, and — when the pattern has **no** capture group — a single entry for the whole match.
 
 A zero-width match reports the same value for `start_position` and `end_position`, **clamped to the input's length**: `REGEXP_MATCHES('aa', 'a*')` reports the trailing empty match at 2, not 3, and `REGEXP_MATCHES('', '')` reports 0.
 
-`REGEXP_SPLIT_TO_TABLE` projects `(value <input type>, ordinal bigint)` and runs on a **different match enumeration than every other member**: a zero-width match landing exactly where the previous match ended is discarded.
+`REGEXP_SPLIT_TO_TABLE` projects `(value <input type>, ordinal bigint)`, the value as nullable as the input, and runs on a **different match enumeration than every other member**: a zero-width match landing exactly where the previous match ended is discarded.
 That one rule is why `REGEXP_COUNT('aXbXc', 'X*')` is 6 while the same pattern splits into just `a` / `b` / `c`.
 Beyond it the algorithm is the familiar one: a separator ending at position 0 contributes no leading empty segment, and a trailing segment is emitted only when the last separator didn't end at the input's end — so `('abc', '')` yields three single-character rows and `(',a,', ',')` yields an empty row on both ends.
 

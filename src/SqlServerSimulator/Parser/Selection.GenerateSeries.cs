@@ -38,7 +38,7 @@ namespace SqlServerSimulator.Parser;
 /// </remarks>
 internal sealed partial class Selection
 {
-    private static Selection FromGenerateSeries(Expression startExpr, Expression stopExpr, Expression? stepExpr, SqlType outputType)
+    private static Selection FromGenerateSeries(Expression startExpr, Expression stopExpr, Expression? stepExpr, SqlType outputType, bool nullable)
     {
         SqlType[] schema = [outputType];
         string[] columnNames = ["value"];
@@ -50,6 +50,7 @@ internal sealed partial class Selection
             hasTopOrOffsetOrFetch: false,
             (batch, outerResolver) => EnumerateGenerateSeriesRows(startExpr, stopExpr, stepExpr, outputType, schema, batch, outerResolver))
         {
+            ColumnNullability = [nullable],
             ColumnReportsNumeric = outputType is DecimalSqlType && (startExpr.ResultReportsNumeric || stopExpr.ResultReportsNumeric || stepExpr?.ResultReportsNumeric == true)
                 ? [true]
                 : null,
@@ -241,7 +242,12 @@ internal sealed partial class Selection
                 outputType = SqlType.Promote(outputType, stepType);
         }
 
-        return MaskedByArguments(context, FromGenerateSeries(startExpr, stopExpr, stepExpr, outputType), startExpr, stopExpr, stepExpr);
+        // The value is as nullable as the stop and a step written, whatever the
+        // start; a bare NULL step reads as none (probed 2026-12-28 against SQL
+        // Server 2025).
+        var nullable = ArgumentIsNullable(context, stopExpr, typeResolver)
+            || (stepExpr is not null && !Expression.IsUntypedNullLiteral(stepExpr) && ArgumentIsNullable(context, stepExpr, typeResolver));
+        return MaskedByArguments(context, FromGenerateSeries(startExpr, stopExpr, stepExpr, outputType, nullable), startExpr, stopExpr, stepExpr);
     }
 
     private static SimulatedSqlException VoidClash(Expression argument, SqlType type) =>
