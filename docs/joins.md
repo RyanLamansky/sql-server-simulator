@@ -73,6 +73,7 @@ Two positions accept a group:
 
 **Without parentheses** a join may nest the same way: `A LEFT JOIN B JOIN C ON c1 ON c2` is `A LEFT JOIN (B JOIN C ON c1) ON c2`, any depth deep.
 When a join's right source is followed by another join keyword instead of its `ON`, `ParseJoinClauses` recurses (`nested: true`) and the connecting `JoinSpec` takes the `GroupCount` the parenthesized form does; inside it, an `ON` after a `CROSS JOIN` or `APPLY` belongs to the enclosing join and ends the recursion.
+A parenthesized right source is followed the same way (`A JOIN (B JOIN C ON c1) CROSS APPLY f(B.x) g ON c2`; probed 2026-12-28 against SQL Server 2025).
 
 **Each `ON` binds only its own join's sources** — the slot range `JoinSpec.ScopeStart` .. `ScopeEnd`, which starts at the current comma item or group.
 Naming an earlier comma item (`FROM a, b JOIN c ON c.id = a.id`), an enclosing group's table from inside it, or a table that appears later in the chain is Msg 4104 on real; `WHERE` still sees every source (probed 2026-09-24 against SQL Server 2025).

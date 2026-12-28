@@ -2166,6 +2166,53 @@ public sealed partial class Simulation
         return connection.ParseOnly;
     }
 
+    /// <summary>
+    /// Parses a SELECT statement's query for the client, as a browse statement
+    /// under <c>SET NO_BROWSETABLE ON</c>. What ends the statement can change
+    /// what it projects, and so has it read again from <paramref name="start"/>:
+    /// a <c>FOR BROWSE</c> makes it a browse statement whatever the option
+    /// (probed 2026-09-26 against SQL Server 2025), and <c>FOR XML</c> and
+    /// <c>FOR JSON</c> serialize the columns written, without browse mode's
+    /// hidden ones (probed 2026-12-28).
+    /// </summary>
+    private static Selection ParseClientQuery(ParserContext context, ParserContext.Checkpoint start)
+    {
+        var browses = context.Connection.NoBrowseTable;
+        context.ForBrowseSeen = false;
+        Selection selection;
+        try
+        {
+            selection = ParseSelectStatement(context, browses);
+        }
+        catch (SimulatedSqlException explicitMode) when (browses && explicitMode.Number == 6802)
+        {
+            // FOR XML EXPLICIT reads the columns' names, which the hidden ones
+            // don't have.
+            context.RestoreCheckpoint(start);
+            return ParseSelectStatement(context, browse: false);
+        }
+        if (context.ForBrowseSeen && selection.Browse is null)
+        {
+            context.RestoreCheckpoint(start);
+            context.ForBrowseSeen = true;
+            return ParseSelectStatement(context, browse: true);
+        }
+        if (!browses)
+            return selection;
+        if (selection.CountsForClauseSourceRows || selection.IsForXmlTyped)
+        {
+            context.RestoreCheckpoint(start);
+            selection = ParseSelectStatement(context, browse: false);
+            if (selection.IsForXmlTyped)
+                selection.Browse = Selection.TablelessBrowseInfo(1);
+        }
+        else if (selection.IsSetOperationResult)
+        {
+            selection.Browse = Selection.TablelessBrowseInfo(selection.Schema.Length);
+        }
+        return selection;
+    }
+
     // Parses a SELECT statement's query, as a browse statement when asked.
     private static Selection ParseSelectStatement(ParserContext context, bool browse)
     {
@@ -4869,19 +4916,7 @@ public sealed partial class Simulation
 #endif
         try
         {
-            var selection = ParseSelectStatement(context, browse: connection.NoBrowseTable);
-            // A trailing FOR BROWSE puts the one statement in browse
-            // mode, which decides its projection, so the statement is
-            // read again as a browse statement (probed 2026-09-26).
-            if (context.ForBrowseSeen && !connection.NoBrowseTable)
-            {
-                context.RestoreCheckpoint(statementStart);
-                selection = ParseSelectStatement(context, browse: true);
-            }
-            else if (connection.NoBrowseTable && selection.IsSetOperationResult)
-            {
-                selection.Browse = Selection.TablelessBrowseInfo(selection.Schema.Length);
-            }
+            var selection = ParseClientQuery(context, statementStart);
             if (recording is not null)
             {
                 // SELECT … INTO creates its table as it runs.

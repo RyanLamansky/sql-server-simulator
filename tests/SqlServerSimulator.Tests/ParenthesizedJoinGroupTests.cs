@@ -182,6 +182,18 @@ public sealed class ParenthesizedJoinGroupTests
         AssertRows(rows, [1, 1, 1]);
     }
 
+    /// <summary>What follows a group before its join's ON joins the group first (probed 2026-12-28 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("cross apply (select b.bv + c.cv dv) d", "1:1100,2:2200,3:")]
+    [DataRow("left join d on d.id = c.id", "1:9000,2:,3:")]
+    [DataRow("cross join (select 7 dv) d", "1:7,2:7,3:")]
+    public void JoinsAfterAGroup_BindBeforeItsOn(string following, string expected)
+    {
+        using var connection = SeededABCD();
+        AreEqual(expected, connection.CreateCommand(
+            $"select string_agg(concat(a.id, ':', d.dv), ',') within group (order by a.id) from a left join (b join c on b.id = c.id) {following} on a.id = b.id").ExecuteScalar());
+    }
+
     [TestMethod]
     public void AliasedGroup_WithAs_Rejected()
     {

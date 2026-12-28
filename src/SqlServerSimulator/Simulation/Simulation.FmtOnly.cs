@@ -78,10 +78,7 @@ partial class Simulation
         var connection = context.Connection;
         if (context.Token is Operator or ReservedKeyword { Keyword: Keyword.Select })
         {
-            var metadataSelection = connection.NoBrowseTable ? ParseSelectStatement(context, browse: true) : Selection.Parse(context, QueryScope.Statement);
-            if (connection.NoBrowseTable && metadataSelection.IsSetOperationResult)
-                metadataSelection.Browse = Selection.TablelessBrowseInfo(metadataSelection.Schema.Length);
-            metadataSelection = metadataSelection.AsStatementResult();
+            var metadataSelection = ParseClientQuery(context, context.SaveCheckpoint());
             connection.LastStatementRowCount = 0;
             if (metadataSelection.IsAssignmentOnly)
             {

@@ -243,10 +243,10 @@ internal sealed partial class Selection
         }
 
         // The value is as nullable as the stop and a step written, whatever the
-        // start; a bare NULL step reads as none (probed 2026-12-28 against SQL
-        // Server 2025).
-        var nullable = ArgumentIsNullable(context, stopExpr, typeResolver)
-            || (stepExpr is not null && !Expression.IsUntypedNullLiteral(stepExpr) && ArgumentIsNullable(context, stepExpr, typeResolver));
+        // start, and a bare NULL counts for neither (probed 2026-12-28 against
+        // SQL Server 2025).
+        var nullable = MakesNullable(stopExpr) || (stepExpr is not null && MakesNullable(stepExpr));
+        bool MakesNullable(Expression argument) => !Expression.IsUntypedNullLiteral(argument) && ArgumentIsNullable(context, argument, typeResolver);
         return MaskedByArguments(context, FromGenerateSeries(startExpr, stopExpr, stepExpr, outputType, nullable), startExpr, stopExpr, stepExpr);
     }
 

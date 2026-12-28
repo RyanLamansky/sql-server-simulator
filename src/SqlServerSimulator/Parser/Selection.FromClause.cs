@@ -394,6 +394,10 @@ internal sealed partial class Selection
                     // `groupStart - 1` would misplace the join under nesting.
                     var groupJoinIndex = joins.Count;
                     ParseJoinGroup(context, scope, sources, joins, siblingCandidates);
+                    // Another join before this one's ON nests as it does below,
+                    // the group its left side.
+                    if (kind != JoinKind.Cross && context.Token is not ReservedKeyword { Keyword: Keyword.On })
+                        ParseJoinClauses(context, scope, sources, joins, siblingCandidates, groupStart, nested: true);
                     var groupCount = sources.Count - groupStart;
                     BooleanExpression? groupOn = null;
                     if (kind == JoinKind.Cross)
@@ -2814,9 +2818,9 @@ internal sealed partial class Selection
         // `(VALUES('a'),('b')) v(n)` reports n NOT NULL while `(VALUES(1),(NULL))`
         // stays nullable (probe-confirmed against SQL Server 2025; the outer
         // single-source projection surfaces it as the COLMETADATA fNullable flag
-        // go-mssqldb / tedious expose). A correlated cell reference resolves
-        // nullable — its outer-column nullability isn't threaded here.
-        var cellNullability = new NullabilityContext(context.Batch, static _ => true, TypeResolver);
+        // go-mssqldb / tedious expose). A correlated cell reference reads as
+        // the applied column does.
+        var cellNullability = new NullabilityContext(context.Batch, context.AppliedColumnIsNullable ?? (static _ => true), TypeResolver);
         var columns = new HeapColumn[arity];
         for (var c = 0; c < arity; c++)
         {

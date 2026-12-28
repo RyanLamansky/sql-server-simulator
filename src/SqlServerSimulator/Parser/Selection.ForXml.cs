@@ -226,8 +226,7 @@ partial class Selection
         wrapped.ColumnMasks = ForClauseDocumentMasks(inner);
         if (!typed)
             wrapped.streamedDocumentType = SqlType.NText;
-        else if (inner.Browse is not null)
-            wrapped.Browse = TablelessBrowseInfo(1);
+        wrapped.IsForXmlTyped = typed;
         return wrapped;
     }
 

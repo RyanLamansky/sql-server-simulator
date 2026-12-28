@@ -634,6 +634,7 @@ While it is on, the SELECT statement's own query (`Parser/Selection.Browse.cs`) 
 SqlClient turns those into `GetSchemaTable`'s `BaseTableName` / `BaseColumnName` / `BaseSchemaName` / `IsKey` / `IsHidden` / `IsExpression` / `IsAliased`, which `DataAdapter.FillSchema` and `SqlCommandBuilder` read.
 A grouped or DISTINCT query is described without hidden columns, a set operation's columns all read as expressions, and a keyless table contributes only its rowversion (all probed 2026-09-26 against SQL Server 2025).
 A query without a FROM describes its columns as expressions once a `WHERE`, a `TOP` or a subquery gives it a plan, and a bare list of values not at all (probed 2026-12-28).
+A `FOR XML` or `FOR JSON` document holds the columns written alone, so the statement is read again without the hidden ones once its clause is met (`Simulation.ParseClientQuery`).
 A plan parsed under the option is never cached, since what it projects depends on it.
 A trailing `FOR BROWSE` puts its one statement in browse mode without the option — the clause arrives after the projection it decides, so the SELECT dispatch reads the statement again as a browse statement when `ParserContext.ForBrowseSeen` says it met one — and over a set operation it is Msg 198.
 

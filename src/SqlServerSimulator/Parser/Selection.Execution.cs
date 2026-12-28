@@ -2754,7 +2754,7 @@ internal sealed partial class Selection
             if (groupingSetsWritten)
                 return true;
             var (s, c) = FindSourceColumn(sources, name);
-            return s == -1 || nullFilled[s] || sources[s].Columns[c].Nullable;
+            return s == -1 ? parseBatch.Parser.AppliedColumnIsNullable?.Invoke(name) ?? true : nullFilled[s] || sources[s].Columns[c].Nullable;
         }
 
         return new NullabilityContext(parseBatch, ResolveNullable, resolveColumnType);

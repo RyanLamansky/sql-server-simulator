@@ -1076,8 +1076,8 @@ internal sealed class ParserContext(SimulatedDbCommand command, BatchContext bat
 
     /// <summary>
     /// Whether a left source's column an <c>APPLY</c>'s right side reads is
-    /// declared nullable, for the rowset functions whose columns take their
-    /// nullability from their arguments
+    /// declared nullable, for a body that projects it and for the rowset
+    /// functions whose columns take their nullability from their arguments
     /// (<c>Selection.ArgumentIsNullable</c>); null where nothing is applied.
     /// </summary>
     public Func<MultiPartName, bool>? AppliedColumnIsNullable;

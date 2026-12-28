@@ -97,6 +97,7 @@ public sealed class BrowseModeWireTests
     [DataRow("select name from w1 for browse", "name:.w1.name: id:.w1.id:kh rv:.w1.rv:h visible=1")]
     [DataRow("select name from w1 order by amt for browse option (maxdop 1)", "name:.w1.name: id:.w1.id:kh rv:.w1.rv:h visible=1")]
     [DataRow("select b from u1 for browse", "b:.u1.b: a:.u1.a:kh visible=1")]
+    [DataRow("select 1 a for browse", "a:..a:e visible=1")]
     public async Task ForBrowse_DescribesItsOneStatement(string sql, string expected) =>
         AreEqual(expected, await this.KeyInfoSchema(sql, CommandBehavior.Default));
 
@@ -202,6 +203,38 @@ public sealed class BrowseModeWireTests
 
         await using var command = new SqlCommand("select name from w1", connection);
         await using var reader = await command.ExecuteReaderAsync(TestContext.CancellationToken);
+        AreEqual(1, reader.FieldCount);
+    }
+
+    /// <summary>A document holds the columns written, without the hidden keys browse mode adds a query (probed 2026-12-28 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("select name from w1 for json path", """[{"name":"a"},{"name":"b"}]""")]
+    [DataRow("select name from (select name, amt from w1) d for json auto", """[{"name":"a"},{"name":"b"}]""")]
+    [DataRow("select name from w1 for xml raw", """<row name="a"/><row name="b"/>""")]
+    [DataRow("select 1 as tag, null as parent, name as [n!1!name] from w1 for xml explicit", """<n name="a"/><n name="b"/>""")]
+    [DataRow("select name from w1 for xml raw, type", """<row name="a" /><row name="b" />""")]
+    public async Task ForClauseDocument_LeavesHiddenKeysOut(string sql, string expected)
+    {
+        await using var listener = await Seeded().ListenLocalAsync(0, TestContext.CancellationToken);
+        await using var connection = await Wire.OpenAsync(listener, TestContext.CancellationToken);
+        await using var command = new SqlCommand(sql, connection);
+        await using var reader = await command.ExecuteReaderAsync(CommandBehavior.KeyInfo, TestContext.CancellationToken);
+        IsTrue(await reader.ReadAsync(TestContext.CancellationToken));
+        AreEqual(expected, reader.GetString(0));
+    }
+
+    /// <summary>A body's own <c>SET NO_BROWSETABLE ON</c> holds for the rest of the body, and no longer.</summary>
+    [TestMethod]
+    [DataRow("exec('set no_browsetable on select name from w1')")]
+    [DataRow("exec sp_executesql N'set no_browsetable on select name from w1'")]
+    public async Task OptionSetInABody_HoldsForTheBody(string body)
+    {
+        await using var listener = await Seeded().ListenLocalAsync(0, TestContext.CancellationToken);
+        await using var connection = await Wire.OpenAsync(listener, TestContext.CancellationToken);
+        await using var command = new SqlCommand($"{body}; select name from w1", connection);
+        await using var reader = await command.ExecuteReaderAsync(TestContext.CancellationToken);
+        AreEqual(3, reader.FieldCount);
+        IsTrue(await reader.NextResultAsync(TestContext.CancellationToken));
         AreEqual(1, reader.FieldCount);
     }
 

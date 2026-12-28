@@ -4433,8 +4433,9 @@ internal sealed partial class Selection
         }
         var orderColumns = SettleOrderTerms([], orderBy, expressions, columnNames, scope.Position == QueryPosition.Statement);
         // A bare list of values has no plan to describe: only a WHERE, a TOP or
-        // a subquery makes one (probed 2026-12-28 against SQL Server 2025).
-        var browse = TakeBrowseStatement(parseBatch, scope, intoTarget, isAssignmentOnly) && (excluders.Count > 0 || limited || containsSubquery);
+        // a subquery makes one, or FOR BROWSE asks for it (probed 2026-12-28
+        // against SQL Server 2025).
+        var browse = TakeBrowseStatement(parseBatch, scope, intoTarget, isAssignmentOnly) && (excluders.Count > 0 || limited || containsSubquery || parseBatch.Parser.ForBrowseSeen);
         var browseFlattened = !browse && FlattensForBrowse(parseBatch.Parser, intoTarget, isAssignmentOnly);
         return new Selection(schema, columnNames,
             hasOrderBy: orderBy.Count > 0,

@@ -61,6 +61,9 @@ internal sealed partial class Selection
     /// </summary>
     public bool IsForClauseDocument => this.streamedDocumentType is not null;
 
+    /// <summary>Whether this is a FOR XML wrapper under its <c>TYPE</c> option, one <c>xml</c> value.</summary>
+    public bool IsForXmlTyped;
+
     /// <summary>
     /// Whether this is a SELECT statement's streamed FOR JSON / FOR XML result,
     /// whose row count is <see cref="StatementContext.ForClauseSourceRows"/>

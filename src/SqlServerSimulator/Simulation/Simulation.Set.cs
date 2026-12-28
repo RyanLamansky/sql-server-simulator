@@ -598,8 +598,7 @@ partial class Simulation
                 connection.ImplicitTransactions = on;
                 break;
             case "NO_BROWSETABLE":
-                if (batch.ProcFrame is null && batch.TriggerFrame is null)
-                    connection.NoBrowseTable = on;
+                connection.NoBrowseTable = on;
                 break;
             case "NUMERIC_ROUNDABORT":
                 connection.NumericRoundabort = on;
