@@ -76,7 +76,7 @@ partial class Simulation
                     throw SimulatedSqlException.SyntaxErrorNear(context);
                 if (context.GetNextRequired() is not AtPrefixedString { Value: var cookieVariable })
                     throw SimulatedSqlException.SyntaxErrorNear(context);
-                cookieSlot = batch.IsSkipping ? null : batch.GetVariableSlot(cookieVariable);
+                cookieSlot = CookieVariable(batch, cookieVariable, "Execute As");
             }
             else
             {
@@ -90,12 +90,14 @@ partial class Simulation
         // A doomed transaction refuses a change of security context as it
         // refuses a write (probed 2026-10-20 against SQL Server 2025).
         RejectWriteInDoomedTransaction(batch.Connection);
+        if ((noRevert || cookieSlot is not null) && !batch.IsAdHoc)
+            throw SimulatedSqlException.ExecuteAsOptionBelowAdHocLevel();
 
         targetName ??= targetVariable!.Run(new RuntimeContext(NoColumnResolver, batch)) is { IsNull: false } value
             ? value.CoerceTo(Storage.SqlType.NVarchar).AsString
             : throw SimulatedSqlException.CannotExecuteAsDatabasePrincipal("");
         var cookie = cookieSlot is null ? null : System.Security.Cryptography.RandomNumberGenerator.GetBytes(ApplicationRoleCookieLength);
-        ApplyExecuteAs(context.Batch, context.CurrentDatabase, isLogin, targetName, new ExecuteAsGuard(context.CurrentDatabase.Name, noRevert, cookie));
+        ApplyExecuteAs(context.Batch, context.CurrentDatabase, isLogin, targetName, new ExecuteAsGuard(context.CurrentDatabase.Name, noRevert, cookie, scopeLevel: context.Connection.SecurityScopeLevel));
         NoteSecurityContextChanged(context.Connection);
         if (cookieSlot is { } slot && cookie is not null)
             slot.Value = Storage.SqlValue.FromVarbinary(cookie).CoerceTo(slot.DeclaredType);
@@ -128,6 +130,8 @@ partial class Simulation
             if (!TryMapLoginToDatabaseUser(connection.Simulation, database, targetName, out var mapped))
                 throw SimulatedSqlException.CannotAccessDatabaseUnderSecurityContext(targetName, database.Name, state: 4);
             RequireImpersonateLoginPermission(connection, targetName);
+            if (!guard.Module && connection.SecurityScopeLevel == 0)
+                connection.RefuseSecurityContextChangeBesideRequests(reverting: false);
             security.Push(new SecurityPrincipalFrame(mapped.PrincipalId, mapped.Name, targetName, guard: guard));
             return;
         }
@@ -151,6 +155,8 @@ partial class Simulation
             throw SimulatedSqlException.CannotAccessDatabaseUnderSecurityContext(
                 target.PrincipalId == Database.GuestPrincipalId ? "public" : loginIdentity, database.Name, state: 4);
         }
+        if (!guard.Module && connection.SecurityScopeLevel == 0)
+            connection.RefuseSecurityContextChangeBesideRequests(reverting: false);
         // Database-scoped: an EXECUTE AS USER token carries no server principal,
         // so it can't reach another database (Msg 916 at any cross-database
         // reference) — unlike the LOGIN form above. Impersonating dbo reports
@@ -229,11 +235,11 @@ partial class Simulation
         simulation.Logins.ContainsKey(name) || BuiltInToken.Comparer.Equals(name, "sa");
 
     /// <summary>
-    /// Applies <c>REVERT</c>: pops one impersonation frame (a stray REVERT at
-    /// the base identity is a silent no-op), refused in a doomed transaction
-    /// as a write is (Msg 3930), whether or not it has a frame to pop. Entered with the cursor on the
-    /// <c>REVERT</c> keyword; the optional <c>WITH COOKIE = @c</c> tail parses
-    /// and discards.
+    /// Applies <c>REVERT [WITH COOKIE = @c]</c>: pops one impersonation frame
+    /// where <see cref="SessionSecurityContext.RevertPops"/> has it do so,
+    /// refused in a doomed transaction as a write is (Msg 3930), whether or
+    /// not it has a frame to pop. Entered with the cursor on the
+    /// <c>REVERT</c> keyword.
     /// </summary>
     internal static void RevertStatement(BatchContext batch)
     {
@@ -250,27 +256,42 @@ partial class Simulation
             context.MoveNextRequired();
             cookie = Expression.Parse(context);
         }
-        // The cookie must be a varbinary(100) variable, which the batch's
-        // compile settles (probed 2026-10-04 against SQL Server 2025: a
-        // literal is Msg 15533 and nothing in the batch runs).
-        Storage.SqlValue? presentedValue = null;
-        if (cookie is not null)
+        // A literal is refused as a variable of another type is (probed
+        // 2026-10-04 against SQL Server 2025).
+        var slot = cookie switch
         {
-            if (cookie is not Parser.Expressions.VariableReference variable
-                || batch.GetVariableSlot(variable.VariableName) is not { DeclaredType: Storage.VarbinarySqlType, DeclaredMaxLength: 100 } slot)
-            {
-                throw SimulatedSqlException.RevertCookieWrongType();
-            }
-            presentedValue = slot.Value;
-        }
+            null => null,
+            Parser.Expressions.VariableReference variable => CookieVariable(batch, variable.VariableName, "Revert"),
+            _ => throw SimulatedSqlException.CookieWrongType("Revert"),
+        };
         if (batch.IsSkipping)
             return;
-        RejectWriteInDoomedTransaction(batch.Connection);
-        var presented = presentedValue is { IsNull: false } value ? value.AsBytes : null;
-        var depth = context.Connection.Security.ImpersonationDepth;
-        context.Connection.Security.Revert(context.CurrentDatabase.Name, presented);
-        if (context.Connection.Security.ImpersonationDepth != depth)
-            NoteSecurityContextChanged(context.Connection);
+        var connection = context.Connection;
+        RejectWriteInDoomedTransaction(connection);
+        var security = connection.Security;
+        if (!security.RevertPops(context.CurrentDatabase.Name, connection.SecurityScopeLevel, slot is not null, slot?.Value is { IsNull: false } value ? value.AsBytes : null))
+            return;
+        var ofSession = security.ImpersonationDepth <= security.SessionFrames;
+        if (ofSession)
+            connection.RefuseSecurityContextChangeBesideRequests(reverting: true);
+        security.RevertTo(security.ImpersonationDepth - 1);
+        if (ofSession)
+            NoteSessionContextChanged(connection);
+    }
+
+    /// <summary>
+    /// The variable a <c>COOKIE</c> clause names, which must hold a cookie's
+    /// 50 bytes: a check the batch's compile makes, so that nothing in the
+    /// batch runs, though a module's is left for its first run (probed
+    /// 2026-12-28 against SQL Server 2025).
+    /// </summary>
+    private static VariableSlot CookieVariable(BatchContext batch, string name, string statement)
+    {
+        var slot = batch.GetVariableSlot(name);
+        var definesModule = batch.MissingProcedureReferences is not null;
+        return definesModule || slot is { DeclaredType: Storage.VarbinarySqlType, DeclaredMaxLength: >= ApplicationRoleCookieLength }
+            ? slot
+            : throw SimulatedSqlException.CookieWrongType(statement);
     }
 
     /// <summary>
@@ -283,44 +304,63 @@ partial class Simulation
     /// </summary>
     private static void NoteSecurityContextChanged(SimulatedDbConnection connection)
     {
-        if (connection.NestingLevel != 0)
-            return;
+        if (connection.SecurityScopeLevel == 0)
+            NoteSessionContextChanged(connection);
+    }
+
+    private static void NoteSessionContextChanged(SimulatedDbConnection connection)
+    {
         connection.Security.SessionFrames = connection.Security.ImpersonationDepth;
         _ = connection.ExecutingRequest?.ChangedSecurityContext = true;
     }
 
     /// <summary>
     /// Applies the legacy <c>SETUSER ['user' [WITH NORESET]]</c>: with a name
-    /// it impersonates that user as <c>EXECUTE AS USER</c> does, and bare it
-    /// returns to the session's own identity (probed 2026-10-04 against SQL
-    /// Server 2025).
+    /// it impersonates that user, which only <c>dbo</c> may, and bare it ends
+    /// that impersonation and no other, or does nothing for <c>dbo</c>
+    /// (probed 2026-12-28 against SQL Server 2025).
     /// </summary>
     internal static void SetUserStatement(BatchContext batch)
     {
         var context = batch.Parser;
         context.MoveNextOptional(); // consume SETUSER
         string? targetName = null;
+        var noReset = false;
         if (context.Token is Literal { Value: { IsNull: false } literal })
         {
             targetName = literal.AsString;
             context.MoveNextOptional();
             if (context.Token is ReservedKeyword { Keyword: Keyword.With })
             {
-                if (context.GetNextRequired() is not Name { Value: var noReset } || !string.Equals(noReset, "NORESET", StringComparison.OrdinalIgnoreCase))
+                if (context.GetNextRequired() is not Name { Value: var option } || !string.Equals(option, "NORESET", StringComparison.OrdinalIgnoreCase))
                     throw SimulatedSqlException.SyntaxErrorNear(context);
+                noReset = true;
                 context.MoveNextOptional();
             }
         }
         if (batch.IsSkipping)
             return;
+        var connection = context.Connection;
+        var security = connection.Security;
         if (targetName is null)
         {
-            context.Connection.Security.RevertTo(0);
-            NoteSecurityContextChanged(context.Connection);
-            return;
+            if (!security.RunsAsSetUser)
+            {
+                if (security.EffectiveIsDbo)
+                    return;
+                throw SimulatedSqlException.SetUserPermissionDenied(context.CurrentDatabase.Name);
+            }
+            if (connection.SecurityScopeLevel == 0)
+                connection.RefuseSecurityContextChangeBesideRequests(reverting: true);
+            security.RevertTo(security.ImpersonationDepth - 1);
         }
-        ApplyExecuteAs(context.Batch, context.CurrentDatabase, isLogin: false, targetName, default);
-        NoteSecurityContextChanged(context.Connection);
+        else
+        {
+            if (!security.EffectiveIsDbo || !TryFindSettledPrincipal(batch, context.CurrentDatabase, targetName, out _))
+                throw SimulatedSqlException.SetUserFailed(targetName);
+            ApplyExecuteAs(batch, context.CurrentDatabase, isLogin: false, targetName, new ExecuteAsGuard(noRevert: noReset, setUser: true, scopeLevel: connection.SecurityScopeLevel));
+        }
+        NoteSecurityContextChanged(connection);
     }
 
     /// <summary>

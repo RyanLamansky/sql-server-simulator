@@ -451,6 +451,45 @@ public sealed class InProcessMarsTests
     }
 
     /// <summary>
+    /// While a reader is open no other command changes the session's context,
+    /// though one may do so inside a module or dynamic SQL, and carries on
+    /// after the refusal (probed 2026-12-28 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    public void ExecuteAsBesideAnOpenReader_IsRefused()
+    {
+        using var connection = Seeded();
+        using (var create = connection.CreateCommand("create user u1 without login; create application role ar with password = 'App!Pass123'; create table went (what varchar(20))"))
+            _ = create.ExecuteNonQuery();
+        using (var command = connection.CreateCommand("select id, pad from big order by id"))
+        using (var reader = command.ExecuteReader())
+        {
+            IsTrue(reader.Read());
+            foreach (var change in (string[])["execute as user = 'u1'", "setuser 'u1'", "exec sp_setapprole 'ar', 'App!Pass123'", "exec sp_executesql N'execute as user = ''u1'''"])
+            {
+                var refused = Refused(() => Scalar(connection, change + "; insert went values ('on')"));
+                AreEqual(15408, refused.Number);
+                AreEqual("\"Impersonate Session Security Context\" cannot be called in this batch because a simultaneous batch has called it.", refused.Message);
+            }
+            AreEqual("dbo 4", Scalar(connection, "select concat(user_name(), ' ', count(*)) from went"));
+            AreEqual("u1", Scalar(connection, "exec('execute as user = ''u1''; select user_name(); revert')"));
+            AreEqual("dbo", Scalar(connection, "revert; select user_name()"));
+            IsNull(Drain(reader));
+        }
+
+        AreEqual("u1", Scalar(connection, "execute as user = 'u1'; select user_name()"));
+        using (var command = connection.CreateCommand("select value from generate_series(1, 100000)"))
+        using (var reader = command.ExecuteReader())
+        {
+            IsTrue(reader.Read());
+            AreEqual("\"Revert Session Security Context\" cannot be called in this batch because a simultaneous batch has called it.", Refused(() => Scalar(connection, "revert")).Message);
+            AreEqual("u1", Scalar(connection, "select user_name()"));
+        }
+
+        AreEqual("dbo", Scalar(connection, "revert; select user_name()"));
+    }
+
+    /// <summary>
     /// A batch's own <c>EXECUTE AS</c> or <c>REVERT</c> changes the session's
     /// context: the next command to begin while the batch still runs is
     /// refused with Msg 15386, and the one after runs in the changed context

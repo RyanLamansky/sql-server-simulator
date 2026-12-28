@@ -503,21 +503,41 @@ public sealed partial class SimulatedSqlException
     internal static SimulatedSqlException ForeignKeyReferencesDenied(SimulatedSqlException denied, string referencedTableAsWritten) =>
         FollowedByConstraintNotCreated(Aggregate([denied, CannotFindObjectForCreateIndex(referencedTableAsWritten, 20)]));
 
-    /// <summary>Mimics SQL Server error 15199: a <c>REVERT</c> run in a database other than the one its <c>EXECUTE AS</c> ran in (probed 2026-10-04 against SQL Server 2025). This and the two REVERT refusals below end the batch.</summary>
+    /// <summary>Mimics SQL Server error 15199: a <c>REVERT</c> run in a database other than the one its <c>EXECUTE AS</c> ran in (probed 2026-10-04 against SQL Server 2025). This and the REVERT refusals below abort as under <c>SET XACT_ABORT ON</c> (probed 2026-12-28).</summary>
     internal static SimulatedSqlException RevertInAnotherDatabase() =>
-        new("The current security context cannot be reverted. Please switch to the original database where 'Execute As' was called and try it again.", 15199, 16, 1) { TerminatesBatch = true };
+        new("The current security context cannot be reverted. Please switch to the original database where 'Execute As' was called and try it again.", 15199, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>Mimics SQL Server error 15196: a <c>REVERT</c> of an <c>EXECUTE AS … WITH NO REVERT</c> context.</summary>
     internal static SimulatedSqlException RevertOfNonRevertibleContext() =>
-        new("The current security context is non-revertible. The \"Revert\" statement failed.", 15196, 16, 1) { TerminatesBatch = true };
+        new("The current security context is non-revertible. The \"Revert\" statement failed.", 15196, 16, 1) { AbortsAsUnderXactAbort = true };
 
-    /// <summary>Mimics SQL Server error 15591: a <c>REVERT</c> without the cookie its <c>EXECUTE AS … WITH COOKIE INTO</c> issued, or with one it didn't.</summary>
-    internal static SimulatedSqlException RevertNeedsMatchingCookie() =>
-        new("The current security context cannot be reverted using this statement. A cookie may or may not be needed with 'Revert' statement depending on how the context was set with 'Execute As' statement.", 15591, 16, 1) { TerminatesBatch = true };
+    /// <summary>Mimics SQL Server error 15591: a <c>REVERT</c> without a cookie where its <c>EXECUTE AS … WITH COOKIE INTO</c> issued one, or with one where none was.</summary>
+    internal static SimulatedSqlException RevertCookieMismatched() =>
+        new("The current security context cannot be reverted using this statement. A cookie may or may not be needed with 'Revert' statement depending on how the context was set with 'Execute As' statement.", 15591, 16, 1) { AbortsAsUnderXactAbort = true };
 
-    /// <summary>Mimics SQL Server error 15533: a <c>REVERT WITH COOKIE</c> whose cookie isn't a <c>varbinary(100)</c> variable.</summary>
-    internal static SimulatedSqlException RevertCookieWrongType() =>
-        new("Invalid data type is supplied in the 'Revert' statement.", 15533, 16, 2);
+    /// <summary>Mimics SQL Server error 15589: a <c>REVERT WITH COOKIE</c> presenting another cookie than its <c>EXECUTE AS</c> issued, NULL included (probed 2026-12-28 against SQL Server 2025).</summary>
+    internal static SimulatedSqlException RevertCookieInvalid() =>
+        new("Cannot revert the current security context because the cookie is invalid.", 15589, 16, 1) { AbortsAsUnderXactAbort = true };
+
+    /// <summary>Mimics SQL Server error 262, state 2: a bare <c>SETUSER</c> with no <c>SETUSER</c> it may end.</summary>
+    internal static SimulatedSqlException SetUserPermissionDenied(string databaseName) =>
+        new($"SETUSER permission denied in database '{databaseName}'.", 262, 14, 2);
+
+    /// <summary>Mimics SQL Server error 15157: a <c>SETUSER</c> naming a user that isn't there, or run by anyone but <c>dbo</c>.</summary>
+    internal static SimulatedSqlException SetUserFailed(string userName) =>
+        new($"Setuser failed because of one of the following reasons: the database principal '{userName}' does not exist, its corresponding server principal does not have server access, this type of database principal cannot be impersonated, or you do not have permission.", 15157, 16, 1);
+
+    /// <summary>Mimics SQL Server error 15357: a <c>REVERT</c> while the identity in effect is an application role's or a <c>SETUSER</c>'s (probed 2026-12-28 against SQL Server 2025).</summary>
+    internal static SimulatedSqlException RevertOfOtherContext(string setBy) =>
+        new($"The current security context was set by \"{setBy}\". It cannot be reverted by statement \"Revert\".", 15357, 16, 1) { AbortsAsUnderXactAbort = true };
+
+    /// <summary>Mimics SQL Server error 15590: an <c>EXECUTE AS … WITH NO REVERT</c> or <c>WITH COOKIE INTO</c> from a module or dynamic SQL (probed 2026-12-28 against SQL Server 2025).</summary>
+    internal static SimulatedSqlException ExecuteAsOptionBelowAdHocLevel() =>
+        new("Can only use the 'No Revert' or 'Cookie' options with the 'Execute As' statement at the adhoc level.", 15590, 16, 1) { AbortsAsUnderXactAbort = true };
+
+    /// <summary>Mimics SQL Server error 15533: a cookie variable no 50-byte cookie fits, or not a <c>varbinary</c> one (probed 2026-12-28 against SQL Server 2025: <c>varbinary(50)</c> to <c>varbinary(8000)</c> serve, <c>varbinary(max)</c>, <c>binary</c> and <c>varchar</c> don't).</summary>
+    internal static SimulatedSqlException CookieWrongType(string statement) =>
+        new($"Invalid data type is supplied in the '{statement}' statement.", 15533, 16, 2);
 
     /// <summary>Mimics SQL Server error 4617: a GRANT, DENY or REVOKE naming a fixed database role as grantee (probed 2026-10-04 against SQL Server 2025).</summary>
     internal static SimulatedSqlException GrantToSpecialRole() =>
@@ -585,7 +605,7 @@ public sealed partial class SimulatedSqlException
     internal static SimulatedSqlException RoleNameParameterRequired() =>
         new("You must specify the @rolename parameter.", 15431, 16, 1);
 
-    /// <summary>Mimics SQL Server error 15422: <c>sp_setapprole</c> from a procedure or dynamic SQL (probed 2026-10-04 against SQL Server 2025).</summary>
+    /// <summary>Mimics SQL Server error 15422: <c>sp_setapprole</c> or <c>sp_unsetapprole</c> from a procedure or dynamic SQL (probed 2026-10-04 against SQL Server 2025).</summary>
     internal static SimulatedSqlException ApplicationRoleOnlyAtAdHocLevel() =>
         new("Application roles can only be activated at the ad hoc level.", 15422, 16, 1);
 

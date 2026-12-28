@@ -66,10 +66,15 @@ An unauthenticated in-process connection uses `CreateDefault()`: the `sa` login 
   `SYSTEM_USER` reports the *database owner's* login while impersonating (`sa` on both probed instances), as it does under a module frame that resolves to `dbo`; that login is also what the frame answers as in another database (probed 2026-09-27 against SQL Server 2025).
 - `EXECUTE AS LOGIN = 'l'` maps l to its database user in the current DB (Msg 15406 on a missing login).
 - `REVERT` pops one frame; a stray REVERT at the base is a silent no-op.
-  Each frame carries an `ExecuteAsGuard` — the database it was pushed in, `WITH NO REVERT`, the `WITH COOKIE INTO @c` value, and the module that pushed it — and a `REVERT` that breaks one ends the batch: another database is Msg 15199, a no-revert frame Msg 15196, a missing or wrong cookie Msg 15591, and a module's own frame can't be reverted from outside it (probed 2026-10-04 against SQL Server 2025).
-  A cookie variable of the wrong type is Msg 15533 at compile.
+  Each frame carries an `ExecuteAsGuard`, and a `REVERT` that breaks one aborts as under `XACT_ABORT` (`SessionSecurityContext.RevertPops`): another database is Msg 15199, a no-revert frame Msg 15196, a cookie missing where one was issued or presented where none was Msg 15591, and the wrong cookie Msg 15589.
+  One in a module or an `EXEC('…')` passes silently over the module's own frame and its caller's context, whatever cookie it presents, though not past a frame's database or `NO REVERT`.
+  `sp_executesql` and `sp_execute` are no such scope (`SimulatedDbConnection.SecurityScopeLevel`): a `REVERT` in one ends its caller's context, and an `EXECUTE AS` in one outlasts it (probed 2026-12-28 against SQL Server 2025).
+  `NO REVERT` and a cookie are for the ad hoc level alone (Msg 15590), which a command with parameters isn't, going as `sp_executesql` (`BatchContext.IsAdHoc`).
+  A cookie variable is a `varbinary` of 50 to 8,000 bytes, or Msg 15533 as the batch compiles; a module's is checked when it runs.
 - `EXECUTE AS USER` / `LOGIN` takes a variable target; a `sys` / `INFORMATION_SCHEMA` target is Msg 15517, and a target holding no `CONNECT` in the database is Msg 916 state 4 (naming `public` for `guest`).
-- `SETUSER 'user' [WITH NORESET]` impersonates the user through the `EXECUTE AS USER` path, and a bare `SETUSER` drops every impersonation frame.
+- `SETUSER 'user' [WITH NORESET]`, which only `dbo` may run (Msg 15157), impersonates the user through the `EXECUTE AS USER` path.
+  A bare `SETUSER` ends that impersonation alone, not one `WITH NORESET` or an `EXECUTE AS` (Msg 262 state 2), and a `REVERT` over it is Msg 15357 (probed 2026-12-28 against SQL Server 2025).
+  One inside a module or an `EXEC('…')` ends with it, where real's outlasts it, and a `USE` after it maps the user as any other, where real enters every database as the user's SID.
 - `USE` under `EXECUTE AS LOGIN` rebinds the impersonation frame to the login's user in the target database, falling back to `guest` where it has `CONNECT`.
 - Nested `EXECUTE AS USER` by a non-dbo principal needs IMPERSONATE on the target at class 4, answered by the ordinary `PermissionChecker.IsGranted` walk — so an explicit grant, a role that holds one, `CONTROL` on the principal, and `db_owner` membership all admit it, and a DENY binds first.
 - Nested `EXECUTE AS LOGIN` gates at **server** scope instead: `IMPERSONATE ON LOGIN::<target>` (class 101) or the server-wide `IMPERSONATE ANY LOGIN` (class 100), with a class-101 DENY overriding the blanket grant and `CONTROL ON LOGIN::` covering IMPERSONATE.
@@ -679,7 +684,7 @@ A password-protected database principal a session activates with `sp_setapprole`
 - An application role can be a **member of a database role** (`ALTER ROLE db_datareader ADD MEMBER app1`), and the membership flows through the ordinary role closure.
 
 **The context swap.**
-`EXEC sp_setapprole '<role>', '<password>' [, @fCreateCookie = 1] [, @cookie = @c OUTPUT]` replaces the session's **base** frame (not an impersonation push) with the role's principal, keeping the login:
+`EXEC sp_setapprole '<role>', '<password>' [, @fCreateCookie = 1] [, @cookie = @c OUTPUT]` puts the role's principal in the place of the identity in effect, an `EXECUTE AS`'s included, keeping its login:
 
 - `USER_NAME()` / `CURRENT_USER` / `USER_ID()` / `DATABASE_PRINCIPAL_ID()` → the application role;
 - `SUSER_NAME()` / `SYSTEM_USER` / `ORIGINAL_LOGIN()` → **unchanged**, still the login;
@@ -687,18 +692,20 @@ A password-protected database principal a session activates with `sp_setapprole`
 - the session is **pinned to its database**: `USE` / `ChangeDatabase` raises **Msg 505**;
 - there is **no way back without the cookie** — `sp_setapprole` with no `@fCreateCookie` / `@cookie OUTPUT` pins the session for its lifetime.
 
-`SessionSecurityContext` carries `ApplicationRoleName` / `ApplicationRoleCookie` / `HasApplicationRole` plus the pre-activation frame; `SetApplicationRole` / `TryUnsetApplicationRole` are the pair.
+The role is a frame of the impersonation stack whose guard is marked `ApplicationRole` (`SessionSecurityContext.SetApplicationRole`).
+No `REVERT` pops it (Msg 15357), and `SETUSER` is refused under it, as under any identity but `dbo`.
 The cookie is 50 opaque random bytes, matching real's `varbinary` width.
-`EXEC sp_unsetapprole @c` restores the pre-activation principal (and releases the database pin); a non-matching cookie, or no role set, raises **Msg 15592**.
+`EXEC sp_unsetapprole @c` returns to the identity the role replaced (and releases the database pin); a non-matching cookie, no role set, or one hidden by an `EXECUTE AS` since raises **Msg 15592**.
+An `EXECUTE AS` over the role allows a `USE` and another activation on top (probed 2026-12-28 against SQL Server 2025).
 
 | Msg | When |
 |---|---|
 | 15161 | `sp_setapprole` on a missing role **or** with the wrong password — real leaks no distinction: `Cannot set application role '<r>' because it does not exist or the password is incorrect.` |
-| 2762 | `sp_setapprole` on a session that already has one set: `sp_setapprole was not invoked correctly. Refer to the documentation for more information.` |
-| 15002 | `sp_setapprole` inside a user transaction |
+| 2762 | `sp_setapprole` while a role is the identity in effect: `sp_setapprole was not invoked correctly. Refer to the documentation for more information.` |
+| 15002 | `sp_setapprole` or `sp_unsetapprole` inside a user transaction |
 | 15431 | `sp_setapprole` with a NULL role name |
 | 15600 | `sp_setapprole` with an `@encrypt` other than `'none'` / `'odbc'` |
-| 15422 | `sp_setapprole` from inside a module or dynamic SQL — application roles activate only at the ad hoc level |
+| 15422 | `sp_setapprole` or `sp_unsetapprole` from inside a module or dynamic SQL — application roles activate only at the ad hoc level |
 | 15592 | `sp_unsetapprole` with no role set or an invalid cookie: `Cannot unset application role because none was set or the cookie is invalid.` |
 | 505 | `USE` / `ChangeDatabase` while a role is active: `The current user account was invoked with SETUSER or SP_SETAPPROLE. Changing databases is not allowed.` |
 
@@ -921,11 +928,12 @@ Registered in `BuiltInResources.Security.cs` via the shared `EmptyCatalogRows`.
 | 4617 | A GRANT / DENY / REVOKE naming a fixed database role as grantee. |
 | 4628 | `GRANT ALL`'s deprecation notice, on the info channel. |
 | 4629 | A GRANT on an `INFORMATION_SCHEMA` view or a `sys.sp_*` procedure outside `master`. |
-| 15199 / 15196 / 15591 | A `REVERT` from another database, of a `NO REVERT` frame, or without the matching cookie — each ends the batch. |
+| 15199 / 15196 / 15591 / 15589 / 15357 | A `REVERT` from another database, of a `NO REVERT` frame, with a cookie where none was issued or without one where it was, with the wrong cookie, or of an application role or a `SETUSER` — each aborts as under `XACT_ABORT`. |
+| 15408 | A change of the session's context while another MARS request runs. |
 | 15284 / 15539 / 15062 | Dropping a principal that granted or denied permissions; dropping `guest`; mapping a user to `guest`. |
 | 4621 | Server-scope GRANT / DENY / REVOKE (incl. `ON SERVER::` / `ON LOGIN::`) outside the `master` database — severity 16 **state 10**, no trailing period. |
 | 15161 | `sp_setapprole` on a missing application role or with the wrong password (one wording for both). |
-| 2762 | `sp_setapprole` on a session that already has an application role set. |
+| 2762 | `sp_setapprole` while an application role is the identity in effect. |
 | 15592 | `sp_unsetapprole` with no role set or an invalid cookie. |
 | 505 | `USE` / `ChangeDatabase` while an application role is active. |
 | 4624 | GRANT / DENY / REVOKE to sa / dbo / sys / INFORMATION_SCHEMA / self — **info channel**, not raised. |

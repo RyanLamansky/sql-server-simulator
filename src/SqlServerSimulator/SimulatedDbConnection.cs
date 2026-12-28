@@ -679,10 +679,12 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
         request.OpenTryFrames = this.OpenTryFrames;
         request.EnclosingCatchError = this.EnclosingCatchError;
         request.NestingLevel = this.NestingLevel;
+        request.ExecutesqlLevels = this.ExecutesqlLevels;
         request.TemporaryModuleCallerDatabase = this.TemporaryModuleCallerDatabase;
         this.OpenTryFrames = 0;
         this.EnclosingCatchError = null;
         this.NestingLevel = 0;
+        this.ExecutesqlLevels = 0;
         this.TemporaryModuleCallerDatabase = null;
         // A statement suspended mid-way keeps what it pinned and timed.
         var statement = request.Statement ??= new();
@@ -786,6 +788,7 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
         this.OpenTryFrames = request.OpenTryFrames;
         this.EnclosingCatchError = request.EnclosingCatchError;
         this.NestingLevel = request.NestingLevel;
+        this.ExecutesqlLevels = request.ExecutesqlLevels;
         this.TemporaryModuleCallerDatabase = request.TemporaryModuleCallerDatabase;
         if (request.ImpersonationFrames is { } frames)
         {
@@ -967,6 +970,24 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
             this.abandonedTransactionId = 0;
         }
         return null;
+    }
+
+    /// <summary>
+    /// Refuses a change of the session's security context while another
+    /// request still runs, one whose rows the client has yet to read included.
+    /// </summary>
+    internal void RefuseSecurityContextChangeBesideRequests(bool reverting)
+    {
+        if (this.pendingRequests.Count <= (this.ExecutingRequest is null ? 0 : 1))
+            return;
+        lock (this.requestsGate)
+        {
+            foreach (var request in this.pendingRequests)
+            {
+                if (request != this.ExecutingRequest && !request.Finished)
+                    throw SimulatedSqlException.SecurityContextChangeBesideAnotherBatch(reverting);
+            }
+        }
     }
 
     /// <summary>
@@ -2497,6 +2518,17 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
     /// against SQL Server 2025).
     /// </summary>
     internal int NestingLevel;
+
+    /// <summary>
+    /// How many of <see cref="NestingLevel"/> the <c>sp_executesql</c> and
+    /// prepared-statement calls in progress added. They are no scope of their
+    /// own to the session's security context: an <c>EXECUTE AS</c> in one
+    /// outlasts it, and a <c>REVERT</c> ends its caller's.
+    /// </summary>
+    internal int ExecutesqlLevels;
+
+    /// <summary>The modules and <c>EXEC('…')</c>s the running statement is inside, a scope each to <c>EXECUTE AS</c> and <c>REVERT</c>.</summary>
+    internal int SecurityScopeLevel => this.NestingLevel - this.ExecutesqlLevels;
 
     /// <summary>
     /// How many of <see cref="NestingLevel"/>'s frames are view or inline

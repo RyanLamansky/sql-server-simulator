@@ -483,7 +483,7 @@ partial class Simulation
         // the batch's as it runs; the status and the OUTPUT writeback follow.
         var streams = batch.SendsAsStatementsEnd && !insertExecSource;
         var resultSetsSink = ResultSetsSinkFor(batch, resultSets, insertExecSource);
-        var dynamicBatch = ExecuteDynamicBatch(batch, sqlText, preDeclared, viaSystemProcedure: true, tableVariables: tableArguments,
+        var dynamicBatch = ExecuteDynamicBatch(batch, sqlText, preDeclared, viaSystemProcedure: true, inCallersSecurityScope: true, tableVariables: tableArguments,
             runsIn: calledInDatabase is null ? null
                 : this.Databases.TryGetValue(calledInDatabase, out var calledIn) ? calledIn
                 : throw SimulatedSqlException.DatabaseDoesNotExist(calledInDatabase),
@@ -971,13 +971,17 @@ partial class Simulation
     /// it until a schema change, as a repeated top-level batch does.
     /// <paramref name="apiServerCursor"/> marks the batch as an API server
     /// cursor's synthesized <c>DECLARE</c> and <c>OPEN</c> (see
-    /// <see cref="BatchContext.ApiServerCursor"/>).
+    /// <see cref="BatchContext.ApiServerCursor"/>). One in its caller's
+    /// security scope (<paramref name="inCallersSecurityScope"/>) keeps the
+    /// security context it changes
+    /// (<see cref="SimulatedDbConnection.SecurityScopeLevel"/>).
     /// </summary>
     private IEnumerable<SimulatedStatementOutcome> ExecuteDynamicBatch(
         BatchContext outerBatch,
         string sqlText,
         Dictionary<string, VariableSlot>? preDeclaredVariables,
         bool viaSystemProcedure = false,
+        bool inCallersSecurityScope = false,
         Database? runsIn = null,
         Dictionary<string, HeapTable>? tableVariables = null,
         bool streams = false,
@@ -1015,6 +1019,7 @@ partial class Simulation
             innerBatch.SeedCursorParameter(argument.Name, argument.Passed);
 
         connection.NestingLevel += nestingLevels;
+        connection.ExecutesqlLevels += inCallersSecurityScope ? nestingLevels : 0;
         var enteredDatabase = connection.CurrentDatabase;
         // A temporary procedure's dynamic SQL runs in the database its call
         // came from, not the one its body binds in (probed 2026-10-16 against
@@ -1124,6 +1129,7 @@ partial class Simulation
             TeardownFrameCursors(innerBatch);
             EndCachedPlanBatch(innerBatch);
             connection.NestingLevel -= nestingLevels;
+            connection.ExecutesqlLevels -= inCallersSecurityScope ? nestingLevels : 0;
             // A USE inside the dynamic batch binds for that batch only — the
             // caller resumes on the database it was on (probe-confirmed for
             // both EXEC('…') and sp_executesql). This is what makes

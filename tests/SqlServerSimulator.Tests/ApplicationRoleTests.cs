@@ -267,6 +267,72 @@ public sealed class ApplicationRoleTests
             exec sp_unsetapprole 0x00
             """, 15592);
 
+    // ---- Beside EXECUTE AS ----
+
+    /// <summary>The role takes the place of the identity in effect, which unsetting it returns to (probed 2026-12-28 against SQL Server 2025, as the tests below).</summary>
+    [TestMethod]
+    public void SetUnderExecuteAs_ReplacesThatIdentity_UntilUnset()
+        => AreEqual("u app1 u dbo", Seeded().ExecuteScalar("""
+            create user u without login;
+            declare @c varbinary(8000), @seen varchar(100);
+            execute as user = 'u';
+            set @seen = user_name();
+            exec sp_setapprole 'app1', 'App!Pass123', @fCreateCookie = 1, @cookie = @c output;
+            set @seen += ' ' + user_name();
+            exec sp_unsetapprole @c;
+            set @seen += ' ' + user_name();
+            revert;
+            select @seen + ' ' + user_name()
+            """));
+
+    [TestMethod]
+    [DataRow("revert")]
+    [DataRow("exec('revert')")]
+    [DataRow("declare @c varbinary(100); revert with cookie = @c")]
+    public void Revert_OfAnApplicationRole_Raises15357(string revert)
+        => AreEqual("The current security context was set by \"SetApprole\". It cannot be reverted by statement \"Revert\".",
+            Seeded().AssertSqlError($"exec sp_setapprole 'app1', 'App!Pass123'; {revert}; select 1", 15357).Message);
+
+    [TestMethod]
+    public void ARoleAnExecuteAsHides_CannotBeUnset()
+    {
+        var sim = Seeded();
+        _ = sim.ExecuteNonQuery("create user u without login; grant impersonate on user::u to app1");
+        AreEqual("15592 u app1 dbo", sim.ExecuteScalar("""
+            declare @c varbinary(8000), @seen varchar(100);
+            exec sp_setapprole 'app1', 'App!Pass123', @fCreateCookie = 1, @cookie = @c output;
+            execute as user = 'u';
+            begin try exec sp_unsetapprole @c end try begin catch set @seen = error_number() end catch;
+            set @seen += ' ' + user_name();
+            revert;
+            set @seen += ' ' + user_name();
+            exec sp_unsetapprole @c;
+            select @seen + ' ' + user_name()
+            """));
+        _ = sim.AssertSqlError("exec sp_setapprole 'app1', 'App!Pass123'; execute as user = 'u'; exec sp_setapprole 'app1', 'App!Pass123'; use master", 505);
+        AreEqual("master guest", sim.ExecuteScalar("exec sp_setapprole 'app1', 'App!Pass123'; execute as user = 'u'; use master; select concat(db_name(), ' ', user_name())"));
+    }
+
+    [TestMethod]
+    public void UnsetAppRole_WorksAtTheAdHocLevelOnly()
+    {
+        var sim = Seeded();
+        sim.ExecuteBatches("create procedure p @c varbinary(8000) as exec sp_unsetapprole @c", "grant execute on p to app1");
+        const string set = "declare @c varbinary(8000); exec sp_setapprole 'app1', 'App!Pass123', @fCreateCookie = 1, @cookie = @c output; ";
+        _ = sim.AssertSqlError(set + "exec p @c", 15422);
+        _ = sim.AssertSqlError(set + "exec sp_executesql N'exec sp_unsetapprole @c', N'@c varbinary(8000)', @c", 15422);
+        _ = sim.AssertSqlError(set + "begin tran; exec sp_unsetapprole @c", 15002);
+    }
+
+    [TestMethod]
+    public void SetUser_UnderAnApplicationRole_IsRefused()
+    {
+        var sim = Seeded();
+        _ = sim.ExecuteNonQuery("create user u without login; grant impersonate on user::u to app1");
+        _ = sim.AssertSqlError("exec sp_setapprole 'app1', 'App!Pass123'; setuser 'u'", 15157);
+        _ = sim.AssertSqlError("exec sp_setapprole 'app1', 'App!Pass123'; setuser", 262);
+    }
+
     // ---- Role membership ----
 
     [TestMethod]

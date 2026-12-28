@@ -2296,6 +2296,16 @@ internal sealed partial class BatchContext
     }
 
     /// <summary>
+    /// Whether the batch is one a client sent as it is, the one place an
+    /// application role is set or unset and an <c>EXECUTE AS</c> takes a
+    /// cookie or <c>NO REVERT</c>: no module's, no dynamic one, and no command
+    /// with parameters, which a client sends through <c>sp_executesql</c>
+    /// (probed 2026-12-28 against SQL Server 2025).
+    /// </summary>
+    public bool IsAdHoc => this.ProcFrame is null && this.TriggerFrame is null && this.Connection.NestingLevel == 0
+        && (this.Parser.Command.Parameters.Count == 0 || this.Parser.Command.CommandType == System.Data.CommandType.StoredProcedure);
+
+    /// <summary>
     /// True for a command a SQLCLR routine runs on its context connection
     /// (see the constructor taking one), which carries a trigger's frame for
     /// its pseudo-tables but is checked for permissions as the caller's own

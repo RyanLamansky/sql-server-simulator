@@ -75,7 +75,7 @@ partial class Simulation
     internal static void SwitchDatabase(SimulatedDbConnection connection, string databaseName, bool fromUse = false)
     {
         var security = connection.Security;
-        if (security.HasApplicationRole)
+        if (security.RunsAsApplicationRole)
             throw SimulatedSqlException.CannotChangeDatabaseUnderApplicationRole();
         if (!connection.Simulation.Databases.TryGetValue(databaseName, out var target))
             throw SimulatedSqlException.DatabaseDoesNotExist(databaseName, fromUse);

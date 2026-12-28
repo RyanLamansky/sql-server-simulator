@@ -588,6 +588,112 @@ public sealed class ExecuteAsTests
         _ = sim.AssertSqlError("revert with cookie = 0x01", 15533);
     }
 
+    /// <summary>
+    /// What a REVERT's cookie must be, by whether the context has one and
+    /// whether the REVERT is in a procedure or an EXEC('…'), which leave
+    /// their caller's context alone, or in sp_executesql, which is no scope
+    /// of its own (every row probed 2026-12-28 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("", "revert", "dbo")]
+    [DataRow("", "revert with cookie = @none", "15591 -1 u")]
+    [DataRow("", "revert with cookie = @wrong", "15591 -1 u")]
+    [DataRow("", "exec('revert')", "u")]
+    [DataRow("", "exec p @wrong", "u")]
+    [DataRow("", "exec sp_executesql N'revert'", "dbo")]
+    [DataRow("", "exec sp_executesql N'exec(''revert'')'", "u")]
+    [DataRow("", "exec('exec sp_executesql N''revert''')", "u")]
+    [DataRow("", "declare @h int; exec sp_prepexec @h output, null, N'revert'", "dbo")]
+    [DataRow("", "exec sp_executesql N'revert with cookie = @p', N'@p varbinary(60)', @wrong", "15591 -1 u")]
+    [DataRow("with cookie into @c", "revert", "15591 -1 u")]
+    [DataRow("with cookie into @c", "revert with cookie = @c", "dbo")]
+    [DataRow("with cookie into @c", "revert with cookie = @none", "15589 -1 u")]
+    [DataRow("with cookie into @c", "revert with cookie = @wrong", "15589 -1 u")]
+    [DataRow("with cookie into @c", "exec('revert')", "u")]
+    [DataRow("with cookie into @c", "exec p @c", "u")]
+    [DataRow("with cookie into @c", "exec p @wrong", "u")]
+    [DataRow("with cookie into @c", "exec sp_executesql N'revert'", "15591 -1 u")]
+    [DataRow("with cookie into @c", "exec sp_executesql N'revert with cookie = @p', N'@p varbinary(60)', @c", "dbo")]
+    [DataRow("with cookie into @c", "exec sp_executesql N'revert with cookie = @p', N'@p varbinary(60)', @wrong", "15589 -1 u")]
+    [DataRow("with no revert", "revert", "15196 -1 u")]
+    [DataRow("with no revert", "exec('revert')", "15196 -1 u")]
+    public void Revert_AsksForTheCookieItsContextHas(string with, string revert, string expected)
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches("create user u without login", "create procedure p @p varbinary(60) as revert with cookie = @p", "grant execute on p to u");
+        AreEqual(expected, sim.ExecuteScalar($"""
+            declare @c varbinary(8000), @none varbinary(100), @wrong varbinary(100) = 0x01, @outcome varchar(20) = '';
+            execute as user = 'u' {with};
+            begin tran;
+            begin try {revert} end try
+            begin catch set @outcome = concat(error_number(), ' ', xact_state(), ' ') end catch;
+            if @@trancount > 0 rollback;
+            select @outcome + user_name()
+            """));
+    }
+
+    [TestMethod]
+    [DataRow("varbinary(49)")]
+    [DataRow("varbinary")]
+    [DataRow("varbinary(max)")]
+    [DataRow("binary(100)")]
+    [DataRow("varchar(100)")]
+    public void ACookieVariable_HoldsFiftyBytesOfVarbinary(string type)
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("create user u without login");
+        AreEqual("Invalid data type is supplied in the 'Execute As' statement.",
+            sim.AssertSqlError($"create table unmade (i int); declare @c {type}; if 1 = 0 execute as user = 'u' with cookie into @c", 15533).Message);
+        AreEqual("Invalid data type is supplied in the 'Revert' statement.", sim.AssertSqlError($"declare @c {type}; revert with cookie = @c", 15533).Message);
+        AreEqual(DBNull.Value, sim.ExecuteScalar("select object_id('unmade')"));
+        // A module meets it when it runs.
+        sim.ExecuteBatches($"create procedure p as declare @c {type}; execute as user = 'u' with cookie into @c");
+        _ = sim.AssertSqlError("exec p", 15533);
+    }
+
+    /// <summary>A cookie and NO REVERT are for the batch a client sends as it is (probed 2026-12-28 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("exec('execute as user = ''u'' with no revert')")]
+    [DataRow("exec sp_executesql N'execute as user = ''u'' with no revert'")]
+    [DataRow("exec p")]
+    public void ExecuteAs_WithACookieOrNoRevert_BelowTheAdHocLevel_IsRefused(string statement)
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches("create user u without login", "create procedure p as declare @c varbinary(100); if 1 = 0 execute as user = 'u' with no revert; execute as user = 'u' with cookie into @c");
+        AreEqual("Can only use the 'No Revert' or 'Cookie' options with the 'Execute As' statement at the adhoc level.", sim.AssertSqlError(statement, 15590).Message);
+        using var connection = sim.CreateOpenConnection();
+        using var command = connection.CreateCommand("execute as user = 'u' with no revert");
+        var parameter = command.CreateParameter();
+        (parameter.ParameterName, parameter.Value) = ("p", 1);
+        _ = command.Parameters.Add(parameter);
+        AreEqual(15590, Throws<SimulatedSqlException>(() => command.ExecuteNonQuery()).Number);
+        command.Parameters.Clear();
+        _ = command.ExecuteNonQuery();
+        AreEqual("u", connection.CreateCommand("select user_name()").ExecuteScalar());
+    }
+
+    /// <summary>A REVERT in a module or an EXEC('…') pops what the module pushed and never its caller's context.</summary>
+    [TestMethod]
+    [DataRow("exec dbo.plain", "u u u")]
+    [DataRow("exec dbo.nested", "v u u u")]
+    [DataRow("exec dbo.dynamic", "v v v u")]
+    [DataRow("insert t values (1)", "u u u")]
+    [DataRow("exec sp_executesql N'execute as user = ''v''; insert seen select user_name()'", "v v")]
+    [DataRow("exec('insert seen select user_name(); revert; insert seen select user_name()')", "u u u")]
+    public void Revert_InANestedScope_LeavesItsCallersContext(string statement, string seen)
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches(
+            "create user u without login; create user v without login; grant impersonate on user::v to u; create table seen (n int identity, who sysname); create table t (i int); grant insert, select on seen to public; grant insert on t to u",
+            "create procedure dbo.plain as insert seen select user_name(); revert; insert seen select user_name()",
+            "create procedure dbo.nested as execute as user = 'v'; insert seen select user_name(); revert; insert seen select user_name(); revert; insert seen select user_name()",
+            "create procedure dbo.dynamic as execute as user = 'v'; exec('insert seen select user_name(); revert; insert seen select user_name()'); insert seen select user_name()",
+            "create trigger tr on t after insert as insert seen select user_name(); revert; insert seen select user_name()",
+            "grant execute on schema::dbo to u",
+            $"execute as user = 'u'; {statement}; insert seen select user_name(); revert");
+        AreEqual(seen, sim.ExecuteScalar("select string_agg(who, ' ') within group (order by n) from seen"));
+    }
+
     [TestMethod]
     public void Revert_InsideAnExecuteAsOwnerModule_LeavesTheModulesFrame()
     {
@@ -602,6 +708,11 @@ public sealed class ExecuteAsTests
         var sim = new Simulation();
         _ = sim.ExecuteNonQuery("create user u without login");
         AreEqual("u|dbo", sim.ExecuteScalar("declare @a sysname; setuser 'u'; set @a = user_name(); setuser; select concat_ws('|', @a, user_name())"));
+        AreEqual("The current security context was set by \"SetUser\". It cannot be reverted by statement \"Revert\".", sim.AssertSqlError("setuser 'u'; revert", 15357).Message);
+        _ = sim.AssertSqlError("setuser 'u' with noreset; setuser", 262);
+        _ = sim.AssertSqlError("execute as user = 'u'; setuser", 262);
+        _ = sim.AssertSqlError("grant impersonate on user::dbo to u; execute as user = 'u'; setuser 'dbo'", 15157);
+        _ = sim.AssertSqlError("setuser 'nobody'", 15157);
     }
 
     [TestMethod]

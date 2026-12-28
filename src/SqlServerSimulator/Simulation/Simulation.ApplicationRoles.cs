@@ -276,11 +276,11 @@ partial class Simulation
         {
             throw SimulatedSqlException.InvalidSystemProcedureOption("sp_setapprole");
         }
-        if (batch.ProcFrame is not null || batch.Connection.NestingLevel > 0)
+        if (!batch.IsAdHoc)
             throw SimulatedSqlException.ApplicationRoleOnlyAtAdHocLevel();
 
         var security = batch.Connection.Security;
-        if (security.HasApplicationRole)
+        if (security.RunsAsApplicationRole)
             throw SimulatedSqlException.SetApplicationRoleNotInvokedCorrectly();
 
         var roleName = TextArgument(args.HasRoleName, args.RoleName);
@@ -297,7 +297,9 @@ partial class Simulation
         var wantsCookie = args.CookieSlot is not null
             || (args.HasCreateCookie && !args.CreateCookie.IsNull && args.CreateCookie.CoerceTo(SqlType.Bit).AsBoolean);
         var cookie = wantsCookie ? RandomNumberGenerator.GetBytes(ApplicationRoleCookieLength) : null;
-        security.SetApplicationRole(role.Name, role.PrincipalId, security.Effective.LoginName, cookie);
+        batch.Connection.RefuseSecurityContextChangeBesideRequests(reverting: false);
+        security.SetApplicationRole(role.Name, role.PrincipalId, cookie);
+        NoteSessionContextChanged(batch.Connection);
         if (args.CookieSlot is { } slot)
             slot.Value = SqlValue.FromVarbinary(cookie!).CoerceTo(slot.DeclaredType);
     }
@@ -313,13 +315,22 @@ partial class Simulation
         if (batch.IsSkipping)
             yield break;
 
+        if (batch.Connection.CurrentTransaction is not null)
+            throw SimulatedSqlException.ProcedureCannotRunInTransaction("sp_unsetapprole");
+        if (!batch.IsAdHoc)
+            throw SimulatedSqlException.ApplicationRoleOnlyAtAdHocLevel();
         var cookie = args.HasCookie && !args.Cookie.IsNull
             ? args.Cookie.CoerceTo(SqlType.Varbinary).AsBytes.ToArray()
             : null;
         // A cookie that doesn't match an active role's is state 4, no role
         // at all state 1 (probed 2026-10-04 against SQL Server 2025).
-        if (!batch.Connection.Security.TryUnsetApplicationRole(cookie))
-            throw SimulatedSqlException.CannotUnsetApplicationRole(batch.Connection.Security.HasApplicationRole ? (byte)4 : (byte)1);
+        // One an EXECUTE AS hides counts as none (probed 2026-12-28).
+        var security = batch.Connection.Security;
+        if (!security.IsApplicationRoleCookie(cookie))
+            throw SimulatedSqlException.CannotUnsetApplicationRole(security.RunsAsApplicationRole ? (byte)4 : (byte)1);
+        batch.Connection.RefuseSecurityContextChangeBesideRequests(reverting: true);
+        security.RevertTo(security.ImpersonationDepth - 1);
+        NoteSessionContextChanged(batch.Connection);
     }
 
     /// <summary>Length of the opaque <c>sp_setapprole</c> cookie, matching real's 50-byte <c>varbinary</c>.</summary>

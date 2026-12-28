@@ -143,6 +143,15 @@ partial class SimulatedSqlException
         new("Another batch in the session is changing security context, new batch is not allowed to start.", 15386, 16, 1);
 
     /// <summary>
+    /// Msg 15408: a batch on a MARS connection changing the session's security
+    /// context — an <c>EXECUTE AS</c>, <c>SETUSER</c> or <c>sp_setapprole</c>
+    /// outside a module, or a <c>REVERT</c> of one — while another request
+    /// still runs (probed 2026-12-28 against SQL Server 2025).
+    /// </summary>
+    internal static SimulatedSqlException SecurityContextChangeBesideAnotherBatch(bool reverting) =>
+        new($"\"{(reverting ? "Revert" : "Impersonate")} Session Security Context\" cannot be called in this batch because a simultaneous batch has called it.", 15408, 16, 1);
+
+    /// <summary>
     /// Msg 1222 — fired when a lock acquisition exceeds the session's
     /// configured <c>@@LOCK_TIMEOUT</c>. Single, fixed wording regardless of
     /// the lock kind that timed out (probed against SQL Server 2025); the

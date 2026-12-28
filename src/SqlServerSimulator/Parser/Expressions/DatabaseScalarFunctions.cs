@@ -192,7 +192,7 @@ internal sealed class HasDbAccess : Expression
             var answering = ReferenceEquals(database, connection.CurrentDatabase) ? effective.DatabasePrincipalId : Database.GuestPrincipalId;
             // An active application role holds its database.
             return SqlValue.FromInt32(answering == Database.DboPrincipalId
-                || (connection.Security.HasApplicationRole && ReferenceEquals(database, connection.CurrentDatabase))
+                || (connection.Security.RunsAsApplicationRole && ReferenceEquals(database, connection.CurrentDatabase))
                 || PermissionChecker.IsGranted(database, answering, Permission.Connect, PermissionChecker.ClassDatabase, 0, 0) ? 1 : 0);
         }
         return SqlValue.FromInt32(IsAccessible(connection, database) ? 1 : 0);

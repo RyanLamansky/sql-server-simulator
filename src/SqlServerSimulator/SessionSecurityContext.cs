@@ -51,17 +51,24 @@ internal readonly struct SecurityPrincipalFrame(int databasePrincipalId, string 
 /// The conditions an <c>EXECUTE AS</c> statement attached to its frame:
 /// the database it ran in (a <c>REVERT</c> elsewhere is Msg 15199), and
 /// <c>WITH NO REVERT</c> (Msg 15196) or <c>WITH COOKIE INTO</c> (only a
-/// <c>REVERT WITH COOKIE</c> presenting it pops the frame, Msg 15591
-/// otherwise). A module's <c>WITH EXECUTE AS</c> frame carries
-/// <see cref="Module"/>, which a <c>REVERT</c> in its body leaves alone
-/// (probed 2026-10-04 against SQL Server 2025).
+/// <c>REVERT WITH COOKIE</c> presenting it pops the frame). A module's
+/// <c>WITH EXECUTE AS</c> frame carries <see cref="Module"/>, which a
+/// <c>REVERT</c> in its body leaves alone (probed 2026-10-04 against SQL
+/// Server 2025), and an activated application role's
+/// <see cref="ApplicationRole"/> or a <c>SETUSER</c>'s <see cref="SetUser"/>,
+/// which no <c>REVERT</c> pops.
 /// </summary>
-internal readonly struct ExecuteAsGuard(string? databaseName = null, bool noRevert = false, byte[]? cookie = null, bool module = false)
+internal readonly struct ExecuteAsGuard(string? databaseName = null, bool noRevert = false, byte[]? cookie = null, bool module = false, bool applicationRole = false, bool setUser = false, int scopeLevel = 0)
 {
     public readonly string? DatabaseName = databaseName;
     public readonly bool NoRevert = noRevert;
     public readonly byte[]? Cookie = cookie;
     public readonly bool Module = module;
+    public readonly bool ApplicationRole = applicationRole;
+    public readonly bool SetUser = setUser;
+
+    /// <summary>The <see cref="SimulatedDbConnection.SecurityScopeLevel"/> the frame was pushed at: a <c>REVERT</c> deeper than it is in a module or an <c>EXEC('…')</c> its caller's context reaches into.</summary>
+    public readonly int ScopeLevel = scopeLevel;
 }
 
 /// <summary>
@@ -185,59 +192,36 @@ internal sealed class SessionSecurityContext(SecurityPrincipalFrame baseFrame, s
     }
 
     /// <summary>
-    /// The active application role's name, or <see langword="null"/> when none
-    /// is set. An <c>sp_setapprole</c> activation replaces the session's
-    /// database principal wholesale (the login stays, so <c>SYSTEM_USER</c> /
+    /// True while an application role is the identity in effect, until
+    /// <c>sp_unsetapprole</c> or an <c>EXECUTE AS</c> takes over. An
+    /// <c>sp_setapprole</c> activation takes the place of the identity in
+    /// effect (the login stays, so <c>SYSTEM_USER</c> /
     /// <c>ORIGINAL_LOGIN()</c> are unchanged) and pins the session to its
-    /// database until <c>sp_unsetapprole</c> — <c>USE</c> raises Msg 505 while
-    /// it is set, and there is no cookie-less way back.
+    /// database: <c>USE</c> raises Msg 505, and there is no cookie-less way
+    /// back.
     /// </summary>
-    public string? ApplicationRoleName;
+    public bool RunsAsApplicationRole => this.frames[^1].Guard.ApplicationRole;
 
-    /// <summary>The cookie <c>sp_setapprole … @fCreateCookie = 1</c> handed out — the only token <c>sp_unsetapprole</c> accepts. Null when the activation created none.</summary>
-    public byte[]? ApplicationRoleCookie;
-
-    /// <summary>The frame to restore when the application role is unset — the base identity captured at activation.</summary>
-    private SecurityPrincipalFrame preApplicationRoleFrame;
-
-    /// <summary>True while an application role is active — the Msg 505 <c>USE</c> gate.</summary>
-    public bool HasApplicationRole => this.ApplicationRoleName is not null;
+    /// <summary>True while the identity in effect is one a <c>SETUSER</c> without <c>NORESET</c> took on, which a bare <c>SETUSER</c> ends.</summary>
+    public bool RunsAsSetUser => this.frames[^1].Guard is { SetUser: true, NoRevert: false };
 
     /// <summary>
-    /// Activates an application role: swaps the base frame to the role's
-    /// principal (keeping <paramref name="loginName"/> as the reported login)
-    /// and records the cookie a later <c>sp_unsetapprole</c> must present.
+    /// Activates an application role over the identity in effect, an
+    /// <c>EXECUTE AS</c>'s included (probed 2026-12-28 against SQL Server
+    /// 2025), keeping its login and recording the cookie a later
+    /// <c>sp_unsetapprole</c> must present.
     /// </summary>
-    public void SetApplicationRole(string roleName, int rolePrincipalId, string loginName, byte[]? cookie)
-    {
-        this.preApplicationRoleFrame = this.frames[0];
-        this.frames = [new SecurityPrincipalFrame(rolePrincipalId, roleName, loginName, isDatabaseScoped: true), .. this.frames[1..]];
-        this.Generation++;
-        this.ApplicationRoleName = roleName;
-        this.ApplicationRoleCookie = cookie;
-    }
+    public void SetApplicationRole(string roleName, int rolePrincipalId, byte[]? cookie) =>
+        this.Push(new SecurityPrincipalFrame(rolePrincipalId, roleName, this.Effective.LoginName, isDatabaseScoped: true, new ExecuteAsGuard(cookie: cookie, applicationRole: true)));
 
     /// <summary>
-    /// Deactivates the application role, restoring the pre-activation base
-    /// frame. Returns false when no role is set or
-    /// <paramref name="cookie"/> doesn't match the one issued — the Msg 15592
-    /// case.
+    /// Whether <paramref name="cookie"/> is the one the application role in
+    /// effect was set with, so that <c>sp_unsetapprole</c> returns to the
+    /// identity it replaced. False too when none is in effect: an
+    /// <c>EXECUTE AS</c> since its activation hides it until reverted.
     /// </summary>
-    public bool TryUnsetApplicationRole(byte[]? cookie)
-    {
-        if (this.ApplicationRoleName is null
-            || this.ApplicationRoleCookie is not { } issued
-            || cookie is null
-            || !issued.AsSpan().SequenceEqual(cookie))
-        {
-            return false;
-        }
-        this.frames = [this.preApplicationRoleFrame, .. this.frames[1..]];
-        this.Generation++;
-        this.ApplicationRoleName = null;
-        this.ApplicationRoleCookie = null;
-        return true;
-    }
+    public bool IsApplicationRoleCookie(byte[]? cookie) =>
+        this.frames[^1].Guard is { ApplicationRole: true, Cookie: { } issued } && cookie is not null && issued.AsSpan().SequenceEqual(cookie);
 
     /// <summary>
     /// Reseats the base frame on the database user <paramref name="principal"/>
@@ -270,26 +254,35 @@ internal sealed class SessionSecurityContext(SecurityPrincipalFrame baseFrame, s
     }
 
     /// <summary>
-    /// Pops one impersonation frame for a <c>REVERT</c> run in
-    /// <paramref name="currentDatabase"/> presenting <paramref name="cookie"/>,
-    /// or raises the refusal its guard calls for. A stray <c>REVERT</c> at the
-    /// base identity, and one reaching a module's own frame, is a silent no-op
-    /// (probe-confirmed).
+    /// Whether a <c>REVERT</c> run in <paramref name="currentDatabase"/> at
+    /// <paramref name="scopeLevel"/>, <paramref name="presents"/> saying
+    /// whether it is <c>WITH COOKIE</c> and <paramref name="cookie"/> which,
+    /// pops a frame, or the refusal its guard calls for. A stray one at the
+    /// base identity, one reaching a module's own frame, and one a module or
+    /// an <c>EXEC('…')</c> runs over its caller's context pass silently,
+    /// whatever cookie they present (every combination probed 2026-12-28
+    /// against SQL Server 2025).
     /// </summary>
-    public void Revert(string currentDatabase, byte[]? cookie)
+    public bool RevertPops(string currentDatabase, int scopeLevel, bool presents, byte[]? cookie)
     {
         if (this.ImpersonationDepth == 0)
-            return;
+            return false;
         var guard = this.frames[^1].Guard;
         if (guard.Module)
-            return;
+            return false;
+        if (guard.ApplicationRole || guard.SetUser)
+            throw SimulatedSqlException.RevertOfOtherContext(guard.SetUser ? "SetUser" : "SetApprole");
         if (guard.DatabaseName is { } database && !BuiltInToken.Comparer.Equals(database, currentDatabase))
             throw SimulatedSqlException.RevertInAnotherDatabase();
         if (guard.NoRevert)
             throw SimulatedSqlException.RevertOfNonRevertibleContext();
-        if (guard.Cookie is { } issued ? cookie is null || !issued.AsSpan().SequenceEqual(cookie) : cookie is not null)
-            throw SimulatedSqlException.RevertNeedsMatchingCookie();
-        this.RevertTo(this.ImpersonationDepth - 1);
+        if (guard.ScopeLevel < scopeLevel)
+            return false;
+        if (presents != (guard.Cookie is not null))
+            throw SimulatedSqlException.RevertCookieMismatched();
+        if (guard.Cookie is { } issued && (cookie is null || !issued.AsSpan().SequenceEqual(cookie)))
+            throw SimulatedSqlException.RevertCookieInvalid();
+        return true;
     }
 
     /// <summary>Unwinds the stack back to <paramref name="depth"/> frames — the module-exit revert that survives a body that left frames pushed.</summary>
