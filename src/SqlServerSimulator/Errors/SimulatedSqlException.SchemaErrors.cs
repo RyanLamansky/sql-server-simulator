@@ -4165,6 +4165,18 @@ partial class SimulatedSqlException
     internal static SimulatedSqlException LoginDisabled(string userName) =>
         new($"Login failed for user '{userName}'. Reason: The account is disabled.", 18470, 14, 1);
 
+    /// <summary>Mimics SQL Server error 18488: the right password for a login that must change it as it connects.</summary>
+    internal static SimulatedSqlException LoginMustChangePassword(string userName) =>
+        new($"Login failed for user '{userName}'.  Reason: The password of the account must be changed.", 18488, 14, 1);
+
+    /// <summary>
+    /// Mimics SQL Server errors 18464 and 18466: the password a login connects
+    /// with to replace its own (SqlClient's <c>ChangePassword</c>) doesn't meet
+    /// the policy, being too short or not complex enough.
+    /// </summary>
+    internal static SimulatedSqlException NewPasswordRefused(string userName, bool tooShort) =>
+        new($"Login failed for user '{userName}'. Reason: Password change failed. The password does not meet operating system policy requirements because it is {(tooShort ? "too short" : "not complex enough")}.", tooShort ? 18464 : 18466, 14, 1);
+
     /// <summary>
     /// Mimics SQL Server error 4060: a login couldn't open the requested
     /// database (missing, or not accessible to the mapped principal). The

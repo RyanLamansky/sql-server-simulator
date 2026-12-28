@@ -96,7 +96,7 @@ internal sealed class LoginProperty : Expression
             "HISTORYLENGTH" => SqlValue.FromInt32(!registered || serverLogin!.IsPolicyChecked ? 1 : 0),
             "ISEXPIRED" => SqlValue.FromInt32(0),
             "ISLOCKED" => SqlValue.FromInt32(0),
-            "ISMUSTCHANGE" => SqlValue.FromInt32(0),
+            "ISMUSTCHANGE" => SqlValue.FromInt32(serverLogin is { MustChangePassword: true } ? 1 : 0),
             "LOCKOUTTIME" => SqlValue.FromDateTime(NeverSentinel),
             // SQL Server 2025 hashes every SQL login's password with PBKDF2,
             // which this reports as 3 (probed 2026-09-30).

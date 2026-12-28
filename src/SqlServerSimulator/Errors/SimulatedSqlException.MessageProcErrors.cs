@@ -220,6 +220,10 @@ partial class SimulatedSqlException
     internal static SimulatedSqlException MustChangeNeedsExpiration() =>
         new("The MUST_CHANGE option cannot be used when CHECK_EXPIRATION is OFF.", 15099, 16, 1);
 
+    /// <summary>Msg 15128: <c>CHECK_POLICY</c> or <c>CHECK_EXPIRATION</c> turned off for a login that must change its password.</summary>
+    internal static SimulatedSqlException PolicyHeldByMustChange() =>
+        new("The CHECK_POLICY and CHECK_EXPIRATION options cannot be turned OFF when MUST_CHANGE is ON.", 15128, 16, 1);
+
     /// <summary>Msg 15122: <c>CHECK_EXPIRATION</c> on with <c>CHECK_POLICY</c> off.</summary>
     internal static SimulatedSqlException CheckExpirationNeedsPolicy() =>
         new("The CHECK_EXPIRATION option cannot be used when CHECK_POLICY is OFF.", 15122, 16, 1);

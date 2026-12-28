@@ -351,6 +351,21 @@ partial class Simulation
         SchemaObject? securableObject = null;
         DatabasePrincipal? securablePrincipal = null;
 
+        // Every database has the system's objects, so naming another's names
+        // this one's; any other object there is refused (probed 2026-12-28
+        // against SQL Server 2025).
+        if (permClass == PermissionChecker.ClassObject
+            && objectSecurableName is { Count: >= 3 } elsewhere && elsewhere[elsewhere.Count - 3] is { Length: > 0 } databasePart
+            && !database.Collation.Equals(databasePart, database.Name))
+        {
+            if (!context.Connection.Simulation.Databases.ContainsKey(databasePart))
+                throw SimulatedSqlException.CannotFindObject(elsewhere.Leaf);
+            var schemaPart = elsewhere.ImmediateQualifier ?? "";
+            objectSecurableName = BuiltInToken.EqualsAny(schemaPart, "sys", "INFORMATION_SCHEMA") ? new MultiPartName(schemaPart).WithAddedPart(elsewhere.Leaf)
+                : BuiltInToken.EqualsAny(schemaPart, "", "dbo") && ResolveSystemProcedureName(database.Collation, elsewhere.Leaf) is { } system ? new MultiPartName("sys").WithAddedPart(system)
+                : throw SimulatedSqlException.GrantOnAnotherDatabase();
+        }
+
         // Resolve a USER::x / ROLE::x securable to its target principal id
         // (class 4). Each class finds only its own kind — an application role
         // or a fixed role reads as no object at all (probed 2026-10-04
@@ -393,12 +408,6 @@ partial class Simulation
             if (!context.Batch.TryFindSchema(database, objectSecurableName!.Value.Leaf, out var schema))
                 throw SimulatedSqlException.CannotFindSecurable("schema", objectSecurableName.Value.Leaf);
             permMajorId = schema.SchemaId;
-        }
-        else if (permClass == PermissionChecker.ClassObject
-            && objectSecurableName!.Value.Count >= 3 && objectSecurableName.Value[objectSecurableName.Value.Count - 3] is { Length: > 0 } databasePart
-            && !database.Collation.Equals(databasePart, database.Name))
-        {
-            throw SimulatedSqlException.GrantOnAnotherDatabase();
         }
         // A temporary procedure is tempdb's, so a global one the session sees
         // is another database's object and a local one no securable at all

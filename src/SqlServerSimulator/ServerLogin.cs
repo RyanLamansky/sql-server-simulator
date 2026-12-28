@@ -9,7 +9,7 @@ namespace SqlServerSimulator;
 /// verified by the TDS endpoint at LOGIN7 time. Instances are immutable;
 /// <c>ALTER LOGIN … WITH PASSWORD</c> swaps in a replacement entry.
 /// </summary>
-internal sealed class ServerLogin(int principalId, string name, byte[] passwordHash, DateTime createDate, DateTime passwordLastSetTime, bool isDisabled = false, string defaultDatabase = "master", string defaultLanguage = "us_english", bool isPolicyChecked = true, bool isExpirationChecked = false, byte[]? sid = null, string typeCode = "S")
+internal sealed class ServerLogin(int principalId, string name, byte[] passwordHash, DateTime createDate, DateTime passwordLastSetTime, bool isDisabled = false, string defaultDatabase = "master", string defaultLanguage = "us_english", bool isPolicyChecked = true, bool isExpirationChecked = false, byte[]? sid = null, string typeCode = "S", bool mustChangePassword = false)
 {
     /// <summary>
     /// <c>sys.server_principals.type</c>: <c>S</c> for a SQL login, <c>U</c>
@@ -82,11 +82,18 @@ internal sealed class ServerLogin(int principalId, string name, byte[] passwordH
     /// <summary><c>CHECK_EXPIRATION</c>: <c>sys.sql_logins.is_expiration_checked</c>. Nothing here expires a password.</summary>
     public readonly bool IsExpirationChecked = isExpirationChecked;
 
+    /// <summary>
+    /// <c>MUST_CHANGE</c>: the password lets no one in (Msg 18488) until the
+    /// login changes it as it connects, or an <c>ALTER LOGIN</c> does without
+    /// the option. <c>LOGINPROPERTY(name, 'IsMustChange')</c>.
+    /// </summary>
+    public readonly bool MustChangePassword = mustChangePassword;
+
     /// <summary>A login like this one with the given fields changed — logins are replaced whole, never mutated.</summary>
     public ServerLogin With(
         byte[]? passwordHash = null, DateTime? passwordLastSetTime = null, bool? isDisabled = null, string? defaultDatabase = null,
-        string? defaultLanguage = null, bool? isPolicyChecked = null, bool? isExpirationChecked = null) =>
+        string? defaultLanguage = null, bool? isPolicyChecked = null, bool? isExpirationChecked = null, bool? mustChangePassword = null) =>
         new(this.PrincipalId, this.Name, passwordHash ?? this.PasswordHash, this.CreateDate, passwordLastSetTime ?? this.PasswordLastSetTime,
             isDisabled ?? this.IsDisabled, defaultDatabase ?? this.DefaultDatabase, defaultLanguage ?? this.DefaultLanguage,
-            isPolicyChecked ?? this.IsPolicyChecked, isExpirationChecked ?? this.IsExpirationChecked, this.Sid, this.TypeCode);
+            isPolicyChecked ?? this.IsPolicyChecked, isExpirationChecked ?? this.IsExpirationChecked, this.Sid, this.TypeCode, mustChangePassword ?? this.MustChangePassword);
 }

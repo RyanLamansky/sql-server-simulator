@@ -111,7 +111,7 @@ partial class Simulation
         var utcNow = context.Batch.CurrentStatement.UtcNow;
         var login = new ServerLogin(LockNewId(context.Batch, simulation.SecurityLocks, simulation.AllocatePrincipalId()), name, PasswordHash.EncryptLegacy(password), utcNow, utcNow,
             defaultDatabase: options.DefaultDatabase ?? "master", defaultLanguage: options.DefaultLanguage ?? simulation.DefaultLoginLanguage.Name,
-            isPolicyChecked: checkPolicy, isExpirationChecked: options.CheckExpiration ?? false, sid: options.Sid);
+            isPolicyChecked: checkPolicy, isExpirationChecked: options.CheckExpiration ?? false, sid: options.Sid, mustChangePassword: options.MustChange);
         if (!simulation.Logins.TryAdd(name, login))
             throw SimulatedSqlException.ServerPrincipalAlreadyExists(name);
         RecordSlotUndo(context, simulation.Logins, name, null);
@@ -324,6 +324,8 @@ partial class Simulation
             throw SimulatedSqlException.CheckExpirationNeedsPolicy();
         if (options.MustChange && !(options.CheckExpiration ?? existing.IsExpirationChecked))
             throw SimulatedSqlException.MustChangeNeedsExpiration();
+        if (password is null && existing.MustChangePassword && (options.CheckPolicy == false || options.CheckExpiration == false))
+            throw SimulatedSqlException.PolicyHeldByMustChange();
         if (password is not null && password.Length > PasswordHash.MaxClearTextChars)
             throw SimulatedSqlException.PasswordEncryptionInvalidValue();
         if (password is not null && policyChecked)
@@ -336,7 +338,8 @@ partial class Simulation
             defaultDatabase: options.DefaultDatabase,
             defaultLanguage: options.DefaultLanguage,
             isPolicyChecked: options.CheckPolicy,
-            isExpirationChecked: options.CheckExpiration));
+            isExpirationChecked: options.CheckExpiration,
+            mustChangePassword: password is null ? null : options.MustChange));
         RecordServerDdlEvent(context, "ALTER_LOGIN", databaseName: null, name, passwordStart, passwordEnd);
         return true;
     }
@@ -601,15 +604,27 @@ partial class Simulation
     /// </summary>
     private static void ValidateLoginPassword(string loginName, string password)
     {
+        if (PasswordPolicyRefusal(loginName, password) is { } refusal)
+            throw refusal == PasswordRefusal.TooShort ? SimulatedSqlException.PasswordTooShort() : SimulatedSqlException.PasswordNotComplex();
+    }
+
+    /// <summary>What the password policy holds against a password.</summary>
+    private enum PasswordRefusal
+    {
+        TooShort,
+        NotComplex,
+    }
+
+    private static PasswordRefusal? PasswordPolicyRefusal(string loginName, string password)
+    {
         if (password.Length < 8)
-            throw SimulatedSqlException.PasswordTooShort();
+            return PasswordRefusal.TooShort;
         var sets = 0;
         sets += password.Any(char.IsUpper) ? 1 : 0;
         sets += password.Any(char.IsLower) ? 1 : 0;
         sets += password.Any(char.IsDigit) ? 1 : 0;
         sets += password.Any(static c => !char.IsLetterOrDigit(c)) ? 1 : 0;
-        if (sets < 3 || password.Contains(loginName, StringComparison.OrdinalIgnoreCase))
-            throw SimulatedSqlException.PasswordNotComplex();
+        return sets < 3 || password.Contains(loginName, StringComparison.OrdinalIgnoreCase) ? PasswordRefusal.NotComplex : null;
     }
 
     /// <summary>

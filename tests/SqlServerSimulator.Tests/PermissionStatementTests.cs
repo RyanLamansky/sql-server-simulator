@@ -242,6 +242,20 @@ public sealed class PermissionStatementTests
         _ = sim.AssertSqlError("grant select on master.dbo.spt_values to u1", 4610);
     }
 
+    /// <summary>Another database's system object is this one's by another name (probed 2026-12-28 against SQL Server 2025).</summary>
+    [TestMethod]
+    public void AnotherDatabasesSystemObject_IsThisOnes()
+    {
+        var sim = Granting();
+        _ = sim.ExecuteNonQuery("deny select on master.sys.all_columns to u1");
+        AreEqual("all_columns|SELECT|DENY", sim.ExecuteScalar("select concat_ws('|', object_name(major_id), permission_name, state_desc) from sys.database_permissions where class = 1 and grantee_principal_id = user_id('u1')"));
+        foreach (var name in (string[])["master.sys.sp_executesql", "master..sp_who", "tempdb.sys.sp_who"])
+            _ = sim.AssertSqlError($"grant execute on {name} to u1", 4629);
+        _ = sim.AssertSqlError("grant execute on master.sys.nosuch to u1", 15151);
+        _ = sim.AssertSqlError("grant execute on nosuch.sys.sp_who to u1", 15151);
+        AreEqual("sp_who", sim.ExecuteScalar("use master; create user m without login; grant execute on tempdb.sys.sp_who to m; select object_name(major_id) from sys.database_permissions where class = 1 and grantee_principal_id = user_id('m')"));
+    }
+
     [TestMethod]
     public void TheGrantorIsTheSecurablesOwner_UnlessAGrantOptionAnswers()
     {

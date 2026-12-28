@@ -18,8 +18,11 @@ partial class Simulation
     /// with the state and reason the client doesn't see — 5 for an unknown
     /// login, 8 for a wrong password, 147 for a missing <c>CONNECT SQL</c> —
     /// naming <paramref name="client"/> (<see cref="LogLoginFailure"/>).
+    /// A login let in with a <paramref name="newPassword"/> has it from then on,
+    /// where the policy takes it; one that must change its password is let in
+    /// no other way (Msg 18488).
     /// </summary>
-    internal SimulatedSqlException? RefuseLogin(string userName, string password, string client)
+    internal SimulatedSqlException? RefuseLogin(string userName, string password, string client, string? newPassword = null)
     {
         if (this.HasNoSqlLogins())
             return null;
@@ -36,9 +39,28 @@ partial class Simulation
             this.LogLoginFailure(userName, 18470, 1, "", client);
             return SimulatedSqlException.LoginDisabled(userName);
         }
-        return this.HoldsServerPermission(userName, Permission.ConnectSql)
-            ? null
-            : this.LoggedLoginFailure(userName, 147, "Login-based server access validation failed with an infrastructure error. Login lacks Connect SQL permission.", client);
+        if (this.HoldsServerPermission(userName, Permission.ConnectSql))
+            return newPassword is null ? login.MustChangePassword ? this.RefuseUnchangedPassword(userName, client) : null : this.ChangePassword(login, newPassword, client);
+        return this.LoggedLoginFailure(userName, 147, "Login-based server access validation failed with an infrastructure error. Login lacks Connect SQL permission.", client);
+    }
+
+    private SimulatedSqlException RefuseUnchangedPassword(string userName, string client)
+    {
+        this.LogLoginFailure(userName, 18488, 1, "", client);
+        return SimulatedSqlException.LoginMustChangePassword(userName);
+    }
+
+    /// <summary>Gives <paramref name="login"/>, which its password has let in, <paramref name="password"/>, or answers why not.</summary>
+    private SimulatedSqlException? ChangePassword(ServerLogin login, string password, string client)
+    {
+        if (login.IsPolicyChecked && PasswordPolicyRefusal(login.Name, password) is { } refusal)
+        {
+            var refused = SimulatedSqlException.NewPasswordRefused(login.Name, tooShort: refusal == PasswordRefusal.TooShort);
+            this.LogLoginFailure(login.Name, refused.Number, 1, "", client);
+            return refused;
+        }
+        var changed = login.With(passwordHash: PasswordHash.EncryptLegacy(password), passwordLastSetTime: DateTime.UtcNow, mustChangePassword: false);
+        return this.Logins.TryUpdate(login.Name, changed, login) ? null : this.LoggedLoginFailure(login.Name, 8, "Password did not match that for the login provided.", client);
     }
 
     /// <summary>Logs a Msg 18456 refusal at <paramref name="state"/> and returns the error the client sees, at state 1.</summary>

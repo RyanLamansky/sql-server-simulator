@@ -46,6 +46,32 @@ public sealed class AuthenticationTests
         AreEqual(1, await command.ExecuteScalarAsync(cancellationToken));
     }
 
+    /// <summary>SqlClient's <c>ChangePassword</c>, which sends the new password along with the login it is for.</summary>
+    [TestMethod]
+    [DataRow("create login changer with password = 'Zc0v!Passw0rd'")]
+    [DataRow("create login changer with password = 'Zc0v!Passw0rd' must_change, check_expiration = on")]
+    public async Task ChangePassword_ReplacesTheLoginsOwn(string create)
+    {
+        const string Old = "Zc0v!Passw0rd", New = "An0ther!Passw0rd";
+        var simulation = new Simulation();
+        Wire.ExecInProc(simulation, create);
+        await using var listener = await simulation.ListenLocalAsync(0, TestContext.CancellationToken);
+        var connectionString = CredentialConnectionString(listener, "changer", Old) + ";Database=master";
+
+        AreEqual(18456, Throws<SqlException>(() => SqlConnection.ChangePassword(connectionString.Replace(Old, "wrong", StringComparison.Ordinal), New)).Number);
+        AreEqual(18464, Throws<SqlException>(() => SqlConnection.ChangePassword(connectionString, "Sh0rt!")).Number);
+        AreEqual(18466, Throws<SqlException>(() => SqlConnection.ChangePassword(connectionString, "simplepassword")).Number);
+        if (create.Contains("must_change", StringComparison.Ordinal))
+        {
+            await using var refused = new SqlConnection(connectionString);
+            AreEqual(18488, (await ThrowsAsync<SqlException>(() => refused.OpenAsync(TestContext.CancellationToken))).Number);
+        }
+
+        SqlConnection.ChangePassword(connectionString, New);
+        await AssertLoginSucceeds(listener, "changer", New, TestContext.CancellationToken);
+        _ = await AssertLoginFails(listener, "changer", Old, TestContext.CancellationToken);
+    }
+
     [TestMethod]
     public async Task EmptyRegistry_AcceptsAnyCredentials()
     {

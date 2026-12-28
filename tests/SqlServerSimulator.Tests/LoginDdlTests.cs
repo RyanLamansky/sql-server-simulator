@@ -324,4 +324,37 @@ public sealed class LoginDdlTests
         _ = sim.ExecuteNonQuery("create login zl5 with password = 'Zc0v!Passw0rd', check_policy = off");
         _ = sim.ExecuteNonQuery(statement);
     }
+
+    /// <summary>A password that must be changed lets no one in, and holds the policy it was given under.</summary>
+    [TestMethod]
+    public void MustChange_RefusesTheLogin_UntilThePasswordIsChanged()
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("use master; create login changer with password = 'Zc0v!Passw0rd' must_change, check_expiration = on; grant control server to changer");
+        SimulatedSqlException? Open(string password)
+        {
+            using var connection = sim.CreateDbConnection();
+            connection.ConnectionString = $"User ID=changer;Password={password}";
+            try
+            {
+                connection.Open();
+                return null;
+            }
+            catch (SimulatedSqlException error)
+            {
+                return error;
+            }
+        }
+
+        AreEqual(18456, Open("wrong")!.Number);
+        var refused = Open("Zc0v!Passw0rd")!;
+        AreEqual((18488, "Login failed for user 'changer'.  Reason: The password of the account must be changed."), (refused.Number, refused.Message));
+        AreEqual(1, sim.ExecuteScalar("select loginproperty('changer', 'IsMustChange')"));
+        _ = sim.AssertSqlError("alter login changer with check_policy = off, check_expiration = off", 15128);
+        _ = sim.AssertSqlError("alter login changer with check_expiration = off", 15128);
+
+        _ = sim.ExecuteNonQuery("alter login changer with password = 'An0ther!Passw0rd'");
+        AreEqual(0, sim.ExecuteScalar("select loginproperty('changer', 'IsMustChange')"));
+        IsNull(Open("An0ther!Passw0rd"));
+    }
 }

@@ -19,6 +19,9 @@ internal sealed class Login7Request
     public readonly string AppName;
     public readonly string Database;
 
+    /// <summary>The password the login is to have from now on, where the client asks for one in place of its own (SqlClient's <c>ChangePassword</c>); null otherwise.</summary>
+    public string? NewPassword;
+
     /// <summary>The language the client asked to start in (SqlClient's <c>Current Language</c>), empty for the login's default.</summary>
     public string Language = "";
 
@@ -96,6 +99,9 @@ internal sealed class Login7Request
         var database = ReadField(payload, 68);
 
         var request = new Login7Request(tdsVersion, packetSize, clientProcessId, hostName, userName, password, appName, database) { Language = language };
+        // OptionFlags3's fChangePassword, whose field only a TDS 7.2 login has room for.
+        if ((payload[27] & 0x01) != 0 && payload.Length >= 94)
+            request.NewPassword = ReadPasswordField(payload, 86);
         ReadFeatureExtension(payload, request);
         return request;
     }

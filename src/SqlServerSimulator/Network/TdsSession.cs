@@ -238,7 +238,7 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
             this.vectorSupportVersion = Math.Min(login.VectorSupportVersion, (byte)1);
             this.utf8Support = login.Utf8Support;
             writer = new TdsTokenWriter(transport) { NativeJson = this.jsonSupportVersion > 0, NativeVector = this.vectorSupportVersion > 0, Utf8Support = this.utf8Support };
-            if (simulation.RefuseLogin(login.UserName, login.Password, ClientForErrorLog(socket)) is { } refusal)
+            if (simulation.RefuseLogin(login.UserName, login.Password, ClientForErrorLog(socket), login.NewPassword) is { } refusal)
             {
                 // Probe-confirmed shape: one error at severity 14 state 1 — Msg
                 // 18456 with identical wording for a wrong password, an unknown
