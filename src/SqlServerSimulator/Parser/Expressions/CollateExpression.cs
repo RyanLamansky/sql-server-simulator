@@ -44,6 +44,8 @@ internal sealed class CollateExpression(Expression inner, Collation collation, s
         var innerType = this.Inner.GetSqlType(batch, resolveColumnType);
         if (IsUntypedNullLiteral(this.Inner))
             throw SimulatedSqlException.CollateClauseRequiresString("NULL");
+        if (innerType is EncryptedSqlType)
+            return innerType;
         RequireCollatable(innerType);
         return Rewrap(innerType, this.ResolvedCollation);
     }
@@ -81,6 +83,8 @@ internal sealed class CollateExpression(Expression inner, Collation collation, s
     public override SqlValue Run(RuntimeContext runtime)
     {
         var value = this.Inner.Run(runtime);
+        if (value.Type is EncryptedSqlType)
+            return value;
         RequireCollatable(value.Type);
         var rewrapped = Rewrap(value.Type, this.ResolvedCollation);
         if (value.IsNull)

@@ -1599,14 +1599,17 @@ internal sealed partial class Selection
     /// <b>Msg 305</b> for <c>xml</c>, <b>Msg 42213</b> for <c>vector</c>,
     /// <b>Msg 13636</b> (state 2) for <c>json</c>, and
     /// <b>Msg 249</b> — the only one that names <paramref name="clause"/> — for
-    /// the two spatial types. DISTINCT and the deduping set operators make no such split; they
+    /// the two spatial types. An encrypted value, whose key is
+    /// <paramref name="key"/>, is <b>Msg 33277</b>. DISTINCT and the deduping set operators make no such split; they
     /// report one message across all three families.
     /// </summary>
-    internal static SimulatedSqlException NotComparableInClause(SqlType type, string clause) =>
+    internal static SimulatedSqlException NotComparableInClause(SqlType type, string clause, Expression? key) =>
         type.IsLegacyLob ? SimulatedSqlException.LobTypesCannotBeComparedOrSorted()
         : type is XmlSqlType ? SimulatedSqlException.XmlCannotBeComparedOrSorted()
         : type is VectorSqlType ? SimulatedSqlException.VectorCannotBeComparedOrSorted()
         : type is JsonSqlType ? SimulatedSqlException.JsonCannotBeComparedOrSorted(2)
+        : type is EncryptedSqlType encrypted ? SimulatedSqlException.EncryptionSchemeMismatch(
+            [SqlType.NameRead(key) ?? "?"], encrypted.SchemeText, clause == "ORDER BY" ? SimulatedSqlException.OrderingEncryption : SimulatedSqlException.EqualityEncryption)
         : SimulatedSqlException.TypeNotComparableInClause(type, clause);
 
     /// <summary>
@@ -1853,7 +1856,7 @@ internal sealed partial class Selection
         // of typing, whose refusals name the operand's type the same way
         // (`CHECKSUM_AGG(<numeric column>)` is Msg 8117 naming numeric).
         foreach (var expression in expressions)
-            Reference.MarkBoundColumns(expression, sources, parseBatch.Parser.EnclosingScopes);
+            Reference.MarkBoundColumns(expression, sources, parseBatch);
 
         var projectionResolver = recordsReads ? RecordingResolver : resolveColumnType;
         for (var i = 0; i < expressions.Count; i++)
@@ -1949,7 +1952,7 @@ internal sealed partial class Selection
         for (var i = 0; i < fromClause.Excluders.Count; i++)
         {
             var excluder = fromClause.Excluders[i];
-            Reference.MarkBoundColumns(excluder, sources, parseBatch.Parser.EnclosingScopes);
+            Reference.MarkBoundColumns(excluder, sources, parseBatch);
             excluder.BindCarryingTypeChecks(parseBatch, resolveColumnType);
             fromClause.Excluders[i] = sources is [{ LateralPlan.HasTopOrOffsetOrFetch: true }]
                 ? BooleanExpression.OrderedOverResult(excluder, having: false, parseBatch, resolveColumnType)
@@ -1961,7 +1964,7 @@ internal sealed partial class Selection
                 continue;
             if (join.ScopeEnd < 0)
             {
-                Reference.MarkBoundColumns(on, sources, parseBatch.Parser.EnclosingScopes);
+                Reference.MarkBoundColumns(on, sources, parseBatch);
                 on.BindCarryingTypeChecks(parseBatch, resolveColumnType);
                 if (join.Kind == JoinKind.Inner)
                     join.OnPredicate = BooleanExpression.OrderedForFilter(on, parseBatch, resolveColumnType);
@@ -1969,7 +1972,7 @@ internal sealed partial class Selection
             }
             var onScope = sources[join.ScopeStart..join.ScopeEnd];
             SqlType resolveOnType(MultiPartName name) => ResolveColumnTypeAcrossSources(onScope, name, scope.OuterTypeResolver);
-            Reference.MarkBoundColumns(on, onScope, parseBatch.Parser.EnclosingScopes);
+            Reference.MarkBoundColumns(on, onScope, parseBatch);
             on.BindCarryingTypeChecks(parseBatch, resolveOnType);
             if (join.Kind == JoinKind.Inner)
                 join.OnPredicate = BooleanExpression.OrderedForFilter(on, parseBatch, resolveOnType);
@@ -1982,12 +1985,12 @@ internal sealed partial class Selection
         var groupingOrdinal = 2;
         foreach (var grouping in fromClause.AllGroupingExpressions)
         {
-            Reference.MarkBoundColumns(grouping, sources, parseBatch.Parser.EnclosingScopes);
+            Reference.MarkBoundColumns(grouping, sources, parseBatch);
             RequireSettledOutputCollation(grouping.TypeCarryingTypeChecks(parseBatch, resolveColumnType), "GROUP BY", groupingOrdinal++);
         }
         if (fromClause.Having is { } havingPredicate)
         {
-            Reference.MarkBoundColumns(havingPredicate, sources, parseBatch.Parser.EnclosingScopes);
+            Reference.MarkBoundColumns(havingPredicate, sources, parseBatch);
             havingPredicate.BindCarryingTypeChecks(parseBatch, resolveColumnType);
             fromClause.Having = BooleanExpression.OrderedOverResult(havingPredicate, having: true, parseBatch, resolveColumnType);
         }
@@ -2143,8 +2146,8 @@ internal sealed partial class Selection
                 }
             }
 
-            if (keyType.IsIncomparable)
-                throw NotComparableInClause(keyType, "ORDER BY");
+            if (keyType.IsUnorderable)
+                throw NotComparableInClause(keyType, "ORDER BY", orderBy[i].IsOrdinal ? expressions[orderBy[i].Ordinal - 1] : orderBy[i].Expr);
             RequireSettledOutputCollation(keyType, "ORDER BY", i + 1);
         }
 
@@ -2157,7 +2160,7 @@ internal sealed partial class Selection
         {
             var groupingKeyType = groupingKey.GetSqlType(parseBatch, resolveColumnType);
             if (groupingKeyType.IsIncomparable)
-                throw NotComparableInClause(groupingKeyType, "GROUP BY");
+                throw NotComparableInClause(groupingKeyType, "GROUP BY", groupingKey);
         }
 
         // Every other clause has bound, so a select-list slot that couldn't

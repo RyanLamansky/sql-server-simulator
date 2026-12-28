@@ -303,6 +303,15 @@ internal sealed class EncryptionKeyStore(Collation collation)
     /// </summary>
     public readonly ConcurrentDictionary<string, DatabaseScopedCredential> ScopedCredentials = new(concurrencyLevel: 1, capacity: 0, collation.NameKeys);
 
+    /// <summary>Always Encrypted's column master keys.</summary>
+    public readonly ConcurrentDictionary<string, ColumnMasterKey> ColumnMasterKeys = new(concurrencyLevel: 1, capacity: 0, collation.NameKeys);
+
+    /// <summary>Always Encrypted's column encryption keys.</summary>
+    public readonly ConcurrentDictionary<string, ColumnEncryptionKey> ColumnEncryptionKeys = new(concurrencyLevel: 1, capacity: 0, collation.NameKeys);
+
+    /// <summary>By column encryption key, the protections it holds.</summary>
+    public readonly ConcurrentDictionary<string, ColumnEncryptionKeyValues> ColumnEncryptionKeyValues = new(concurrencyLevel: 1, capacity: 0, collation.NameKeys);
+
     /// <summary>Serializes the key DDL, whose checks span the whole store.</summary>
     public readonly Lock Gate = new();
 
@@ -319,8 +328,14 @@ internal sealed class EncryptionKeyStore(Collation collation)
     // (probed 2026-10-21 against SQL Server 2025).
     internal int LastScopedCredentialId = 65535;
 
+    // Each counts from 1 on its own, and a CREATE refused once it parsed has
+    // spent one (probed 2026-12-28 against SQL Server 2025).
+    internal int LastColumnMasterKeyId;
+
+    internal int LastColumnEncryptionKeyId;
+
     public bool IsEmpty => this.MasterKey is null && this.Certificates.IsEmptyLockFree() && this.SymmetricKeys.IsEmptyLockFree() && this.AsymmetricKeys.IsEmptyLockFree()
-        && this.ScopedCredentials.IsEmptyLockFree();
+        && this.ScopedCredentials.IsEmptyLockFree() && this.ColumnMasterKeys.IsEmptyLockFree() && this.ColumnEncryptionKeys.IsEmptyLockFree();
 
     public DatabaseScopedCredential? ScopedCredentialById(int id)
     {

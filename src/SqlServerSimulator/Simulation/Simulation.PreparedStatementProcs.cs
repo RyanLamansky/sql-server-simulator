@@ -89,11 +89,11 @@ partial class Simulation
         }
     }
 
-    /// <summary>A preparation's refusal: what compiling raised, then Msg 8180 from the procedure's line 1.</summary>
-    private static SimulatedSqlException NotPrepared(SimulatedSqlException compileError)
+    /// <summary>A preparation's refusal: what compiling raised, then Msg 8180 from line 1 of <paramref name="procedure"/>.</summary>
+    private static SimulatedSqlException NotPrepared(SimulatedSqlException compileError, string procedure = "sp_prepare")
     {
         var notPrepared = SimulatedSqlException.StatementsCouldNotBePrepared();
-        notPrepared.PreserveDiagnostics(1, "sp_prepare");
+        notPrepared.PreserveDiagnostics(1, procedure);
         var report = SimulatedSqlException.Aggregate([compileError, notPrepared]).ReportingLastToAtAtError();
         report.EndedCalledBatch = true;
         return report;

@@ -32,8 +32,6 @@ partial class Simulation
     private static readonly UnbuiltStatementForm[] UnbuiltStatementForms =
     [
         new(null, "CRYPTOGRAPHIC PROVIDER", "Extensible key management (cryptographic providers)"),
-        new(null, "COLUMN MASTER KEY", "Always Encrypted (column master keys)"),
-        new(null, "COLUMN ENCRYPTION KEY", "Always Encrypted (column encryption keys)"),
         new(null, "DATABASE ENCRYPTION KEY", "Transparent data encryption (database encryption keys)"),
         new("ALTER", "SERVICE MASTER KEY", "the service master key"),
         new(null, "ENDPOINT", "Endpoints"),
@@ -124,8 +122,6 @@ partial class Simulation
     private static readonly (string[] Words, Func<ParserContext, string, SimulatedSqlException> Missing, string[] BuiltIn)[] UnbuiltDropKinds =
     [
         (["AVAILABILITY", "GROUP"], static (context, _) => context.CurrentDatabase.Name == MasterDatabaseName ? SimulatedSqlException.AvailabilityGroupsNotEnabled() : SimulatedSqlException.AvailabilityGroupDdlOutsideMaster(), []),
-        (["COLUMN", "ENCRYPTION", "KEY"], static (_, name) => SimulatedSqlException.ColumnKeyNotFound("column encryption key", name), []),
-        (["COLUMN", "MASTER", "KEY"], static (_, name) => SimulatedSqlException.ColumnKeyNotFound("column master key", name), []),
         (["CRYPTOGRAPHIC", "PROVIDER"], static (_, name) => SimulatedSqlException.CannotDropSecurable("cryptographic provider", name, 1), []),
         (["DATABASE", "ENCRYPTION", "KEY"], static (_, _) => SimulatedSqlException.DatabaseEncryptionKeyMissing(), []),
         (["ENDPOINT"], static (_, name) => SimulatedSqlException.EndpointNotFound(name), ["Dedicated Admin Connection", "TSQL Default TCP", "TSQL Default VIA", "TSQL Local Machine", "TSQL Named Pipes"]),

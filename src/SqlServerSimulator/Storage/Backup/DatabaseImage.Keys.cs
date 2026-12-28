@@ -5,7 +5,8 @@ using SqlServerSimulator.Schemas;
 namespace SqlServerSimulator.Storage.Backup;
 
 // The key store a backup carries: the master key, certificates, asymmetric and
-// symmetric keys, each key pair with the RSA key it has made. The store's
+// symmetric keys, each key pair with the RSA key it has made, and Always
+// Encrypted's keys, which the table definitions name. The store's
 // entries are immutable, so capture holds them as they are and restore puts
 // rebuilt ones in the new database's store.
 partial class DatabaseImage
@@ -16,6 +17,10 @@ partial class DatabaseImage
     public readonly List<SymmetricKey> SymmetricKeys = [];
     public readonly List<DatabaseScopedCredential> ScopedCredentials = [];
     public int LastScopedCredentialId;
+    public readonly List<ColumnMasterKey> ColumnMasterKeys = [];
+    public readonly List<(int Id, string Name, DateTime CreateDate, ColumnEncryptionKeyValues Values)> ColumnEncryptionKeys = [];
+    public int LastColumnMasterKeyId;
+    public int LastColumnEncryptionKeyId;
 
     private void CaptureKeys(Database database)
     {
@@ -28,6 +33,10 @@ partial class DatabaseImage
             this.SymmetricKeys.AddRange(store.SymmetricKeys.ToArray().Select(static entry => entry.Value).OrderBy(static key => key.Id));
             this.ScopedCredentials.AddRange(store.ScopedCredentials.ToArray().Select(static entry => entry.Value).OrderBy(static credential => credential.Id));
             this.LastScopedCredentialId = store.LastScopedCredentialId;
+            this.ColumnMasterKeys.AddRange(store.ColumnMasterKeys.ToArray().Select(static entry => entry.Value).OrderBy(static key => key.Id));
+            this.ColumnEncryptionKeys.AddRange(store.ColumnEncryptionKeys.ToArray().Select(static entry => (entry.Value.Id, entry.Value.Name, entry.Value.CreateDate, entry.Value.Values)).OrderBy(static key => key.Id));
+            this.LastColumnMasterKeyId = store.LastColumnMasterKeyId;
+            this.LastColumnEncryptionKeyId = store.LastColumnEncryptionKeyId;
         }
     }
 
@@ -51,6 +60,21 @@ partial class DatabaseImage
             foreach (var credential in this.ScopedCredentials)
                 store.ScopedCredentials[credential.Name] = credential;
             store.LastScopedCredentialId = this.LastScopedCredentialId;
+            store.ColumnMasterKeys.Clear();
+            foreach (var key in this.ColumnMasterKeys)
+                store.ColumnMasterKeys[key.Name] = key;
+            // A database restored in place keeps the key objects its columns'
+            // types name.
+            var before = store.ColumnEncryptionKeys.ToArray();
+            store.ColumnEncryptionKeyValues.Clear();
+            store.ColumnEncryptionKeys.Clear();
+            foreach (var (id, name, createDate, values) in this.ColumnEncryptionKeys)
+            {
+                store.ColumnEncryptionKeyValues[name] = values;
+                store.ColumnEncryptionKeys[name] = Array.Find(before, entry => entry.Value.Id == id && entry.Value.CreateDate == createDate).Value ?? new(database, id, name, createDate);
+            }
+            store.LastColumnMasterKeyId = this.LastColumnMasterKeyId;
+            store.LastColumnEncryptionKeyId = this.LastColumnEncryptionKeyId;
         }
     }
 
@@ -101,6 +125,35 @@ partial class DatabaseImage
             w.Write(credential.ModifyDate.Ticks);
         }
         w.Write(this.LastScopedCredentialId);
+        w.Write(this.ColumnMasterKeys.Count);
+        foreach (var key in this.ColumnMasterKeys)
+        {
+            w.Write(key.Id);
+            w.Write(key.Name);
+            w.Write(key.ProviderName);
+            w.Write(key.Path);
+            w.Write(key.Signature is not null);
+            if (key.Signature is { } signature)
+                WriteBytes(w, signature);
+            w.Write(key.CreateDate.Ticks);
+        }
+        w.Write(this.ColumnEncryptionKeys.Count);
+        foreach (var (id, name, createDate, values) in this.ColumnEncryptionKeys)
+        {
+            w.Write(id);
+            w.Write(name);
+            w.Write(createDate.Ticks);
+            w.Write(values.ModifyDate.Ticks);
+            w.Write(values.Values.Length);
+            foreach (var value in values.Values)
+            {
+                w.Write(value.MasterKey.Id);
+                w.Write(value.AlgorithmName);
+                WriteBytes(w, value.EncryptedValue);
+            }
+        }
+        w.Write(this.LastColumnMasterKeyId);
+        w.Write(this.LastColumnEncryptionKeyId);
     }
 
     private static void ReadKeys(BinaryReader r, DatabaseImage image)
@@ -138,6 +191,21 @@ partial class DatabaseImage
         for (var i = r.ReadInt32(); i > 0; i--)
             image.ScopedCredentials.Add(new DatabaseScopedCredential(r.ReadInt32(), r.ReadString(), r.ReadInt32(), r.ReadString(), ReadDate(r), ReadDate(r)));
         image.LastScopedCredentialId = r.ReadInt32();
+        for (var i = r.ReadInt32(); i > 0; i--)
+            image.ColumnMasterKeys.Add(new ColumnMasterKey(r.ReadInt32(), r.ReadString(), r.ReadString(), r.ReadString(), r.ReadBoolean() ? ReadBytes(r) : null, ReadDate(r)));
+        for (var i = r.ReadInt32(); i > 0; i--)
+        {
+            var (id, name, createDate, modifyDate) = (r.ReadInt32(), r.ReadString(), ReadDate(r), ReadDate(r));
+            var values = new ColumnEncryptionKeyValue[r.ReadInt32()];
+            for (var v = 0; v < values.Length; v++)
+            {
+                var masterKeyId = r.ReadInt32();
+                values[v] = new(image.ColumnMasterKeys.First(key => key.Id == masterKeyId), r.ReadString(), ReadBytes(r));
+            }
+            image.ColumnEncryptionKeys.Add((id, name, createDate, new(values, modifyDate)));
+        }
+        image.LastColumnMasterKeyId = r.ReadInt32();
+        image.LastColumnEncryptionKeyId = r.ReadInt32();
     }
 
     private static void WriteKeyPair(BinaryWriter w, KeyPair keyPair)

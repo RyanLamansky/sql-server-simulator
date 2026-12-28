@@ -532,7 +532,7 @@ partial class Simulation
         var listsNewTypes = version == SpColumnsVersion.V170 && odbcVer >= 3;
         for (var i = 0; i < columns.Length; i++)
         {
-            var col = columns[i];
+            var col = columns[i].Described;
             // A sparse column set stands in for its sparse columns (probed
             // 2026-10-06), unless the name scope asks for them.
             var inScope = nameScope switch

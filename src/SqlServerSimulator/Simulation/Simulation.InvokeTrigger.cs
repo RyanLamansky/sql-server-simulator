@@ -540,6 +540,7 @@ partial class Simulation
                     // takes that statement's time (probed 2026-10-04 against
                     // SQL Server 2025).
                     FiringStatementSystemTimeUtc = outerBatch.SystemTimeUtc,
+                    VariableEncryption = ((SchemaObject?)frame.Trigger ?? frame.DdlTrigger) is { } fired ? this.EncryptionOf(outerBatch, fired) : null,
                 };
                 // The firing statement's reads report ahead of the body, whose
                 // compile STATISTICS TIME reports first (probed 2026-09-28

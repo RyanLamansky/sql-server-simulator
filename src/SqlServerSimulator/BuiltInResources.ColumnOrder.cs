@@ -301,14 +301,6 @@ internal static partial class BuiltInResources
             (new("default_object_id", SqlType.Int32, null, false), SqlValue.FromInt32(0)),
             (new("rule_object_id", SqlType.Int32, null, false), SqlValue.FromInt32(0)),
         ],
-        ["sys.parameters"] =
-        [
-            (new("encryption_type", SqlType.Int32, null, true), SqlValue.Null(SqlType.Int32)),
-            (new("encryption_type_desc", NVarcharSqlType.Get(64, Collation.Catalog, Coercibility.Implicit), 64, true), SqlValue.Null(SqlType.NVarchar)),
-            (new("encryption_algorithm_name", SystemNameSqlType.Get(Collation.Catalog, Coercibility.Implicit), 128, true), SqlValue.Null(SqlType.SystemName)),
-            (new("column_encryption_key_id", SqlType.Int32, null, true), SqlValue.Null(SqlType.Int32)),
-            (new("column_encryption_key_database_name", SqlType.SystemName, 128, true), SqlValue.Null(SqlType.SystemName)),
-        ],
         // A live file's LSN history reads NULL on a database no backup or
         // restore has touched (probed 2026-09-26 against SQL Server 2025).
         ["sys.database_files"] =
@@ -333,21 +325,7 @@ internal static partial class BuiltInResources
             (new("index_version", SqlType.Int32, null, true), SqlValue.FromInt32(2)),
             (new("incremental_timestamp", BinarySqlType.Get(8), 8, true), SqlValue.Null(BinarySqlType.Get(8))),
         ],
-        // The two views over a union of parameter rows read their sysname
-        // columns as nvarchar(128) (probed 2026-10-18 against SQL Server 2025).
-        ["sys.all_parameters"] = UnionParameterEncryptionColumns(),
-        ["sys.system_parameters"] = UnionParameterEncryptionColumns(),
     };
-
-    /// <summary>The Always Encrypted columns <c>sys.all_parameters</c> and <c>sys.system_parameters</c> carry, constant NULL.</summary>
-    private static (HeapColumn Column, SqlValue Value)[] UnionParameterEncryptionColumns() =>
-    [
-        (new("encryption_type", SqlType.Int32, null, true), SqlValue.Null(SqlType.Int32)),
-        (new("encryption_type_desc", NVarcharSqlType.Get(64, Collation.Catalog, Coercibility.Implicit), 64, true), SqlValue.Null(SqlType.NVarchar)),
-        (new("encryption_algorithm_name", nvarchar128Catalog, 128, true), SqlValue.Null(SqlType.NVarchar)),
-        (new("column_encryption_key_id", SqlType.Int32, null, true), SqlValue.Null(SqlType.Int32)),
-        (new("column_encryption_key_database_name", nvarchar128Baseline, 128, true), SqlValue.Null(SqlType.NVarchar)),
-    ];
 
     /// <summary>Declares <see cref="RealConstantColumns"/> on their views, ahead of <see cref="ApplyRealColumnOrder"/> placing them.</summary>
     private static void ApplyRealConstantColumns(Dictionary<string, CatalogView> views)

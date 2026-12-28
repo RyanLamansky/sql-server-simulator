@@ -391,6 +391,7 @@ partial class Simulation
             // The table is named as the statement wrote it (probed 2026-10-01
             // bare and 2026-10-04 schema-qualified against SQL Server 2025).
             RejectComputedKeyColumnNotIndexable(context.Batch.CurrentDatabase, table.Columns, targetTableName.ToString(), table.Columns[fullOrdinal], indexName, viaConstraint: false);
+            RejectRandomizedKeyColumn(table.Columns[fullOrdinal], table.Name);
             resolvedKeyColumns[i] = new IndexKeyColumn(table.StorageOrdinals[fullOrdinal], fullOrdinal, keyColumns[i].IsDescending);
         }
         var resolvedIncludeColumns = new int[includeColumnNames.Count];
@@ -695,6 +696,7 @@ partial class Simulation
             for (var i = 0; i < pendingColumns.Length; i++)
             {
                 var fullOrdinal = ResolveInlineIndexColumn(table, pendingColumns[i].ColumnName);
+                RejectRandomizedKeyColumn(table.Columns[fullOrdinal], table.Name, viaConstraint: true);
                 keyColumns[i] = new IndexKeyColumn(table.StorageOrdinals[fullOrdinal], fullOrdinal, pendingColumns[i].IsDescending);
             }
             var includeColumns = new int[pendingIncludes.Count];

@@ -21,7 +21,7 @@ internal sealed class BackupMedia
     private static readonly byte[] Magic = "SQLSIMBK"u8.ToArray();
 
     /// <summary>Bumped whenever the layout below or <see cref="DatabaseImage"/>'s changes.</summary>
-    private const int FormatVersion = 6;
+    private const int FormatVersion = 7;
 
     /// <summary>
     /// What a media family shorter than this holds is reported as an empty

@@ -158,6 +158,7 @@ partial class Simulation
             if (table.Columns[ordinal].Type is VectorSqlType or JsonSqlType or ClrUdtSqlType { Udt.IsByteOrdered: false })
                 throw SimulatedSqlException.VectorKeyColumnInvalid(table.Columns[ordinal].Name, targetTableName.ToString(), table.Columns[ordinal].Type switch { JsonSqlType => 3, VectorSqlType => 4, _ => 1 });
             RejectComputedKeyColumnNotIndexable(context.CurrentDatabase, table.Columns, targetTableName.ToString(), table.Columns[ordinal], statisticsName, viaConstraint: false);
+            RejectRandomizedKeyColumn(table.Columns[ordinal], table.Name);
             ordinals[i] = ordinal;
         }
 

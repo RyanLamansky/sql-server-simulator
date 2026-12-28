@@ -487,6 +487,7 @@ partial class Simulation
     private static RowsetColumnType? DescribeRowsetColumnType(HeapColumn col, RowsetVersion version)
     {
         const int Fixed = ColumnFlagFixedLength;
+        col = col.Described;
         var classic = version == RowsetVersion.Classic;
         var isMax = col.MaxLength == SqlType.MaxLengthSentinel;
         static RowsetColumnType Downlevel(int length) => new(130, length, length * 2, null, null, null, 0, collated: true, udtNamed: false);

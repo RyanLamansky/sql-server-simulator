@@ -138,3 +138,42 @@ internal static partial class BuiltInResources
         }
     }
 }
+
+// Always Encrypted's keys: sys.column_master_keys, sys.column_encryption_keys
+// and sys.column_encryption_key_values.
+internal static partial class BuiltInResources
+{
+    private static IEnumerable<SqlValue[]> EnumerateColumnMasterKeys(Parser.BatchContext batch, Database database)
+    {
+        if (!PermissionEnforcement.HasDatabasePermission(batch, database, Permission.ViewAnyColumnMasterKeyDefinition))
+            yield break;
+        foreach (var (_, key) in database.EncryptionKeys.ColumnMasterKeys.ToArray().OrderBy(static entry => entry.Value.Id))
+        {
+            yield return
+            [
+                SqlValue.FromSystemName(key.Name), SqlValue.FromInt32(key.Id), SqlValue.FromDateTime(key.CreateDate), SqlValue.FromDateTime(key.CreateDate),
+                SqlValue.FromSystemName(key.ProviderName), SqlValue.FromNVarchar(key.Path), SqlValue.FromInt32(key.Signature is null ? 0 : 1),
+                key.Signature is { } signature ? SqlValue.FromVarbinary(signature) : SqlValue.Null(SqlType.Varbinary),
+            ];
+        }
+    }
+
+    private static IEnumerable<SqlValue[]> EnumerateColumnEncryptionKeys(Parser.BatchContext batch, Database database)
+    {
+        if (!PermissionEnforcement.HasDatabasePermission(batch, database, Permission.ViewAnyColumnEncryptionKeyDefinition))
+            yield break;
+        foreach (var (_, key) in database.EncryptionKeys.ColumnEncryptionKeys.ToArray().OrderBy(static entry => entry.Value.Id))
+            yield return [SqlValue.FromSystemName(key.Name), SqlValue.FromInt32(key.Id), SqlValue.FromDateTime(key.CreateDate), SqlValue.FromDateTime(key.Values.ModifyDate)];
+    }
+
+    private static IEnumerable<SqlValue[]> EnumerateColumnEncryptionKeyValues(Parser.BatchContext batch, Database database)
+    {
+        if (!PermissionEnforcement.HasDatabasePermission(batch, database, Permission.ViewAnyColumnEncryptionKeyDefinition))
+            yield break;
+        foreach (var (_, key) in database.EncryptionKeys.ColumnEncryptionKeys.ToArray().OrderBy(static entry => entry.Value.Id))
+        {
+            foreach (var value in key.Values.Values.OrderBy(static value => value.MasterKey.Id))
+                yield return [SqlValue.FromInt32(key.Id), SqlValue.FromInt32(value.MasterKey.Id), SqlValue.FromVarbinary(value.EncryptedValue), SqlValue.FromSystemName(value.AlgorithmName)];
+        }
+    }
+}

@@ -246,6 +246,7 @@ A rule that binds code outside its own feature is in the engine notes, under [wh
 - [hierarchyid](docs/hierarchyid.md): OrdPath storage, its methods
 - [permissions](docs/permissions.md): GRANT / DENY / REVOKE, principals, roles, ownership chaining, EXECUTE AS, logins, credentials
 - [encryption-keys](docs/encryption-keys.md): master, asymmetric and symmetric keys, certificates, signing
+- [column-encryption](docs/column-encryption.md): Always Encrypted, column master and encryption keys, `ENCRYPTED WITH`, `sp_describe_parameter_encryption`
 - [row-level-security](docs/row-level-security.md): security policies, filter and block predicates
 - [data-masking](docs/data-masking.md): MASKED WITH, UNMASK
 - [graph](docs/graph.md): node and edge tables, MATCH, SHORTEST_PATH

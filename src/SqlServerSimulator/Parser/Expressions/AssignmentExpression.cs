@@ -70,6 +70,7 @@ internal sealed class AssignmentExpression(string variableName, VariableSlot slo
         // an nvarchar one settles against the slot silently).
         var sourceType = this.Source.GetSqlType(batch, resolveColumnType);
         UnresolvedCollation.RequireAssignable(sourceType);
+        EncryptionDeduction.NoteAssigned(this.VariableName, slot: null, this.DeclaredType, this.Source, sourceType);
         AssignmentRules.RequireAssignable(this.Source, sourceType, this.DeclaredType);
         return this.DeclaredType;
     }

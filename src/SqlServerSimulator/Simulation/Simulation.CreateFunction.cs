@@ -850,6 +850,7 @@ partial class Simulation
         // the CREATE statement's own current-time freeze to evaluate a
         // GETDATE() / SYSDATETIME() column.
         innerBatch.AdoptStatementFreezeFrom(outerContext.Batch);
+        connection.Simulation.EncryptBody(innerBatch, () => new BatchContext(bodyCommand, variables, dummyFrame));
         try
         {
             var parser = innerBatch.Parser;

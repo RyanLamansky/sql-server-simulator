@@ -203,7 +203,7 @@ internal sealed class ColumnProperty : Expression
     /// </summary>
     private static int? Evaluate(Database database, FoundColumn found, string property)
     {
-        var column = found.Column;
+        var column = found.Column.Described;
         var isColumn = found.Site != ColumnSite.Parameter;
         Span<char> upper = stackalloc char[property.Length];
         return upper[..property.AsSpan().ToUpperInvariant(upper)] switch

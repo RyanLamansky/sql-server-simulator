@@ -64,6 +64,8 @@ partial class Simulation
                 return TryParseAlterEventSession(context);
             case UnquotedString masterWord when masterWord.Value.Equals("MASTER", StringComparison.OrdinalIgnoreCase):
                 return TryParseAlterMasterKey(context);
+            case ReservedKeyword { Keyword: Keyword.Column }:
+                return TryParseAlterColumnKey(context);
             case UnquotedString symmetricWord when symmetricWord.Value.Equals("SYMMETRIC", StringComparison.OrdinalIgnoreCase):
                 return TryParseAlterSymmetricKey(context);
             case UnquotedString asymmetricWord when asymmetricWord.Value.Equals("ASYMMETRIC", StringComparison.OrdinalIgnoreCase):

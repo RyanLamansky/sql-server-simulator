@@ -34,7 +34,7 @@ partial class Simulation
         List<SqlValue[]> rows;
         try
         {
-            rows = readRows(plan.TargetColumns);
+            rows = readRows(plan);
         }
         catch (SimulatedSqlException refused) when (refused.Number == 4815)
         {
@@ -129,6 +129,7 @@ partial class Simulation
         var checkConstraints = false;
         var fireTriggers = false;
         var tableLock = false;
+        var takesCiphertext = false;
         context.MoveNextOptional();
         if (context.Token is ReservedKeyword { Keyword: Keyword.With })
         {
@@ -160,6 +161,8 @@ partial class Simulation
                             fireTriggers = true;
                         else if (BuiltInToken.Equals(option.Value, "TABLOCK"))
                             tableLock = true;
+                        else if (BuiltInToken.Equals(option.Value, "ALLOW_ENCRYPTED_VALUE_MODIFICATIONS"))
+                            takesCiphertext = true;
                         break;
                 }
             }
@@ -167,7 +170,7 @@ partial class Simulation
         }
 
         RejectHistoryWrite(table, batch, "INSERT");
-        var plan = new BulkInsertPlan(table, [.. targetColumns], keepNulls, checkConstraints, fireTriggers, tableLock);
+        var plan = new BulkInsertPlan(table, [.. targetColumns], keepNulls, checkConstraints, fireTriggers, tableLock) { TakesCiphertext = takesCiphertext };
         RequireBulkLoadPermissions(batch, name, plan);
         return plan;
     }
@@ -368,13 +371,16 @@ internal sealed class BulkInsertPlan(HeapTable table, HeapColumn[] targetColumns
 
     /// <summary>Whether the load asks for the whole table (<see cref="BatchContext.AcquireBulkLoadLock"/>).</summary>
     public readonly bool TableLock = tableLock;
+
+    /// <summary>Whether a <c>varbinary</c> sent for an encrypted column is taken as its ciphertext (<c>ALLOW_ENCRYPTED_VALUE_MODIFICATIONS</c>).</summary>
+    public bool TakesCiphertext;
 }
 
 /// <summary>What the TDS endpoint asks of the <c>INSERT BULK</c> it has the engine run.</summary>
-internal sealed class BulkLoadRequest(Func<HeapColumn[], List<SqlValue[]>>? readRows)
+internal sealed class BulkLoadRequest(Func<BulkInsertPlan, List<SqlValue[]>>? readRows)
 {
-    /// <summary>Decodes the rows the client has sent for the columns given; null while the load is only announced.</summary>
-    public readonly Func<HeapColumn[], List<SqlValue[]>>? ReadRows = readRows;
+    /// <summary>Decodes the rows the client has sent for the load given; null while it is only announced.</summary>
+    public readonly Func<BulkInsertPlan, List<SqlValue[]>>? ReadRows = readRows;
 
     /// <summary>Set once an announced load has been found in order, for its rows to be sent.</summary>
     public bool Accepted;

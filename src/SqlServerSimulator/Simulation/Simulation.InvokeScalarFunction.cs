@@ -54,13 +54,14 @@ partial class Simulation
             var param = function.Parameters[i];
             if (param.TableType is not null)
                 continue;
+            var type = this.ArgumentType(outerBatch, function, param);
             // A DEFAULT for a parameter declaring none passes NULL (probed
             // 2026-10-04 against SQL Server 2025).
             var value = !isDefault[i] ? argValues[i]
                 : param.Default is { } defaultExpr
                     ? defaultExpr.Run(new RuntimeContext(_ => throw SimulatedSqlException.MustDeclareScalarVariable(""), outerBatch))
-                        .CoerceTo(param.Type)
-                    : SqlValue.Null(param.Type);
+                        .CoerceTo(type)
+                    : SqlValue.Null(type);
             // RETURNS NULL ON NULL INPUT answers NULL without running the
             // body for any NULL argument, a DEFAULT that comes to NULL
             // included (probed 2026-10-04 against SQL Server 2025).
@@ -69,12 +70,12 @@ partial class Simulation
             // An argument past the parameter's width is cut to it, as a
             // variable assignment is (probed 2026-09-27 against SQL Server
             // 2025).
-            value = Parser.Expressions.Cast.ApplyCoercion(value, param.Type, param.DeclaredMaxLength);
+            value = Parser.Expressions.Cast.ApplyCoercion(value, type, param.DeclaredMaxLength);
             // A typed xml argument is validated as it binds, at the calling
             // statement (probed 2026-10-15 against SQL Server 2025).
             if (param.XmlSchemaCollection is not null)
                 value = Parser.Expressions.Cast.ValidateTypedXml(value, param.XmlSchemaCollection, param.XmlDocument);
-            variables[param.Name] = new VariableSlot(param.Type, declaredMaxLength: param.DeclaredMaxLength, value, parameter: null) { SpelledNumeric = param.SpelledNumeric, XmlSchemaCollection = param.XmlSchemaCollection, XmlDocument = param.XmlDocument };
+            variables[param.Name] = new VariableSlot(type, declaredMaxLength: param.DeclaredMaxLength, value, parameter: null) { SpelledNumeric = param.SpelledNumeric, XmlSchemaCollection = param.XmlSchemaCollection, XmlDocument = param.XmlDocument };
         }
 
         // The body's command: the connection is the caller's, so database and
@@ -98,7 +99,7 @@ partial class Simulation
         // statement (probe-confirmed: real reports the SELECT's line, no
         // procedure) — so this frame leaves the exception unresolved.
         var functionOwner = Ownership.EffectiveOwnerId(function.Schema.Database, function);
-        var innerBatch = new BatchContext(bodyCommand, variables, udfFrame) { SuppressDiagnosticsResolution = true, CalledFunctionBody = true, OwnershipChainOwnerId = functionOwner, ModuleObjectId = function.ObjectId, ModuleDefinitionText = function.DefinitionText, CapturesQueryStore = BodyStatementsCaptured(function), ModuleSchema = function.Schema };
+        var innerBatch = new BatchContext(bodyCommand, variables, udfFrame) { SuppressDiagnosticsResolution = true, CalledFunctionBody = true, OwnershipChainOwnerId = functionOwner, ModuleObjectId = function.ObjectId, ModuleDefinitionText = function.DefinitionText, CapturesQueryStore = BodyStatementsCaptured(function), ModuleSchema = function.Schema, VariableEncryption = this.EncryptionOf(outerBatch, function) };
         // A body the optimizer doesn't inline runs under a cached plan of its own.
         var planCall = BodyRunsUninlined(function) ? BeginCachedModuleCall(outerBatch, innerBatch, function, CachedPlanKind.Proc, compiledBody: null) : null;
         innerBatch.InheritCallerTriggerFrame(outerBatch);

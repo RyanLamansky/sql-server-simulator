@@ -17,10 +17,6 @@ partial class SimulatedSqlException
     internal static SimulatedSqlException CannotDropSecurable(string kind, string name, byte state) =>
         new($"Cannot drop the {kind} '{name}', because it does not exist or you do not have permission.", 15151, 16, state);
 
-    /// <summary>Msg 33293: <c>DROP COLUMN MASTER KEY</c> or <c>DROP COLUMN ENCRYPTION KEY</c> naming a key that doesn't exist.</summary>
-    internal static SimulatedSqlException ColumnKeyNotFound(string kind, string name) =>
-        new($"Cannot find the {kind} \"{name}\" because it does not exist or you do not have permissions.", 33293, 16, 7);
-
     /// <summary>Msg 1088: <c>DROP ENDPOINT</c> naming an endpoint that doesn't exist.</summary>
     internal static SimulatedSqlException EndpointNotFound(string name) =>
         new($"Cannot find the object \"{name}\" because it does not exist or you do not have permissions.", 1088, 15, 103);

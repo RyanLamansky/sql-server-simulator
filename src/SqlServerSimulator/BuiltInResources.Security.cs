@@ -318,9 +318,8 @@ internal static partial class BuiltInResources
 
         // The key store's views (sys.symmetric_keys, sys.key_encryptions,
         // sys.openkeys; rows in BuiltInResources.EncryptionKeys.cs), then
-        // views for features the simulator hasn't built (Always Encrypted
-        // column keys, cryptographic providers),
-        // each with the full shape probed against SQL Server
+        // views for features the simulator hasn't built (cryptographic
+        // providers), each with the full shape probed against SQL Server
         // 2025 (2026-07-16) and no rows — DacFx's bacpac-export
         // reverse-engineering references them (e.g. sys.symmetric_keys LEFT
         // JOIN sys.cryptographic_providers). cryptographic_providers is
@@ -388,14 +387,14 @@ internal static partial class BuiltInResources
             new("key_path", SqlType.NVarchar, 4000, true),
             new("allow_enclave_computations", SqlType.Int32, null, false),
             new("signature", SqlType.Varbinary, 8000, true),
-        ], static (_, _) => EmptyCatalogRows);
+        ], EnumerateColumnMasterKeys);
         Sys("column_encryption_key_values",
         [
             new("column_encryption_key_id", SqlType.Int32, null, false),
             new("column_master_key_id", SqlType.Int32, null, false),
             new("encrypted_value", SqlType.Varbinary, 8000, true),
             new("encryption_algorithm_name", SqlType.SystemName, 128, true),
-        ], static (_, _) => EmptyCatalogRows);
+        ], EnumerateColumnEncryptionKeyValues);
         // The scoped credentials' two views, whose rows the key store holds.
         Sys("database_credentials",
         [

@@ -206,6 +206,8 @@ internal sealed class Cast : Expression
     {
         var sourceValue = this.source.Run(runtime);
         var dbCollation = runtime.Batch.CurrentDatabase.Collation;
+        if (sourceValue.Type is EncryptedSqlType encrypted)
+            return sourceValue.CoerceTo(encrypted.ConvertedTo(this.targetType, dbCollation));
         SqlValue coerced;
         try
         {
@@ -326,10 +328,12 @@ internal sealed class Cast : Expression
     /// literal decimal <c>numeric</c>, as it does a target written
     /// <c>numeric</c>, and a CLR type by its three-part name in
     /// the current database (<c>probe.sys.hierarchyid</c>, probed 2026-09-25
-    /// against SQL Server 2025).
+    /// against SQL Server 2025). An encrypted value stays encrypted, as the
+    /// target's type.
     /// </summary>
     internal static SqlType RejectIllegalConversion(Expression source, SqlType sourceType, SqlType targetType, bool targetReportsNumeric, BatchContext batch) =>
-        UndeclaredParameterDeduction.NoteExact(source, targetType) ? ResultStringType(targetType, targetType, batch.CurrentDatabase.Collation) ?? targetType
+        sourceType is EncryptedSqlType encrypted ? encrypted.ConvertedTo(targetType, batch.CurrentDatabase.Collation)
+        : UndeclaredParameterDeduction.NoteExact(source, targetType) ? ResultStringType(targetType, targetType, batch.CurrentDatabase.Collation) ?? targetType
         : RunsClrTypeCode(sourceType, targetType) && RequireClr(batch) ? targetType
         : sourceType is VectorSqlType sourceVector && targetType is VectorSqlType targetVector && sourceVector.IsFloat16 != targetVector.IsFloat16
             ? throw SimulatedSqlException.VectorBaseTypeConversion(sourceVector.BaseTypeName, targetVector.BaseTypeName)

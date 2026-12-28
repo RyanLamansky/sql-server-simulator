@@ -439,11 +439,13 @@ partial class Simulation
                     }
                     if (boundOutputSlots[i] is not null && !param.IsOutput)
                         throw SimulatedSqlException.ParameterNotDeclaredOutput(param.Name).PinLine(0);
+                    // Ciphertext makes its parameter one of its encryption.
+                    var parameterType = bound[i]!.Value.Type is EncryptedSqlType given ? given.Of(param.Type) : param.Type;
                     if (!boundIsUntypedNull[i])
                     {
                         try
                         {
-                            AssignmentRules.RequireAssignable(bound[i]!.Value.Type, param.Type);
+                            AssignmentRules.RequireAssignable(bound[i]!.Value.Type, parameterType);
                         }
                         catch (SimulatedSqlException refused)
                         {
@@ -451,8 +453,8 @@ partial class Simulation
                             throw refused.PinLine(0);
                         }
                     }
-                    var slot = param.NewSlot();
-                    slot.Assign(BindParameterValue(bound[i]!.Value, param.Type, param.DeclaredMaxLength, procedure: ""));
+                    var slot = param.NewSlot(parameterType);
+                    slot.Assign(BindParameterValue(bound[i]!.Value, parameterType, param.DeclaredMaxLength, procedure: ""));
                     preDeclared[param.Name] = slot;
                     if (param.IsOutput && boundOutputSlots[i] is { } caller)
                         outputBindings.Add((param, caller));
@@ -1074,7 +1076,14 @@ partial class Simulation
                 // Dynamic SQL is a batch of its own and compiles as one; an error
                 // compiling it is the EXEC's own, and the caller carries on.
                 StatementClock? compileClock = connection.StatisticsTime && ReportsStatistics(outerBatch) ? StatementClock.Start(connection) : null;
-                var dynamicKey = declarations is not null && tableVariables is null ? DynamicBatchKey(connection, dynCommand.CommandText, declarations) : null;
+                if (this.EncryptVariables(innerBatch, dynCommand) is { } plain)
+                {
+                    plain.EndedCalledBatch = true;
+                    throw plain.PinLine(0);
+                }
+                var dynamicKey = declarations is not null && tableVariables is null ? DynamicBatchKey(connection, dynCommand.CommandText, this.DeclaresColumnEncryption
+                    ? declarations + EncryptionSignature(innerBatch.Variables.Select(static variable => (variable.Key, (SqlType?)variable.Value.DeclaredType)))
+                    : declarations) : null;
                 BatchContext? compileContext = null;
                 List<SimulatedSqlException>? inliningFailures = null;
                 if (!this.CompiledBefore(dynamicKey, Volatile.Read(ref this.SchemaVersion)))
@@ -1254,7 +1263,10 @@ partial class Simulation
         public readonly (XmlSchemaCollection Collection, bool Document)? Xml = xml;
 
         /// <summary>The parameter's variable, NULL as yet.</summary>
-        public VariableSlot NewSlot() =>
-            new(this.Type, this.DeclaredMaxLength, SqlValue.Null(this.Type), parameter: null) { XmlSchemaCollection = this.Xml?.Collection, XmlDocument = this.Xml?.Document ?? false };
+        public VariableSlot NewSlot() => this.NewSlot(this.Type);
+
+        /// <summary><see cref="NewSlot()"/> of <paramref name="type"/>, the parameter's own or its ciphertext's.</summary>
+        public VariableSlot NewSlot(SqlType type) =>
+            new(type, this.DeclaredMaxLength, SqlValue.Null(type), parameter: null) { XmlSchemaCollection = this.Xml?.Collection, XmlDocument = this.Xml?.Document ?? false };
     }
 }

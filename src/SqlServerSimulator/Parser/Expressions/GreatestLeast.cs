@@ -61,6 +61,8 @@ internal sealed class GreatestLeast : Expression
             // (probe-confirmed against SQL Server 2025, 2026-09-23).
             if (type.IsIncomparable)
                 throw SimulatedSqlException.InvalidArgumentDataType(type.SqlServerName, i + 1, this.isLeast ? "least" : "greatest", state: 4);
+            if (type is EncryptedSqlType encrypted)
+                throw SimulatedSqlException.EncryptionSchemeMismatch([SqlType.NameRead(this.arguments[i]) ?? "?"], encrypted.SchemeText, SimulatedSqlException.OrderingEncryption);
             branches[count++] = (type, IntegerLiteralDigits(this.arguments[i]), this.arguments[i]);
         }
         this.cachedResultType = SqlType.PromoteBranches(branches.AsSpan(0, count));

@@ -193,6 +193,7 @@ Coverage is broad; the compact map below is the shape of it, not the full invent
   Logins, users, and database + server roles (fixed and custom), with authenticated logins mapped to their database user the way SQL Server does.
   `GRANT`/`DENY`/`REVOKE` are enforced for restricted principals at column, object, schema, and database scope — alongside `EXECUTE AS` impersonation, module `WITH EXECUTE AS`, ownership chaining, catalog metadata filtered to a principal's visibility, and `VIEW SERVER STATE`-gated DMVs.
   Row-level security, dynamic data masking, and the master key, certificates, asymmetric and symmetric keys with the functions that encrypt, decrypt and sign with them.
+  Always Encrypted columns, whose values `Microsoft.Data.SqlClient` encrypts and decrypts over the network listener.
 - **Scale-out shapes.**
   Multiple databases with cross-database reads and writes, linked servers between simulations and from a real SQL Server, BACPAC import for bootstrapping from a real database, full and differential `BACKUP` / `RESTORE` with log backups, and `BULK INSERT` / `OPENROWSET(BULK …)` over files supplied through `OpenServerFile`.
 
@@ -205,7 +206,7 @@ When that happens the simulator raises `NotSupportedException` naming the missin
 Write a bug report if you're blocked.
 The larger areas not built yet:
 
-- Encryption: certificates and keys loaded from files, module signing, Always Encrypted and transparent data encryption.
+- Encryption: certificates and keys loaded from files, module signing, Always Encrypted with secure enclaves and transparent data encryption.
 - Server infrastructure: endpoints, Resource Governor, availability groups and replication.
 - External data and storage: PolyBase external tables and data sources, change data capture, ledger tables, database snapshots and FILESTREAM.
 - Execution plans: `SET SHOWPLAN_*` describes each statement without an operator tree, and `SET STATISTICS XML` returns no plans.

@@ -1964,6 +1964,13 @@ public sealed partial class Simulation
             // batch's whole response, raised at ExecuteReader like real's.
             // A text compiled before under this schema skips the walk, and so
             // its context.
+            if (this.EncryptVariables(batch, command) is { } plain)
+            {
+                var refusal = SimulatedSqlException.IncorrectEncryptionMetadata(plain).PinLine(0);
+                batch.Connection.LastErrorNumber = refusal.Number;
+                yield return new SimulatedErrorOutcome(refusal);
+                yield break;
+            }
             StatementClock? compileClock = batch.Connection.StatisticsTime ? StatementClock.Start(batch.Connection) : null;
             BatchContext? compileContext = null;
             List<SimulatedSqlException>? inliningFailures = null;

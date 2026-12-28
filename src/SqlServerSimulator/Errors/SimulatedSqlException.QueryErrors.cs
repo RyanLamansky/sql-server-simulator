@@ -834,7 +834,7 @@ partial class SimulatedSqlException
     /// <see cref="SetOpOperandNotComparable"/>.
     /// </summary>
     internal static SimulatedSqlException TypeCannotBeSelectedAsDistinct(SqlType type) =>
-        new($"The {type.SqlServerName} data type cannot be selected as DISTINCT because it is not comparable.", 421, 16, 1);
+        new($"The {(type is EncryptedSqlType encrypted ? encrypted.DescribedText : type.SqlServerName)} data type cannot be selected as DISTINCT because it is not comparable.", 421, 16, 1);
 
     /// <summary>
     /// Mimics SQL Server error 628: <c>SAVE TRANSACTION</c> with no

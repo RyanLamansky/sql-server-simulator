@@ -140,6 +140,7 @@ internal static class ResultSchemaTable
 
     private static TypeInfo Describe(SqlType type, string databaseName) => type switch
     {
+        EncryptedSqlType encrypted => Describe(encrypted.Carrier, databaseName),
         TinyIntSqlType => new(1, 3, 255, typeof(byte), SqlDbType.TinyInt, typeof(SqlByte), "tinyint"),
         SmallIntSqlType => new(2, 5, 255, typeof(short), SqlDbType.SmallInt, typeof(SqlInt16), "smallint"),
         Int32SqlType => new(4, 10, 255, typeof(int), SqlDbType.Int, typeof(SqlInt32), "int"),

@@ -13,7 +13,6 @@ public sealed class UnbuiltStatementTests
 {
     [TestMethod]
     [DataRow("backup certificate c to file = 'c.cer'", "BACKUP CERTIFICATE")]
-    [DataRow("create column master key cmk with (key_store_provider_name = 'MSSQL_CERTIFICATE_STORE', key_path = 'x')", "CREATE COLUMN MASTER KEY")]
     [DataRow("create database encryption key with algorithm = aes_256 encryption by server certificate c", "CREATE DATABASE ENCRYPTION KEY")]
     [DataRow("create workload group w", "CREATE WORKLOAD GROUP")]
     [DataRow("alter service master key regenerate", "ALTER SERVICE MASTER KEY")]

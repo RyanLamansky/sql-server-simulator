@@ -167,6 +167,9 @@ partial class Simulation
                 (declaredType, declaredMaxLength, xmlSchemaCollection) = (SqlType.SqlVariant, null, null);
             }
 
+            if (context.Batch.VariableEncryption is not null && context.Batch.EncryptedAs(variableName, declaredType) is EncryptedSqlType encrypted)
+                (declaredType, declaredMaxLength) = (encrypted, null);
+
             // Optional initializer.
             var initialValue = SqlValue.Null(declaredType);
             Expression? initExpressionForMask = null;
@@ -199,6 +202,8 @@ partial class Simulation
                     throw;
                 }
                 initExpressionForMask = initExpression;
+                if (EncryptionDeduction.Current is not null && StaticTypeOrNull(initExpression, context.Batch) is { } deduced)
+                    EncryptionDeduction.NoteAssigned(variableName, slot: null, declaredType, initExpression, deduced);
                 if (!context.Batch.IsSkipping && legacyLobRefusal is null)
                 {
                     var initType = initExpression.GetSqlType(context.Batch, NoColumnTypeResolver);

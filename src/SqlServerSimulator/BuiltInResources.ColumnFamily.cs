@@ -114,18 +114,13 @@ internal static partial class BuiltInResources
             new("filename_collation_name", SqlType.NVarchar, 129, false),
         ], static (batch, database) => []);
 
-        // sys.column_encryption_keys: Always Encrypted's aren't modeled, so it
-        // is an empty view with the documented SQL Server 2025 shape. SMO's
-        // CREATE-scripting column query joins it by name for
-        // ColumnEncryptionKeyName, and sys.sensitivity_classifications for the
-        // sensitivity metadata.
         Sys("column_encryption_keys",
         [
             new("name", SqlType.SystemName, 128, false),
             new("column_encryption_key_id", SqlType.Int32, null, false),
             new("create_date", SqlType.DateTime, null, false),
             new("modify_date", SqlType.DateTime, null, false),
-        ], static (batch, database) => []);
+        ], EnumerateColumnEncryptionKeys);
 
         Sys("sensitivity_classifications",
         [

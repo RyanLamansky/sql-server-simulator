@@ -69,19 +69,20 @@ partial class Simulation
             var param = function.Parameters[i];
             if (param.TableType is not null)
                 continue;
+            var type = this.ArgumentType(outerBatch, function, param);
             var value = isDefault[i] && param.Default is { } defaultExpr
                 ? defaultExpr.Run(new RuntimeContext(_ => throw SimulatedSqlException.MustDeclareScalarVariable(""), outerBatch))
-                    .CoerceTo(param.Type)
+                    .CoerceTo(type)
                 : argValues[i];
             // An argument past the parameter's width is cut to it, as a
             // variable assignment is (probed 2026-09-27 against SQL Server
             // 2025).
-            value = Parser.Expressions.Cast.ApplyCoercion(value, param.Type, param.DeclaredMaxLength);
+            value = Parser.Expressions.Cast.ApplyCoercion(value, type, param.DeclaredMaxLength);
             // A typed xml argument is validated as it binds, at the calling
             // statement (probed 2026-10-15 against SQL Server 2025).
             if (param.XmlSchemaCollection is not null)
                 value = Parser.Expressions.Cast.ValidateTypedXml(value, param.XmlSchemaCollection, param.XmlDocument);
-            variables[param.Name] = new VariableSlot(param.Type, declaredMaxLength: param.DeclaredMaxLength, value, parameter: null) { SpelledNumeric = param.SpelledNumeric, XmlSchemaCollection = param.XmlSchemaCollection, XmlDocument = param.XmlDocument };
+            variables[param.Name] = new VariableSlot(type, declaredMaxLength: param.DeclaredMaxLength, value, parameter: null) { SpelledNumeric = param.SpelledNumeric, XmlSchemaCollection = param.XmlSchemaCollection, XmlDocument = param.XmlDocument };
         }
 
         // Construct a fresh return-table HeapTable for this call. Constraint
@@ -140,6 +141,7 @@ partial class Simulation
             OwnershipChainOwnerId = Ownership.EffectiveOwnerId(function.Schema.Database, function),
         };
         SeedTableValuedParameters(innerBatch, outerBatch, function.Parameters, tableArguments);
+        innerBatch.VariableEncryption = this.EncryptionOf(outerBatch, function);
         innerBatch.InheritCallerTriggerFrame(outerBatch);
         innerBatch.SetTableVariable(function.ReturnVariableName, returnTable);
         var planCall = BeginCachedModuleCall(outerBatch, innerBatch, function, CachedPlanKind.Proc, compiledBody: null);

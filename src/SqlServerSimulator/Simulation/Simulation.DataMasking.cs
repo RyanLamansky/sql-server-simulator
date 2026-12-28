@@ -45,6 +45,8 @@ partial class Simulation
     {
         if (target.Computed is not null)
             throw SimulatedSqlException.CannotAlterColumnOfKind(target.Name, "COMPUTED");
+        if (target.Type is EncryptedSqlType)
+            throw SimulatedSqlException.CannotMaskEncryptedColumn();
 
         List<(string Name, SimulatedSqlException.AlterColumnBlockerKind Kind)>? dependents = null;
         foreach (var column in table.Columns)

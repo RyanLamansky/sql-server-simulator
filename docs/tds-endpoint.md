@@ -616,6 +616,8 @@ Specifics:
 
 ### UTF-8 support
 
+A client asking for `FEATUREEXT_COLUMNENCRYPTION` (0x04, sent by every SqlClient) has it acknowledged, and reads a key table after every COLMETADATA's column count → [`column-encryption.md`](column-encryption.md#on-the-wire).
+
 A client asking for `FEATUREEXT_DATACLASSIFICATION` (0x09) is told of the classified columns a result reads → [`extended-properties.md`](extended-properties.md#the-data-classification-token).
 
 A client asking for `FEATUREEXT_UTF8_SUPPORT` (0x0A, sent by every SqlClient) has it acknowledged at version 1, ahead of the json and vector acknowledgements in the one FEATUREEXTACK, and receives a UTF-8-collated `varchar` / `char` as itself, its value in UTF-8 bytes.

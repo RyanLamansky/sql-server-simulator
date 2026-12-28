@@ -1675,6 +1675,13 @@ internal sealed partial class BatchContext
     /// </summary>
     public CachedPlanOrigin CachedPlanOrigin;
 
+    /// <summary>The variables Always Encrypted columns make ciphertext, each with a type of its encryption (<see cref="EncryptionDeduction"/>); null for none.</summary>
+    public Dictionary<string, EncryptedSqlType>? VariableEncryption;
+
+    /// <summary>The type a variable declared <paramref name="declared"/> has: that type's ciphertext where <see cref="VariableEncryption"/> names it.</summary>
+    public SqlType EncryptedAs(string variable, SqlType declared) =>
+        this.VariableEncryption is { } encrypted && encrypted.TryGetValue(variable, out var type) ? type.Of(declared) : declared;
+
     /// <summary>Whether the batch is the <c>EXEC</c> a client's call of a system procedure runs as, which it never wrote.</summary>
     public bool StandsForRpc;
 

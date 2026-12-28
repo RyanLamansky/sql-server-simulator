@@ -414,7 +414,7 @@ internal sealed class WindowExpression : Expression
         foreach (var key in this.PartitionBy)
         {
             if (key.GetSqlType(batch, resolveColumnType) is { IsIncomparable: true } keyType)
-                throw Selection.NotComparableInClause(keyType, "PARTITION BY");
+                throw Selection.NotComparableInClause(keyType, "PARTITION BY", key);
         }
         foreach (var item in this.OrderBy)
         {
@@ -429,8 +429,8 @@ internal sealed class WindowExpression : Expression
                     SqlType.OperandName(keyType, item.Expr),
                     "percentile_cont");
             }
-            if (keyType.IsIncomparable)
-                throw Selection.NotComparableInClause(keyType, "ORDER BY");
+            if (keyType.IsUnorderable)
+                throw Selection.NotComparableInClause(keyType, "ORDER BY", item.Expr);
         }
         // A constant count settles while compiling, so `NTILE(0)` refuses over
         // an empty input too (probed 2026-10-01 against SQL Server 2025).

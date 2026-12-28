@@ -435,8 +435,9 @@ partial class Simulation
         var blank = SqlValue.FromString(HelpPrecScaleType, "     ");
         var notApplicable = SqlValue.FromString(HelpFlagType, "(n/a)");
         var rows = new List<SqlValue[]>(columns.Length);
-        foreach (var column in columns)
+        foreach (var stored in columns)
         {
+            var column = stored.Described;
             var type = column.Type;
             var (maxLength, precision, scale) = HelpTypeGeometry(type, column.MaxLength);
             var showsPrecScale = HelpShowsPrecisionAndScale(type);

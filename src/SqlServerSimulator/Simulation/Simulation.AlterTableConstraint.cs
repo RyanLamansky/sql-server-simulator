@@ -557,6 +557,7 @@ partial class Simulation
         for (var i = 0; i < fullOrdinals.Length; i++)
         {
             var col = table.Columns[fullOrdinals[i]];
+            RejectRandomizedKeyColumn(col, table.Name, viaConstraint: true);
             // A vector or json key is refused with the constraint's own Msg 1750
             // after it (probed 2026-09-26 against SQL Server 2025).
             if (col.Type is VectorSqlType or JsonSqlType or ClrUdtSqlType { Udt.IsByteOrdered: false })
@@ -695,6 +696,8 @@ partial class Simulation
         }
         if (targetColumn is null)
             throw SimulatedSqlException.DefaultColumnInvalid(columnName, table.Name);
+        if (targetColumn.Type is EncryptedSqlType)
+            throw SimulatedSqlException.DefaultOnEncryptedColumn(targetColumn.Name, table.Name);
         if (targetColumn.Type is VectorSqlType)
             throw SimulatedSqlException.FollowedByConstraintNotCreated(SimulatedSqlException.DefaultColumnInvalid(targetColumn.Name, table.Name, 1), state: 0);
         if (targetColumn.Default is not null)

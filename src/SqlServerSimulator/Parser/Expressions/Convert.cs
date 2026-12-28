@@ -125,6 +125,8 @@ internal sealed class ConvertExpression : Expression
 
         var sourceValue = this.source.Run(runtime);
         var dbCollation = runtime.Batch.CurrentDatabase.Collation;
+        if (sourceValue.Type is EncryptedSqlType encrypted)
+            return sourceValue.CoerceTo(encrypted.ConvertedTo(this.targetType, dbCollation));
         if (sourceValue.IsNull)
             return Cast.RecollateStringResult(SqlValue.Null(this.targetType), this.targetType, sourceValue.Type, dbCollation);
 

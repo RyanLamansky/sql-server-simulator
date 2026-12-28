@@ -135,7 +135,7 @@ partial class Selection
                 // A character column keeps its expression's collation, which
                 // sys.columns reports (probed 2026-09-25 against SQL Server
                 // 2025: a Latin1_General_BIN source copies as Latin1_General_BIN).
-                collation: outputSchema[i] is VarcharSqlType or NVarcharSqlType or CharSqlType or NCharSqlType or TextSqlType or NTextSqlType
+                collation: outputSchema[i] is VarcharSqlType or NVarcharSqlType or CharSqlType or NCharSqlType or TextSqlType or NTextSqlType or EncryptedSqlType
                     ? outputSchema[i].Collation?.Name
                     : null,
                 spelledNumeric: projections[i].ResultReportsNumeric)
@@ -148,6 +148,11 @@ partial class Selection
             };
         }
 
+        // A column encryption key is its own database's, tempdb having none
+        // (probed 2026-12-28 against SQL Server 2025).
+        var destination = targetName.Leaf.StartsWith('#') ? Simulation.TempdbDatabaseName : targetName.Count > 2 ? targetName[targetName.Count - 3] : parseBatch.CurrentDatabase.Name;
+        if (Array.Exists(destColumns, column => column.Type is EncryptedSqlType { Key.Database: var owner } && !BuiltInToken.Equals(owner.Name, destination)))
+            throw SimulatedSqlException.ColumnEncryptionKeyOfAnotherDatabase(targetName.Leaf);
         Simulation.RejectTooManyColumns(destColumns, targetName.Leaf);
         return identityFunctions > 0 && inheritedIdentity is not null
             ? throw SimulatedSqlException.IdentityFunctionWithInheritedIdentity(targetName.Leaf, inheritedIdentity)

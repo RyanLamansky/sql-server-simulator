@@ -84,6 +84,14 @@ partial class Simulation
         this.InvokeRefreshModule(batch, "sp_refreshsqlmodule", "name", viewsOnly: false);
 
     /// <summary>
+    /// <c>sp_refresh_parameter_encryption @name</c> — which of a module's
+    /// parameters its body makes ciphertext, settled again by the same
+    /// rebinding (<see cref="EncryptionOf"/>).
+    /// </summary>
+    private IEnumerable<SimulatedStatementOutcome> InvokeSpRefreshParameterEncryption(BatchContext batch) =>
+        this.InvokeRefreshModule(batch, "sp_refresh_parameter_encryption", "name", viewsOnly: false);
+
+    /// <summary>
     /// Re-runs the module's stored <c>CREATE</c> text as an <c>ALTER</c>, under
     /// the <c>QUOTED_IDENTIFIER</c> / <c>ANSI_NULLS</c> it was created with —
     /// the ALTER path already keeps the object id, permissions and a view's

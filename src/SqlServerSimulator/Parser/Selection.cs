@@ -4335,9 +4335,9 @@ internal sealed partial class Selection
 
         // Every name binds to an enclosing scope, whose column says how it reads.
         foreach (var expression in expressions)
-            Reference.MarkBoundColumns(expression, [], parseBatch.Parser.EnclosingScopes);
+            Reference.MarkBoundColumns(expression, [], parseBatch);
         foreach (var excluder in excluders)
-            Reference.MarkBoundColumns(excluder, [], parseBatch.Parser.EnclosingScopes);
+            Reference.MarkBoundColumns(excluder, [], parseBatch);
 
         var parseRuntime = new RuntimeContext(column => throw SimulatedSqlException.InvalidColumnName(column), parseBatch);
         // The WHERE binds too, so a comparison real refuses while compiling —

@@ -105,11 +105,11 @@ internal abstract class Aggregator
             ? throw SimulatedSqlException.OperandDataTypeInvalid(operandType, "count_big", CountState(aggregate))
             : new CountAggregator(isStar: aggregate.Operand is null || aggregate.CountsRowsOnly, isBigCount: true, distinct: aggregate.Distinct),
         AggregateKind.ApproxCountDistinct => new CountAggregator(isStar: false, isBigCount: true, distinct: true),
-        AggregateKind.Max => operandType.IsIncomparable || operandType is BitSqlType
-            ? throw MinMaxRejection(operandType, "max")
+        AggregateKind.Max => operandType.IsUnorderable || operandType is BitSqlType
+            ? throw MinMaxRejection(operandType, "max", aggregate.Operand)
             : new MinMaxAggregator(resultType, isMax: true, removable),
-        AggregateKind.Min => operandType.IsIncomparable || operandType is BitSqlType
-            ? throw MinMaxRejection(operandType, "min")
+        AggregateKind.Min => operandType.IsUnorderable || operandType is BitSqlType
+            ? throw MinMaxRejection(operandType, "min", aggregate.Operand)
             : new MinMaxAggregator(resultType, isMax: false, removable),
         AggregateKind.Sum => SumAggregator.Create(resultType, aggregate.Distinct),
         AggregateKind.Avg => AverageAggregator.Create(resultType, aggregate.Distinct),
@@ -132,8 +132,10 @@ internal abstract class Aggregator
     /// caller reading <c>Number</c> sees 6210 and the 8117 follows in
     /// <c>Errors</c>. Every other refused operand reports 8117 alone.
     /// </summary>
-    internal static SimulatedSqlException MinMaxRejection(SqlType operandType, string operatorName) =>
-        operandType is SpatialSqlType
+    internal static SimulatedSqlException MinMaxRejection(SqlType operandType, string operatorName, Expression? operand) =>
+        operandType is EncryptedSqlType encrypted
+            ? SimulatedSqlException.EncryptionSchemeMismatch([SqlType.NameRead(operand) ?? "?"], encrypted.SchemeText, "")
+        : operandType is SpatialSqlType
             ? SimulatedSqlException.Aggregate([
                 SimulatedSqlException.ClrTypeNotFullyComparable(operandType),
                 SimulatedSqlException.OperandDataTypeInvalid(operandType, operatorName)])

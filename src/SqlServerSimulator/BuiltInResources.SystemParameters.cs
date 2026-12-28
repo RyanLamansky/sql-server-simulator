@@ -144,6 +144,7 @@ partial class BuiltInResources
             ["sp_provider_types_90_rowset"] = [new("@data_type", 52, 2, 5, 0), new("@best_match", 48, 1, 3, 0)],
             ["sp_provider_types_rowset"] = [new("@data_type", 52, 2, 5, 0), new("@best_match", 48, 1, 3, 0)],
             ["sp_recompile"] = [new("@objname", 231, 1552, 0, 0)],
+            ["sp_refresh_parameter_encryption"] = [new("@name", 231, 1552, 0, 0), new("@namespace", 231, 40, 0, 0)],
             ["sp_refreshsqlmodule"] = [new("@name", 231, 1552, 0, 0), new("@namespace", 231, 40, 0, 0)],
             ["sp_refreshview"] = [new("@viewname", 231, 1552, 0, 0)],
             ["sp_releaseapplock"] = [new("@Resource", 231, 510, 0, 0), new("@LockOwner", 167, 32, 0, 0), new("@DbPrincipal", 256, 256, 0, 0)],

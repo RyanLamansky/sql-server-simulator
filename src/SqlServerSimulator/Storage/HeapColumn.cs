@@ -114,13 +114,13 @@ internal sealed class HeapColumn(string name, SqlType type, int? maxLength, bool
     public bool IsUntypedNull;
 
     /// <summary><c>sys.columns.system_type_id</c>: the type's, or 108 for a numeric-spelled column.</summary>
-    public byte SystemTypeId => this.SpelledNumeric && this.Type is DecimalSqlType ? NumericTypeId : this.Type.SystemTypeId;
+    public byte SystemTypeId => this.SpelledNumeric && this.PlainType is DecimalSqlType ? NumericTypeId : this.Type.SystemTypeId;
 
     /// <summary><c>sys.columns.user_type_id</c>: the alias type's, else the type's, or 108 for a numeric-spelled column.</summary>
-    public int UserTypeId => this.AliasType?.UserTypeId ?? (this.SpelledNumeric && this.Type is DecimalSqlType ? NumericTypeId : this.Type.UserTypeId);
+    public int UserTypeId => this.AliasType?.UserTypeId ?? (this.SpelledNumeric && this.PlainType is DecimalSqlType ? NumericTypeId : this.Type.UserTypeId);
 
     /// <summary>The column's type name as the catalog spells it.</summary>
-    public string TypeName => this.SpelledNumeric && this.Type is DecimalSqlType ? "numeric" : this.Type.SqlServerName;
+    public string TypeName => this.SpelledNumeric && this.PlainType is DecimalSqlType ? "numeric" : this.Type.SqlServerName;
 
     internal const byte NumericTypeId = 108;
 
@@ -166,7 +166,13 @@ internal sealed class HeapColumn(string name, SqlType type, int? maxLength, bool
     /// <c>RowEncoder.StoresOffRow</c>), the encoder parking a long one off it
     /// (<c>RowEncoder.ParkedValueBytes</c>).
     /// </summary>
-    public bool IsLob => this.Type.IsLob || this.MaxLength == SqlType.MaxLengthSentinel;
+    public bool IsLob => this.Type.IsLob || this.MaxLength == SqlType.MaxLengthSentinel || this.Type is EncryptedSqlType { CipherLength: SqlType.MaxLengthSentinel };
+
+    /// <summary>The column as the catalog describes it: declared as it is where it is encrypted, not as the ciphertext it holds.</summary>
+    public HeapColumn Described => this.Type is EncryptedSqlType encrypted ? this.WithType(encrypted.Plain) : this;
+
+    /// <summary>The type the column is declared as, whether or not it is encrypted, which is what the catalog describes.</summary>
+    public SqlType PlainType => this.Type is EncryptedSqlType encrypted ? encrypted.Plain : this.Type;
 
     /// <summary>
     /// Non-null when the column was declared <c>IDENTITY(seed, increment)</c>;

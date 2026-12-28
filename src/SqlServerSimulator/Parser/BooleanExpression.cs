@@ -3934,6 +3934,8 @@ internal abstract partial class BooleanExpression : ExpressionNode
             var rightType = this.Right.GetSqlType(batch, resolveColumnType);
             if (UndeclaredParameterDeduction.NoteLike(this.Left, leftType, this.Right, rightType))
                 return;
+            if (leftType is EncryptedSqlType || rightType is EncryptedSqlType)
+                throw SimulatedSqlException.IncompatibleDataTypesInOperator(SqlType.OperandName(leftType, this.Left), SqlType.OperandName(rightType, this.Right), "like");
             RejectUncomparableLikeArgument(leftType, 1);
             RejectUncomparableLikeArgument(rightType, 2);
             // An image matched against a string, either way round, refuses the

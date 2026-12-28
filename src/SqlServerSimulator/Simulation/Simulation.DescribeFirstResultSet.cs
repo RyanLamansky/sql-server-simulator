@@ -213,6 +213,9 @@ partial class Simulation
             // A float16 vector describes as the varchar(max) text real sends
             // every client for it (probed 2026-09-29 against SQL Server 2025).
             VectorSqlType { IsFloat16: true } => Float16DescribeType,
+            // Ciphertext, whatever it is of (probed 2026-12-28 against SQL
+            // Server 2025).
+            EncryptedSqlType encrypted => encrypted.Carrier,
             var declared => declared,
         };
         var numeric = type is DecimalSqlType && result.ColumnReportsNumeric is { } spelled && spelled[index];

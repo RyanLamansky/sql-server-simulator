@@ -589,8 +589,8 @@ internal sealed class AggregateExpression : Expression
         // An operand MAX / MIN can't order is refused as the statement
         // compiles, over an empty table too (probed 2026-10-19 against SQL
         // Server 2025).
-        if (operandType.IsIncomparable || operandType is BitSqlType)
-            throw Aggregator.MinMaxRejection(operandType, operatorName);
+        if (operandType.IsUnorderable || operandType is BitSqlType)
+            throw Aggregator.MinMaxRejection(operandType, operatorName, this.Operand);
         StringScalars.RequireSettledCollation(operandType, operatorName);
         return operandType;
     }
@@ -617,7 +617,7 @@ internal sealed class AggregateExpression : Expression
         foreach (var item in this.OrderBy ?? [])
         {
             if (item.Expr?.GetSqlType(batch, resolveColumnType) is { IsIncomparable: true } keyType)
-                throw Selection.NotComparableInClause(keyType, "ORDER BY");
+                throw Selection.NotComparableInClause(keyType, "ORDER BY", item.Expr);
         }
         return resultType;
     }

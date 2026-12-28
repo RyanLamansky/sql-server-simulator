@@ -62,7 +62,7 @@ internal sealed class UserFunctionCall(ScalarFunction function, Expression?[] ar
         for (var i = 0; i < this.arguments.Length && i < this.function.Parameters.Length; i++)
         {
             if (this.arguments[i] is { } argument and not TableValuedArgument)
-                AssignmentRules.RequireAssignable(argument, argument.GetSqlType(batch, resolveColumnType), this.function.Parameters[i].Type);
+                AssignmentRules.RequireAssignable(argument, argument.GetSqlType(batch, resolveColumnType), batch.Connection.Simulation.ArgumentType(batch, this.function, this.function.Parameters[i]));
         }
         return this.function.ReturnType;
     }
@@ -102,7 +102,7 @@ internal sealed class UserFunctionCall(ScalarFunction function, Expression?[] ar
                 continue;
             }
             var raw = argExpr.Run(runtime);
-            values[i] = raw.CoerceTo(this.function.Parameters[i].Type);
+            values[i] = raw.CoerceTo(runtime.Batch.Connection.Simulation.ArgumentType(runtime.Batch, this.function, this.function.Parameters[i]));
         }
 
         // DEFAULT slots are signaled by a sentinel: marking the argument null

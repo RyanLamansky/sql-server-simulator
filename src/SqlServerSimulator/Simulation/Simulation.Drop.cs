@@ -75,6 +75,8 @@ partial class Simulation
                 return TryParseDropMasterKey(context);
             case UnquotedString certificateWord when certificateWord.Value.Equals("CERTIFICATE", StringComparison.OrdinalIgnoreCase):
                 return TryParseDropCertificate(context);
+            case ReservedKeyword { Keyword: Keyword.Column }:
+                return TryParseDropColumnKey(context);
             case UnquotedString symmetricWord when symmetricWord.Value.Equals("SYMMETRIC", StringComparison.OrdinalIgnoreCase):
                 return TryParseDropSymmetricKey(context);
             case UnquotedString asymmetricWord when asymmetricWord.Value.Equals("ASYMMETRIC", StringComparison.OrdinalIgnoreCase):

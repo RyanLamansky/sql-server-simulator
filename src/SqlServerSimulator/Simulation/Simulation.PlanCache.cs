@@ -376,7 +376,10 @@ public sealed partial class Simulation
         }
         try
         {
-            return command.ParameterDeclaration ?? SqlClientParameterDeclaration(parameters);
+            var declaration = command.ParameterDeclaration ?? SqlClientParameterDeclaration(parameters);
+            return command.Connection is { Simulation.DeclaresColumnEncryption: true }
+                ? declaration + EncryptionSignature(parameters.Cast<SimulatedDbParameter>().Select(static parameter => (parameter.ParameterName, parameter.Bound?.Type)))
+                : declaration;
         }
         catch (ArgumentException)
         {
@@ -384,6 +387,14 @@ public sealed partial class Simulation
             return null;
         }
     }
+
+    /// <summary>
+    /// Which of a batch's parameters came as ciphertext, and of what, which
+    /// their declarations don't say: a plan of theirs isn't one of the plain
+    /// ones'. Empty for none.
+    /// </summary>
+    private static string EncryptionSignature(IEnumerable<(string Name, SqlType? Type)> parameters) =>
+        string.Concat(parameters.Where(static parameter => parameter.Type is EncryptedSqlType).Select(static parameter => $"\0{parameter.Name} {parameter.Type}"));
 
     /// <summary>
     /// What a replayed statement gives back as it ends — the reads it counted,

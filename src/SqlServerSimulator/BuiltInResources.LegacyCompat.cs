@@ -153,6 +153,10 @@ internal static partial class BuiltInResources
         // sp_describe_undeclared_parameters: the parameter types ODBC's
         // SQLDescribeParam and JDBC's parameter metadata ask for.
         "sp_describe_undeclared_parameters",
+        // Always Encrypted: what a client asks of its parameters, and a
+        // module's looked at again.
+        "sp_describe_parameter_encryption",
+        "sp_refresh_parameter_encryption",
         // sp_refreshview / sp_refreshsqlmodule: rebind a module (a SELECT *
         // view frozen at CREATE, above all) to its sources' current shape.
         "sp_refreshview",
@@ -1207,7 +1211,7 @@ internal static partial class BuiltInResources
         || proc.StartsWith("sp_query_store_", StringComparison.Ordinal)
         || proc.StartsWith("sp_OA", StringComparison.Ordinal)
         || proc.StartsWith("sp_trace_", StringComparison.Ordinal)
-        || proc is "sp_add_trusted_assembly" or "sp_bindsession" or "sp_cursor" or "sp_cursorclose" or "sp_cursorexecute" or "sp_cursorfetch" or "sp_cursoropen" or "sp_cursoroption" or "sp_cursorprepare" or "sp_cursorprepexec" or "sp_cursorunprepare" or "sp_getschemalock" or "sp_releaseschemalock" or "sp_describe_first_result_set" or "sp_describe_undeclared_parameters" or "sp_drop_trusted_assembly" or "sp_execute" or "sp_executesql" or "sp_flush_log" or "sp_getbindtoken" or "sp_get_query_template" or "sp_prepare" or "sp_prepexec" or "sp_unprepare" or "sp_reset_connection" or "sp_server_diagnostics" or "sp_set_session_context" or "sp_testlinkedserver" or "sp_xml_preparedocument" or "sp_xml_removedocument";
+        || proc is "sp_add_trusted_assembly" or "sp_bindsession" or "sp_cursor" or "sp_cursorclose" or "sp_cursorexecute" or "sp_cursorfetch" or "sp_cursoropen" or "sp_cursoroption" or "sp_cursorprepare" or "sp_cursorprepexec" or "sp_cursorunprepare" or "sp_getschemalock" or "sp_releaseschemalock" or "sp_describe_first_result_set" or "sp_describe_parameter_encryption" or "sp_describe_undeclared_parameters" or "sp_drop_trusted_assembly" or "sp_execute" or "sp_executesql" or "sp_flush_log" or "sp_getbindtoken" or "sp_get_query_template" or "sp_prepare" or "sp_prepexec" or "sp_unprepare" or "sp_reset_connection" or "sp_server_diagnostics" or "sp_set_session_context" or "sp_testlinkedserver" or "sp_xml_preparedocument" or "sp_xml_removedocument";
 
     /// <summary>The system object with <paramref name="objectId"/>, if any.</summary>
     internal static bool TryResolveSystemObject(int objectId, out SystemObject system)

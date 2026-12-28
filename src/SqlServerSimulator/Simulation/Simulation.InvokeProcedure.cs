@@ -106,6 +106,12 @@ partial class Simulation
         if (procedure.ClrEntry is not null)
             this.RequireClrEnabled();
 
+        // A parameter its body compares with or writes to an encrypted column
+        // takes that column's ciphertext.
+        var encryption = this.EncryptionOf(outerBatch, procedure);
+        SqlType TypeOf(ProcedureParameter parameter) =>
+            encryption is not null && encryption.TryGetValue(parameter.Name, out var encrypted) ? encrypted.Of(parameter.Type) : parameter.Type;
+
         // Bind arguments to parameters. Positional args fill from the left;
         // named args do per-name lookup. Track which parameters are bound
         // so we can apply defaults / raise Msg 201 for unbound required.
@@ -120,6 +126,10 @@ partial class Simulation
         // spelled it (probed 2026-09-23).
         SimulatedSqlException BindingError(SimulatedSqlException error)
         {
+            // A client that calls the procedure itself is told to ask for its
+            // parameters' encryption again.
+            if (error.Number == 206 && encryption is not null && outerBatch.Parser.Command.CommandType == System.Data.CommandType.StoredProcedure)
+                error = SimulatedSqlException.IncorrectEncryptionMetadata(error);
             error.PreserveDiagnostics(0, attributionName);
             error.RaisedBindingArguments = true;
             return error;
@@ -208,7 +218,7 @@ partial class Simulation
             // against SQL Server 2025).
             if (param.Default is null && outerBatch.Connection.DescribedPaths is not null)
             {
-                boundValues[i] = SqlValue.Null(param.Type);
+                boundValues[i] = SqlValue.Null(TypeOf(param));
                 boundIsDefault[i] = false;
                 continue;
             }
@@ -225,7 +235,7 @@ partial class Simulation
             // 2026-09-30 against SQL Server 2025).
             try
             {
-                boundValues[i] = defaultValue.CoerceTo(param.Type);
+                boundValues[i] = defaultValue.CoerceTo(TypeOf(param));
             }
             catch (SimulatedSqlException conversion)
             {
@@ -271,7 +281,7 @@ partial class Simulation
             {
                 try
                 {
-                    AssignmentRules.RequireAssignable(arg.Value.Type, param.Type);
+                    AssignmentRules.RequireAssignable(arg.Value.Type, TypeOf(param));
                 }
                 catch (SimulatedSqlException clash)
                 {
@@ -280,7 +290,7 @@ partial class Simulation
             }
             // A CLR procedure's conversion failure carries state 1 (probed
             // 2026-09-28 against SQL Server 2025).
-            coercedValues[i] = BindParameterValue(arg.Value, param.Type, param.DeclaredMaxLength, attributionName, procedure.ClrEntry is null ? (byte)5 : (byte)1,
+            coercedValues[i] = BindParameterValue(arg.Value, TypeOf(param), param.DeclaredMaxLength, attributionName, procedure.ClrEntry is null ? (byte)5 : (byte)1,
                 sourceName: arg.IsNumericLiteral ? "numeric" : null);
         }
         if (unknownArgument is not null)
@@ -307,8 +317,8 @@ partial class Simulation
                 continue;
             }
             var coerced = coercedValues[i]
-                ?? BindParameterValue(boundValues[i]!.Value, param.Type, param.DeclaredMaxLength, attributionName, procedure.ClrEntry is null ? (byte)5 : (byte)1);
-            var slot = new VariableSlot(param.Type, declaredMaxLength: param.DeclaredMaxLength, SqlValue.Null(param.Type), parameter: null)
+                ?? BindParameterValue(boundValues[i]!.Value, TypeOf(param), param.DeclaredMaxLength, attributionName, procedure.ClrEntry is null ? (byte)5 : (byte)1);
+            var slot = new VariableSlot(TypeOf(param), declaredMaxLength: param.DeclaredMaxLength, SqlValue.Null(TypeOf(param)), parameter: null)
             {
                 SpelledNumeric = param.SpelledNumeric,
                 XmlSchemaCollection = param.XmlSchemaCollection,
@@ -419,6 +429,7 @@ partial class Simulation
                     ModuleDefinitionText = procedure.DefinitionText,
                     ModuleSchema = procedure.TemporaryBindingDatabase is null ? procedure.Schema : null,
                     ResultSetsSink = resultSetsSink,
+                    VariableEncryption = encryption,
                 };
                 for (var i = 0; i < procedure.Parameters.Length; i++)
                 {

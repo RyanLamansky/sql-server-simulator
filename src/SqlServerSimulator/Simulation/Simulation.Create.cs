@@ -81,6 +81,8 @@ partial class Simulation
                 return TryParseCreateMasterKey(context);
             case UnquotedString certificateWord when certificateWord.Value.Equals("CERTIFICATE", StringComparison.OrdinalIgnoreCase):
                 return TryParseCreateCertificate(context);
+            case ReservedKeyword { Keyword: Keyword.Column }:
+                return TryParseCreateColumnKey(context);
             case UnquotedString symmetricWord when symmetricWord.Value.Equals("SYMMETRIC", StringComparison.OrdinalIgnoreCase):
                 return TryParseCreateSymmetricKey(context);
             case UnquotedString asymmetricWord when asymmetricWord.Value.Equals("ASYMMETRIC", StringComparison.OrdinalIgnoreCase):
@@ -299,6 +301,8 @@ partial class Simulation
             // type name it can't find (probed 2026-10-02 against SQL Server 2025).
             if (Expression.IsUntypedNullLiteral(pending.Expression))
                 throw SimulatedSqlException.CannotFindDataType("NULL", pending.Index + 1);
+            if (context.Connection.Simulation.DeclaresColumnEncryption)
+                Parser.Expressions.Reference.RejectEncryptedArguments(pending.Expression, ResolveComputedReference, context.Batch);
             var resolvedType = pending.Expression.GetSqlType(context.Batch, ResolveComputedReference);
             // The column has to settle on one collation, as a projection does.
             if (UnresolvedCollation.On(resolvedType) is { } conflict)
@@ -2772,10 +2776,13 @@ partial class Simulation
         // MASKED WITH follows the type, COLLATE and SPARSE and precedes every
         // other clause (probed 2026-09-27 against SQL Server 2025).
         string? maskingFunctionText = null;
+        // So does ENCRYPTED WITH, which goes with no mask (probed 2026-12-28
+        // against SQL Server 2025).
+        ColumnEncryptionClause? encryption = null;
         var foreignKeysBefore = pendingForeignKeys?.Count ?? 0;
         var indexesBefore = pendingIndexes?.Count ?? 0;
         bool NothingButCollateOrSparseYet() =>
-            maskingFunctionText is null && identitySpec is null && !nullable.HasValue && defaultExpression is null
+            maskingFunctionText is null && encryption is null && identitySpec is null && !nullable.HasValue && defaultExpression is null
             && generatedAs == GeneratedAlwaysAsRow.None && !isRowGuidCol && inlineKeyKind is null && !inlineCheckSeen
             && inlineFkName is null && (pendingForeignKeys?.Count ?? 0) == foreignKeysBefore && (pendingIndexes?.Count ?? 0) == indexesBefore;
         while (true)
@@ -2785,7 +2792,10 @@ partial class Simulation
                 case UnquotedString { ContextualKeyword: ContextualKeyword.Masked } when NothingButCollateOrSparseYet():
                     maskingFunctionText = ParseMaskedWithClause(context);
                     continue;
-                case ReservedKeyword { Keyword: Keyword.Collate } when columnCollation is null && maskingFunctionText is null:
+                case UnquotedString encryptedWord when encryptedWord.Value.Equals("ENCRYPTED", StringComparison.OrdinalIgnoreCase) && NothingButCollateOrSparseYet():
+                    encryption = isTableType ? throw SimulatedSqlException.SyntaxErrorNearText("ENCRYPTED") : new(context);
+                    continue;
+                case ReservedKeyword { Keyword: Keyword.Collate } when columnCollation is null && maskingFunctionText is null && encryption is null:
                     // Column-level COLLATE clause. Validated against the
                     // recognized whitelist; the parsed name is stored as
                     // metadata on the HeapColumn for catalog-view round-trip
@@ -2908,7 +2918,7 @@ partial class Simulation
                 // SPARSE: a storage marker the row encoder has nothing to buy
                 // from (it already omits a NULL), validated once the type
                 // resolves. After IDENTITY it's Msg 102, as on real.
-                case UnquotedString { ContextualKeyword: ContextualKeyword.Sparse } when !isSparse && identitySpec is null && maskingFunctionText is null && !isTableType && !context.RefusesSparseColumns:
+                case UnquotedString { ContextualKeyword: ContextualKeyword.Sparse } when !isSparse && identitySpec is null && maskingFunctionText is null && encryption is null && !isTableType && !context.RefusesSparseColumns:
                     isSparse = true;
                     context.MoveNextOptional();
                     continue;
@@ -3134,7 +3144,7 @@ partial class Simulation
         {
             if (actualNullable)
                 throw SimulatedSqlException.IdentityOnNullableColumn(columnName.Value, tableName);
-            if (!IdentityState.IsIdentityType(resolvedType))
+            if (!IdentityState.IsIdentityType(resolvedType) || encryption is not null)
                 throw SimulatedSqlException.IdentityInvalidType(columnName.Value);
             // An ALTER TABLE over a table with an identity column counts them
             // as it runs, so one a batch only compiles adds a second without
@@ -3199,6 +3209,14 @@ partial class Simulation
             if (!context.Batch.IsSkipping && SqlType.RefusesCollation(resolvedType, resolvedCollation))
                 throw SimulatedSqlException.LegacyLobCollationNotSupported(columnName.Value, resolvedType, resolvedCollation, state: 1);
             resolvedType = resolvedType.WithCollation(resolvedCollation, Coercibility.Implicit);
+        }
+        if (encryption is { } encrypts)
+        {
+            resolvedType = encrypts.Encrypt(context.Batch, ColumnKeyDatabase(context, tableName, isTableVariable), columnName.Value, resolvedType, aliasType);
+            if (isRowGuidCol)
+                throw SimulatedSqlException.ClauseNotSupportedForEncryptedColumns("ROWGUID", 4);
+            if (defaultExpression is not null)
+                throw SimulatedSqlException.DefaultOnEncryptedColumn(columnName.Value, tableName);
         }
 
         // A DEFAULT takes its column's type as an assignment does (probed
@@ -3825,6 +3843,8 @@ partial class Simulation
 
         try
         {
+            if (batch.Connection.Simulation.DeclaresColumnEncryption)
+                Parser.Expressions.Reference.RejectEncryptedArguments(predicate, ResolveColumnType, batch);
             predicate.Bind(batch, ResolveColumnType);
         }
         catch (SimulatedSqlException error) when (error.Number != 207)
@@ -4237,6 +4257,7 @@ partial class Simulation
                 // determinism / precision gate CREATE INDEX applies.
                 if (column.Computed is not null && !column.IsPersisted && pending.Kind == KeyConstraintKind.PrimaryKey)
                     throw SimulatedSqlException.ComputedColumnPkRequiresPersisted(column.Name, tableName);
+                RejectRandomizedKeyColumn(column, tableName, viaConstraint: true);
                 // A vector or json key is refused with the constraint's own Msg
                 // 1750 after it (probed 2026-09-26 against SQL Server 2025).
                 if (column.Type is VectorSqlType or JsonSqlType or ClrUdtSqlType { Udt.IsByteOrdered: false })
@@ -5036,6 +5057,9 @@ partial class Simulation
         {
             var child = childTable.Columns[childOrdinals[i]];
             var parent = referencedTable.Columns[referencedOrdinals[i]];
+            var (childScheme, parentScheme) = (child.Type as EncryptedSqlType, parent.Type as EncryptedSqlType);
+            if (childScheme is null ? parentScheme is not null : parentScheme is null || !childScheme.SharesSchemeWith(parentScheme))
+                throw SimulatedSqlException.FollowedByConstraintNotCreated(SimulatedSqlException.ForeignKeyEncryptionMismatch(referencedTable.Name, parent.Name, childTable.Name, child.Name, foreignKeyName));
             var number = child.SystemTypeId != parent.SystemTypeId || (child.SystemTypeId == 240 && child.Type != parent.Type) ? 1778
                 : BuiltInResources.GetSysColumnMetadata(child) != BuiltInResources.GetSysColumnMetadata(parent) ? 1753
                 : SqlType.IsCollatedString(child.Type) && !string.Equals(child.Type.Collation?.Name, parent.Type.Collation?.Name, StringComparison.OrdinalIgnoreCase) ? 1757

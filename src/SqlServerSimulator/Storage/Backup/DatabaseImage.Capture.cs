@@ -834,7 +834,7 @@ partial class DatabaseImage
         }
         else
         {
-            _ = sql.Append(TypeSql(column.Type, column.SpelledNumeric));
+            _ = sql.Append(TypeSql(column.PlainType, column.SpelledNumeric));
         }
         if (column.IsColumnSet)
         {
@@ -854,6 +854,12 @@ partial class DatabaseImage
             _ = sql.Append(" ROWGUIDCOL");
         if (column.IsSparse)
             _ = sql.Append(" SPARSE");
+        if (column.Type is EncryptedSqlType encrypted)
+        {
+            _ = sql.Append(" ENCRYPTED WITH (COLUMN_ENCRYPTION_KEY = ").Append(Quote(encrypted.Key.Name))
+                .Append(", ENCRYPTION_TYPE = ").Append(encrypted.EncryptionTypeName)
+                .Append(", ALGORITHM = '").Append(EncryptedSqlType.AlgorithmName).Append("')");
+        }
         _ = sql.Append(column.Nullable ? " NULL" : " NOT NULL");
     }
 

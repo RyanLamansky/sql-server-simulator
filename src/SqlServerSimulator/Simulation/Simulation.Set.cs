@@ -1069,7 +1069,9 @@ partial class Simulation
         // dimension count is refused compiling the batch (probed 2026-09-29
         // against SQL Server 2025).
         if (context.Batch.IsSkipping && assignOp == '=' && slot.DeclaredType is VectorSqlType && rhs is VariableReference)
+        {
             AssignmentRules.RequireAssignable(rhs, rhs.GetSqlType(context.Batch, NoColumnTypeResolver), slot.DeclaredType);
+        }
 
         // Any other value whose type the batch can settle while compiling is
         // judged then too, so a refused one stops the whole batch before it
@@ -1078,7 +1080,10 @@ partial class Simulation
         // the batch has yet to create defers to its run, as real's statement
         // does.
         else if (context.Batch.IsSkipping && assignOp == '=' && StaticTypeOrNull(rhs, context.Batch) is { } staticType)
+        {
+            EncryptionDeduction.NoteAssigned(variableToken.Value, slot, slot.DeclaredType, rhs, staticType);
             AssignmentRules.RequireAssignable(rhs, staticType, slot.DeclaredType);
+        }
         if (context.Batch.IsSkipping)
             return true;
         var assignedExpr = assignOp == '='

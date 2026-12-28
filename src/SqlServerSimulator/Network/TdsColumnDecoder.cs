@@ -156,11 +156,120 @@ internal static class TdsColumnDecoder
             throw new NotSupportedException("The network listener does not decode a table name in a legacy-LOB client value column.");
     }
 
+    /// <summary>
+    /// Reads what follows an encrypted RPC parameter's value — the plain
+    /// type's TYPE_INFO, then how it was encrypted and by which key — and
+    /// answers the parameter holding the value as that key's ciphertext (as
+    /// SqlClient sends it, captured 2026-12-28).
+    /// </summary>
+    public static TdsRpcParameter ReadEncryptedParameter(TdsValueReader reader, SimulatedDbConnection connection, TdsRpcParameter parameter)
+    {
+        var plain = ReadColumnMetadata(reader, connection).DeclaredType(connection.CurrentDatabase.Collation);
+        _ = reader.ReadByte(); // the algorithm, 2
+        var randomized = reader.ReadByte() == 2;
+        var (databaseId, keyId) = ((int)reader.ReadUInt32(), (int)reader.ReadUInt32());
+        _ = reader.ReadBytes(4 + 8 + 1); // the key's version and metadata version, then the normalization's
+        var type = FindKey(connection, databaseId, keyId).TypeOf(plain, randomized);
+        return new TdsRpcParameter(parameter.Name, parameter.IsOutput, System.Data.DbType.Binary, parameter.Value is byte[] bytes ? SqlValue.FromCiphertext(type, bytes) : SqlValue.Null(type)) { IsDefault = parameter.IsDefault };
+    }
+
+    /// <summary>
+    /// Reads an encrypted bulk column's encryption: the ordinal of its key
+    /// among those ahead of the columns, its plain type and how it was
+    /// encrypted, which has to be how <paramref name="target"/>, the column it
+    /// goes to, is.
+    /// </summary>
+    public static EncryptedSqlType ReadColumnEncryption(TdsValueReader reader, SimulatedDbConnection connection, HeapColumn? target)
+    {
+        _ = reader.ReadUInt16();
+        _ = reader.ReadUInt32();
+        var plain = ReadColumnMetadata(reader, connection).DeclaredType(connection.CurrentDatabase.Collation);
+        _ = reader.ReadByte();
+        var randomized = reader.ReadByte() == 2;
+        _ = reader.ReadByte();
+        return target?.Type is EncryptedSqlType encrypted
+            ? encrypted.Key.TypeOf(plain, randomized)
+            : throw SimulatedSqlException.OperandTypeClash(plain.SqlServerName + " encrypted", target?.Type.SqlServerName ?? "varbinary");
+    }
+
+    /// <summary>Reads past the keys a bulk load's metadata lists ahead of its columns, without the protections a server's lists.</summary>
+    public static void SkipColumnKeys(TdsValueReader reader)
+    {
+        for (var left = reader.ReadUInt16(); left > 0; left--)
+        {
+            _ = reader.ReadBytes(4 + 4 + 4 + 8);
+            if (reader.ReadByte() != 0)
+                throw new InvalidDataException("A bulk load's column encryption key names protections, which only a server sends.");
+        }
+    }
+
+    private static Schemas.ColumnEncryptionKey FindKey(SimulatedDbConnection connection, int databaseId, int keyId)
+    {
+        foreach (var (_, database) in connection.Simulation.Databases)
+        {
+            if (database.Id != databaseId)
+                continue;
+            foreach (var (_, key) in database.EncryptionKeys.ColumnEncryptionKeys)
+            {
+                if (key.Id == keyId)
+                    return key;
+            }
+        }
+        throw SimulatedSqlException.IncorrectEncryptionMetadata(SimulatedSqlException.ColumnKeyNotFound("column encryption key", keyId.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+    }
+
     /// <summary>One column's TYPE_INFO and its per-value decoder.</summary>
     public sealed class Column(byte token, int declaredOrMax, byte precision, byte scale, Encoding? encoding, (string Database, string Schema, string Type) udt = default, SimulatedDbConnection? connection = null)
     {
         /// <summary>The column's place in a bulk load, 1-based, which holds each value to the length its metadata declares; 0 elsewhere.</summary>
         public int BulkOrdinal;
+
+        public bool IsBinary => token is 0xA5 or 0xAD;
+
+        /// <summary>The type the TYPE_INFO declares, of the kinds Always Encrypted takes, a string's in <paramref name="collation"/>.</summary>
+        public SqlType DeclaredType(Collation collation) => (token, declaredOrMax) switch
+        {
+            (0x24, _) => SqlType.UniqueIdentifier,
+            (0x26, 1) => SqlType.TinyInt,
+            (0x26, 2) => SqlType.SmallInt,
+            (0x26, 4) => SqlType.Int32,
+            (0x26, 8) => SqlType.BigInt,
+            (0x28, _) => SqlType.Date,
+            // SqlClient names the fixed-length form of a bulk column's.
+            (0x30, _) => SqlType.TinyInt,
+            (0x32, _) => SqlType.Bit,
+            (0x34, _) => SqlType.SmallInt,
+            (0x38, _) => SqlType.Int32,
+            (0x3A, _) => SqlType.SmallDateTime,
+            (0x3B, _) => SqlType.Real,
+            (0x3C, _) => SqlType.Money,
+            (0x3D, _) => SqlType.DateTime,
+            (0x3E, _) => SqlType.Float,
+            (0x7A, _) => SqlType.SmallMoney,
+            (0x7F, _) => SqlType.BigInt,
+            (0x29, _) => SqlType.GetTime(scale),
+            (0x2A, _) => SqlType.GetDateTime2(scale),
+            (0x2B, _) => SqlType.GetDateTimeOffset(scale),
+            (0x68, _) => SqlType.Bit,
+            (0x6A or 0x6C, _) => SqlType.GetDecimal(precision, scale),
+            (0x6D, 4) => SqlType.Real,
+            (0x6D, 8) => SqlType.Float,
+            (0x6E, 4) => SqlType.SmallMoney,
+            (0x6E, 8) => SqlType.Money,
+            (0x6F, 4) => SqlType.SmallDateTime,
+            (0x6F, 8) => SqlType.DateTime,
+            (0xA5, _) => VarbinarySqlType.Get(Length(declaredOrMax)),
+            (0xA7, _) => VarcharSqlType.Get(Length(declaredOrMax), collation, Coercibility.CoercibleDefault),
+            (0xAD, _) => BinarySqlType.Get(declaredOrMax),
+            (0xAF, _) => CharSqlType.Get(declaredOrMax, collation, Coercibility.CoercibleDefault),
+            (0xE7, _) => NVarcharSqlType.Get(declaredOrMax == PlpLength ? SqlType.MaxLengthSentinel : declaredOrMax / 2, collation, Coercibility.CoercibleDefault),
+            (0xEF, _) => NCharSqlType.Get(declaredOrMax / 2, collation, Coercibility.CoercibleDefault),
+            _ => throw new InvalidDataException($"TDS type token 0x{token:X2} of length {declaredOrMax} isn't one an encrypted value has."),
+        };
+
+        private const int PlpLength = 0xFFFF;
+
+        private static int Length(int declared) => declared == PlpLength ? SqlType.MaxLengthSentinel : declared;
 
         /// <summary>Whether the column is a <c>varchar</c> whose metadata names no collation.</summary>
         public bool HasNoCollation;

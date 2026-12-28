@@ -331,6 +331,7 @@ partial class Simulation
             ? new BatchContext(command, variables, new ProcFrame(frame.ProcedureName, frame.IsDynamicSql))
             : new BatchContext(command, variables);
         compile.DescribedParameters = executing.DescribedParameters;
+        compile.VariableEncryption = executing.VariableEncryption;
         if (executing.TableVariables is { } tableVariables)
         {
             foreach (var (name, table) in tableVariables)

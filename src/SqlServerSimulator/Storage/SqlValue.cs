@@ -269,6 +269,13 @@ internal readonly partial struct SqlValue : IEquatable<SqlValue>, IComparable<Sq
         return new(type, 0, value, isNull: false);
     }
 
+    /// <summary>Non-NULL ciphertext of an Always Encrypted column's type, held by reference as <see cref="FromVarbinary(byte[])"/> holds its own.</summary>
+    public static SqlValue FromCiphertext(EncryptedSqlType type, byte[] value)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        return new(type, 0, value, isNull: false);
+    }
+
     /// <summary>Non-NULL SQL deprecated <c>text</c> value of the server's default collation; same in-memory shape as <see cref="FromVarchar(string)"/>.</summary>
     public static SqlValue FromText(string value) => FromText(SqlType.Text, value);
 
@@ -892,7 +899,7 @@ internal readonly partial struct SqlValue : IEquatable<SqlValue>, IComparable<Sq
         ? throw new InvalidOperationException("Value is NULL.")
         : this.Type is RowVersionSqlType
             ? RowVersionToBytes(this.primitive)
-            : this.Type is not (VarbinarySqlType or BinarySqlType or ImageSqlType)
+            : this.Type is not (VarbinarySqlType or BinarySqlType or ImageSqlType or EncryptedSqlType)
                 ? throw new InvalidOperationException($"Value is {this.Type}, not varbinary, binary, image, or rowversion.")
                 : (byte[])this.reference!;
 
@@ -1309,6 +1316,8 @@ internal readonly partial struct SqlValue : IEquatable<SqlValue>, IComparable<Sq
                 SqlTypeCategory.Other => this.Type switch
                 {
                     VarbinarySqlType or BinarySqlType or ImageSqlType => WithoutTrailingZeros(this.AsBytes).SequenceCompareTo(WithoutTrailingZeros(other.AsBytes)),
+                    // An index's order alone, which no query sees.
+                    EncryptedSqlType => this.AsBytes.AsSpan().SequenceCompareTo(other.AsBytes),
                     RowVersionSqlType => this.primitive.CompareTo(other.primitive),
                     // OrdPath's defining property: unsigned bytewise order equals
                     // depth-first tree order, so hierarchyid comparison is a memcmp.

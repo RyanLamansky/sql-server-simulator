@@ -122,9 +122,10 @@ internal sealed class ColLength : Expression
         }
         foreach (var col in columns ?? [])
         {
-            // The width sys.columns.max_length reports.
+            // The width sys.columns.max_length reports, an encrypted column's
+            // its ciphertext's (probed 2026-12-28 against SQL Server 2025).
             if (MultiPartName.Same(names, col.Name, colNameStr))
-                return SqlValue.FromInt16(BuiltInResources.GetSysColumnMetadata(col).MaxLength);
+                return SqlValue.FromInt16(col.Type is EncryptedSqlType encrypted ? (short)encrypted.CipherLength : BuiltInResources.GetSysColumnMetadata(col).MaxLength);
         }
         return SqlValue.Null(SqlType.SmallInt);
     }

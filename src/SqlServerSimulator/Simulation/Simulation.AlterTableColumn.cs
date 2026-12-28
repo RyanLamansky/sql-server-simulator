@@ -529,6 +529,8 @@ partial class Simulation
                 scope.AddRange(heapColumns);
                 RejectNondeterministicPersisted(batch.Parser, scope, pc.Name, table.Name, pc.Definition);
             }
+            if (batch.Connection.Simulation.DeclaresColumnEncryption)
+                Parser.Expressions.Reference.RejectEncryptedArguments(pc.Expression, ResolveReference, batch);
             var computedType = pc.Expression.GetSqlType(batch, ResolveReference);
             var inferredNullable = pc.Expression.ResultIsNullable(new NullabilityContext(batch, ResolveReferenceNullable, ResolveReference));
             Parser.Expressions.Reference.MarkNumericSpelled(pc.Expression, name =>
@@ -1089,6 +1091,7 @@ partial class Simulation
             : null;
         if (maskingFunctionText is not null && context.Token is UnquotedString { ContextualKeyword: ContextualKeyword.Sparse })
             throw SimulatedSqlException.SyntaxErrorNear(context);
+        ColumnEncryptionClause? encryption = maskingFunctionText is null && IsKeyWord(context.Token, "ENCRYPTED") ? new(context) : null;
 
         bool? nullable = null;
         switch (context.Token)
@@ -1182,6 +1185,18 @@ partial class Simulation
                 throw SimulatedSqlException.CannotCreateSparseColumn(columnName, table.Name);
         }
 
+        if (encryption is not null || existingCol.Type is EncryptedSqlType)
+        {
+            newType = AlteredEncryptedType(
+                context.Batch,
+                existingCol,
+                SqlType.IsCollatedString(newType)
+                    ? newType.WithCollation((newCollationName is null ? null : Collation.TryGet(newCollationName)) ?? context.Batch.CurrentDatabase.Collation, Coercibility.Implicit)
+                    : newType,
+                encryption,
+                aliasType);
+        }
+
         // A change no CAST could make is Msg 206, rows or not (probed
         // 2026-10-01 against SQL Server 2025: date to int, int to date, int to
         // uniqueidentifier).
@@ -1212,7 +1227,7 @@ partial class Simulation
         }
         else
         {
-            newCollationStored = null;
+            newCollationStored = newType is EncryptedSqlType { Collation: not null } ? newCollationName : null;
         }
 
         // Identity preservation: ALTER COLUMN keeps the IdentityState alive
@@ -1248,6 +1263,8 @@ partial class Simulation
             (VarcharSqlType before, VarcharSqlType after) => before.length > 0 && after.length > before.length,
             (NVarcharSqlType before, NVarcharSqlType after) => before.length > 0 && after.length > before.length,
             (VarbinarySqlType before, VarbinarySqlType after) => before.length > 0 && after.length > before.length,
+            // Its ciphertext stays as it is.
+            (EncryptedSqlType, EncryptedSqlType) => true,
             _ => false,
         };
         var keyBlocks = isTypeChange || (isSizeChange && (!isVariableLengthGrowth || table.IsMemoryOptimized)) || (existingCol.Nullable && !newNullable);

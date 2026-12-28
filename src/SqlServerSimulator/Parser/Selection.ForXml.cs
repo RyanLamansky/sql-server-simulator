@@ -304,6 +304,8 @@ partial class Selection
         {
             if (type is SpatialSqlType or ClrUdtSqlType)
                 throw SimulatedSqlException.ForXmlClrType();
+            if (type is EncryptedSqlType)
+                throw SimulatedSqlException.ClauseNotSupportedForEncryptedColumns("FOR XML", 1);
         }
         // The TYPE option makes the result a typed xml value instead of the
         // string form: one unnamed xml column (probe-confirmed on the wire),

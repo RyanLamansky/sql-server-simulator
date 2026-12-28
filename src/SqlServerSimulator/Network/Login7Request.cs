@@ -34,6 +34,9 @@ internal sealed class Login7Request
     /// </summary>
     public byte DataClassificationVersion;
 
+    /// <summary>Whether the client takes Always Encrypted columns with what it needs to decrypt them (feature 0x04).</summary>
+    public bool ColumnEncryption;
+
     /// <summary>
     /// The JSON support version the client's feature extension asked for
     /// (<c>FEATUREEXT_JSONSUPPORT</c>, 0x0D), 0 when it asked for none.
@@ -147,6 +150,11 @@ internal sealed class Login7Request
                     request.SessionRecovery = true;
                     if (length != 0)
                         ReadRecovery(data, request);
+                    break;
+                // Any version but none is answered with 1, the highest a server
+                // without an enclave has; none closes the connection, as below.
+                case 0x04:
+                    request.ColumnEncryption = data is [not 0, ..] ? true : throw new InvalidDataException("LOGIN7 column encryption feature asks for no version.");
                     break;
                 // Real closes the connection on a version of none, or of more
                 // than its one byte (probed 2026-12-28 against SQL Server 2025).

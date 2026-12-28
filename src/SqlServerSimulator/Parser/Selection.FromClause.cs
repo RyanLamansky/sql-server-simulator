@@ -1164,6 +1164,8 @@ internal sealed partial class Selection
     private static FromSource ParseSingleFromSource(ParserContext context, QueryScope scope)
     {
         var source = WithColumnNames(context, ParseSingleFromSourceCore(context, scope));
+        if (EncryptionDeduction.Current is not null && source.LateralPlan?.ProjectionExpressions is { } projected)
+            EncryptionDeduction.NoteDerivedSource(source.Qualifier, source.ColumnNames, column => column < projected.Length ? [projected[column]] : []);
         if (source.BackingTable is { } readTable && context.Batch.Connection.Simulation.DeclaresSecurityPolicies)
             RowSecurity.BindAtCompile(context.Batch, readTable);
         // FOR SYSTEM_TIME belongs straight after a table's or view's name, so

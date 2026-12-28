@@ -228,7 +228,7 @@ partial class Simulation
         string firstName = "objname")
     {
         RequireSystemProcedureShape(procedureName, arguments, secondName is null ? [firstName] : [firstName, secondName],
-            required: procedureName is "sp_depends" or "sp_helpconstraint" or "sp_helpindex" or "sp_helpstats" or "sp_helptext" or "sp_helptrigger" or "sp_recompile" or "sp_refreshsqlmodule" or "sp_refreshview" ? 1 : 0);
+            required: procedureName is "sp_depends" or "sp_helpconstraint" or "sp_helpindex" or "sp_helpstats" or "sp_helptext" or "sp_helptrigger" or "sp_recompile" or "sp_refresh_parameter_encryption" or "sp_refreshsqlmodule" or "sp_refreshview" ? 1 : 0);
         string? first = null, second = null;
         var positional = 0;
         foreach (var arg in arguments)
@@ -648,7 +648,7 @@ partial class Simulation
         ("sp_dropdevice", 15012) => ("SIOIII", "S", 1),
         ("sp_dropmessage", 15179) => ("IIIISIISBIC", "S", 1),
         ("sp_droptype", 15036) => ("SI", "S", 1),
-        ("sp_refreshsqlmodule" or "sp_refreshview", 15165) => ("SIISII", "SXS", 15165),
+        ("sp_refresh_parameter_encryption" or "sp_refreshsqlmodule" or "sp_refreshview", 15165) => ("SIISII", "SXS", 15165),
         ("sp_spaceused", 15009) => ("IIISIISI", "", 1),
         ("sp_unbindefault", 15148) => ("OSSIIIISSIIBISIIC", "S", 1),
         ("sp_unbindefault", 15236) => ("OSSIIIISSII", "S", 1),
@@ -741,7 +741,7 @@ partial class Simulation
         // sp_executesql's own missing statement is at line 1 (probed
         // 2026-10-02 against SQL Server 2025).
         ("sp_executesql", 201) => (1, null),
-        ("sp_describe_first_result_set" or "sp_describe_undeclared_parameters", 201 or 214 or 11552) => (1, null),
+        ("sp_describe_first_result_set" or "sp_describe_parameter_encryption" or "sp_describe_undeclared_parameters", 201 or 214 or 11552) => (1, null),
         ("sp_execute" or "sp_prepare" or "sp_prepexec" or "sp_unprepare" or "sp_cursorunprepare", 201) => (1, null),
         // The extended procedures report every error at line 1 (probed
         // 2026-10-04 against SQL Server 2025).
@@ -841,8 +841,8 @@ partial class Simulation
         ("sp_helptrigger", 15305) => (30, null),
         ("sp_helpuser", 15198) => (142, null),
         ("sp_recompile", 15165) => (18, null),
-        ("sp_refreshsqlmodule" or "sp_refreshview", 15165) => (62, "sys.sp_refreshsqlmodule_internal"),
-        ("sp_refreshsqlmodule" or "sp_refreshview", 208) => (85, "sys.sp_refreshsqlmodule_internal"),
+        ("sp_refresh_parameter_encryption" or "sp_refreshsqlmodule" or "sp_refreshview", 15165) => (62, "sys.sp_refreshsqlmodule_internal"),
+        ("sp_refresh_parameter_encryption" or "sp_refreshsqlmodule" or "sp_refreshview", 208) => (85, "sys.sp_refreshsqlmodule_internal"),
         ("sp_rename", _) when exception.SystemProcedureLine is { } renameLine => (renameLine, null),
         ("sp_rename", 297) => (502, null),
         ("sp_rename", 15225) => (637, null),

@@ -119,11 +119,14 @@ internal abstract partial class SqlType
     /// True for the types real can't compare, sort or group at all: the
     /// always-LOB types <see cref="IsLob"/> marks, <c>vector</c>, which is
     /// stored in-row but has no ordering either, and a CLR user-defined type
-    /// not marked <c>IsByteOrdered</c>. The DISTINCT, set-operator,
+    /// not marked <c>IsByteOrdered</c>, and a randomized ciphertext. The DISTINCT, set-operator,
     /// sort, grouping and hash-key gates read this rather than
     /// <see cref="IsLob"/>.
     /// </summary>
-    public bool IsIncomparable => this.IsLob || this is VectorSqlType or ClrUdtSqlType { Udt.IsByteOrdered: false };
+    public bool IsIncomparable => this.IsLob || this is VectorSqlType or ClrUdtSqlType { Udt.IsByteOrdered: false } or EncryptedSqlType { Randomized: true };
+
+    /// <summary>Whether nothing sorts the type's values, which a deterministic ciphertext's equal ones don't change.</summary>
+    public bool IsUnorderable => this.IsIncomparable || this is EncryptedSqlType;
 
     /// <summary>
     /// The three deprecated always-LOB types, which carry rejections the other
@@ -256,6 +259,7 @@ internal abstract partial class SqlType
         _ when this == BigInt => 127,
         VarbinarySqlType => 165,
         VectorSqlType => 165,
+        EncryptedSqlType encrypted => encrypted.Plain.SystemTypeId,
         VarcharSqlType => 167,
         BinarySqlType => 173,
         CharSqlType => 175,

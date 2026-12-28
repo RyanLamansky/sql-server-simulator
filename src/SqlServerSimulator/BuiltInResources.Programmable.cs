@@ -127,6 +127,11 @@ internal static partial class BuiltInResources
             // The element type's id, as sys.columns carries it: 0 for float32,
             // 1 for float16 (probed 2026-10-02 against SQL Server 2025).
             new("vector_base_type", SqlType.TinyInt, null, true),
+            new("encryption_type", SqlType.Int32, null, true),
+            new("encryption_type_desc", NVarcharSqlType.Get(64, Collation.Catalog, Coercibility.Implicit), 64, true),
+            new("encryption_algorithm_name", SystemNameSqlType.Get(Collation.Catalog, Coercibility.Implicit), 128, true),
+            new("column_encryption_key_id", SqlType.Int32, null, true),
+            new("column_encryption_key_database_name", SqlType.SystemName, 128, true),
         ];
         SysP("parameters", parameterColumns, ["object_id"], EnumerateParameters);
 
@@ -139,7 +144,12 @@ internal static partial class BuiltInResources
         // The two views over a union of parameter rows read the name as the
         // nvarchar(128) a union makes of a sysname (probed 2026-10-18 against
         // SQL Server 2025).
-        var unionParameterColumns = Array.ConvertAll(parameterColumns, static column => column.Name == "name" ? column.WithType(nvarchar128Baseline) : column);
+        var unionParameterColumns = Array.ConvertAll(parameterColumns, static column => column.Name switch
+        {
+            "name" or "column_encryption_key_database_name" => column.WithType(nvarchar128Baseline),
+            "encryption_algorithm_name" => column.WithType(nvarchar128Catalog),
+            _ => column,
+        });
         SysP("all_parameters", unionParameterColumns, ["object_id"], static (batch, database, filter) =>
             EnumerateParameters(batch, database, filter).Concat(EnumerateSystemParameters(filter)));
         SysP("system_parameters", unionParameterColumns, ["object_id"], static (_, _, filter) => EnumerateSystemParameters(filter));
@@ -1253,6 +1263,7 @@ internal static partial class BuiltInResources
                     SqlValue.Null(SqlType.Int32),
                     SqlValue.Null(SqlType.NVarchar),
                     SqlValue.Null(SqlType.TinyInt),
+                    .. EncryptionCells(null),
                 ];
             }
         }
@@ -1297,6 +1308,7 @@ internal static partial class BuiltInResources
                 if (hasIdFilter && proc.ObjectId != wantObjectId)
                     continue;
                 var procObjectId = SqlValue.FromInt32(proc.ObjectId);
+                var encryption = batch.Connection.Simulation.EncryptionOf(batch, proc);
                 for (var i = 0; i < proc.Parameters.Length; i++)
                 {
                     var param = proc.Parameters[i];
@@ -1330,6 +1342,7 @@ internal static partial class BuiltInResources
                         VectorDims(param.Type),
                         VectorDesc(param.Type),
                         VectorTypeId(param.Type),
+                        .. EncryptionCells(encryption?.GetValueOrDefault(param.Name)),
                     ];
                 }
             }
@@ -1374,8 +1387,10 @@ internal static partial class BuiltInResources
                         VectorDims(returnType),
                         VectorDesc(returnType),
                         VectorTypeId(returnType),
+                        .. EncryptionCells(null),
                     ];
                 }
+                var fnEncryption = batch.Connection.Simulation.EncryptionOf(batch, fn);
                 for (var i = 0; i < fn.Parameters.Length; i++)
                 {
                     var p = fn.Parameters[i];
@@ -1403,11 +1418,21 @@ internal static partial class BuiltInResources
                         VectorDims(p.Type),
                         VectorDesc(p.Type),
                         VectorTypeId(p.Type),
+                        .. EncryptionCells(fnEncryption?.GetValueOrDefault(p.Name)),
                     ];
                 }
             }
         }
     }
+
+    /// <summary>What <c>sys.parameters</c> says of a parameter's encryption, all NULL for a plain one; its key is of the parameter's own database, which goes unnamed.</summary>
+    private static SqlValue[] EncryptionCells(EncryptedSqlType? encrypted) =>
+        encrypted is null
+            ? NoEncryptionCells
+            : [SqlValue.FromInt32(encrypted.Randomized ? 2 : 1), SqlValue.FromNVarchar(encrypted.EncryptionTypeName), SqlValue.FromSystemName(EncryptedSqlType.AlgorithmName), SqlValue.FromInt32(encrypted.Key.Id), SqlValue.Null(SqlType.SystemName)];
+
+    private static readonly SqlValue[] NoEncryptionCells =
+        [SqlValue.Null(SqlType.Int32), SqlValue.Null(SqlType.NVarchar), SqlValue.Null(SqlType.SystemName), SqlValue.Null(SqlType.Int32), SqlValue.Null(SqlType.SystemName)];
 
     /// <summary>
     /// A CLR module parameter's declared default as <c>sys.parameters.default_value</c>
@@ -1522,6 +1547,7 @@ internal static partial class BuiltInResources
             var (charLength, octetLength, numericPrecision, numericRadix, numericScale, dateTimePrecision) = GetInformationSchemaColumnMetadata(col);
             // A view's column carries its collation in its type rather than as
             // a declared override.
+            col = col.Described;
             var collationName = col.Collation ?? col.Type.Collation?.Name;
             var cs = !SqlType.IsCollatedString(col.Type) ? nullSysName
                 : SqlType.IsNationalStringCategory(col.Type) ? unicodeCs
@@ -1610,7 +1636,7 @@ internal static partial class BuiltInResources
     /// </summary>
     internal static (int? CharLength, int? OctetLength, byte? NumericPrecision, int? NumericRadix, int? NumericScale, short? DateTimePrecision) GetInformationSchemaColumnMetadata(HeapColumn col)
     {
-        var t = col.Type;
+        var t = col.PlainType;
         return t switch
         {
             _ when t == SqlType.Bit => (null, null, null, null, null, null),

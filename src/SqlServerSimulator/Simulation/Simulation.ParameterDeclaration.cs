@@ -149,13 +149,15 @@ partial class Simulation
                     sent.Bound = new(parameter.Type, parameter.DeclaredMaxLength, parameter.Default!.Value);
                 if (sent.Bound is not { } bound)
                     continue;
+                // Ciphertext makes its parameter one of its encryption.
+                var type = bound.Value.Type is EncryptedSqlType encrypted ? encrypted.Of(parameter.Type) : parameter.Type;
                 if (!bound.Value.IsNull)
-                    AssignmentRules.RequireAssignable(bound.Value.Type, parameter.Type);
-                if (!ReferenceEquals(bound.Value.Type, parameter.Type) || parameter.Xml is not null)
+                    AssignmentRules.RequireAssignable(bound.Value.Type, type);
+                if (!ReferenceEquals(bound.Value.Type, type) || parameter.Xml is not null)
                 {
-                    var slot = parameter.NewSlot();
-                    slot.Assign(BindParameterValue(bound.Value, parameter.Type, parameter.DeclaredMaxLength, procedure: ""));
-                    sent.Bound = new(parameter.Type, parameter.DeclaredMaxLength, slot.Value, parameter.Xml);
+                    var slot = parameter.NewSlot(type);
+                    slot.Assign(BindParameterValue(bound.Value, type, parameter.DeclaredMaxLength, procedure: ""));
+                    sent.Bound = new(type, parameter.DeclaredMaxLength, slot.Value, parameter.Xml);
                 }
             }
             return null;

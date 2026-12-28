@@ -41,7 +41,7 @@ partial class Simulation
     /// </summary>
     private static bool OpensImplicitTransaction(string systemProcName) => systemProcName is not (
         "sp_addlinkedserver" or "sp_addlinkedsrvlogin" or "sp_addrolemember" or "sp_addumpdevice" or "sp_cursor" or "sp_cursorclose" or "sp_cursorexecute" or "sp_cursorfetch" or "sp_cursoropen" or "sp_cursoroption" or "sp_cursorprepare" or "sp_cursorprepexec" or "sp_cursorunprepare" or "sp_dropdevice" or "sp_execute" or "sp_prepare" or "sp_prepexec" or "sp_procoption" or "sp_unprepare" or "sp_describe_first_result_set"
-        or "sp_describe_undeclared_parameters" or "sp_droplinkedsrvlogin" or "sp_droprolemember" or "sp_dropserver"
+        or "sp_describe_parameter_encryption" or "sp_describe_undeclared_parameters" or "sp_droplinkedsrvlogin" or "sp_droprolemember" or "sp_dropserver"
         or "sp_executesql" or "sp_getapplock" or "sp_releaseapplock" or "sp_sequence_get_range" or "sp_server_diagnostics" or "sp_serveroption" or "sp_set_session_context"
         or "sp_setapprole" or "sp_tableoption" or "sp_unsetapprole" or "sp_xml_preparedocument" or "sp_xml_removedocument"
         or "sp_cycle_errorlog" or "sp_enumerrorlogs" or "sp_readerrorlog" or "xp_enumerrorlogs" or "xp_logevent" or "xp_readerrorlog"
@@ -67,7 +67,7 @@ partial class Simulation
     /// </summary>
     private static bool LeavesCatalogUnchanged(string systemProcName) => systemProcName is
         "sp_bindsession" or "sp_column_privileges" or "sp_columns" or "sp_cursor" or "sp_cursorclose" or "sp_cursorexecute" or "sp_cursorfetch" or "sp_cursoropen" or "sp_cursoroption" or "sp_cursorprepare" or "sp_cursorprepexec" or "sp_cursorunprepare" or "sp_columns_90" or "sp_columns_100" or "sp_columns_170" or "sp_databases" or "sp_datatype_info" or "sp_datatype_info_90" or "sp_datatype_info_170" or "sp_dbfixedrolepermission"
-        or "sp_datatype_info_100" or "sp_depends" or "sp_describe_first_result_set" or "sp_describe_undeclared_parameters"
+        or "sp_datatype_info_100" or "sp_depends" or "sp_describe_first_result_set" or "sp_describe_parameter_encryption" or "sp_describe_undeclared_parameters"
         or "sp_estimate_data_compression_savings" or "sp_execute" or "sp_executesql" or "sp_fkeys" or "sp_fulltext_load_thesaurus_file" or "sp_getapplock" or "sp_help" or "sp_help_fulltext_catalogs"
         or "sp_help_fulltext_columns" or "sp_help_fulltext_system_components" or "sp_help_fulltext_tables" or "sp_helpconstraint" or "sp_helpdb"
         or "sp_getbindtoken" or "sp_helpdbfixedrole" or "sp_helpdevice" or "sp_helpfilegroup" or "sp_helpntgroup" or "sp_helprole"
@@ -390,6 +390,7 @@ partial class Simulation
             "sp_describe_cursor_columns" => InvokeSpDescribeCursor(batch, CalledName(procName), CursorDescription.Columns),
             "sp_describe_cursor_tables" => InvokeSpDescribeCursor(batch, CalledName(procName), CursorDescription.Tables),
             "sp_describe_first_result_set" => this.InvokeSpDescribeFirstResultSet(batch),
+            "sp_describe_parameter_encryption" => this.InvokeSpDescribeParameterEncryption(batch),
             "sp_describe_undeclared_parameters" => this.InvokeSpDescribeUndeclaredParameters(batch),
             "sp_defaultdb" => this.InvokeSpDefaultDb(batch, calledAs),
             "sp_defaultlanguage" => this.InvokeSpDefaultLanguage(batch, calledAs),
@@ -473,6 +474,7 @@ partial class Simulation
             "sp_query_store_set_hints" => InvokeSpQueryStoreHints(batch, set: true),
             "sp_query_store_unforce_plan" => InvokeSpQueryStoreForcePlan(batch, force: false),
             "sp_recompile" => InvokeSpRecompile(batch, CalledName(procName)),
+            "sp_refresh_parameter_encryption" => this.InvokeSpRefreshParameterEncryption(batch),
             "sp_refreshsqlmodule" => this.InvokeSpRefreshSqlModule(batch),
             "sp_refreshview" => this.InvokeSpRefreshView(batch),
             "sp_releaseapplock" => InvokeSpReleaseAppLock(batch, returnCodeVar),
@@ -658,6 +660,8 @@ partial class Simulation
 
         if (batch.IsSkipping)
         {
+            if (EncryptionDeduction.Current is not null && !namedByVariable)
+                this.NoteArgumentEncryption(batch, procName, arguments);
             // A name a variable holds is known only as the body runs, so it
             // draws no Msg 2007, and neither does a temporary procedure's,
             // global or local (probed 2026-10-16 against SQL Server 2025).
@@ -1006,7 +1010,7 @@ partial class Simulation
                 outputSlot = slot;
                 context.MoveNextOptional();
             }
-            return new ProcArgument(name, isDefault: false, value: slot.Value, outputSlot: outputSlot);
+            return new ProcArgument(name, isDefault: false, value: slot.Value, outputSlot: outputSlot, variableName: varRef.Value);
         }
 
         // Bare literal or sign-prefixed numeric literal. Anything more
@@ -1091,7 +1095,7 @@ partial class Simulation
 /// invocation writes the proc's final parameter value back into this slot
 /// at exit.
 /// </summary>
-internal readonly struct ProcArgument(string? name, bool isDefault, SqlValue value, VariableSlot? outputSlot, HeapTable? tableValue = null, string? cursorVariableName = null, bool isUntypedNull = false, bool isNumericLiteral = false, bool cursorOutput = false)
+internal readonly struct ProcArgument(string? name, bool isDefault, SqlValue value, VariableSlot? outputSlot, HeapTable? tableValue = null, string? cursorVariableName = null, bool isUntypedNull = false, bool isNumericLiteral = false, bool cursorOutput = false, string? variableName = null)
 {
     /// <summary>
     /// The argument is a literal with a decimal point, whose type a conversion
@@ -1101,6 +1105,10 @@ internal readonly struct ProcArgument(string? name, bool isDefault, SqlValue val
     public readonly bool IsNumericLiteral = isNumericLiteral;
 
     public readonly string? Name = name;
+
+    /// <summary>The scalar variable the argument is, null for any other.</summary>
+    public readonly string? VariableName = variableName;
+
     public readonly bool IsDefault = isDefault;
     public readonly SqlValue Value = value;
 

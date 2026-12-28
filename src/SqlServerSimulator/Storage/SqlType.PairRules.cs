@@ -253,6 +253,8 @@ partial class SqlType
             left = NarrowedIntegerLiteral(left);
             right = NarrowedIntegerLiteral(right);
         }
+        if (left.Type is EncryptedSqlType || right.Type is EncryptedSqlType)
+            return Parser.EncryptionDeduction.Intercept(left, right) ? null : EncryptedPairError(operation, left, right, operatorName);
         if (operation == TypePairOperation.Bitwise && BitwiseNullError(left, right, operatorName) is { } nullError)
             return nullError;
         if (operation is TypePairOperation.Add or TypePairOperation.Subtract or TypePairOperation.Multiply or TypePairOperation.Divide or TypePairOperation.Modulo
@@ -328,6 +330,81 @@ partial class SqlType
             _ => SimulatedSqlException.XmlCannotBeComparedOrSorted(),
         };
     }
+
+    /// <summary>
+    /// What the grids can't say about a pair holding an Always Encrypted
+    /// value, which meets only one encrypted alike (probed 2026-12-28 against
+    /// SQL Server 2025). Under one key and kind of encryption two values are
+    /// told equal if the encryption is deterministic and their plain types
+    /// are of one family, and never ordered or computed with; one is
+    /// assigned, converted by no one, where the target's plain type holds
+    /// every value of the source's.
+    /// </summary>
+    private static SimulatedSqlException? EncryptedPairError(TypePairOperation operation, TypePairOperand left, TypePairOperand right, string operatorName)
+    {
+        var (first, second) = (left.Type as EncryptedSqlType, right.Type as EncryptedSqlType);
+        if (first is null || second is null || !first.SharesSchemeWith(second))
+        {
+            return operation switch
+            {
+                // A value written there is to be of its own type, encrypted.
+                TypePairOperation.Assign when first is null && left.Source is Parser.Expressions.Value => SimulatedSqlException.OperandTypeClash(left.Type, second!.Of(LiteralRoom(left.Type))),
+                TypePairOperation.Assign => SimulatedSqlException.OperandTypeClash(OperandName(left), OperandName(right)),
+                // The plain arm converts to the encrypted one's type.
+                TypePairOperation.Unify => first is null
+                    ? SimulatedSqlException.OperandTypeClash(OperandName(left), OperandName(right))
+                    : SimulatedSqlException.OperandTypeClash(OperandName(right), OperandName(left)),
+                TypePairOperation.Add or TypePairOperation.Subtract or TypePairOperation.Multiply or TypePairOperation.Divide or TypePairOperation.Modulo
+                    when (first ?? second)!.Plain.Category != SqlTypeCategory.String => SimulatedSqlException.OperandTypeClash(OperandName(left), OperandName(right)),
+                _ => SimulatedSqlException.IncompatibleDataTypesInOperator(OperandName(left), OperandName(right), operatorName, state: 2),
+            };
+        }
+        switch (operation)
+        {
+            case TypePairOperation.Assign:
+                return second.Holds(first.Plain) ? null : SimulatedSqlException.OperandTypeClash(OperandName(left), OperandName(right));
+            case TypePairOperation.Unify:
+                return first.IsComparableWith(second.Plain) ? null : SimulatedSqlException.OperandTypeClash(OperandName(right), OperandName(left));
+            case TypePairOperation.Compare when first.IsComparableWith(second.Plain):
+                var ordering = operatorName is not ("equal to" or "not equal to" or "is not");
+                return ordering || first.Randomized
+                    ? SimulatedSqlException.EncryptionSchemeMismatch(EncryptedNames(left, right), first.SchemeText, ordering ? SimulatedSqlException.OrderingEncryption : SimulatedSqlException.EqualityEncryption)
+                    : null;
+            case TypePairOperation.Compare:
+                return SimulatedSqlException.IncompatibleDataTypesInOperator(OperandName(left), OperandName(right), operatorName, state: 2);
+            default:
+                return SimulatedSqlException.EncryptionSchemeMismatch(EncryptedNames(left, right), first.SchemeText, "");
+        }
+    }
+
+    /// <summary>The widest type of a literal's own family, which its length says nothing of.</summary>
+    private static SqlType LiteralRoom(SqlType type) => type switch
+    {
+        VarcharSqlType => VarcharSqlType.Get(8000, type.Collation!, Coercibility.Implicit),
+        NVarcharSqlType => NVarcharSqlType.Get(4000, type.Collation!, Coercibility.Implicit),
+        VarbinarySqlType => VarbinarySqlType.Get(8000),
+        _ => type,
+    };
+
+    /// <summary>The columns and variables the operands read, one read twice once, as Msg 33277 lists them.</summary>
+    private static IEnumerable<string> EncryptedNames(TypePairOperand left, TypePairOperand right)
+    {
+        var (first, second) = (left.SourceColumn ?? NameRead(left.Source), right.SourceColumn ?? NameRead(right.Source));
+        var once = left.Source is Parser.Expressions.Reference one && right.Source is Parser.Expressions.Reference other
+            ? BuiltInToken.Equals(one.ReferencedName.ToString(), other.ReferencedName.ToString())
+            : BuiltInToken.Equals(first, second);
+        return new[] { first, once ? null : second }.OfType<string>().Order(StringComparer.Ordinal);
+    }
+
+    /// <summary>The column or variable <paramref name="expression"/> is, null for any other.</summary>
+    internal static string? NameRead(Parser.Expression? expression) => expression switch
+    {
+        Parser.Expressions.Parenthesized parenthesized => NameRead(parenthesized.Wrapped),
+        Parser.Expressions.NamedExpression named => NameRead(named.Inner),
+        Parser.Expressions.Reference reference => reference.ReferencedName.Leaf,
+        Parser.Expressions.VariableReference variable => "@" + variable.VariableName.TrimStart('@'),
+        _ => null,
+    };
 
     /// <summary>
     /// The type-only form of <see cref="OperandPairError"/>, for callers

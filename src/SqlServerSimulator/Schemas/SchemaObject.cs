@@ -33,6 +33,9 @@ namespace SqlServerSimulator.Schemas;
 /// </remarks>
 internal abstract class SchemaObject(string name, int objectId, int schemaId, DateTime createDate)
 {
+    /// <summary>The body's encrypted variables and parameters, null for none, and the schema version they were found at (<see cref="Simulation.EncryptionOf"/>).</summary>
+    public Tuple<long, Dictionary<string, EncryptedSqlType>?>? VariableEncryption;
+
     // Mutable: EXEC sp_rename (table / object rename) reassigns the leaf name
     // in place while keeping the object identity (and ObjectId) stable, matching
     // SQL Server's rename-preserves-object_id semantic. Every other site treats

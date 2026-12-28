@@ -804,8 +804,8 @@ partial class SimulatedSqlException
     /// <see cref="IncompatibleDataTypesInOperator(SqlType, SqlType, string)"/>
     /// over already-rendered type names.
     /// </summary>
-    internal static SimulatedSqlException IncompatibleDataTypesInOperator(string a, string b, string operatorName) =>
-        new($"The data types {a} and {b} are incompatible in the {operatorName} operator.", 402, 16, 1);
+    internal static SimulatedSqlException IncompatibleDataTypesInOperator(string a, string b, string operatorName, byte state = 1) =>
+        new($"The data types {a} and {b} are incompatible in the {operatorName} operator.", 402, 16, state);
 
     /// <summary>
     /// Mimics SQL Server error 257: the implicit conversion a unification or
@@ -1310,6 +1310,10 @@ partial class SimulatedSqlException
     internal static SimulatedSqlException BulkLoadColumnLengthInvalid(int ordinal) =>
         new SimulatedSqlException($"Received an invalid column length from the bcp client for colid {ordinal}.", 4815, 17, 1).AbortingAsUnderXactAbort();
 
+    /// <summary>Msg 4816: a bulk load's client sends an encrypted column as something else (probed 2026-12-28 against SQL Server 2025).</summary>
+    internal static SimulatedSqlException BulkLoadColumnTypeInvalid(int ordinal) =>
+        new($"Invalid column type from bcp client for colid {ordinal}.", 4816, 16, 4);
+
     private static string NotAnInstance(SqlType type) =>
         $"The supplied value is not a valid instance of data type {type.SqlServerName}. Check the source data for invalid values. An example of an invalid value is data of numeric type with scale greater than precision.";
 
@@ -1350,6 +1354,7 @@ partial class SimulatedSqlException
         VarcharSqlType { length: SqlType.MaxLengthSentinel } => "varchar(max)",
         NVarcharSqlType { length: SqlType.MaxLengthSentinel } => "nvarchar(max)",
         VarbinarySqlType { length: SqlType.MaxLengthSentinel } => "varbinary(max)",
+        EncryptedSqlType encrypted => encrypted.DescribedText,
         VarcharSqlType or NVarcharSqlType or CharSqlType or NCharSqlType
             or VarbinarySqlType or BinarySqlType or DecimalSqlType or VectorSqlType => type.SqlServerName,
         _ => type.ToString()!,

@@ -41,6 +41,14 @@ internal readonly partial struct SqlValue
             return this.CoerceVector(target);
         if (target is ClrUdtSqlType || this.Type is ClrUdtSqlType)
             return this.CoerceClrUdt(target);
+        // A ciphertext stays the same bytes for whatever takes it, and only
+        // what is encrypted alike does.
+        if (target is EncryptedSqlType || this.Type is EncryptedSqlType)
+        {
+            return target is EncryptedSqlType into && this.Type is EncryptedSqlType from && into.SharesSchemeWith(from)
+                ? FromCiphertext(into, this.AsBytes)
+                : throw SimulatedSqlException.OperandTypeClash(this.Type, target);
+        }
 
         // sql_variant wraps any base value (CAST(x AS sql_variant),
         // ISNULL(variant, x) coercing the fallback); coercing a variant to a

@@ -69,6 +69,9 @@ internal sealed class TdsTokenWriter(TdsPacketTransport transport)
     /// <summary>The data classification version acknowledged at login, 0 for none: a result with a classified column says so after its COLMETADATA.</summary>
     public byte DataClassificationVersion;
 
+    /// <summary>Column encryption was acknowledged at login: an Always Encrypted column goes out with its plain type and its key, and every COLMETADATA with the keys of its columns.</summary>
+    public bool ColumnEncryption;
+
     private SqlValue[] rowValues = [];
 
     /// <summary>
@@ -626,6 +629,8 @@ internal sealed class TdsTokenWriter(TdsPacketTransport transport)
         var address = CoordinatorAddress(host);
         this.WriteByte(Tds.TokenColMetadata);
         this.WriteUInt16(1);
+        if (this.ColumnEncryption)
+            this.WriteUInt16(0);
         this.WriteUInt32(0);
         this.WriteUInt16(0);
         this.WriteByte(0xAD); // BIGBINARY

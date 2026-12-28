@@ -55,7 +55,7 @@ partial class Simulation
             var hasColumnSet = Array.Exists(table.Columns, static column => column.IsColumnSet);
             for (var i = 0; i < table.Columns.Length; i++)
             {
-                var column = table.Columns[i];
+                var column = table.Columns[i].Described;
                 if (hasColumnSet && column.IsSparse)
                     continue;
                 var collation = column.Type switch

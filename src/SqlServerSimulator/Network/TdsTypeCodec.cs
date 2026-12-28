@@ -49,6 +49,7 @@ internal static class TdsTypeCodec
         writer.EnterComposite();
         writer.WriteByte(Tds.TokenColMetadata);
         writer.WriteUInt16(checked((ushort)schema.Length));
+        var keys = writer.ColumnEncryption ? WriteColumnKeys(writer, schema) : null;
         for (var i = 0; i < schema.Length; i++)
         {
             var type = schema[i];
@@ -63,9 +64,15 @@ internal static class TdsTypeCodec
             // Server 2025).
             var caseSensitive = type is XmlSqlType || type.Collation is { CaseSensitive: true };
             writer.WriteByte((byte)((character & 0x3F) | (caseSensitive ? 0x02 : 0) | (notNull ? 0 : 1)));
-            writer.WriteByte((character & ColumnCharacter.ColumnSet) != 0 ? (byte)0x04 : (byte)0);
+            var encrypted = keys is null ? null : type as EncryptedSqlType;
+            writer.WriteByte((byte)(((character & ColumnCharacter.ColumnSet) != 0 ? 0x04 : 0) | (encrypted is null ? 0 : FlagEncrypted)));
             var reportsNumeric = columnReportsNumeric is not null && columnReportsNumeric[i];
             WriteTypeInfo(writer, type, notNull, reportsNumeric, databaseName);
+            if (encrypted is not null)
+            {
+                writer.WriteUInt16(checked((ushort)keys!.IndexOf(encrypted.Key)));
+                WriteEncryption(writer, encrypted);
+            }
             writer.WriteBVarchar(columnNames[i]);
         }
 
@@ -102,6 +109,55 @@ internal static class TdsTypeCodec
         }
 
         writer.LeaveComposite();
+    }
+
+    // fEncrypted, in the second byte of a column's or a return value's flags.
+    private const int FlagEncrypted = 0x08;
+
+    /// <summary>
+    /// The column encryption keys <paramref name="schema"/>'s columns are
+    /// encrypted by, a count and each once with its protections: what a client
+    /// that asked for column encryption reads after every COLMETADATA's column
+    /// count, none being a count of 0 (captured 2026-12-28 against SQL Server
+    /// 2025).
+    /// </summary>
+    private static List<Schemas.ColumnEncryptionKey> WriteColumnKeys(TdsTokenWriter writer, SqlType[] schema)
+    {
+        var keys = new List<Schemas.ColumnEncryptionKey>();
+        foreach (var type in schema)
+        {
+            if (type is EncryptedSqlType { Key: var key } && !keys.Contains(key))
+                keys.Add(key);
+        }
+        writer.WriteUInt16(checked((ushort)keys.Count));
+        foreach (var key in keys)
+        {
+            writer.WriteUInt32((uint)key.Database.Id);
+            writer.WriteUInt32((uint)key.Id);
+            writer.WriteUInt32(1);
+            writer.WriteBytes(key.MetadataVersion);
+            var values = key.Values.Values;
+            writer.WriteByte((byte)values.Length);
+            foreach (var value in values)
+            {
+                writer.WriteUInt16(checked((ushort)value.EncryptedValue.Length));
+                writer.WriteBytes(value.EncryptedValue);
+                writer.WriteBVarchar(value.MasterKey.ProviderName);
+                writer.WriteUsVarchar(value.MasterKey.Path);
+                writer.WriteBVarchar(value.AlgorithmName);
+            }
+        }
+        return keys;
+    }
+
+    /// <summary>What a value of <paramref name="type"/> is once decrypted and how it was encrypted: the plain type's user type and TYPE_INFO, the one algorithm, its kind and the version it normalizes values by.</summary>
+    private static void WriteEncryption(TdsTokenWriter writer, EncryptedSqlType type)
+    {
+        writer.WriteUInt32(0);
+        WriteTypeInfo(writer, type.Plain, notNull: false);
+        writer.WriteByte(2);
+        writer.WriteByte(type.Randomized ? (byte)2 : (byte)1);
+        writer.WriteByte(1);
     }
 
     // The classifications of the columns each result column reads, straight
@@ -453,11 +509,14 @@ internal static class TdsTypeCodec
         writer.WriteByte(1);
         writer.WriteUInt32(0);
         writer.WriteByte(0x09);
-        writer.WriteByte(0);
+        var encrypted = writer.ColumnEncryption ? wireType as EncryptedSqlType : null;
+        writer.WriteByte(encrypted is null ? (byte)0 : (byte)FlagEncrypted);
 
         // Output parameters are nullable — real sends the N-variant token in a
         // RETURNVALUE regardless of the value, so the fixed-token path is off.
         WriteTypeInfo(writer, wireType, notNull: false, databaseName: databaseName);
+        if (encrypted is not null)
+            WriteEncryption(writer, encrypted);
         WriteValue(writer, wireType, sqlValue);
         writer.LeaveComposite();
     }
@@ -486,7 +545,8 @@ internal static class TdsTypeCodec
     /// extension); a <c>sql_variant</c>'s value keeps its own type.
     /// </summary>
     private static SqlType WireType(TdsTokenWriter writer, SqlType type) =>
-        writer.Utf8Support ? type
+        type is EncryptedSqlType encrypted ? encrypted.Carrier
+        : writer.Utf8Support ? type
         : type switch
         {
             VarcharSqlType varchar when varchar.Collation.AnsiCodePage == 65001 => NVarcharSqlType.Get(NationalWidth(varchar.length), varchar.Collation, varchar.Coercibility),
@@ -757,6 +817,10 @@ internal static class TdsTypeCodec
         {
             value = WireValue(type, wire, value);
             type = wire;
+        }
+        else if (type is EncryptedSqlType encrypted)
+        {
+            type = encrypted.Carrier;
         }
         switch (type)
         {

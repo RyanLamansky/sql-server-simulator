@@ -96,7 +96,7 @@ partial class Simulation
             }
             else
             {
-                argValues[i] = argExpr.Run(outerRuntime).CoerceTo(parameter.Type);
+                argValues[i] = argExpr.Run(outerRuntime).CoerceTo(outerRuntime.Batch.Connection.Simulation.ArgumentType(outerRuntime.Batch, function, parameter));
             }
         }
         return (argValues, isDefault, tables);
@@ -126,15 +126,16 @@ partial class Simulation
             var param = function.Parameters[i];
             if (param.TableType is not null)
                 continue;
+            var type = this.ArgumentType(outerBatch, function, param);
             var value = isDefault[i] && param.Default is { } defaultExpr
                 ? defaultExpr.Run(new RuntimeContext(_ => throw SimulatedSqlException.MustDeclareScalarVariable(""), outerBatch))
-                    .CoerceTo(param.Type)
+                    .CoerceTo(type)
                 : argValues[i];
             // An argument past the parameter's width is cut to it, as a
             // variable assignment is (probed 2026-09-27 against SQL Server
             // 2025).
-            value = Parser.Expressions.Cast.ApplyCoercion(value, param.Type, param.DeclaredMaxLength);
-            variables[param.Name] = new VariableSlot(param.Type, declaredMaxLength: param.DeclaredMaxLength, value, parameter: null) { SpelledNumeric = param.SpelledNumeric, XmlSchemaCollection = param.XmlSchemaCollection, XmlDocument = param.XmlDocument };
+            value = Parser.Expressions.Cast.ApplyCoercion(value, type, param.DeclaredMaxLength);
+            variables[param.Name] = new VariableSlot(type, declaredMaxLength: param.DeclaredMaxLength, value, parameter: null) { SpelledNumeric = param.SpelledNumeric, XmlSchemaCollection = param.XmlSchemaCollection, XmlDocument = param.XmlDocument };
         }
 
         // The UdfFrame here is a placeholder — inline TVF bodies don't use
@@ -416,8 +417,9 @@ partial class Simulation
             var param = inline.Parameters[i];
             if (param.TableType is not null)
                 continue;
-            var value = Parser.Expressions.Cast.ApplyCoercion(argValues[i], param.Type, param.DeclaredMaxLength);
-            variables[param.Name] = new VariableSlot(param.Type, declaredMaxLength: param.DeclaredMaxLength, value, parameter: null) { SpelledNumeric = param.SpelledNumeric, XmlSchemaCollection = param.XmlSchemaCollection, XmlDocument = param.XmlDocument };
+            var type = connection.Simulation.ArgumentType(batch, inline, param);
+            var value = Parser.Expressions.Cast.ApplyCoercion(argValues[i], type, param.DeclaredMaxLength);
+            variables[param.Name] = new VariableSlot(type, declaredMaxLength: param.DeclaredMaxLength, value, parameter: null) { SpelledNumeric = param.SpelledNumeric, XmlSchemaCollection = param.XmlSchemaCollection, XmlDocument = param.XmlDocument };
         }
         // The body binds in the function's own database.
         var moduleScope = ModuleDatabaseScope.Enter(connection, inline.Schema.Database, bindsIdentity: false);

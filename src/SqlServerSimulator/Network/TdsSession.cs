@@ -62,6 +62,9 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
     /// <summary>The data classification version acknowledged at login, 0 for none.</summary>
     private byte dataClassificationVersion;
 
+    /// <summary>Whether column encryption was acknowledged at login.</summary>
+    private bool columnEncryption;
+
     /// <summary>The JSON support version acknowledged at login, 0 for none.</summary>
     private byte jsonSupportVersion;
 
@@ -241,7 +244,8 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
             this.vectorSupportVersion = Math.Min(login.VectorSupportVersion, (byte)1);
             this.utf8Support = login.Utf8Support;
             this.dataClassificationVersion = Math.Min(login.DataClassificationVersion, (byte)2);
-            writer = new TdsTokenWriter(transport) { NativeJson = this.jsonSupportVersion > 0, NativeVector = this.vectorSupportVersion > 0, Utf8Support = this.utf8Support, DataClassificationVersion = this.dataClassificationVersion };
+            this.columnEncryption = login.ColumnEncryption;
+            writer = new TdsTokenWriter(transport) { NativeJson = this.jsonSupportVersion > 0, NativeVector = this.vectorSupportVersion > 0, Utf8Support = this.utf8Support, DataClassificationVersion = this.dataClassificationVersion, ColumnEncryption = this.columnEncryption };
             if (simulation.RefuseLogin(login.UserName, login.Password, ClientForErrorLog(socket), login.NewPassword) is { } refusal)
             {
                 // Probe-confirmed shape: one error at severity 14 state 1 — Msg
@@ -763,10 +767,12 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
         // UTF-8 support at version 1 ahead of the json and vector pair
         // (captured 2026-10-18 against SQL Server 2025).
         // Session recovery comes first, with every state (captured 2026-12-28).
-        if (this.sessionStates is not null || this.dataClassificationVersion > 0 || this.utf8Support || this.jsonSupportVersion > 0 || this.vectorSupportVersion > 0)
+        if (this.sessionStates is not null || this.columnEncryption || this.dataClassificationVersion > 0 || this.utf8Support || this.jsonSupportVersion > 0 || this.vectorSupportVersion > 0)
         {
-            Span<(byte, byte)> features = stackalloc (byte, byte)[4];
+            Span<(byte, byte)> features = stackalloc (byte, byte)[5];
             var count = 0;
+            if (this.columnEncryption)
+                features[count++] = (0x04, 1);
             if (this.dataClassificationVersion > 0)
                 features[count++] = (0x09, this.dataClassificationVersion);
             if (this.utf8Support)
@@ -887,7 +893,7 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
             Spid = unchecked((ushort)this.connection!.Spid),
             Counters = session.Transport,
         };
-        var writer = new TdsTokenWriter(transport) { DeferFlush = true, MarsSession = session, NativeJson = this.jsonSupportVersion > 0, NativeVector = this.vectorSupportVersion > 0, Utf8Support = this.utf8Support, DataClassificationVersion = this.dataClassificationVersion };
+        var writer = new TdsTokenWriter(transport) { DeferFlush = true, MarsSession = session, NativeJson = this.jsonSupportVersion > 0, NativeVector = this.vectorSupportVersion > 0, Utf8Support = this.utf8Support, DataClassificationVersion = this.dataClassificationVersion, ColumnEncryption = this.columnEncryption };
         try
         {
             while (true)

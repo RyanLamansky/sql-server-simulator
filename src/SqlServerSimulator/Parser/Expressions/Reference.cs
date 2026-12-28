@@ -45,24 +45,22 @@ internal sealed class Reference : Expression
     /// <summary>
     /// Records on every reference in <paramref name="root"/> what the column of
     /// <paramref name="sources"/> it binds to — or, failing that, of the
-    /// innermost of <paramref name="enclosingScopes"/> that has it — says about
+    /// innermost enclosing scope of <paramref name="batch"/> that has it — says about
     /// how it reads: the column's alias type, whether it holds only untyped
     /// NULLs, and whether it is numeric-spelled (as
     /// <see cref="MarkNumericSpelled"/>). A reference binding to no column
     /// keeps no alias type. A subquery binds in its own scope and isn't
-    /// entered.
+    /// entered. A function given an encrypted column is refused here.
     /// </summary>
-    internal static void MarkBoundColumns(ExpressionNode root, FromSource[] sources, List<FromSource[]> enclosingScopes)
+    internal static void MarkBoundColumns(ExpressionNode root, FromSource[] sources, BatchContext batch)
     {
-        var scopes = (sources, enclosingScopes);
+        var scopes = (sources, batch.Parser.EnclosingScopes);
         root.Walk(ref scopes, static (node, _, ref scopes) =>
         {
             if (node is Reference reference)
             {
                 // An unbindable name marks nothing; typing reports it.
-                var column = BoundColumn(scopes.sources, reference.ReferencedName);
-                for (var level = scopes.enclosingScopes.Count - 1; column is null && level >= 0; level--)
-                    column = BoundColumn(scopes.enclosingScopes[level], reference.ReferencedName);
+                var column = BoundColumn(scopes, reference.ReferencedName);
                 if (column is { SpelledNumeric: true })
                     reference.readsNumericColumn = true;
                 reference.aliasType = column?.AliasType;
@@ -71,10 +69,58 @@ internal sealed class Reference : Expression
             }
             return true;
         });
+        if (batch.Connection.Simulation.DeclaresColumnEncryption)
+            RejectEncryptedArguments(root, name => BoundColumn(scopes, name)?.Type, batch);
 
-        static HeapColumn? BoundColumn(FromSource[] sources, MultiPartName name) =>
+        static HeapColumn? BoundColumn((FromSource[] Sources, List<FromSource[]> EnclosingScopes) scopes, MultiPartName name)
+        {
+            var column = ColumnOf(scopes.Sources, name);
+            for (var level = scopes.EnclosingScopes.Count - 1; column is null && level >= 0; level--)
+                column = ColumnOf(scopes.EnclosingScopes[level], name);
+            return column;
+        }
+
+        static HeapColumn? ColumnOf(FromSource[] sources, MultiPartName name) =>
             Selection.TryResolveSourceColumn(sources, name) is { } id ? sources[id.Source].Columns[id.Column] : null;
     }
+
+    /// <summary>
+    /// Refuses every function of <paramref name="root"/> that would read a
+    /// column or a variable holding ciphertext (probed 2026-12-28 against SQL
+    /// Server 2025): Msg 206 where it would convert the argument, Msg 33277
+    /// where it takes any type. What passes a value on, counts it or measures
+    /// it doesn't read it, and an operator's two operands judge each other.
+    /// </summary>
+    internal static void RejectEncryptedArguments(ExpressionNode root, Func<MultiPartName, SqlType?> typeOf, BatchContext batch) =>
+        root.Walk((node, shape) =>
+        {
+            if (node is BooleanExpression or Reference or VariableReference or Parenthesized or NamedExpression or AssignmentExpression
+                or CaseExpression or Iif or Choose or Coalesce or IsNullExpression or NullIf or GreatestLeast or DataLength
+                or Cast or ConvertExpression or CollateExpression or TwoSidedExpression or Negate or BitwiseNot
+                or AggregateExpression or WindowExpression or Grouping or GroupingId or ScalarSubqueryExpression or UserFunctionCall)
+            {
+                return true;
+            }
+            foreach (var child in shape.ChildNodes)
+            {
+                if (child is Expression argument && EncryptionRead(argument) is { } encrypted)
+                {
+                    throw node is Checksum or HashBytes or Substring
+                        ? SimulatedSqlException.EncryptionSchemeMismatch([SqlType.NameRead(argument)!], encrypted.SchemeText, "")
+                        : SimulatedSqlException.OperandTypeClash(encrypted, node is SqlVariantProperty ? SqlType.SqlVariant : SqlType.Varchar);
+                }
+            }
+            return true;
+
+            EncryptedSqlType? EncryptionRead(Expression argument) => argument switch
+            {
+                Parenthesized parenthesized => EncryptionRead(parenthesized.Wrapped),
+                NamedExpression named => EncryptionRead(named.Inner),
+                Reference reference => typeOf(reference.ReferencedName) as EncryptedSqlType,
+                VariableReference variable => batch.Variables.TryGetValue(variable.VariableName, out var slot) ? slot.DeclaredType as EncryptedSqlType : null,
+                _ => null,
+            };
+        });
 
     /// <summary>
     /// Spells every reference in <paramref name="root"/> as the column of

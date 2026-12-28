@@ -131,6 +131,7 @@ partial class Simulation
             bindBatch.Parser.RaiseNextValueForFloor(NextValueForScope.Nested);
         bindBatch.Parser.SchemaBoundBody = outerContext.SchemaBoundBody;
         bindBatch.MissingProcedureReferences = [];
+        this.EncryptBody(bindBatch, () => buildBindBatch(bodyCommand));
 
         bool walkedToEnd;
         try
@@ -416,16 +417,7 @@ partial class Simulation
     internal List<SimulatedSqlException> RebindErrors(BatchContext batch, SchemaObject module)
     {
         var connection = batch.Connection;
-        var (bodyText, lineOffset) = module switch
-        {
-            Procedure procedure => (procedure.BodyText, procedure.BodyLineOffset),
-            UserDefinedFunction function => (function.BodyText, function.BodyLineOffset),
-            Trigger trigger => (trigger.BodyText, trigger.BodyLineOffset),
-            DdlTrigger ddlTrigger => (ddlTrigger.BodyText, ddlTrigger.BodyLineOffset),
-            View view => (view.BodyText, view.BodyLineOffset),
-            _ => ("", 0),
-        };
-        if (bodyText.Length == 0)
+        if (BodyOf(module) is not { Text: { Length: > 0 } bodyText, LineOffset: var lineOffset })
             return [];
         using var bodyCommand = new SimulatedDbCommand(this, connection);
 #pragma warning disable CA2100 // a module's own stored body
@@ -438,21 +430,9 @@ partial class Simulation
         var errors = new List<SimulatedSqlException>();
         try
         {
-            var bind = module switch
-            {
-                Procedure procedure => ProcedureBody(procedure),
-                UserDefinedFunction function => FunctionBody(function),
-                Trigger trigger => new BatchContext(bodyCommand, new TriggerFrame(
-                    trigger,
-                    MaterializePseudoTable(PseudoColumns(trigger), "inserted", [], batch),
-                    MaterializePseudoTable(PseudoColumns(trigger), "deleted", [], batch),
-                    columnsUpdatedMask: [])),
-                DdlTrigger ddlTrigger => new BatchContext(bodyCommand, new TriggerFrame(ddlTrigger, eventData: "")),
-                _ => new BatchContext(bodyCommand, new Dictionary<string, VariableSlot>(BatchContext.VariableNameComparer)),
-            };
-            bind.NativelyCompiledBody = module.IsNativelyCompiled;
-            if (batch.CurrentDatabase.Schemas.EnumerateValues().FirstOrDefault(schema => schema.SchemaId == module.SchemaId) is { } moduleSchema)
-                bind.ModuleSchema = moduleSchema;
+            var bind = ModuleBody(module, bodyCommand, batch);
+            if (this.EncryptionOf(batch, module) is { } encrypted)
+                DeclareEncrypted(bind, encrypted);
             bind.LineOffset = lineOffset;
             bind.ErrorProcedureName = module.Name;
             bind.AdoptStatementFreezeFrom(batch);
@@ -469,6 +449,39 @@ partial class Simulation
             connection.AnsiNulls = savedAnsiNulls;
         }
         return errors;
+    }
+
+    /// <summary>The stored body of <paramref name="module"/> and the line it starts at in its definition; null for a CLR one's and for what has none.</summary>
+    private static (string Text, int LineOffset)? BodyOf(SchemaObject module) => module switch
+    {
+        Procedure { ClrEntry: null } procedure => (procedure.BodyText, procedure.BodyLineOffset),
+        ClrFunction => null,
+        UserDefinedFunction function => (function.BodyText, function.BodyLineOffset),
+        Trigger trigger => (trigger.BodyText, trigger.BodyLineOffset),
+        DdlTrigger ddlTrigger => (ddlTrigger.BodyText, ddlTrigger.BodyLineOffset),
+        View view => (view.BodyText, view.BodyLineOffset),
+        _ => null,
+    };
+
+    /// <summary>A batch of <paramref name="module"/>'s stored body, which is <paramref name="bodyCommand"/>'s text, to be bound unrun: its parameters without values and a trigger's rows none.</summary>
+    private static BatchContext ModuleBody(SchemaObject module, SimulatedDbCommand bodyCommand, BatchContext batch)
+    {
+        var built = module switch
+        {
+            Procedure procedure => ProcedureBody(procedure),
+            UserDefinedFunction function => FunctionBody(function),
+            Trigger trigger => new BatchContext(bodyCommand, new TriggerFrame(
+                trigger,
+                MaterializePseudoTable(PseudoColumns(trigger), "inserted", [], batch),
+                MaterializePseudoTable(PseudoColumns(trigger), "deleted", [], batch),
+                columnsUpdatedMask: [])),
+            DdlTrigger ddlTrigger => new BatchContext(bodyCommand, new TriggerFrame(ddlTrigger, eventData: "")),
+            _ => new BatchContext(bodyCommand, new Dictionary<string, VariableSlot>(BatchContext.VariableNameComparer)),
+        };
+        built.NativelyCompiledBody = module.IsNativelyCompiled;
+        if (batch.CurrentDatabase.Schemas.EnumerateValues().FirstOrDefault(schema => schema.SchemaId == module.SchemaId) is { } moduleSchema)
+            built.ModuleSchema = moduleSchema;
+        return built;
 
         static HeapColumn[] PseudoColumns(Trigger trigger) => trigger.Parent is View view ? view.OutputColumns : ((HeapTable)trigger.Parent).Columns;
 
@@ -535,7 +548,7 @@ partial class Simulation
             foreach (var param in function.Parameters)
             {
                 if (param.TableType is null)
-                    variables[param.Name] = new VariableSlot(param.Type, param.DeclaredMaxLength, SqlValue.Null(param.Type), parameter: null) { SpelledNumeric = param.SpelledNumeric, XmlSchemaCollection = param.XmlSchemaCollection, XmlDocument = param.XmlDocument };
+                    variables[param.Name] = new VariableSlot(this.ArgumentType(batch, function, param), param.DeclaredMaxLength, SqlValue.Null(this.ArgumentType(batch, function, param)), parameter: null) { SpelledNumeric = param.SpelledNumeric, XmlSchemaCollection = param.XmlSchemaCollection, XmlDocument = param.XmlDocument };
             }
             var frame = new UdfFrame(function.ReturnType) { AnalyzesReturnMask = true };
             var analysis = new BatchContext(bodyCommand, variables, frame) { SuppressDiagnosticsResolution = true, CalledFunctionBody = true, ModuleSchema = function.Schema };

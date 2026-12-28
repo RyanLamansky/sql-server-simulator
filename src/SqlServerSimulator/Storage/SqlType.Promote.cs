@@ -169,6 +169,13 @@ internal abstract partial class SqlType
 
     private static SqlType PromoteUnifiable(SqlType a, SqlType b)
     {
+        // Two values encrypted alike, or a variable not yet known to be.
+        if (a is EncryptedSqlType || b is EncryptedSqlType)
+        {
+            return a is EncryptedSqlType first
+                ? b is EncryptedSqlType second ? first.Of(Promote(first.Plain, second.Plain)) : a
+                : b;
+        }
         // A vector meeting a character string unifies as that string widened
         // to the vector's storage length, as a varbinary of that length would
         // — so COALESCE(<vector(3)>, '[1,2,3]') is varchar(20) and its text
@@ -222,6 +229,16 @@ internal abstract partial class SqlType
         SqlType? accumulated = null;
         foreach (var branch in branches)
         {
+            // A plain variable among arms encrypted is one too.
+            if (Parser.EncryptionDeduction.Current is { } deduction && branch.Type is EncryptedSqlType encrypted)
+            {
+                foreach (var other in branches)
+                {
+                    if (other.Type is not EncryptedSqlType)
+                        _ = deduction.Record(other.Source, encrypted);
+                }
+                return encrypted;
+            }
             var effective = hasDecimal && branch.IntegerLiteralDigits > 0
                 ? GetDecimal(branch.IntegerLiteralDigits, 0)
                 : branch.Type;

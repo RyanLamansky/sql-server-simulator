@@ -128,7 +128,7 @@ internal sealed class TdsRpcRequest
         // fDefaultValue: the client left the parameter to its default — SqlClient's
         // C# null Value — so it binds as not supplied rather than as NULL.
         parameter.IsDefault = (status & 0x02) != 0;
-        return parameter;
+        return (status & 0x08) == 0 ? parameter : TdsColumnDecoder.ReadEncryptedParameter(reader, connection, parameter);
     }
 
     /// <summary>

@@ -147,6 +147,8 @@ partial class Selection
         {
             if (type is SpatialSqlType or ClrUdtSqlType)
                 throw SimulatedSqlException.ForJsonClrType();
+            if (type is EncryptedSqlType)
+                throw SimulatedSqlException.ClauseNotSupportedForEncryptedColumns("FOR JSON", 2);
         }
 
         // Compile-time raw-embed detection per column (nested FOR JSON /

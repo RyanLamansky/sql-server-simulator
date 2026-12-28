@@ -394,8 +394,7 @@ internal static partial class BuiltInResources
             // type; default_object_id points at the column's DEFAULT constraint
             // (0 when none); generated_always_type carries the temporal ROW
             // START / END marker; is_hidden reflects a HIDDEN period column.
-            // Encryption (Always Encrypted) and FILESTREAM aren't modeled, so
-            // those columns are NULL / 0.
+            // FILESTREAM isn't modeled, so its columns are 0.
             new("is_ansi_padded", SqlType.Bit, null, false),
             new("column_encryption_key_id", SqlType.Int32, null, true),
             new("default_object_id", SqlType.Int32, null, false),
@@ -631,9 +630,9 @@ internal static partial class BuiltInResources
         // varbinary, the single-byte four only when created under
         // ANSI_PADDING ON; 0 for every other type, including the deprecated
         // LOB types text / ntext / image (probe-confirmed against SQL Server
-        // 2025). SMO's CREATE-scripting column query reads it as
+        // 2025), and 1 for ciphertext of any. SMO's CREATE-scripting column query reads it as
         // [AnsiPaddingStatus].
-        SqlValue AnsiPaddedFor(HeapColumn c) => c.Type.SystemTypeId switch
+        SqlValue AnsiPaddedFor(HeapColumn c) => c.Type is EncryptedSqlType ? trueBit : c.Type.SystemTypeId switch
         {
             165 or 167 or 173 or 175 => c.IsAnsiPaddingOff ? falseBit : trueBit,
             231 or 239 => trueBit,
@@ -658,7 +657,7 @@ internal static partial class BuiltInResources
         // A computed column reports its expression's collation (probed
         // 2026-10-02 against SQL Server 2025: `AS 'x' COLLATE German_PhoneBook_CI_AS`).
         SqlValue CollationFor(HeapColumn c) =>
-            !SqlType.IsCollatedString(c.Type) ? nullCollation
+            !SqlType.IsCollatedString(c.PlainType) ? nullCollation
             : c.Collation is { } overrideName ? SqlValue.FromSystemName(overrideName)
             : c.Computed is not null && c.Type.Collation is { } computedCollation ? SqlValue.FromSystemName(computedCollation.Name)
             : dbDefaultCollation;
@@ -697,10 +696,10 @@ internal static partial class BuiltInResources
                 nullInt,
                 nullLedgerViewColumnTypeDesc,
                 AnsiPaddedFor(col),
-                nullInt,
+                col.Type is EncryptedSqlType { Key: var key } ? SqlValue.FromInt32(key.Id) : nullInt,
                 DefaultObjectIdFor(col),
-                nullSysName,
-                nullInt,
+                col.Type is EncryptedSqlType ? SqlValue.FromSystemName(EncryptedSqlType.AlgorithmName) : nullSysName,
+                col.Type is EncryptedSqlType { Randomized: var randomized } ? SqlValue.FromInt32(randomized ? 2 : 1) : nullInt,
                 SqlValue.FromByte((byte)col.GeneratedAs),
                 col.GraphKind == GraphColumnKind.None ? nullInt : SqlValue.FromInt32((int)col.GraphKind),
                 falseBit,
@@ -713,7 +712,7 @@ internal static partial class BuiltInResources
                 falseBit,
                 falseBit,
                 GeneratedAlwaysDescFor(col),
-                nullEncryptionTypeDesc,
+                col.Type is EncryptedSqlType encrypted ? SqlValue.FromNVarchar(encrypted.EncryptionTypeName) : nullEncryptionTypeDesc,
                 nullSysName,
                 GraphColumns.Describe(col.GraphKind) is { } graphTypeDesc ? SqlValue.FromString(nvarchar60Catalog, graphTypeDesc) : nullGraphTypeDesc,
                 falseBit,
@@ -855,7 +854,7 @@ internal static partial class BuiltInResources
     /// </summary>
     internal static (short MaxLength, byte Precision, byte Scale) GetSysColumnMetadata(HeapColumn col)
     {
-        var t = col.Type;
+        var t = col.PlainType;
         return t switch
         {
             _ when t == SqlType.Bit => (1, 1, 0),

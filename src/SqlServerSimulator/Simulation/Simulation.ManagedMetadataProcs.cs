@@ -397,6 +397,7 @@ partial class Simulation
 
     private static SqlValue[] ManagedColumnRow(Database database, SqlValue catalog, SqlValue owner, SqlValue tableName, HeapColumn column, int position)
     {
+        column = column.Described;
         var (charLength, octetLength, precision, radix, scale, datetimePrecision) = BuiltInResources.GetInformationSchemaColumnMetadata(column);
         var nullName = SqlValue.Null(RowsetName);
         var collationName = column.Collation ?? column.Type.Collation?.Name;

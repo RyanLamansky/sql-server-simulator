@@ -440,7 +440,7 @@ public sealed class SimulatedDbDataReader : DbDataReader, IDbColumnSchemaGenerat
     public override long GetBytes(int ordinal, long dataOffset, byte[]? buffer, int bufferOffset, int length)
     {
         var v = cursor[ordinal];
-        if (v.IsNull && v.Type is SpatialSqlType or HierarchyIdSqlType or ClrUdtSqlType or BinarySqlType or VarbinarySqlType or ImageSqlType or RowVersionSqlType)
+        if (v.IsNull && v.Type is SpatialSqlType or HierarchyIdSqlType or ClrUdtSqlType or BinarySqlType or VarbinarySqlType or EncryptedSqlType or ImageSqlType or RowVersionSqlType)
             throw new SqlNullValueException();
         if (this.inParts is not (var row, var column, _, { } bytes) || !ReferenceEquals(row, this.cursor) || column != ordinal)
         {
@@ -448,7 +448,7 @@ public sealed class SimulatedDbDataReader : DbDataReader, IDbColumnSchemaGenerat
             {
                 SpatialSqlType => v.SpatialBytes,
                 HierarchyIdSqlType => v.AsHierarchyIdBytes,
-                ClrUdtSqlType or BinarySqlType or VarbinarySqlType or ImageSqlType or RowVersionSqlType => v.AsBytes,
+                ClrUdtSqlType or BinarySqlType or VarbinarySqlType or EncryptedSqlType or ImageSqlType or RowVersionSqlType => v.AsBytes,
                 VarcharSqlType { length: SqlType.MaxLengthSentinel } or NVarcharSqlType { length: SqlType.MaxLengthSentinel } or TextSqlType or NTextSqlType or JsonSqlType =>
                     v.IsNull ? throw new SqlNullValueException()
                     : v.Type is JsonSqlType ? System.Text.Encoding.UTF8.GetBytes(v.AsString)
@@ -540,7 +540,7 @@ public sealed class SimulatedDbDataReader : DbDataReader, IDbColumnSchemaGenerat
     /// </para>
     /// </remarks>
     public override string GetDataTypeName(int ordinal) =>
-        this.Metadata.Schema[ordinal] is var type && type is SystemNameSqlType ? "nvarchar"
+        ClientType(this.Metadata.Schema[ordinal]) is var type && type is SystemNameSqlType ? "nvarchar"
         : ResultSchemaTable.ClrTypeName(type, this.connection?.CurrentDatabase.Name ?? string.Empty) ?? type.SqlServerName;
 
     /// <summary>
@@ -665,6 +665,9 @@ public sealed class SimulatedDbDataReader : DbDataReader, IDbColumnSchemaGenerat
     /// <summary>The current result set as its columns are asked about, which needs one and an open reader.</summary>
     private SimulatedQueryResult Metadata => this.closed ? throw ClosedReader("MetaData") : this.currentResult ?? throw NoCurrentRow();
 
+    /// <summary>What a column of <paramref name="type"/> is to a client: Always Encrypted ciphertext is <c>varbinary</c>.</summary>
+    private static SqlType ClientType(SqlType type) => type is EncryptedSqlType encrypted ? encrypted.Carrier : type;
+
     /// <summary>
     /// Two-pass linear scan of the current result set's column names:
     /// case-sensitive first, then case-insensitive — matching SqlClient's
@@ -737,7 +740,7 @@ public sealed class SimulatedDbDataReader : DbDataReader, IDbColumnSchemaGenerat
     [return: DynamicallyAccessedMembers(DynamicallyAccessedMemberTypes.PublicFields | DynamicallyAccessedMemberTypes.PublicProperties)]
     [UnconditionalSuppressMessage("Trimming", "IL2073:Member return value does not satisfy 'DynamicallyAccessedMembersAttribute' requirements.", Justification = "As GetFieldType: a closed set of BCL types whose public surface is not trimmed away in practice.")]
     [UnconditionalSuppressMessage("Trimming", "IL2078:Field value does not satisfy 'DynamicallyAccessedMembersAttribute' requirements.", Justification = "As GetFieldType: a closed set of BCL types whose public surface is not trimmed away in practice.")]
-    public override Type GetProviderSpecificFieldType(int ordinal) => this.Metadata.Schema[ordinal] is var type && type is SpatialSqlType or HierarchyIdSqlType
+    public override Type GetProviderSpecificFieldType(int ordinal) => ClientType(this.Metadata.Schema[ordinal]) is var type && type is SpatialSqlType or HierarchyIdSqlType
         ? type.ClrType
         : Clr.ClrTypeMarshaller.ContextFieldTypes(type).ProviderType;
 
@@ -745,8 +748,8 @@ public sealed class SimulatedDbDataReader : DbDataReader, IDbColumnSchemaGenerat
     /// <remarks>Of a binary or CLR-typed column only, or a <c>sql_variant</c> holding bytes, and empty for a NULL; any other is SqlClient's <see cref="InvalidCastException"/>.</remarks>
     public override Stream GetStream(int ordinal) => cursor[ordinal] switch
     {
-        { Type: BinarySqlType or VarbinarySqlType or ImageSqlType or SpatialSqlType or HierarchyIdSqlType or ClrUdtSqlType, IsNull: true } or { Type: SqlVariantSqlType, IsNull: true } => new MemoryStream([], writable: false),
-        { Type: BinarySqlType or VarbinarySqlType or ImageSqlType } bytes => new MemoryStream(bytes.AsBytes, writable: false),
+        { Type: BinarySqlType or VarbinarySqlType or EncryptedSqlType or ImageSqlType or SpatialSqlType or HierarchyIdSqlType or ClrUdtSqlType, IsNull: true } or { Type: SqlVariantSqlType, IsNull: true } => new MemoryStream([], writable: false),
+        { Type: BinarySqlType or VarbinarySqlType or EncryptedSqlType or ImageSqlType } bytes => new MemoryStream(bytes.AsBytes, writable: false),
         { Type: SpatialSqlType } spatial => new MemoryStream(spatial.SpatialBytes, writable: false),
         { Type: HierarchyIdSqlType } path => new MemoryStream(path.AsHierarchyIdBytes, writable: false),
         { Type: ClrUdtSqlType } udt => new MemoryStream(udt.AsBytes, writable: false),
