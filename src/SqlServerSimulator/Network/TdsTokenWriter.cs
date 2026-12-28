@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using System.Text;
 using SqlServerSimulator.Storage;
 
 namespace SqlServerSimulator.Network;
@@ -605,6 +606,82 @@ internal sealed class TdsTokenWriter(TdsPacketTransport transport)
             this.WriteByte(version);
         }
         this.WriteByte(0xFF);
+    }
+
+    /// <summary>
+    /// The one-row result a get-DTC-address request answers with, its
+    /// <c>binary</c> column <c>TM Address</c> holding
+    /// <see cref="CoordinatorAddress"/>. A client hands it to its own
+    /// coordinator before it enlists a second connection in a
+    /// <c>System.Transactions</c> transaction.
+    /// </summary>
+    public void WriteTransactionManagerAddress(string host)
+    {
+        var address = CoordinatorAddress(host);
+        this.WriteByte(Tds.TokenColMetadata);
+        this.WriteUInt16(1);
+        this.WriteUInt32(0);
+        this.WriteUInt16(0);
+        this.WriteByte(0xAD); // BIGBINARY
+        this.WriteUInt16((ushort)address.Length);
+        this.WriteBVarchar("TM Address");
+        this.WriteByte(Tds.TokenRow);
+        this.WriteUInt16((ushort)address.Length);
+        this.WriteBytes(address);
+    }
+
+    /// <summary>
+    /// ENVCHANGE type 15, whose value is counted by a DWORD past the token's
+    /// own length of 1: the token another coordinator would join the promoted
+    /// transaction by, which names it, says how it is isolated and ends in
+    /// <see cref="CoordinatorAddress"/> (captured 2026-12-28 against SQL
+    /// Server 2025).
+    /// </summary>
+    public void WriteEnvChangePromoted(long transactionId, string host)
+    {
+        var token = new byte[76];
+        token[0] = 1;
+        token[4] = 3;
+        BinaryPrimitives.WriteInt64LittleEndian(token.AsSpan(8), transactionId);
+        token[25] = 0x10;
+        token[32] = 0x84;
+        _ = Encoding.ASCII.GetBytes("user_transaction", token.AsSpan(36));
+        byte[] value = [.. token, .. CoordinatorAddress(host)];
+        this.WriteByte(Tds.TokenEnvChange);
+        this.WriteUInt16(1);
+        this.WriteByte(Tds.EnvPromoteTransaction);
+        this.WriteUInt32((uint)value.Length);
+        this.WriteBytes(value);
+        this.WriteByte(0);
+    }
+
+    /// <summary>
+    /// Where the server's transaction coordinator is, as the OLE transactions
+    /// protocols write it: the signature and the two protocols a client may
+    /// reach it by, each naming <paramref name="host"/> (captured 2026-12-28
+    /// against SQL Server 2025).
+    /// </summary>
+    private static byte[] CoordinatorAddress(string host)
+    {
+        var name = Encoding.ASCII.GetBytes(host + "\0");
+        var wide = Encoding.Unicode.GetBytes(host + "\0");
+        static int Padded(int length) => (length + 3) & ~3;
+        var address = new byte[16 + 4 + 8 + Padded(4 + 16 + name.Length) + 8 + Padded(wide.Length)];
+        _ = new Guid("2adb4462-bd41-11d0-b12e-00c04fc2f3ef").TryWriteBytes(address);
+        address[16] = 2;
+
+        var oleTransactions = address.AsSpan(20);
+        oleTransactions[0] = 2;
+        BinaryPrimitives.WriteInt32LittleEndian(oleTransactions[4..], Padded(4 + 16 + name.Length));
+        BinaryPrimitives.WriteInt32LittleEndian(oleTransactions[8..], 4 + 16 + name.Length);
+        _ = new Guid("647ea7cd-4bca-436f-9d3c-2e1d71848002").TryWriteBytes(oleTransactions[12..]);
+        name.CopyTo(oleTransactions[28..]);
+
+        var second = address.AsSpan(20 + 8 + Padded(4 + 16 + name.Length));
+        second[0] = 3;
+        BinaryPrimitives.WriteInt32LittleEndian(second[4..], Padded(wide.Length));
+        wide.CopyTo(second[8..]);
+        return address;
     }
 
     /// <summary>

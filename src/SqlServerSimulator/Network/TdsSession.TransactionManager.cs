@@ -76,6 +76,11 @@ internal sealed partial class TdsSession
         {
             switch (requestType)
             {
+                case Tds.TmGetDtcAddress:
+                    writer.WriteTransactionManagerAddress(ServerName);
+                    writer.WriteDoneToken(Tds.TokenDone, Tds.DoneCount, 1, curCmd: 0x1C);
+                    break;
+
                 case Tds.TmBeginTransaction:
                     {
                         this.lastTmIsolation = offset < payload.Length ? payload[offset] : (byte)0;
@@ -98,6 +103,18 @@ internal sealed partial class TdsSession
                             _ = this.connection.StartTransaction(isolationLevel);
                         }
                         this.WriteTransactionEnvChanges(writer);
+                        writer.WriteDoneToken(Tds.TokenDone, Tds.DoneFinal, 0, StatementDoneKind.Batch);
+                        break;
+                    }
+
+                case Tds.TmPromoteTransaction:
+                    {
+                        // The transaction goes on as a distributed one, which
+                        // nothing here coordinates: the client ends it as it
+                        // would have (captured 2026-12-28 against SQL Server 2025).
+                        var promoted = this.connection!.CurrentTransaction ?? throw SimulatedSqlException.NoTransactionToPromote();
+                        promoted.IsDistributed = true;
+                        writer.WriteEnvChangePromoted(promoted.TransactionId, ServerName);
                         writer.WriteDoneToken(Tds.TokenDone, Tds.DoneFinal, 0, StatementDoneKind.Batch);
                         break;
                     }

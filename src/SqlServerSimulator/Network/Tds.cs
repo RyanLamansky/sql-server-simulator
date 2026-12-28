@@ -80,10 +80,13 @@ internal static class Tds
     public const byte EnvBeginTransaction = 8;
     public const byte EnvCommitTransaction = 9;
     public const byte EnvRollbackTransaction = 10;
+    public const byte EnvPromoteTransaction = 15;
     public const byte EnvResetConnectionAck = 18;
 
     // Transaction Manager request types.
+    public const ushort TmGetDtcAddress = 0;
     public const ushort TmBeginTransaction = 5;
+    public const ushort TmPromoteTransaction = 6;
     public const ushort TmCommitTransaction = 7;
     public const ushort TmRollbackTransaction = 8;
     public const ushort TmSaveTransaction = 9;

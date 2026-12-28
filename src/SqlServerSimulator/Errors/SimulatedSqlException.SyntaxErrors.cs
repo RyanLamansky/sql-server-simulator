@@ -354,6 +354,10 @@ partial class SimulatedSqlException
     internal static SimulatedSqlException TransactionEndedInTrigger(byte state) =>
         new("The transaction ended in the trigger. The batch has been aborted.", 3609, 16, state) { TerminatesBatch = true };
 
+    /// <summary>Mimics SQL Server error 3965: a transaction-manager request to promote a transaction with none open (captured 2026-12-28 against SQL Server 2025).</summary>
+    internal static SimulatedSqlException NoTransactionToPromote() =>
+        new("The PROMOTE TRANSACTION request failed because there is no local transaction active.", 3965, 16, 1);
+
     /// <summary>
     /// Mimics SQL Server error 3903: a <c>ROLLBACK</c> was issued with no
     /// active transaction. Probe-confirmed against SQL Server 2025
