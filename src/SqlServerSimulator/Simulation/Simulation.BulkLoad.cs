@@ -24,8 +24,8 @@ partial class Simulation
         if (load.ReadRows is not { } readRows)
         {
             // A temporal table's period columns take no value of a load's either.
-            if (Array.Exists(plan.TargetColumns, static column => column.GeneratedAs != GeneratedAlwaysAsRow.None))
-                throw SimulatedSqlException.CannotInsertExplicitGeneratedAlways(QualifyTableName(plan.Table, context));
+            if (plan.Table is { } written && Array.Exists(plan.TargetColumns, static column => column.GeneratedAs != GeneratedAlwaysAsRow.None))
+                throw SimulatedSqlException.CannotInsertExplicitGeneratedAlways(QualifyTableName(written, context));
             load.Accepted = true;
             batch.CurrentStatement.DoneKind = StatementDoneKind.Batch;
             return null;
@@ -49,7 +49,7 @@ partial class Simulation
                     throw SimulatedSqlException.BulkLoadValueNotFinite(plan.TargetColumns[i].Name);
             }
         }
-        return new SimulatedNonQuery(RunMutation(context, parser => this.BulkInsertRows(plan, rows, parser)).RecordsAffected) { DoneKind = StatementDoneKind.BulkLoad };
+        return new SimulatedNonQuery(this.InsertBulkBatch(context, plan, rows, plan.InsteadOfView, plan.ViewSlots)) { DoneKind = StatementDoneKind.BulkLoad };
     }
 
     /// <summary>
@@ -59,8 +59,13 @@ partial class Simulation
     /// </summary>
     private static void RequireBulkLoadPermissions(BatchContext batch, MultiPartName name, BulkInsertPlan plan)
     {
-        var table = plan.Table;
-        PermissionEnforcement.CheckWhileParsing(batch, "INSERT", name, table);
+        PermissionEnforcement.CheckWhileParsing(batch, "INSERT", name, plan.Table!);
+        RequireBypassPermission(batch, name, plan, plan.Table!);
+    }
+
+    /// <summary>The ALTER half of <see cref="RequireBulkLoadPermissions"/>, which a load through a view wants on the table too: the simulator's own rule.</summary>
+    private static void RequireBypassPermission(BatchContext batch, MultiPartName name, BulkInsertPlan plan, HeapTable table)
+    {
         var identity = table.IdentityOrdinal;
         if (((identity >= 0 && Array.IndexOf(plan.TargetColumns, table.Columns[identity]) >= 0)
                 || (!plan.CheckConstraints && !(table.CheckConstraints.IsEmpty && table.OutgoingForeignKeys.IsEmpty))
@@ -83,21 +88,29 @@ partial class Simulation
 
         context.MoveNextRequired();
         var name = BatchContext.ParseObjectName(context);
+        View? view = null;
         if (!batch.TryResolveTable(name, out var table))
-            throw SimulatedSqlException.InvalidObjectName(name);
+        {
+            if (!batch.TryResolveView(name, out view))
+                throw SimulatedSqlException.InvalidObjectName(name);
+            batch.Connection.Simulation.BindWriteTarget(batch, view, name);
+        }
+        var columns = view?.OutputColumns ?? table!.Columns;
 
         context.MoveNextRequired();
         if (context.Token is not Operator { Character: '(' })
             throw SimulatedSqlException.SyntaxErrorNear(context);
 
-        var targetColumns = new List<HeapColumn>();
+        var named = new List<int>();
         while (true)
         {
             if (context.GetNextRequired() is not Name columnToken)
                 throw SimulatedSqlException.SyntaxErrorNear(context);
 
-            targetColumns.Add(table.Columns.FirstOrDefault(c => collation.Equals(c.Name, columnToken.Value))
-                ?? throw SimulatedSqlException.InvalidColumnName(columnToken.Value));
+            var ordinal = Array.FindIndex(columns, c => collation.Equals(c.Name, columnToken.Value));
+            if (ordinal < 0)
+                throw SimulatedSqlException.InvalidColumnName(columnToken.Value);
+            named.Add(ordinal);
 
             // Skip the column's type (and any COLLATE clause / parenthesized
             // length args) up to the next top-level ',' or the closing ')'.
@@ -169,11 +182,117 @@ partial class Simulation
             context.MoveNextOptional();
         }
 
-        RejectHistoryWrite(table, batch, "INSERT");
-        var plan = new BulkInsertPlan(table, [.. targetColumns], keepNulls, checkConstraints, fireTriggers, tableLock) { TakesCiphertext = takesCiphertext };
+        if (view is not null)
+            return ViewBulkLoad(batch, view, name, named, keepNulls, checkConstraints, fireTriggers, tableLock);
+
+        RejectHistoryWrite(table!, batch, "INSERT");
+        var plan = new BulkInsertPlan(table, BulkTargetColumns(table!, named), keepNulls, checkConstraints, fireTriggers, tableLock) { TakesCiphertext = takesCiphertext };
         RequireBulkLoadPermissions(batch, name, plan);
         return plan;
     }
+
+    /// <summary>The columns a load names, by ordinal; a computed one takes no value (<strong>Msg 271</strong>).</summary>
+    private static HeapColumn[] BulkTargetColumns(HeapTable table, List<int> ordinals)
+    {
+        var columns = new HeapColumn[ordinals.Count];
+        for (var i = 0; i < columns.Length; i++)
+        {
+            columns[i] = table.Columns[ordinals[i]];
+            if (columns[i].Computed is not null)
+                throw SimulatedSqlException.ColumnCannotBeModified(columns[i].Name);
+        }
+
+        return columns;
+    }
+
+    /// <summary>
+    /// An <c>INSERT BULK</c> into a view, whose <paramref name="named"/>
+    /// columns say where the rows go as an INSERT's column list does: the one
+    /// table they are of, unless an <c>INSTEAD OF</c> trigger takes them under
+    /// <c>FIRE_TRIGGERS</c>, which it does of any view (probed 2026-12-28
+    /// against SQL Server 2025).
+    /// </summary>
+    private static BulkInsertPlan ViewBulkLoad(BatchContext batch, View view, MultiPartName name, List<int> named, bool keepNulls, bool checkConstraints, bool fireTriggers, bool tableLock)
+    {
+        PermissionEnforcement.CheckWhileParsing(batch, "INSERT", name, view);
+        if (fireTriggers && BulkTriggerView(batch, view, name, named) is var (triggerView, triggerOrdinals))
+        {
+            var viewSlots = new int[triggerView.OutputColumns.Length];
+            Array.Fill(viewSlots, -1);
+            for (var i = 0; i < triggerOrdinals.Length; i++)
+                viewSlots[triggerOrdinals[i]] = i;
+            var viewColumns = Array.ConvertAll(triggerOrdinals, ordinal => triggerView.OutputColumns[ordinal]);
+            return new BulkInsertPlan(table: null, viewColumns, keepNulls, checkConstraints, fireTriggers, tableLock) { InsteadOfView = triggerView, ViewSlots = viewSlots };
+        }
+
+        if (view.PartitionedBase is { } partitioned)
+            throw PartitionedBulkTarget(batch, partitioned, name);
+
+        HeapTable table;
+        List<int> ordinals = [];
+        Func<SqlValue[], BatchContext, bool>? checkOption;
+        if (view is { BaseTable: null, IsJoinUpdatable: true })
+        {
+            var chain = BuildJoinViewChain(batch, view, name.ToString());
+            if (JoinViewInsertTarget(batch, chain, named.ConvertAll(ordinal => view.OutputColumns[ordinal].Name)) is not var (written, path, pathOrdinals))
+                throw SimulatedSqlException.ViewUpdateAffectsMultipleTables(name.ToString());
+            if (!batch.IsSkipping)
+                CheckJoinViewInsertChain(batch, chain, path, written);
+            (table, checkOption) = (written, JoinViewCheckOption(chain, path, written));
+            ordinals.AddRange(pathOrdinals);
+        }
+        else
+        {
+            (table, checkOption) = (BulkLoadTableOf(view, name.ToString()), view.CheckOptionCheck);
+            PermissionEnforcement.CheckWhileParsing(batch, CompiledPermissionCheck.BrokenChainWrite("INSERT", view, table));
+            foreach (var ordinal in named)
+                ordinals.Add(view.BaseColumnOrdinals[ordinal] is >= 0 and var written ? written : throw SimulatedSqlException.ViewDmlTouchesDerivedField(name.ToString()));
+        }
+
+        RejectHistoryWrite(table, batch, "INSERT");
+        var plan = new BulkInsertPlan(table, BulkTargetColumns(table, ordinals), keepNulls, checkConstraints, fireTriggers, tableLock) { CheckOption = checkOption };
+        RequireBypassPermission(batch, name, plan, table);
+        return plan;
+    }
+
+    /// <summary>
+    /// The view whose <c>INSTEAD OF</c> trigger takes a load's rows under
+    /// <c>FIRE_TRIGGERS</c> — <paramref name="view"/> or one it reads — and
+    /// where each of the <paramref name="named"/> columns is in it; null when
+    /// there is none.
+    /// </summary>
+    private static (View View, int[] Ordinals)? BulkTriggerView(BatchContext batch, View view, MultiPartName name, List<int> named)
+    {
+        var triggerView = view;
+        var level = InsteadOfLevel(batch, ref triggerView, ref name, TriggerActions.Insert);
+        if (level is null && !HasInsteadOfTrigger(batch, view, TriggerActions.Insert))
+        {
+            return view is { BaseTable: null, IsJoinUpdatable: true }
+                ? JoinViewInsertTrigger(batch, BuildJoinViewChain(batch, view, name.ToString()), named.ConvertAll(ordinal => view.OutputColumns[ordinal].Name))
+                : null;
+        }
+        var ordinals = new int[named.Count];
+        for (var i = 0; i < ordinals.Length; i++)
+            ordinals[i] = level?.ViewOrdinalOf(batch.CurrentDatabase.Collation, view.OutputColumns[named[i]].Name) ?? named[i];
+        return (triggerView, ordinals);
+    }
+
+    /// <summary>What refuses a load into a partitioned view: what keeps its members from being one, or <strong>Msg 4437</strong>.</summary>
+    private static SimulatedSqlException PartitionedBulkTarget(BatchContext batch, View partitioned, MultiPartName name)
+    {
+        _ = AnalyzePartitionedView(batch, partitioned, PartitionedMembers(batch, partitioned, name.ToString(), PartitionedWrite.Insert));
+        return SimulatedSqlException.PartitionedViewBulkTarget(PartitionedViewLabel(partitioned));
+    }
+
+    /// <summary>
+    /// The table a load into a view of one table fills. A file's load fills
+    /// every column, so a derived one refuses it as an INSERT without a column
+    /// list is refused (Msg 4406).
+    /// </summary>
+    private static HeapTable BulkLoadTableOf(View view, string name) =>
+        view.BaseTable ?? throw (view.DerivedOutputColumns is { } derived && Array.IndexOf(derived, true) >= 0
+            ? SimulatedSqlException.ViewDmlTouchesDerivedField(view.UnionOwnerName ?? name)
+            : NonUpdatableViewError(view, name));
 
     /// <summary>
     /// Writes one batch of a bulk load's decoded rows, in the column order of
@@ -200,7 +319,7 @@ partial class Simulation
     private SimulatedNonQuery BulkInsertRows(BulkInsertPlan plan, List<SqlValue[]> rows, ParserContext context)
     {
         var batch = context.Batch;
-        var table = plan.Table;
+        var table = plan.Table!;
         var identityOrdinal = table.IdentityOrdinal;
         var identityColumn = identityOrdinal >= 0 ? table.Columns[identityOrdinal] : null;
         var keepIdentity = identityColumn is not null && Array.Exists(plan.TargetColumns, c => ReferenceEquals(c, identityColumn));
@@ -292,6 +411,10 @@ partial class Simulation
             EnforceNotNull(table, rowValues);
             if (plan.CheckConstraints)
                 EnforceCheckConstraints(table, rowValues, batch);
+            // Whatever the load passes over, a view's CHECK OPTION holds
+            // (probed 2026-12-28 against SQL Server 2025).
+            if (plan.CheckOption is { } checkOption && !checkOption(rowValues, batch))
+                throw SimulatedSqlException.ViewCheckOptionViolation();
             RowSecurity.EnforceBlock(batch, table, BlockOperation.AfterInsert, rowValues);
 
             var storedValues = ProjectStoredValues(table, rowValues);
@@ -357,9 +480,10 @@ partial class Simulation
 /// KeepIdentity is derived from the identity column's presence in
 /// <see cref="TargetColumns"/> rather than carried as a flag.
 /// </summary>
-internal sealed class BulkInsertPlan(HeapTable table, HeapColumn[] targetColumns, bool keepNulls, bool checkConstraints, bool fireTriggers, bool tableLock)
+internal sealed class BulkInsertPlan(HeapTable? table, HeapColumn[] targetColumns, bool keepNulls, bool checkConstraints, bool fireTriggers, bool tableLock)
 {
-    public readonly HeapTable Table = table;
+    /// <summary>The table written; null where the rows go to <see cref="InsteadOfView"/>'s trigger alone.</summary>
+    public readonly HeapTable? Table = table;
 
     public readonly HeapColumn[] TargetColumns = targetColumns;
 
@@ -374,6 +498,15 @@ internal sealed class BulkInsertPlan(HeapTable table, HeapColumn[] targetColumns
 
     /// <summary>Whether a <c>varbinary</c> sent for an encrypted column is taken as its ciphertext (<c>ALLOW_ENCRYPTED_VALUE_MODIFICATIONS</c>).</summary>
     public bool TakesCiphertext;
+
+    /// <summary>The <c>WITH CHECK OPTION</c> of the view the load goes through, or of one beneath it.</summary>
+    public Func<SqlValue[], BatchContext, bool>? CheckOption;
+
+    /// <summary>The view whose <c>INSTEAD OF</c> trigger takes the rows, under <c>FIRE_TRIGGERS</c>.</summary>
+    public View? InsteadOfView;
+
+    /// <summary>For each column of <see cref="InsteadOfView"/>, the place of its value in a row, or -1.</summary>
+    public int[] ViewSlots = [];
 }
 
 /// <summary>What the TDS endpoint asks of the <c>INSERT BULK</c> it has the engine run.</summary>

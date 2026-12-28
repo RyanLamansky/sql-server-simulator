@@ -71,6 +71,7 @@ Rows commit in batches of `BATCHSIZE` file rows — skipped and failed ones coun
 A constraint violation (a key, or a CHECK / FOREIGN KEY under `CHECK_CONSTRAINTS`) ends the statement with Msg 3621, keeping the batches before it; inside a user transaction those stay part of it.
 Without `CHECK_CONSTRAINTS` the table's CHECK and FOREIGN KEY constraints are left untrusted, even by an empty file.
 Triggers fire only under `FIRE_TRIGGERS`, which also hands the rows to an `INSTEAD OF` trigger — a view's or a table's — that the load otherwise bypasses.
+Under it a view need not be updatable, and the trigger may be that of a view it reads (probed 2026-12-28 against SQL Server 2025 through `SqlBulkCopy`).
 
 ## OPENROWSET(BULK …)
 

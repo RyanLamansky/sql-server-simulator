@@ -804,4 +804,57 @@ public sealed class BulkCopyTests
         await using var after = new SqlCommand("select concat(@@trancount, ' ', @@error, ' ', (select count(*) from t))", connection);
         AreEqual("0 4815 0", await after.ExecuteScalarAsync(TestContext.CancellationToken));
     }
+
+    /// <summary>
+    /// A view takes a load as it takes an INSERT of the columns mapped, its
+    /// CHECK OPTION holding, and under FIRE_TRIGGERS its INSTEAD OF trigger
+    /// takes the rows whatever the view (probed 2026-12-28 against SQL Server
+    /// 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("plain", "a,b", false, "1x,2y|")]
+    [DataRow("nested", "b,c", false, "1x,2y|")]
+    [DataRow("joined", "id,s", false, "1x,2y|")]
+    [DataRow("joined", "id,s", true, "|1x;2y")]
+    [DataRow("joined", "id,other", true, "|1;2")]
+    [DataRow("joined", "id,other", false, "4405")]
+    [DataRow("grouped", "id,s", true, "|1x;2y")]
+    [DataRow("grouped", "id,s", false, "4406")]
+    [DataRow("checked", "id,s", false, "550")]
+    [DataRow("derived", "id,s", false, "1x,2y|")]
+    [DataRow("derived", "id,big", false, "4406")]
+    [DataRow("t", "id,c", false, "271")]
+    public async Task Views_TakeALoad(string target, string mapped, bool fireTriggers, string expected)
+    {
+        var (simulation, listener, connection) = await SetUpAsync("create table t (id int primary key, s varchar(10), c as cast(id as varchar(10))); create table t2 (id int primary key, s varchar(10)); create table log (what varchar(99))", TestContext.CancellationToken);
+        await using var listenerScope = listener;
+        await using var connectionScope = connection;
+        foreach (var definition in new[]
+        {
+            "create view plain as select id a, s b from t",
+            "create view nested as select a b, b c from plain",
+            "create view joined as select t.id, t.s, t2.s other from t left join t2 on t2.id = t.id",
+            "create view grouped as select max(id) id, s from t group by s",
+            "create view checked as select id, s from t where id < 2 with check option",
+            "create view derived as select id, s, upper(s) big from t",
+            "create trigger tj on joined instead of insert as insert log select string_agg(concat(id, s), ';') from inserted",
+            "create trigger tg on grouped instead of insert as insert log select string_agg(concat(id, s), ';') from inserted",
+        })
+        {
+            Wire.ExecInProc(simulation, definition);
+        }
+
+        var data = Table(("id", typeof(int)), ("s", typeof(string)));
+        _ = data.Rows.Add(1, "x");
+        _ = data.Rows.Add(2, "y");
+        using var bulk = new SqlBulkCopy(connection, fireTriggers ? SqlBulkCopyOptions.FireTriggers : SqlBulkCopyOptions.Default, null) { DestinationTableName = target };
+        var columns = mapped.Split(',');
+        Map(bulk, "id", columns[0]);
+        Map(bulk, "s", columns[1]);
+        if (int.TryParse(expected, out var error))
+            AreEqual(error, (await ThrowsExactlyAsync<SqlException>(() => bulk.WriteToServerAsync(data, TestContext.CancellationToken))).Number);
+        else
+            await bulk.WriteToServerAsync(data, TestContext.CancellationToken);
+        AreEqual(error == 0 ? expected : "|", Scalar(connection, "select concat((select string_agg(concat(id, s), ',') within group (order by id) from t), '|', (select what from log))"));
+    }
 }

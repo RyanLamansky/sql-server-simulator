@@ -96,19 +96,26 @@ partial class Simulation
             throw SimulatedSqlException.OptionNotSupportedOnPlatform(codePage);
 
         name = batch.ExpandSynonym(name);
-        HeapTable table;
+        HeapTable? table;
         HeapColumn[] fileColumns;
         int[] baseOrdinals;
         View? insteadOfView = null;
+        int[] triggerOrdinals = [];
+        Func<SqlValue[], BatchContext, bool>? checkOption = null;
         if (batch.TryResolveView(name, out var view))
         {
             batch.Connection.Simulation.BindWriteTarget(batch, view, name);
+            // FIRE_TRIGGERS hands a view's rows to its INSTEAD OF trigger, of
+            // whatever view; without it they reach the base table (probed
+            // 2026-09-29 and 2026-12-28).
+            if (options.FireTriggers && BulkTriggerView(batch, view, name, [.. Enumerable.Range(0, view.OutputColumns.Length)]) is var (triggerView, ordinals))
+                (insteadOfView, triggerOrdinals) = (triggerView, ordinals);
             // A partitioned view, or a view over one, takes no bulk load once
             // its members qualify (Msg 4437), which real settles as it compiles
             // the statement, a file it can't read deferring that (probed
             // 2026-10-01 against SQL Server 2025). A login that may reach no
             // file defers it too, its file unopened: the simulator's own rule.
-            if (view.PartitionedBase is { } partitioned)
+            if (insteadOfView is null && view.PartitionedBase is { } partitioned)
             {
                 if (!batch.Connection.Simulation.SessionHoldsServerPermission(batch.Connection, Permission.ControlServer)
                     || !batch.Connection.Simulation.ServerFileExists(path))
@@ -119,21 +126,23 @@ partial class Simulation
                         throw SimulatedSqlException.BulkLoadPermissionDenied();
                     _ = ReadBulkFileFor(batch, path, missingState: 1);
                 }
-                _ = AnalyzePartitionedView(batch, partitioned, PartitionedMembers(batch, partitioned, name.ToString(), PartitionedWrite.Insert));
-                throw SimulatedSqlException.PartitionedViewBulkTarget(PartitionedViewLabel(partitioned));
+                throw PartitionedBulkTarget(batch, partitioned, name);
             }
 
-            // FIRE_TRIGGERS hands a view's rows to its INSTEAD OF trigger;
-            // without it they reach the base table (probed 2026-09-29).
-            if (options.FireTriggers && HasInsteadOfTrigger(batch, view, TriggerActions.Insert))
-                insteadOfView = view;
-            // A load fills every column, so a derived one refuses it as an
-            // INSERT without a column list is refused (Msg 4406).
-            table = view.BaseTable ?? throw (view.DerivedOutputColumns is { } derived && Array.IndexOf(derived, true) >= 0
-                ? SimulatedSqlException.ViewDmlTouchesDerivedField(view.UnionOwnerName ?? name.ToString())
-                : NonUpdatableViewError(view, name.ToString()));
             fileColumns = view.OutputColumns;
-            baseOrdinals = view.BaseColumnOrdinals;
+            if (insteadOfView is null && view is { BaseTable: null, IsJoinUpdatable: true })
+            {
+                var chain = BuildJoinViewChain(batch, view, name.ToString());
+                if (JoinViewInsertTarget(batch, chain, [.. Array.ConvertAll(fileColumns, column => column.Name)]) is not var (written, targetPath, writtenOrdinals))
+                    throw SimulatedSqlException.ViewUpdateAffectsMultipleTables(name.ToString());
+                if (!batch.IsSkipping)
+                    CheckJoinViewInsertChain(batch, chain, targetPath, written);
+                (table, baseOrdinals, checkOption) = (written, writtenOrdinals, JoinViewCheckOption(chain, targetPath, written));
+            }
+            else
+            {
+                (table, baseOrdinals, checkOption) = (insteadOfView is null ? BulkLoadTableOf(view, name.ToString()) : view.BaseTable, view.BaseColumnOrdinals, view.CheckOptionCheck);
+            }
         }
         else if (batch.TryResolveTable(name, out var resolved))
         {
@@ -208,30 +217,37 @@ partial class Simulation
             throw SimulatedSqlException.BulkInvalidQuoteCharacter();
         foreach (var sorted in options.Order ?? [])
         {
-            if (Array.Find(table.Columns, c => table.Names.Equals(c.Name, sorted)) is null)
+            if (Array.Find(table?.Columns ?? fileColumns, c => (table?.Names ?? batch.CurrentDatabase.Collation).Equals(c.Name, sorted)) is null)
                 batch.Connection.PendingMessages.Enqueue(SimulatedSqlException.BulkSortedColumnInvalidMessage(batch, sorted));
         }
 
         // Which base column each file column fills: -1 for one whose value the
         // load ignores — a computed or rowversion column, the identity column
-        // without KEEPIDENTITY, a view's derived column.
+        // without KEEPIDENTITY, a view's derived column no trigger takes.
         var targetColumns = new List<HeapColumn>();
         var targetSlot = new int[fileColumns.Length];
+        var viewSlots = new int[insteadOfView?.OutputColumns.Length ?? 0];
+        Array.Fill(viewSlots, -1);
         for (var i = 0; i < fileColumns.Length; i++)
         {
             targetSlot[i] = -1;
-            if (baseOrdinals.Length <= i || baseOrdinals[i] < 0)
+            var column = table is not null && baseOrdinals.Length > i && baseOrdinals[i] >= 0 ? table.Columns[baseOrdinals[i]]
+                : insteadOfView is not null ? fileColumns[i]
+                : null;
+            if (column is null)
                 continue;
-            var column = table.Columns[baseOrdinals[i]];
             if (column.Computed is not null || column.Type is RowVersionSqlType || (column.Identity is not null && !options.KeepIdentity))
                 continue;
             if (format is not null && !Array.Exists(format.Fields, f => f.Target == i))
                 continue;
             targetSlot[i] = targetColumns.Count;
+            if (insteadOfView is not null)
+                viewSlots[triggerOrdinals[i]] = targetColumns.Count;
             targetColumns.Add(column);
         }
-        RejectHistoryWrite(table, context.Batch, "INSERT");
-        var plan = new BulkInsertPlan(table, [.. targetColumns], options.KeepNulls, options.CheckConstraints, options.FireTriggers, options.TabLock);
+        if (table is not null)
+            RejectHistoryWrite(table, context.Batch, "INSERT");
+        var plan = new BulkInsertPlan(table, [.. targetColumns], options.KeepNulls, options.CheckConstraints, options.FireTriggers, options.TabLock) { CheckOption = checkOption };
         if (view is not null)
             PermissionEnforcement.CheckWhileParsing(batch, "INSERT", name, view);
         else
@@ -307,7 +323,7 @@ partial class Simulation
 
             if (rowsInBatch == batchSize)
             {
-                var inserted = this.InsertBulkBatch(context, plan, pending, insteadOfView, targetSlot);
+                var inserted = this.InsertBulkBatch(context, plan, pending, insteadOfView, viewSlots);
                 total += inserted;
                 if (!batchHadError && batchSentRow)
                     yield return new SimulatedNonQuery(inserted) { DoneKind = batch.CurrentStatement.DoneKind };
@@ -317,7 +333,7 @@ partial class Simulation
                 batchSentRow = false;
             }
         }
-        total += this.InsertBulkBatch(context, plan, pending, insteadOfView, targetSlot);
+        total += this.InsertBulkBatch(context, plan, pending, insteadOfView, viewSlots);
 
         batch.Connection.LastStatementRowCount = (int)Math.Min(total, int.MaxValue);
         if (errorCount > 0 && reportRowErrors)

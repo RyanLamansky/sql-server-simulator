@@ -26,12 +26,12 @@ partial class Simulation
     /// Handles <c>EXEC sp_tablecollations_100 N'[schema].[table]'</c> — the
     /// per-column collation metadata query SqlClient's <c>SqlBulkCopy</c> runs
     /// before streaming bulk rows. Returns one row per column of the named
-    /// table in <c>column_id</c> order (including identity / computed /
+    /// table or view in <c>column_id</c> order (including identity / computed /
     /// rowversion columns), carrying the column's 1-based ordinal, its name,
     /// its 5-byte TDS collation structure, and the collation name — the latter
     /// two NULL for non-string columns, matching real SQL Server. An
-    /// unresolvable table name yields an empty result set (real filters on
-    /// <c>object_id = NULL</c>). <c>sp_tablecollations_90</c> gives the date
+    /// unresolvable name yields an empty result set (real filters on
+    /// <c>object_id = NULL</c>), as a synonym does (probed 2026-12-28). <c>sp_tablecollations_90</c> gives the date
     /// and time types after <c>datetime</c> the database's collation, as the
     /// strings a down-level client reads them as, and the older
     /// <c>sp_tablecollations</c> <c>xml</c> too (probed 2026-10-16 against SQL
@@ -48,14 +48,15 @@ partial class Simulation
         if (arguments.Count > 0
             && !arguments[0].Value.IsNull
             && ObjectId.TryParseObjectName(arguments[0].Value.CoerceTo(SqlType.NVarchar).AsString, out var parsed)
-            && batch.TryResolveTable(parsed, out var table))
+            && !batch.TryResolveSynonym(parsed, out _)
+            && (batch.TryResolveTable(parsed, out var table) ? table.Columns : batch.TryResolveView(parsed, out var view) ? view.OutputColumns : null) is { } columns)
         {
             // A column set stands in for its sparse columns (probed 2026-10-16
             // against SQL Server 2025).
-            var hasColumnSet = Array.Exists(table.Columns, static column => column.IsColumnSet);
-            for (var i = 0; i < table.Columns.Length; i++)
+            var hasColumnSet = Array.Exists(columns, static column => column.IsColumnSet);
+            for (var i = 0; i < columns.Length; i++)
             {
-                var column = table.Columns[i].Described;
+                var column = columns[i].Described;
                 if (hasColumnSet && column.IsSparse)
                     continue;
                 var collation = column.Type switch

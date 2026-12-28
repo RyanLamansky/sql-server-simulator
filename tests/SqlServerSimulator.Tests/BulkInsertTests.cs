@@ -634,4 +634,37 @@ public class BulkInsertTests
         AreEqual("5:abc", sim.ExecuteScalar("create table n (i int, v varchar(20)); bulk insert n from '/n.dat' with (formatfile = '/n.fmt'); select concat(i, ':', v) from n"));
         AreEqual("5:abc", sim.ExecuteScalar("select concat(i, ':', v) from openrowset(bulk '/n.dat', formatfile = '/n.fmt') x"));
     }
+
+    /// <summary>
+    /// A join view's columns say which table a load fills, as an INSERT's do,
+    /// and under FIRE_TRIGGERS a view's INSTEAD OF trigger takes the rows
+    /// whatever the view (probed 2026-12-28 against SQL Server 2025 through
+    /// SqlBulkCopy).
+    /// </summary>
+    [TestMethod]
+    [DataRow("bulk insert j from '/f.txt'", "1a,2b|")]
+    [DataRow("bulk insert g from '/f.txt' with (fire_triggers)", "|1A;2B")]
+    [DataRow("bulk insert o from '/f.txt' with (fire_triggers)", "|1A;2B")]
+    [DataRow("bulk insert p from '/f.txt' with (fire_triggers)", "|1a;2b")]
+    [DataRow("bulk insert c from '/f.txt'", "550")]
+    [DataRow("bulk insert g from '/f.txt'", "4406")]
+    [DataRow("bulk insert p from '/f.txt'", "4437")]
+    public void View_OfAnyShape(string load, string expected)
+    {
+        var sim = WithFiles(("/f.txt", "1\ta\n2\tb\n"));
+        sim.ExecuteBatches(
+            "create table t (id int not null primary key check (id < 100), name varchar(20)); create table t2 (id int not null primary key check (id >= 100), name varchar(20)); create table log (n varchar(99))",
+            "create view j as select t.id, t.name from t left join t2 on t2.id = t.id",
+            "create view c as select id, name from t where id < 2 with check option",
+            "create view g as select max(id) id, name from t group by name",
+            "create view o as select id a, name b from g",
+            "create view p as select id, name from t union all select id, name from t2",
+            "create trigger tg on g instead of insert as insert log select string_agg(concat(id, upper(name)), ';') from inserted",
+            "create trigger tp on p instead of insert as insert log select string_agg(concat(id, name), ';') from inserted");
+        if (int.TryParse(expected, out var error))
+            _ = sim.AssertSqlError(load, error);
+        else
+            _ = sim.ExecuteNonQuery(load);
+        AreEqual(error == 0 ? expected : "|", sim.ExecuteScalar("select concat((select string_agg(concat(id, name), ',') within group (order by id) from t), '|', (select n from log))"));
+    }
 }
