@@ -4308,7 +4308,11 @@ internal sealed partial class Selection
         // there). Deferring costs nothing, since a skipped statement yields no
         // rows for anyone to read. SET FMTONLY ON is the same — it describes
         // `SELECT CAST('a' AS int)` where running it raises Msg 245.
-        var referencesOuterColumns = containsSubquery || parseBatch.IsSkipping || parseBatch.Connection.FmtOnly;
+        //
+        // And so is SELECT @v = …, whose WHERE or TOP may leave the variable
+        // as it was, and any other select list a WHERE may keep from running
+        // (probed 2026-12-28: `SELECT NEXT VALUE FOR s WHERE 1 = 0` draws none).
+        var referencesOuterColumns = containsSubquery || isAssignmentOnly || excluders.Count > 0 || parseBatch.IsSkipping || parseBatch.Connection.FmtOnly;
         foreach (var expression in expressions)
         {
             expression.VisitColumnReferences(_ => referencesOuterColumns = true);

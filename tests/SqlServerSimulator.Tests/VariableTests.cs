@@ -98,6 +98,32 @@ public sealed class VariableTests
     }
 
     [TestMethod]
+    [DataRow("declare @v int = 1; select @v = 2 where 1 = 0; select @v", 1)]
+    [DataRow("declare @v int = 1; select @v = 2 where @v = 5; select @v + @@rowcount", 1)]
+    [DataRow("declare @v int = 1; select @v = 2 where @v = 1; select @v", 2)]
+    [DataRow("declare @v int = 1; select top 0 @v = 2; select @v", 1)]
+    [DataRow("declare @v int = 1; select @v = 1/0 where 1 = 0; select @v", 1)]
+    [DataRow("declare @v int = 5; select @v += 2 where @v = 0; select @v", 5)]
+    [DataRow("declare @v int = 1, @i int = 0; while @i < 3 begin set @i += 1; select @v = @i * 10 where @i < 2; end; select @v", 10)]
+    [DataRow("declare @v int = 1; if 1 = 1 select @v = 2 where 1 = 0; else select @v = 3; select @v", 1)]
+    [DataRow("exec sp_executesql N'declare @v int = 1; select @v = 2 where @n = 1; select @v', N'@n int', 0", 1)]
+    [DataRow("exec ('create function f (@n int) returns int as begin declare @v int = 1; select @v = 2 where @n = 1; return @v end'); select dbo.f(0) * 10 + dbo.f(1)", 12)]
+    [DataRow("create sequence s start with 1; select next value for s where 1 = 0; select cast(next value for s as int)", 1)]
+    public void SelectWithoutFrom_AssignsAndDrawsOnlyPastItsWhere(string sql, int expected)
+    {
+        var results = new List<object>();
+        using var connection = new Simulation().CreateOpenConnection();
+        using var reader = connection.CreateCommand(sql).ExecuteReader();
+        do
+        {
+            while (reader.Read())
+                results.Add(reader.GetValue(0));
+        }
+        while (reader.NextResult());
+        AreEqual(expected, results.Single());
+    }
+
+    [TestMethod]
     public void SelectAssign_EmptyResult_KeepsPriorValue()
     {
         using var conn = new Simulation().CreateOpenConnection();
