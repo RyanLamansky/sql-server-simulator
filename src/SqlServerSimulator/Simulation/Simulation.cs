@@ -3283,7 +3283,11 @@ public sealed partial class Simulation
     {
         if (ex.RaisedUnderXactAbort is not null)
             return;
-        ex.RaisedUnderXactAbort = connection.XactAbort;
+        // An error out of a DDL trigger's body is caught under the option of
+        // the statement it fired for.
+        var catches = connection.OpenTryFrames - framesThatCannotCatch;
+        var xactAbort = catches > 0 && connection.DdlTriggerCaller is { } caller && catches <= caller.TryFrames ? caller.XactAbort : connection.XactAbort;
+        ex.RaisedUnderXactAbort = xactAbort;
         // A structure-changing statement's own failure takes the same path,
         // save the two it raises while compiling (Msg 4902 / 2705), which end
         // the batch alone (probed 2026-09-26 against SQL Server 2025), and a
@@ -3338,13 +3342,13 @@ public sealed partial class Simulation
         // A TRY in the scope a deferred compile error is raised in doesn't
         // catch it, so it rolls back unless a caller's TRY will (probed
         // 2026-10-02 against SQL Server 2025).
-        if (connection.OpenTryFrames - framesThatCannotCatch > 0)
+        if (catches > 0)
         {
             // A definition statement's lock timeout leaves a caught
             // transaction committable, as does a DROP TABLE refused for what
             // the table is or what refers to it (probed 2026-12-28 against SQL
             // Server 2025).
-            if (!(connection.XactAbort || ex.AbortsAsUnderXactAbort || (structuralFailure && ex.Number is not (3726 or 3729 or 3705)) || arithmeticAbort))
+            if (!(xactAbort || ex.AbortsAsUnderXactAbort || (structuralFailure && ex.Number is not (3726 or 3729 or 3705)) || arithmeticAbort))
                 return;
             if (connection.CurrentTransaction is { } doomed)
                 doomed.Doomed = true;

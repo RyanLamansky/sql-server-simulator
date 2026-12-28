@@ -495,6 +495,8 @@ partial class Simulation
         // RAISERROR stays exempt and a body's own SET XACT_ABORT OFF takes
         // effect (@@OPTIONS reads 16384 in the body; probed 2026-09-24
         // against SQL Server 2025).
+        var savedCaller = connection.DdlTriggerCaller;
+        connection.DdlTriggerCaller = frame.DdlTrigger is null ? null : (connection.OpenTryFrames, connection.XactAbort);
         connection.XactAbort = true;
         BatchContext? innerBatch = null;
         SimulatedDbCommand? bodyCommand = null;
@@ -651,6 +653,7 @@ partial class Simulation
             connection.AnsiNulls = savedAnsiNulls;
             connection.NoCount = savedNoCount;
             savedOptions.Restore(connection);
+            connection.DdlTriggerCaller = savedCaller;
             connection.NestingLevel--;
             connection.TriggerNestLevel--;
             connection.FiringTriggers.RemoveAt(connection.FiringTriggers.Count - 1);

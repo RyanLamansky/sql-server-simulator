@@ -85,6 +85,46 @@ public sealed class DdlTriggerVetoTests
         AreEqual("t|a|ix|v|0", sim.ExecuteScalar("select concat((select name from sys.tables where name in ('t', 'u')), '|', col_name(object_id('t'), 1), '|', (select name from sys.indexes where object_id = object_id('t') and index_id > 0), '|', (select name from sys.views), '|', @@trancount)"));
     }
 
+    /// <summary>
+    /// An error out of the body that a TRY around the statement catches is
+    /// judged by the statement's own XACT_ABORT, so its transaction stays
+    /// committable and the change with it, and one the body catches by the
+    /// body's, which is on (probed 2026-12-28 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("raiserror('no', 16, 1)", "", 1)]
+    [DataRow("throw 50001, 'no', 1", "", 1)]
+    [DataRow("select 1/0", "", 1)]
+    [DataRow("select 1/0", "set xact_abort on; ", -1)]
+    [DataRow("begin try select 1/0 end try begin catch throw end catch", "", -1)]
+    public void BodyErrorTheCallerCatches(string body, string option, int state)
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches("create table t (a int)", $"create trigger tr on database for alter_table as {body}");
+        using var session = sim.CreateOpenConnection();
+        using var command = session.CreateCommand($"{option}declare @x int; begin tran; begin try alter table t add b int end try begin catch set @x = xact_state() end catch; if xact_state() = 1 commit; if @@trancount > 0 rollback; set xact_abort off; select @x");
+        using (var reader = command.ExecuteReader())
+        {
+            while (reader.FieldCount == 0 || !reader.Read())
+                IsTrue(reader.NextResult());
+            AreEqual(state, reader.GetInt32(0));
+        }
+        command.CommandText = "select count(*) from sys.columns where object_id = object_id('t')";
+        AreEqual(state == 1 ? 2 : 1, command.ExecuteScalar());
+    }
+
+    /// <summary>An error of one firing the caller caught leaves the session's next change alone.</summary>
+    [TestMethod]
+    public void BodyErrorCaught_LeavesTheNextChangeAlone()
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches("create table t (a int); create table log (a int)", "create trigger tr on database for alter_table as begin insert log values (1); if col_length('t', 'b') is not null throw 50001, 'no', 1 end");
+        using var session = sim.CreateOpenConnection();
+        AreEqual(50001, session.CreateCommand("begin try alter table t add b int end try begin catch select error_number() end catch").ExecuteScalar());
+        _ = session.CreateCommand("alter table t add c int").ExecuteNonQuery();
+        AreEqual(1, session.CreateCommand("select count(*) from log").ExecuteScalar());
+    }
+
     [TestMethod]
     [DataRow("exec sp_rename 't', 'u'", 2)]
     [DataRow("begin tran; exec sp_rename 't', 'u'; commit", 3)]

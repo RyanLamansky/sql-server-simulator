@@ -278,6 +278,12 @@ partial class Simulation
             connection.NoCount |= events.Exists(static info => info.SystemProcedureText is not null);
             var outerTriggerLog = connection.TriggerStatementUndoLog;
             var outerTriggerVersionEntries = connection.TriggerStatementVersionEntries;
+            // The unit's own savepoints and doom end with it.
+            var outerSavepoints = connection.TriggerUnitSavepoints;
+            var outerDoomed = connection.TriggerUnitDoomed;
+            var sameUnit = ReferenceEquals(outerTriggerLog, batch.CurrentUndoLog);
+            if (!sameUnit)
+                (connection.TriggerUnitSavepoints, connection.TriggerUnitDoomed) = (null, false);
             connection.TriggerStatementUndoLog = batch.CurrentUndoLog;
             connection.TriggerStatementVersionEntries = batch.CurrentStatementVersionEntries;
             // The DDL the triggers fire for joins their auto-commit unit, so
@@ -309,6 +315,8 @@ partial class Simulation
             {
                 connection.TriggerStatementUndoLog = outerTriggerLog;
                 connection.TriggerStatementVersionEntries = outerTriggerVersionEntries;
+                connection.TriggerUnitSavepoints = outerSavepoints;
+                connection.TriggerUnitDoomed = outerDoomed || (sameUnit && connection.TriggerUnitDoomed);
                 connection.NoCount = outerNoCount;
                 identityScope.Exit(IdentityScopeKind.Trigger);
             }
