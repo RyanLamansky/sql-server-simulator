@@ -258,6 +258,8 @@ internal static partial class BuiltInResources
         // The legacy wrappers over ALTER DATABASE and the application-role DDL
         // old install scripts call.
         "sp_dbcmptlevel",
+        // What every database script SSMS generates calls after its CREATE.
+        "sp_db_vardecimal_storage_format",
         "sp_renamedb",
         // The logical backup devices BACKUP and RESTORE name in place of a path.
         "sp_addumpdevice",

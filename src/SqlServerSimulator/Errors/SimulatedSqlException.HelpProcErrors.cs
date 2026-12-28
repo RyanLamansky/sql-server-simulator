@@ -71,6 +71,10 @@ partial class SimulatedSqlException
     internal static SimulatedSqlException HelpColumnIsNotComputed(string columnName) =>
         new($"Column '{columnName}' is not a computed column.", 15646, 16, 1);
 
+    /// <summary>Mimics SQL Server's Msg 15657: <c>sp_db_vardecimal_storage_format</c> setting a system database's.</summary>
+    internal static SimulatedSqlException VardecimalInSystemDatabase(string databaseName) =>
+        new($"Vardecimal storage format is not available in system database '{databaseName}'.", 15657, 16, 1);
+
     /// <summary>
     /// Mimics SQL Server's Msg 15010 — <c>sp_helpdb</c>'s "no such database"
     /// error. A NULL <paramref name="databaseName"/> renders as the empty

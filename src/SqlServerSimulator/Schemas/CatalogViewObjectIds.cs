@@ -645,6 +645,7 @@ internal static class CatalogViewObjectIds
         ["sp_xml_removedocument"] = -484404746,
         ["xp_getnetname"] = -815501649,
         ["sp_dbcmptlevel"] = -796040647,
+        ["sp_db_vardecimal_storage_format"] = -402855003,
         ["sp_renamedb"] = -62818140,
         ["sp_addumpdevice"] = -794916572,
         ["sp_dropdevice"] = -659208155,

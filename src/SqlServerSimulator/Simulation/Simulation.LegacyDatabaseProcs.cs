@@ -1,4 +1,5 @@
 using SqlServerSimulator.Parser;
+using SqlServerSimulator.Parser.Expressions;
 using SqlServerSimulator.Storage;
 
 namespace SqlServerSimulator;
@@ -60,6 +61,53 @@ partial class Simulation
             throw AtSystemProcedureLine(calledAs, SimulatedSqlException.ProcedureCannotRunInTransaction("sp_dbcmptlevel"), 97);
         foreach (var outcome in this.RunStatements(batch, [$"alter database {QuoteIdentifier(name)} set compatibility_level = {level}"]))
             yield return outcome;
+        SetReturnCode(batch, returnCode, 0);
+    }
+
+    private static readonly SystemProcedureParameter[] VardecimalParameters =
+    [
+        new("dbname", SqlType.NVarchar, 128, SqlValue.Null(SqlType.NVarchar)),
+        new("vardecimal_storage_format", SqlType.Varchar, 3, SqlValue.Null(SqlType.Varchar)),
+    ];
+
+    private static readonly SqlType[] VardecimalSchema = [SqlType.SystemName, VarcharSqlType.Get(3, Collation.Baseline, Coercibility.Implicit)];
+
+    private static readonly string[] VardecimalColumnNames = ["Database Name", "Vardecimal State"];
+
+    /// <summary>
+    /// <c>sp_db_vardecimal_storage_format [@dbname [, @vardecimal_storage_format]]</c>,
+    /// a 2005 setting every user database has had on since, which the
+    /// database scripts SSMS generates still turn on: setting it changes
+    /// nothing, and without a value it reports one database's state or
+    /// every one's (probed 2026-12-28 against SQL Server 2025).
+    /// </summary>
+    private IEnumerable<SimulatedStatementOutcome> InvokeSpDbVardecimalStorageFormat(BatchContext batch, string calledAs, string? returnCode)
+    {
+        var arguments = ParseExecArguments(batch.Parser, batch);
+        if (batch.IsSkipping)
+            yield break;
+        var values = BindSystemProcedureArguments("sp_db_vardecimal_storage_format", calledAs, arguments, VardecimalParameters);
+        var named = values[0].IsNull ? null : values[0].AsString;
+        if (named is not null && !this.Databases.ContainsKey(named))
+            throw AtSystemProcedureLine(calledAs, SimulatedSqlException.HelpDatabaseDoesNotExist(named), 29);
+        if (named is null || values[1].IsNull)
+        {
+            var rows = new List<SqlValue[]>();
+            foreach (var (database, _) in DbId.DatabasesWithIds(this))
+            {
+                if (named is null || this.Databases[named] == database)
+                    rows.Add([SqlValue.FromSystemName(database.Name), SqlValue.FromString(VardecimalSchema[1], IsSystemDatabaseName(database.Name) ? "OFF" : "ON")]);
+            }
+            yield return new SimulatedSqlResultSet(VardecimalSchema, VardecimalColumnNames, rows);
+        }
+        else if (!BuiltInToken.EqualsAny(values[1].AsString, "ON", "OFF"))
+        {
+            throw AtSystemProcedureLine(calledAs, SimulatedSqlException.RaiserrorTypeMismatch(1), 39);
+        }
+        else if (IsSystemDatabaseName(named))
+        {
+            throw AtSystemProcedureLine(calledAs, SimulatedSqlException.VardecimalInSystemDatabase(named), 65);
+        }
         SetReturnCode(batch, returnCode, 0);
     }
 

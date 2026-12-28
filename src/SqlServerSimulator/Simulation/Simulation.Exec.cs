@@ -314,6 +314,7 @@ partial class Simulation
             "sp_addapprole" => this.InvokeSpAddAppRole(batch, calledAs),
             "sp_addrole" => this.InvokeSpAddRole(batch, calledAs),
             "sp_approlepassword" => this.InvokeSpAppRolePassword(batch, calledAs),
+            "sp_db_vardecimal_storage_format" => this.InvokeSpDbVardecimalStorageFormat(batch, calledAs, returnCodeVar),
             "sp_dbcmptlevel" => this.InvokeSpDbCmptLevel(batch, calledAs, returnCodeVar),
             "sp_addumpdevice" => this.InvokeSpAddUmpDevice(batch, calledAs),
             "sp_dropdevice" => this.InvokeSpDropDevice(batch, calledAs),

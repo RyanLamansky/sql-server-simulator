@@ -9,9 +9,8 @@ namespace SqlServerSimulator;
 /// resolve unqualified (probe-confirmed against SQL Server 2025: bare
 /// <c>sysobjects</c> works, bare <c>objects</c> raises Msg 208) and track live
 /// metadata (<c>id = object_id</c>, <c>uid = schema_id</c>, joining
-/// <c>sysusers.uid = principal_id</c>). <c>sys.system_objects</c> is an honest
-/// projection that deliberately omits <c>sp_db_vardecimal_storage_format</c> so
-/// SSMS's vardecimal probe skips the unmodeled proc and reads storage as OFF.
+/// <c>sysusers.uid = principal_id</c>). <c>sys.system_objects</c> is a
+/// projection of what the simulator models.
 /// </summary>
 [TestClass]
 public sealed class LegacyCompatCatalogTests
@@ -93,14 +92,9 @@ public sealed class LegacyCompatCatalogTests
     }
 
     [TestMethod]
-    public void SystemObjects_OmitsVardecimalProc_ButListsCatalogViews()
-    {
-        var sim = new Simulation();
-        AreEqual(0, sim.ExecuteScalar<int>(
-            "select count(*) from sys.system_objects where name = N'sp_db_vardecimal_storage_format'"));
-        IsGreaterThanOrEqualTo(1, sim.ExecuteScalar<int>(
+    public void SystemObjects_ListsCatalogViews()
+        => IsGreaterThanOrEqualTo(1, new Simulation().ExecuteScalar<int>(
             "select count(*) from sys.system_objects where name = N'tables'"));
-    }
 
     [TestMethod]
     public void SystemObjects_ListsModeledSystemProcedures()
@@ -108,15 +102,13 @@ public sealed class LegacyCompatCatalogTests
             "select count(*) from sys.system_objects where name = N'sp_executesql'"));
 
     /// <summary>
-    /// The Database-Properties vardecimal batch replays clean end-to-end: the
-    /// <c>if exists (select … from sys.system_objects where name =
-    /// N'sp_db_vardecimal_storage_format')</c> gate is false (honest absence),
-    /// so the <c>insert … exec sys.sp_db_vardecimal_storage_format</c> never
-    /// runs and storage reads as OFF (0).
+    /// The Database-Properties vardecimal batch, which looks for
+    /// <c>sp_db_vardecimal_storage_format</c> before it inserts what the
+    /// procedure reports: every user database has it on.
     /// </summary>
     [TestMethod]
-    public void VardecimalProbe_GateSkips_ReadsStorageAsOff()
-        => AreEqual(0, new Simulation().ExecuteScalar<int>("""
+    public void VardecimalProbe_ReadsStorageAsOn()
+        => AreEqual(1, new Simulation().ExecuteScalar<int>("""
             create table #tmp_vardec (dbname sysname null, vardecimal_enabled varchar(3) null)
             if exists (select o.object_id from sys.system_objects o where o.name = N'sp_db_vardecimal_storage_format')
             begin

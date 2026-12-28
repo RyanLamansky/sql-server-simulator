@@ -555,6 +555,33 @@ public sealed class LegacySystemProcedureTests
         AreEqual(15281, ex.Errors[^1].Number);
     }
 
+    /// <summary>The setting SSMS's database scripts turn on, which every user database has (probed 2026-12-28 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("exec sys.sp_db_vardecimal_storage_format N'd', N'ON'", null)]
+    [DataRow("exec sys.sp_db_vardecimal_storage_format N'd', N'off'; exec sys.sp_db_vardecimal_storage_format N'd'", "d ON")]
+    [DataRow("exec sys.sp_db_vardecimal_storage_format", "master OFF, tempdb OFF, model OFF, msdb OFF, simulated ON, d ON")]
+    [DataRow("exec sp_db_vardecimal_storage_format 'master', 'ON'", "Vardecimal storage format is not available in system database 'master'. 65")]
+    [DataRow("exec sp_db_vardecimal_storage_format 'nosuch'", "The database 'nosuch' does not exist. Supply a valid database name. To see available databases, use sys.databases. 29")]
+    [DataRow("exec sp_db_vardecimal_storage_format 'd', 'may'", "The data type of substitution parameter 1 does not match the expected type of the format specification. 39")]
+    public void DbVardecimalStorageFormat(string sql, string? expected)
+    {
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery("create database d");
+        using var connection = simulation.CreateOpenConnection();
+        try
+        {
+            using var reader = connection.CreateCommand(sql).ExecuteReader();
+            var rows = new List<string>();
+            while (reader.Read())
+                rows.Add($"{reader.GetString(0)} {reader.GetString(1)}");
+            AreEqual(expected ?? "", string.Join(", ", rows));
+        }
+        catch (SimulatedSqlException refused)
+        {
+            AreEqual(expected, $"{refused.Message} {refused.Errors[0].LineNumber}");
+        }
+    }
+
     /// <summary>
     /// <c>sp_dbcmptlevel</c> sets, reports and lists compatibility levels with
     /// real's messages from real's lines in the procedure (probed 2026-10-15
