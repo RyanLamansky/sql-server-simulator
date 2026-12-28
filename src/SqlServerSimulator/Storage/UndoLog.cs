@@ -212,8 +212,14 @@ internal sealed class UndoLog(LobReclamation? reclamation)
     /// invalidates every cached plan, since a plan compiled since may name the
     /// object as it stood.
     /// </summary>
-    public void RecordSchemaChange(Simulation simulation, Action undo) =>
+    public void RecordSchemaChange(Simulation simulation, Action undo)
+    {
+        this.HoldsSchemaChange = true;
         this.entries.Add(new SchemaChange(simulation, undo));
+    }
+
+    /// <summary>Whether the transaction has changed a definition, taken back since or not.</summary>
+    public bool HoldsSchemaChange;
 
     /// <summary>
     /// Records a Service Broker change — a message sent or received, an

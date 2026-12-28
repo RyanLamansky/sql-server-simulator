@@ -154,6 +154,9 @@ internal sealed class FromSource(
     /// </summary>
     public Selection.TableHintInfo BodyLockHints;
 
+    /// <summary>The lock hints a reference to a view or CTE wrote itself, which count for a write that goes through it (<see cref="View.TargetHints"/>).</summary>
+    public Selection.TableHintInfo ReferenceLockHints;
+
     /// <summary>
     /// The hints a base table's own <c>WITH</c> clause wrote, which an
     /// <c>OPTION (TABLE HINT …)</c> clause for it is measured against; null

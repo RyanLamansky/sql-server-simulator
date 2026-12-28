@@ -641,7 +641,7 @@ partial class Simulation
     /// <summary>See <see cref="View.TargetHints"/>.</summary>
     private static Selection.TableHintInfo TargetHints(Selection body) =>
         body.UpdatabilityProfile is { Sources: [var source] }
-            ? (source.WrittenHints ?? source.BodyLockHints).Beneath(source.UpdatableView()?.TargetHints ?? default)
+            ? (source.WrittenHints ?? source.ReferenceLockHints).Beneath(source.UpdatableView()?.TargetHints ?? default)
             : default;
 
     /// <summary>
@@ -664,6 +664,78 @@ partial class Simulation
     private static bool BodyReadsPast(Selection body) =>
         body.UpdatabilityProfile is { Sources: [var source] }
         && (source.WrittenHints is { ReadPast: true } || source.UpdatableView() is { BodyReadsPast: true });
+
+    /// <summary>
+    /// Works out what a write through the stored <paramref name="view"/> needs
+    /// to know of its <paramref name="body"/>, bound at schema
+    /// <paramref name="version"/> with the views beneath it bound first: at
+    /// CREATE, and again whenever the schema has changed since, as real expands
+    /// the view into each statement (probed 2026-12-28 against SQL Server
+    /// 2025). What a transaction's own uncommitted change brought is good for
+    /// no later statement.
+    /// </summary>
+    private static void BindForWrites(BatchContext batch, View view, Selection body, long version)
+    {
+        var collation = view.Schema.Database.Collation;
+        var count = view.OutputColumns.Length;
+        lock (view.BindingGate)
+        {
+            if (view.BoundAt >= version && version >= 0)
+                return;
+            var (baseTable, baseColumnOrdinals, rejection, visibilityCheck, checkOptionCheck, isJoinUpdatable, partitionedBase) = AnalyzeViewUpdatability(collation, body, view.WithCheckOption);
+            var (upstreamView, upstreamOrdinals) = baseTable is null ? (null, []) : UpstreamLinkOf(collation, body);
+            // A stored UNION ALL view whose every branch reads one table plainly
+            // is a partitioned view: a write through it routes to its members.
+            var isPartitioned = IsPartitionedViewShape(body);
+            if (isPartitioned)
+                baseColumnOrdinals = [.. Enumerable.Range(0, count)];
+            // A SELECT * body may have grown past the names recorded at CREATE.
+            view.BaseTable = baseTable;
+            view.BaseColumnOrdinals = baseColumnOrdinals.Length > count ? baseColumnOrdinals[..count] : baseColumnOrdinals;
+            view.RejectionReason = rejection;
+            view.VisibilityCheck = visibilityCheck;
+            view.CheckOptionCheck = checkOptionCheck;
+            view.IsJoinUpdatable = isJoinUpdatable;
+            view.DerivedOutputColumns = DerivedOutputColumnsFor(body, baseTable, rejection, count);
+            view.UnionOwnerName = UnionOwnerNameOf(body, rejection);
+            view.UnionLeadsWithJoin = UnionLeadsWithJoinOf(body, rejection);
+            view.IsRowLimited = IsRowLimitedBody(body);
+            view.IsWindowed = IsWindowedBody(body);
+            view.ReadsPastLocks = ReadsPastLocks(body);
+            view.BodyReadsPast = BodyReadsPast(body);
+            view.TargetHints = TargetHints(body);
+            view.VolatileColumns = body.VolatileColumns;
+            view.UpstreamView = upstreamView;
+            view.UpstreamColumnOrdinals = upstreamOrdinals.Length > count ? upstreamOrdinals[..count] : upstreamOrdinals;
+            view.PartitionedBase = isPartitioned ? view : partitionedBase;
+            view.BoundAt = batch.Connection.CurrentTransaction is { UndoLog.HoldsSchemaChange: true } ? -1 : version;
+        }
+    }
+
+    /// <summary>
+    /// Has <paramref name="view"/>, which a statement writes through as
+    /// <paramref name="writtenName"/>, bound against the objects as they stand
+    /// (<see cref="BindForWrites"/>), and those held as they are till the
+    /// statement ends, as a table it names itself is: a column another session
+    /// added between the binding and the row's writing gave the table a row of
+    /// the old shape.
+    /// </summary>
+    /// <exception cref="SimulatedSqlException">What a read of it raises: a missing object or column with Msg 4413 after it, or Msg 4502.</exception>
+    private void BindWriteTarget(BatchContext batch, View view, MultiPartName writtenName)
+    {
+        var version = Volatile.Read(ref this.SchemaVersion);
+        if (view.BoundAt >= version)
+        {
+            // Bound since the last change, unless one lands before these are held.
+            for (var level = view; level is not null; level = level.UpstreamView)
+                batch.HoldDefinition(level);
+            if (view.BaseTable is { } table)
+                batch.HoldDefinition(table);
+            if (Volatile.Read(ref this.SchemaVersion) == version)
+                return;
+        }
+        _ = this.BindViewColumns(batch, view, writtenName, out _);
+    }
 
     /// <summary>The unstored view over <paramref name="body"/> that a CTE or derived table named <paramref name="name"/> is to a write.</summary>
     private static View UnstoredDmlView(Selection body, Database database, string name, string[] columnNames, bool isDerivedTable, bool correlated = false, InlineTableValuedFunction? calledFunction = null)

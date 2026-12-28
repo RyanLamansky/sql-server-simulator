@@ -1670,6 +1670,7 @@ internal sealed partial class Selection
                         GraphIdentityTable = ctePlan.GraphIdentityColumnCount > 0 ? ctePlan.GraphIdentityTable : null,
                         ForcedSeekThrough = cteHints is { ForceSeek: true } ? cteHints : null,
                         ReadsPastLocks = cteHints is { ReadPast: true },
+                        ReferenceLockHints = cteHints?.LockHints ?? default,
                     };
                     cteBinding.Readers.Add(cteSource);
                     return cteSource;
@@ -1847,6 +1848,7 @@ internal sealed partial class Selection
                         BodySeekShape = viewBody?.SeekShape,
                         ForcedSeekThrough = viewHints is { ForceSeek: true, NoExpand: false } ? viewHints : null,
                         ReadsPastLocks = viewHints.ReadPast,
+                        ReferenceLockHints = viewHints.LockHints,
                         BodyLockHints = bodyLockHints,
                         ForcedViewIndexSeek = viewHints is { ForceSeek: true, NoExpand: true } ? viewHints : null,
                     };

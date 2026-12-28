@@ -21,7 +21,8 @@ namespace SqlServerSimulator.Schemas;
 /// </para>
 /// <para>
 /// At CREATE time the body is parsed once to derive <see cref="OutputColumns"/>
-/// (column names + types) and the updatable-DML metadata
+/// (column names + types) and, again once the schema has changed since
+/// (<see cref="BoundAt"/>), the updatable-DML metadata
 /// (<see cref="BaseTable"/>, <see cref="BaseColumnOrdinals"/>,
 /// <see cref="RejectionReason"/>, <see cref="VisibilityCheck"/>,
 /// <see cref="CheckOptionCheck"/>). INSERT/UPDATE/DELETE through the view
@@ -48,6 +49,20 @@ internal sealed class View(
     : SchemaObject(name, objectId, schema.SchemaId, createDate)
 {
     public Schema Schema = schema;
+
+    /// <summary>
+    /// The <see cref="Simulation.SchemaVersion"/> at which what a write through
+    /// the view needs to know of its body — the base table, its columns, the
+    /// filters, the view beneath — was last worked out
+    /// (<c>Simulation.BindForWrites</c>). Any of it may be another by now, or
+    /// gone, once the version has moved: a table dropped and made again is a
+    /// table a write must reach, where the old one takes it without a word.
+    /// A view the server ships never changes and is never bound again.
+    /// </summary>
+    public long BoundAt = long.MaxValue;
+
+    /// <summary>Held while <see cref="BoundAt"/> and what goes with it change, across no wait.</summary>
+    public readonly Lock BindingGate = new();
 
     public override string ObjectTypeCode => "V ";
     public override string ObjectTypeDescription => "VIEW";
@@ -187,7 +202,7 @@ internal sealed class View(
     /// (<see cref="BaseColumnOrdinals"/>); null routes to
     /// <see cref="RejectionReason"/> → Msg 4403 / 4405.
     /// </summary>
-    public readonly HeapTable? BaseTable = baseTable;
+    public HeapTable? BaseTable = baseTable;
 
     /// <summary>
     /// Per-output-column mapping to <see cref="BaseTable"/>'s
@@ -198,7 +213,7 @@ internal sealed class View(
     /// <see cref="BaseTable"/> is null. Computed by composing per-level
     /// projection maps up the view-on-view chain.
     /// </summary>
-    public readonly int[] BaseColumnOrdinals = baseColumnOrdinals;
+    public int[] BaseColumnOrdinals = baseColumnOrdinals;
 
     /// <summary>
     /// Non-<see cref="ViewUpdatabilityRejection.None"/> reason explaining
@@ -207,7 +222,7 @@ internal sealed class View(
     /// → Msg 4403; <c>MultipleSources</c> → Msg 4405; <c>UnsupportedShape</c>
     /// → Msg 4403 (closest available message).
     /// </summary>
-    public readonly ViewUpdatabilityRejection RejectionReason = rejectionReason;
+    public ViewUpdatabilityRejection RejectionReason = rejectionReason;
 
     /// <summary>
     /// For a view refused as an aggregate / DISTINCT / GROUP BY shape (or one
@@ -353,7 +368,7 @@ internal sealed class View(
     /// sources is accepted, and this flag is what routes it to the
     /// join-view path instead of Msg 4405.
     /// </summary>
-    public readonly bool IsJoinUpdatable = isJoinUpdatable;
+    public bool IsJoinUpdatable = isJoinUpdatable;
 
     /// <summary>
     /// Pre-bound closure that evaluates the AND of every WHERE clause up
@@ -366,7 +381,7 @@ internal sealed class View(
     /// unless <c>WITH CHECK OPTION</c> is set — that's
     /// <see cref="CheckOptionCheck"/>).
     /// </summary>
-    public readonly Func<SqlValue[], BatchContext, bool>? VisibilityCheck = visibilityCheck;
+    public Func<SqlValue[], BatchContext, bool>? VisibilityCheck = visibilityCheck;
 
     /// <summary>
     /// Pre-bound closure that returns <c>true</c> iff a base-table row
@@ -379,5 +394,5 @@ internal sealed class View(
     /// OPTION freely accepts INSERTs that produce rows outside its WHERE,
     /// and UPDATEs that move rows out of view (probe-confirmed).
     /// </summary>
-    public readonly Func<SqlValue[], BatchContext, bool>? CheckOptionCheck = checkOptionCheck;
+    public Func<SqlValue[], BatchContext, bool>? CheckOptionCheck = checkOptionCheck;
 }

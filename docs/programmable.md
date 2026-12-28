@@ -479,7 +479,10 @@ Procedures and triggers aren't schema bound (Msg 10796 outside native compilatio
 
 ## Updatable views (DML through views)
 INSERT / UPDATE / DELETE through a view route to the view's eventual base `HeapTable` with view-aware column-name translation, visibility filtering, and (optional) WITH CHECK OPTION enforcement.
-Captured at CREATE VIEW time via `AnalyzeViewUpdatability` (in `Simulation.CreateView.Updatability.cs`) onto six `View` fields: `BaseTable` / `BaseColumnOrdinals` / `RejectionReason` / `IsJoinUpdatable` / `VisibilityCheck` / `CheckOptionCheck`.
+Worked out via `AnalyzeViewUpdatability` (in `Simulation.CreateView.Updatability.cs`) onto the `View`, at CREATE VIEW and again by the first reference after the schema has changed (`Simulation.BindForWrites`, `View.BoundAt`), the views beneath it first, since real expands a view into each statement: a write reaches a table dropped and made again, a synonym's new target and an altered inner view's filter, columns and hints (probed 2026-12-28 against SQL Server 2025, `ViewOverChangedObjectsTests`).
+Kept from CREATE, they sent such a write to the dropped table without an error.
+The names the body binds stay held to the statement's end, as those it names itself do (`Simulation.BindWriteTarget`), or a column another session added between left the table rows of the old shape.
+The first six: `BaseTable` / `BaseColumnOrdinals` / `RejectionReason` / `IsJoinUpdatable` / `VisibilityCheck` / `CheckOptionCheck`.
 Probed against SQL Server 2025.
 
 **Eligible shape** (each level in a view-on-view chain must satisfy all):

@@ -583,6 +583,26 @@ internal sealed partial class BatchContext
     }
 
     /// <summary>
+    /// Takes the statement's Sch-S on <paramref name="held"/>, which no other
+    /// transaction then changes or drops before the statement ends.
+    /// </summary>
+    public void HoldDefinition(SchemaObject held)
+    {
+        // The compile walk waits on a name's Sch-S as it binds the name, so its
+        // parse for the run takes the lock too, besides logging it for the run.
+        var defers = this.ParsesForRun;
+        this.ParsesForRun = false;
+        try
+        {
+            this.AcquireStatementLock(held.SchemaLock, LockMode.SchemaStability);
+        }
+        finally
+        {
+            this.ParsesForRun = defers;
+        }
+    }
+
+    /// <summary>
     /// Takes the statement's Sch-S on <paramref name="found"/>, which
     /// <paramref name="slots"/> held under <paramref name="leaf"/>, and says
     /// whether it still does. The lock may have waited out another
@@ -599,18 +619,7 @@ internal sealed partial class BatchContext
     {
         if (this.locksWhatItFinds)
             return true;
-        // The compile walk waits on a name's Sch-S as it binds the name, so its
-        // parse for the run takes the lock too, besides logging it for the run.
-        var defers = this.ParsesForRun;
-        this.ParsesForRun = false;
-        try
-        {
-            this.AcquireStatementLock(found.SchemaLock, LockMode.SchemaStability);
-        }
-        finally
-        {
-            this.ParsesForRun = defers;
-        }
+        this.HoldDefinition(found);
         if (slots.TryGetValue(leaf, out var current) && ReferenceEquals(current, found))
             return true;
         _ = this.ReleaseStatementLock(found.SchemaLock, LockMode.SchemaStability);

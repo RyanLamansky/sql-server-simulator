@@ -140,6 +140,7 @@ partial class Simulation
         body = null;
         if (outerBatch.Connection.BodiesBeingBound.Contains(view))
             throw SimulatedSqlException.ViewReferencesItself(writtenName.ToString());
+        var version = Volatile.Read(ref this.SchemaVersion);
         Selection plan;
         // A FOR SYSTEM_TIME on the reference binds with the body, so a table
         // of it carrying its own is refused here (Msg 13590), and a body that
@@ -155,7 +156,7 @@ partial class Simulation
             // again as the executing principal.
             using var principalIndependent = PlanCacheCaptureAudit.SuspendPrincipalWatch();
 #endif
-            plan = ParseViewBodyPlan(outerBatch, view, bindsOnly: true, inherited, browseFlatten, graphIdentity, carriesDeferredReads, lockHints, isRead && !outerBatch.RunsBoundBody);
+            plan = ParseViewBodyPlan(outerBatch, view, bindsOnly: true, inherited, browseFlatten, graphIdentity, carriesDeferredReads, lockHints, isRead && !outerBatch.RunsBoundBody, keepsNames: true);
         }
         catch (SimulatedSqlException error) when (error.Number is 207 or 208 or 4104 or 4429 or 4502 or 15281 or 13590)
         {
@@ -169,7 +170,12 @@ partial class Simulation
             throw SimulatedSqlException.ForSystemTimeRequiresVersionedTable($"{view.Schema.Database.Name}.{view.Schema.Name}.{view.Name}", state: 1);
 
         body = plan;
-        return ReboundColumns(view.OutputColumns, plan, writtenName);
+        var columns = ReboundColumns(view.OutputColumns, plan, writtenName);
+        // One bound for a browse, a graph's identity or another time stands for
+        // none of the view's own binding, which the next reference sees to.
+        if (view.BoundAt < version && inherited is null && !browseFlatten && !graphIdentity)
+            BindForWrites(outerBatch, view, plan, version);
+        return columns;
     }
 
     /// <summary>
@@ -246,7 +252,7 @@ partial class Simulation
     internal Selection ParseViewBodyPlan(BatchContext outerBatch, View view) =>
         view.UnstoredBody ?? ParseViewBodyPlan(outerBatch, view, bindsOnly: false);
 
-    private Selection ParseViewBodyPlan(BatchContext outerBatch, View view, bool bindsOnly, InheritedSystemTime? systemTime = null, bool browseFlatten = false, bool graphIdentity = false, bool carriesDeferredReads = false, Selection.TableHintInfo lockHints = default, bool locksForOuter = false, bool declaresCursor = false)
+    private Selection ParseViewBodyPlan(BatchContext outerBatch, View view, bool bindsOnly, InheritedSystemTime? systemTime = null, bool browseFlatten = false, bool graphIdentity = false, bool carriesDeferredReads = false, Selection.TableHintInfo lockHints = default, bool locksForOuter = false, bool declaresCursor = false, bool keepsNames = false)
     {
         var connection = outerBatch.Connection;
         if (connection.NestingLevel >= SimulatedDbConnection.MaxNestingLevel)
@@ -292,9 +298,10 @@ partial class Simulation
             connection.QuotedIdentifiers = savedQuotedIdentifiers;
             connection.AnsiNulls = savedAnsiNulls;
             // The body's batch is never dispatched, so nothing else releases
-            // what it took: either now, or — for a write about to run through
-            // the body — with the outer statement, which owns them from here.
-            if (bindsOnly)
+            // what it took: either now, or — for a reference's binding, or a
+            // write about to run through the body — with the outer statement,
+            // which owns them from here.
+            if (bindsOnly && !keepsNames)
                 innerBatch.ReleaseStatementSchemaLocks();
             else
                 outerBatch.AdoptStatementLocks(innerBatch);
