@@ -1049,7 +1049,8 @@ partial class Simulation
         /// <summary>
         /// Moves <paramref name="parser"/>, left wherever the statement's error
         /// interrupted it, to the next statement boundary — skipping the
-        /// boundary-like words that are the statement's own: those a
+        /// boundary-like words that are the statement's own, which begins at
+        /// <paramref name="statementStart"/>: those a
         /// parenthesized expression or a <c>CASE</c> holds (its <c>ELSE</c> and
         /// <c>END</c>, a subquery's <c>SELECT</c>), an <c>UPDATE</c>'s
         /// <c>SET</c>, an <c>INSERT</c>'s source, the statement a common table
@@ -1061,14 +1062,14 @@ partial class Simulation
         /// where the scan once stopped, and the rest of the batch parsed from
         /// there.
         /// </summary>
-        private readonly void SkipToNextStatement(ParserContext parser)
+        internal static void SkipToNextStatement(ParserContext parser, ParserContext.Checkpoint statementStart)
         {
             if (parser.Token is not { } interrupted)
                 return;
             var resumeAt = interrupted.StartIndex;
             var parens = 0;
             var cases = 0;
-            parser.RestoreCheckpoint(this.StatementStart);
+            parser.RestoreCheckpoint(statementStart);
             var kind = parser.Token is ReservedKeyword { Keyword: var first } ? first : (Keyword?)null;
             var clauseTaken = false;
             Token? previous = null;
@@ -1167,7 +1168,7 @@ partial class Simulation
             // statement, which may open with a `(`.
             var parser = batch.Parser;
             if (!(parser.Token is Operator { Character: '(' } paren && (this.resumedAtStatementEnd || parser.StatementEndedOnParen == paren.StartIndex)))
-                this.SkipToNextStatement(parser);
+                SkipToNextStatement(parser, this.StatementStart);
             // A scan that stopped on a separator (or ran out of body) resumed
             // where a statement really begins; one that stopped on a keyword
             // guessed, and the bind reads a later severity-15 error from a
@@ -1207,7 +1208,7 @@ partial class Simulation
             // longer matters and scanning could only mis-stop on a keyword-like
             // token inside the failed statement's own tail.
             if (!batch.BatchAborted)
-                this.SkipToNextStatement(batch.Parser);
+                SkipToNextStatement(batch.Parser, this.StatementStart);
             // The error closes with its statement's DONE — or, when it ended
             // the batch, with the batch's closing one, and when it ended a
             // procedure call, with that call's DONEPROC (probed 2026-09-28
@@ -1355,7 +1356,7 @@ partial class Simulation
             // this scan it'd re-dispatch the same partially-parsed statement
             // and infinite-loop. IsStatementBoundary treats `END` as a stop,
             // so we land at `END TRY` for the typical case.
-            this.SkipToNextStatement(batch.Parser);
+            SkipToNextStatement(batch.Parser, this.StatementStart);
             // A caught error's statement still closes with its DONE, the error
             // bit clear — a procedure call with its DONEPROC, no return status
             // (probed 2026-09-28 against SQL Server 2025).

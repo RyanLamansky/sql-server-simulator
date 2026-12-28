@@ -3415,14 +3415,15 @@ public sealed partial class Simulation
 
     /// <summary>
     /// Whether a TRY frame catches <paramref name="ex"/> where it is raised:
-    /// any error but the transaction-aborting class, once the batch runs — and
-    /// but a name-resolution miss of the batch's own, which real meets
+    /// any error but the transaction-aborting class, once the batch runs (one
+    /// only described under <c>SET FMTONLY ON</c> catches none) — and but a
+    /// name-resolution miss of the batch's own, which real meets
     /// recompiling a statement it deferred and which no TRY in the same scope
     /// catches; raised by a procedure or dynamic batch it called, the same
     /// error is catchable (probed 2026-09-26 against SQL Server 2025).
     /// </summary>
     private static bool CaughtByTryFrame(BatchContext batch, SimulatedSqlException ex) =>
-        batch.TryFrameDepth > 0 && !ex.AbortsTransaction && !ex.IsAttention && !ex.RaisedByClient && !batch.CreateTimeBinding
+        batch.TryFrameDepth > 0 && !ex.AbortsTransaction && !ex.IsAttention && !ex.RaisedByClient && !batch.CreateTimeBinding && !batch.Connection.FmtOnly
         && !(IsDeferredCompileError(ex) && !ex.EndedCalledBatch);
 
     /// <summary>
@@ -3675,19 +3676,27 @@ public sealed partial class Simulation
             RejectWriteInDoomedTransaction(connection);
         }
 
-        // SET FMTONLY ON: SELECT returns its metadata with zero rows and every
-        // data-modifying statement is suppressed (no side effects) — the
-        // deprecated metadata-discovery mode SqlClient's SqlBulkCopy still
-        // wraps its `select * from dest` in. Runs only when not already
-        // skipping (a never-taken branch's statement stays fully suppressed).
-        // Deliberately shallow: control-flow and DDL statements under FMTONLY
-        // still execute — SqlClient's usage never mixes those into the mode.
-        if (connection.FmtOnly && !batch.IsSkipping
-            && context.Token is ReservedKeyword { Keyword: var fmtKeyword }
-            && fmtKeyword is Keyword.Select or Keyword.Insert or Keyword.Update or Keyword.Delete or Keyword.Merge)
+        if (connection.FmtOnly && !batch.IsSkipping)
         {
-            yield return RunUnderFmtOnly(batch, fmtKeyword);
-            yield break;
+            switch (TreatmentUnderFmtOnly(context, atBatchStart))
+            {
+                case FmtOnlyTreatment.Describe:
+                    if (RunUnderFmtOnly(batch) is { } described)
+                        yield return described;
+                    yield break;
+                case FmtOnlyTreatment.PassOver:
+                    batch.SkipModeFlag = true;
+                    try
+                    {
+                        foreach (var o in this.DispatchOneStatementCore(batch, afterUnterminatedStatement, atBatchStart))
+                            yield return o;
+                    }
+                    finally
+                    {
+                        batch.SkipModeFlag = false;
+                    }
+                    yield break;
+            }
         }
 
         // DBCC, BACKUP and RESTORE are audited as they start, whatever their
@@ -4211,84 +4220,6 @@ public sealed partial class Simulation
                 ? SimulatedSqlException.TableHintNeedsWithKeyword(context.Token!.Source)
                 : SimulatedSqlException.SyntaxErrorNear(context);
         }
-    }
-
-    /// <summary>
-    /// Runs a <c>SELECT</c> or a data-modifying statement under
-    /// <c>SET FMTONLY ON</c>: a query answers its metadata with no rows, and a
-    /// write parses in skip mode, so its syntax errors still surface, and
-    /// closes as real closes the suppressed statement.
-    /// </summary>
-    private static SimulatedStatementOutcome RunUnderFmtOnly(BatchContext batch, Keyword fmtKeyword)
-    {
-        var context = batch.Parser;
-        var connection = context.Connection;
-        if (fmtKeyword == Keyword.Select)
-        {
-            var metadataSelection = connection.NoBrowseTable ? ParseSelectStatement(context, browse: true) : Selection.Parse(context, QueryScope.Statement);
-            if (connection.NoBrowseTable && metadataSelection.IsSetOperationResult)
-                metadataSelection.Browse = Selection.SetOperationBrowseInfo(metadataSelection.Schema.Length);
-            metadataSelection = metadataSelection.AsStatementResult();
-            connection.LastStatementRowCount = 0;
-            if (metadataSelection.IntoTarget is null)
-            {
-                return new SimulatedSqlResultSet(metadataSelection.Schema, metadataSelection.ColumnNames, new List<byte[]>())
-                {
-                    ColumnNullability = metadataSelection.ColumnNullability,
-                    ColumnReportsNumeric = metadataSelection.ColumnReportsNumeric,
-                    ColumnAliasTypes = metadataSelection.ColumnAliasTypes,
-                    ColumnIdentitySources = metadataSelection.ColumnIdentitySources,
-                    ColumnWireFlags = metadataSelection.ColumnWireFlags,
-                    ColumnOrigins = Selection.BaseColumnOrigins(metadataSelection),
-                    ColumnIsComputed = Selection.ComputedColumnsOf(metadataSelection),
-                    IsGrouped = metadataSelection.IsGrouped,
-                    Browse = metadataSelection.Browse,
-                };
-            }
-            else
-            {
-                // SELECT … INTO closes with a DONE counting 0, as the
-                // suppressed DML below does.
-                return new SimulatedNonQuery(0) { CountSuppressed = false, DoneKind = StatementDoneKind.SelectInto };
-            }
-        }
-
-        // Parse the DML under skip mode so the cursor advances and syntax
-        // errors still surface, but no heap write happens.
-        batch.SkipModeFlag = true;
-        SimulatedStatementOutcome suppressed;
-        try
-        {
-            switch (fmtKeyword)
-            {
-                case Keyword.Insert:
-                    suppressed = RunMutation(context, ParseInsert);
-                    break;
-                case Keyword.Update:
-                    suppressed = RunMutation(context, ParseUpdate);
-                    break;
-                case Keyword.Delete:
-                    suppressed = RunMutation(context, ParseDelete);
-                    break;
-                default:
-                    suppressed = RunMutation(context, ParseMerge);
-                    if (context.Token is not Operator { Character: ';' })
-                        throw SimulatedSqlException.MergeMustBeTerminated();
-                    break;
-            }
-        }
-        finally
-        {
-            batch.SkipModeFlag = false;
-        }
-
-        // Real closes the suppressed statement with a DONE counting 0 —
-        // under NOCOUNT too — or, for an OUTPUT clause, with its empty
-        // result set (probed 2026-09-28 against SQL Server 2025).
-        connection.LastStatementRowCount = 0;
-        return suppressed is SimulatedSqlResultSet output
-            ? new SimulatedSqlResultSet(output.Schema, output.ColumnNames, new List<byte[]>()) { ColumnNullability = output.ColumnNullability }
-            : new SimulatedNonQuery(0) { CountSuppressed = false };
     }
 
     /// <summary>

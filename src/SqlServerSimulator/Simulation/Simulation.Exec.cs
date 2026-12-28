@@ -164,9 +164,10 @@ partial class Simulation
     /// unknown parameter names (Msg 201).
     /// </para>
     /// </remarks>
-    private IEnumerable<SimulatedStatementOutcome> ParseExec(BatchContext batch, bool implicitExec = false, bool insertExecSource = false)
+    private IEnumerable<SimulatedStatementOutcome> ParseExec(BatchContext batch, bool implicitExec = false, bool insertExecSource = false, bool settledUnderFmtOnly = false)
     {
         var context = batch.Parser;
+        var callStart = context.SaveCheckpoint();
 
         // Optional `@rc = ` return-code capture between EXEC and the proc
         // name. Only the explicit-EXEC form carries it — the bare implicit-EXEC
@@ -293,6 +294,13 @@ partial class Simulation
         // the SQL text's casing. A null falls through to user-procedure
         // resolution.
         var systemProcName = ResolveSystemProcedureName(batch.CurrentDatabase.Collation, procName.Leaf) ?? ResolveAgentProcedureName(batch, procName);
+        if (systemProcName is not (null or "sp_executesql" or "sp_execute" or "sp_prepexec") && batch.Connection.FmtOnly && !batch.IsSkipping && !settledUnderFmtOnly)
+        {
+            context.RestoreCheckpoint(callStart);
+            foreach (var outcome in this.CallSystemProcedureUnderFmtOnly(batch, systemProcName, implicitExec, insertExecSource))
+                yield return outcome;
+            yield break;
+        }
         var calledAs = procName.WithoutOmittedLeading().Written;
         var systemProc = systemProcName switch
         {

@@ -18,7 +18,7 @@ Everything below was probed 2026-09-28 against SQL Server 2025 through the `.vs/
   A command's rows close with their own counted DONE before Msg 2528, which a second DONE follows; `CHECKCONSTRAINTS` alone sends Msg 2528 before its rows' DONE and leaves that DONE uncounted (`AfterDbccRows`, and the wire test in `StatementDoneWireTests`).
 - **`@@ROWCOUNT`.**
   A command returning rows leaves it at their count, `DBREINDEX` at the table's row count, and `CHECKPOINT`, `CHECKCONSTRAINTS` and the consistency checks at 0; every other command leaves it alone, `CHECKIDENT`, `SHRINK*`, `SHOW_STATISTICS` and `TRACEON` included.
-- **`SET FMTONLY ON`** makes a DBCC statement do nothing and report nothing.
+- **`SET FMTONLY ON`** makes a DBCC statement, like most others, do nothing and report nothing ([`session-options.md`](session-options.md#set-fmtonly-on)).
 - **Permissions.**
   The server-scope commands refuse with Msg 2571 naming the command, each with its own state: `FREEPROCCACHE`, `DROPCLEANBUFFERS` and `FREESYSTEMCACHE` take `ALTER SERVER STATE`, while `FREESESSIONCACHE`, `FLUSHAUTHCACHE`, `PINTABLE` / `UNPINTABLE`, `TRACEON` / `TRACEOFF`, `LOGINFO` and `HELP` take a sysadmin login, `CONTROL SERVER` not sufficing — see [`permissions.md`](permissions.md#statement-gates).
   The database checks (`CHECKDB`, `CHECKALLOC`, `CHECKCATALOG`, `CHECKFILEGROUP`, `CHECKCONSTRAINTS`, `UPDATEUSAGE`, `OPENTRAN`) take `db_owner`, else Msg 7983; `CHECKTABLE` and `DBREINDEX` take the table's ownership or `ALTER` (Msg 2557), `CLEANTABLE` and `INDEXDEFRAG` `ALTER` on the table (Msg 229 state 1); `SQLPERF(LOGSPACE)` takes `VIEW SERVER STATE` and its `CLEAR` form `ALTER SERVER STATE` (Msg 297, which ends the batch); `USEROPTIONS` and `TRACESTATUS` are open to everyone.

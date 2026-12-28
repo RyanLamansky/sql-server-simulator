@@ -75,8 +75,7 @@ partial class Simulation
             }
         }
 
-        // Under SET FMTONLY a DBCC statement neither runs nor reports.
-        if (batch.IsSkipping || batch.Connection.FmtOnly)
+        if (batch.IsSkipping)
             return [];
 
         var dbcc = new DbccInvocation(commandToken.Value, arguments, options, maxDop);

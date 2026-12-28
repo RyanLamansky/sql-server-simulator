@@ -178,7 +178,7 @@ partial class Simulation
         else
         {
             // No error caught — skip-dispatch CATCH body to advance the
-            // cursor past END CATCH. Matches the "outer skipping" branch in
+            // cursor past END CATCH, or walk it under SET FMTONLY ON. Matches the "outer skipping" branch in
             // ParseWhileStatement. CatchDepth still bumps: it tracks LEXICAL
             // containment, and the bare-THROW rethrow check (Msg 10704) is a
             // compile-time structural rule that must accept a THROW inside a
@@ -188,7 +188,7 @@ partial class Simulation
                 yield return StatementDone(batch, StatementDoneKind.BeginCatch);
             EnterStatementNesting(batch, IfNestingCost);
             var wasSkipModeFlag = batch.SkipModeFlag;
-            batch.SkipModeFlag = true;
+            batch.SkipModeFlag = !batch.Connection.FmtOnly || batch.IsSkipping;
             batch.CatchDepth++;
             try
             {

@@ -150,6 +150,7 @@ internal sealed partial class TdsSession
                     // columns from.
                     if (request.Parameters.Count > 3 && request.Parameters[3].Value is not (null or DBNull)
                         && (Convert.ToInt32(request.Parameters[3].Value, CultureInfo.InvariantCulture) & 1) != 0
+                        && this.connection.Simulation.IsOneQueryOrWrite(this.connection.PreparedStatements[handle].Statement, this.connection)
                         && await this.DescribePreparedStatementAsync(this.connection.PreparedStatements[handle], writer, cancellationToken).ConfigureAwait(true))
                     {
                         return;

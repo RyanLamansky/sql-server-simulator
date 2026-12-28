@@ -97,7 +97,10 @@ partial class Simulation
         // decisions). LoopControl propagates through unchanged. A condition
         // that failed to bind runs neither branch.
         var wasSkipModeFlag = batch.SkipModeFlag;
-        var outerSkipping = batch.IsSkipping || bindError is not null;
+        // Under SET FMTONLY ON no condition runs and both branches are walked,
+        // the ELSE until something in the first turns the option off.
+        var walksBoth = connection.FmtOnly && !batch.IsSkipping && bindError is null;
+        var outerSkipping = batch.IsSkipping || bindError is not null || walksBoth;
         SimulatedSqlException? conditionError = null;
         StatementClock? conditionClock = connection.StatisticsTime ? StatementClock.Start(connection) : null;
         IoStatistics? conditionIo = null;
@@ -130,7 +133,7 @@ partial class Simulation
         {
             yield return StatementDone(batch, StatementDoneKind.Condition);
         }
-        var thenSkip = !condResult;
+        var thenSkip = !condResult && !walksBoth;
 
         var hadElse = false;
         batch.ShowplanRefusalLine ??= 0;
@@ -159,6 +162,7 @@ partial class Simulation
                 batch.SkipModeFlag = wasSkipModeFlag
                     || bindError is not null
                     || condResult
+                    || (walksBoth && !connection.FmtOnly)
                     || batch.LoopControl != LoopControl.None;
                 EnterStatementNesting(batch, ElseNestingCost);
                 try
@@ -397,6 +401,13 @@ partial class Simulation
                 if (batch.FramesUnderNoExec)
                     yield return StatementDone(batch, StatementDoneKind.Condition);
                 batch.SkipModeFlag = true;
+                foreach (var o in DispatchOneStatement(batch, afterUnterminatedStatement: false, atBatchStart: false))
+                    yield return o;
+            }
+            else if (connection.FmtOnly)
+            {
+                // The condition isn't run under SET FMTONLY ON, and the body is
+                // walked once.
                 foreach (var o in DispatchOneStatement(batch, afterUnterminatedStatement: false, atBatchStart: false))
                     yield return o;
             }

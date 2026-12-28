@@ -167,6 +167,16 @@ Probed 2026-09-28 against SQL Server 2025.
 
 While either option is on the session skips the plan cache and the compiled-batch memo, so each batch compiles and reports.
 
+## `SET FMTONLY ON`
+
+SqlClient asks for a command's columns this way (`CommandBehavior.SchemaOnly`, `SqlBulkCopy`), and the engine itself for `sp_prepare`, `sp_describe_first_result_set` and an `OPENQUERY`'s columns.
+Real walks the batch in its text's order and meets every statement once, whichever way it would have branched: both arms of an `IF`, a loop's body, a `CATCH`, what follows a `RETURN` or `GOTO`, and the bodies of the procedures and dynamic batches it calls (`Simulation.TreatmentUnderFmtOnly`, probed 2026-12-28 against SQL Server 2025).
+A query or an `OUTPUT` clause answers its columns without a row, a variable takes its value (a `SELECT @v = …` over a table takes none), and nothing else has any effect or sends any message: not DDL, not `BEGIN TRAN`, not `EXECUTE AS`, not another `SET`.
+So a `#temp` table the batch would create isn't there to be described (Msg 208, which no `CATCH` sees), and the idiom `IF 1 = 0 SET FMTONLY OFF` takes effect, until the procedure it stands in returns.
+
+**Divergences:** real walks into its own system procedures, whose every query then answers (`sp_who` four times, `sp_helptext` with Msg 208 for its temporary table); here one that reports answers its result sets once, and any other nothing.
+A variable assigned from a subquery or a user-defined function takes the value rather than NULL, and an `ELSE` after a lone `SET FMTONLY OFF` is passed over where real runs it.
+
 ## Not modeled yet
 
 - A batch turning `PARSEONLY` on and then off around a statement over a missing table: real's outcome follows no rule the probes have pinned (probed 2026-10-19 against SQL Server 2025).

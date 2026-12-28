@@ -95,9 +95,7 @@ partial class Simulation
                 throw SimulatedSqlException.SyntaxErrorNear(context);
         }
 
-        // SET FMTONLY ON skips the wait (probed 2026-10-17 against SQL Server
-        // 2025), which a linked server's describe of an OPENQUERY runs under.
-        if (timeOfDay is not { } value || batch.Connection.FmtOnly)
+        if (timeOfDay is not { } value)
             return;
         var delay = untilTimeOfDay ? WaitForTimeDelay(value, DateTime.UtcNow) : value;
         if (delay.Ticks > 0)

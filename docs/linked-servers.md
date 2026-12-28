@@ -172,7 +172,7 @@ What running past it does depends on what was running:
   On the wire the call's scope holds the provider's message alone and closes in a DONEPROC with no count — no DONEINPROC, no RETURNSTATUS (captured 2026-10-17 against SQL Server 2025).
 
 The pooled session's batch ends as an attention would, so the wait ends at the engine's safe points (a lock wait, a `WAITFOR`, a row loop), and the session goes back to the pool, or closes when the batch left a transaction open in it.
-`OPENQUERY` describes its query under `SET FMTONLY ON`, under which `WAITFOR` doesn't wait, here as on real.
+`OPENQUERY` describes its query under `SET FMTONLY ON`, which runs nothing ([`session-options.md`](session-options.md#set-fmtonly-on)).
 
 ## Transactions
 

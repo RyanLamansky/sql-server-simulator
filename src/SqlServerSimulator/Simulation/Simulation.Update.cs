@@ -1372,7 +1372,7 @@ partial class Simulation
         // Skip mode has bound everything it needs; enumerating the join would
         // run its sources, a NEXT VALUE FOR among them.
         if (context.Batch.IsSkipping)
-            return new SimulatedNonQuery(0);
+            return SkippedWrite(context.Batch, plan.Output);
         var (table, assignments, where, output, top) = (plan.Table, plan.Assignments, plan.Where, plan.Output, plan.Top);
         output?.CheckIntoTarget(context.Batch);
         var sources = (FromSource[])plan.Sources.Clone();
@@ -1884,7 +1884,7 @@ partial class Simulation
         OutputPartnerRows? partners = null)
     {
         if (context.Batch.IsSkipping)
-            return new SimulatedNonQuery(0);
+            return SkippedWrite(context.Batch, output);
         RejectWriteToUnwritableFilegroup(table, context.Batch, "UPDATE", updatedColumnOrdinals);
 
         var insteadOfView = ViewWithInsteadOf(context.Batch, sourceView, TriggerActions.Update);

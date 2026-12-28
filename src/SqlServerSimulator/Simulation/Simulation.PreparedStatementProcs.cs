@@ -17,7 +17,8 @@ partial class Simulation
     /// <c>sp_prepare @handle OUTPUT, @params, @stmt [, @options]</c>: compiles
     /// the statement against its declarations and, if it compiles, stores it
     /// under the session's next handle and sends its result's columns as an
-    /// empty result set, the statement run under <c>SET FMTONLY ON</c>. A
+    /// empty result set where it is one query or write, run under
+    /// <c>SET FMTONLY ON</c>. A
     /// statement that doesn't compile sends its errors then Msg 8180 and
     /// leaves the handle unset; a handle argument not marked <c>OUTPUT</c> is
     /// Msg 591, which ends the batch, and one of another type than <c>int</c>
@@ -69,6 +70,8 @@ partial class Simulation
 
         handle.Value = SqlValue.FromInt32(connection.Prepare(statement, declaration ?? "")).CoerceTo(handle.DeclaredType);
 
+        if (!this.IsOneQueryOrWrite(statement, connection))
+            yield break;
         // The statement's columns, as FMTONLY answers them: nothing runs.
         var describedVariables = new Dictionary<string, VariableSlot>(BatchContext.VariableNameComparer);
         foreach (var (name, slot) in variables)

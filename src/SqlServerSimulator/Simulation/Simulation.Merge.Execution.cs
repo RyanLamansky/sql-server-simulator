@@ -319,7 +319,7 @@ partial class Simulation
         // body real accepts. The target, source, ON predicate and WHEN clauses
         // are all parsed by the caller, so binding is already complete here.
         if (context.Batch.IsSkipping)
-            return new SimulatedNonQuery(0);
+            return SkippedWrite(context.Batch, output);
 
         var defaultTargetName = sourceView?.Name ?? destinationTable.Name;
         // A statement whose client reads its OUTPUT rows as they come writes
@@ -1704,7 +1704,7 @@ partial class Simulation
         List<int>? updatedColumnOrdinals = null)
     {
         if (context.Batch.IsSkipping)
-            return new SimulatedNonQuery(0);
+            return SkippedWrite(context.Batch, output);
         if (joinWrite is not null)
             return CommitJoinViewMerge(context, destinationTable, joinWrite, pendingInserts, pendingUpdates, pendingDeletes, output, outputOrder, whenClauses);
 
