@@ -2770,6 +2770,7 @@ partial class Simulation
         var inlineKeyColumns = new List<(string Name, bool Descending)>();
         string? inlineFkName = null;
         string? inlineDefaultName = null;
+        var inlineIndexSeen = false;
         // One column definition admits at most one inline CHECK (Msg 8148);
         // a table-level CHECK over the same column is unrestricted.
         var inlineCheckSeen = false;
@@ -3020,8 +3021,11 @@ partial class Simulation
                     }
                 case ReservedKeyword { Keyword: Keyword.Index } when pendingIndexes is not null:
                     // Column-level inline index: `INDEX name [UNIQUE] [CLUSTERED
-                    // | NONCLUSTERED]` and the tail bar INCLUDE — a single-column
-                    // index on this column.
+                    // | NONCLUSTERED]`, over this column unless it lists its
+                    // own, of which a definition takes one (Msg 8148).
+                    if (inlineIndexSeen)
+                        throw SimulatedSqlException.MultipleColumnIndexes(columnName.Value, tableName);
+                    inlineIndexSeen = true;
                     if (context.GetNextRequired() is not Name indexNameToken)
                         throw SimulatedSqlException.SyntaxErrorNear(context);
                     context.MoveNextOptional();
@@ -3134,6 +3138,8 @@ partial class Simulation
 
         if (inlineKeyKind is KeyConstraintKind kind)
         {
+            if (inlineIndexSeen)
+                throw SimulatedSqlException.BothKeyAndIndexOnColumn(columnName.Value, tableName);
             pendingKeys.Add(inlineKeyColumns.Count == 0
                 ? (kind, inlineKeyName, [heapColumns.Count], inlineKeyClustered, inlineKeyOptions, [])
                 : (kind, inlineKeyName, ResolveColumnLevelKeyList(context, heapColumns, pendingComputed, existingColumns, columnName.Value, inlineKeyColumns), inlineKeyClustered, inlineKeyOptions, [.. inlineKeyColumns.Select(column => column.Descending)]));
@@ -4691,9 +4697,10 @@ partial class Simulation
 
     /// <summary>
     /// Parses what follows an inline index's name — <c>[UNIQUE] [CLUSTERED |
-    /// NONCLUSTERED]</c>, the key list where <paramref name="columnLevelKey"/>
-    /// doesn't already supply it, then the standalone index's tail (no
-    /// <c>INCLUDE</c> at column level) — and settles the shape checks real
+    /// NONCLUSTERED]</c>, the key list, which a column's own index
+    /// (<paramref name="columnLevelKey"/>) may leave out, then the standalone
+    /// index's tail (no <c>INCLUDE</c> without a list; probed 2026-12-28) —
+    /// and settles the shape checks real
     /// runs on the statement: an inline Msg 10601, then Msg 1916 and a
     /// filtered <c>IGNORE_DUP_KEY</c>'s Msg 10618, each followed by Msg 1750
     /// state 0 (probed 2026-09-25 against SQL Server 2025).
@@ -4711,9 +4718,10 @@ partial class Simulation
         if (context.Token is UnquotedString { Span: var word } && word.Equals("COLUMNSTORE", StringComparison.OrdinalIgnoreCase))
             return ParseInlineColumnstoreIndexBody(context, indexName, tableName, isUnique, isClustered, columnLevelKey, refusesColumnstore);
         (string, bool)[] columns;
-        if (columnLevelKey is not null)
+        var listsColumns = columnLevelKey is null || context.Token is Operator { Character: '(' };
+        if (!listsColumns)
         {
-            columns = [(columnLevelKey, false)];
+            columns = [(columnLevelKey!, false)];
         }
         else
         {
@@ -4740,7 +4748,7 @@ partial class Simulation
             columns = [.. keyList];
         }
 
-        var (includeColumnNames, filter, filterDefinition, options) = ParseIndexTail(context, indexName, tableName, acceptsInclude: columnLevelKey is null, context.ColumnIndexOptions, rangeIndex: !isHash);
+        var (includeColumnNames, filter, filterDefinition, options) = ParseIndexTail(context, indexName, tableName, acceptsInclude: listsColumns, context.ColumnIndexOptions, rangeIndex: !isHash);
         if (isHash)
             options = options.AsHash();
         if (isClustered && includeColumnNames.Count > 0)
@@ -4760,12 +4768,14 @@ partial class Simulation
     private static PendingInlineIndex ParseInlineColumnstoreIndexBody(
         ParserContext context, string indexName, string tableName, bool isUnique, bool isClustered, string? columnLevelKey, bool refusesColumnstore)
     {
+        if (columnLevelKey is not null)
+            throw SimulatedSqlException.ColumnstoreIndexAtColumnLevel();
         if (refusesColumnstore)
             throw SimulatedSqlException.ColumnstoreIndexOnTableVariable();
         if (isUnique)
             throw SimulatedSqlException.ColumnstoreIndexCannotBeUnique();
         context.MoveNextRequired();
-        List<string> columns = columnLevelKey is null ? [] : [columnLevelKey];
+        List<string> columns = [];
         if (context.Token is Operator { Character: '(' })
         {
             if (isClustered)

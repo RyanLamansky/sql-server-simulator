@@ -1848,6 +1848,14 @@ partial class SimulatedSqlException
 
     // Real follows a doubled column PRIMARY KEY with Msg 8110 (probed
     // 2026-09-24 against SQL Server 2025); state 0 for every kind.
+    /// <summary>Msg 8148 for a second <c>INDEX</c> of one column's definition (probed 2026-12-28 against SQL Server 2025).</summary>
+    internal static SimulatedSqlException MultipleColumnIndexes(string columnName, string tableName) =>
+        new($"More than one column INDEX clause specified for column '{columnName}', table '{tableName}'.", 8148, 16, 1);
+
+    /// <summary>Msg 10793: a column's own <c>INDEX</c> beside its own key, a <c>UNIQUE</c> one named alike (probed 2026-12-28 against SQL Server 2025).</summary>
+    internal static SimulatedSqlException BothKeyAndIndexOnColumn(string columnName, string tableName) =>
+        new($"Both an index and a PRIMARY KEY constraint have been defined inline, with the definition of column '{columnName}', table '{tableName}'. Defining both an index and a PRIMARY KEY constraint inline with the column definition is not allowed.", 10793, 16, 1);
+
     private static SimulatedSqlException MultipleColumnConstraintsAlone(string constraintKind, string columnName, string tableName) =>
         new($"More than one column {constraintKind} constraint specified for column '{columnName}', table '{tableName}'.", 8148, 16, 0);
 

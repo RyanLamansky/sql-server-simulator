@@ -50,11 +50,13 @@ Both inline-index forms are accepted inside CREATE TABLE (probe-confirmed agains
 
 ```sql
 CREATE TABLE t (id int, INDEX ix (id));                             -- table-level
-CREATE TABLE t (id int, name varchar(10) INDEX ix NONCLUSTERED);    -- column-level (single column)
-CREATE TABLE t (id int PRIMARY KEY NONCLUSTERED, a int INDEX ixa);  -- alongside a PK
+CREATE TABLE t (id int, name varchar(10) INDEX ix NONCLUSTERED);    -- column-level, over its column
+CREATE TABLE t (id int, name varchar(10) INDEX ix (name, id));      -- column-level, over the columns it lists
+CREATE TABLE t (id int PRIMARY KEY NONCLUSTERED, a int INDEX ixa);  -- alongside another column's PK
 ```
 
-Both take the standalone grammar after the name — `UNIQUE`, `CLUSTERED` / `NONCLUSTERED`, a `WHERE` filter, `WITH (…)` and `ON <filegroup>` — and the table-level form an `INCLUDE` list too; the column-level form refuses `INCLUDE` as Msg 102 (probed 2026-09-25).
+Both take the standalone grammar after the name — `UNIQUE`, `CLUSTERED` / `NONCLUSTERED`, a `WHERE` filter, `WITH (…)` and `ON <filegroup>` — and an `INCLUDE` list after a key list; the column-level form without a key list refuses `INCLUDE` as Msg 102 (probed 2026-09-25).
+A column takes one `INDEX` (Msg 8148), none beside its own `PRIMARY KEY` or `UNIQUE` (Msg 10793) and no columnstore one (Msg 35306; all probed 2026-12-28).
 The parser collects each into a `PendingInlineIndex` through `ParseInlineIndexBody`, which shares the standalone statement's tail (`ParseIndexTail`) and its shape checks: Msg 10601 (class 15 state 2 inline), Msg 1916 and a filtered `IGNORE_DUP_KEY`'s Msg 10618, the last two followed by Msg 1750 state 0.
 After the `HeapTable` is built, `AddInlineIndexes` (`Simulation.CreateIndex.cs`) resolves the columns and appends the same `Index` a standalone CREATE INDEX would (catalog metadata + seek acceleration, uniqueness and the filter enforced).
 An index naming one column twice is **Msg 1909** — state 1 within the key list, state 2 when the `INCLUDE` list repeats a key or itself, naming the repeat as written — standalone or inline (inline adds Msg 1750).

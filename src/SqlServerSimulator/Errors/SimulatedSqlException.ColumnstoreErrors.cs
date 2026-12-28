@@ -17,6 +17,10 @@ partial class SimulatedSqlException
     internal static SimulatedSqlException ColumnstoreIndexComputedColumn(string columnName, string tableName) =>
         new($"The statement failed because column '{columnName}' on table '{tableName}' is a computed column. Columnstore index cannot include a computed column implicitly or explicitly.", 35307, 16, 1);
 
+    /// <summary>Msg 35306: a columnstore index as a column's own <c>INDEX</c> (probed 2026-12-28 against SQL Server 2025).</summary>
+    internal static SimulatedSqlException ColumnstoreIndexAtColumnLevel() =>
+        new("The statement failed because a columnstore index cannot be specified using INDEX specification at the column level.", 35306, 15, 1);
+
     /// <summary>Mimics SQL Server's Msg 35310 — a columnstore index declared on a table variable or table type.</summary>
     internal static SimulatedSqlException ColumnstoreIndexOnTableVariable() =>
         new("The statement failed because columnstore indexes are not allowed on table types and table variables. Remove the column store index specification from the table type or table variable declaration.", 35310, 15, 1);

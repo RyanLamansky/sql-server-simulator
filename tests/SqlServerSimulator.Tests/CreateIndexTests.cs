@@ -937,6 +937,19 @@ public sealed class CreateIndexTests
             """));
 
     [TestMethod]
+    public void ColumnLevelInlineIndex_MayListItsColumns()
+        => AreEqual("ix1 b,-c|ix2 a+b|ix3 c", new Simulation().ExecuteScalar("""
+            create table t (a int index ix1 (b, c desc), b int index ix2 (a) include (b) where a > 0, c int index ix3);
+            select string_agg(line, '|') within group (order by line)
+            from (select i.name + ' ' + string_agg(concat(case when c.is_included_column = 1 then '+' when c.key_ordinal > 1 then ',' end, iif(c.is_descending_key = 1, '-', ''), col_name(c.object_id, c.column_id)), '') within group (order by c.index_column_id) line
+                from sys.indexes i join sys.index_columns c on c.object_id = i.object_id and c.index_id = i.index_id where i.object_id = object_id('t') group by i.name) q
+            """));
+
+    [TestMethod]
+    [DataRow("create table t (a int index ix1 index ix2)", 8148, "More than one column INDEX clause specified for column 'a', table 't'.")]
+    [DataRow("create table t (a int index ix1 clustered columnstore)", 35306, "The statement failed because a columnstore index cannot be specified using INDEX specification at the column level.")]
+    [DataRow("create table t (a int primary key index ix1)", 10793, "Both an index and a PRIMARY KEY constraint have been defined inline, with the definition of column 'a', table 't'. Defining both an index and a PRIMARY KEY constraint inline with the column definition is not allowed.")]
+    [DataRow("declare @t table (a int index ix1 (a, b) unique, b int)", 10793, "Both an index and a PRIMARY KEY constraint have been defined inline, with the definition of column 'a', table '@t'. Defining both an index and a PRIMARY KEY constraint inline with the column definition is not allowed.")]
     [DataRow("create table t (id int, v int, index ix clustered (v) include (id))", 10601, "Cannot specify included columns for a clustered index.")]
     [DataRow("create table t (id int, v int, index ix (v) with (ignore_dup_key = on))", 1916, "CREATE INDEX options nonunique and ignore_dup_key are mutually exclusive.")]
     [DataRow("create table t (id int, v int, index ix (v, V))", 1909, "Cannot use duplicate column names in index. Column name 'V' listed more than once.")]
