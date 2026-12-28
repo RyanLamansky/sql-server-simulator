@@ -1569,7 +1569,7 @@ public sealed partial class Simulation
             if (command.Connection is { ParkedBulkText: { } parked } resuming)
             {
                 resuming.ParkedBulkText = null;
-                command.ExecutionScope = resuming.BeginExecutionScope(command.CommandTimeout > 0 ? TimeSpan.FromSeconds(command.CommandTimeout) : null);
+                command.ExecutionScope = resuming.BeginExecutionScope(command.CommandTimeout > 0 ? TimeSpan.FromSeconds(command.CommandTimeout) : null, command.Request);
                 outcomes = parked.Batch!;
             }
             else
@@ -1842,7 +1842,7 @@ public sealed partial class Simulation
         // WAITFOR, and inside a statement at each row a join level reads from
         // its left (Selection.ThrowIfExecutionCancelled).
         command.ExecutionScope = command.Connection?.BeginExecutionScope(
-            command.CommandTimeout > 0 ? TimeSpan.FromSeconds(command.CommandTimeout) : null);
+            command.CommandTimeout > 0 ? TimeSpan.FromSeconds(command.CommandTimeout) : null, command.Request);
         if (command.Connection is { } requestConnection)
         {
             requestConnection.NestedTriggersThisRequest = this.NestedTriggersEnabled;

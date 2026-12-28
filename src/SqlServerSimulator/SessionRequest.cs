@@ -124,7 +124,7 @@ internal sealed class SessionRequest(bool inProcess, bool consumed)
     /// cancel targeting the request reaches wherever it is parked; null until
     /// one opens.
     /// </summary>
-    public CancellationTokenSource? Cancellation;
+    public ExecutionScope? Scope;
 
     /// <summary>Set once a cancel or a client attention has targeted the request, so a scope it opens afterwards starts cancelled.</summary>
     public volatile bool AttentionReceived;
@@ -201,14 +201,7 @@ internal sealed class SessionRequest(bool inProcess, bool consumed)
     {
         this.CancelledByUser = true;
         this.AttentionReceived = true;
-        try
-        {
-            Volatile.Read(ref this.Cancellation)?.Cancel();
-        }
-        catch (ObjectDisposedException)
-        {
-            // The execution it targeted has finished.
-        }
+        Volatile.Read(ref this.Scope)?.CancelByUser();
     }
 }
 
@@ -217,14 +210,13 @@ internal sealed class SessionRequest(bool inProcess, bool consumed)
 /// batch's — holds on the session while another request runs: its LOB epoch
 /// and statement snapshot (published to the session's sweeps through
 /// <see cref="SessionToken.ParkedStatementEpoch"/> and
-/// <see cref="SessionToken.ParkedStatementSnapshotXid"/>), its
-/// <c>CommandTimeout</c>, its statistics and whether it waits on its client.
+/// <see cref="SessionToken.ParkedStatementSnapshotXid"/>), its statistics
+/// and whether it waits on its client.
 /// </summary>
 internal sealed class ParkedStatement
 {
     public long Epoch = long.MaxValue;
     public long SnapshotXid = long.MaxValue;
-    public TimeSpan? ExecutionTimeout;
     public Parser.IoStatistics? Io;
     public bool AwaitingClient;
 }

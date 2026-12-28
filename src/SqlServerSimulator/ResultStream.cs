@@ -319,7 +319,7 @@ internal abstract class ResultStream
         connection.Session.WaitStartedTicks = this.suspendedTicks = Environment.TickCount64;
         this.Request = connection.ExecutingRequest;
         connection.Session.AwaitingClientRequest = connection.ExecutingRequest?.RequestId ?? 0;
-        connection.PauseExecutionTimeout();
+        connection.OwnExecutionScope.PauseTimeout();
         // Inside a transaction, what another request of it writes while the
         // statement waits keeps out of the statement's reads.
         if (this.OwnWrites is null && this.PendingWrite is null && connection.CurrentTransaction is { } transaction)
@@ -369,7 +369,7 @@ internal abstract class ResultStream
         // Producing ahead of its client in the background, the statement is
         // timed only while its client waits on it (see AwaitBackground).
         if (!this.OnWorker)
-            connection.ResumeExecutionTimeout();
+            connection.OwnExecutionScope.ResumeTimeout();
         if (this.hadThread)
             connection.CurrentExecutingThreadId = Environment.CurrentManagedThreadId;
         connection.ActiveOwnWriteImages = this.OwnWrites;
@@ -594,7 +594,7 @@ internal abstract class ResultStream
         if (this.worker is not null)
         {
             var signal = this.workerSignal!;
-            this.connection!.ResumeExecutionTimeout();
+            this.connection!.OwnExecutionScope.ResumeTimeout();
             try
             {
                 while (!this.workerDone)
@@ -612,7 +612,7 @@ internal abstract class ResultStream
             }
             finally
             {
-                this.connection.PauseExecutionTimeout();
+                this.connection.OwnExecutionScope.PauseTimeout();
             }
         }
         var handed = this.EndWorker();
@@ -674,14 +674,14 @@ internal abstract class ResultStream
         if (this.worker is not { } running || this.workerDone || this.OnWorker)
             return;
         var waiting = this.connection!;
-        waiting.ResumeExecutionTimeout();
+        waiting.OwnExecutionScope.ResumeTimeout();
         try
         {
             running.Wait();
         }
         finally
         {
-            waiting.PauseExecutionTimeout();
+            waiting.OwnExecutionScope.PauseTimeout();
         }
     }
 

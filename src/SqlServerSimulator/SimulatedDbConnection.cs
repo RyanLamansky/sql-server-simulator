@@ -36,6 +36,7 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
     {
         this.Simulation = simulation;
         this.PendingMessages = new PendingMessageQueue(this);
+        this.engineCalls = new EngineCalls(this);
         this.Session = new SessionToken(spid)
         {
             Owner = new WeakReference<SimulatedDbConnection>(this, trackResurrection: true),
@@ -438,13 +439,6 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
     private SessionRequest? occupant;
 
     /// <summary>
-    /// The cancellation scope the connection holds while its occupant's is
-    /// parked with the occupant: never cancelled, and never disposed by the
-    /// scope replacing it.
-    /// </summary>
-    private static readonly CancellationTokenSource ParkedScope = new();
-
-    /// <summary>
     /// Counts a request in: a TDS MARS request as it arrives, an in-process
     /// command as it starts, which also enlists it in the open transaction.
     /// <paramref name="consumed"/> is false for an in-process reader, which
@@ -664,7 +658,6 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
         // What the request holds is no longer the running statement's.
         this.LockOwner.RequestParked = true;
         request.Settings = SessionSettings.Capture(this);
-        request.CancelledByUser |= this.executionCancelledByUser;
         request.TransactionIdAtExecutionStart = this.TransactionIdAtExecutionStart;
         request.AttentionEndedWrite = this.AttentionEndedWrite;
         request.CancelledUnderXactAbort = this.CancelledUnderXactAbort;
@@ -686,7 +679,6 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
         this.TemporaryModuleCallerDatabase = null;
         // A statement suspended mid-way keeps what it pinned and timed.
         var statement = request.Statement ??= new();
-        statement.ExecutionTimeout = this.executionTimeout;
         statement.Io = this.StatementIo;
         this.StatementIo = null;
         if (session.AwaitingClientRequest == request.RequestId)
@@ -704,7 +696,7 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
         }
         // A transaction the request's batch began goes with it; a
         // transaction-manager request runs no batch.
-        if (!finished && request.Cancellation is not null && this.CurrentTransaction is { } open && open.TransactionId > this.TransactionIdAtExecutionStart)
+        if (!finished && request.Scope is not null && this.CurrentTransaction is { } open && open.TransactionId > this.TransactionIdAtExecutionStart)
         {
             request.Transaction = open;
             this.CurrentTransaction = request.DisplacedTransaction;
@@ -714,7 +706,7 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
             request.Transaction = null;
         }
         request.DisplacedTransaction = null;
-        Volatile.Write(ref this.executionCancellation, ParkedScope);
+        Volatile.Write(ref this.executionScope, ExecutionScope.Parked);
         this.RequestLockOwner = null;
         request.Parked = true;
     }
@@ -773,7 +765,6 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
     /// <summary>Gives the connection back the per-request state <see cref="ParkRequest"/> took.</summary>
     private void RestoreExecution(SessionRequest request)
     {
-        this.executionCancelledByUser = request.CancelledByUser;
         this.TransactionIdAtExecutionStart = request.TransactionIdAtExecutionStart;
         this.AttentionEndedWrite = request.AttentionEndedWrite;
         this.CancelledUnderXactAbort = request.CancelledUnderXactAbort;
@@ -811,10 +802,9 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
             this.CurrentTransaction = own;
         }
         request.Transaction = null;
-        Volatile.Write(ref this.executionCancellation, request.Cancellation ?? ParkedScope);
+        Volatile.Write(ref this.executionScope, request.Scope ?? ExecutionScope.Parked);
         if (request.Statement is { } statement)
         {
-            this.executionTimeout = statement.ExecutionTimeout;
             this.StatementIo = statement.Io;
             statement.Io = null;
             if (statement.AwaitingClient)
@@ -1375,154 +1365,69 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
     internal Parser.CaughtError? EnclosingCatchError;
 
     /// <summary>
-    /// The cancellation source for the command currently executing on this
-    /// connection, replaced at the start of each top-level command execution
+    /// The cancellation scope of the command executing on this connection,
+    /// replaced at the start of each top-level command execution
     /// (<see cref="Simulation.CreateResultSetsForCommand"/>). The engine polls
     /// its token at statement boundaries and inside <c>WAITFOR</c>; the
     /// TDS endpoint's attention watcher and <see cref="SimulatedDbCommand.Cancel"/>
     /// trigger it. Connection-scoped rather than command-scoped so a proc /
     /// UDF / dynamic-SQL body (which shares the connection but wraps a fresh
-    /// body command) inherits the same cancellation signal. Only one command
-    /// executes at a time per connection; MARS requests take turns, each
-    /// parking its own source while another runs
-    /// (<see cref="SessionRequest.Cancellation"/>).
+    /// body command) inherits the same cancellation signal. MARS requests take
+    /// turns, each parking its own while another runs
+    /// (<see cref="SessionRequest.Scope"/>), and where commands of several
+    /// threads overlap each asks for its own (<see cref="OwnExecutionScope"/>).
     /// </summary>
-    private CancellationTokenSource executionCancellation = new();
+    private ExecutionScope executionScope = new(timeout: null);
 
     /// <summary>
     /// Begins a fresh cancellation scope for one top-level command execution,
-    /// discarding any prior (possibly already-cancelled) scope. Called at the
+    /// in place of any prior (possibly already-cancelled) one. Called at the
     /// top of <see cref="Simulation.CreateResultSetsForCommand"/> so both the
     /// in-process ADO surface and the TDS wire path get a clean token per
     /// execution — a cancel that fired against a previous command doesn't
     /// bleed into the next one on the same connection.
+    /// <paramref name="ownRequest"/> is the request the command opened, null
+    /// for one that runs as part of another's, or beside another call.
     /// </summary>
     [MethodImpl(Tiering.OptimizeFirstCall)]
-    internal CancellationTokenSource BeginExecutionScope(TimeSpan? timeout = null)
+    internal ExecutionScope BeginExecutionScope(TimeSpan? timeout, SessionRequest? ownRequest)
     {
-        this.executionTimeout = timeout;
-        var fresh = new CancellationTokenSource();
-        // A finite CommandTimeout arms the same source the engine already
-        // polls, so a timeout aborts through exactly the path a Cancel() or a
-        // TDS attention does — no second signal to coordinate. The cause is
-        // recovered from executionCancelledByUser rather than a linked source:
-        // whoever cancelled sets the flag, so an unflagged cancellation is the
-        // timer's. (A cancel racing the deadline reports as a cancel; real has
-        // the same inherent ambiguity.)
-        if (timeout is { } span)
-            fresh.CancelAfter(span);
-        this.executionDeadline = timeout is { } armed ? DeadlineAfter(armed) : 0;
-        this.executionCancelledByUser = false;
+        var fresh = new ExecutionScope(timeout);
         this.TransactionIdAtExecutionStart = this.Simulation.LastAllocatedTransactionId;
         this.AttentionEndedWrite = false;
         this.CancelledUnderXactAbort = null;
         this.CursorsDeclaredInExecution = null;
-        var previous = Interlocked.Exchange(ref this.executionCancellation, fresh);
+        var previous = Interlocked.Exchange(ref this.executionScope, fresh);
+        // Another call under way — another thread's command, or the one whose
+        // message a handler answers with this — still polls the scope this one
+        // replaces, and its request, if that is the one executing, keeps it.
+        var besideAnother = this.engineCalls.BeginScope(fresh);
+        if (!besideAnother && !ReferenceEquals(previous, ExecutionScope.Parked))
+            previous.Dispose();
         // A request's scope stays its own, for a cancel to reach it while it
         // is parked.
-        var request = this.ExecutingRequest;
+        var request = besideAnother ? ownRequest : this.ExecutingRequest;
         if (request is not null)
-            Volatile.Write(ref request.Cancellation, fresh);
-        // Nor one another thread's command still polls.
-        if (!this.engineCalls.BeginScope(fresh) && !ReferenceEquals(previous, ParkedScope))
-            previous.Dispose();
+            Volatile.Write(ref request.Scope, fresh);
         // A KILL landing after the command was counted in but before this
-        // scope existed cancelled the previous source; it ends this one. So
+        // scope existed cancelled the previous one; it ends this one. So
         // does an attention that targeted the running wire request before its
         // execution reached here — SqlClient sends one attention per cancel.
         if (this.Killed || (this.requestSequence != 0 && Volatile.Read(ref this.attentionRequest) == Volatile.Read(ref this.requestSequence)))
-            this.CancelExecution();
+            fresh.CancelByUser();
         else if (request is { AttentionReceived: true })
             request.Cancel();
         return fresh;
     }
 
-    /// <summary>The <c>CommandTimeout</c> the current execution scope armed, null for none.</summary>
-    private TimeSpan? executionTimeout;
+    private void HoldScope(ExecutionScope scope) => Volatile.Write(ref this.executionScope, scope);
 
     /// <summary>
-    /// When the armed <c>CommandTimeout</c> runs out, as a
-    /// <see cref="System.Diagnostics.Stopwatch"/> timestamp, 0 while none is
-    /// armed or it is paused. The timer behind <c>CancelAfter</c> fires on the
-    /// thread pool, which a loaded host can run late, so a wait reaching the
-    /// deadline settles it here instead (<see cref="RemainingBeforeDeadline"/>,
-    /// <see cref="CancelIfPastDeadline"/>).
+    /// The scope of the command the calling thread runs: the connection's, but
+    /// where commands of several threads overlap, one of which may take that,
+    /// or leave it parked, at any moment.
     /// </summary>
-    private long executionDeadline;
-
-    private static long DeadlineAfter(TimeSpan timeout) =>
-        System.Diagnostics.Stopwatch.GetTimestamp() + (long)(timeout.TotalSeconds * System.Diagnostics.Stopwatch.Frequency);
-
-    /// <summary>How long the armed <c>CommandTimeout</c> has left, null while none runs.</summary>
-    internal TimeSpan? RemainingBeforeDeadline()
-    {
-        var deadline = Volatile.Read(ref this.executionDeadline);
-        if (deadline == 0)
-            return null;
-        var left = deadline - System.Diagnostics.Stopwatch.GetTimestamp();
-        return left <= 0 ? TimeSpan.Zero : TimeSpan.FromSeconds((double)left / System.Diagnostics.Stopwatch.Frequency);
-    }
-
-    /// <summary>Cancels the current execution as its timer would once the armed <c>CommandTimeout</c> has run out.</summary>
-    internal void CancelIfPastDeadline()
-    {
-        var deadline = Volatile.Read(ref this.executionDeadline);
-        if (deadline == 0 || System.Diagnostics.Stopwatch.GetTimestamp() < deadline)
-            return;
-        try
-        {
-            Volatile.Read(ref this.executionCancellation).Cancel();
-        }
-        catch (ObjectDisposedException)
-        {
-            // The scope ended with its connection.
-        }
-    }
-
-    /// <summary>
-    /// Stops the current execution's <c>CommandTimeout</c> while a statement
-    /// waits on its client to read the rows it sent (see
-    /// <see cref="ResultStream"/>): SqlClient counts only the time a call spends
-    /// waiting on the server, never the client's own time between reads.
-    /// </summary>
-    internal void PauseExecutionTimeout()
-    {
-        if (this.executionTimeout is null)
-            return;
-        Volatile.Write(ref this.executionDeadline, 0);
-        try
-        {
-            Volatile.Read(ref this.executionCancellation).CancelAfter(Timeout.InfiniteTimeSpan);
-        }
-        catch (ObjectDisposedException)
-        {
-            // The scope ended with its connection.
-        }
-    }
-
-    /// <summary>
-    /// Re-arms the <c>CommandTimeout</c> <see cref="PauseExecutionTimeout"/>
-    /// stopped, in full, as the client asks for more rows: each SqlClient call
-    /// has the whole timeout to itself.
-    /// </summary>
-    internal void ResumeExecutionTimeout()
-    {
-        if (this.executionTimeout is not { } timeout)
-            return;
-        var source = Volatile.Read(ref this.executionCancellation);
-        try
-        {
-            if (!source.IsCancellationRequested)
-            {
-                Volatile.Write(ref this.executionDeadline, DeadlineAfter(timeout));
-                source.CancelAfter(timeout);
-            }
-        }
-        catch (ObjectDisposedException)
-        {
-            // The scope ended with its connection.
-        }
-    }
+    internal ExecutionScope OwnExecutionScope => this.engineCalls.OwnScope() ?? Volatile.Read(ref this.executionScope);
 
     /// <summary>
     /// The statements of this session's requests suspended while their
@@ -1655,19 +1560,12 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
     }
 
     /// <summary>
-    /// Set by <see cref="CancelExecution"/> so a cancelled execution can tell a
-    /// user / attention cancel (Msg 0) from a <c>CommandTimeout</c> expiry
-    /// (Msg -2). Cleared when each execution scope opens.
-    /// </summary>
-    private volatile bool executionCancelledByUser;
-
-    /// <summary>
     /// True when the current execution was aborted by its <c>CommandTimeout</c>
     /// rather than by a <see cref="CancelExecution"/> caller — the discriminator
     /// between the Msg -2 and Msg 0 surfaces.
     /// </summary>
     internal bool ExecutionTimedOut =>
-        !this.closedOverCommands && Volatile.Read(ref this.executionCancellation).IsCancellationRequested && !this.executionCancelledByUser && this.ExecutingRequest is not { CancelledByUser: true };
+        !this.closedOverCommands && this.OwnExecutionScope is { IsCancellationRequested: true, CancelledByUser: false };
 
     /// <summary>
     /// Set while a <see cref="Close"/> ends the commands other threads run:
@@ -1676,8 +1574,14 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
     /// </summary>
     private volatile bool endingCommands;
 
+    /// <inheritdoc cref="endingCommands"/>
+    internal bool EndsCommands => this.endingCommands;
+
     /// <summary>Set from such a <see cref="Close"/> until the connection opens again: what ended its commands was no <c>CommandTimeout</c>.</summary>
     private volatile bool closedOverCommands;
+
+    /// <inheritdoc cref="closedOverCommands"/>
+    internal bool ClosedOverCommands => this.closedOverCommands;
 
     /// <summary>
     /// The query notification request the TDS request running carried, which
@@ -1686,14 +1590,15 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
     /// </summary>
     internal QueryNotificationRequest? PendingQueryNotification;
 
-    /// <summary>The current execution's cancellation token; the engine's safe-point poll target.</summary>
-    internal CancellationToken ExecutionCancellationToken => this.endingCommands ? new(canceled: true) : Volatile.Read(ref this.executionCancellation).Token;
+    /// <summary>The current execution's cancellation token; the engine's safe-point poll target, and what a wait holds.</summary>
+    internal CancellationToken ExecutionCancellationToken => this.endingCommands ? new(canceled: true) : this.OwnExecutionScope.Token;
 
     /// <summary>
     /// Whether the current execution has been cancelled — the per-row poll the
     /// join operators make, which skips materializing a token.
     /// </summary>
-    internal bool ExecutionCancellationRequested => this.endingCommands || Volatile.Read(ref this.executionCancellation).IsCancellationRequested;
+    internal bool ExecutionCancellationRequested =>
+        this.endingCommands || (this.engineCalls.Overlap ? this.OwnExecutionScope : Volatile.Read(ref this.executionScope)).IsCancellationRequested;
 
     /// <summary>
     /// The server's last allocated transaction id when the current execution
@@ -1788,23 +1693,7 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
     /// <c>ExecuteReader</c> caller's <c>Cancel()</c>): the engine observes the
     /// cancellation at its next safe point and aborts the batch.
     /// </summary>
-    internal void CancelExecution()
-    {
-        try
-        {
-            var current = Volatile.Read(ref this.executionCancellation);
-            if (ReferenceEquals(current, ParkedScope))
-                return;
-            this.executionCancelledByUser = true;
-            current.Cancel();
-        }
-        catch (ObjectDisposedException)
-        {
-            // Raced with BeginExecutionScope disposing the prior source; the
-            // cancel targeted a command that already finished, so dropping it
-            // is correct.
-        }
-    }
+    internal void CancelExecution() => Volatile.Read(ref this.executionScope).CancelByUser();
 
     /// <summary>
     /// UTC instant this connection object was constructed, surfaced as
@@ -3418,14 +3307,20 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
     // Whether the connection's session has ended, by a close or for good.
     private bool sessionEnded;
 
-    private readonly EngineCalls engineCalls = new();
+    private readonly EngineCalls engineCalls;
 
     /// <summary>The calls into the engine that run a connection's commands, by thread: a MARS connection's may overlap.</summary>
-    internal sealed class EngineCalls
+    internal sealed class EngineCalls(SimulatedDbConnection connection)
     {
         private readonly Lock gate = new();
-        private readonly List<(int Thread, CancellationTokenSource? Scope)> calls = [];
+        private readonly List<(int Thread, ExecutionScope? Scope)> calls = [];
         private int closer;
+
+        /// <summary>
+        /// Whether more than one call is under way, their threads' or one
+        /// within another. While only one is, the connection holds its scope.
+        /// </summary>
+        public volatile bool Overlap;
 
         /// <summary>
         /// Notes a call of the caller's thread, or answers that another is
@@ -3433,14 +3328,15 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
         /// cancellation scope of the command it runs on, null for one that
         /// opens its own there.
         /// </summary>
-        public bool TryEnter(CancellationTokenSource? scope = null)
+        public bool TryEnter(ExecutionScope? scope = null)
         {
             var own = Environment.CurrentManagedThreadId;
             lock (this.gate)
             {
                 if (this.closer != 0 && this.closer != own)
                     return false;
-                this.calls.Add((own, scope));
+                this.calls.Add((own, scope is { Disposed: false } ? scope : null));
+                this.Settle();
                 return true;
             }
         }
@@ -3469,25 +3365,38 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
             {
                 if (this.calls.FindLastIndex(call => call.Thread == own) is >= 0 and var at)
                     this.calls.RemoveAt(at);
+                this.Settle();
             }
         }
 
-        /// <summary>Notes the cancellation scope the calling thread's command opened, answering whether another thread is inside.</summary>
-        public bool BeginScope(CancellationTokenSource scope)
+        // A call left alone, or entering alone, finds the connection holding
+        // its scope before it stops looking for its own.
+        private void Settle()
+        {
+            if (this.calls is [{ Scope: { } alone }])
+                connection.HoldScope(alone);
+            this.Overlap = this.calls.Count > 1;
+        }
+
+        /// <summary>Notes the scope the calling thread's innermost command opened, answering whether another call is under way.</summary>
+        public bool BeginScope(ExecutionScope scope)
         {
             var own = Environment.CurrentManagedThreadId;
-            var others = false;
             lock (this.gate)
             {
-                for (var i = 0; i < this.calls.Count; i++)
-                {
-                    if (this.calls[i].Thread == own)
-                        this.calls[i] = (own, scope);
-                    else
-                        others = true;
-                }
+                var at = this.calls.FindLastIndex(call => call.Thread == own);
+                if (at >= 0)
+                    this.calls[at] = (own, scope);
+                return this.calls.Count > (at >= 0 ? 1 : 0);
             }
-            return others;
+        }
+
+        /// <summary>The cancellation scope of the calling thread's command, null outside any or before it opens one.</summary>
+        public ExecutionScope? OwnScope()
+        {
+            var own = Environment.CurrentManagedThreadId;
+            lock (this.gate)
+                return this.calls.FindLast(call => call.Thread == own).Scope;
         }
 
         /// <summary>
@@ -3497,20 +3406,11 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
         public void CancelOthers()
         {
             var own = Environment.CurrentManagedThreadId;
-            CancellationTokenSource?[] scopes;
+            ExecutionScope?[] scopes;
             lock (this.gate)
                 scopes = [.. this.calls.Where(call => call.Thread != own).Select(static call => call.Scope)];
             foreach (var scope in scopes)
-            {
-                try
-                {
-                    scope?.Cancel();
-                }
-                catch (ObjectDisposedException)
-                {
-                    // The command ended meanwhile.
-                }
-            }
+                scope?.CancelByUser();
         }
 
         /// <summary>Whether a thread other than the caller's is inside.</summary>
@@ -3529,7 +3429,7 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
     /// words where one is under way. <paramref name="scope"/> is the
     /// cancellation scope of a command run on, so that it can be reached.
     /// </summary>
-    internal EngineCall EnterEngine(string refusal, CancellationTokenSource? scope = null) => new(this.engineCalls, refusal, scope);
+    internal EngineCall EnterEngine(string refusal, ExecutionScope? scope = null) => new(this.engineCalls, refusal, scope);
 
     /// <summary><see cref="EnterEngine"/> for a caller with nothing to say where another thread closes the connection; <see cref="LeaveEngine"/> ends it.</summary>
     internal bool TryEnterEngine() => this.engineCalls.TryEnter();
@@ -3542,7 +3442,7 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
     {
         private readonly EngineCalls calls;
 
-        public EngineCall(EngineCalls calls, string refusal, CancellationTokenSource? scope)
+        public EngineCall(EngineCalls calls, string refusal, ExecutionScope? scope)
         {
             this.calls = calls;
             if (!calls.TryEnter(scope))
@@ -3668,8 +3568,8 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
             this.disposed = true;
             var wasOpen = this.CloseSession();
             this.Session.Reclaimed = true;
-            if (!ReferenceEquals(this.executionCancellation, ParkedScope))
-                this.executionCancellation.Dispose();
+            if (!ReferenceEquals(this.executionScope, ExecutionScope.Parked))
+                this.executionScope.Dispose();
             this.Simulation.UnregisterConnection(this);
             this.connectionString = "";
             if (wasOpen)

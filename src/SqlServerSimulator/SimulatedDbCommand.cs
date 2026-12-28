@@ -70,7 +70,7 @@ public sealed class SimulatedDbCommand : DbCommand, ICloneable
     internal BulkLoadRequest? BulkLoad;
 
     /// <summary>The cancellation scope the command's latest execution opened, which a reader of it that runs the batch on works under.</summary>
-    internal CancellationTokenSource? ExecutionScope;
+    internal ExecutionScope? ExecutionScope;
 
     /// <summary>The in-process request the command's latest execution opened, if any.</summary>
     internal SessionRequest? Request;
@@ -197,7 +197,7 @@ public sealed class SimulatedDbCommand : DbCommand, ICloneable
                 request.Cancel();
             return;
         }
-        this.Connection?.CancelExecution();
+        this.ExecutionScope?.CancelByUser();
     }
 
     /// <summary>
@@ -225,6 +225,7 @@ public sealed class SimulatedDbCommand : DbCommand, ICloneable
         // reads past them, rather than held whole.
         this.StreamsResultRows = this.DiscardsResultRows = true;
         this.HoldOutputs();
+        this.ExecutionScope = null;
         try
         {
             foreach (var outcome in simulation.CreateResultSetsForCommand(this))
@@ -296,6 +297,7 @@ public sealed class SimulatedDbCommand : DbCommand, ICloneable
         // reads past them.
         this.StreamsResultRows = this.DiscardsResultRows = true;
         this.HoldOutputs();
+        this.ExecutionScope = null;
         try
         {
             foreach (var outcome in simulation.CreateResultSetsForCommand(this))
@@ -500,6 +502,7 @@ public sealed class SimulatedDbCommand : DbCommand, ICloneable
         try
         {
             this.HoldOutputs();
+            this.ExecutionScope = null;
             reader = new SimulatedDbDataReader(this.simulation.CreateResultSetsForCommand(this), connection, this, behavior);
             foreach (SimulatedDbParameter parameter in this.Parameters)
                 parameter.EmptyOutput();
@@ -540,11 +543,14 @@ public sealed class SimulatedDbCommand : DbCommand, ICloneable
     /// base class registers it to call <see cref="Cancel"/> — or a direct
     /// <see cref="Cancel"/> from another thread). The engine aborts at its next
     /// safe point and simply stops producing outcomes, so without this check
-    /// the surface would report a truncated batch as a successful one.
+    /// the surface would report a truncated batch as a successful one. The
+    /// command's own scope says so, whichever the connection has gone on to;
+    /// closing the connection ends the command without cancelling that.
     /// </summary>
     private bool? CancelledByTimeout() =>
-        this.Connection is not { ExecutionCancellationRequested: true } connection ? null
-        : connection.ExecutionTimedOut && this.Request is not { CancelledByUser: true };
+        this.ExecutionScope is { IsCancellationRequested: true } scope
+            ? !scope.CancelledByUser && this.Request is not { CancelledByUser: true } && this.Connection is not { ClosedOverCommands: true }
+            : this.Connection is { EndsCommands: true } ? false : null;
 
     // Leaves the parameters as they are where what was raised is no error of
     // the server's: a value that fits no type was refused before it was sent.

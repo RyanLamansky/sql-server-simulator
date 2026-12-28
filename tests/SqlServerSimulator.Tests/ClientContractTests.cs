@@ -543,6 +543,113 @@ public sealed class ClientContractTests
     }
 
     /// <summary>
+    /// A command cancelled, or out of time, beside another on its connection,
+    /// begun since and still going or over already, stops waiting and runs
+    /// none of the rest of its batch; the other is let be.
+    /// </summary>
+    [TestMethod]
+    [DataRow("waitfor delay '00:00:20'", "waitfor delay '00:00:02'; select 5", true)]
+    [DataRow("waitfor delay '00:00:20'", "select 5", true)]
+    [DataRow("waitfor delay '00:00:20'", "select 5", false)]
+    [DataRow("select * from t", "waitfor delay '00:00:02'; select 5", true)]
+    [DataRow("select * from t", "select 5", false)]
+    public async Task Cancel_BesideACommandBegunSince_EndsItsOwn(string wait, string other, bool cancel)
+    {
+        foreach (var byReader in (bool[])[false, true])
+            await this.CancelBesideAnother(wait, other, cancel, byReader);
+    }
+
+    private async Task CancelBesideAnother(string wait, string other, bool cancel, bool byReader)
+    {
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery("create table t (i int); create table marks (i int)");
+        using var blocker = simulation.CreateOpenConnection();
+        _ = blocker.CreateCommand("begin tran; insert t values (1)").ExecuteNonQuery();
+        using var connection = simulation.CreateOpenConnection();
+        var ended = connection.CreateCommand($"waitfor delay '00:00:00.200'; {wait}; insert marks values (1)");
+        ended.CommandTimeout = cancel ? 0 : 1;
+        var first = Task.Run(
+            () =>
+            {
+                if (byReader)
+                    ended.ExecuteReader().Dispose();
+                else
+                    _ = ended.ExecuteNonQuery();
+            },
+            TestContext.CancellationToken);
+        await simulation.AwaitRequest(first, "session_id <> @@spid", TestContext.CancellationToken);
+        var second = Task.Run(() => connection.CreateCommand(other).ExecuteScalar(), TestContext.CancellationToken);
+        await Task.Delay(600, TestContext.CancellationToken);
+        var stopping = System.Diagnostics.Stopwatch.StartNew();
+        if (cancel)
+            ended.Cancel();
+        AreEqual(cancel ? 0 : -2, ((SimulatedSqlException)await ThrowsAsync<DbException>(() => first)).Number);
+        IsLessThan(5_000, stopping.ElapsedMilliseconds);
+        AreEqual(5, await second);
+        AreEqual(0, simulation.ExecuteScalar("select count(*) from marks"));
+    }
+
+    /// <summary>A command answering another's message, from its handler, takes nothing of the other's cancellation or time.</summary>
+    [TestMethod]
+    [DataRow("waitfor delay '00:00:20'", true)]
+    [DataRow("waitfor delay '00:00:20'", false)]
+    [DataRow("select * from t", true)]
+    [DataRow("select * from t", false)]
+    public async Task Cancel_AfterACommandFromItsMessageHandler_StillEndsIt(string wait, bool cancel)
+    {
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery("create table t (i int)");
+        using var blocker = simulation.CreateOpenConnection();
+        _ = blocker.CreateCommand("begin tran; insert t values (1)").ExecuteNonQuery();
+        using var connection = simulation.CreateDbConnection();
+        object? answered = null;
+        connection.InfoMessage += (_, _) => answered = connection.CreateCommand("select 5").ExecuteScalar();
+        connection.Open();
+        var command = connection.CreateCommand($"raiserror('x', 1, 1) with nowait; {wait}; select 2");
+        command.CommandTimeout = cancel ? 0 : 1;
+        var running = Task.Run(command.ExecuteScalar, TestContext.CancellationToken);
+        await Task.Delay(500, TestContext.CancellationToken);
+        var stopping = System.Diagnostics.Stopwatch.StartNew();
+        if (cancel)
+            command.Cancel();
+        AreEqual(cancel ? 0 : -2, ((SimulatedSqlException)await ThrowsAsync<DbException>(() => running)).Number);
+        IsLessThan(5_000, stopping.ElapsedMilliseconds);
+        AreEqual(5, answered);
+    }
+
+    /// <summary>However commands of several threads fall beside one another, a cancelled one says so, and no other ends early.</summary>
+    [TestMethod]
+    public async Task Cancel_AmongManyThreads_ReachesWhatItMeans()
+    {
+        using var connection = new Simulation().CreateOpenConnection();
+        var until = System.Diagnostics.Stopwatch.StartNew();
+        await Task.WhenAll(Enumerable.Range(0, 6).Select(thread => Task.Run(
+            () =>
+            {
+                var random = new Random(thread);
+                while (until.ElapsedMilliseconds < 1500)
+                {
+                    var cancelled = random.Next(3) == 0;
+                    var command = connection.CreateCommand(cancelled ? "waitfor delay '00:00:20'; select 1" : "waitfor delay '00:00:00.005'; select 1");
+                    command.CommandTimeout = 10;
+                    using var timer = cancelled ? new Timer(static state => ((DbCommand)state!).Cancel(), command, random.Next(1, 20), 5) : null;
+                    object? Run()
+                    {
+                        if (random.Next(2) == 0)
+                            return command.ExecuteScalar();
+                        using var reader = command.ExecuteReader();
+                        return reader.Read() ? reader[0] : null;
+                    }
+                    if (cancelled)
+                        AreEqual(0, ((SimulatedSqlException)Throws<DbException>(() => Run())).Number);
+                    else
+                        AreEqual(1, Run());
+                }
+            },
+            TestContext.CancellationToken)));
+    }
+
+    /// <summary>
     /// A command that is cancelled or times out behind rows its reader has read
     /// raises it from the <c>Read</c> past the last of them, rather than ending
     /// there as if the batch were over (probed 2026-12-27 with SqlClient 8.0.0).
