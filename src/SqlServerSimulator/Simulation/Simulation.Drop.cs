@@ -129,7 +129,9 @@ partial class Simulation
 
         // A name the list can't drop — missing, or still referenced — is
         // reported and the list goes on to the next (probed 2026-10-01 against
-        // SQL Server 2025: `DROP TABLE nope, t` drops t).
+        // SQL Server 2025: `DROP TABLE nope, t` drops t), but inside a TRY,
+        // whose CATCH the first takes over from the statement, t staying
+        // (probed 2026-12-28).
         List<SimulatedSqlException>? refused = null;
         while (true)
         {
@@ -178,7 +180,7 @@ partial class Simulation
                         break;
                 }
             }
-            catch (SimulatedSqlException error) when (error.Number is 3701 or 3726 or 3729 or 13552)
+            catch (SimulatedSqlException error) when (error.Number is 3701 or 3726 or 3729 or 13552 && context.Connection.OpenTryFrames == 0)
             {
                 (refused ??= []).Add(error);
             }

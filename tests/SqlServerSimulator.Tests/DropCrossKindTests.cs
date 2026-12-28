@@ -35,4 +35,29 @@ public sealed class DropCrossKindTests
     [DataRow("drop view s", "Cannot use DROP VIEW with 's' because 's' is a sequence. Use DROP SEQUENCE.")]
     public void ADropOfTheWrongKind_IsMsg3705(string statement, string message)
         => Objects.AssertSqlError(statement, 3705, message);
+
+    /// <summary>
+    /// A list goes on past a name it can't drop, but inside a TRY the first
+    /// ends it, whose CATCH takes over from the statement (probed 2026-12-28
+    /// against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("drop table nope, t", 0)]
+    [DataRow("begin try drop table nope, t end try begin catch end catch", 1)]
+    [DataRow("begin try exec('drop table nope, t') end try begin catch end catch", 1)]
+    [DataRow("begin try drop table t, nope end try begin catch end catch", 0)]
+    [DataRow("drop view nope, v", 0, "v")]
+    [DataRow("begin try drop view nope, v end try begin catch end catch", 1, "v")]
+    [DataRow("begin try drop procedure nope, p end try begin catch end catch", 1, "p")]
+    [DataRow("begin try drop function nope, f end try begin catch end catch", 1, "f")]
+    [DataRow("begin try drop trigger nope, tr end try begin catch end catch", 1, "tr")]
+    public void ADropListPastAMissingName(string statement, int left, string name = "t")
+    {
+        var sim = Build();
+        if (statement.StartsWith("drop", StringComparison.Ordinal))
+            _ = sim.AssertSqlError(statement, 3701);
+        else
+            _ = sim.ExecuteNonQuery(statement);
+        Assert.AreEqual(left, sim.ExecuteScalar($"select count(*) from sys.objects where name = '{name}'"));
+    }
 }
