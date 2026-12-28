@@ -79,6 +79,10 @@ public sealed class BrowseModeWireTests
     [DataRow("select v from (values (1)) q(v)", "v:..v:e visible=1")]
     [DataRow("select [key] from openjson('[1]')", "key:..key:e visible=1")]
     [DataRow("select name from w1 union select name from w1", "name:..name:e visible=1")]
+    [DataRow("select 1 a where 1 = 1", "a:..a:e visible=1")]
+    [DataRow("select top 1 1 a", "a:..a:e visible=1")]
+    [DataRow("select a from (select 1 a) d", "a:..a:e visible=1")]
+    [DataRow("select 1 a", "a:..a: visible=1")]
     [DataRow("select b from dbo.mf()", "b:dbo.mf.b: a:dbo.mf.a:kh visible=1")]
     [DataRow("select v from dbo.inf()", "v:.w2.v: k1:.w2.k1:kh k2:.w2.k2:kh visible=1")]
     public async Task KeyInfo_DescribesBaseColumnsAndCarriesHiddenKeys(string sql, string expected) =>
@@ -178,6 +182,39 @@ public sealed class BrowseModeWireTests
         AreEqual(1, reader.GetValues(values));
         AreEqual("a", values[0]);
         AreEqual(1, reader.GetInt32(1));
+    }
+
+    /// <summary>
+    /// SqlClient sends no <c>SET NO_BROWSETABLE OFF</c> after a parameterized
+    /// command: the option ends with the <c>sp_executesql</c> that set it.
+    /// </summary>
+    [TestMethod]
+    public async Task ParameterizedKeyInfo_EndsWithItsCommand()
+    {
+        await using var listener = await Seeded().ListenLocalAsync(0, TestContext.CancellationToken);
+        await using var connection = await Wire.OpenAsync(listener, TestContext.CancellationToken);
+        await using (var keyed = new SqlCommand("select name from w1 where id = @id", connection))
+        {
+            _ = keyed.Parameters.AddWithValue("@id", 1);
+            await using var described = await keyed.ExecuteReaderAsync(CommandBehavior.KeyInfo, TestContext.CancellationToken);
+            AreEqual(3, described.FieldCount);
+        }
+
+        await using var command = new SqlCommand("select name from w1", connection);
+        await using var reader = await command.ExecuteReaderAsync(TestContext.CancellationToken);
+        AreEqual(1, reader.FieldCount);
+    }
+
+    [TestMethod]
+    [DataRow("select name from w1 for xml auto")]
+    [DataRow("select name from w1 for json path")]
+    public async Task ForClauseDocument_IsReadOnly(string sql)
+    {
+        await using var listener = await Seeded().ListenLocalAsync(0, TestContext.CancellationToken);
+        await using var connection = await Wire.OpenAsync(listener, TestContext.CancellationToken);
+        await using var command = new SqlCommand(sql, connection);
+        await using var reader = await command.ExecuteReaderAsync(TestContext.CancellationToken);
+        IsTrue((bool)reader.GetSchemaTable().Rows[0]["IsReadOnly"]);
     }
 
     [TestMethod]

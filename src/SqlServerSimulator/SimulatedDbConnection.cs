@@ -1305,18 +1305,20 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
         public readonly int LockTimeoutMillis = connection.LockTimeoutMillis;
         public readonly IsolationLevel IsolationLevel = connection.SessionIsolationLevel;
         public readonly bool FmtOnly = connection.FmtOnly;
+        public readonly bool NoBrowseTable = connection.NoBrowseTable;
         public readonly string? IdentityInsertTable = connection.IdentityInsertTable;
         public readonly string? IdentityInsertQualifiedName = connection.IdentityInsertQualifiedName;
 
         public void Restore(SimulatedDbConnection connection)
         {
-            // LANGUAGE, LOCK_TIMEOUT, the isolation level, FMTONLY and
-            // IDENTITY_INSERT revert with the rest (probed 2026-10-04 against
-            // SQL Server 2025).
+            // LANGUAGE, LOCK_TIMEOUT, the isolation level, FMTONLY,
+            // IDENTITY_INSERT and NO_BROWSETABLE revert with the rest (probed
+            // 2026-10-04 and 2026-12-28 against SQL Server 2025).
             connection.Language = this.Language;
             connection.LockTimeoutMillis = this.LockTimeoutMillis;
             connection.SessionIsolationLevel = this.IsolationLevel;
             connection.FmtOnly = this.FmtOnly;
+            connection.NoBrowseTable = this.NoBrowseTable;
             connection.IdentityInsertTable = this.IdentityInsertTable;
             connection.IdentityInsertQualifiedName = this.IdentityInsertQualifiedName;
             if (connection.ExecutionCancellationRequested)

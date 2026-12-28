@@ -80,7 +80,7 @@ partial class Simulation
         {
             var metadataSelection = connection.NoBrowseTable ? ParseSelectStatement(context, browse: true) : Selection.Parse(context, QueryScope.Statement);
             if (connection.NoBrowseTable && metadataSelection.IsSetOperationResult)
-                metadataSelection.Browse = Selection.SetOperationBrowseInfo(metadataSelection.Schema.Length);
+                metadataSelection.Browse = Selection.TablelessBrowseInfo(metadataSelection.Schema.Length);
             metadataSelection = metadataSelection.AsStatementResult();
             connection.LastStatementRowCount = 0;
             if (metadataSelection.IsAssignmentOnly)

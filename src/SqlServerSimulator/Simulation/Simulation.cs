@@ -4880,7 +4880,7 @@ public sealed partial class Simulation
             }
             else if (connection.NoBrowseTable && selection.IsSetOperationResult)
             {
-                selection.Browse = Selection.SetOperationBrowseInfo(selection.Schema.Length);
+                selection.Browse = Selection.TablelessBrowseInfo(selection.Schema.Length);
             }
             if (recording is not null)
             {

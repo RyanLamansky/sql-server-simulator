@@ -32,10 +32,11 @@ internal sealed partial class Selection
     }
 
     /// <summary>
-    /// Browse metadata for a set operation's result, whose columns name no
-    /// base table: every one reads as an expression.
+    /// Browse metadata for the result of a set operation or of a query without
+    /// a FROM, whose columns name no base table: every one reads as an
+    /// expression.
     /// </summary>
-    internal static BrowseInfo SetOperationBrowseInfo(int columns)
+    internal static BrowseInfo TablelessBrowseInfo(int columns)
     {
         var info = new (byte Table, byte Status, string? BaseName)[columns];
         Array.Fill(info, (0, 0x04, null));

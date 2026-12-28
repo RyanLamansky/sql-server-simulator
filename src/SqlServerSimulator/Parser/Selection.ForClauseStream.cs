@@ -83,6 +83,7 @@ internal sealed partial class Selection
             CountsForClauseSourceRows = true,
             ReferencedSecurables = this.ReferencedSecurables,
             ReadColumnsByObject = this.ReadColumnsByObject,
+            ColumnWireFlags = this.ColumnWireFlags,
             ColumnMasks = this.ColumnMasks is [{ } document0] ? [DataMask.WithClassified(null, document0.Classified)] : null,
         };
     }

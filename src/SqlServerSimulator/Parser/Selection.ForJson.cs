@@ -126,6 +126,7 @@ partial class Selection
         var options = new ForJsonOptions(mode, includeNulls, withoutArrayWrapper, rootSpecified ? rootName : null);
         var wrapped = WrapForJson(inner, options);
         wrapped.streamedDocumentType = options.DocumentType;
+        wrapped.ColumnWireFlags = [ColumnCharacter.Derived];
         wrapped.ColumnMasks = ForClauseDocumentMasks(inner);
         return wrapped;
     }

@@ -222,9 +222,12 @@ partial class Selection
 
         var wrapped = WrapForXml(inner, new ForXmlOptions(mode, rowElement, elements, xsinil, typed, binaryBase64, rootSpecified ? rootName : null, namespaces), explicitPlan,
             inlineSchema);
+        wrapped.ColumnWireFlags = [ColumnCharacter.Derived];
         wrapped.ColumnMasks = ForClauseDocumentMasks(inner);
         if (!typed)
             wrapped.streamedDocumentType = SqlType.NText;
+        else if (inner.Browse is not null)
+            wrapped.Browse = TablelessBrowseInfo(1);
         return wrapped;
     }
 

@@ -4432,6 +4432,10 @@ internal sealed partial class Selection
                 _ = written.GetSqlType(parseBatch, TypeResolver);
         }
         var orderColumns = SettleOrderTerms([], orderBy, expressions, columnNames, scope.Position == QueryPosition.Statement);
+        // A bare list of values has no plan to describe: only a WHERE, a TOP or
+        // a subquery makes one (probed 2026-12-28 against SQL Server 2025).
+        var browse = TakeBrowseStatement(parseBatch, scope, intoTarget, isAssignmentOnly) && (excluders.Count > 0 || limited || containsSubquery);
+        var browseFlattened = !browse && FlattensForBrowse(parseBatch.Parser, intoTarget, isAssignmentOnly);
         return new Selection(schema, columnNames,
             hasOrderBy: orderBy.Count > 0,
             hasTopOrOffsetOrFetch: topCount.HasValue || offsetCount.HasValue || fetchCount.HasValue,
@@ -4528,6 +4532,9 @@ internal sealed partial class Selection
             // (no column can appear without a source).
             ColumnNullability = ComputeColumnNullability(expressions, [], [], groupingSetsWritten: false, parseBatch, TypeResolver),
             OrderColumns = orderColumns,
+            Browse = browse ? TablelessBrowseInfo(expressions.Count) : null,
+            BrowseFlattened = browseFlattened,
+            BrowsePassesRows = browseFlattened,
             ColumnWireFlags = WireFlagsOf(expressions, [], null, ColumnNullabilityContext([], [], groupingSetsWritten: false, parseBatch, TypeResolver), out var derivedWireFlags, out _),
             ColumnDerivedWireFlags = derivedWireFlags,
         }.NotingSynthesizedDemand(expressions, excluders, orderBy, prunable: referencesOuterColumns && !scope.ProjectionUnread,

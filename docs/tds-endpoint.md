@@ -629,9 +629,11 @@ Oracle: `Utf8DownLevelWireTests`.
 ### Browse mode (`CommandBehavior.KeyInfo`)
 
 SqlClient sends a `KeyInfo` command as ` SET FMTONLY OFF; SET NO_BROWSETABLE ON;<query> SET NO_BROWSETABLE OFF;`, and `SET NO_BROWSETABLE` is session state here (`SimulatedDbConnection.NoBrowseTable`) rather than a discarded option.
+After a parameterized command it sends no `OFF`: the option ends with the `sp_executesql` that set it.
 While it is on, the SELECT statement's own query (`Parser/Selection.Browse.cs`) appends, per base table in FROM order, its key columns (the PRIMARY KEY, else a UNIQUE constraint, else an unfiltered unique index) and then its rowversion column that the select list doesn't already read, as hidden trailing columns riding every row; and the result carries `BrowseInfo`, which the endpoint sends after COLMETADATA as **TABNAME** (`0xA4` — each base table as its written name parts) and **COLINFO** (`0xA5` — per column its table number and a status of EXPRESSION `0x04`, KEY `0x08`, HIDDEN `0x10`, DIFFERENT_NAME `0x20` plus the base name).
 SqlClient turns those into `GetSchemaTable`'s `BaseTableName` / `BaseColumnName` / `BaseSchemaName` / `IsKey` / `IsHidden` / `IsExpression` / `IsAliased`, which `DataAdapter.FillSchema` and `SqlCommandBuilder` read.
 A grouped or DISTINCT query is described without hidden columns, a set operation's columns all read as expressions, and a keyless table contributes only its rowversion (all probed 2026-09-26 against SQL Server 2025).
+A query without a FROM describes its columns as expressions once a `WHERE`, a `TOP` or a subquery gives it a plan, and a bare list of values not at all (probed 2026-12-28).
 A plan parsed under the option is never cached, since what it projects depends on it.
 A trailing `FOR BROWSE` puts its one statement in browse mode without the option — the clause arrives after the projection it decides, so the SELECT dispatch reads the statement again as a browse statement when `ParserContext.ForBrowseSeen` says it met one — and over a set operation it is Msg 198.
 
