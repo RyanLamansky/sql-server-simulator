@@ -851,16 +851,62 @@ public sealed class InsteadOfTriggerTests
     [TestMethod]
     [DataRow("merge o using (values (5)) x (a) on o.id = x.a when not matched then insert (id, s) values (x.a, 'x');")]
     [DataRow("merge j using (values (1)) x (a) on j.id = x.a when matched then update set s = 'x';")]
+    [DataRow("merge j using (values (1)) x (a) on j.id = x.a when matched then delete;")]
+    [DataRow("merge j using (values (5)) x (a) on j.id = x.a when not matched by source then delete;")]
     public void NonUpdatableViewsTrigger_UnderAMerge_IsRefused(string merge)
     {
         var sim = new Simulation();
         sim.ExecuteBatches(
             "create table t (id int primary key, s varchar(9)); insert t values (1, 'a')",
             "create view g as select max(id) id, s from t group by s",
-            "create trigger tr on g instead of insert, update as select 1",
+            "create trigger tr on g instead of insert, update, delete as select 1",
             "create view o as select id, s from g",
             "create view j as select g.id, g.s from g join t on t.id = g.id");
         _ = ThrowsExactly<NotSupportedException>(() => sim.ExecuteNonQuery(merge));
         AreEqual(1, sim.ExecuteScalar("if 1 = 0 " + merge + " select 1"));
+        AreEqual("1a", sim.ExecuteScalar("select string_agg(concat(id, s), ',') from t"));
+        _ = sim.ExecuteNonQuery("alter trigger tr on g instead of insert, delete as select 1");
+        _ = sim.AssertSqlError("merge j using (values (1)) x (a) on j.id = x.a when matched and x.a = 2 then delete when matched then update set s = 'x';", 5316);
+    }
+
+    /// <summary>
+    /// What an INSERT leaves out reads NULL in a view's trigger, whatever the
+    /// base column takes, but 0 for its table's identity column, which a list
+    /// left out has no value for, as on a table (probed 2026-12-28 against SQL
+    /// Server 2025); and the rows may come from an EXEC.
+    /// </summary>
+    [TestMethod]
+    [DataRow("insert w (v) values (7)", "0/7/~")]
+    [DataRow("insert w (g) values (7)", "0/~/7")]
+    [DataRow("insert w default values", "0/~/~")]
+    [DataRow("insert w values (7, 8)", "0/7/8")]
+    [DataRow("insert w (id, v) values (5, 7)", "5/7/~")]
+    [DataRow("insert w values (5, 7, 8)", "8101")]
+    [DataRow("insert w select 5, 7, 8", "8101")]
+    [DataRow("insert w values (7)", "213")]
+    [DataRow("insert o values (7)", "0/7/~")]
+    [DataRow("insert o values (5, 7)", "8101")]
+    [DataRow("insert j select 7", "0/7/~")]
+    [DataRow("insert j values (5, 7)", "8101")]
+    [DataRow("with q as (select id, v from w) insert q values (7)", "0/7/~")]
+    [DataRow("insert o (id, v) exec('select 5, 7 union all select 6, 8')", "5/7/~;6/8/~")]
+    [DataRow("insert o exec('select 7')", "0/7/~")]
+    [DataRow("insert j (v) exec('select 7')", "0/7/~")]
+    [DataRow("insert o exec('select 5, 7')", "213")]
+    [DataRow("merge w using (values (7)) x (a) on 1 = 0 when not matched then insert (v) values (x.a);", "0/7/~")]
+    public void InsteadOfInsert_ReadsWhatIsLeftOut(string insert, string expected)
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches(
+            "create table t (id int identity primary key, v int not null, g int not null default 3); create table h (what varchar(99))",
+            "create view w as select id, v, g from t",
+            "create view o as select id, v from w",
+            "create view j as select w.id, w.v from w left join t on t.id = w.id",
+            "create trigger tr on w instead of insert as insert h select string_agg(concat(id, '/', isnull(cast(v as varchar), '~'), '/', isnull(cast(g as varchar), '~')), ';') from inserted");
+        if (int.TryParse(expected, out var error))
+            _ = sim.AssertSqlError(insert, error);
+        else
+            _ = sim.ExecuteNonQuery(insert);
+        AreEqual(error == 0 ? expected : "", sim.ExecuteScalar("select isnull(string_agg(what, '|'), '') from h"));
     }
 }

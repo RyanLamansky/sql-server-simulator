@@ -362,9 +362,12 @@ partial class Simulation
             var viewRows = new List<SqlValue[]>(rows.Count);
             foreach (var row in rows)
             {
-                var viewRow = new SqlValue[viewColumns.Length];
+                var viewRow = UnsuppliedViewRow(insteadOfView);
                 for (var i = 0; i < viewRow.Length; i++)
-                    viewRow[i] = i < viewSlots.Length && viewSlots[i] >= 0 ? row[viewSlots[i]] : SqlValue.Null(viewColumns[i].Type);
+                {
+                    if (i < viewSlots.Length && viewSlots[i] >= 0)
+                        viewRow[i] = row[viewSlots[i]];
+                }
                 viewRows.Add(viewRow);
             }
             parser.Connection.LastStatementRowCount = viewRows.Count;

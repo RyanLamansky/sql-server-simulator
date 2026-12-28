@@ -175,6 +175,7 @@ partial class Simulation
         // the level's columns, each landing on the triggered view's own, as
         // those of a join view reading it do.
         var statementColumns = destinationView.OutputColumns;
+        var statementName = destinationView.Name;
         var level = joined is null ? InsteadOfLevel(context.Batch, ref destinationView, ref destinationName, TriggerActions.Insert) : null;
         if (joined is var (triggerView, _))
         {
@@ -183,7 +184,14 @@ partial class Simulation
         }
         var viewColumns = destinationView.OutputColumns;
 
+        // A bare list fills all but an identity column, which a value too many
+        // is taken to be for (probed 2026-12-28 against SQL Server 2025).
+        int TriggerOrdinalOf(int i) =>
+            joined?.Ordinals[i] ?? level?.ViewOrdinalOf(context.Batch.CurrentDatabase.Collation, statementColumns[i].Name) ?? i;
+        string? identityOwner = null;
+
         HeapColumn[] destinationColumns;
+        int[] triggerOrdinals;
         var hasExplicitColumnList = context.Token is Operator { Character: '(' };
         if (hasExplicitColumnList)
         {
@@ -206,11 +214,17 @@ partial class Simulation
                     throw SimulatedSqlException.SyntaxErrorNear(context);
             }
             destinationColumns = [.. usedColumns];
+            // A join view's were found in the order the statement lists them.
+            triggerOrdinals = joined?.Ordinals ?? Array.ConvertAll(destinationColumns, column => TriggerOrdinalOf(Array.IndexOf(statementColumns, column)));
             context.MoveNextRequired();
         }
         else
         {
-            destinationColumns = statementColumns;
+            var filled = Enumerable.Range(0, statementColumns.Length).Where(i => !IsIdentityOf(destinationView, TriggerOrdinalOf(i))).ToArray();
+            destinationColumns = Array.ConvertAll(filled, i => statementColumns[i]);
+            triggerOrdinals = Array.ConvertAll(filled, TriggerOrdinalOf);
+            if (filled.Length != statementColumns.Length)
+                identityOwner = statementName;
         }
 
         // OUTPUT reads the rows the trigger is handed, and its INTO rows land
@@ -248,15 +262,18 @@ partial class Simulation
             context.MoveNextOptional();
             destinationColumns = [];
         }
+        SimulatedSqlException? endedBody = null;
+        var holdsSession = false;
         var sourceRows = context.Token switch
         {
             _ when destinationColumns.Length == 0 && !hasExplicitColumnList => [[]],
             // The trigger sees whatever the statement supplied, but the value
             // count still has to match the view's shape first — the arity
             // diagnostics are the view's own, measured against its projection.
-            ReservedKeyword { Keyword: Keyword.Values } => EvaluateArityCheckedTuples(context, destinationColumns, hasExplicitColumnList),
-            ReservedKeyword { Keyword: Keyword.Select } => ExecuteSelectSource(context, destinationColumns, hasExplicitColumnList),
-            Operator { Character: '(' } => ExecuteParenthesizedSelectSource(context, destinationColumns, hasExplicitColumnList),
+            ReservedKeyword { Keyword: Keyword.Values } => EvaluateArityCheckedTuples(context, destinationColumns, hasExplicitColumnList, identityOwner),
+            ReservedKeyword { Keyword: Keyword.Select } => ReadSelectSource(context, ParseSelectSource(context, destinationColumns, hasExplicitColumnList, identityOwner: identityOwner), destinationColumns),
+            Operator { Character: '(' } => ReadSelectSource(context, ParseParenthesizedSelectSource(context, destinationColumns, hasExplicitColumnList), destinationColumns),
+            ReservedKeyword { Keyword: Keyword.Exec or Keyword.Execute } => ExecuteExecSource(context, destinationColumns, out endedBody, out holdsSession),
             _ => throw SimulatedSqlException.SyntaxErrorNear(context),
         };
 
@@ -269,15 +286,9 @@ partial class Simulation
         foreach (var sourceRow in sourceRows)
         {
             context.Batch.BumpRowStamp();
-            var rowValues = new SqlValue[viewColumns.Length];
-            for (var i = 0; i < rowValues.Length; i++)
-                rowValues[i] = SqlValue.Null(viewColumns[i].Type);
+            var rowValues = UnsuppliedViewRow(destinationView);
             for (var i = 0; i < destinationColumns.Length; i++)
-            {
-                var targetColumn = destinationColumns[i];
-                var ordinal = joined?.Ordinals[i] ?? level?.ViewOrdinalOf(context.Batch.CurrentDatabase.Collation, targetColumn.Name) ?? Array.IndexOf(viewColumns, targetColumn);
-                rowValues[ordinal] = CoerceForInsert(sourceRow[i], viewColumns[ordinal]);
-            }
+                rowValues[triggerOrdinals[i]] = CoerceForInsert(sourceRow[i], viewColumns[triggerOrdinals[i]]);
             insertedRows.Add(rowValues);
             _ = output?.ProjectRow(context.Batch, insertedValues: rowValues, deletedValues: null);
         }
@@ -288,7 +299,34 @@ partial class Simulation
             viewColumns, insertedRows, deletedRows: null,
             affectedRowCount: sourceRows.Count);
 
-        return new SimulatedNonQuery(sourceRows.Count);
+        // The error that ended an executed body is the statement's.
+        if (endedBody is not null)
+        {
+            context.Batch.CurrentStatement.SuppressErrorReset = true;
+            context.Connection.LastErrorNumber = endedBody.Number;
+        }
+        return new SimulatedNonQuery(sourceRows.Count) { ClosesSessionHold = holdsSession };
+    }
+
+    /// <summary>Whether column <paramref name="ordinal"/> of <paramref name="view"/> is its one base table's identity column.</summary>
+    private static bool IsIdentityOf(View view, int ordinal) =>
+        view.BaseTable is { IdentityOrdinal: >= 0 and var identity } && ordinal < view.BaseColumnOrdinals.Length && view.BaseColumnOrdinals[ordinal] == identity;
+
+    /// <summary>
+    /// A row for a view's <c>INSTEAD OF INSERT</c> trigger before the
+    /// statement's values go in: NULL throughout, though the base column takes
+    /// none, but 0 for an identity column (probed 2026-12-28 against SQL Server
+    /// 2025).
+    /// </summary>
+    private static SqlValue[] UnsuppliedViewRow(View view)
+    {
+        var row = new SqlValue[view.OutputColumns.Length];
+        for (var i = 0; i < row.Length; i++)
+        {
+            var type = view.OutputColumns[i].Type;
+            row[i] = IsIdentityOf(view, i) ? SqlValue.FromInt32(0).CoerceTo(type) : SqlValue.Null(type);
+        }
+        return row;
     }
 
     /// <summary>
@@ -472,7 +510,7 @@ partial class Simulation
             RejectTooManyValueRows(valueTuples);
             RejectConflictingExplicitCollations(valueTuples);
             RejectSequenceDefaultOutsideColumnList(valueTuples, tupleSequences, destinationTable, destinationColumns);
-            ReportingArity(context, () => RejectValuesArityMismatch(valueTuples, destinationColumns, hasExplicitColumnList, identityColumn, destinationTable));
+            ReportingArity(context, () => RejectValuesArityMismatch(valueTuples, destinationColumns, hasExplicitColumnList, identityColumn is null ? null : destinationTable.Name));
         }
         Selection.ParseOptionalDmlOptionClause(context);
 
@@ -1531,14 +1569,15 @@ partial class Simulation
     /// Parses <c>VALUES</c> tuples, measures them against
     /// <paramref name="destinationColumns"/> (Msg 109 / 110 / 213, then
     /// Msg 10709 for ragged tuples) and evaluates them. Used by the
-    /// INSTEAD OF INSERT path, whose destination is a view projection with
-    /// no identity column of its own to attribute a surplus value to.
+    /// INSTEAD OF INSERT path, whose destination is a view projection:
+    /// <paramref name="identityOwner"/> names it when a surplus value would be
+    /// its identity column's.
     /// </summary>
-    private static List<SqlValue[]> EvaluateArityCheckedTuples(ParserContext context, HeapColumn[] destinationColumns, bool hasExplicitColumnList)
+    private static List<SqlValue[]> EvaluateArityCheckedTuples(ParserContext context, HeapColumn[] destinationColumns, bool hasExplicitColumnList, string? identityOwner)
     {
         var tuples = ParseValuesTuples(context);
         RejectTooManyValueRows(tuples);
-        RejectValuesArityMismatch(tuples, destinationColumns, hasExplicitColumnList, identityColumn: null, destinationTable: null);
+        RejectValuesArityMismatch(tuples, destinationColumns, hasExplicitColumnList, identityOwner);
         RejectRaggedValueTuples(tuples);
         return EvaluateParsedTuples(tuples, context.Batch, out _);
     }
@@ -1649,8 +1688,7 @@ partial class Simulation
         List<Expression[]> valueTuples,
         HeapColumn[] destinationColumns,
         bool hasExplicitColumnList,
-        HeapColumn? identityColumn,
-        HeapTable? destinationTable)
+        string? identityOwner)
     {
         var arity = valueTuples[0].Length;
         for (var i = 1; i < valueTuples.Count; i++)
@@ -1667,8 +1705,8 @@ partial class Simulation
                 ? SimulatedSqlException.FewerInsertColumnsThanValues()
                 : SimulatedSqlException.MoreInsertColumnsThanValues();
         }
-        throw arity > destinationColumns.Length && identityColumn is not null && destinationTable is not null
-            ? SimulatedSqlException.ExplicitIdentityNeedsColumnList(destinationTable.Name)
+        throw arity > destinationColumns.Length && identityOwner is not null
+            ? SimulatedSqlException.ExplicitIdentityNeedsColumnList(identityOwner)
             : SimulatedSqlException.ColumnCountDoesNotMatchTableDefinition();
     }
 
@@ -1911,12 +1949,6 @@ partial class Simulation
     }
 
     /// <summary>
-    /// <see cref="ParseParenthesizedSelectSource"/>, then <see cref="ReadSelectSource"/>.
-    /// </summary>
-    private static List<SqlValue[]> ExecuteParenthesizedSelectSource(ParserContext context, HeapColumn[] destinationColumns, bool hasExplicitColumnList) =>
-        ReadSelectSource(context, ParseParenthesizedSelectSource(context, destinationColumns, hasExplicitColumnList), destinationColumns);
-
-    /// <summary>
     /// <see cref="ParseSelectSource"/> for a source written in parentheses —
     /// <c>INSERT INTO t (cols) (SELECT …)</c> — which it reads through the
     /// closing ones.
@@ -1962,12 +1994,6 @@ partial class Simulation
     }
 
     /// <summary>
-    /// <see cref="ParseSelectSource"/>, then <see cref="ReadSelectSource"/>.
-    /// </summary>
-    private static List<SqlValue[]> ExecuteSelectSource(ParserContext context, HeapColumn[] destinationColumns, bool hasExplicitColumnList) =>
-        ReadSelectSource(context, ParseSelectSource(context, destinationColumns, hasExplicitColumnList), destinationColumns);
-
-    /// <summary>
     /// Parses the <c>SELECT</c>-source side of <c>INSERT … SELECT</c> and makes
     /// the checks real makes compiling it: the read permissions on what the
     /// query reads, then the projection-count vs insert-list count (Msg 120 /
@@ -1980,8 +2006,11 @@ partial class Simulation
         bool hasExplicitColumnList,
         HeapColumn? identityColumn = null,
         HeapTable? destinationTable = null,
-        QueryPosition position = QueryPosition.InsertSource)
+        QueryPosition position = QueryPosition.InsertSource,
+        string? identityOwner = null)
     {
+        if (identityColumn is not null)
+            identityOwner ??= destinationTable?.Name;
         var selection = Selection.Parse(context, new QueryScope(position, null));
         if (context.Batch.CurrentStatement.ReadsNestedWrite && destinationTable is not null)
             RefuseNestedWriteTarget(context.Batch, destinationTable);
@@ -2001,8 +2030,8 @@ partial class Simulation
                     ? SimulatedSqlException.InsertSelectListFewerThanInsertList()
                     : SimulatedSqlException.InsertSelectListMoreThanInsertList();
             }
-            throw selection.Schema.Length > expectedColumnCount && identityColumn is not null && destinationTable is not null
-                ? SimulatedSqlException.ExplicitIdentityNeedsColumnList(destinationTable.Name)
+            throw selection.Schema.Length > expectedColumnCount && identityOwner is not null
+                ? SimulatedSqlException.ExplicitIdentityNeedsColumnList(identityOwner)
                 : SimulatedSqlException.ColumnCountDoesNotMatchTableDefinition();
         }
 

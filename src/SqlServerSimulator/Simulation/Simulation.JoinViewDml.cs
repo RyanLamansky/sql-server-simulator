@@ -361,6 +361,17 @@ partial class Simulation
             : HasInsteadOfTrigger(batch, view, action) ? view
             : InsteadOfTriggerViewUnder(batch, view, action);
 
+    /// <summary>The first view on the way down <paramref name="path"/> whose trigger takes the write (<see cref="InsteadOfViewAt"/>), or null.</summary>
+    private static View? InsteadOfViewAlong(BatchContext batch, JoinViewChain chain, int[] path, TriggerActions action)
+    {
+        for (var depth = 1; depth <= path.Length; depth++)
+        {
+            if (InsteadOfViewAt(batch, chain.SourceAt(path[..depth]), action) is { } view)
+                return view;
+        }
+        return null;
+    }
+
     /// <summary>
     /// Whether a view a join reads passes a write down as a level stack of its
     /// own: a join view, or a single-table view whose body a write can reach the

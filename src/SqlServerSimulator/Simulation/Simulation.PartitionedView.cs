@@ -607,15 +607,15 @@ partial class Simulation
                     if (tuples.Exists(tuple => Array.Exists(tuple, cell => cell is DefaultValueExpression)))
                         throw SimulatedSqlException.DefaultsThroughSetOperatorView();
                     RejectTooManyValueRows(tuples);
-                    RejectValuesArityMismatch(tuples, destinationColumns, hasExplicitColumnList, identityColumn: null, destinationTable: null);
+                    RejectValuesArityMismatch(tuples, destinationColumns, hasExplicitColumnList, identityOwner: null);
                     RejectRaggedValueTuples(tuples);
                     sourceRows = batch.IsSkipping ? [] : EvaluateParsedTuples(tuples, batch, out _);
                     break;
                 case ReservedKeyword { Keyword: Keyword.Select }:
-                    sourceRows = ExecuteSelectSource(context, destinationColumns, hasExplicitColumnList);
+                    sourceRows = ReadSelectSource(context, ParseSelectSource(context, destinationColumns, hasExplicitColumnList), destinationColumns);
                     break;
                 case Operator { Character: '(' }:
-                    sourceRows = ExecuteParenthesizedSelectSource(context, destinationColumns, hasExplicitColumnList);
+                    sourceRows = ReadSelectSource(context, ParseParenthesizedSelectSource(context, destinationColumns, hasExplicitColumnList), destinationColumns);
                     break;
                 case ReservedKeyword { Keyword: Keyword.Exec or Keyword.Execute }:
                     sourceRows = ExecuteExecSource(context, destinationColumns, out _, out _);

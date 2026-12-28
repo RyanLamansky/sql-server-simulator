@@ -79,13 +79,23 @@ partial class Simulation
             throw SimulatedSqlException.ViewUpdateAffectsMultipleTables(written);
         }
 
+        // The actions performed, and those of them a trigger under the join takes.
+        var (performed, triggered) = (TriggerActions.None, TriggerActions.None);
         View? taking = null;
+        void Take(View? view, TriggerActions action)
+        {
+            performed |= action;
+            if (view is null)
+                return;
+            triggered |= action;
+            taking ??= view;
+        }
         (int[] Path, int ColumnIndex) Descend(string columnName, TriggerActions action)
         {
             try
             {
                 var landed = DescendToBaseColumn(batch, chain, columnName, insteadOf: action);
-                taking ??= InsteadOfViewAt(batch, chain.SourceAt(landed.Path), action);
+                Take(InsteadOfViewAt(batch, chain.SourceAt(landed.Path), action), action);
                 return landed;
             }
             catch (SimulatedSqlException derived) when (derived.Number == 4406)
@@ -131,9 +141,6 @@ partial class Simulation
             }
         }
 
-        if (taking is not null)
-            return batch.IsSkipping ? null : throw MergeOverTriggeredViewNotModeled(written, taking);
-
         // A DELETE alone removes the row from the first table the bottom view
         // reads, down through a first source that is itself a join view.
         if (path is null)
@@ -149,6 +156,13 @@ partial class Simulation
             }
             path = [.. first];
         }
+
+        if (HasMergeAction(whenClauses, MergeActionKind.Delete))
+            Take(InsteadOfViewAlong(batch, chain, path, TriggerActions.Delete), TriggerActions.Delete);
+        if (taking is not null && triggered != performed)
+            throw SimulatedSqlException.MergeInsteadOfTriggerOnSomeActions(taking.Name);
+        if (taking is not null)
+            return batch.IsSkipping ? null : throw MergeOverTriggeredViewNotModeled(written, taking);
 
         var table = chain.TableAt(path) ?? throw SimulatedSqlException.ViewUpdateAffectsMultipleTables(written);
         var viewToBase = new int[viewRows.Columns.Length];

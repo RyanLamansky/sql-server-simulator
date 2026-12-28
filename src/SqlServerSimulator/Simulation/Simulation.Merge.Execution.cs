@@ -523,7 +523,7 @@ partial class Simulation
             {
                 // A join view's row is formed only to be carried to its base
                 // table, whose own INSERT path validates it.
-                ApplyInsert(context, destinationTable, sourceView, nmbtClause!, writeMasks, sourceRows[step.Key], ResolveCombined, pendingInserts, insteadOfInsert: joinWrite is not null || insertIsReplaced);
+                ApplyInsert(context, destinationTable, sourceView, nmbtClause!, writeMasks, sourceRows[step.Key], ResolveCombined, pendingInserts, insteadOfInsert: joinWrite is not null || insertIsReplaced, triggerView: insertIsReplaced ? viewRowsTarget : null);
             }
             Tag(step.Key);
         }
@@ -1538,11 +1538,12 @@ partial class Simulation
         SqlValue[] sourceValues,
         Func<SqlValue[]?, SqlValue[]?, MultiPartName, SqlValue> resolveCombined,
         List<(SqlValue[] NewValues, SqlValue[]? SourceValues)> pendingInserts,
-        bool insteadOfInsert)
+        bool insteadOfInsert,
+        View? triggerView = null)
     {
         context.Batch.BumpRowStamp();
-        var rowValues = new SqlValue[destinationTable.Columns.Length];
-        for (var i = 0; i < rowValues.Length; i++)
+        var rowValues = triggerView is not null ? UnsuppliedViewRow(triggerView) : new SqlValue[destinationTable.Columns.Length];
+        for (var i = 0; i < rowValues.Length && triggerView is null; i++)
             rowValues[i] = SqlValue.Null(destinationTable.Columns[i].Type);
 
         var identityOrdinal = destinationTable.IdentityOrdinal;
