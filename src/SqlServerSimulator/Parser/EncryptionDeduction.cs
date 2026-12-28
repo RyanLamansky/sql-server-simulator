@@ -44,16 +44,55 @@ internal sealed class EncryptionDeduction(Schemas.SchemaObject? module, Encrypti
     /// <summary>Whether the walk found one more.</summary>
     public bool FoundAnother;
 
+    /// <summary>Whether a variable is encrypted for being a called procedure's argument.</summary>
+    public bool FoundByCall;
+
     public void BeginWalk()
     {
         this.FoundAnother = false;
         this.derived.Clear();
+        this.bound.Clear();
+        this.constructed.Clear();
+    }
+
+    // What the references of the queries walked read of a derived source, by
+    // the reference: its query, and the column's place in it.
+    private readonly Dictionary<Reference, (Selection Query, int Column)> bound = new(ReferenceEqualityComparer.Instance);
+
+    // The rows of the VALUES lists walked, by the query that stands for one.
+    private readonly Dictionary<Selection, List<Expression[]>> constructed = [];
+
+    /// <summary>Remembers what each reference of <paramref name="root"/> reads of a derived source, looked for in <paramref name="scopes"/> from the last.</summary>
+    internal static void NoteBound(ExpressionNode root, IReadOnlyList<FromSource[]> scopes)
+    {
+        if (Current is not { } deduction)
+            return;
+        root.Walk((node, _) =>
+        {
+            for (var level = scopes.Count - 1; node is Reference reference && level >= 0; level--)
+            {
+                if (Selection.TryResolveSourceColumn(scopes[level], reference.ReferencedName) is not { } at)
+                    continue;
+                if (scopes[level][at.Source].LateralPlan is { } query)
+                    deduction.bound[reference] = (query, at.Column);
+                break;
+            }
+            return true;
+        });
+    }
+
+    /// <summary>Remembers the rows <paramref name="query"/>, a <c>VALUES</c> list as a source, is made of.</summary>
+    internal static void NoteConstructor(Selection query, List<Expression[]> rows)
+    {
+        if (Current is { } deduction)
+            deduction.constructed[query] = rows;
     }
 
     // Where the statement whose sources `derived` holds starts.
     private int derivedStatement;
 
-    // The columns of the statement's derived sources so far, by the source's
+    // The columns of the statement's own derived sources so far, for the
+    // clauses of an UPDATE or a MERGE that read them, by the source's
     // alias, each with the expressions it projects: `MERGE … USING (VALUES
     // (@i, @s)) AS q (id, ssn)` compares q.ssn, not @s.
     private readonly List<(string? Alias, string[] Names, Func<int, EncryptedSqlType, int, bool> RecordColumn)> derived = [];
@@ -114,7 +153,8 @@ internal sealed class EncryptionDeduction(Schemas.SchemaObject? module, Encrypti
 
     /// <summary>Records the variables a query's column reads, from every branch of a set operation.</summary>
     public bool Record(Selection query, int column, EncryptedSqlType encrypted, int depth) =>
-        query.SetOperands is var (left, right, _) ? this.Record(left, column, encrypted, depth) | this.Record(right, column, encrypted, depth)
+        this.constructed.TryGetValue(query, out var rows) ? this.Record([.. rows.Select(row => row[column])], encrypted, depth)
+        : query.SetOperands is var (left, right, _) ? this.Record(left, column, encrypted, depth) | this.Record(right, column, encrypted, depth)
         : query.ProjectionExpressions is { } projections && column < projections.Length && this.Record(projections[column], encrypted, depth);
 
     private bool Record(Expression?[] arms, EncryptedSqlType encrypted, int depth)
@@ -137,6 +177,8 @@ internal sealed class EncryptionDeduction(Schemas.SchemaObject? module, Encrypti
             case VariableReference variable:
                 this.Record(variable.VariableName, encrypted);
                 return true;
+            case Reference reference when depth < 8 && this.bound.TryGetValue(reference, out var read):
+                return this.Record(read.Query, read.Column, encrypted, depth + 1);
             case Reference { ReferencedName: var name } when depth < 8:
                 var recorded = false;
                 foreach (var (alias, names, recordColumn) in this.derived.ToArray())

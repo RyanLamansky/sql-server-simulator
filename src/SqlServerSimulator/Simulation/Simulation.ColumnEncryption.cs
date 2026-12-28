@@ -22,7 +22,9 @@ partial class Simulation
     /// needed then, compiles with them once more and reports what that meets
     /// (Msg 206 or 402 alone), as real does recompiling the plan it kept;
     /// from the next run it is this error, on which a client asks again what
-    /// to encrypt (captured 2026-12-28 against SQL Server 2025).
+    /// to encrypt (captured 2026-12-28 against SQL Server 2025). A text that
+    /// declares a table variable, or finds what it needs through a procedure
+    /// it calls, is judged so from the first.
     /// </remarks>
     private SimulatedSqlException? EncryptVariables(BatchContext batch, SimulatedDbCommand command)
     {
@@ -35,18 +37,23 @@ partial class Simulation
         if (!ranBefore || kept.SchemaVersion != schemaVersion)
         {
             recompiles = ranBefore && AsNeeded(kept.Found);
+            BatchContext? walked = null;
+            var foundByCall = false;
             // What the text needs doesn't rest on what this client sent: a
             // parameter that came encrypted is a plain one to the walk.
-            kept = (schemaVersion, this.DeduceEncryption(() =>
+            var found = this.DeduceEncryption(() =>
             {
-                var walk = CompileContextFor(batch, command);
+                foundByCall |= EncryptionDeduction.Current!.FoundByCall;
+                var walk = walked = CompileContextFor(batch, command);
                 foreach (var (name, slot) in batch.Variables)
                 {
                     if (slot.DeclaredType is EncryptedSqlType { Plain: var plain })
                         walk.Variables[name] = new VariableSlot(plain, declaredMaxLength: null, SqlValue.Null(plain), parameter: null);
                 }
                 return walk;
-            }));
+            });
+            recompiles &= !foundByCall && walked!.TableVariables is not { Count: > 0 };
+            kept = (schemaVersion, found);
             this.encryptedVariables.Set(key, kept);
         }
         batch.VariableEncryption = kept.Found;
@@ -331,7 +338,10 @@ partial class Simulation
                 ? Array.Find(procedure.Parameters, parameter => batch.CurrentDatabase.Collation.Equals(parameter.Name, named))
                 : i < procedure.Parameters.Length ? procedure.Parameters[i] : null;
             if (parameter is not null && encrypted.TryGetValue(parameter.Name, out var type) && batch.Variables.TryGetValue(variable, out var slot) && slot.DeclaredType is not EncryptedSqlType)
+            {
                 deduction.Record(variable, type);
+                deduction.FoundByCall = true;
+            }
         }
     }
 }

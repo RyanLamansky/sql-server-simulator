@@ -234,6 +234,30 @@ public sealed class ColumnEncryptionTests
     }
 
     [TestMethod]
+    [DataRow("select id from t where n in (select x from (select @b x) q) and id in (select x from (select @a x) q)")]
+    [DataRow("select id from t where id in (select x from (select @a x) q) and n in (select x from (select @b x) q)")]
+    [DataRow("select (select x from (select @a x) q), id from t where n = (select x from (select @b x) q)")]
+    [DataRow("update t set n = (select v from (values (@b)) q (v)), id = (select v from (values (@a)) q (v)) where 1 = 0")]
+    [DataRow("with c as (select @b v) select id from t where n in (select v from c) and id in (select v from (select @a v) c)")]
+    [DataRow("select id from t cross apply (select @b v) q where n = q.v and id in (select v from (select @a v) q)")]
+    [DataRow("merge t using (select @b c, 1 i) s on t.id = s.i and t.id in (select c from (select @a c) s) when matched then update set n = s.c;")]
+    [DataRow("select x from (select @a x) q; select id from t join (select @b x) q on q.x = t.n")]
+    public void DescribeParameterEncryption_TellsSourcesOfOneNameApart(string sql)
+    {
+        using var connection = Seeded().CreateOpenConnection();
+        using var command = connection.CreateCommand($"exec sp_describe_parameter_encryption N'{sql}', N'@a int, @b int'");
+        using var reader = command.ExecuteReader();
+        IsTrue(reader.NextResult());
+        var encrypted = new List<string>();
+        while (reader.Read())
+        {
+            if ((byte)reader["column_encryption_type"] != 0)
+                encrypted.Add((string)reader["parameter_name"]);
+        }
+        AreEqual("@b", string.Join(' ', encrypted));
+    }
+
+    [TestMethod]
     public void RefreshParameterEncryption_NamesAModule()
     {
         var simulation = Seeded();

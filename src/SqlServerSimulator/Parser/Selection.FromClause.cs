@@ -1032,7 +1032,6 @@ internal sealed partial class Selection
 
         var alias = ConsumeOptionalAlias(context);
         columnNames = ResolveDerivedTableColumnNames(context, columnNames, alias);
-        EncryptionDeduction.NoteDerivedSource(context.Batch, alias, columnNames, lateralPlan);
 
         return new FromSource(
             qualifier: alias,
@@ -1169,7 +1168,7 @@ internal sealed partial class Selection
     private static FromSource ParseSingleFromSource(ParserContext context, QueryScope scope)
     {
         var source = WithColumnNames(context, ParseSingleFromSourceCore(context, scope));
-        if (source.LateralPlan is { } derivedQuery)
+        if (source.LateralPlan is { } derivedQuery && scope.Position == QueryPosition.Statement)
             EncryptionDeduction.NoteDerivedSource(context.Batch, source.Qualifier, source.ColumnNames, derivedQuery);
         if (source.BackingTable is { } readTable && context.Batch.Connection.Simulation.DeclaresSecurityPolicies)
             RowSecurity.BindAtCompile(context.Batch, readTable);
@@ -2737,7 +2736,6 @@ internal sealed partial class Selection
             throw SimulatedSqlException.HasMoreColumnsThanColumnList(alias);
         if (arity < columnNames.Length)
             throw SimulatedSqlException.HasFewerColumnsThanColumnList(alias);
-        EncryptionDeduction.NoteDerivedSource(context.Batch, alias, columnNames, tuples);
 
         // Per-column type promotion across every row's cell — mirrors the
         // set-op / CASE joint-envelope rule. Correlated cell references
@@ -2819,6 +2817,7 @@ internal sealed partial class Selection
         }
 
         var constructor = ForValuesConstructor(schema, columnNames, tuples);
+        EncryptionDeduction.NoteConstructor(constructor, tuples);
         constructor.OutputKeys = ConstantRowKeys(tuples, arity, context.Batch);
         return new FromSource(
             qualifier: alias,

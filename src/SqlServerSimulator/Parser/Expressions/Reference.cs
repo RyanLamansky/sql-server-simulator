@@ -69,6 +69,8 @@ internal sealed class Reference : Expression
             }
             return true;
         });
+        if (EncryptionDeduction.Current is not null)
+            EncryptionDeduction.NoteBound(root, [.. scopes.EnclosingScopes, sources]);
         if (batch.Connection.Simulation.DeclaresColumnEncryption)
             RejectEncryptedArguments(root, name => BoundColumn(scopes, name)?.Type, batch);
 
