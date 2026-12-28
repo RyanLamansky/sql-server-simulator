@@ -652,6 +652,7 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
             if (login.RecoveredLanguage.Length != 0)
                 opened.Language = Language.Find(login.RecoveredLanguage)!;
             SessionStates.Recover(opened, login.RecoveredStates);
+            opened.RowCountLost = login.RecoveredStates.Length != 0;
         }
 
         opened.FramesEveryStatement = true;

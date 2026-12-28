@@ -105,7 +105,15 @@ partial class SimulatedSqlException
     internal static SimulatedSqlException ConnectionBroken() =>
         new("The connection is broken and recovery is not possible.  The connection is marked by the server as unrecoverable.  No attempt was made to restore the connection.", 0, 20, 0);
 
+    /// <summary>The same for a connection SqlClient itself doesn't recover, as one with a reader still open on it (probed 2026-12-28 with SqlClient 8.0).</summary>
+    internal static SimulatedSqlException ConnectionBrokenBesideReader() =>
+        new("The connection is broken and recovery is not possible.  The connection is marked by the client driver as unrecoverable.  No attempt was made to restore the connection.", 0, 20, 0);
+
     /// <summary>SqlClient's error for a broken connection it could recover, whose new login was refused.</summary>
     internal static SimulatedSqlException ConnectionNotRecovered() =>
         new("The connection is broken and recovery is not possible.  The client driver attempted to recover the connection one or more times and all attempts failed.  Increase the value of ConnectRetryCount to increase the number of recovery attempts.", 0, 20, 0);
+
+    /// <summary>Msg 4083: <c>@@ROWCOUNT</c> read in the first request of a session put in place of a broken one.</summary>
+    internal static SimulatedSqlException RowCountLost() =>
+        new("The connection was recovered and rowcount in the first query is not available. Please execute another query to get a valid rowcount.", 4083, 16, 1);
 }

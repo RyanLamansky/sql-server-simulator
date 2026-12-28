@@ -341,6 +341,7 @@ Without the window its reconnect lands in the restore instead, where the refusal
 ### Divergences
 
 - Real answers `NO_WAIT`'s Msg 5070 only after a wait of its own, about twenty seconds when probed; the simulator answers at once.
+- Of a deadlock between a session waiting for the database and one waiting for its application lock, real ends either by the statement (the lock's waiter beside a drop, `SINGLE_USER` or a lock of two holders); here the one waiting for the database is always the victim.
 - While `READ_ONLY` waits, real holds the database in transition, a newcomer's reference being Msg 952; here it goes in, as it does on real while `READ_COMMITTED_SNAPSHOT` or a drop waits.
 - A transaction that only looked an object of the database up, or whose work there went back to a savepoint, isn't in the way on real and is here, and one that read its catalog views alone is there and isn't here.
 - `CONTAINMENT = NONE` waits for the other sessions too on real, a termination clause making it Msg 5061; here it applies at once.

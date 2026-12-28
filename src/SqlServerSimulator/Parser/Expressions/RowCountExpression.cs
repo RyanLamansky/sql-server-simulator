@@ -19,7 +19,7 @@ namespace SqlServerSimulator.Parser.Expressions;
 internal sealed class RowCountExpression : Expression
 {
     public override SqlValue Run(RuntimeContext runtime) =>
-        SqlValue.FromInt32(runtime.Batch.Connection.LastStatementRowCount);
+        SqlValue.FromInt32(runtime.Batch.Connection.ReadRowCount());
 
     public override SqlType GetSqlType(BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType) => SqlType.Int32;
 

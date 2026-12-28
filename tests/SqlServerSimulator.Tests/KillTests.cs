@@ -198,6 +198,45 @@ public sealed class KillTests
         AreEqual("other", victim.CreateCommand("select db_name()").ExecuteScalar());
     }
 
+    /// <summary>SqlClient recovers no connection with a reader left open on it, read out or not.</summary>
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public void IdleVictim_WithAnOpenReader_IsNotRecovered(bool readOut)
+    {
+        var simulation = new Simulation();
+        using var victim = simulation.CreateOpenConnection();
+        var spid = victim.CreateCommand("select @@spid").ExecuteScalar();
+        using var reader = victim.CreateCommand("select 1 union all select 2").ExecuteReader();
+        IsTrue(reader.Read());
+        while (readOut && reader.Read())
+        {
+        }
+        _ = simulation.ExecuteNonQuery($"kill {spid}");
+        Contains("marked by the client driver as unrecoverable", Throws<SimulatedSqlException>(() => victim.CreateCommand("select 1").ExecuteScalar()).Message);
+        AreEqual(System.Data.ConnectionState.Closed, victim.State);
+    }
+
+    /// <summary>Nothing in a recovered session's first batch reads a row count, its own statements' included (probed 2026-12-28 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("select @@rowcount", true)]
+    [DataRow("select 1; select rowcount_big()", true)]
+    [DataRow("exec('declare @n int = @@rowcount')", true)]
+    [DataRow("if @@rowcount = 0 print 'x'", true)]
+    [DataRow("begin try declare @n int = @@rowcount end try begin catch if error_number() <> 4083 throw end catch", false)]
+    [DataRow("print 'x'", false)]
+    public void IdleVictim_Recovered_HasNoRowCountInItsFirstBatch(string first, bool refused)
+    {
+        var simulation = new Simulation();
+        using var victim = simulation.CreateOpenConnection();
+        _ = simulation.ExecuteNonQuery($"kill {victim.CreateCommand("select @@spid").ExecuteScalar()}");
+        if (refused)
+            AreEqual(4083, Throws<SimulatedSqlException>(() => victim.CreateCommand(first).ExecuteNonQuery()).Number);
+        else
+            _ = victim.CreateCommand(first).ExecuteNonQuery();
+        AreEqual(2, victim.CreateCommand("declare @a int; select @a = v from (values (1), (2)) x(v); select @@rowcount").ExecuteScalar());
+    }
+
     [TestMethod]
     public void IdleVictim_OfAConnectionThatRetriesNone_IsNotRecovered()
     {

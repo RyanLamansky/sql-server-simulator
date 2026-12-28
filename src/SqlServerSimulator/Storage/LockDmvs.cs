@@ -1097,8 +1097,16 @@ internal static class LockDmvs
     /// </summary>
     internal static (int Spid, LockMode Mode)? FindFirstBlockingHold(LockResource resource, SimulatedDbConnection waiter)
     {
+        foreach (var blocker in BlockersOf(resource, waiter))
+            return blocker;
+        return null;
+    }
+
+    /// <summary>Every session <paramref name="waiter"/>'s wait is behind, <see cref="FindFirstBlocker"/>'s first: the holders, then the requests queued ahead.</summary>
+    internal static IEnumerable<(int Spid, LockMode Mode)> BlockersOf(LockResource resource, SimulatedDbConnection waiter)
+    {
         if (waiter.WaitingForMode is not { } mode)
-            return null;
+            yield break;
         var locks = waiter.Simulation.LockManager;
         foreach (var hold in locks.HoldersOf(resource))
         {
@@ -1106,14 +1114,13 @@ internal static class LockDmvs
                 continue;
             if (LockManager.IsCompatible(hold.Mode, mode))
                 continue;
-            return (hold.Owner.Acting.Spid, hold.Mode);
+            yield return (hold.Owner.Acting.Spid, hold.Mode);
         }
         foreach (var (owner, waiting) in locks.QueuedAheadOf(resource, waiter.LockOwner))
         {
             if (!LockManager.IsCompatible(waiting, mode))
-                return (owner.Acting.Spid, waiting);
+                yield return (owner.Acting.Spid, waiting);
         }
-        return null;
     }
 
     /// <summary>

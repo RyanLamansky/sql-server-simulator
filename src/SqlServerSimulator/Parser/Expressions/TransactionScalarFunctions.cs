@@ -61,7 +61,7 @@ internal sealed class RowCountBig : Expression
     }
 
     public override SqlValue Run(RuntimeContext runtime) =>
-        SqlValue.FromInt64(runtime.Batch.Connection.LastStatementRowCount);
+        SqlValue.FromInt64(runtime.Batch.Connection.ReadRowCount());
 
     public override SqlType GetSqlType(BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType) => SqlType.BigInt;
 

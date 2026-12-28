@@ -38,6 +38,8 @@ public sealed class SessionRecoveryTests
     public async Task KilledSession_ComesBackAsItWas(string extra)
     {
         await using var listener = await new Simulation().ListenLocalAsync(0, this.TestContext.CancellationToken);
+        await using (var untouched = await Wire.OpenAsync(listener, this.TestContext.CancellationToken, extra))
+            AreEqual(0, await this.ScalarAsync(untouched, "select @@rowcount"));
         await using var killer = await Wire.OpenAsync(listener, this.TestContext.CancellationToken);
         await using var victim = await Wire.OpenAsync(listener, this.TestContext.CancellationToken, extra);
         _ = await this.ScalarAsync(killer, "create database other; exec('use other; create table t (a int identity)')");
@@ -51,6 +53,8 @@ public sealed class SessionRecoveryTests
         // Twice, the second on a session that was itself recovered.
         for (var i = 0; i < 2; i++)
         {
+            await this.KillAsync(killer, victim);
+            AreEqual(4083, (await ThrowsAsync<SqlException>(() => this.ScalarAsync(victim, "select @@rowcount"))).Number);
             await this.KillAsync(killer, victim);
             AreEqual(before, await this.ScalarAsync(victim, Settings));
             _ = await this.ScalarAsync(victim, $"insert t (a) values ({i + 5})");

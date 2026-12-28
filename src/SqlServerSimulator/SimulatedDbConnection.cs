@@ -1769,6 +1769,17 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
     /// <summary>Whether the session was killed idle, holding nothing that keeps SqlClient from recovering one.</summary>
     private bool recoverable;
 
+    /// <summary>Set from a session's recovery to the end of its first request, which can't read <c>@@ROWCOUNT</c>.</summary>
+    internal bool RowCountLost;
+
+    /// <summary>
+    /// <see cref="LastStatementRowCount"/> as <c>@@ROWCOUNT</c> reads it, which
+    /// anywhere in a recovered session's first request is Msg 4083, the row
+    /// counts of its own statements included (probed 2026-12-28 against SQL
+    /// Server 2025).
+    /// </summary>
+    internal int ReadRowCount() => this.RowCountLost ? throw SimulatedSqlException.RowCountLost() : this.LastStatementRowCount;
+
     /// <summary>One thread's recovery at a time, taken outside any call into the engine, which closing the old session waits for.</summary>
     private readonly Lock recoveryGate = new();
 
@@ -1791,6 +1802,12 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
             {
                 this.Close();
                 throw SimulatedSqlException.ConnectionBroken();
+            }
+            // SqlClient recovers none with a reader left open on it either.
+            if (this.HasOpenReader())
+            {
+                this.Close();
+                throw SimulatedSqlException.ConnectionBrokenBesideReader();
             }
             using var culture = CultureScope.Engine();
             this.LogInAgain();
@@ -1817,6 +1834,7 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
         }
         this.Language = language;
         Network.SessionStates.Recover(this, states);
+        this.RowCountLost = true;
     }
 
     /// <summary>Counts the running commands over to the session a pooled connection's reset puts in this one's place.</summary>
@@ -1839,7 +1857,8 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
 
     internal void EndCommand()
     {
-        _ = Interlocked.Decrement(ref this.commandsInFlight);
+        if (Interlocked.Decrement(ref this.commandsInFlight) == 0)
+            this.RowCountLost = false;
         this.ReportedContextInfo = this.ContextInfo;
     }
 
@@ -3266,6 +3285,15 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
         }
     }
 
+    private bool HasOpenReader()
+    {
+        lock (this.openReaders)
+        {
+            return this.openReaders.Exists(static tracked =>
+                (tracked as SimulatedDbDataReader ?? (((WeakReference<SimulatedDbDataReader>)tracked).TryGetTarget(out var alive) ? alive : null)) is { IsClosed: false });
+        }
+    }
+
     /// <summary>Names <paramref name="reader"/> weakly among <see cref="openReaders"/> from now on.</summary>
     internal void HoldReaderWeakly(SimulatedDbDataReader reader)
     {
@@ -3750,6 +3778,7 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
             Simulation.SwitchDatabase(this, catalog);
         }
         this.StartLoginSession(this.pendingUserId, "");
+        this.RowCountLost = false;
         this.endingCommands = false;
         this.closedOverCommands = false;
         this.engineCalls.Reopen();

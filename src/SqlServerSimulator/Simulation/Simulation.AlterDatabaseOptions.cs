@@ -347,11 +347,12 @@ partial class Simulation
                         return true;
                 }
             }
-            else if (waiting.WaitingOnResource is { } resource && LockDmvs.FindFirstBlocker(resource, waiting) is { } blocker)
+            else if (waiting.WaitingOnResource is { } resource)
             {
+                var blockers = LockDmvs.BlockersOf(resource, waiting).Select(static blocker => blocker.Spid).ToHashSet();
                 foreach (var other in waiter.Simulation.SnapshotConnections())
                 {
-                    if (other.Spid == blocker && Visit(other))
+                    if (blockers.Contains(other.Spid) && Visit(other))
                         return true;
                 }
             }

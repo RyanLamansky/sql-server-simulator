@@ -194,6 +194,27 @@ public sealed class DatabaseInUseTests
         _ = await waiting;
     }
 
+    /// <summary>The lock the waiter waits for has two holders, of which the alterer is one, whichever took it first.</summary>
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task ASessionWaitingForTheWaiterBesideAnother_IsADeadlock(bool altererFirst)
+    {
+        var simulation = WithDatabase(waitMillis: 20_000);
+        using var member = Open(simulation, "d");
+        using var connection = Open(simulation, "master");
+        using var idle = Open(simulation, "master");
+        foreach (var holder in altererFirst ? [connection, idle] : new[] { idle, connection })
+            _ = Run(holder, "exec sp_getapplock 'a', 'Shared', 'Session', 0, 'public'");
+        var waiting = Task.Run(() => Run(member, "exec master.sys.sp_getapplock 'a', 'Exclusive', 'Session', -1, 'public'", timeout: 60), this.TestContext.CancellationToken);
+        while (member.WaitingOnResource is null)
+            await Task.Delay(5, this.TestContext.CancellationToken);
+        AreEqual("1205,5069", string.Join(',', Throws<SimulatedSqlException>(() => Run(connection, "alter database d set read_committed_snapshot on")).Errors.Select(static error => error.Number)));
+        _ = Run(connection, "exec sp_releaseapplock 'a', 'Session', 'public'");
+        _ = Run(idle, "exec sp_releaseapplock 'a', 'Session', 'public'");
+        _ = await waiting;
+    }
+
     /// <summary>A statement of a session elsewhere uses the database while it runs, a reader's until it is read or closed.</summary>
     [TestMethod]
     public void AStatementReadingFromElsewhere_IsInTheWay_WhileItRuns()
