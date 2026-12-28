@@ -60,7 +60,10 @@ partial class Simulation
         inliningFailures = null;
         var schemaVersion = Volatile.Read(ref this.SchemaVersion);
         var remembered = key ?? dynamicKey;
-        if (this.CompiledBefore(remembered, schemaVersion))
+        // A dynamic batch's statements are placed for the statement events
+        // alone, and by a walk of its own where one taken before them wasn't.
+        var placesDynamic = dynamicKey is not null && ExtendedEvents.XeStatementEvents.AnyTaken(this);
+        if (this.CompiledBefore(remembered, schemaVersion) && !(placesDynamic && this.StatementEndIndex(compileBatch.Parser.Command.CommandText, 0) is null))
             return null;
 
         var errors = new List<SimulatedSqlException>();
@@ -68,7 +71,7 @@ partial class Simulation
         compileBatch.InlinedCalls = inlined;
         compileBatch.CurrentStatement.UtcNow = DateTime.UtcNow;
         compileBatch.CompilingForRun = true;
-        if (dynamicKey is null)
+        if (dynamicKey is null || placesDynamic)
             compileBatch.StatementEnds = new StatementEnds();
         // A USE the walk meets switches the database it binds in.
         var connection = compileBatch.Connection;

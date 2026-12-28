@@ -58,6 +58,39 @@ internal sealed class XeFiring(XeObject @event, XeValue[] data, SimulatedDbConne
 }
 
 /// <summary>
+/// What one request does, for the sessions that track causality
+/// (<c>TRACK_CAUSALITY</c>): every event of the request carries
+/// <paramref name="transferred"/>'s successor, its own id, with its number
+/// among those a session took, and the first the client's activity it came
+/// from (captured 2026-12-28 against SQL Server 2025).
+/// </summary>
+internal sealed class XeActivity((Guid Id, uint Sequence)? transferred)
+{
+    public readonly Guid Id = Guid.NewGuid();
+
+    public readonly (Guid Id, uint Sequence)? Transferred = transferred;
+
+    private readonly List<(RunningEventSession Session, uint Taken)> taken = [];
+
+    /// <summary>The number of the event <paramref name="session"/> takes, which holds its gate.</summary>
+    public uint Next(RunningEventSession session)
+    {
+        lock (this.taken)
+        {
+            for (var i = 0; i < this.taken.Count; i++)
+            {
+                if (!ReferenceEquals(this.taken[i].Session, session))
+                    continue;
+                this.taken[i] = (session, this.taken[i].Taken + 1);
+                return this.taken[i].Taken;
+            }
+            this.taken.Add((session, 1));
+            return 1;
+        }
+    }
+}
+
+/// <summary>
 /// The values the actions and predicate sources read off the session and
 /// statement an event fires in. A source or action the simulator has no
 /// state for reads as its type's zero; one that has nothing to report — the
@@ -101,6 +134,7 @@ internal static class XeContextValues
         return name switch
         {
             "client_app_name" => XeValue.FromUnicode(connection.ClientApplicationName),
+            "client_connection_id" => XeValue.FromGuid(connection.Transport?.ClientConnectionId ?? Guid.Empty),
             "client_hostname" => XeValue.FromUnicode(connection.ClientHostName),
             "client_pid" => XeValue.FromUnsigned((ulong)connection.ClientProcessId),
             "database_id" => XeValue.FromUnsigned((ulong)connection.CurrentDatabase.Id),
@@ -179,6 +213,22 @@ internal static class XeEventXml
             }
             AppendValue(memory, "action", action.Name, action.TypeName!, action.TypePackage, value, withType: true, action.Package.Name);
             AppendValue(file, "action", action.Name, action.TypeName!, action.TypePackage, value, withType: false, action.Package.Name);
+        }
+
+        void AppendActivity(string name, string type, Guid id, uint sequence)
+        {
+            var value = XeValue.FromAnsi(string.Create(CultureInfo.InvariantCulture, $"{id.ToString().ToUpperInvariant()}-{sequence}"));
+            AppendValue(memory, "action", name, type, null, value, withType: true, "package0");
+            AppendValue(file, "action", name, type, null, value, withType: false, "package0");
+        }
+
+        if (firing is { Session: { Definition.Options.TrackCausality: true } session, SystemTask: false })
+        {
+            var activity = firing.Connection.Session.Activity ??= new XeActivity(firing.Connection.Session.RequestActivity ?? firing.Connection.Transport?.ClientActivity);
+            var sequence = activity.Next(session);
+            if (sequence == 1 && activity.Transferred is var (from, at))
+                AppendActivity("attach_activity_id_xfer", "activity_id_xfer", from, at);
+            AppendActivity("attach_activity_id", "activity_id", activity.Id, sequence);
         }
         return new XeEventRecord(memory.Append("</event>").ToString(), file.Append("</event>").ToString());
     }

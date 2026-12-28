@@ -239,6 +239,77 @@ public sealed class ExtendedEventsFiringTests
         }), string.Join("\n", Summaries(RingBuffer(sim), "row_count", "last_row_count", "object_type", "nest_level", "line_number", "offset", "offset_end", "object_name", "statement")));
     }
 
+    /// <summary>
+    /// What EXEC('…'), sp_executesql and a parameterized command run are
+    /// sp_statement events, an ad hoc batch's (20801) or a prepared one's
+    /// (20816), placed past the declaration of its parameters, and their rows
+    /// count toward the call (probed 2026-12-28 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    public void StatementEvents_OfDynamicSql()
+    {
+        var sim = WithSession("""
+            add event sqlserver.sql_statement_starting (where sqlserver.client_app_name = N'app'),
+            add event sqlserver.sql_statement_completed (where sqlserver.client_app_name = N'app'),
+            add event sqlserver.sp_statement_starting (where sqlserver.client_app_name = N'app'),
+            add event sqlserver.sp_statement_completed (where sqlserver.client_app_name = N'app')
+            add target package0.ring_buffer
+            """);
+        using var client = Client(sim, "app");
+        Run(client, "exec('select 1 a; declare @x int = 2; select 3 b')");
+        using (var parameterized = client.CreateCommand("select @p; select 4"))
+        {
+            var parameter = parameterized.CreateParameter();
+            (parameter.ParameterName, parameter.Value) = ("@p", 1);
+            _ = parameterized.Parameters.Add(parameter);
+            _ = parameterized.ExecuteNonQuery();
+        }
+        Run(client, "exec sp_executesql N'select @q', N'@q int', 7");
+        Run(client, "exec('select 5')");
+        AreEqual(string.Join("\n", new[]
+        {
+            "sql_statement_starting offset=0 offset_end=98 statement=exec('select 1 a; declare @x int = 2; select 3 b')",
+            "sp_statement_starting object_type=20801 nest_level=1 offset=0 offset_end=18 statement=select 1 a",
+            "sp_statement_completed object_type=20801 row_count=1 nest_level=1 offset=0 offset_end=18 statement=select 1 a",
+            "sp_statement_starting object_type=20801 nest_level=1 offset=24 offset_end=62 statement=declare @x int = 2; ",
+            "sp_statement_completed object_type=20801 row_count=1 nest_level=1 offset=24 offset_end=62 statement=declare @x int = 2; ",
+            "sp_statement_starting object_type=20801 nest_level=1 offset=64 offset_end=82 statement=select 3 b",
+            "sp_statement_completed object_type=20801 row_count=1 nest_level=1 offset=64 offset_end=82 statement=select 3 b",
+            "sql_statement_completed row_count=3 offset=0 offset_end=98 statement=exec('select 1 a; declare @x int = 2; select 3 b')",
+            "sp_statement_starting object_type=20816 nest_level=2 offset=16 offset_end=32 statement=select @p",
+            "sp_statement_completed object_type=20816 row_count=1 nest_level=2 offset=16 offset_end=32 statement=select @p",
+            "sp_statement_starting object_type=20816 nest_level=2 offset=38 offset_end=52 statement=select 4",
+            "sp_statement_completed object_type=20816 row_count=1 nest_level=2 offset=38 offset_end=52 statement=select 4",
+            "sql_statement_starting offset=0 offset_end=88 statement=exec sp_executesql N'select @q', N'@q int', 7",
+            "sp_statement_starting object_type=20816 nest_level=2 offset=16 offset_end=32 statement=select @q",
+            "sp_statement_completed object_type=20816 row_count=1 nest_level=2 offset=16 offset_end=32 statement=select @q",
+            "sql_statement_completed row_count=1 offset=0 offset_end=88 statement=exec sp_executesql N'select @q', N'@q int', 7",
+            "sql_statement_starting offset=0 offset_end=30 statement=exec('select 5')",
+            "sp_statement_starting object_type=20801 nest_level=1 offset=0 offset_end=14 statement=select 5",
+            "sp_statement_completed object_type=20801 row_count=1 nest_level=1 offset=0 offset_end=14 statement=select 5",
+            "sql_statement_completed row_count=1 offset=0 offset_end=30 statement=exec('select 5')",
+        }), string.Join("\n", Summaries(RingBuffer(sim), "row_count", "object_type", "nest_level", "offset", "offset_end", "statement")));
+    }
+
+    /// <summary>A session tracking causality numbers each request's events under an activity of the request's own.</summary>
+    [TestMethod]
+    public void TrackCausality_NumbersARequestsEvents()
+    {
+        const string events = "add event sqlserver.sql_statement_starting (action (sqlserver.session_id, sqlserver.client_connection_id) where sqlserver.client_app_name = N'app'), add event sqlserver.sql_batch_completed (where sqlserver.client_app_name = N'app') add target package0.ring_buffer";
+        var sim = WithSession(events + " with (track_causality = on)");
+        _ = sim.ExecuteNonQuery($"create event session plain on server {events}");
+        _ = sim.ExecuteNonQuery("alter event session plain on server state = start");
+        using var client = Client(sim, "app");
+        Run(client, "select 1; select 2");
+        Run(client, "select 3");
+        var fired = System.Xml.Linq.XDocument.Parse(RingBuffer(sim)).Root!.Elements("event").Select(static @event => @event.Elements("action").ToDictionary(static action => (string)action.Attribute("name")!, static action => (string)action.Element("value")!)).ToArray();
+        CollectionAssert.AreEqual(new[] { "1", "2", "3", "1", "2" }, fired.Select(static actions => actions["attach_activity_id"][37..]).ToArray());
+        CollectionAssert.AreEqual(new[] { "client_connection_id", "session_id", "attach_activity_id" }, fired[0].Keys.ToArray());
+        AreEqual(Guid.Empty.ToString(), fired[0]["client_connection_id"]);
+        HasCount(2, fired.Select(static actions => actions["attach_activity_id"][..36]).Distinct());
+        DoesNotContain("attach_activity_id", RingBuffer(sim, "plain"));
+    }
+
     // A session option and PRINT leave last_row_count standing, a lone
     // non-query statement runs to its batch's end (-1), and a DECLARE
     // initializing nothing fires no event.

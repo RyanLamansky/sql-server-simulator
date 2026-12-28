@@ -266,6 +266,7 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
             transport.Spid = unchecked((ushort)this.connection!.Spid);
             this.connection.Transport = transport.Counters = new ConnectionTransport(
                 Ipv4Form(socket.RemoteEndPoint), Ipv4Form(socket.LocalEndPoint), login.TdsVersion, transport.PacketSize, encrypted: !loginOnly);
+            ParsePreloginTraceId(prelogin.Payload, this.connection.Transport);
             if (!this.TryFireLogonTriggers(writer))
             {
                 await writer.FlushAsync(final: true, cancellationToken).ConfigureAwait(true);
@@ -997,6 +998,7 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
         simulation.NetworkBatchCrashHookForTesting?.Invoke();
         // A query notification request rides the request's ALL_HEADERS.
         this.connection!.PendingQueryNotification = QueryNotificationRequest.FromAllHeaders(message.Payload);
+        this.connection.Session.RequestActivity = ReadTraceActivity(message.Payload);
         var text = ExtractBatchText(message.Payload);
         var announced = IsBulkInsertBatch(text) ? new BulkLoadRequest(readRows: null) : null;
         await this.ExecuteBatchTextAsync(text, writer, cancellationToken, announced).ConfigureAwait(true);
@@ -2094,6 +2096,41 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
             offset += length;
         }
         return 1;
+    }
+
+    /// <summary>
+    /// The client's activity a request's trace header (ALL_HEADERS type 3)
+    /// names, which SqlClient sends while something listens to its traces; null
+    /// without one.
+    /// </summary>
+    private static (Guid Id, uint Sequence)? ReadTraceActivity(byte[] payload)
+    {
+        var end = SkipAllHeaders(payload);
+        var offset = 4;
+        while (offset + 6 <= end)
+        {
+            var length = System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(payload.AsSpan(offset));
+            if (length < 6 || offset + length > end)
+                break;
+            if (System.Buffers.Binary.BinaryPrimitives.ReadUInt16LittleEndian(payload.AsSpan(offset + 4)) == 3 && length >= 26)
+                return (new Guid(payload.AsSpan(offset + 6, 16)), System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(payload.AsSpan(offset + 22)));
+            offset += length;
+        }
+        return null;
+    }
+
+    /// <summary>Takes the connection and activity ids a client's PRELOGIN names it by, 36 bytes with the activity's sequence.</summary>
+    private static void ParsePreloginTraceId(ReadOnlySpan<byte> payload, ConnectionTransport transport)
+    {
+        for (var i = 0; (i + 5) <= payload.Length && payload[i] != Tds.PreloginTerminator; i += 5)
+        {
+            var offset = (payload[i + 1] << 8) | payload[i + 2];
+            if (payload[i] != Tds.PreloginTraceId || ((payload[i + 3] << 8) | payload[i + 4]) < 36 || offset + 36 > payload.Length)
+                continue;
+            transport.ClientConnectionId = new Guid(payload.Slice(offset, 16));
+            transport.ClientActivity = (new Guid(payload.Slice(offset + 16, 16)), System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(payload[(offset + 32)..]));
+            return;
+        }
     }
 
     private static byte ParsePreloginEncryption(ReadOnlySpan<byte> payload)

@@ -305,6 +305,12 @@ internal sealed class SessionToken(int spid)
     /// </summary>
     public string? XeSqlText;
 
+    /// <summary>The client activity the running request's header named, over its connection's (<see cref="Network.ConnectionTransport.ClientActivity"/>); null for one that named none.</summary>
+    public (Guid Id, uint Sequence)? RequestActivity;
+
+    /// <summary>The running request's activity, made once an event session that tracks causality takes an event of it.</summary>
+    public ExtendedEvents.XeActivity? Activity;
+
     /// <summary>
     /// The command whose <c>sql_batch_starting</c> waits for its batch's walk
     /// to mask the secret its text may carry (see

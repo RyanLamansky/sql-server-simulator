@@ -19,6 +19,17 @@ internal sealed class ConnectionTransport(IPEndPoint? client, IPEndPoint? local,
     public readonly uint ProtocolVersion = protocolVersion;
     public readonly int PacketSize = packetSize;
 
+    /// <summary>
+    /// The id the client gave the connection in its PRELOGIN (<c>TRACEID</c>),
+    /// SqlClient's <c>ClientConnectionId</c>, which the
+    /// <c>client_connection_id</c> action reports; empty for a client that
+    /// gave none.
+    /// </summary>
+    public Guid ClientConnectionId;
+
+    /// <summary>The client's own activity id, with its sequence, as the PRELOGIN gave it: what a request that carries none came from.</summary>
+    public (Guid Id, uint Sequence)? ClientActivity;
+
     /// <summary>The physical connection a MARS logical session's transport rides; null for a physical one.</summary>
     public readonly ConnectionTransport? Physical;
 

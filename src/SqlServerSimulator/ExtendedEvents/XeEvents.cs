@@ -216,7 +216,7 @@ internal static class XeEvents
     /// value carries no SqlClient type — a table-valued one, a value the
     /// simulator passes between its own sessions — is declared by name alone.
     /// </summary>
-    private static string Declaration(SimulatedDbParameterCollection parameters)
+    internal static string Declaration(SimulatedDbParameterCollection parameters)
     {
         try
         {

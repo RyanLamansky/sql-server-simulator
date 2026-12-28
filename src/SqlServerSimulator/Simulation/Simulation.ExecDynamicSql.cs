@@ -1039,6 +1039,15 @@ partial class Simulation
             innerBatch.CachedPlanDeclaration = innerBatch.CachedPlanOrigin == CachedPlanOrigin.ExecuteSql ? declarations["sp_executesql ".Length..] : null;
             innerBatch.CachedPlanDatabase = connection.CurrentDatabase;
         }
+        // Its statements count toward the statement that runs it, as a
+        // procedure's do.
+        var reportsStatements = !outerBatch.IsSkipping && ExtendedEvents.XeStatementEvents.AnyTaken(this);
+        var enteredRows = connection.XeModuleRows;
+        if (reportsStatements)
+        {
+            innerBatch.XeDynamic = new ExtendedEvents.XeDynamicBatch(dynCommand.CommandText, innerBatch.CachedPlanDeclaration, callsAbove: 0);
+            connection.XeModuleRows = 0;
+        }
         // SET NOCOUNT inside the dynamic batch binds for that batch only, the
         // same module scope USE and temp tables get (probe-confirmed for both
         // EXEC('…') and sp_executesql).
@@ -1130,6 +1139,8 @@ partial class Simulation
             streamed?.Dispose();
             TeardownFrameCursors(innerBatch);
             EndCachedPlanBatch(innerBatch);
+            if (reportsStatements)
+                (connection.XeCallRows, connection.XeModuleRows) = (connection.XeModuleRows, enteredRows);
             connection.NestingLevel -= nestingLevels;
             connection.ExecutesqlLevels -= inCallersSecurityScope ? nestingLevels : 0;
             // A USE inside the dynamic batch binds for that batch only — the

@@ -21,6 +21,7 @@ internal sealed partial class TdsSession
             writer.WriteResetConnectionAck();
         }
         this.connection!.PendingQueryNotification = QueryNotificationRequest.FromAllHeaders(message.Payload);
+        this.connection.Session.RequestActivity = ReadTraceActivity(message.Payload);
 
         List<TdsRpcRequest> requests;
         try

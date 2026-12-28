@@ -1568,6 +1568,8 @@ public sealed partial class Simulation
             {
                 xeConnection.Session.XeSqlText = ExtendedEvents.XeEvents.IsRpc(command, out _) ? null : command.CommandText;
                 xeConnection.Session.RequestEndedByError = false;
+                xeConnection.Session.Activity = null;
+                (xeConnection.XeCallRows, xeConnection.XeModuleRows) = (-1, 0);
                 ExtendedEvents.XeEvents.RequestStarting(xeConnection, command);
             }
             // A batch a WRITETEXT BULK suspended takes this request as its
@@ -2418,7 +2420,7 @@ public sealed partial class Simulation
 #pragma warning disable CA2100 // synthesized from a modeled system-proc name + literalized parameters, not free-form input
         childCommand.CommandText = sql.ToString();
 #pragma warning restore CA2100
-        var childBatch = new BatchContext(childCommand);
+        var childBatch = new BatchContext(childCommand) { StandsForRpc = true };
         foreach (var (name, _, slot) in slots)
             childBatch.Variables[name] = slot;
         var parser = childBatch.Parser;

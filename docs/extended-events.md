@@ -84,6 +84,8 @@ None of them opens the views: `sys.server_event_sessions` and three of its compa
   `row_count` is the statement's own, an `EXEC` of a procedure the sum of its body's; `last_row_count` stays at the last count a query, `SET @v` or initializing `DECLARE` set, which a session option or `PRINT` leaves standing.
   A block, `TRY` / `CATCH`, a label, a `DECLARE` of variables initializing nothing and `CREATE SCHEMA` fire none.
   A statement an error ended completes only when the error was a `RAISERROR`'s, of severity 11 or less (`drop table missing`), or one real follows with Msg 3621 — a write it terminated (`update t set a = a / 0`, a key violation); a `SELECT`'s divide by zero, `THROW`, a `CREATE` of a taken name, a missing procedure, `KILL` of no session report their start alone (probed 2026-10-16 against SQL Server 2025).
+- The statements of dynamic SQL — `EXEC ('…')`, `sp_executesql`, a parameterized command — are `sp_statement_*` ones, of an `ADHOC` batch or, with parameters declared, a `PREPARED` one: `object_id` is a number of the text's own, `nest_level` 1 under `EXEC` and 2 under `sp_executesql`, a client's included, and the offsets count the declaration real compiles ahead of the text, `(@p int)` (probed 2026-12-28 against SQL Server 2025).
+  A client's prepared command run again reports 2 here and 1 there.
 - `module_start` / `module_end` around a procedure's body, with the calling statement's line and offsets, the two-character type code (`P `), the name, an empty statement, and at the end its duration and the rows its statements counted.
 - `login` as a session opens — in-process, over TDS and on a pooled reset (`is_cached`) — after the `error_reported` real fires for the login's Msg 5701 (state 2) and 5703; `options_text`, when collected, lists the session's settings in real's words.
   `logout` as it ends, its duration since the login.
@@ -149,7 +151,13 @@ The batch's walk records each one with the span its mask covers (`StatementEnds`
 
 Only the statements themselves count: a word inside a string or a comment, and a dynamic batch's text an `EXEC` names, leave the batch as written, as does `CREATE PROCEDURE` over a body that carries one.
 SQL Trace's statement and batch classes and the `sql_text` action carry the events' text, so they mask alike, which wasn't probed on real.
-**Not modeled yet**: the statements a dynamic batch runs fire `sql_statement_*` here (see [Not modeled yet](#not-modeled-yet)), so a secret one an `sp_addlogin` or `EXEC('…')` runs is reported, labelled, where real reports it as an `sp_statement_*`; a module body's statement events weren't probed and read the label too; and RPC events report a procedure call's parameters as written.
+**Not modeled yet**: a module body's statement events weren't probed and read the label; and RPC events report a procedure call's parameters as written.
+
+## Causality
+
+A session made `WITH (TRACK_CAUSALITY = ON)` gives each event an `attach_activity_id` action, the request's own GUID and the event's number among those the session took of it, and the request's first an `attach_activity_id_xfer`, the client's activity it came from (`XeActivity`; captured 2026-12-28 against SQL Server 2025).
+The client's is the one the request's trace header names (ALL_HEADERS type 3), which SqlClient sends while something listens to its event source, else the one its PRELOGIN gave the connection; an in-process session has none.
+`client_connection_id` is the id the same PRELOGIN option gives, SqlClient's `ClientConnectionId`, and not `sys.dm_exec_connections.connection_id`, in process all zeros.
 
 ## Targets
 
@@ -165,7 +173,7 @@ SQL Trace's statement and batch classes and the `sql_text` action carry the even
 
 - Every other event in the catalog: a session takes it, and it never fires.
   Among the commonly captured ones: `lock_acquired` / `lock_released`, `query_post_execution_showplan`, and `wait_info_external`.
-- A dynamic batch's statements fire `sql_statement_*` where real fires `sp_statement_*`, and `BEGIN TRY` / `BEGIN CATCH` / `END CATCH` around a `TRY` body an error left fire nothing where real reports them as statements (`begin try `, `end catch`).
+- `BEGIN TRY` / `BEGIN CATCH` / `END CATCH` around a `TRY` body an error left fire nothing where real reports them as statements (`begin try `, `end catch`).
 - `auto_stats` for the system tables real's own compiles load.
   Within one statement real's order between loading one column's statistic and creating another's varies from run to run; the simulator follows the predicate's order.
 - An `IF` or `WHILE` condition's own statement events (real reports `if 1=1` as a statement, a loop's condition once per evaluation), `module_start` / `module_end` for a trigger or function, `wait_info`'s `Begin`, `wait_completed`'s `wait_resource` text (empty here), and `attention` for a TDS attention, which goes no way through the command.

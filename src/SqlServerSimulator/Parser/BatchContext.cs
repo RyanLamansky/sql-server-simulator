@@ -1675,6 +1675,12 @@ internal sealed partial class BatchContext
     /// </summary>
     public CachedPlanOrigin CachedPlanOrigin;
 
+    /// <summary>Whether the batch is the <c>EXEC</c> a client's call of a system procedure runs as, which it never wrote.</summary>
+    public bool StandsForRpc;
+
+    /// <summary>What the statement events report the batch as when it is a dynamic one or a parameterized command; null for any other, or while no event session takes one.</summary>
+    public ExtendedEvents.XeDynamicBatch? XeDynamic;
+
     /// <summary>The declaration an <c>sp_executesql</c> batch was called with, which prefixes its cached plan's text.</summary>
     public string? CachedPlanDeclaration;
 
