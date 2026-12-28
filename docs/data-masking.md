@@ -90,7 +90,7 @@ A correlated subquery or an `APPLY` body projecting an enclosing query's masked 
 A scalar UDF's call reads as `default()` of its return type wherever a query projects it — a select list, `SET @v =`, `SELECT @v =`, `UPDATE … SET`, `INSERT … SELECT` — when its result reads a masked column, but a `DECLARE @v = dbo.f()` initializer and a `WHERE` read the stored value.
 Inside the body nothing masks: `SELECT @v = s` assigns the stored value and a comparison on it sees it.
 Real settles the result's mask by data flow, inlineable or not: a variable assigned from a masked column carries it until reassigned from something that doesn't, a `CASE WHEN` or `IF` over it passes nothing on, and every `RETURN` counts whichever branch it sits in — so `IF @x = 1 SELECT @v = s … RETURN @v` masks even when the branch isn't taken.
-What an assignment in a branch or a loop doesn't clear is the stricter reading, unprobed: `IF @x = 1 SET @v = 'z'` leaves `@v` masked, and a loop's turns pass a mask on to one another.
+What an assignment in a branch or a loop doesn't clear is the stricter reading, unprobed: `IF @x = 1 SET @v = 'z'` leaves `@v` masked, as does `SELECT @v = 'z'` over a table or behind a `WHERE` or `TOP`; a loop's turns pass a mask on to one another; and in a body with a `GOTO` nothing clears one and every variable counts.
 The body binds in the function's own database, and functions that call each other mask what any of them reads.
 `Simulation.ScalarFunctionReturnMask` walks the body once without running and keeps the answer per schema version.
 

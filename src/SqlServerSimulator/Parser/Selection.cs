@@ -2961,6 +2961,7 @@ internal sealed partial class Selection
                 : ResolveRowCountLimit(topExpression, RowLimitKind.Top, context.Batch),
             ResolveRowCountLimit(fromClause.OffsetExpression, RowLimitKind.Offset, context.Batch),
             ResolveRowCountLimit(fromClause.FetchExpression, RowLimitKind.Fetch, context.Batch),
+            limited: topExpression is not null || fromClause.OffsetExpression is not null || fromClause.FetchExpression is not null,
             ResolveAssignmentMode(context, scope, selectKeyword, expressions), intoTarget, scope.WithOuter(context.OuterTypeResolver ?? scope.OuterTypeResolver),
             containsSubquery));
     }
@@ -4247,8 +4248,10 @@ internal sealed partial class Selection
     /// result and isn't represented; <paramref name="orderBy"/> is also a
     /// no-op for sort but its presence flips <see cref="HasOrderBy"/>
     /// so the set-op chain rejects per-branch ORDER BY (Msg 156).
+    /// <paramref name="limited"/> says a TOP, OFFSET or FETCH was written, whose
+    /// count may be known only as the statement runs.
     /// </summary>
-    private static Selection BuildSynthesizedSqlRow(BatchContext parseBatch, List<Expression> expressions, List<BooleanExpression> excluders, List<OrderBySpec> orderBy, int? topCount, int? offsetCount, int? fetchCount, bool isAssignmentOnly, MultiPartName? intoTarget, QueryScope scope, bool containsSubquery)
+    private static Selection BuildSynthesizedSqlRow(BatchContext parseBatch, List<Expression> expressions, List<BooleanExpression> excluders, List<OrderBySpec> orderBy, int? topCount, int? offsetCount, int? fetchCount, bool limited, bool isAssignmentOnly, MultiPartName? intoTarget, QueryScope scope, bool containsSubquery)
     {
         // The FROM-less SELECT path bakes projection values at parse time
         // (see the Run-then-GetSqlType loop below) — replaying that closure
@@ -4372,7 +4375,8 @@ internal sealed partial class Selection
 
         // Settled ahead of the bake below, whose SELECT @v = … assignments
         // read the masks it sets.
-        var columnMasks = DataMask.OfProjection(parseBatch, expressions, parseBatch.Parser.OuterMaskResolver ?? (static _ => null), expression => expression.GetSqlType(parseBatch, TypeResolver));
+        var columnMasks = DataMask.OfProjection(parseBatch, expressions, parseBatch.Parser.OuterMaskResolver ?? (static _ => null), expression => expression.GetSqlType(parseBatch, TypeResolver),
+            certain: excluders.Count == 0 && !limited);
 
         // Values come from the executor instead when an outer reference is in
         // play; only the types are needed here, and Run would throw on it. An

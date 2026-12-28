@@ -537,9 +537,12 @@ partial class Simulation
         var version = Volatile.Read(ref this.SchemaVersion);
         if (Volatile.Read(ref function.ReturnMask) is { } settled && settled.Item1 == version)
             return settled.Item2;
-        if (FunctionBodyWalk.IsUnderWay(function))
-            return null;
-        using var walk = FunctionBodyWalk.Enter(function);
+        return FunctionBodyWalks<DataMask?>.AnswerOf(function, null, () => this.WalkForReturnMask(batch, function), DataMask.Adds,
+            (walked, mask) => Volatile.Write(ref ((ScalarFunction)walked).ReturnMask, Tuple.Create(version, mask)));
+    }
+
+    private DataMask? WalkForReturnMask(BatchContext batch, ScalarFunction function)
+    {
         var connection = batch.Connection;
         using var bodyCommand = new SimulatedDbCommand(this, connection);
 #pragma warning disable CA2100 // BodyText is the function's own stored body
@@ -551,7 +554,10 @@ partial class Simulation
             if (param.TableType is null)
                 variables[param.Name] = new VariableSlot(this.ArgumentType(batch, function, param), param.DeclaredMaxLength, SqlValue.Null(this.ArgumentType(batch, function, param)), parameter: null) { SpelledNumeric = param.SpelledNumeric, XmlSchemaCollection = param.XmlSchemaCollection, XmlDocument = param.XmlDocument };
         }
-        var frame = new UdfFrame(function.ReturnType) { AnalyzesReturnMask = true };
+        // Where a GOTO leads, what an assignment replaced and what comes after
+        // it may still be read: nothing is cleared, and every variable counts.
+        var jumps = function.BodyText.Contains("goto", StringComparison.OrdinalIgnoreCase);
+        var frame = new UdfFrame(function.ReturnType) { AnalyzesReturnMask = true, ConditionalDepth = jumps ? 1 : 0 };
         var analysis = new BatchContext(bodyCommand, variables, frame) { SuppressDiagnosticsResolution = true, CalledFunctionBody = true, ModuleSchema = function.Schema };
         SeedTableValuedParameters(analysis, batch, function.Parameters);
         // The body names what its own database holds, whoever calls it from where.
@@ -568,6 +574,11 @@ partial class Simulation
             _ = this.BindWithoutRunning(analysis, met);
             if (met.Find(static error => error.EndedLockWait) is { } waited)
                 throw waited;
+            if (jumps)
+            {
+                foreach (var (_, variable) in analysis.Variables)
+                    frame.ReturnMask = DataMask.Merge(frame.ReturnMask, variable.Mask);
+            }
             if (frame.ReturnMask is { } read)
                 mask = read.AsDefault();
         }
@@ -582,8 +593,6 @@ partial class Simulation
             connection.AnsiNulls = savedAnsiNulls;
             moduleScope.Exit();
         }
-        if (walk.Settles)
-            Volatile.Write(ref function.ReturnMask, Tuple.Create(version, mask));
         return mask;
     }
 

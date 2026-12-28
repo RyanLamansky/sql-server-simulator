@@ -623,6 +623,27 @@ public sealed class DataMaskingTests
         AreEqual(0, simulation.ExecuteScalar($"execute as user = 'u'; select dbo.{second}(3)"));
     }
 
+    /// <summary>However many functions call one another, each body is read once a round.</summary>
+    [TestMethod]
+    [Timeout(20_000, CooperativeCancellation = true)]
+    public void ScalarFunctions_AllCallingOneAnother_SettleTogether()
+    {
+        const int count = 12;
+        var simulation = new Simulation();
+        simulation.ExecuteBatches("create table t (id int, v int masked with (function = 'default()')); insert t values (1, 5)", "create user u without login");
+        for (var i = 0; i < count; i++)
+            _ = simulation.ExecuteNonQuery($"create function f{i} (@n int) returns int as begin return 1 end");
+        // Only the last reads the column; the others return what one another do.
+        for (var i = 0; i < count; i++)
+        {
+            var others = string.Join(" ", Enumerable.Range(0, count).Where(j => j != i).Select(j => $"if @n = {j} set @r = dbo.f{j}(-1);"));
+            _ = simulation.ExecuteNonQuery($"alter function f{i} (@n int) returns int as begin declare @r int = {(i == count - 1 ? "(select v from t)" : "1")}; {others} return @r end; ");
+        }
+        _ = simulation.ExecuteNonQuery("grant execute to u");
+        for (var i = 0; i < count; i++)
+            AreEqual(0, simulation.ExecuteScalar($"execute as user = 'u'; select dbo.f{i}(-1)"));
+    }
+
     [TestMethod]
     [DataRow("create function dbo.f() returns varchar(30) as begin return (select p from t where id = 1) end", "select dbo.f()", "xxxx")]
     [DataRow("create function dbo.f() returns varchar(30) as begin declare @v varchar(30); select @v = p from t where id = 1; return @v end", "select dbo.f()", "xxxx")]
@@ -631,6 +652,11 @@ public sealed class DataMaskingTests
     [DataRow("create function dbo.f(@x int) returns varchar(30) as begin declare @v varchar(30) = 'a'; if @x = 1 select @v = p from t where id = 1; return @v end", "select dbo.f(0)", "xxxx")]
     [DataRow("create function dbo.f(@x int) returns varchar(30) as begin declare @v varchar(30); select @v = p from t where id = 1; if @x = 1 set @v = 'z'; return @v end", "select dbo.f(0)", "xxxx")]
     [DataRow("create function dbo.f(@x int) returns varchar(30) as begin declare @v varchar(30), @w varchar(30) = 'a'; while @x > 0 begin set @x -= 1; set @w = @v; select @v = p from t where id = 1; end; return @w end", "select dbo.f(2)", "xxxx")]
+    [DataRow("create function dbo.f() returns varchar(30) as begin declare @v varchar(30) = (select p from t where id = 1); select @v = 'z' from t where 1 = 0; return @v end", "select dbo.f()", "xxxx")]
+    [DataRow("create function dbo.f() returns varchar(30) as begin declare @v varchar(30) = (select p from t where id = 1); select @v = 'z' where 1 = 0; return @v end", "select dbo.f()", "xxxx")]
+    [DataRow("create function dbo.f() returns varchar(30) as begin declare @v varchar(30) = (select p from t where id = 1), @n int = 0; select top (@n) @v = 'z'; return @v end", "select dbo.f()", "xxxx")]
+    [DataRow("create function dbo.f() returns varchar(30) as begin declare @v varchar(30) = (select p from t where id = 1); select @v = 'z'; return @v end", "select dbo.f()", "z")]
+    [DataRow("create function dbo.f() returns varchar(30) as begin declare @v varchar(30) = (select p from t where id = 1); goto r; set @v = 'z'; r: return @v end", "select dbo.f()", "xxxx")]
     [DataRow("create function dbo.f() returns int as begin return (select count(*) from t) end", "select dbo.f()", 3)]
     [DataRow("create function dbo.f() returns int as begin return (select i from t where id = 1) end", "select dbo.f()", 0)]
     [DataRow("create function dbo.f() returns int as begin return (select i from t where id = 1) end", "declare @v int; set @v = dbo.f(); select @v", 0)]

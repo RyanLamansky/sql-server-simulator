@@ -43,13 +43,17 @@ internal sealed class DataMask(MaskingFunction function, MaskSource[] sources, S
     public bool Masks => this.Sources.Length > 0;
 
     /// <summary>What an expression over this one reads through: <c>default()</c>.</summary>
-    public DataMask AsDefault() => new(MaskingFunction.Default, this.Sources, this.Classified);
+    public DataMask AsDefault() => new(MaskingFunction.Default, [.. this.Sources.Distinct()], this.Classified);
 
     /// <summary>The same mask over <paramref name="classified"/>, or null when nothing is left of it.</summary>
     public static DataMask? WithClassified(DataMask? mask, SensitivityClassification[] classified) =>
         mask is not { Masks: true }
             ? classified.Length == 0 ? null : new(MaskingFunction.Default, [], classified)
             : new(mask.Function, mask.Sources, classified);
+
+    /// <summary>Whether <paramref name="after"/> reads a column <paramref name="before"/> doesn't, masked or classified.</summary>
+    public static bool Adds(DataMask? before, DataMask? after) =>
+        after is not null && (before is null || !before.Covers(after) || after.Classified.Except(before.Classified).Any());
 
     /// <summary>Whether <paramref name="other"/> applies the same function and reads no column this mask doesn't.</summary>
     public bool Covers(DataMask other) =>
@@ -245,9 +249,10 @@ internal sealed class DataMask(MaskingFunction function, MaskSource[] sources, S
     /// The masks of <paramref name="expressions"/>, or null when none reads a
     /// masked column. Skips the walk outright while the simulation has never
     /// declared a mask or a classification, so a query compiled anywhere else
-    /// pays nothing.
+    /// pays nothing. A <c>SELECT @v = …</c> of a query that may have no row,
+    /// not <paramref name="certain"/> of one, may leave its variable as it was.
     /// </summary>
-    public static DataMask?[]? OfProjection(BatchContext batch, List<Expression> expressions, Func<MultiPartName, DataMask?> columnMask, Func<Expression, SqlType>? typeOf)
+    public static DataMask?[]? OfProjection(BatchContext batch, List<Expression> expressions, Func<MultiPartName, DataMask?> columnMask, Func<Expression, SqlType>? typeOf, bool certain = false)
     {
         if (!batch.Connection.Simulation.TracksColumnReads)
             return null;
@@ -258,7 +263,7 @@ internal sealed class DataMask(MaskingFunction function, MaskSource[] sources, S
             if (expressions[i] is AssignmentExpression { VariableName: var variable } && batch.UdfFrame is { AnalyzesReturnMask: true } analysis)
             {
                 var slot = batch.GetVariableSlot(variable);
-                slot.Mask = analysis.AfterAssignment(slot.Mask, mask);
+                slot.Mask = certain ? analysis.AfterAssignment(slot.Mask, mask) : Merge(slot.Mask, mask);
             }
             if (mask is not null)
             {

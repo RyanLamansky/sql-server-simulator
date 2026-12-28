@@ -222,9 +222,12 @@ partial class Simulation
         var version = Volatile.Read(ref this.SchemaVersion);
         if (Volatile.Read(ref function.InliningFailures) is { } settled && settled.Item1 == version)
             return settled.Item2;
-        if (FunctionBodyWalk.IsUnderWay(function))
-            return [];
-        using var walk = FunctionBodyWalk.Enter(function);
+        return FunctionBodyWalks<InliningFailure[]>.AnswerOf(function, [], () => this.WalkForInliningFailures(batch, function), grew: null,
+            (walked, found) => Volatile.Write(ref walked.InliningFailures, Tuple.Create(version, found)));
+    }
+
+    private InliningFailure[] WalkForInliningFailures(BatchContext batch, UserDefinedFunction function)
+    {
         var connection = batch.Connection;
         using var bodyCommand = new SimulatedDbCommand(this, connection);
 #pragma warning disable CA2100 // BodyText is the function's own stored body
@@ -279,10 +282,7 @@ partial class Simulation
                     failures.AddRange(this.ScalarInliningFailures(batch, call.Function));
             }
         }
-        InliningFailure[] found = [.. failures];
-        if (walk.Settles)
-            Volatile.Write(ref function.InliningFailures, Tuple.Create(version, found));
-        return found;
+        return [.. failures];
     }
 }
 
@@ -372,51 +372,85 @@ internal readonly struct ModulePlanDependency(Schema schema, SchemaObject depend
 }
 
 /// <summary>
-/// The functions whose stored bodies this thread is walking unrun, so that a
-/// walk which comes back to one of them through what it calls stops there. Two
-/// sessions walking one body at once each find the same: a walk waits for the
-/// locks of what the body names, so nothing another session needs is held
+/// What walking scalar functions' stored bodies unrun finds of one kind, each
+/// body's answer taking in those of the functions it calls: the walks one
+/// question sets off on a thread, each body walked once a round however many
+/// call it. Two sessions asking at once each find the same: a walk waits for
+/// the locks of what a body names, so nothing another session needs is held
 /// across it.
 /// </summary>
-internal readonly struct FunctionBodyWalk : IDisposable
+/// <remarks>
+/// A function that calls itself, through others or not, is asked for while its
+/// own walk is under way, and answers with what the round before found —
+/// nothing, in the first. Where an answer only grows, the rounds go on until
+/// none does, and every function walked then has its own; where there is no
+/// telling, one round is walked and the function asked for first alone is
+/// answered for good.
+/// </remarks>
+internal sealed class FunctionBodyWalks<TAnswer>
 {
     [ThreadStatic]
-    private static List<UserDefinedFunction>? underWay;
+    private static FunctionBodyWalks<TAnswer>? underWay;
 
-    /// <summary>The outermost walk a walk inside it came back to and so knew nothing of.</summary>
-    [ThreadStatic]
-    private static int? cutAt;
+    private readonly Dictionary<UserDefinedFunction, TAnswer> answers = [];
 
-    private readonly int depth;
+    /// <summary>The functions asked for this round, and of them those whose walk is under way.</summary>
+    private readonly HashSet<UserDefinedFunction> asked = [];
 
-    private FunctionBodyWalk(int depth) => this.depth = depth;
+    private readonly HashSet<UserDefinedFunction> open = [];
 
-    public static bool IsUnderWay(UserDefinedFunction function)
+    /// <summary>Whether this round came back to a function under way.</summary>
+    private bool cut;
+
+    private bool changed;
+
+    /// <param name="function">The function asked for.</param>
+    /// <param name="unknown">What a function's own call reads before anything is known of it.</param>
+    /// <param name="walk">Walks <paramref name="function"/>'s body for its answer.</param>
+    /// <param name="grew">Whether an answer adds to the one before it; null for a kind that can't say.</param>
+    /// <param name="settle">Keeps a function's answer.</param>
+    public static TAnswer AnswerOf(UserDefinedFunction function, TAnswer unknown, Func<TAnswer> walk, Func<TAnswer, TAnswer, bool>? grew, Action<UserDefinedFunction, TAnswer> settle)
     {
-        var at = underWay?.IndexOf(function) ?? -1;
-        if (at < 0)
-            return false;
-        cutAt = Math.Min(cutAt ?? at, at);
-        return true;
+        if (underWay is { } around)
+            return around.Ask(function, unknown, walk, grew);
+        var walks = underWay = new();
+        try
+        {
+            TAnswer answer;
+            do
+            {
+                walks.asked.Clear();
+                walks.cut = walks.changed = false;
+                answer = walks.Ask(function, unknown, walk, grew);
+            }
+            while (walks.cut && walks.changed);
+            if (walks.cut && grew is null)
+            {
+                settle(function, answer);
+                return answer;
+            }
+            foreach (var (walked, found) in walks.answers)
+                settle(walked, found);
+            return answer;
+        }
+        finally
+        {
+            underWay = null;
+        }
     }
 
-    public static FunctionBodyWalk Enter(UserDefinedFunction function)
+    private TAnswer Ask(UserDefinedFunction function, TAnswer unknown, Func<TAnswer> walk, Func<TAnswer, TAnswer, bool>? grew)
     {
-        (underWay ??= []).Add(function);
-        return new(underWay.Count - 1);
-    }
-
-    /// <summary>
-    /// Whether what the walk found is the function's own answer, to be kept:
-    /// not where it came back to a function walked around it, whose own
-    /// reading was yet to add to it.
-    /// </summary>
-    public bool Settles => cutAt is not { } outermost || outermost >= this.depth;
-
-    public void Dispose()
-    {
-        underWay!.RemoveAt(this.depth);
-        if (this.Settles)
-            cutAt = null;
+        var before = this.answers.TryGetValue(function, out var known) ? known : unknown;
+        if (!this.asked.Add(function))
+        {
+            this.cut |= this.open.Contains(function);
+            return before;
+        }
+        _ = this.open.Add(function);
+        var answer = walk();
+        _ = this.open.Remove(function);
+        this.changed |= grew?.Invoke(before, answer) == true;
+        return this.answers[function] = answer;
     }
 }
