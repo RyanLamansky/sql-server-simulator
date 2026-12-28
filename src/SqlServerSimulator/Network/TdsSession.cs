@@ -574,7 +574,10 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
 
     private bool TryOpenConnection(Login7Request login, TdsTokenWriter writer)
     {
-        var requestedDatabase = login.Database;
+        // A recovery opens the database the broken session was in, whatever has
+        // become of the one it logged in to (probed 2026-12-28 against SQL
+        // Server 2025).
+        var requestedDatabase = login.RecoveredDatabase.Length != 0 ? login.RecoveredDatabase : login.Database;
         var userName = login.UserName;
         var opened = simulation.CreateDbConnection();
         opened.OpenSession();
@@ -584,8 +587,13 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
         opened.ClientHostName = login.HostName;
         opened.ClientApplicationName = login.AppName;
         opened.ClientProcessId = login.ClientProcessId;
-        opened.OriginalDatabaseName = requestedDatabase;
+        opened.OriginalDatabaseName = login.Database;
         var target = opened.CurrentDatabase;
+        if (login.RecoveredDatabase.Length != 0)
+        {
+            _ = simulation.TryFindDefaultDatabase(opened, userName, out var own);
+            this.loginDatabase = login.Database.Length != 0 ? login.Database : own.Name;
+        }
         if (requestedDatabase.Length > 0)
         {
             // A database an ALTER DATABASE … WITH ROLLBACK holds in transition
@@ -615,7 +623,6 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
                 return this.FailLogin(writer, requestedDatabase, userName, opened, requestedDatabase);
             }
         }
-
         else if (!simulation.TryFindDefaultDatabase(opened, userName, out target))
         {
             simulation.LogLoginFailure(userName, 18456, 40, simulation.DefaultDatabaseReason(userName), ClientForErrorLog(socket));
@@ -647,21 +654,10 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
             return false;
         }
         opened.StartLoginSession(userName, login.Language);
-        this.loginDatabase = opened.Database;
+        this.loginDatabase ??= opened.Database;
         if (login.SessionRecovery)
         {
             this.sessionStates = new SessionStates();
-            if (login.RecoveredDatabase.Length != 0)
-            {
-                try
-                {
-                    opened.ChangeDatabase(login.RecoveredDatabase);
-                }
-                catch (SimulatedSqlException)
-                {
-                    return this.FailLogin(writer, login.RecoveredDatabase, userName, opened, login.RecoveredDatabase);
-                }
-            }
             if (login.RecoveredLanguage.Length != 0)
                 opened.Language = Language.Find(login.RecoveredLanguage)!;
             SessionStates.Recover(opened, login.RecoveredStates);

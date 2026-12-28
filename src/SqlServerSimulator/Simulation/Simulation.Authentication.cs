@@ -157,9 +157,20 @@ partial class Simulation
     /// </list>
     /// There is no permissive <c>dbo</c> fallback for an authenticated login once
     /// the registry is non-empty: an unmapped login lands on <c>guest</c> where
-    /// accessible or is refused, matching real SQL Server.
+    /// accessible or is refused, matching real SQL Server. A
+    /// <c>RESTRICTED_USER</c> database refuses besides every login but its
+    /// <c>dbo</c>, a <c>db_owner</c> member and a <c>dbcreator</c> one, as
+    /// Microsoft documents it.
     /// </summary>
-    internal static bool TryMapLoginToDatabaseUser(Simulation simulation, Database target, string loginName, out DatabasePrincipal principal)
+    internal static bool TryMapLoginToDatabaseUser(Simulation simulation, Database target, string loginName, out DatabasePrincipal principal) =>
+        TryFindUserOfLogin(simulation, target, loginName, out principal)
+        && (target.UserAccess != Database.RestrictedUserAccess
+            || principal.PrincipalId == Database.DboPrincipalId
+            || PermissionChecker.IsOwner(target, principal.PrincipalId)
+            || simulation.IsLoginInServerRole(loginName, DbCreatorRoleId));
+
+    /// <summary>The user <see cref="TryMapLoginToDatabaseUser"/> resolves, before the database's access mode has its say.</summary>
+    private static bool TryFindUserOfLogin(Simulation simulation, Database target, string loginName, out DatabasePrincipal principal)
     {
         // No SQL login => open dev mode: any credentials, dbo everywhere
         // (the zero-configuration back-compat invariant).

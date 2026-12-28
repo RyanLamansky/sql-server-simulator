@@ -48,7 +48,7 @@ Finding a session in the way holds the database **in transition** until about th
 The session that sets `SINGLE_USER` becomes the single user wherever it is, `master` included, until it ends; the first session to enter the database after that holds it next (`Database.SingleUserHolder`).
 Every other session waits about two seconds for the slot, then a `USE` or three-part reference is Msg 924 and a login naming the database Msg 4060; `sys.databases` stays readable.
 Moving out of `SINGLE_USER` is the single user's: anyone else waits about eight seconds, then gets Msg 5064 then 5069.
-Which logins `RESTRICTED_USER` admits afterwards isn't modeled yet: every session may still enter.
+`RESTRICTED_USER` admits `sysadmin`, `dbcreator` and `db_owner` members and the database's owner, as Microsoft documents it; any other login is refused as one without a user there is (Msg 4060 or 4064 at login, Msg 916 for a `USE` or a three-part name, unprobed).
 Load-bearing for `DROP DATABASE` and `RESTORE DATABASE`: ORM test teardowns (Django/mssql-django) and restore harnesses run `SET SINGLE_USER WITH ROLLBACK IMMEDIATE` immediately before them; see [`backup-restore.md`](backup-restore.md).
 Parsed explicitly (`ConsumeAccessModeTail`) rather than scanned to a boundary, because `ROLLBACK` is itself a statement-starting keyword — only `WITH`/`ROLLBACK` tokenize as keywords, `IMMEDIATE`/`AFTER`/`SECONDS`/`NO_WAIT` are matched by text.
 

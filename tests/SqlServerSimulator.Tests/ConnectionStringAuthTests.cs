@@ -88,6 +88,39 @@ public sealed class ConnectionStringAuthTests
         AreEqual(4064, Throws<SimulatedSqlException>(() => Opened(simulation, "n")).Number);
     }
 
+    /// <summary>A RESTRICTED_USER database admits its owners, dbcreator and sysadmin members, and nobody else.</summary>
+    [TestMethod]
+    [DataRow("", false)]
+    [DataRow("use d; alter role db_owner add member l", true)]
+    [DataRow("use d; alter role db_datareader add member l", false)]
+    [DataRow("alter server role dbcreator add member l", true)]
+    [DataRow("alter server role sysadmin add member l", true)]
+    [DataRow("alter authorization on database::d2 to l", false)]
+    public void RestrictedUser(string grant, bool admitted)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches(
+            "create login l with password = 'S3cret!Pass'; create database d; create database d2",
+            "use d; create user l for login l",
+            $"use master; {grant}",
+            "alter database d set restricted_user");
+        if (admitted)
+        {
+            using var there = Authenticate(simulation, "User ID=l;Password=S3cret!Pass;Initial Catalog=d");
+            AreEqual("d", there.Database);
+        }
+        else
+        {
+            AreEqual(4060, Throws<SimulatedSqlException>(() => Authenticate(simulation, "User ID=l;Password=S3cret!Pass;Initial Catalog=d")).Number);
+        }
+        using var elsewhere = Authenticate(simulation, "User ID=l;Password=S3cret!Pass;Initial Catalog=master");
+        AreEqual(admitted ? 1 : 0, elsewhere.CreateCommand("select has_dbaccess('d')").ExecuteScalar());
+        if (!admitted)
+            AreEqual(916, Throws<SimulatedSqlException>(() => elsewhere.CreateCommand("use d").ExecuteNonQuery()).Number);
+        _ = simulation.ExecuteNonQuery("alter database d set multi_user");
+        _ = elsewhere.CreateCommand("use d").ExecuteNonQuery();
+    }
+
     /// <summary>A login may change its own password, naming the old one, and its own defaults, and nothing more of itself.</summary>
     [TestMethod]
     [DataRow("alter login l with password = 'S3cret!Pass2' old_password = 'S3cret!Pass'", true)]

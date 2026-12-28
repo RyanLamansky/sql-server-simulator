@@ -198,6 +198,32 @@ public sealed class KillTests
         AreEqual("other", victim.CreateCommand("select db_name()").ExecuteScalar());
     }
 
+    /// <summary>A recovery opens the database the session was in alone, whatever has become of the one it logged in to (probed 2026-12-28 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("home", "", true)]
+    [DataRow("home", "Initial Catalog=home;", true)]
+    [DataRow("other", "", false)]
+    public void IdleVictim_IsRecoveredWhereItWas(string offline, string catalog, bool recovered)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches(
+            "create database home; create database other",
+            "create login l with password = 'S3cret!Pass', default_database = home",
+            "use home; create user l for login l",
+            "use other; create user l for login l");
+        using var victim = simulation.CreateDbConnection();
+        victim.ConnectionString = $"User ID=l;Password=S3cret!Pass;{catalog}";
+        victim.Open();
+        var killed = victim.CreateCommand("use other; select @@spid").ExecuteScalar();
+        _ = simulation.ExecuteNonQuery($"alter database {offline} set offline with rollback immediate");
+        _ = simulation.ExecuteNonQuery($"if exists (select * from sys.dm_exec_sessions where session_id = {killed}) kill {killed}");
+        if (recovered)
+            AreEqual("other", victim.CreateCommand("select db_name()").ExecuteScalar());
+        else
+            _ = Throws<SimulatedSqlException>(() => victim.CreateCommand("select db_name()").ExecuteScalar());
+        AreEqual(recovered ? System.Data.ConnectionState.Open : System.Data.ConnectionState.Closed, victim.State);
+    }
+
     /// <summary>SqlClient recovers no connection with a reader left open on it, read out or not.</summary>
     [TestMethod]
     [DataRow(false)]

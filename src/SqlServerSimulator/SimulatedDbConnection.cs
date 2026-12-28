@@ -1821,10 +1821,8 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
         _ = this.CloseSession();
         try
         {
-            this.OpenSession();
+            this.OpenSession(recovered: database);
             this.Simulation.FireLogonTriggers(this, isPooled: false);
-            if (!string.Equals(this.CurrentDatabase.Name, database, StringComparison.Ordinal))
-                Simulation.SwitchDatabase(this, database);
         }
         catch (SimulatedSqlException)
         {
@@ -3748,7 +3746,12 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
     /// <see cref="Open"/> without the logon triggers, for the TDS endpoint,
     /// which settles the login's identity afterwards and fires them itself.
     /// </summary>
-    internal void OpenSession()
+    /// <param name="recovered">
+    /// The database a killed session was in, which its recovery opens whatever
+    /// has become of the one it logged in to (probed 2026-12-28 against SQL
+    /// Server 2025); null for an open.
+    /// </param>
+    internal void OpenSession(string? recovered = null)
     {
         // One closed before its first login has had no session to end.
         if (this.atFirstLogin is null)
@@ -3764,9 +3767,9 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
         // dbo identity — with an optional Initial Catalog switch.
         if (this.pendingUserId is { } userId)
         {
-            this.AuthenticateConnectionStringLogin(userId, this.pendingPassword ?? "", this.pendingInitialCatalog);
+            this.AuthenticateConnectionStringLogin(userId, this.pendingPassword ?? "", recovered ?? this.pendingInitialCatalog);
         }
-        else if (this.pendingInitialCatalog is { Length: > 0 } catalog)
+        else if ((recovered ?? this.pendingInitialCatalog) is { Length: > 0 } catalog)
         {
             // An offline database refuses the login as a missing one does
             // (probed 2026-10-10 against SQL Server 2025: Msg 4060).

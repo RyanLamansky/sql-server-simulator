@@ -797,9 +797,13 @@ internal sealed partial class Database
     /// <summary>
     /// <c>sys.databases.user_access</c>: 0 MULTI_USER, 1 SINGLE_USER,
     /// 2 RESTRICTED_USER. A single-user database admits only
-    /// <see cref="SingleUserHolder"/>; <c>RESTRICTED_USER</c> is recorded only.
+    /// <see cref="SingleUserHolder"/>, a restricted one the logins
+    /// <see cref="Simulation.TryMapLoginToDatabaseUser"/> lets in.
     /// </summary>
     public byte UserAccess;
+
+    /// <summary>The <see cref="UserAccess"/> of a <c>RESTRICTED_USER</c> database.</summary>
+    internal const byte RestrictedUserAccess = 2;
 
     /// <summary>
     /// The one session a <c>SINGLE_USER</c> database admits: the session that
