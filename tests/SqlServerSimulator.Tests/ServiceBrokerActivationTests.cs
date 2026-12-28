@@ -89,7 +89,8 @@ public sealed class ServiceBrokerActivationTests
         var line = await this.Until(
             () => simulation.ExecuteScalar("create table #l (d datetime, p sysname, t nvarchar(4000)); insert #l exec sp_readerrorlog 0, 1, N'activated proc'; select top (1) t from #l")?.ToInvariantString() ?? "",
             text => text.Length > 0);
-        AreEqual("The activated proc '[dbo].[act]' running on queue 'simulated.dbo.aq' output the following:  'activation boom'", line);
+        // The log's last entry reads with the file's own line end, as it does till another follows.
+        AreEqual("The activated proc '[dbo].[act]' running on queue 'simulated.dbo.aq' output the following:  'activation boom'", line.TrimEnd());
     }
 
     [TestMethod]
