@@ -149,6 +149,38 @@ internal sealed class SessionToken(int spid)
     /// </summary>
     public LockResource? WaitingOnResource;
 
+    // What a lock wait sleeps on, made by the first.
+    private object? wakeGate;
+
+    /// <summary>Whether the lock wait under way has been woken; written under the lock manager's gate, as <see cref="BeginWait"/> and <see cref="Wake"/> are called.</summary>
+    public bool Woken;
+
+    /// <summary>Readies a lock wait to sleep (<see cref="AwaitWake"/>).</summary>
+    public void BeginWait()
+    {
+        this.wakeGate ??= new();
+        this.Woken = false;
+    }
+
+    /// <summary>Has the lock wait under way look at its lock again, or, before it sleeps, not sleep.</summary>
+    public void Wake()
+    {
+        if (this.wakeGate is not { } gate)
+            return;
+        lock (gate)
+        {
+            this.Woken = true;
+            Monitor.PulseAll(gate);
+        }
+    }
+
+    /// <summary>Sleeps till <see cref="Wake"/>, or for <paramref name="milliseconds"/>; whether it was woken. Outside the lock manager's gate.</summary>
+    public bool AwaitWake(int milliseconds)
+    {
+        lock (this.wakeGate!)
+            return this.Woken || (Monitor.Wait(this.wakeGate, milliseconds) && this.Woken);
+    }
+
     /// <summary>
     /// The mode being waited for on <see cref="WaitingOnResource"/>, or
     /// <c>null</c> when not waiting.

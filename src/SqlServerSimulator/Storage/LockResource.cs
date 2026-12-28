@@ -671,7 +671,7 @@ internal sealed class LockManager
                         {
                             victim.ChosenAsDeadlockVictim = true;
                             this.CaptureDeadlock(victim, cycle, resource, mode, waited);
-                            Monitor.PulseAll(this.gate);
+                            victim.Wake();
                             RaceSchedule.LockReleased();
                         }
                     }
@@ -722,20 +722,21 @@ internal sealed class LockManager
                         turn = owner.TryResolveActing()?.LendTurn();
                         owner.TurnLent = turn is not null;
                     }
-                    // Monitor.Wait can't observe a token, so the wait is
+                    // The wait can't observe a token, so it is
                     // sliced: a blocked statement has to notice its own
                     // CommandTimeout, and SET LOCK_TIMEOUT's default of
                     // "wait forever" would otherwise make a block permanent.
                     // The slice only bounds how long cancellation goes
-                    // unnoticed — a release still Pulses and wakes it at once,
-                    // so this costs nothing on the granted path.
+                    // unnoticed — a release that lets this request go still
+                    // wakes it at once (WakeQueue), so this costs nothing on
+                    // the granted path.
                     var slice = remaining == Timeout.Infinite
                         ? CancellationPollMillis
                         : Math.Min(remaining, CancellationPollMillis);
-                    var quiet = !RaceSchedule.Waits(this.gate) && !Monitor.Wait(this.gate, slice);
-                    // Every release anywhere wakes every wait, so a wait woken
-                    // more often than its slice still reads its cancellation
-                    // on each wake, and its periodic work runs on the clock.
+                    var quiet = !RaceSchedule.Waits(this.gate) && !this.AwaitWake(owner, slice);
+                    // A wait woken more often than its slice still reads its
+                    // cancellation on each wake, and its periodic work runs on
+                    // the clock.
                     if (cancellation.IsCancellationRequested)
                         return LockAcquireOutcome.Cancelled;
                     if (quiet && timeoutMillis > 0 && MillisecondsUntil(expiry) == 0)
@@ -803,7 +804,7 @@ internal sealed class LockManager
                     // The holder may have let go while this request was queued.
                     UnregisterUnused(resource);
                     // Those queued behind this request may go now.
-                    Monitor.PulseAll(this.gate);
+                    WakeQueue(resource);
                     RaceSchedule.LockReleased();
                 }
             }
@@ -902,8 +903,8 @@ internal sealed class LockManager
     /// Releases one acquisition of <paramref name="mode"/> by
     /// <paramref name="owner"/>. Re-entrant acquires must match release
     /// 1-for-1; the final release of a (owner, mode) pair removes the
-    /// holder entry and pulses every waiter on this manager's gate so
-    /// each waiter re-checks compatibility.
+    /// holder entry and wakes those of the resource's waiters that may go
+    /// (<see cref="WakeQueue"/>).
     /// </summary>
     [MethodImpl(Tiering.OptimizeFirstCall)]
     public void Release(LockResource resource, LockMode mode, SessionToken owner)
@@ -951,7 +952,7 @@ internal sealed class LockManager
                             }
                         }
                         UnregisterUnused(resource);
-                        Monitor.PulseAll(this.gate);
+                        WakeQueue(resource);
                         RaceSchedule.LockReleased();
                     }
                     else
@@ -982,6 +983,70 @@ internal sealed class LockManager
     [MethodImpl(Tiering.OptimizeFirstCall)]
     private bool TryGrant(LockResource resource, LockMode mode, SessionToken owner, bool queued)
     {
+        if (!CanGrant(resource, mode, owner, queued))
+            return false;
+        resource.Holders.Add(new LockResource.Hold(owner, mode, 1, resource.Security is null ? 0 : ++this.securityGrants));
+        this.CountBlockingHold(owner, mode, +1);
+        if (resource.PageOfTable is { } paged && mode is LockMode.Shared or LockMode.Update or LockMode.Exclusive)
+            _ = Interlocked.Increment(ref paged.ActivePageLocks);
+        if (resource.OwningTable is { } table)
+        {
+            if (mode is LockMode.Exclusive or LockMode.RangeExclusiveExclusive)
+            {
+                _ = Interlocked.Increment(ref table.ActiveDataWriters);
+                resource.WriterGrants++;
+                Volatile.Write(ref resource.WriterHolds, resource.WriterHolds + 1);
+            }
+            else if (mode == LockMode.Update)
+            {
+                _ = Interlocked.Increment(ref table.ActiveUpdateLocks);
+            }
+            if (resource.KeyGroup is { } group)
+            {
+                _ = Interlocked.Increment(ref group.Holds);
+                _ = Interlocked.Increment(ref table.ActiveKeyRangeLocks);
+                _ = Interlocked.Increment(ref table.KeyLocksGranted);
+            }
+        }
+        return true;
+    }
+
+    // Sleeps, the gate let go meanwhile, till the session is woken, or for
+    // `slice` milliseconds; whether it was woken. Under the gate.
+    private bool AwaitWake(SessionToken owner, int slice)
+    {
+        owner.BeginWait();
+        Monitor.Exit(this.gate);
+        try
+        {
+            return owner.AwaitWake(slice);
+        }
+        finally
+        {
+            Monitor.Enter(this.gate);
+        }
+    }
+
+    /// <summary>
+    /// Wakes the requests waiting for <paramref name="resource"/> that nothing
+    /// stands in the way of, and no other: each wakes to take the gate and
+    /// look, so waking them all costs their number for every release. Under
+    /// the gate.
+    /// </summary>
+    private static void WakeQueue(LockResource resource)
+    {
+        if (resource.Queue is not { Count: > 0 } queue)
+            return;
+        foreach (var (waiter, mode) in queue)
+        {
+            if (!waiter.Woken && CanGrant(resource, mode, waiter, queued: true))
+                waiter.Wake();
+        }
+    }
+
+    // Whether TryGrant would.
+    private static bool CanGrant(LockResource resource, LockMode mode, SessionToken owner, bool queued)
+    {
         var held = HeldBy.None;
         foreach (var hold in resource.Holders)
         {
@@ -1007,29 +1072,6 @@ internal sealed class LockManager
                     break;
                 if (!IsCompatible(waiting, mode) && waiter.AwaitsHoldsSince == long.MaxValue)
                     return false;
-            }
-        }
-        resource.Holders.Add(new LockResource.Hold(owner, mode, 1, resource.Security is null ? 0 : ++this.securityGrants));
-        this.CountBlockingHold(owner, mode, +1);
-        if (resource.PageOfTable is { } paged && mode is LockMode.Shared or LockMode.Update or LockMode.Exclusive)
-            _ = Interlocked.Increment(ref paged.ActivePageLocks);
-        if (resource.OwningTable is { } table)
-        {
-            if (mode is LockMode.Exclusive or LockMode.RangeExclusiveExclusive)
-            {
-                _ = Interlocked.Increment(ref table.ActiveDataWriters);
-                resource.WriterGrants++;
-                Volatile.Write(ref resource.WriterHolds, resource.WriterHolds + 1);
-            }
-            else if (mode == LockMode.Update)
-            {
-                _ = Interlocked.Increment(ref table.ActiveUpdateLocks);
-            }
-            if (resource.KeyGroup is { } group)
-            {
-                _ = Interlocked.Increment(ref group.Holds);
-                _ = Interlocked.Increment(ref table.ActiveKeyRangeLocks);
-                _ = Interlocked.Increment(ref table.KeyLocksGranted);
             }
         }
         return true;
