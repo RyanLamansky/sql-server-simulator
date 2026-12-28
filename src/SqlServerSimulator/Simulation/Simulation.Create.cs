@@ -174,9 +174,7 @@ partial class Simulation
                 if (!ParseColumnList(context, tableName.Leaf, isTableVariable: false, isTableType: false, heapColumns, pendingKeys, pendingChecks, pendingComputed, pendingPeriod, pendingForeignKeys, pendingIndexes, pendingEdgeConstraints))
                     return false;
             }
-            // A table holds at most 1024 columns (probed 2026-10-01).
-            if (heapColumns.Count > 1024)
-                throw SimulatedSqlException.TooManyColumns(heapColumns[1024]?.Name ?? pendingComputed.Find(computed => computed.Index == 1024).Name, tableName.Leaf);
+            RejectTooManyColumns(heapColumns, tableName.Leaf, at => pendingComputed.Find(computed => computed.Index == at).Name);
             if (graphKind != GraphTableKind.None)
             {
                 context.MoveNextRequired();
@@ -2539,14 +2537,11 @@ partial class Simulation
             names[index] = name;
             computed[index] = true;
         }
-        var collation = context.Batch.CurrentDatabase.Collation;
-        for (var i = 1; i < names.Length; i++)
+        var seen = new Dictionary<string, int>(names.Length, context.Batch.CurrentDatabase.Collation);
+        for (var i = 0; i < names.Length; i++)
         {
-            for (var j = 0; j < i; j++)
-            {
-                if (collation.Equals(names[i], names[j]))
-                    throw SimulatedSqlException.DuplicateColumnInTable(names[i], tableName, computed[i] || computed[j] ? (byte)2 : (byte)3);
-            }
+            if (!seen.TryAdd(names[i], i))
+                throw SimulatedSqlException.DuplicateColumnInTable(names[i], tableName, computed[i] || computed[seen[names[i]]] ? (byte)2 : (byte)3);
         }
     }
 
@@ -4876,30 +4871,61 @@ partial class Simulation
     }
 
     /// <summary>
+    /// A table, variable or type holds at most 1,024 columns that aren't
+    /// sparse, its column set and computed ones counted, and in all as many, or
+    /// 30,000 where it has a column set; Msg 1702 names the first past either
+    /// (probed 2026-10-01 and 2026-12-28 against SQL Server 2025).
+    /// <paramref name="nameOf"/> names a computed column yet to be made, a null
+    /// among <paramref name="columns"/>.
+    /// </summary>
+    internal static void RejectTooManyColumns(IReadOnlyList<HeapColumn?> columns, string tableName, Func<int, string>? nameOf = null)
+    {
+        const int most = 1024;
+        const int mostWithColumnSet = 30_000;
+        if (columns.Count <= most)
+            return;
+        var limit = columns.Any(static column => column is { IsColumnSet: true }) ? mostWithColumnSet : most;
+        var others = 0;
+        for (var i = 0; i < columns.Count; i++)
+        {
+            var sparse = columns[i] is { IsSparse: true };
+            if (!sparse && ++others > most)
+                throw SimulatedSqlException.TooManyColumns(columns[i]?.Name ?? nameOf!(i), tableName, most, state: 1);
+            if (i >= limit)
+                throw SimulatedSqlException.TooManyColumns(columns[i]?.Name ?? nameOf!(i), tableName, limit, state: sparse ? (byte)2 : (byte)1);
+        }
+    }
+
+    /// <summary>
     /// A schema whose smallest row can't fit SQL Server's 8060-byte in-row
     /// limit is Msg 1701. The smallest row is every stored non-sparse
     /// fixed-width column — <c>bit</c>s eight to a byte — plus 6 bytes of row
-    /// header and column count and the null bitmap's byte per eight stored
-    /// columns; a variable-length column adds nothing to it (probed
-    /// 2026-10-01 against SQL Server 2025). Non-persisted computed columns
-    /// have no row storage.
+    /// header and column count and the null bitmap's byte per eight such
+    /// columns; a variable-length column adds nothing but its place in that,
+    /// and the sparse ones 4 bytes between them. A column made wider keeps
+    /// the room it had, <paramref name="replaced"/>'s, until the table is
+    /// rebuilt (probed 2026-10-01 and 2026-12-28 against SQL Server 2025).
+    /// Non-persisted computed columns have no row storage.
     /// </summary>
-    internal static void RejectOversizedMinimumRow(HeapColumn[] columns, string tableName)
+    internal static void RejectOversizedMinimumRow(HeapColumn[] columns, string tableName, HeapColumn? replaced = null)
     {
-        int fixedWidth = 0, bits = 0, stored = 0;
+        var fixedWidth = replaced is { IsStored: true, IsSparse: false, Type: { IsFixedLength: true } and not BitSqlType } ? replaced.Type.FixedLength : 0;
+        int bits = 0, stored = 0;
+        var sparse = false;
         foreach (var column in columns)
         {
-            if (!column.IsStored)
+            sparse |= column.IsSparse;
+            if (!column.IsStored || column.IsSparse)
                 continue;
             stored++;
-            if (column.IsSparse || !column.Type.IsFixedLength)
+            if (!column.Type.IsFixedLength)
                 continue;
             if (column.Type is BitSqlType)
                 bits++;
             else
                 fixedWidth += column.Type.FixedLength;
         }
-        var overhead = 6 + ((stored + 7) / 8);
+        var overhead = 6 + ((stored + 7) / 8) + (sparse ? 4 : 0);
         var minimum = fixedWidth + ((bits + 7) / 8) + overhead;
         if (minimum > Heap.MaxRowSize)
             throw SimulatedSqlException.RowSizeExceedsMaximum(tableName, minimum, overhead, Heap.MaxRowSize);
@@ -4929,11 +4955,9 @@ partial class Simulation
         int fixedWidth = 0, bits = 0, stored = 0, variable = 0, variableBytes = 0;
         foreach (var column in columns)
         {
-            if (!column.IsStored)
+            if (!column.IsStored || column.IsSparse)
                 continue;
             stored++;
-            if (column.IsSparse)
-                continue;
             if (column.Type.IsFixedLength)
             {
                 if (column.Type is BitSqlType)

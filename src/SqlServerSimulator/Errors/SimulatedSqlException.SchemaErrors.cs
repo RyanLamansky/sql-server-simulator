@@ -1,3 +1,4 @@
+using System.Globalization;
 using SqlServerSimulator.Parser;
 
 namespace SqlServerSimulator;
@@ -1726,12 +1727,13 @@ partial class SimulatedSqlException
         new($"The object or column name starting with '{name}' is too long. The maximum length is {maximum} characters.", 193, 15, state);
 
     /// <summary>
-    /// Mimics SQL Server error 1702: a CREATE TABLE declaring more than 1024
-    /// columns, naming the first past the limit (probed 2026-10-01 against
-    /// SQL Server 2025).
+    /// Mimics SQL Server error 1702: more columns than a table can have, naming
+    /// the first past the limit, state 2 for a sparse one; <c>ALTER TABLE</c>,
+    /// <c>SELECT INTO</c>, a table type and a table variable raise it in the same
+    /// words (probed 2026-10-01 and 2026-12-28 against SQL Server 2025).
     /// </summary>
-    internal static SimulatedSqlException TooManyColumns(string columnName, string tableName) =>
-        new($"CREATE TABLE failed because column '{columnName}' in table '{tableName}' exceeds the maximum of 1024 columns.", 1702, 16, 1);
+    internal static SimulatedSqlException TooManyColumns(string columnName, string tableName, int limit, byte state) =>
+        new($"CREATE TABLE failed because column '{columnName}' in table '{tableName}' exceeds the maximum of {limit.ToString(CultureInfo.InvariantCulture)} columns.", 1702, 16, state);
 
     /// <summary>
     /// Mimics SQL Server error 286: a trigger body writing <c>INSERTED</c> or

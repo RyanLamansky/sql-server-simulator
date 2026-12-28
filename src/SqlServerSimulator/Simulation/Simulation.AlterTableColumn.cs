@@ -316,6 +316,7 @@ partial class Simulation
         var combined = new HeapColumn[existingCount + newColumns.Length];
         Array.Copy(table.Columns, combined, existingCount);
         Array.Copy(newColumns, 0, combined, existingCount, newColumns.Length);
+        RejectTooManyColumns(combined, table.Name);
         RejectOversizedMinimumRow(combined, table.Name);
         table.Columns = combined;
         table.RecomputeStorageProjections();
@@ -1300,6 +1301,8 @@ partial class Simulation
         var originalHeap = table.Heap;
         var newColumns = (HeapColumn[])table.Columns.Clone();
         newColumns[ordinal] = newColumn;
+        if (newType.IsFixedLength)
+            RejectOversizedMinimumRow(newColumns, table.Name, replaced: existingCol.Type.IsFixedLength && existingCol.Type.FixedLength < newType.FixedLength ? existingCol : null);
         table.Columns = newColumns;
         table.RecomputeStorageProjections();
 

@@ -169,7 +169,7 @@ Two elements naming one constraint alike are Msg 8168 before anything is added (
 ## Column attributes
 
 `ALTER COLUMN col { ADD | DROP } { ROWGUIDCOL | SPARSE }` toggles a marker.
-`ROWGUIDCOL` names the column `$ROWGUID` reads, and `SPARSE` is metadata: the row encoder already omits a NULL from the row, so `SPARSE`'s storage bargain has nothing to buy.
+`ROWGUIDCOL` names the column `$ROWGUID` reads, and `SPARSE` is metadata: a NULL takes the room in a row it would without it.
 `sys.columns.is_rowguidcol` / `is_sparse` and `COLUMNPROPERTY(…, 'IsSparse')` are what observe the toggle.
 A column definition takes `SPARSE` too (`CREATE TABLE`, `ADD`), nullable by default, with the same refusals below plus **Msg 1919** state 3 (and Msg 1750) for a key over it and **Msg 1791** (and Msg 1750) for a DEFAULT on it (probed 2026-09-25).
 
@@ -177,6 +177,7 @@ A column definition takes `SPARSE` too (`CREATE TABLE`, `ADD`), nullable by defa
 
 `xml COLUMN_SET FOR ALL_SPARSE_COLUMNS` declares the table's sparse column set (all probed 2026-10-06 against SQL Server 2025):
 
+- It lets the table have 30,000 columns, 1,024 of them not sparse, where any other has 1,024 in all (Msg 1702, state 2 naming a sparse column; probed 2026-12-28).
 - It stores nothing: a read renders an element per non-NULL sparse column in column order, each value as `FOR XML` writes it (`<b />` for an empty string), and NULL when every sparse column is.
   The column is a non-persisted computed column underneath (`ColumnSetValue`), yet `sys.columns` reports it `is_computed` 0 and `is_column_set` 1, and `sys.computed_columns` leaves it out.
 - It stands in for the sparse columns in `SELECT *`, an INSERT's implicit column list and `sp_columns`; naming a sparse column still reads it.
@@ -332,6 +333,8 @@ A table type's `CREATE TYPE … AS TABLE` accepts one.
   Custom names matching the prefix would report `is_system_named = true` incorrectly.
   Real SQL Server tracks the flag explicitly; the simulator inherits a no-flag pre-bundle storage layout and infers rather than adding a column-mutating change.
 - **A `DROP COLUMN` list going on to drop constraints** — `DROP COLUMN a, CONSTRAINT ck` — is Msg 156 at `CONSTRAINT` here, where real takes the list (probed 2026-10-21 against SQL Server 2025); the other order is built.
+- **What a change leaves in real's rows** beyond the column being widened isn't followed: a dropped fixed-width column that wasn't the last, or one made variable, takes its room there until a rebuild, and a later addition can be Msg 1701 for it (probed 2026-12-28).
+- **A sparse NULL costs nothing in real's row** and its type's width here, so a row of many, or of more columns than the 8,060 bytes have room for a null bitmap and offsets of, is Msg 511 where real stores it.
 - **A sparse column set's writes**: `OUTPUT … INTO`, `BULK INSERT` and a bulk load don't write through one (Msg 271 as a computed column); its client metadata reads as real's, `fSparseColumnSet` and updatable ([`tds-endpoint.md`](tds-endpoint.md#type-wire-codec)).
 
 ## EF Core integration
@@ -483,6 +486,7 @@ Widening within the same family (`varchar(50) → varchar(100)`, `int → bigint
 
 Each value then meets the new column as a write does ([`dml.md`](dml.md#writing-a-value-into-a-column), `ConvertForAlteredColumn`, probed 2026-10-01 against SQL Server 2025): only trailing spaces beyond the length are cut silently, a number into a string converts as a `CAST` would (`12345` into `varchar(2)` stores `*`), the Msg 2628 names no value, and under `SET ANSI_WARNINGS OFF` a truncation cuts and an overflow stores NULL without Msg 3606.
 A refused value ends the statement with Msg 3621, the Msg 515 naming the table three-part.
+A column made wider keeps the room it had until the table is rebuilt, so `char(4000)` to `char(5000)` is Msg 1701, the smallest row holding both (probed 2026-12-28).
 A change no `CAST` could make — `date → int`, `int → date`, `int → uniqueidentifier` — is **Msg 206** before any row is read (`Cast.IsIllegalExplicitConversion`).
 
 ### Blockers (Msg 5074)

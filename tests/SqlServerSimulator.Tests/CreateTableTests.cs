@@ -1,3 +1,4 @@
+using System.Globalization;
 namespace SqlServerSimulator;
 
 [TestClass]
@@ -73,6 +74,56 @@ public class CreateTableTests
             Assert.AreEqual(-1, new Simulation().ExecuteNonQuery($"create table t ( {columns} )"));
         else
             _ = new Simulation().AssertSqlError($"create table t ( {columns} )", expected);
+    }
+
+    private static string Columns(int count, string type, string prefix = "c") => string.Join(", ", Enumerable.Range(1, count).Select(i => $"{prefix}{i} {type}"));
+
+    /// <summary>Probed 2026-12-28 against SQL Server 2025; <c>~</c> stands for the columns.</summary>
+    [TestMethod]
+    [DataRow("create table t (~)", 1024, "int", null)]
+    [DataRow("create table t (cs xml column_set for all_sparse_columns, ~)", 1023, "int", null)]
+    [DataRow("create table t (cs xml column_set for all_sparse_columns, ~)", 1024, "int", "c1024 1024 1")]
+    [DataRow("create table t (~)", 1025, "int sparse", "c1025 1024 2")]
+    [DataRow("create table t (id int, cs xml column_set for all_sparse_columns, ~)", 1500, "int sparse", null)]
+    [DataRow("create table t (id int, cs xml column_set for all_sparse_columns, ~)", 29999, "int sparse", "c29999 30000 2")]
+    [DataRow("create table t (id int); alter table t add ~", 1024, "int", "c1024 1024 1")]
+    [DataRow("declare @t table (~)", 1025, "int", "c1025 1024 1")]
+    [DataRow("create type t as table (~)", 1025, "int", "c1025 1024 1")]
+    [DataRow("create table a (~); create table b (x int, y int); select a.*, b.* into t from a, b", 1023, "int", "y 1024 1")]
+    public void ColumnCount_IsLimited(string sql, int count, string type, string? refused)
+    {
+        sql = sql.Replace("~", Columns(count, type), StringComparison.Ordinal);
+        if (refused?.Split(' ') is not [var column, var limit, var state])
+        {
+            _ = new Simulation().ExecuteNonQuery(sql);
+            return;
+        }
+        var error = new Simulation().AssertSqlError(sql, 1702);
+        Assert.AreEqual($"CREATE TABLE failed because column '{column}' in table '{(sql[0] == 'd' ? "@t" : "t")}' exceeds the maximum of {limit} columns.", error.Message);
+        Assert.AreEqual(state, error.State.ToString(CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>The sparse columns take 4 bytes between them in the smallest row, a column made wider its old room too, and a table type and a table variable have such a row as well (probed 2026-12-28 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("create table t (a char(8000), ~)", 800, "int sparse", false)]
+    [DataRow("create table t (a char(8000), ~)", 500, "varchar(10)", true)]
+    [DataRow("create table t (a char(8000), b char(49), c char(1) sparse)", 0, "", false)]
+    [DataRow("create table t (a char(8000), b char(50), c char(1) sparse)", 0, "", true)]
+    [DataRow("create table t (a char(8000), b varchar(9)); alter table t alter column b char(50)", 0, "", false)]
+    [DataRow("create table t (a char(8000), b varchar(9)); alter table t alter column b char(60)", 0, "", true)]
+    [DataRow("create table t (a char(4000)); alter table t alter column a char(5000)", 0, "", true)]
+    [DataRow("create table t (a char(6000)); alter table t alter column a char(5000)", 0, "", false)]
+    [DataRow("create type t as table (a char(8000), b char(53))", 0, "", false)]
+    [DataRow("create type t as table (a char(8000), b char(54))", 0, "", true)]
+    [DataRow("declare @t table (a char(8000), b char(53))", 0, "", false)]
+    [DataRow("declare @t table (a char(8000), b char(54))", 0, "", true)]
+    public void SmallestRow_IsLimited(string sql, int count, string type, bool refused)
+    {
+        sql = sql.Replace("~", Columns(count, type), StringComparison.Ordinal);
+        if (refused)
+            _ = new Simulation().AssertSqlError(sql, 1701);
+        else
+            _ = new Simulation().ExecuteNonQuery(sql);
     }
 
     [TestMethod]

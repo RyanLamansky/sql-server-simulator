@@ -147,6 +147,7 @@ partial class Selection
             };
         }
 
+        Simulation.RejectTooManyColumns(destColumns, targetName.Leaf);
         return identityFunctions > 0 && inheritedIdentity is not null
             ? throw SimulatedSqlException.IdentityFunctionWithInheritedIdentity(targetName.Leaf, inheritedIdentity)
             : destColumns;

@@ -74,6 +74,7 @@ partial class Simulation
         {
             if (!ParseColumnList(context, typeName.Leaf, isTableVariable: false, isTableType: true, heapColumns, pendingKeys, pendingChecks, pendingComputed, pendingIndexes: pendingIndexes))
                 throw SimulatedSqlException.SyntaxErrorNear(context);
+            RejectTooManyColumns(heapColumns, typeName.Leaf, at => pendingComputed.Find(computed => computed.Index == at).Name);
         }
 
         context.MoveNextOptional();
@@ -127,6 +128,7 @@ partial class Simulation
                 isPersisted: pending.Persisted,
                 computedDefinition: pending.Definition);
         }
+        RejectOversizedMinimumRow([.. heapColumns!], typeName.Leaf);
 
         // No CHECK predicate may read a non-persisted computed column —
         // Msg 1764, ahead of the Msg 8141 walk. Same as CREATE TABLE.
