@@ -180,7 +180,16 @@ partial class Simulation
                         break;
                 }
             }
-            catch (SimulatedSqlException error) when (error.Number is 3701 or 3726 or 3729 or 13552 && context.Connection.OpenTryFrames == 0)
+            catch (SimulatedSqlException error) when (error.Number is 3705 or 3716 or 3729 && context.Connection.CurrentTransaction is not null)
+            {
+                // One of another kind, or with something bound to it, ends a
+                // transaction and the batch with it, unless a TRY catches it
+                // (probed 2026-12-28 against SQL Server 2025).
+                var ending = refused is null ? error : SimulatedSqlException.Aggregate([.. refused, error]);
+                ending.EndsDefinitionTransaction = true;
+                throw ending;
+            }
+            catch (SimulatedSqlException error) when (error.Number is 3701 or 3705 or 3716 or 3726 or 3729 or 13552 && context.Connection.OpenTryFrames == 0)
             {
                 (refused ??= []).Add(error);
             }
@@ -204,6 +213,9 @@ partial class Simulation
 
             if (context.Token is not Operator { Character: ',' })
                 break;
+            // These two take one name (probed 2026-12-28 against SQL Server 2025).
+            if (targetKind is DropTargetKind.Type or DropTargetKind.Schema)
+                throw SimulatedSqlException.SyntaxErrorNear(context);
             context.MoveNextRequired();
         }
         return refused is null ? true : throw SimulatedSqlException.Aggregate(refused);

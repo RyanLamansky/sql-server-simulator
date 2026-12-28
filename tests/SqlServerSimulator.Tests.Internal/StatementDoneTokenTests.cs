@@ -166,9 +166,13 @@ public sealed class StatementDoneTokenTests
     [DataRow("drop user nosuchuser; select 1", "ERR 15151", "DONE AA MORE|ERROR 0")]
     [DataRow("alter role nosuchrole add member nosuchuser; select 1", "ERR 15151", "DONE AA MORE|ERROR 0")]
     [DataRow("create synonym nosch.s for dbo.x; select 1", "ERR 2760", "DONE AA MORE|ERROR 0")]
-    [DataRow("drop type nosuchtype; select 1", "ERR 218", "DONE FD MORE|ERROR 0")]
     public void SecurityDdlError_ClosesWithItsOwnDone(string sql, string error, string done)
         => AssertBatch(sql, error, done, "ROWS", "DONE C1 COUNT 1");
+
+    /// <summary>A missing type's error ends the batch with it (probed 2026-12-28 against SQL Server 2025).</summary>
+    [TestMethod]
+    public void DropOfAMissingType_EndsTheBatch()
+        => AssertBatch("drop type nosuchtype; select 1", "ERR 218", "DONE FD ERROR 0");
 
     [TestMethod]
     public void EnableTriggerAtBatchStart_IsNoProcedureCall()

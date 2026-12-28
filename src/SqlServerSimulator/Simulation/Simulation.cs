@@ -3341,8 +3341,10 @@ public sealed partial class Simulation
         if (connection.OpenTryFrames - framesThatCannotCatch > 0)
         {
             // A definition statement's lock timeout leaves a caught
-            // transaction committable.
-            if (!(connection.XactAbort || ex.AbortsAsUnderXactAbort || structuralFailure || arithmeticAbort))
+            // transaction committable, as does a DROP TABLE refused for what
+            // the table is or what refers to it (probed 2026-12-28 against SQL
+            // Server 2025).
+            if (!(connection.XactAbort || ex.AbortsAsUnderXactAbort || (structuralFailure && ex.Number is not (3726 or 3729 or 3705)) || arithmeticAbort))
                 return;
             if (connection.CurrentTransaction is { } doomed)
                 doomed.Doomed = true;
@@ -3355,7 +3357,7 @@ public sealed partial class Simulation
         // 3701 — leaves the batch and the transaction standing as RAISERROR
         // does, unless it is a structural one (probed 2026-10-02 against SQL
         // Server 2025); caught, it dooms the transaction like any other.
-        if (ex.RaisedByRaiserror || (ex.Class == 11 && !structuralFailure && !ex.AbortsAsUnderXactAbort))
+        if (ex.RaisedByRaiserror || (ex.Class == 11 && !structuralFailure && !definitionAbort && !ex.AbortsAsUnderXactAbort))
             return;
         ex.XactAbortPromoted = true;
         if (ex.DoomsWhenUncaught && connection.CurrentTransaction is { } doomedAtEnd)

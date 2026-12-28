@@ -1351,11 +1351,12 @@ partial class SimulatedSqlException
 
     /// <summary>
     /// Mimics SQL Server error 218: <c>DROP TYPE</c> targeted a name that
-    /// doesn't exist (suppressed by <c>IF EXISTS</c>). Probe-confirmed
-    /// against SQL Server 2025.
+    /// doesn't exist (suppressed by <c>IF EXISTS</c>). It ends the batch and
+    /// its transaction, or dooms one whose <c>TRY</c> catches it (probed
+    /// 2026-12-28 against SQL Server 2025).
     /// </summary>
     internal static SimulatedSqlException TypeDoesNotExist(string fullName) =>
-        new($"Could not find the type '{fullName}'. Either it does not exist or you do not have the necessary permission.", 218, 16, 1);
+        new($"Could not find the type '{fullName}'. Either it does not exist or you do not have the necessary permission.", 218, 16, 1) { AbortsAsUnderXactAbort = true };
 
     /// <summary>
     /// Mimics SQL Server error 3732: <c>DROP TYPE</c> targeted a type that is
