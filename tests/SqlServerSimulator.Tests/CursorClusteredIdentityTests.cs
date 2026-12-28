@@ -286,4 +286,58 @@ public sealed class CursorClusteredIdentityTests
         _ = sim.ExecuteNonQuery($"delete t where id = {deleted}");
         AreEqual("3 6", reader.CreateCommand("declare @i int, @s varchar(50) = ''; fetch c into @i; while @@fetch_status <> -1 begin set @s += iif(@@fetch_status = 0, concat(' ', @i), ' -'); fetch c into @i end; select ltrim(@s)").ExecuteScalar());
     }
+
+    /// <summary>
+    /// A keyset's row is still there where another session has rewritten it in
+    /// its place, giving it another among its key's rows: to a snapshot
+    /// whatever became of the write, and to a locking read once it is undone
+    /// (probed 2026-12-28 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("snapshot", "", "1 2 3")]
+    [DataRow("snapshot", "commit", "1 2 3")]
+    [DataRow("read committed", "rollback", "1 2 3")]
+    [DataRow("read committed", "commit", "1 - 3")]
+    public void KeysetCursor_FindsARowGivenItsOwnKey(string level, string end, string expected)
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("alter database current set allow_snapshot_isolation on");
+        _ = sim.ExecuteNonQuery("create table t (k int not null, id int not null, index cx clustered (k)); insert t values (1, 1), (1, 2), (1, 3)");
+        using var reader = sim.CreateOpenConnection();
+        using var writer = sim.CreateOpenConnection();
+        _ = reader.CreateCommand($"set transaction isolation level {level}; begin tran; declare c cursor global keyset for select id from t; open c").ExecuteNonQuery();
+        _ = writer.CreateCommand($"begin tran; update t set k = k where id = 2; {end}").ExecuteNonQuery();
+        AreEqual(expected, reader.CreateCommand(FetchAll).ExecuteScalar());
+    }
+
+    private const string FetchAll = "declare @i int, @s varchar(50) = ''; fetch c into @i; while @@fetch_status <> -1 begin set @s += iif(@@fetch_status = 0, concat(' ', @i), ' -'); fetch c into @i end; select ltrim(@s)";
+
+    /// <summary>
+    /// A write a snapshot sees gives the row another identity to it as to any
+    /// other read, its own write or another session's committed one, however
+    /// its key came out (probed 2026-12-28 against SQL Server 2025), and a
+    /// later write it doesn't see changes nothing of that.
+    /// </summary>
+    [TestMethod]
+    [DataRow("read committed", "update t set k = k where id = 2", "")]
+    [DataRow("read committed", "update t set k = 9 where id = 2; update t set k = 1 where id = 2", "")]
+    [DataRow("read committed", "", "update t set k = k where id = 2")]
+    [DataRow("snapshot", "update t set k = k where id = 2", "")]
+    [DataRow("snapshot", "", "update t set k = k where id = 2")]
+    public void KeysetCursor_MissesARowASnapshotSeesRewritten(string level, string others, string own)
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("alter database current set allow_snapshot_isolation on");
+        _ = sim.ExecuteNonQuery("alter database current set read_committed_snapshot on");
+        _ = sim.ExecuteNonQuery("create table t (k int not null, id int not null, index cx clustered (k)); insert t values (1, 1), (1, 2), (1, 3)");
+        using var reader = sim.CreateOpenConnection();
+        using var writer = sim.CreateOpenConnection();
+        _ = reader.CreateCommand("declare c cursor global keyset for select id from t; open c").ExecuteNonQuery();
+        if (others.Length > 0)
+            _ = writer.CreateCommand(others).ExecuteNonQuery();
+        _ = reader.CreateCommand($"set transaction isolation level {level}; begin tran; declare @n int = (select count(*) from t); {own}").ExecuteNonQuery();
+        if (own.Length == 0)
+            _ = writer.CreateCommand("begin tran; update t set k = k where id = 3").ExecuteNonQuery();
+        AreEqual("1 - 3", reader.CreateCommand(FetchAll).ExecuteScalar());
+    }
 }

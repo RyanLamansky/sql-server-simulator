@@ -1152,8 +1152,20 @@ internal sealed partial class Selection
         var counts = batch.Connection.StatementIo?.Touch(table);
         var lastPage = -1;
         var filter = RowSecurity.For(batch, table) is { Filter: { } predicate } ? SecurityPredicateRunner.For(batch, predicate) : null;
-        if (read.RowAt(address, null, byKey: true) is { } atAddress && IsMembersRow(table, identity, atAddress, address, member, entry))
-            return Found(address, atAddress);
+        byte[]? atAddress;
+        int sequence;
+        do
+        {
+            batch.ThrowIfCancelled();
+            sequence = table.Heap.WriteSequence;
+            atAddress = read.RowAt(address, null, byKey: true);
+            if (atAddress is not null && IsMembersRow(table, identity, atAddress, address, member, entry, read.Snapshot is not null))
+                return Found(address, atAddress);
+            // The uniquifier is read past the lock that vouched for the row: a
+            // write moving it among its key's rows since, which may yet be
+            // undone, makes it look another's, so the two are read again.
+        }
+        while (identity.Uniquified && atAddress is not null && table.Heap.WriteSequence != sequence);
         // A uniquified key, and an address, name the address alone.
         if (identity is not { Ordinals: not null, Uniquified: false })
             return null;
@@ -1192,25 +1204,28 @@ internal sealed partial class Selection
     /// is the member's at identity entry <paramref name="entry"/>, as
     /// <see cref="CursorIdentityMatches"/> matches one: by its key, completed
     /// by its uniquifier and address for a non-unique clustered key, or by
-    /// its address alone.
+    /// its address alone. A row <paramref name="versioned"/> may be an older
+    /// version, whose uniquifier is its own.
     /// </summary>
-    private static bool IsMembersRow(HeapTable table, CursorIdentityKey identity, byte[] bytes, (int Page, int Slot) address, CursorRow member, int entry)
+    private static bool IsMembersRow(HeapTable table, CursorIdentityKey identity, byte[] bytes, (int Page, int Slot) address, CursorRow member, int entry, bool versioned = false)
     {
         var ordinals = identity.Ordinals;
+        if (identity.Uniquified)
+            RaceSchedule.Point(table.Heap);
         if (ordinals is null || identity.Uniquified)
         {
             if (!Nullable.Equals(member.Rids[entry], address)
-                || (identity.Uniquified && table.Heap.UniquifierOf(address) != member.Uniquifiers[entry]))
+                || (identity.Uniquified && (versioned ? VersionStore.UniquifierOf(table, address, bytes) : table.Heap.UniquifierOf(address)) != member.Uniquifiers[entry]))
             {
                 return false;
             }
             if (ordinals is null)
                 return true;
         }
-        var live = new SqlValue[ordinals.Length];
+        var key = new SqlValue[ordinals.Length];
         for (var k = 0; k < ordinals.Length; k++)
-            live[k] = RowDecoder.DecodeColumn(table.StoredColumns, bytes, ordinals[k], table.Heap);
-        return CompareKeyTuples(live, member.IdentityKeys[entry]!) == 0;
+            key[k] = RowDecoder.DecodeColumn(table.StoredColumns, bytes, ordinals[k], table.Heap);
+        return CompareKeyTuples(key, member.IdentityKeys[entry]!) == 0;
     }
 
     /// <summary>
@@ -1916,7 +1931,9 @@ internal sealed partial class Selection
                     _ = (scan.InFlight ??= []).Add(scan.Bytes.Count);
                 scan.Bytes.Add(bytes);
                 scan.Rids.Add((page, slot));
-                scan.Uniquifiers.Add(uniquified ? batch.UniquifierToListBy(table, (page, slot), inFlight) : 0);
+                scan.Uniquifiers.Add(!uniquified ? 0
+                    : read.Snapshot is not null ? VersionStore.UniquifierOf(table, (page, slot), bytes)
+                    : batch.UniquifierToListBy(table, (page, slot), inFlight));
                 if (ordinals is not { } keyOrdinals)
                 {
                     scan.IdentityKeys.Add(null);

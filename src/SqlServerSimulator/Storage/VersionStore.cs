@@ -166,6 +166,7 @@ internal static class VersionStore
                     Xmin = oldChain?.LiveXmin ?? 0,
                     Xmax = PendingXmax,
                     Next = oldChain?.Head,
+                    Uniquifier = table.Heap.UniquifierOf(oldRidValue),
                     ReclaimColumns = table.Heap.ReclaimColumns,
                     Heap = table.Heap,
                     LobSet = table.Heap.LobSet,
@@ -767,6 +768,24 @@ internal static class VersionStore
 
     /// <summary>The committed version of the row a snapshot at <paramref name="snapshotXid"/> reads from <paramref name="chain"/>'s history, or null when it holds none for it.</summary>
     internal static byte[]? VersionAt(RowVersionChain chain, long snapshotXid) => WalkHistory(chain.Head, snapshotXid);
+
+    /// <summary>
+    /// The uniquifier the row at <paramref name="rid"/> had as the version
+    /// <paramref name="payload"/>, the very bytes a snapshot read returned: an
+    /// older one's own, or the live row's.
+    /// </summary>
+    internal static long UniquifierOf(HeapTable table, (int Page, int Slot) rid, byte[] payload)
+    {
+        if (table.Heap.Uniquifiers is not null && table.Heap.RowVersions.TryGetValue(rid, out var chain))
+        {
+            for (var version = chain.Head; version is not null; version = version.Next)
+            {
+                if (ReferenceEquals(version.Payload, payload))
+                    return version.Uniquifier;
+            }
+        }
+        return table.Heap.UniquifierOf(rid);
+    }
 
     private static byte[]? WalkHistory(HistoricalVersion? head, long snapshotXid)
     {

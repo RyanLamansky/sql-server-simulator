@@ -1737,6 +1737,9 @@ internal sealed class HistoricalVersion
     internal long Xmax;
     internal HistoricalVersion? Next;
 
+    /// <summary>The row's <see cref="Heap.Uniquifiers"/> entry while this was its live version.</summary>
+    internal long Uniquifier;
+
     /// <summary>
     /// The heap's <see cref="Heap.ReclaimColumns"/> when the payload was
     /// captured: the layout its off-row chains are found by when the version
