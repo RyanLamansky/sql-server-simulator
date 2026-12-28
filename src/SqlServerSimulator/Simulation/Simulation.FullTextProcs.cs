@@ -147,7 +147,7 @@ partial class Simulation
         var database = RequireFullTextEnabled(batch, calledAs, line: 8);
         var (only, elsewhere) = values[0].IsNull ? (null, false) : FindFullTextHelpTable(batch, calledAs, values[0].AsString, missingLine: 22, viewLine: 29);
         var columnName = values[1].IsNull ? null : values[1].AsString;
-        if (only is not null && columnName is not null && !Array.Exists(only.Columns, column => database.Collation.Equals(column.Name, columnName)))
+        if (only is not null && columnName is not null && !Array.Exists(only.Columns, column => only.Names.Equals(column.Name, columnName)))
             throw AtSystemProcedureLine(calledAs, SimulatedSqlException.NoTableWithColumn(values[0].AsString, columnName), 40);
 
         var rows = new List<SqlValue[]>();

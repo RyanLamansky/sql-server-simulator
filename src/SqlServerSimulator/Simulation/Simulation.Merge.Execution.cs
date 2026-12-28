@@ -392,7 +392,7 @@ partial class Simulation
                 return false;
             for (var i = 0; i < sourceView!.OutputColumns.Length; i++)
             {
-                if (!context.Batch.CurrentDatabase.Collation.Equals(sourceView.OutputColumns[i].Name, leaf))
+                if (!sourceView.Names.Equals(sourceView.OutputColumns[i].Name, leaf))
                     continue;
                 value = targetValues is not null && viewRowOf.TryGetValue(targetValues, out var viewRow)
                     ? viewRow[i]
@@ -415,7 +415,7 @@ partial class Simulation
             if (context.Batch.CurrentDatabase.Collation.Equals(name.ImmediateQualifier, targetAlias)
                 || context.Batch.CurrentDatabase.Collation.Equals(name.ImmediateQualifier, defaultTargetName))
             {
-                if (TryLookupTargetColumn(context.Batch.CurrentDatabase.Collation, name.Leaf, destinationTable, sourceView, out var targetOrdinal, out var targetType))
+                if (TryLookupTargetColumn(name.Leaf, destinationTable, sourceView, out var targetOrdinal, out var targetType))
                     return targetValues is null ? SqlValue.Null(targetType) : ReadTargetColumn(targetValues, targetOrdinal);
                 if (TryReadDerivedTargetColumn(targetValues, name.Leaf, out var derived))
                     return derived;
@@ -424,7 +424,7 @@ partial class Simulation
                 return sourceValues is null ? SqlValue.Null(sourceSchema[sourceOrdinal]) : ReadMergeSourceValue(sourceValues, sourceOrdinal, sourceDeferred, context.Batch);
             if (name.Count == 1)
             {
-                if (TryLookupTargetColumn(context.Batch.CurrentDatabase.Collation, name.Leaf, destinationTable, sourceView, out var targetOrdinal, out var targetType))
+                if (TryLookupTargetColumn(name.Leaf, destinationTable, sourceView, out var targetOrdinal, out var targetType))
                     return targetValues is null ? SqlValue.Null(targetType) : ReadTargetColumn(targetValues, targetOrdinal);
                 if (TryReadDerivedTargetColumn(targetValues, name.Leaf, out var derived))
                     return derived;
@@ -2082,7 +2082,7 @@ partial class Simulation
         {
             if (collation.Equals(name.ImmediateQualifier, targetAlias) || collation.Equals(name.ImmediateQualifier, defaultTargetName))
             {
-                if (TryLookupTargetColumn(collation, name.Leaf, destinationTable, sourceView, out ordinal, out type))
+                if (TryLookupTargetColumn(name.Leaf, destinationTable, sourceView, out ordinal, out type))
                 {
                     isTarget = true;
                     return true;
@@ -2095,7 +2095,7 @@ partial class Simulation
             }
             if (name.Count == 1)
             {
-                if (TryLookupTargetColumn(collation, name.Leaf, destinationTable, sourceView, out ordinal, out type))
+                if (TryLookupTargetColumn(name.Leaf, destinationTable, sourceView, out ordinal, out type))
                 {
                     isTarget = true;
                     return true;

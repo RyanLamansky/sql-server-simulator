@@ -79,7 +79,7 @@ partial class DatabaseImage
     /// <summary>The placement <paramref name="image"/> names on <paramref name="table"/>, null for none.</summary>
     private static PartitionPlacement? Placement(Database database, HeapTable table, PlacementImage image) =>
         image.SchemeName is { } scheme && image.ColumnName is { } column
-            ? new PartitionPlacement(database.PartitionSchemes[scheme], Array.Find(table.Columns, candidate => database.Collation.Equals(candidate.Name, column))
+            ? new PartitionPlacement(database.PartitionSchemes[scheme], Array.Find(table.Columns, candidate => table.Names.Equals(candidate.Name, column))
                 ?? throw new InvalidOperationException($"RESTORE didn't recreate the partitioning column '{column}'."))
             : null;
 

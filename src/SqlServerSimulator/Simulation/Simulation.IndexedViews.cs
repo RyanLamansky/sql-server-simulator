@@ -110,7 +110,7 @@ partial class Simulation
             // View row bytes are encoded in OutputColumns order, so the output
             // ordinal doubles as both the storage ordinal (decode) and the
             // column ordinal (sys.index_columns.column_id = ordinal + 1).
-            var ordinal = ResolveViewOutputOrdinal(collation, view, keyColumns[i].Name);
+            var ordinal = ResolveViewOutputOrdinal(view, keyColumns[i].Name);
             // A float or real key column has to read a column straight;
             // computed, it is Msg 1901 (probed 2026-10-04 against SQL Server
             // 2025).
@@ -122,7 +122,7 @@ partial class Simulation
         var resolvedIncludeOrdinals = new int[includeColumnNames.Count];
         for (var i = 0; i < includeColumnNames.Count; i++)
         {
-            var ordinal = ResolveViewOutputOrdinal(collation, view, includeColumnNames[i]);
+            var ordinal = ResolveViewOutputOrdinal(view, includeColumnNames[i]);
             resolvedIncludeColumns[i] = ordinal;
             resolvedIncludeOrdinals[i] = ordinal;
         }
@@ -173,11 +173,11 @@ partial class Simulation
         view.BaseColumnOrdinals.Length > ordinal ? view.BaseColumnOrdinals[ordinal] >= 0
             : view.DerivedOutputColumns is { } derived && derived.Length > ordinal && !derived[ordinal];
 
-    private static int ResolveViewOutputOrdinal(Collation collation, View view, string columnName)
+    private static int ResolveViewOutputOrdinal(View view, string columnName)
     {
         for (var i = 0; i < view.OutputColumns.Length; i++)
         {
-            if (collation.Equals(view.OutputColumns[i].Name, columnName))
+            if (view.Names.Equals(view.OutputColumns[i].Name, columnName))
                 return i;
         }
         throw SimulatedSqlException.IndexColumnMissing(columnName);

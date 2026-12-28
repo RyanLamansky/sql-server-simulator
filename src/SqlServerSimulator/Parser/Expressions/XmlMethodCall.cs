@@ -260,7 +260,7 @@ internal sealed class XmlMethodCall : Expression
             type = sourceIndex >= 0 ? sources[sourceIndex].Columns[columnIndex].Type
                 : EnclosingColumnType(column, context)
                 ?? throw (column.ImmediateQualifier is { } qualifier
-                    && !Array.Exists(sources, source => source.Qualifier is { } written && BuiltInToken.Equals(written, qualifier))
+                    && !Array.Exists(sources, source => source.IsNamedBy(column))
                     ? SimulatedSqlException.ColumnPrefixDoesNotMatch(qualifier)
                     : SimulatedSqlException.InvalidColumnName(column));
         }

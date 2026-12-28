@@ -872,7 +872,10 @@ partial class Simulation
             objectId: outerBatch.CurrentDatabase.AllocateObjectId(),
             schemaId: Database.DboSchemaId,
             createDate: outerBatch.CurrentStatement.UtcNow,
-            isTableVariable: true);
+            isTableVariable: true)
+        {
+            StandInNames = outerBatch.CurrentDatabase.Collation,
+        };
         EncodePseudoRows(pseudo, pseudo.Heap, rows, reversed);
         return pseudo;
     }

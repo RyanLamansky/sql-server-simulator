@@ -429,7 +429,7 @@ internal sealed partial class Selection
             {
                 for (var j = 0; j < outputColumnNames.Length; j++)
                 {
-                    if (BuiltInToken.Equals(outputColumnNames[j], name.Leaf))
+                    if (name.LeafIs(outputColumnNames[j]))
                         return currentProjected[j];
                 }
             }
@@ -451,7 +451,7 @@ internal sealed partial class Selection
             {
                 if (item.IsOrdinal
                     || (item is { MayNameAlias: true, Expr: { } written } && UnwrapParentheses(written) is Reference { ReferencedName: { ImmediateQualifier: null } name }
-                        && Array.Exists(outputColumnNames, output => BuiltInToken.Equals(output, name.Leaf))))
+                        && Array.Exists(outputColumnNames, output => name.LeafIs(output))))
                 {
                     return null;
                 }

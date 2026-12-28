@@ -345,7 +345,7 @@ partial class Simulation
         {
             for (var k = 0; k < table.Columns.Length; k++)
             {
-                if (batch.CurrentDatabase.Collation.Equals(table.Columns[k].Name, reference.Leaf))
+                if (table.Names.Equals(table.Columns[k].Name, reference.Leaf))
                     return rowValues[k];
             }
             throw SimulatedSqlException.InvalidColumnName(reference);
@@ -539,7 +539,7 @@ partial class Simulation
         {
             for (var k = 0; k < destinationTable.Columns.Length; k++)
             {
-                if (batch.CurrentDatabase.Collation.Equals(destinationTable.Columns[k].Name, reference.Leaf))
+                if (destinationTable.Names.Equals(destinationTable.Columns[k].Name, reference.Leaf))
                     return rowValues[k];
             }
             throw SimulatedSqlException.InvalidColumnName(reference);

@@ -422,5 +422,5 @@ partial class Simulation
     /// never written.
     /// </summary>
     private static HeapTable ViewShapedTable(BatchContext batch, View view, HeapColumn[] columns) =>
-        new(view.Name, columns, objectId: 0, createDate: batch.CurrentStatement.UtcNow, isTableVariable: true);
+        new(view.Name, columns, objectId: 0, createDate: batch.CurrentStatement.UtcNow, isTableVariable: true) { StandInNames = view.Names };
 }

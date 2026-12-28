@@ -157,7 +157,7 @@ partial class Simulation
                     ? SimulatedSqlException.SensitivityObjectNotATable(tableName.Leaf)
                     : SimulatedSqlException.SensitivityTableNotFound(tableName.Leaf);
             }
-            var column = Array.Find(table.Columns, candidate => batch.CurrentDatabase.Collation.Equals(candidate.Name, name.Leaf))
+            var column = Array.Find(table.Columns, candidate => table.Names.Equals(candidate.Name, name.Leaf))
                 ?? throw SimulatedSqlException.SensitivityColumnNotFound(name.Leaf, table.Name);
             if (column.Computed is not null)
                 throw SimulatedSqlException.SensitivityOfComputedColumn(column.Name);

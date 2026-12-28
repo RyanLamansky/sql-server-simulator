@@ -503,7 +503,7 @@ partial class Simulation
         HashSet<int>? columns = null;
         foreach (var name in assignedColumns ?? [])
         {
-            if (IndexOfViewOutputColumn(batch.CurrentDatabase.Collation, view, name) is >= 0 and var ordinal)
+            if (IndexOfViewOutputColumn(view, name) is >= 0 and var ordinal)
                 _ = (columns ??= []).Add(ordinal);
         }
         if (view.CalledFunction is { } called)
@@ -692,7 +692,7 @@ partial class Simulation
         {
             for (var v = 0; v < view.OutputColumns.Length; v++)
             {
-                if (batch.CurrentDatabase.Collation.Equals(view.OutputColumns[v].Name, name.Leaf))
+                if (view.Names.Equals(view.OutputColumns[v].Name, name.Leaf))
                 {
                     var baseOrd = view.BaseColumnOrdinals[v];
                     return viewRow is not null ? viewRow[v]
@@ -706,10 +706,10 @@ partial class Simulation
         }
         for (var k = 0; k < table.Columns.Length; k++)
         {
-            if (batch.CurrentDatabase.Collation.Equals(table.Columns[k].Name, name.Leaf))
+            if (table.Names.Equals(table.Columns[k].Name, name.Leaf))
                 return Base(k);
         }
-        return RowLocator.IsLocatorName(name) ? ReadTargetRowLocator(batch, table, row, address, name)
+        return RowLocator.IsLocatorName(name) ? ReadTargetRowLocator(table, row, address, name)
             : GraphColumns.FindPseudoColumn(table, name) is var pseudo and >= 0 ? row[pseudo]
             : HeapColumn.FindKeyPseudoColumn(table.Columns, name) is var key and >= 0 ? row[key]
             : throw SimulatedSqlException.InvalidColumnName(name);
@@ -788,10 +788,10 @@ partial class Simulation
                 if (ReferenceEquals(known, leaf))
                     return at;
             }
-            var collation = this.batch.CurrentDatabase.Collation;
+            var names = this.view?.Names ?? this.table.Names;
             var ordinal = this.view is null
-                ? Array.FindIndex(this.table.Columns, column => collation.Equals(column.Name, leaf))
-                : Array.FindIndex(this.view.OutputColumns, column => collation.Equals(column.Name, leaf)) is >= 0 and var output ? this.view.BaseColumnOrdinals[output] : -1;
+                ? Array.FindIndex(this.table.Columns, column => names.Equals(column.Name, leaf))
+                : Array.FindIndex(this.view.OutputColumns, column => names.Equals(column.Name, leaf)) is >= 0 and var output ? this.view.BaseColumnOrdinals[output] : -1;
             // A name some expression spells afresh for every row isn't kept.
             if (this.names.Length < 64)
                 this.names = [.. this.names, (leaf, ordinal)];
@@ -804,14 +804,14 @@ partial class Simulation
     /// visiting — a <c>TEXTPTR</c> in its <c>SET</c> or <c>WHERE</c>, or the
     /// row's address.
     /// </summary>
-    private static SqlValue ReadTargetRowLocator(BatchContext batch, HeapTable table, SqlValue[] row, (int Page, int Slot) address, MultiPartName name)
+    private static SqlValue ReadTargetRowLocator(HeapTable table, SqlValue[] row, (int Page, int Slot) address, MultiPartName name)
     {
         if (name.Leaf[0] == RowLocator.AddressMarker)
             return SqlValue.FromInt64(RowLocator.Pack(address));
         var leaf = name.Leaf[1..];
         for (var k = 0; k < table.Columns.Length; k++)
         {
-            if (batch.CurrentDatabase.Collation.Equals(table.Columns[k].Name, leaf))
+            if (table.Names.Equals(table.Columns[k].Name, leaf))
                 return LegacyTextPointer.For(table, k, address, row[k]);
         }
         throw SimulatedSqlException.InvalidColumnName(name.WithLeaf(leaf));

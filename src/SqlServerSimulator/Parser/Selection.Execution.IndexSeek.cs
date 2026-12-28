@@ -1062,6 +1062,7 @@ internal sealed partial class Selection
             source.StorageOrdinals, source.LobStore, rows, source.LateralPlan,
             source.BackingTable, source.BackingView, unaliasedName: source.UnaliasedName)
         {
+            ColumnNaming = source.ColumnNaming,
             Seeks = seeks,
             SeekOrdinals = seekOrdinals,
             SeekIsEquality = equality,
@@ -6299,7 +6300,10 @@ internal sealed partial class Selection
             storedSchema: table.StoredColumns,
             storageOrdinals: table.StorageOrdinals,
             lobStore: table.Heap,
-            rows: []);
+            rows: [])
+        {
+            ColumnNaming = table.CaseSensitiveNames,
+        };
     }
 
     // The mutation analogue of MaterializeWithLockChecks: dedup + tombstone-skip

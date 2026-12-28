@@ -205,7 +205,7 @@ partial class Simulation
             throw SimulatedSqlException.HistoryTableColumnChange("ADD", null, QualifyTableName(table, context.Batch.DatabaseFor(table)));
         var heapColumns = added.HeapColumns;
         var pendingChecks = added.PendingChecks;
-        var collation = context.Batch.CurrentDatabase.Collation;
+        var collation = table.Names;
         var tableIsEmpty = true;
         foreach (var _ in table.Heap.EnumerateRows())
         {
@@ -742,7 +742,7 @@ partial class Simulation
             var ordinal = -1;
             for (var i = 0; i < table.Columns.Length; i++)
             {
-                if (context.Batch.CurrentDatabase.Collation.Equals(table.Columns[i].Name, name))
+                if (table.Names.Equals(table.Columns[i].Name, name))
                 {
                     ordinal = i;
                     break;
@@ -771,7 +771,7 @@ partial class Simulation
         // depends on them there blocks the drop as well — the cleanup index on
         // the period pair, say (probed 2026-10-04 against SQL Server 2025).
         var history = table.SystemVersioning;
-        var historyOrdinals = history is null ? null : HistoryOrdinalsFor(table, history, toDropOrdinals, context.Batch.CurrentDatabase.Collation);
+        var historyOrdinals = history is null ? null : HistoryOrdinalsFor(table, history, toDropOrdinals);
         RejectColumnDropBlockers(context, table, toDropOrdinals);
         if (history is not null)
             RejectColumnDropBlockers(context, history, historyOrdinals!);
@@ -797,12 +797,12 @@ partial class Simulation
     /// <paramref name="table"/> at <paramref name="ordinals"/>, matched by name
     /// as the versioning link's shape check matched them.
     /// </summary>
-    private static List<int> HistoryOrdinalsFor(HeapTable table, HeapTable history, List<int> ordinals, Collation collation)
+    private static List<int> HistoryOrdinalsFor(HeapTable table, HeapTable history, List<int> ordinals)
     {
         var mapped = new List<int>(ordinals.Count);
         foreach (var ordinal in ordinals)
         {
-            var match = Array.FindIndex(history.Columns, column => collation.Equals(column.Name, table.Columns[ordinal].Name));
+            var match = Array.FindIndex(history.Columns, column => history.Names.Equals(column.Name, table.Columns[ordinal].Name));
             if (match >= 0)
                 mapped.Add(match);
         }
@@ -1119,7 +1119,7 @@ partial class Simulation
         var ordinal = -1;
         for (var i = 0; i < table.Columns.Length; i++)
         {
-            if (context.Batch.CurrentDatabase.Collation.Equals(table.Columns[i].Name, columnName))
+            if (table.Names.Equals(table.Columns[i].Name, columnName))
             {
                 ordinal = i;
                 break;
@@ -1318,7 +1318,7 @@ partial class Simulation
             // with Msg 515 naming the history table (probed 2026-10-04 against
             // SQL Server 2025).
             if (table.SystemVersioning is { } history
-                && Array.FindIndex(history.Columns, column => context.Batch.CurrentDatabase.Collation.Equals(column.Name, existingCol.Name)) is >= 0 and var historyOrdinal)
+                && Array.FindIndex(history.Columns, column => history.Names.Equals(column.Name, existingCol.Name)) is >= 0 and var historyOrdinal)
             {
                 AlterHistoryColumn(context, history, historyOrdinal, newColumn);
             }
@@ -1390,7 +1390,7 @@ partial class Simulation
         bool includedColumnsBlock = true, bool includeStatistics = false, bool includeFilterStatistics = false, bool includeFilterIndexes = false,
         bool includePrimaryKey = true, bool includeUniqueKeys = true, bool includeForeignKeys = true)
     {
-        var collation = database.Collation;
+        var collation = table.Names;
         var blockers = new List<(string Name, SimulatedSqlException.AlterColumnBlockerKind Kind, int Rank, int ObjectId)>();
         var storageOrdinal = table.StorageOrdinals[ordinal];
         const SimulatedSqlException.AlterColumnBlockerKind objectKind = SimulatedSqlException.AlterColumnBlockerKind.Object;
@@ -1778,7 +1778,7 @@ partial class Simulation
             throw SimulatedSqlException.CannotFindObjectForAlterTable(tableName.ToString());
 
         HeapColumn? found = null;
-        var collation = context.Batch.CurrentDatabase.Collation;
+        var collation = table.Names;
         foreach (var candidate in table.Columns)
         {
             if (collation.Equals(candidate.Name, columnName))

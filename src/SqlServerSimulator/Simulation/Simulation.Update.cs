@@ -140,7 +140,7 @@ partial class Simulation
         var savedOuterTypeResolver = context.OuterTypeResolver;
         if ((leadingView?.OutputColumns ?? leadingTable?.Columns) is { } scopeColumns && !joinedView)
         {
-            context.OuterTypeResolver = UpdateTargetTypeResolver(context.CurrentDatabase, leadingIdent, scopeColumns, savedOuterTypeResolver, context.TargetReads);
+            context.OuterTypeResolver = UpdateTargetTypeResolver(context.CurrentDatabase, leadingIdent, scopeColumns, leadingTable?.Names ?? leadingView?.Names ?? context.CurrentDatabase.Collation, savedOuterTypeResolver, context.TargetReads);
             if (preParsedFrom is { } tableFrom)
                 context.OuterTypeResolver = Selection.ColumnTypeResolverFor([.. tableFrom.Sources], context.OuterTypeResolver);
         }
@@ -456,7 +456,7 @@ partial class Simulation
             methodName,
             context,
             resolver is null ? null : name => resolver(XmlDml.ColumnNameOf(name)),
-            XmlSchemaCollectionOf(context, targetTable, columnName),
+            XmlSchemaCollectionOf(targetTable, columnName),
             // The alias form names its target through the FROM clause, which
             // parses after this SET list — so neither the schema collection nor
             // the object name real's diagnostics carry is knowable here, and
@@ -483,7 +483,7 @@ partial class Simulation
         foreach (var (columnName, expr) in rawAssignments)
         {
             if (expr is XmlModify mutator && columnName is not null)
-                mutator.BindDeferredDml(context, XmlSchemaCollectionOf(context, table, columnName), $"{writtenTargetName}.{columnName}");
+                mutator.BindDeferredDml(context, XmlSchemaCollectionOf(table, columnName), $"{writtenTargetName}.{columnName}");
         }
     }
 
@@ -504,7 +504,7 @@ partial class Simulation
     {
         if (targetTable is null || !context.Simulation.EnableClr)
             return null;
-        var collation = context.CurrentDatabase.Collation;
+        var collation = targetTable.Names;
         foreach (var column in targetTable.Columns)
         {
             if (collation.Equals(column.Name, columnName))
@@ -595,7 +595,7 @@ partial class Simulation
     {
         if (targetTable is not null)
         {
-            var collation = context.CurrentDatabase.Collation;
+            var collation = targetTable.Names;
             foreach (var column in targetTable.Columns)
             {
                 if (collation.Equals(column.Name, columnName))
@@ -627,11 +627,11 @@ partial class Simulation
     /// untyped — or when the statement is the alias form, whose target the FROM
     /// clause only names after the SET list has parsed.
     /// </summary>
-    private static Schemas.XmlSchemaCollection? XmlSchemaCollectionOf(ParserContext context, HeapTable? targetTable, string columnName)
+    private static Schemas.XmlSchemaCollection? XmlSchemaCollectionOf(HeapTable? targetTable, string columnName)
     {
         if (targetTable is null)
             return null;
-        var collation = context.CurrentDatabase.Collation;
+        var collation = targetTable.Names;
         foreach (var column in targetTable.Columns)
         {
             if (collation.Equals(column.Name, columnName))
@@ -662,11 +662,11 @@ partial class Simulation
         // column it reads (probed 2026-09-27 against SQL Server 2025).
         var setMasks = UpdateSetMasks(context.Batch, assignments, name =>
             sourceView is not null
-                ? Array.FindIndex(sourceView.OutputColumns, column => context.Batch.CurrentDatabase.Collation.Equals(column.Name, name.Leaf)) is var v and >= 0
+                ? Array.FindIndex(sourceView.OutputColumns, column => sourceView.Names.Equals(column.Name, name.Leaf)) is var v and >= 0
                     && sourceView.BaseColumnOrdinals[v] is var baseOrdinal and >= 0
                     ? DataMask.ForTableColumn(table, baseOrdinal)
                     : null
-                : Array.FindIndex(table.Columns, column => context.Batch.CurrentDatabase.Collation.Equals(column.Name, name.Leaf)) is var k and >= 0
+                : Array.FindIndex(table.Columns, column => table.Names.Equals(column.Name, name.Leaf)) is var k and >= 0
                     ? DataMask.ForTableColumn(table, k)
                     : null);
 
@@ -679,7 +679,7 @@ partial class Simulation
         RejectColumnSetBesideSparse(table, assignments);
         BindSetValues(context.Batch, table, assignments, targetTypeResolver, name =>
             sourceView is null
-            && Array.FindIndex(table.Columns, column => context.Batch.CurrentDatabase.Collation.Equals(column.Name, name.Leaf)) is var n and >= 0
+            && Array.FindIndex(table.Columns, column => table.Names.Equals(column.Name, name.Leaf)) is var n and >= 0
             && table.Columns[n].SpelledNumeric);
 
         BooleanExpression? where = null;
@@ -780,7 +780,7 @@ partial class Simulation
         RowSecurity.NoteWrite(context.Batch, table);
         var setMasks = DataMasking.Applying(context.Batch, plan.SetMasks);
         var enforceConstraints = !ReplacedByInsteadOfTrigger(context.Batch, table, sourceView);
-        var onBase = OnBaseColumns(context.Batch, table, where, sourceView, out var wholeOnBase);
+        var onBase = OnBaseColumns(table, where, sourceView, out var wholeOnBase);
         if (positionedCursor is null)
             Selection.SettleSerializableWriteFence(table, onBase, serializableHint, context.Batch);
 
@@ -1578,7 +1578,7 @@ partial class Simulation
     /// sought through a view, a CTE and a derived table meets a conflict under
     /// <c>SNAPSHOT</c> as one sought in the table does).
     /// </summary>
-    private static BooleanExpression? OnBaseColumns(BatchContext batch, HeapTable table, BooleanExpression? where, View? view, out bool whole)
+    private static BooleanExpression? OnBaseColumns(HeapTable table, BooleanExpression? where, View? view, out bool whole)
     {
         whole = view is null || (view.VisibilityCheck is null && !IsRowSelective(view));
         if (view is null || where is null)
@@ -1597,11 +1597,11 @@ partial class Simulation
 
         bool IsBaseColumn(string name)
         {
-            var collation = batch.CurrentDatabase.Collation;
+            var collation = view.Names;
             for (var i = 0; i < view.OutputColumns.Length; i++)
             {
-                if (collation.Equals(view.OutputColumns[i].Name, name))
-                    return view.BaseColumnOrdinals[i] is >= 0 and var ordinal && collation.Equals(table.Columns[ordinal].Name, name);
+                if (view.Names.Equals(view.OutputColumns[i].Name, name))
+                    return view.BaseColumnOrdinals[i] is >= 0 and var ordinal && table.Names.Equals(table.Columns[ordinal].Name, name);
             }
             return false;
         }
@@ -2502,14 +2502,14 @@ partial class Simulation
     /// A name the target answers, one of the <paramref name="columns"/> of the
     /// table or view written, joins <paramref name="reads"/>.
     /// </summary>
-    private static SqlType ResolveUpdateTargetColumnType(Database database, MultiPartName targetName, HeapColumn[] columns, MultiPartName name, Func<MultiPartName, SqlType>? enclosing, List<string>? reads)
+    private static SqlType ResolveUpdateTargetColumnType(Database database, MultiPartName targetName, HeapColumn[] columns, Collation names, MultiPartName name, Func<MultiPartName, SqlType>? enclosing, List<string>? reads)
     {
         var qualifierIsTarget = Selection.QualifierIsDmlTarget(database, targetName, name);
         if (qualifierIsTarget)
         {
             foreach (var column in columns)
             {
-                if (BuiltInToken.Equals(column.Name, name.Leaf))
+                if (names.Equals(column.Name, name.Leaf))
                 {
                     reads?.Add(name.Leaf);
                     return column.Type;
@@ -2530,8 +2530,8 @@ partial class Simulation
     /// database rather than the parsing context: a subquery in the list keeps
     /// it, and a cached plan must reach no parse.
     /// </summary>
-    private static Func<MultiPartName, SqlType> UpdateTargetTypeResolver(Database database, MultiPartName targetName, HeapColumn[] columns, Func<MultiPartName, SqlType>? enclosing, List<string>? reads) =>
-        name => ResolveUpdateTargetColumnType(database, targetName, columns, name, enclosing, reads);
+    private static Func<MultiPartName, SqlType> UpdateTargetTypeResolver(Database database, MultiPartName targetName, HeapColumn[] columns, Collation names, Func<MultiPartName, SqlType>? enclosing, List<string>? reads) =>
+        name => ResolveUpdateTargetColumnType(database, targetName, columns, names, name, enclosing, reads);
 
     /// <summary>
     /// Types a joined write's <c>ON</c> predicates as the statement compiles,
@@ -2583,7 +2583,7 @@ partial class Simulation
                 var viewOrd = -1;
                 for (var i = 0; i < sourceView.OutputColumns.Length; i++)
                 {
-                    if (database.Collation.Equals(sourceView.OutputColumns[i].Name, colName))
+                    if (sourceView.Names.Equals(sourceView.OutputColumns[i].Name, colName))
                     {
                         viewOrd = i;
                         break;
@@ -2607,7 +2607,7 @@ partial class Simulation
                 columnOrdinal = -1;
                 for (var i = 0; i < table.Columns.Length; i++)
                 {
-                    if (database.Collation.Equals(table.Columns[i].Name, colName))
+                    if (table.Names.Equals(table.Columns[i].Name, colName))
                     {
                         columnOrdinal = i;
                         break;
@@ -2867,7 +2867,7 @@ partial class Simulation
             readsColumn = true;
             foreach (var column in table.Columns)
             {
-                if (batch.CurrentDatabase.Collation.Equals(column.Name, name.Leaf))
+                if (table.Names.Equals(column.Name, name.Leaf))
                     return column.Type;
             }
             return SqlType.Int32;

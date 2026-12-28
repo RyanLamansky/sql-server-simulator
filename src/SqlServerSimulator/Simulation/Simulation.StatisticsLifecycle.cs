@@ -410,7 +410,7 @@ partial class Simulation
         {
             expression.VisitColumnReferences(name =>
             {
-                var read = Array.FindIndex(table.Columns, candidate => database.Collation.Equals(candidate.Name, name.Leaf));
+                var read = Array.FindIndex(table.Columns, candidate => table.Names.Equals(candidate.Name, name.Leaf));
                 if (read >= 0 && read != columnOrdinal && table.Columns[read].Computed is null)
                     LoadQueryStatistics(batch, table, read);
             });
@@ -524,10 +524,10 @@ partial class Simulation
     {
         if (where is null || table is null || batch.IsSkipping || batch.CreateTimeBinding || table.IsTableVariable)
             return;
-        var collation = batch.CurrentDatabase.Collation;
+        var collation = table.Names;
         where.VisitOperandExpressions(operand => operand.VisitColumnReferences(name =>
         {
-            var ordinal = Array.FindIndex(table.Columns, column => collation.Equals(column.Name, name.Leaf));
+            var ordinal = Array.FindIndex(table.Columns, column => table.Names.Equals(column.Name, name.Leaf));
             if (ordinal >= 0)
                 LoadQueryStatistics(batch, table, ordinal);
         }));

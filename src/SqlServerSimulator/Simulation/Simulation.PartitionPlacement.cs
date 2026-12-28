@@ -93,7 +93,7 @@ partial class Simulation
         var function = scheme.Function;
         if (columns.Count != 1)
             throw SimulatedSqlException.PartitionColumnCountMismatch(function.Name);
-        var column = Array.Find(table.Columns, candidate => collation.Equals(candidate.Name, columns[0]))
+        var column = Array.Find(table.Columns, candidate => table.Names.Equals(candidate.Name, columns[0]))
             ?? throw SimulatedSqlException.PartitionColumnNotFound(columns[0]);
         if (column.Computed is not null && !column.IsPersisted)
             throw SimulatedSqlException.PartitionColumnNotPersisted(column.Name, table.Name);

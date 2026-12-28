@@ -152,13 +152,13 @@ partial class Simulation
                         depth--;
                         break;
                     case Name option when depth == 0:
-                        if (collation.Equals(option.Value, "KEEP_NULLS"))
+                        if (BuiltInToken.Equals(option.Value, "KEEP_NULLS"))
                             keepNulls = true;
-                        else if (collation.Equals(option.Value, "CHECK_CONSTRAINTS"))
+                        else if (BuiltInToken.Equals(option.Value, "CHECK_CONSTRAINTS"))
                             checkConstraints = true;
-                        else if (collation.Equals(option.Value, "FIRE_TRIGGERS"))
+                        else if (BuiltInToken.Equals(option.Value, "FIRE_TRIGGERS"))
                             fireTriggers = true;
-                        else if (collation.Equals(option.Value, "TABLOCK"))
+                        else if (BuiltInToken.Equals(option.Value, "TABLOCK"))
                             tableLock = true;
                         break;
                 }

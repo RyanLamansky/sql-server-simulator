@@ -535,7 +535,7 @@ internal sealed class CursorSourcePlan
             // the column behind the alias.
             for (var i = 0; i < columnNames.Length; i++)
             {
-                if (BuiltInToken.Equals(columnNames[i], name.Leaf))
+                if (name.LeafIs(columnNames[i]))
                     return ResolveProjectedColumn(sources, slots, projections, i);
             }
         }
@@ -573,7 +573,7 @@ internal sealed class CursorSourcePlan
             var columnName = sources[sourceIndex].ColumnNames[columnIndex];
             for (var i = 0; i < table.Columns.Length; i++)
             {
-                if (!BuiltInToken.Equals(table.Columns[i].Name, columnName))
+                if (!MultiPartName.Same(table.CaseSensitiveNames, table.Columns[i].Name, columnName))
                     continue;
                 // A non-persisted computed column has no storage slot, so no
                 // key can be keyed on it.

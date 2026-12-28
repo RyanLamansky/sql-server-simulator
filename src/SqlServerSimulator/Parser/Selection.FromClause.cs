@@ -696,10 +696,10 @@ internal sealed partial class Selection
     private static FromSource ParseLateralSourceNotingReads(ParserContext context, QueryScope scope, FromSource[] leftSources)
     {
         if (context.SecurableSink is not null)
-            return ParseLateralFromSource(context, scope, leftSources);
+            return WithColumnNames(context, ParseLateralFromSource(context, scope, leftSources));
         using var securables = ParserScope.Enter(ref context.SecurableSink, []);
         using var columns = ParserScope.Enter(ref context.ReadColumnSink, []);
-        return KeepingReads(context, ParseLateralFromSource(context, scope, leftSources));
+        return KeepingReads(context, WithColumnNames(context, ParseLateralFromSource(context, scope, leftSources)));
     }
 
     private static FromSource KeepingReads(ParserContext context, FromSource source)
@@ -782,14 +782,14 @@ internal sealed partial class Selection
         foreach (var candidate in siblingCandidates)
         {
             var name = candidate.ReferencedName;
-            if (name.ImmediateQualifier is { } qualifier)
+            if (name.ImmediateQualifier is not null)
             {
                 // A qualifier naming one of this FROM's sources is out of
                 // scope here whether or not the column exists, which is why
                 // `t.nosuch` is 4104 rather than 207.
                 foreach (var source in sources)
                 {
-                    if (source.Qualifier is { } exposed && BuiltInToken.Equals(qualifier, exposed))
+                    if (source.IsNamedBy(name))
                         throw SimulatedSqlException.MultiPartIdentifierCouldNotBeBound(name.ToString());
                 }
 
@@ -810,9 +810,9 @@ internal sealed partial class Selection
     {
         foreach (var source in sources)
         {
-            foreach (var columnName in source.ColumnNames)
+            for (var column = 0; column < source.ColumnNames.Length; column++)
             {
-                if (BuiltInToken.Equals(leaf, columnName))
+                if (source.IsColumn(column, leaf))
                     return true;
             }
         }
@@ -1163,7 +1163,7 @@ internal sealed partial class Selection
     /// </summary>
     private static FromSource ParseSingleFromSource(ParserContext context, QueryScope scope)
     {
-        var source = ParseSingleFromSourceCore(context, scope);
+        var source = WithColumnNames(context, ParseSingleFromSourceCore(context, scope));
         if (source.BackingTable is { } readTable && context.Batch.Connection.Simulation.DeclaresSecurityPolicies)
             RowSecurity.BindAtCompile(context.Batch, readTable);
         // FOR SYSTEM_TIME belongs straight after a table's or view's name, so
@@ -1179,6 +1179,18 @@ internal sealed partial class Selection
         }
         return ApplyOptionalPivotUnpivot(context, source, scope.OuterTypeResolver);
     }
+
+    /// <summary>
+    /// <paramref name="source"/> with its columns' names under the collation
+    /// that decides them (<see cref="FromSource.Named"/>): the database of a
+    /// function, none for a system view's or function's, which tell
+    /// no case apart, and for a query's own or a rowset function's the
+    /// database the query is written in (probed 2026-12-28 against SQL Server
+    /// 2025).
+    /// </summary>
+    private static FromSource WithColumnNames(ParserContext context, FromSource source) => source.Named(
+        source.BackingCatalogView is not null || source.IsSystemRowset ? null
+        : (source.CalledFunction?.Schema.Database ?? context.CurrentDatabase).CaseSensitiveNames);
 
     /// <summary>
     /// Parses one FROM source: a table name (with optional alias) or a
@@ -1364,6 +1376,8 @@ internal sealed partial class Selection
                 // db.sys.dm_db_stats_properties(OBJECT_ID('dbo.t'), 1) finds
                 // nothing and OBJECT_ID('db.dbo.t') finds the statistic).
                 Database? sysRowsetDatabase = null;
+                if (IsSysRowsetFunction(objectName) && !BatchContext.IsSystemSpelling(context.CurrentDatabase, objectName))
+                    throw SimulatedSqlException.InvalidObjectName(objectName);
                 if (IsSysRowsetFunction(objectName) && objectName.Count == 3
                     && context.Batch.Connection.Simulation.Databases.TryGetValue(objectName[0], out var namedDatabase))
                 {
@@ -1538,7 +1552,7 @@ internal sealed partial class Selection
                     // A name the CTE projects twice is refused where it is
                     // read, as a derived table's is — an unused CTE reports
                     // Msg 422 instead (probed 2026-09-24).
-                    _ = RejectRepeatedColumnName(cteBinding.ColumnNames, cteBinding.Name);
+                    _ = RejectRepeatedColumnName(context, cteBinding.ColumnNames, cteBinding.Name);
 
                     var cteColumns = new HeapColumn[cteBinding.Plan.Schema.Length];
                     var cteHidden = cteBinding.Plan.TrailingHiddenColumnCount;
@@ -2568,6 +2582,7 @@ internal sealed partial class Selection
             ConstructsRows = true,
             CatalogColumns = constructsColumns ? null : BuiltInResources.RealComputedColumns("sys." + writtenName, plan.ColumnNames),
             NotAutoTable = constructsColumns,
+            IsSystemRowset = !constructsColumns && writtenName is not null,
             RowsetFunctionName = writtenName,
         };
     }
@@ -2836,7 +2851,7 @@ internal sealed partial class Selection
         }
         // The projection's own names must be distinct too (probed
         // 2026-09-24: `(SELECT 1 x, 2 x) d` is Msg 8156).
-        return RejectRepeatedColumnName(projectedNames, qualifier);
+        return RejectRepeatedColumnName(context, projectedNames, qualifier);
     }
 
     /// <summary>
@@ -2866,17 +2881,18 @@ internal sealed partial class Selection
             throw SimulatedSqlException.HasMoreColumnsThanColumnList(qualifier);
         if (projectedNames.Length < renamed.Length)
             throw SimulatedSqlException.HasFewerColumnsThanColumnList(qualifier);
-        return RejectRepeatedColumnName(renamed, qualifier);
+        return RejectRepeatedColumnName(context, renamed, qualifier);
     }
 
     /// <summary>Returns <paramref name="names"/>, raising Msg 8156 for the first one repeated.</summary>
-    private static string[] RejectRepeatedColumnName(string[] names, string qualifier)
+    private static string[] RejectRepeatedColumnName(ParserContext context, string[] names, string qualifier)
     {
+        var naming = context.CurrentDatabase.CaseSensitiveNames;
         for (var i = 0; i < names.Length; i++)
         {
             for (var j = 0; j < i; j++)
             {
-                if (Collation.Baseline.Equals(names[i], names[j]))
+                if (MultiPartName.Same(naming, names[i], names[j]))
                     throw SimulatedSqlException.ColumnSpecifiedMultipleTimes(names[i], qualifier);
             }
         }

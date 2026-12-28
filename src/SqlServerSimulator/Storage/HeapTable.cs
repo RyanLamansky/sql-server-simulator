@@ -596,6 +596,20 @@ internal sealed class HeapTable : SchemaObject
     public Database? OwningDatabase;
 
     /// <summary>
+    /// The collation its columns' names compare under, whatever database a
+    /// statement naming one runs in: its own database's, or for a temporary
+    /// table, a table variable and a table type's shape tempdb's, which tells
+    /// no case apart (probed 2026-12-28 against SQL Server 2025).
+    /// </summary>
+    public Collation Names => this.OwningDatabase?.Collation ?? this.StandInNames ?? Collation.Baseline;
+
+    /// <summary><see cref="Names"/> where it tells case apart, null otherwise (<see cref="Parser.MultiPartName.Same"/>).</summary>
+    public Collation? CaseSensitiveNames => this.Names is { CaseSensitive: true } names ? names : null;
+
+    /// <summary>The <see cref="Names"/> of the table or view a trigger's pseudo-table, in no database of its own, stands for; null for any other table.</summary>
+    public Collation? StandInNames;
+
+    /// <summary>
     /// Each index's usage and operational counters, by index id, created as an
     /// index is first touched (see <see cref="IndexUsage"/>).
     /// </summary>

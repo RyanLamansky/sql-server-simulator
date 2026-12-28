@@ -33,7 +33,7 @@ internal static class FullTextScope
         var written = source.WrittenObjectName ?? source.Qualifier ?? string.Empty;
         var notIndexedState = spec.AllColumns ? (byte)4 : (byte)2;
         return source.BackingTable is { } table
-            ? FullTextColumnSpec.Bind(spec, table, written, context.Batch.CurrentDatabase, collation, source.Qualifier, notIndexedState)
+            ? FullTextColumnSpec.Bind(spec, table, written, context.Batch.CurrentDatabase, source.Qualifier, notIndexedState)
             : source.BackingView is not null || spec.AllColumns
                 ? throw SimulatedSqlException.FullTextTableNotIndexed(written, notIndexedState)
                 : throw SimulatedSqlException.FullTextColumnNotIndexed(spec.Columns[0].Leaf);

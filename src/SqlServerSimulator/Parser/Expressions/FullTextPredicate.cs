@@ -83,7 +83,7 @@ internal sealed class FullTextPredicate : BooleanExpression
         if (context.Token is Operator { Character: ',' })
         {
             if (context.GetNextRequired() is not Name languageToken
-                || !context.Batch.CurrentDatabase.Collation.Equals(languageToken.Value, "LANGUAGE"))
+                || !BuiltInToken.Equals(languageToken.Value, "LANGUAGE"))
             {
                 throw SimulatedSqlException.SyntaxErrorNear(context);
             }

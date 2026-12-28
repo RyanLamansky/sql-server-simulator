@@ -611,7 +611,7 @@ partial class Selection
             // Every column the list names has to be sought.
             foreach (var column in seekColumns)
             {
-                var ordinal = Array.FindIndex(table.Columns, c => batch.CurrentDatabase.Collation.Equals(c.Name, column));
+                var ordinal = Array.FindIndex(table.Columns, c => table.Names.Equals(c.Name, column));
                 var probe = new ForceSeekProbe(batch, source, sourceIndex, all, [ordinal >= 0 && table.StorageOrdinals[ordinal] is >= 0 and var stored ? stored : UnstoredLead(ordinal)]);
                 if (ordinal < 0 || !conjuncts.Exists(conjunct => conjunct.OffersSeek(probe, negated: false)))
                     return false;

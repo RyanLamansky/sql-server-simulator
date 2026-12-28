@@ -1233,20 +1233,19 @@ internal sealed partial class Selection
         if (context.DefiningModuleQuery != DefiningModuleQuery.None)
             throw SimulatedSqlException.TableSampleInModuleDefinition();
         context.SimpleParameterizationBlocked = true;
-        var collation = context.Batch.CurrentDatabase.Collation;
         context.MoveNextRequired();
         // Optional SYSTEM sampling-method identifier (contextual).
-        if (context.Token is Name method && collation.Equals(method.Value, "SYSTEM"))
+        if (context.Token is Name method && BuiltInToken.Equals(method.Value, "SYSTEM"))
             context.MoveNextRequired();
         var size = ParseTableSampleValue(context);
-        var rows = context.Token is Name unit && collation.Equals(unit.Value, "ROWS");
+        var rows = context.Token is Name unit && BuiltInToken.Equals(unit.Value, "ROWS");
         if (rows || context.Token is ReservedKeyword { Keyword: Keyword.Percent })
             context.MoveNextRequired();
         if (context.Token is not Operator { Character: ')' })
             throw SimulatedSqlException.SyntaxErrorNear(context);
         context.MoveNextOptional();
         (Expression Value, string? IntegerLiteral)? seed = null;
-        if (context.Token is Name repeatable && collation.Equals(repeatable.Value, "REPEATABLE"))
+        if (context.Token is Name repeatable && BuiltInToken.Equals(repeatable.Value, "REPEATABLE"))
         {
             context.MoveNextRequired();
             seed = ParseTableSampleValue(context);

@@ -85,9 +85,9 @@ partial class Simulation
 
         RecordTableDdlUndo(context, table);
 
-        var collation = context.Batch.CurrentDatabase.Collation;
+        var collation = table.Names;
         if (filter is not null)
-            RejectComputedColumnInIndexFilter(context.Batch, table, indexName, FormatQualifiedTableName(targetTableName, table), filter);
+            RejectComputedColumnInIndexFilter(table, indexName, FormatQualifiedTableName(targetTableName, table), filter);
 
         StoredIndex? replaced = null;
         foreach (var existing in table.Indexes)
@@ -116,7 +116,7 @@ partial class Simulation
             RejectDuplicateIndexColumns(collation, [.. columnNames], [], inline: false);
             foreach (var columnName in columnNames)
             {
-                var ordinal = ResolveColumnOrdinal(collation, table, columnName);
+                var ordinal = ResolveColumnOrdinal(table, columnName);
                 if (table.Columns[ordinal].Computed is not null)
                     throw SimulatedSqlException.ColumnstoreIndexComputedColumn(table.Columns[ordinal].Name, table.Name);
                 ordinals.Add(ordinal);
@@ -133,7 +133,7 @@ partial class Simulation
         }
         var order = new int[orderNames.Count];
         for (var i = 0; i < order.Length; i++)
-            order[i] = ResolveColumnOrdinal(collation, table, orderNames[i]);
+            order[i] = ResolveColumnOrdinal(table, orderNames[i]);
 
         int[] storageOrdinals = [];
         int[] fullOrdinals = [];

@@ -1813,7 +1813,7 @@ partial class Simulation
                 HeapColumn col;
                 try
                 {
-                    col = ResolveInsertTargetColumn(context.Batch.CurrentDatabase.Collation, colTok.Value, destinationTable, sourceView, writtenName);
+                    col = ResolveInsertTargetColumn(colTok.Value, destinationTable, sourceView, writtenName);
                 }
                 catch (SimulatedSqlException missing) when (missing.Number == 207 && context.Batch.BindErrors is { } report && report.Covers(colTok))
                 {
@@ -2009,7 +2009,7 @@ partial class Simulation
                 var unboundTarget = false;
                 if (setTarget.Count == 2 && sourceView is null && context.Token is Operator { Character: '(' }
                     && Collation.Baseline.Equals(columnName, "modify")
-                    && Array.Find(destinationTable.Columns, c => context.Batch.CurrentDatabase.Collation.Equals(c.Name, setTarget[0])) is { Type: JsonSqlType })
+                    && Array.Find(destinationTable.Columns, c => destinationTable.Names.Equals(c.Name, setTarget[0])) is { Type: JsonSqlType })
                 {
                     // The json type's `col.modify(path, value)` mutator, the
                     // whole clause (probed 2026-09-27 against SQL Server 2025).
@@ -2026,7 +2026,7 @@ partial class Simulation
                 }
                 else if (setTarget.Count == 2 && sourceView is null
                     && !context.Batch.CurrentDatabase.Collation.Equals(setTarget[0], targetAlias)
-                    && Array.Find(destinationTable.Columns, c => context.Batch.CurrentDatabase.Collation.Equals(c.Name, setTarget[0])) is { Type: SpatialSqlType spatialType })
+                    && Array.Find(destinationTable.Columns, c => destinationTable.Names.Equals(c.Name, setTarget[0])) is { Type: SpatialSqlType spatialType })
                 {
                     // A spatial column's `col.STSrid = …`, as in an UPDATE.
                     columnName = setTarget[0];
@@ -2119,12 +2119,11 @@ partial class Simulation
     /// </summary>
     private static int? ResolveMergeSetOrdinal(ParserContext context, Token target, string columnName, HeapTable destinationTable, View? sourceView, string writtenName)
     {
-        var collation = context.Batch.CurrentDatabase.Collation;
         if (sourceView is not null)
         {
             for (var i = 0; i < sourceView.OutputColumns.Length; i++)
             {
-                if (collation.Equals(sourceView.OutputColumns[i].Name, columnName))
+                if (sourceView.Names.Equals(sourceView.OutputColumns[i].Name, columnName))
                 {
                     return sourceView.BaseColumnOrdinals[i] is var baseOrdinal and >= 0
                         ? baseOrdinal
@@ -2136,7 +2135,7 @@ partial class Simulation
         {
             for (var i = 0; i < destinationTable.Columns.Length; i++)
             {
-                if (collation.Equals(destinationTable.Columns[i].Name, columnName))
+                if (destinationTable.Names.Equals(destinationTable.Columns[i].Name, columnName))
                     return i;
             }
         }
@@ -2330,13 +2329,13 @@ partial class Simulation
     /// the appropriate column-reference error. For a table target, looks up
     /// directly in <see cref="HeapTable.Columns"/>.
     /// </summary>
-    private static bool TryLookupTargetColumn(Collation collation, string columnName, HeapTable destinationTable, View? sourceView, out int baseOrdinal, out SqlType type)
+    private static bool TryLookupTargetColumn(string columnName, HeapTable destinationTable, View? sourceView, out int baseOrdinal, out SqlType type)
     {
         if (sourceView is not null)
         {
             for (var i = 0; i < sourceView.OutputColumns.Length; i++)
             {
-                if (collation.Equals(sourceView.OutputColumns[i].Name, columnName))
+                if (sourceView.Names.Equals(sourceView.OutputColumns[i].Name, columnName))
                 {
                     var baseOrd = sourceView.BaseColumnOrdinals[i];
                     if (baseOrd < 0)
@@ -2351,7 +2350,7 @@ partial class Simulation
         {
             for (var i = 0; i < destinationTable.Columns.Length; i++)
             {
-                if (collation.Equals(destinationTable.Columns[i].Name, columnName))
+                if (destinationTable.Names.Equals(destinationTable.Columns[i].Name, columnName))
                 {
                     baseOrdinal = i;
                     type = destinationTable.Columns[i].Type;

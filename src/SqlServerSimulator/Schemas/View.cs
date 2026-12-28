@@ -63,6 +63,9 @@ internal sealed class View(
     /// </summary>
     public readonly HeapColumn[] OutputColumns = outputColumns;
 
+    /// <summary>The collation its columns' names compare under: its own database's (see <see cref="HeapTable.Names"/>).</summary>
+    public Collation Names => this.Schema.Database.Collation;
+
     /// <summary>
     /// Raw source text of the body's SELECT statement (between <c>AS</c>
     /// and the end of the statement). Re-parsed per FROM-clause reference.

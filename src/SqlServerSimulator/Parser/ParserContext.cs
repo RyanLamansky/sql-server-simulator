@@ -725,6 +725,12 @@ internal sealed class ParserContext(SimulatedDbCommand command, BatchContext bat
     /// </summary>
     public readonly List<(string Name, Expressions.WindowExpression.WindowBody Body)> NamedWindowDefinitions = [];
 
+    /// <summary>Set while the columns of a temporary table, a table variable or a table type are declared, whose names are tempdb's to compare.</summary>
+    public bool DeclaresInTempdb;
+
+    /// <summary>The collation the columns being declared compare under (see <see cref="Storage.HeapTable.Names"/>).</summary>
+    public Collation DeclaredNames => this.DeclaresInTempdb ? Collation.Baseline : this.CurrentDatabase.Collation;
+
     /// <summary>
     /// <c>OVER w</c> / <c>OVER (w …)</c> references awaiting resolution against
     /// <see cref="NamedWindowDefinitions"/> — the definition parses after the

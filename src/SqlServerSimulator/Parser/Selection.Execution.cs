@@ -64,18 +64,18 @@ internal sealed partial class Selection
         // ordinal check is made once here and each source's once per source.
         var leaf = name.Leaf;
         var leafOrdinal = BuiltInToken.IsOrdinalComparable(leaf);
-        if (name.ImmediateQualifier is { } qualifier)
+        if (name.ImmediateQualifier is not null)
         {
             for (var s = 0; s < sources.Length; s++)
             {
-                if (sources[s].Qualifier is null || !BuiltInToken.Equals(sources[s].Qualifier, qualifier))
+                if (!sources[s].IsNamedBy(name))
                     continue;
                 if (name.Count >= 3 && !sources[s].AnswersPrefix(name, name.Count - 1))
                     return (-1, -1);
                 var ordinal = leafOrdinal && sources[s].ColumnNamesAreOrdinalComparable();
                 for (var c = 0; c < sources[s].ColumnNames.Length; c++)
                 {
-                    if (ColumnNameMatches(sources[s].ColumnNames[c], leaf, ordinal))
+                    if (sources[s].IsColumn(c, leaf, ordinal))
                         return (s, c);
                 }
                 // Qualifier matched but the column doesn't exist in that
@@ -97,7 +97,7 @@ internal sealed partial class Selection
             var ordinal = leafOrdinal && sources[s].ColumnNamesAreOrdinalComparable();
             for (var c = 0; c < sources[s].ColumnNames.Length; c++)
             {
-                if (ColumnNameMatches(sources[s].ColumnNames[c], leaf, ordinal))
+                if (sources[s].IsColumn(c, leaf, ordinal))
                 {
                     if (matches == 0)
                     {
@@ -128,14 +128,6 @@ internal sealed partial class Selection
             ? AnyPlaceholderSource(sources) ? (foundSource, foundColumn) : throw SimulatedSqlException.AmbiguousColumnName(name.Leaf)
             : matches == 1 ? (foundSource, foundColumn) : (-1, -1);
     }
-
-    /// <summary>
-    /// <see cref="BuiltInToken.Equals(string?, string?)"/>, compared ordinally
-    /// when <paramref name="ordinal"/> says both sides are names
-    /// <see cref="BuiltInToken.IsOrdinalComparable"/> admits.
-    /// </summary>
-    private static bool ColumnNameMatches(string column, string leaf, bool ordinal) =>
-        ordinal ? string.Equals(column, leaf, StringComparison.OrdinalIgnoreCase) : BuiltInToken.Equals(column, leaf);
 
     /// <summary>
     /// Records the facts <c>CREATE INDEX</c> judges a view on, when a
@@ -345,7 +337,7 @@ internal sealed partial class Selection
         if (peeled is Reference reference)
         {
             var name = reference.ReferencedName;
-            if (term.MayNameAlias && name.ImmediateQualifier is null && Array.Exists(outputColumnNames, output => BuiltInToken.Equals(output, name.Leaf)))
+            if (term.MayNameAlias && name.ImmediateQualifier is null && Array.Exists(outputColumnNames, output => name.LeafIs(output)))
                 return 0;
             if (ProjectionSourceReferences(expressions) is { } projected && Array.Exists(projected, source => source is { } column && SourceReferenceMatches(column, name)))
                 return 0;
@@ -655,7 +647,7 @@ internal sealed partial class Selection
                 {
                     foreach (var outputName in outputColumnNames)
                     {
-                        if (BuiltInToken.Equals(outputName, name.Leaf))
+                        if (name.LeafIs(outputName))
                             return;
                     }
                 }
@@ -738,7 +730,7 @@ internal sealed partial class Selection
                         return;
                     continue;
                 }
-                if (orderByTerm && name.ImmediateQualifier is null && Array.Exists(outputColumnNames, output => BuiltInToken.Equals(output, name.Leaf)))
+                if (orderByTerm && name.ImmediateQualifier is null && Array.Exists(outputColumnNames, output => name.LeafIs(output)))
                     continue;
                 if (TryResolveSourceColumn(sources, name) is not { } id || groupedBare.Contains(id))
                     continue;
@@ -918,7 +910,7 @@ internal sealed partial class Selection
             return false;
         foreach (var source in sources)
         {
-            if (BuiltInToken.Equals(source.Qualifier, name[0]))
+            if (name.PartIs(name[0], source.Qualifier))
                 return true;
         }
         return false;
@@ -1011,7 +1003,7 @@ internal sealed partial class Selection
             {
                 for (var v = 0; v < sourceView.OutputColumns.Length; v++)
                 {
-                    if (collation.Equals(sourceView.OutputColumns[v].Name, name.Leaf))
+                    if (sourceView.Names.Equals(sourceView.OutputColumns[v].Name, name.Leaf))
                     {
                         var baseOrdinal = sourceView.BaseColumnOrdinals[v];
                         // A derived column reads as the view computes it — a
@@ -1024,7 +1016,7 @@ internal sealed partial class Selection
             }
             for (var k = 0; k < table.Columns.Length; k++)
             {
-                if (collation.Equals(table.Columns[k].Name, name.Leaf))
+                if (table.Names.Equals(table.Columns[k].Name, name.Leaf))
                     return ColumnTypeWithMaxLength(table.Columns[k]);
             }
             return (GraphColumns.FindPseudoColumn(table, name) is var pseudo and >= 0) || (pseudo = HeapColumn.FindKeyPseudoColumn(table.Columns, name)) >= 0
@@ -1142,7 +1134,7 @@ internal sealed partial class Selection
             {
                 for (var i = 0; i < outputColumnNames.Length && i < expressions.Count; i++)
                 {
-                    if (BuiltInToken.Equals(outputColumnNames[i], name.Leaf) && VolatileProjection.DrawsPerCall(expressions[i]))
+                    if (name.LeafIs(outputColumnNames[i]) && VolatileProjection.DrawsPerCall(expressions[i]))
                         return true;
                 }
             }
@@ -1705,7 +1697,8 @@ internal sealed partial class Selection
                 backingCatalogDatabase: pushSource.BackingCatalogDatabase,
                 writtenObjectName: pushSource.WrittenObjectName,
                 unaliasedName: pushSource.UnaliasedName,
-                catalogSeek: true);
+                catalogSeek: true)
+                .Named(pushSource.ColumnNaming);
             bindingMemo.Memo.Rekey(sources);
         }
 
@@ -1772,7 +1765,7 @@ internal sealed partial class Selection
             var leafOrdinal = BuiltInToken.IsOrdinalComparable(name.Leaf);
             for (var s = 0; s < sources.Length; s++)
             {
-                if (qualifier is not null && (sources[s].Qualifier is null || !BuiltInToken.Equals(sources[s].Qualifier, qualifier)))
+                if (qualifier is not null && !sources[s].IsNamedBy(name))
                     continue;
                 var ordinal = leafOrdinal && sources[s].ColumnNamesAreOrdinalComparable();
                 for (var c = 0; c < sources[s].ColumnNames.Length; c++)
@@ -1780,7 +1773,7 @@ internal sealed partial class Selection
                     // A graph pseudo-column is read as itself, the column real
                     // asks SELECT on, rather than the hidden ones it renders
                     // from (probed 2026-10-11 against SQL Server 2025).
-                    if (ColumnNameMatches(sources[s].ColumnNames[c], name.Leaf, ordinal)
+                    if (sources[s].IsColumn(c, name.Leaf, ordinal)
                         || (!name.LeafDelimited && GraphColumns.IsPseudoColumnFor(sources[s].ColumnNames[c], name.Leaf)))
                     {
                         matchSource = s;
@@ -1869,6 +1862,22 @@ internal sealed partial class Selection
                 // column it reads (probed 2026-09-27 against SQL Server 2025).
                 ? sources[pseudoSource].ColumnNames[pseudoColumn]
                 : expressions[i].Name;
+        }
+
+        // Where case tells names apart, a reference to a column whose name it
+        // doesn't, a temporary table's, may differ from another to the same
+        // one, and the clauses below match them by name.
+        if (parseBatch.CurrentDatabase.CaseSensitiveNames is not null && Array.Exists(sources, static source => source.ColumnNaming is null))
+        {
+            foreach (var expression in expressions)
+                Reference.SpellAsBound(expression, sources);
+            foreach (var grouping in fromClause.AllGroupingExpressions)
+                Reference.SpellAsBound(grouping, sources);
+            foreach (var term in fromClause.OrderBy)
+            {
+                if (term.Expr is { } sorted && !(term.MayNameAlias && UnwrapParentheses(sorted) is Reference { ReferencedName: { Count: 1 } named } && Array.Exists(outputColumnNames, output => named.LeafIs(output))))
+                    Reference.SpellAsBound(sorted, sources);
+            }
         }
 
         // A column a derived source filled only with bare NULLs has no type
@@ -2001,7 +2010,7 @@ internal sealed partial class Selection
             {
                 // A term naming an output column sorts by it, whatever column
                 // of a source shares the name.
-                if (orderItem is { MayNameAlias: true, Expr: { } written } && UnwrapParentheses(written) is Reference { ReferencedName: { Count: 1 } term } && Array.Exists(outputColumnNames, output => BuiltInToken.Equals(output, term.Leaf)))
+                if (orderItem is { MayNameAlias: true, Expr: { } written } && UnwrapParentheses(written) is Reference { ReferencedName: { Count: 1 } term } && Array.Exists(outputColumnNames, output => term.LeafIs(output)))
                     continue;
                 orderItem.Expr?.VisitColumnReferences(recordRead);
             }
@@ -2063,14 +2072,14 @@ internal sealed partial class Selection
             {
                 for (var j = 0; j < outputColumnNames.Length; j++)
                 {
-                    if (!BuiltInToken.Equals(outputColumnNames[j], name.Leaf))
+                    if (!name.LeafIs(outputColumnNames[j]))
                         continue;
                     // A name two select items share is ambiguous, even when
                     // both read the same column (probed 2026-09-28 against
                     // SQL Server 2025: SELECT a, a … ORDER BY a is Msg 209).
                     for (var k = j + 1; k < outputColumnNames.Length; k++)
                     {
-                        if (!BuiltInToken.Equals(outputColumnNames[k], name.Leaf))
+                        if (!name.LeafIs(outputColumnNames[k]))
                             continue;
                         orderTermAmbiguous = true;
                         throw SimulatedSqlException.AmbiguousColumnName(name.Leaf);

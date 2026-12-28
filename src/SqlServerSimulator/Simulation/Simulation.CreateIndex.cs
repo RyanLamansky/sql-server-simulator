@@ -317,7 +317,7 @@ partial class Simulation
                 if (table.Columns[ordinal].Type is ClrUdtSqlType or HierarchyIdSqlType or SpatialSqlType)
                     throw SimulatedSqlException.FilteredIndexOnClrColumn(indexName, targetTableName.ToString(), table.Columns[ordinal].Name);
             }
-            RejectComputedColumnInIndexFilter(context.Batch, table, indexName, targetTableName.ToString(), filter);
+            RejectComputedColumnInIndexFilter(table, indexName, targetTableName.ToString(), filter);
             RejectFilterConstantTypes(context.Batch, table, indexName, targetTableName.ToString(), filter);
         }
 
@@ -326,7 +326,7 @@ partial class Simulation
         // (probed 2026-10-11 against SQL Server 2025).
         keyColumns = [.. ExpandGraphEndpointKeys(table, [.. keyColumns])];
         includeColumnNames = ExpandGraphEndpointKeys(table, includeColumnNames);
-        RejectIndexColumnTypes(context.Batch.CurrentDatabase.Collation, table, [.. keyColumns.Select(static k => k.Name)], includeColumnNames, indexName, targetTableName.ToString());
+        RejectIndexColumnTypes(table, [.. keyColumns.Select(static k => k.Name)], includeColumnNames, indexName, targetTableName.ToString());
         if (keyColumns.Count > MaxIndexKeyColumns)
             throw SimulatedSqlException.TooManyIndexKeyColumns(indexName, targetTableName.ToString(), keyColumns.Count);
         // A table or view holds at most 999 nonclustered indexes (probed
@@ -385,7 +385,7 @@ partial class Simulation
         var resolvedKeyColumns = new IndexKeyColumn[keyColumns.Count];
         for (var i = 0; i < keyColumns.Count; i++)
         {
-            var fullOrdinal = ResolveColumnOrdinal(context.Batch.CurrentDatabase.Collation, table, keyColumns[i].Name);
+            var fullOrdinal = ResolveColumnOrdinal(table, keyColumns[i].Name);
             if (table.Columns[fullOrdinal].Type is VectorSqlType or JsonSqlType or ClrUdtSqlType { Udt.IsByteOrdered: false })
                 throw SimulatedSqlException.VectorKeyColumnInvalid(table.Columns[fullOrdinal].Name, targetTableName.ToString(), table.Columns[fullOrdinal].Type switch { JsonSqlType => 3, VectorSqlType => 4, _ => 1 });
             // The table is named as the statement wrote it (probed 2026-10-01
@@ -397,7 +397,7 @@ partial class Simulation
         var resolvedIncludeOrdinals = new int[includeColumnNames.Count];
         for (var i = 0; i < includeColumnNames.Count; i++)
         {
-            var fullOrdinal = ResolveColumnOrdinal(context.Batch.CurrentDatabase.Collation, table, includeColumnNames[i]);
+            var fullOrdinal = ResolveColumnOrdinal(table, includeColumnNames[i]);
             // An included computed column is stored in the index, so it has to
             // be deterministic, though it may be imprecise (probed 2026-10-05
             // against SQL Server 2025).
@@ -550,9 +550,9 @@ partial class Simulation
     /// row silently fell outside the filter.
     /// </summary>
     private static void RejectComputedColumnInIndexFilter(
-        BatchContext batch, HeapTable table, string indexName, string qualifiedTableName, BooleanExpression filter, bool forStatistics = false)
+        HeapTable table, string indexName, string qualifiedTableName, BooleanExpression filter, bool forStatistics = false)
     {
-        var collation = batch.CurrentDatabase.Collation;
+        var collation = table.Names;
         string? offending = null;
         filter.VisitOperandExpressions(operand => operand.VisitColumnReferences(name =>
         {
@@ -583,10 +583,10 @@ partial class Simulation
     /// </summary>
     private static void RejectFilterConstantTypes(BatchContext batch, HeapTable table, string indexName, string writtenTableName, BooleanExpression filter)
     {
-        var collation = batch.CurrentDatabase.Collation;
+        var collation = table.Names;
         filter.VisitFilterComparisons((name, constant) =>
         {
-            if (Array.Find(table.Columns, column => collation.Equals(column.Name, name.Leaf)) is not { } column)
+            if (Array.Find(table.Columns, column => table.Names.Equals(column.Name, name.Leaf)) is not { } column)
                 return;
             if (column.Type is ClrUdtSqlType or HierarchyIdSqlType or SpatialSqlType)
                 throw SimulatedSqlException.FilteredIndexOnClrColumn(indexName, writtenTableName, column.Name);
@@ -613,11 +613,11 @@ partial class Simulation
     /// An inline index's column, whose absence (Msg 1911) real follows with
     /// the declaration's Msg 1750 (probed 2026-10-06 against SQL Server 2025).
     /// </summary>
-    private static int ResolveInlineIndexColumn(Collation collation, HeapTable table, string columnName)
+    private static int ResolveInlineIndexColumn(HeapTable table, string columnName)
     {
         try
         {
-            return ResolveColumnOrdinal(collation, table, columnName);
+            return ResolveColumnOrdinal(table, columnName);
         }
         catch (SimulatedSqlException missing) when (missing.Number == 1911)
         {
@@ -638,7 +638,7 @@ partial class Simulation
     /// </summary>
     internal static void AddInlineIndexes(BatchContext batch, HeapTable table, string writtenTableName, IReadOnlyList<PendingInlineIndex> pendingIndexes, int[]? objectIds = null)
     {
-        var collation = batch.CurrentDatabase.Collation;
+        var collation = table.Names;
         for (var position = 0; position < pendingIndexes.Count; position++)
         {
             var pending = pendingIndexes[position];
@@ -668,11 +668,11 @@ partial class Simulation
                     throw SimulatedSqlException.MoreThanOneClusteredIndex(table.Name, existingClustered);
             }
             if (pending.Filter is not null)
-                RejectComputedColumnInIndexFilter(batch, table, pending.Name, writtenTableName, pending.Filter);
+                RejectComputedColumnInIndexFilter(table, pending.Name, writtenTableName, pending.Filter);
 
             if (pending.IsColumnstore)
             {
-                table.Indexes.Add(ResolveInlineColumnstoreIndex(batch, table, pending, objectIds?[position] ?? batch.CurrentDatabase.AllocateObjectId()));
+                table.Indexes.Add(ResolveInlineColumnstoreIndex(table, pending, objectIds?[position] ?? batch.CurrentDatabase.AllocateObjectId()));
                 continue;
             }
 
@@ -684,7 +684,7 @@ partial class Simulation
             // 1999 (probed 2026-09-30 against SQL Server 2025).
             try
             {
-                RejectIndexColumnTypes(collation, table, [.. pendingColumns.Select(static c => c.ColumnName)], pendingIncludes, pending.Name, writtenTableName, inline: true);
+                RejectIndexColumnTypes(table, [.. pendingColumns.Select(static c => c.ColumnName)], pendingIncludes, pending.Name, writtenTableName, inline: true);
             }
             catch (SimulatedSqlException refused) when (refused.Number is 1919 or 1999)
             {
@@ -694,14 +694,14 @@ partial class Simulation
             var keyColumns = new IndexKeyColumn[pendingColumns.Length];
             for (var i = 0; i < pendingColumns.Length; i++)
             {
-                var fullOrdinal = ResolveInlineIndexColumn(collation, table, pendingColumns[i].ColumnName);
+                var fullOrdinal = ResolveInlineIndexColumn(table, pendingColumns[i].ColumnName);
                 keyColumns[i] = new IndexKeyColumn(table.StorageOrdinals[fullOrdinal], fullOrdinal, pendingColumns[i].IsDescending);
             }
             var includeColumns = new int[pendingIncludes.Count];
             var includeOrdinals = new int[pendingIncludes.Count];
             for (var i = 0; i < includeColumns.Length; i++)
             {
-                var fullOrdinal = ResolveInlineIndexColumn(collation, table, pendingIncludes[i]);
+                var fullOrdinal = ResolveInlineIndexColumn(table, pendingIncludes[i]);
                 includeColumns[i] = table.StorageOrdinals[fullOrdinal];
                 includeOrdinals[i] = fullOrdinal;
             }
@@ -727,15 +727,15 @@ partial class Simulation
     /// A declaration's columnstore index, checked as a standalone one is:
     /// one per table, and only columns its kind can hold.
     /// </summary>
-    private static StoredIndex ResolveInlineColumnstoreIndex(BatchContext batch, HeapTable table, PendingInlineIndex pending, int objectId)
+    private static StoredIndex ResolveInlineColumnstoreIndex(HeapTable table, PendingInlineIndex pending, int objectId)
     {
-        var collation = batch.CurrentDatabase.Collation;
+        var collation = table.Names;
         if (table.Indexes.Exists(ix => ix.IsColumnstore))
             throw SimulatedSqlException.MultipleColumnstoreIndexes();
         RejectDuplicateIndexColumns(collation, [.. pending.Columns.Select(static c => c.ColumnName)], [], inline: true);
         var ordinals = pending.IsClustered
             ? [.. Enumerable.Range(0, table.Columns.Length)]
-            : pending.Columns.Select(c => ResolveColumnOrdinal(collation, table, c.ColumnName)).ToArray();
+            : pending.Columns.Select(c => ResolveColumnOrdinal(table, c.ColumnName)).ToArray();
         foreach (var ordinal in ordinals)
         {
             if (!pending.IsClustered && table.Columns[ordinal].Computed is not null)
@@ -756,7 +756,7 @@ partial class Simulation
             pending.FilterDefinition,
             pending.Options,
             isColumnstore: true,
-            columnstoreOrder: [.. pending.ColumnstoreOrder.Select(name => ResolveColumnOrdinal(collation, table, name))]);
+            columnstoreOrder: [.. pending.ColumnstoreOrder.Select(name => ResolveColumnOrdinal(table, name))]);
     }
 
     /// <summary>
@@ -791,11 +791,11 @@ partial class Simulation
     /// 1919 too. A name no column answers is left to the resolution that
     /// follows.
     /// </summary>
-    private static void RejectIndexColumnTypes(Collation collation, HeapTable table, List<string> keyColumnNames, List<string> includeColumnNames, string indexName, string writtenTableName, bool inline = false)
+    private static void RejectIndexColumnTypes(HeapTable table, List<string> keyColumnNames, List<string> includeColumnNames, string indexName, string writtenTableName, bool inline = false)
     {
         foreach (var name in keyColumnNames)
         {
-            switch (Array.Find(table.Columns, column => collation.Equals(column.Name, name)))
+            switch (Array.Find(table.Columns, column => table.Names.Equals(column.Name, name)))
             {
                 case { Type: XmlSqlType or SpatialSqlType } typed when inline:
                     throw SimulatedSqlException.KeyColumnInvalidType(typed.Name, writtenTableName);
@@ -812,7 +812,7 @@ partial class Simulation
         }
         foreach (var name in includeColumnNames)
         {
-            if (Array.Find(table.Columns, column => collation.Equals(column.Name, name)) is { Type.IsLegacyLob: true } legacy)
+            if (Array.Find(table.Columns, column => table.Names.Equals(column.Name, name)) is { Type.IsLegacyLob: true } legacy)
                 throw SimulatedSqlException.IncludedColumnInvalidType(legacy.Name, writtenTableName);
         }
     }
@@ -844,11 +844,11 @@ partial class Simulation
             ? columns
             : [.. columns.SelectMany(name => GraphColumns.EndpointKeyNames(table.Columns, name) ?? [name])];
 
-    private static int ResolveColumnOrdinal(Collation collation, HeapTable table, string columnName)
+    private static int ResolveColumnOrdinal(HeapTable table, string columnName)
     {
         for (var i = 0; i < table.Columns.Length; i++)
         {
-            if (collation.Equals(table.Columns[i].Name, columnName))
+            if (table.Names.Equals(table.Columns[i].Name, columnName))
                 return i;
         }
         // A node's or edge's identifier keys an index as the graph id it
@@ -957,7 +957,7 @@ partial class Simulation
         {
             for (var k = 0; k < table.Columns.Length; k++)
             {
-                if (batch.CurrentDatabase.Collation.Equals(table.Columns[k].Name, reference.Leaf))
+                if (table.Names.Equals(table.Columns[k].Name, reference.Leaf))
                     return rowValues[k];
             }
             throw SimulatedSqlException.InvalidColumnName(reference);
@@ -972,7 +972,7 @@ partial class Simulation
     /// </summary>
     internal static bool? EvaluateIndexFilter(BooleanExpression filter, HeapTable table, byte[] image, BatchContext batch) =>
         filter.Run(new RuntimeContext(
-            reference => Array.FindIndex(table.Columns, column => batch.CurrentDatabase.Collation.Equals(column.Name, reference.Leaf)) is >= 0 and var ordinal
+            reference => Array.FindIndex(table.Columns, column => table.Names.Equals(column.Name, reference.Leaf)) is >= 0 and var ordinal
                 ? RowDecoder.DecodeColumn(table.StoredColumns, image, table.StorageOrdinals[ordinal], table.Heap)
                 : throw SimulatedSqlException.InvalidColumnName(reference), batch));
 
@@ -1099,7 +1099,7 @@ partial class Simulation
     /// </summary>
     internal static int[] BindFilterColumns(BatchContext batch, HeapTable table, BooleanExpression filter)
     {
-        var collation = batch.CurrentDatabase.Collation;
+        var collation = table.Names;
         List<int> ordinals = [];
         MultiPartName? missing = null;
         filter.VisitOperandExpressions(operand => operand.VisitColumnReferences(reference =>
@@ -1107,7 +1107,7 @@ partial class Simulation
             // A temporary table is another name to its own filters (probed
             // 2026-12-27 against SQL Server 2025).
             RejectOtherQualifier(batch.CurrentDatabase, reference, table.Name.StartsWith('#') ? "" : table.Name);
-            var found = Array.FindIndex(table.Columns, column => collation.Equals(column.Name, reference.Leaf));
+            var found = Array.FindIndex(table.Columns, column => table.Names.Equals(column.Name, reference.Leaf));
             if (found < 0)
                 missing ??= reference;
             else if (!ordinals.Contains(found))

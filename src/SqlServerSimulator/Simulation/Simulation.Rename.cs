@@ -382,27 +382,27 @@ partial class Simulation
         if (!TrySplitTableAndLeaf(objName, out var tableName, out var columnName)
             || !TryResolveRenameParent(batch, tableName, out var table))
         {
-            throw SimulatedSqlException.RenameAmbiguousOrWrongType("COLUMN");
+            throw SimulatedSqlException.RenameAmbiguousOrWrongType(kind);
         }
 
-        var collation = batch.CurrentDatabase.Collation;
+        var collation = table.Names;
         var ordinal = -1;
         for (var i = 0; i < table.Columns.Length; i++)
         {
-            if (collation.Equals(table.Columns[i].Name, columnName))
+            if (table.Names.Equals(table.Columns[i].Name, columnName))
             {
                 ordinal = i;
                 break;
             }
         }
         if (ordinal < 0)
-            throw SimulatedSqlException.RenameAmbiguousOrWrongType("COLUMN");
+            throw SimulatedSqlException.RenameAmbiguousOrWrongType(kind);
 
         // The column itself is no clash, so a change of case alone renames
         // (probed 2026-09-30 against SQL Server 2025).
         for (var i = 0; i < table.Columns.Length; i++)
         {
-            if (i != ordinal && collation.Equals(table.Columns[i].Name, newName))
+            if (i != ordinal && table.Names.Equals(table.Columns[i].Name, newName))
                 throw SimulatedSqlException.RenameDuplicateName(newName, kind);
         }
 
@@ -444,7 +444,7 @@ partial class Simulation
         // A system-versioned table's history column takes the new name too
         // (probed 2026-10-04 against SQL Server 2025).
         if (table.SystemVersioning is { } history
-            && Array.FindIndex(history.Columns, column => collation.Equals(column.Name, renamed.Name)) is >= 0 and var historyOrdinal)
+            && Array.FindIndex(history.Columns, column => history.Names.Equals(column.Name, renamed.Name)) is >= 0 and var historyOrdinal)
         {
             RecordTableDdlUndo(batch, history);
             history.Columns[historyOrdinal].Name = newName;
@@ -753,7 +753,7 @@ partial class Simulation
                 : null;
         }
         var collation = batch.CurrentDatabase.Collation;
-        if (Array.Exists(table.Columns, column => collation.Equals(column.Name, leaf)))
+        if (Array.Exists(table.Columns, column => table.Names.Equals(column.Name, leaf)))
             return "column";
         return table.Indexes.Exists(index => collation.Equals(index.Name, leaf))
             || table.JsonIndexes.Exists(index => collation.Equals(index.Name, leaf))

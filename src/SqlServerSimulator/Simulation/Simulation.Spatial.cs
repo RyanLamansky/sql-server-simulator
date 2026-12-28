@@ -110,7 +110,7 @@ partial class Simulation
         var colOrdinal = -1;
         for (var i = 0; i < table.Columns.Length; i++)
         {
-            if (context.Batch.CurrentDatabase.Collation.Equals(table.Columns[i].Name, columnName))
+            if (table.Names.Equals(table.Columns[i].Name, columnName))
             {
                 colOrdinal = i;
                 break;

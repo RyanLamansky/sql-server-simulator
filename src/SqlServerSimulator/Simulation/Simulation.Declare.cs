@@ -303,7 +303,7 @@ partial class Simulation
             // length, exactly as they do on a column declaration. Real takes
             // the CONTENT / DOCUMENT forms here too.
             if (qualifiedTypeName.Count == 1
-                && context.Batch.CurrentDatabase.Collation.Equals(typeName.Value, "xml")
+                && BuiltInToken.Equals(typeName.Value, "xml")
                 && PeekIsXmlSchemaArgument(context))
             {
                 try
@@ -648,6 +648,7 @@ partial class Simulation
         if (context.Token is not Operator { Character: '(' })
             throw SimulatedSqlException.SyntaxErrorNear(context);
 
+        using var declaring = ParserScope.Enter(ref context.DeclaresInTempdb, true);
         var heapColumns = new List<HeapColumn?>();
         var pendingComputed = new List<(int Index, string Name, Expression Expression, bool Persisted, bool Nullable, string Definition)>();
         var pendingKeys = new List<(KeyConstraintKind Kind, string? Name, int[] FullOrdinals, bool? Clustered, IndexOptions Options, bool[] Descending)>();
@@ -674,7 +675,7 @@ partial class Simulation
         {
             for (var i = 0; i < heapColumns.Count; i++)
             {
-                if (heapColumns[i] is { } existing && context.Batch.CurrentDatabase.Collation.Equals(existing.Name, reference.Leaf))
+                if (heapColumns[i] is { } existing && context.DeclaredNames.Equals(existing.Name, reference.Leaf))
                 {
                     return existing.Computed is not null
                         ? throw SimulatedSqlException.ComputedColumnReferencedInComputed(existing.Name, fullName)
@@ -684,7 +685,7 @@ partial class Simulation
                 {
                     foreach (var pending in pendingComputed)
                     {
-                        if (pending.Index == i && context.Batch.CurrentDatabase.Collation.Equals(pending.Name, reference.Leaf))
+                        if (pending.Index == i && context.DeclaredNames.Equals(pending.Name, reference.Leaf))
                             throw SimulatedSqlException.ComputedColumnReferencedInComputed(pending.Name, fullName);
                     }
                 }
@@ -717,7 +718,7 @@ partial class Simulation
 
         // No CHECK predicate may read a non-persisted computed column —
         // Msg 1764, ahead of the Msg 8141 walk. Same as CREATE TABLE.
-        RejectChecksOverNonPersistedComputedColumns(context.Batch.CurrentDatabase.Collation, fullName, heapColumns, pendingChecks);
+        RejectChecksOverNonPersistedComputedColumns(context.DeclaredNames, fullName, heapColumns, pendingChecks);
 
         // Inline column-level CHECK predicates may only reference their
         // owning column — Msg 8141. Same structural walk as CREATE TABLE.
@@ -728,7 +729,7 @@ partial class Simulation
             pending.Predicate.VisitOperandExpressions(op =>
                 op.VisitColumnReferences(name =>
                 {
-                    if (!context.Batch.CurrentDatabase.Collation.Equals(name.Leaf, owningColumn))
+                    if (!context.DeclaredNames.Equals(name.Leaf, owningColumn))
                         throw SimulatedSqlException.InlineCheckReferencesAnotherColumn(owningColumn, fullName);
                 }));
         }

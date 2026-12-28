@@ -2281,6 +2281,7 @@ partial class Simulation
         if (actions is not null && context.Batch.TryResolveTable(tableName, out var original))
             (beforeColumns, beforeConstraints) = TableParts(original);
         bool handled;
+        using (ParserScope.Enter(ref context.DeclaresInTempdb, tableName.Leaf is ['#', ..]))
         using (ParserScope.Enter(ref context.AlterTableActions, actions))
             handled = TryParseAlterTableAction(context, tableName, withCheckExplicit);
         // Every accepted shape raises one ALTER_TABLE event, its action list

@@ -248,7 +248,7 @@ partial class Simulation
                 ReservedKeyword rk => rk.ToString(),
                 _ => throw SimulatedSqlException.SyntaxErrorNear(context),
             };
-            granteeNames.Add(granteeName);
+            granteeNames.Add(BuiltInToken.Equals(granteeName, "public") ? "public" : granteeName);
             context.MoveNextOptional();
             if (context.Token is not Operator { Character: ',' })
                 break;
@@ -916,17 +916,17 @@ partial class Simulation
     /// </summary>
     private static int ResolveColumnMinorId(SchemaObject? securableObject, string columnName)
     {
-        var columns = securableObject switch
+        var (columns, names) = securableObject switch
         {
-            Storage.HeapTable table => table.Columns,
-            View view => view.OutputColumns,
-            _ => null,
+            Storage.HeapTable table => (table.Columns, table.CaseSensitiveNames),
+            View view => (view.OutputColumns, view.Schema.Database.CaseSensitiveNames),
+            _ => (null, null),
         };
         if (columns is not null)
         {
             for (var i = 0; i < columns.Length; i++)
             {
-                if (BuiltInToken.Comparer.Equals(columns[i].Name, columnName))
+                if (MultiPartName.Same(names, columns[i].Name, columnName))
                     return PermissionChecker.ColumnIdAt(securableObject, i + 1);
             }
         }
@@ -1130,7 +1130,7 @@ partial class Simulation
         {
             foreach (var obj in schema.SchemaObjects())
             {
-                if (BuiltInToken.Comparer.Equals(obj.Name, name.Leaf))
+                if (schema.Database.Collation.Equals(obj.Name, name.Leaf))
                 {
                     resolved = obj;
                     return true;

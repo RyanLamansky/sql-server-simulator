@@ -510,10 +510,9 @@ partial class Simulation
         if (!batch.TryResolveTable(tableName, out var table))
             throw SimulatedSqlException.InvalidObjectName(tableName);
 
-        var collation = batch.DatabaseFor(table).Collation;
         for (var i = 0; i < table.Columns.Length; i++)
         {
-            if (!collation.Equals(table.Columns[i].Name, target.Leaf))
+            if (!table.Names.Equals(table.Columns[i].Name, target.Leaf))
                 continue;
             return table.Columns[i].Type is TextSqlType or NTextSqlType or ImageSqlType
                 ? (table, i)

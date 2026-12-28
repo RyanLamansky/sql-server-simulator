@@ -143,7 +143,7 @@ internal sealed class ColumnProperty : Expression
         for (var i = 0; i < columns?.Length; i++)
         {
             var column = columns[i];
-            if (Collation.Baseline.Equals(column.Name, name))
+            if (MultiPartName.Same(owner switch { HeapTable table => table.CaseSensitiveNames, null => null, _ => database.CaseSensitiveNames }, column.Name, name))
             {
                 // A table type's columns answer as a table's; a catalog view's
                 // as a view's.

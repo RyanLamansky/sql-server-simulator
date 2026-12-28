@@ -71,7 +71,7 @@ internal sealed partial class Selection
             // `LANGUAGE n` picks the stoplist and morphology the condition is
             // read with.
             if (context.Token is Name languageToken
-                && context.Batch.CurrentDatabase.Collation.Equals(languageToken.Value, "LANGUAGE"))
+                && BuiltInToken.Equals(languageToken.Value, "LANGUAGE"))
             {
                 language = Expressions.FullTextPredicate.ParseLiteralOrVariable(context.MoveNextRequiredReturnSelf(), numberAllowed: true);
                 continue;
@@ -93,7 +93,7 @@ internal sealed partial class Selection
         context.MoveNextOptional();
 
         var binding = FullTextColumnSpec.Bind(
-            spec, table, tableName.ToString(), context.Batch.CurrentDatabase, context.Batch.CurrentDatabase.Collation, qualifier: null);
+            spec, table, tableName.ToString(), context.Batch.CurrentDatabase, qualifier: null);
         var keyStorageOrdinal = ResolveFullTextKeyOrdinal(table, table.FullTextIndex!);
         var keyType = table.StoredColumns[keyStorageOrdinal].Type;
 

@@ -546,7 +546,7 @@ partial class Simulation
             if (check.IsDisabled)
                 continue;
             if (SoleColumn(batch, check.Predicate, target) is { } targetColumn
-                && Array.Find(source.Columns, candidate => collation.Equals(candidate.Name, targetColumn.Name)) is { } sourceColumn
+                && Array.Find(source.Columns, candidate => source.Names.Equals(candidate.Name, targetColumn.Name)) is { } sourceColumn
                 && (ReferenceEquals(source.Partitioning?.Column, sourceColumn)
                     || source.CheckConstraints.Exists(candidate => SoleColumn(batch, candidate.Predicate, source) == sourceColumn)))
             {
@@ -561,7 +561,7 @@ partial class Simulation
         }
 
         if (target.Partitioning is not { } targetPlacement
-            || Array.Find(source.Columns, candidate => collation.Equals(candidate.Name, targetPlacement.Column.Name)) is not { } partitionColumn)
+            || Array.Find(source.Columns, candidate => source.Names.Equals(candidate.Name, targetPlacement.Column.Name)) is not { } partitionColumn)
         {
             return;
         }
@@ -582,7 +582,7 @@ partial class Simulation
         var several = false;
         predicate.VisitOperandExpressions(operand => operand.VisitColumnReferences(name =>
         {
-            var column = Array.Find(table.Columns, candidate => collation.Equals(candidate.Name, name.Leaf));
+            var column = Array.Find(table.Columns, candidate => table.Names.Equals(candidate.Name, name.Leaf));
             if (sole is null)
                 sole = column;
             else if (!ReferenceEquals(sole, column))

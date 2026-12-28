@@ -121,13 +121,17 @@ partial class Simulation
         }
     }
 
+    // A CTE's name compares as an alias does, in the current database's collation.
+    private static IEqualityComparer<string> CteNames(ParserContext context) =>
+        (IEqualityComparer<string>?)context.CurrentDatabase.CaseSensitiveNames ?? StringComparer.OrdinalIgnoreCase;
+
     private static void ParseCteBindingList(ParserContext context)
     {
         // A browse statement, or a view body it flattens, flattens its CTEs'
         // bodies too; the arming is the query's after them, not theirs to consume.
         var flattensBodies = context.BrowseFlatten || context.BrowseFlattenCtes;
         using var disarmed = ParserScope.Enter(ref context.BrowseFlatten, false);
-        var bindings = new Dictionary<string, CteBinding>(StringComparer.OrdinalIgnoreCase);
+        var bindings = new Dictionary<string, CteBinding>(CteNames(context));
         context.CteBindings = bindings;
 
         context.MoveNextRequired();
@@ -323,7 +327,7 @@ partial class Simulation
     private static void ParseAgainUnderLockHints(ParserContext context, CteBinding binding, in Selection.TableHintInfo lockHints)
     {
         // The body sees the CTEs ahead of its own.
-        var visible = new Dictionary<string, CteBinding>(StringComparer.OrdinalIgnoreCase);
+        var visible = new Dictionary<string, CteBinding>(CteNames(context));
         foreach (var (name, sibling) in context.CteBindings!)
         {
             if (ReferenceEquals(sibling, binding))

@@ -94,6 +94,7 @@ internal sealed class ColLength : Expression
         // 256 (probe-confirmed 2026-09-23) — and so does any other object with
         // columns, a view or a table-valued function (probed 2026-10-02).
         HeapColumn[]? columns;
+        Collation? names = null;
         if (runtime.Batch.TryResolveTable(multiPart, out var table))
         {
             // A table the principal can't see answers NULL, as OBJECT_ID does
@@ -105,7 +106,7 @@ internal sealed class ColLength : Expression
             {
                 return SqlValue.Null(SqlType.SmallInt);
             }
-            columns = table.Columns;
+            (columns, names) = (table.Columns, table.CaseSensitiveNames);
         }
         else if (runtime.Batch.TryResolveCatalogView(multiPart, out var view, out _))
         {
@@ -113,7 +114,7 @@ internal sealed class ColLength : Expression
         }
         else if (runtime.Batch.TryResolveCallerSchema(multiPart, out var schema) && schema.TryFindInSharedNamespace(multiPart.Leaf, out var other))
         {
-            columns = ColumnProperty.ColumnsOf(runtime.Batch, schema.Database, other.ObjectId);
+            (columns, names) = (ColumnProperty.ColumnsOf(runtime.Batch, schema.Database, other.ObjectId), schema.Database.CaseSensitiveNames);
         }
         else
         {
@@ -122,7 +123,7 @@ internal sealed class ColLength : Expression
         foreach (var col in columns ?? [])
         {
             // The width sys.columns.max_length reports.
-            if (BuiltInToken.Comparer.Equals(col.Name, colNameStr))
+            if (MultiPartName.Same(names, col.Name, colNameStr))
                 return SqlValue.FromInt16(BuiltInResources.GetSysColumnMetadata(col).MaxLength);
         }
         return SqlValue.Null(SqlType.SmallInt);

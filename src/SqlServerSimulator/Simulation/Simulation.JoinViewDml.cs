@@ -181,7 +181,7 @@ partial class Simulation
             belowRuntimes[level] = belowRuntime;
             resolvers[level] = name =>
             {
-                var ordinal = IndexOfViewOutputColumn(collation, view, name.Leaf);
+                var ordinal = IndexOfViewOutputColumn(view, name.Leaf);
                 return ordinal < 0
                     ? throw SimulatedSqlException.InvalidColumnName(name)
                     : projections[ordinal].Run(belowRuntime);
@@ -239,7 +239,7 @@ partial class Simulation
                 return operand.IsRowIndependent ? operand : null;
             for (; level >= 0; level--)
             {
-                var ordinal = IndexOfViewOutputColumn(collation, chain.Views[level], reference.ReferencedName.Leaf);
+                var ordinal = IndexOfViewOutputColumn(chain.Views[level], reference.ReferencedName.Leaf);
                 if (ordinal < 0 || UnwrapDirectRef(chain.Profiles[level].Projections[ordinal]) is not { } below)
                     return null;
                 reference = below;
@@ -310,7 +310,7 @@ partial class Simulation
             }
             else
             {
-                var ordinal = IndexOfViewOutputColumn(collation, current.Views[level], name);
+                var ordinal = IndexOfViewOutputColumn(current.Views[level], name);
                 if (ordinal < 0)
                     throw SimulatedSqlException.InvalidColumnName(name);
                 if (UnwrapDirectRef(current.Profiles[level].Projections[ordinal]) is not { ReferencedName: { } referenced })
@@ -432,6 +432,7 @@ partial class Simulation
             backingTable: null,
             unaliasedName: original.UnaliasedName)
         {
+            ColumnNaming = original.ColumnNaming,
             DeferredColumns = deferred,
         };
         return sources;
@@ -627,7 +628,7 @@ partial class Simulation
         var collation = batch.CurrentDatabase.Collation;
         void AddViewColumn(int level, string columnName)
         {
-            var ordinal = IndexOfViewOutputColumn(collation, chain.Views[level], columnName);
+            var ordinal = IndexOfViewOutputColumn(chain.Views[level], columnName);
             if (ordinal < 0)
                 return;
             _ = (viewReads[level] ??= new ColumnReadTarget(chain.Views[level])).Ordinals.Add(ordinal + 1);

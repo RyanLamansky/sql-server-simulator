@@ -258,7 +258,7 @@ partial class Simulation
 
             for (var i = 0; i < columns.Length; i++)
             {
-                if (context.Batch.CurrentDatabase.Collation.Equals(columns[i].Name, reference.Leaf))
+                if (table.Names.Equals(columns[i].Name, reference.Leaf))
                 {
                     if (view is null)
                         RejectDataAccessingComputedColumn(context.Batch, columns[i], insertedRef ? "inserted" : "deleted");
@@ -418,7 +418,7 @@ partial class Simulation
                 var matched = -1;
                 for (var i = 0; i < targetTable.Columns.Length; i++)
                 {
-                    if (context.Batch.CurrentDatabase.Collation.Equals(targetTable.Columns[i].Name, columnNameTok.Value))
+                    if (targetTable.Names.Equals(targetTable.Columns[i].Name, columnNameTok.Value))
                     {
                         matched = i;
                         break;
@@ -729,7 +729,7 @@ partial class Simulation
             {
                 for (var i = 0; i < columns.Length; i++)
                 {
-                    if (context.Batch.CurrentDatabase.Collation.Equals(columns[i].Name, name.Leaf))
+                    if (destinationTable.Names.Equals(columns[i].Name, name.Leaf))
                     {
                         if (view is null)
                             RejectDataAccessingComputedColumn(context.Batch, columns[i], "inserted");
@@ -905,6 +905,8 @@ partial class Simulation
         /// table's, or through a view the view's own.
         /// </summary>
         private readonly HeapColumn[] columns = view?.Columns ?? destinationTable.Columns;
+
+        private readonly Collation names = destinationTable.Names;
         public readonly string[] ColumnNames = columnNames;
 
         /// <summary>
@@ -929,7 +931,7 @@ partial class Simulation
                 batch,
                 [.. expressions],
                 name => BuiltInToken.Equals(name.ImmediateQualifier, "INSERTED") || BuiltInToken.Equals(name.ImmediateQualifier, "DELETED")
-                    ? Array.FindIndex(view?.Columns ?? destinationTable.Columns, column => batch.CurrentDatabase.Collation.Equals(column.Name, name.Leaf)) is var ordinal and >= 0
+                    ? Array.FindIndex(view?.Columns ?? destinationTable.Columns, column => destinationTable.Names.Equals(column.Name, name.Leaf)) is var ordinal and >= 0
                         ? view is not null ? view.Columns[ordinal].DerivedMask : DataMask.ForTableColumn(destinationTable, ordinal)
                         : null
                     : source is var (sourceAlias, sourceColumns, _)
@@ -1068,7 +1070,7 @@ partial class Simulation
                 {
                     for (var i = 0; i < this.columns.Length; i++)
                     {
-                        if (batch.CurrentDatabase.Collation.Equals(this.columns[i].Name, name.Leaf))
+                        if (this.names.Equals(this.columns[i].Name, name.Leaf))
                             return insertedValues is null ? SqlValue.Null(this.columns[i].Type) : this.ReadOutputColumn(insertedValues, i, batch);
                     }
                 }
@@ -1076,7 +1078,7 @@ partial class Simulation
                 {
                     for (var i = 0; i < this.columns.Length; i++)
                     {
-                        if (batch.CurrentDatabase.Collation.Equals(this.columns[i].Name, name.Leaf))
+                        if (this.names.Equals(this.columns[i].Name, name.Leaf))
                             return deletedValues is null ? SqlValue.Null(this.columns[i].Type) : this.ReadOutputColumn(deletedValues, i, batch);
                     }
                 }

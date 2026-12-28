@@ -232,13 +232,13 @@ partial class Simulation
             case AlterFullTextIndexAction.Drop:
                 if (noPopulation && tracking != FullTextChangeTracking.Off)
                     throw SimulatedSqlException.FullTextNoPopulationWithChangeTracking();
-                var dropped = IndexedColumnIds(context, table, index, dropNames);
+                var dropped = IndexedColumnIds(table, index, dropNames);
                 _ = index.Columns.RemoveAll(c => dropped.Contains(c.ColumnId));
                 if (index.Columns.IsEmpty)
                     index.IsEnabled = false;
                 break;
             case AlterFullTextIndexAction.AlterColumn:
-                _ = IndexedColumnIds(context, table, index, dropNames);
+                _ = IndexedColumnIds(table, index, dropNames);
                 if (addSemantics)
                     throw SimulatedSqlException.SemanticDatabaseNotRegistered();
                 break;
@@ -271,12 +271,12 @@ partial class Simulation
     /// be one the index covers: a missing column is Msg 1911 at state 5, an
     /// unindexed one Msg 7677.
     /// </summary>
-    private static HashSet<int> IndexedColumnIds(ParserContext context, HeapTable table, FullTextIndex index, List<string> names)
+    private static HashSet<int> IndexedColumnIds(HeapTable table, FullTextIndex index, List<string> names)
     {
         var ids = new HashSet<int>();
         foreach (var name in names)
         {
-            var ordinal = ResolveColumnOrdinalForFullText(context.Batch.CurrentDatabase.Collation, table, name, missingState: 5);
+            var ordinal = ResolveColumnOrdinalForFullText(table, name, missingState: 5);
             var column = table.Columns[ordinal - 1];
             if (!index.Columns.Exists(c => c.ColumnId == column.ColumnId))
                 throw SimulatedSqlException.FullTextDdlColumnNotIndexed(column.Name);

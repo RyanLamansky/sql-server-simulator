@@ -1015,7 +1015,7 @@ internal static partial class BuiltInResources
                     {
                         for (var i = 0; i < table.Columns.Length; i++)
                         {
-                            if (database.Collation.Equals(table.Columns[i].Name, inlineCol))
+                            if (table.Names.Equals(table.Columns[i].Name, inlineCol))
                             {
                                 // The stable column_id, not the loop position:
                                 // DROP COLUMN parts the two.

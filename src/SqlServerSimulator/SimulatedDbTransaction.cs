@@ -260,14 +260,15 @@ public sealed class SimulatedDbTransaction : DbTransaction
 
     /// <summary>
     /// Rolls the transaction back to the newest savepoint named
-    /// <paramref name="name"/> — compared case-insensitively — consuming it
+    /// <paramref name="name"/> — as the current database compares names — consuming it
     /// and every savepoint set after it, and keeps the transaction and its
     /// locks; false when no savepoint has the name. A doomed transaction can
     /// only be rolled back whole (Msg 3931).
     /// </summary>
     internal bool TryRollbackToSavepoint(string name)
     {
-        var index = this.savepoints.FindLastIndex(savepoint => string.Equals(savepoint.Name, name, StringComparison.OrdinalIgnoreCase));
+        var names = this.Owner.CurrentDatabase.CaseSensitiveNames;
+        var index = this.savepoints.FindLastIndex(savepoint => Parser.MultiPartName.Same(names, savepoint.Name, name));
         if (index < 0)
             return false;
         if (this.Doomed)

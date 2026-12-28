@@ -136,7 +136,7 @@ internal sealed partial class Selection
                     continue;
                 // An enclosing query's source can be named only where no
                 // source of this clause takes the name for itself.
-                if (!sources.Contains(source) && sources.Exists(s => s.Qualifier is { } exposed && BuiltInToken.Equals(exposed, qualifier)))
+                if (!sources.Contains(source) && sources.Exists(s => s.IsNamedBy(bound.Name.WithQualifier(qualifier))))
                     continue;
                 var pinned = bound.Name.WithQualifier(qualifier);
                 foreach (var reference in references)
@@ -154,9 +154,9 @@ internal sealed partial class Selection
             {
                 if (Array.IndexOf(scope, source) >= 0)
                     continue;
-                foreach (var column in source.ColumnNames)
+                for (var column = 0; column < source.ColumnNames.Length; column++)
                 {
-                    if (BuiltInToken.Equals(column, name.Leaf))
+                    if (source.IsColumn(column, name.Leaf))
                         return true;
                 }
                 if (name.Leaf.StartsWith('$') && TryResolveSourceColumn([source], name) is not null)

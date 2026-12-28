@@ -49,7 +49,8 @@ partial class Simulation
             rows: [],
             backingView: leadingView.UnstoredBody is null ? leadingView : null,
             writtenObjectName: leadingIdent.ToString(),
-            cte: leadingView.UnstoredBody is null ? null : context.CteBindings![leadingIdent.Leaf]));
+            cte: leadingView.UnstoredBody is null ? null : context.CteBindings![leadingIdent.Leaf])
+            .Named(context.CurrentDatabase.CaseSensitiveNames));
         return sources.Count - 1;
     }
 
@@ -548,7 +549,7 @@ partial class Simulation
         {
             foreach (var column in setColumns!)
             {
-                var ordinal = IndexOfViewOutputColumn(context.CurrentDatabase.Collation, view, column);
+                var ordinal = IndexOfViewOutputColumn(view, column);
                 if (ordinal < 0)
                 {
                     refusal = SimulatedSqlException.InvalidColumnName(column);

@@ -39,6 +39,7 @@ API: `Leaf`, `ImmediateQualifier` (null when unqualified — pair with `Collatio
 
 ## Matching a name against a fixed vocabulary
 Three matchers: string constants / `Ordinal[IgnoreCase]` compares, `BuiltInToken` (spec-defined tokens), and a `Collation` (mandatory for user identifiers).
+A user identifier's collation is that of the database its object is in, not the current one's: ask `HeapTable.Names`, `FromSource.IsColumn` / `IsNamedBy` or `MultiPartName.LeafIs` → [`collations.md`](../../docs/collations.md#whose-collation-a-name-compares-under).
 Pick by the semantics the site needs, then keep the shape simple: a short ordinal chain beats a `Frozen*` lookup at accept-list size → [`collations.md`](../../docs/collations.md#fixed-tokens-builtintoken).
 
 ## Exception factories

@@ -368,10 +368,10 @@ internal abstract class Expression : ExpressionNode
         // reserved keywords but dispatch as function calls when followed
         // by '(' — the postfix loop hands the call shape off to ResolveBuiltIn.
         ReservedKeyword { Keyword: Keyword.Left or Keyword.Right or Keyword.Convert or Keyword.Try_Convert or Keyword.Coalesce or Keyword.NullIf } reserved => Counted(context, new Reference(reserved.ToString())),
-        UnquotedString { ContextualKeyword: ContextualKeyword.Next } nextToken => (Expression?)TryParseNextValueForOrFallback(context) ?? Counted(context, new Reference(nextToken)),
+        UnquotedString { ContextualKeyword: ContextualKeyword.Next } nextToken => (Expression?)TryParseNextValueForOrFallback(context) ?? Counted(context, new Reference(nextToken, context.CurrentDatabase.CaseSensitiveNames)),
         UnquotedString { IsDollarPartition: true } => PartitionFunctionCall.Parse(context, databaseName: null),
         UnquotedString { IsDollarWord: true } dollarWord when context.ReadsMergeAction && dollarWord.Value.Equals(MergeActionReference.Column.Leaf, StringComparison.OrdinalIgnoreCase) => new MergeActionReference(),
-        Name name => Counted(context, new Reference(name)),
+        Name name => Counted(context, new Reference(name, context.CurrentDatabase.CaseSensitiveNames)),
         Operator { Character: '.' } when LeadingDotReference(context) is { } dotted => dotted,
         Operator { Character: '(' } => ParseGroupedExpression(context),
         // ODBC escape sequence: {d '…'} / {t '…'} / {ts '…'} / {guid '…'} typed
@@ -2208,12 +2208,11 @@ internal abstract class Expression : ExpressionNode
     /// </summary>
     internal static Expression ParseOdbcEscape(ParserContext context)
     {
-        var collation = context.Batch.CurrentDatabase.Collation;
         if (context.GetNextRequired() is not Name escapeToken)
             throw SimulatedSqlException.SyntaxErrorNear(context);
         var escape = escapeToken.Value;
 
-        if (collation.Equals(escape, "fn"))
+        if (BuiltInToken.Equals(escape, "fn"))
         {
             // The escape names its function by a word T-SQL may reserve too —
             // LEFT, RIGHT, INSERT, USER, TRUNCATE, CURRENT_TIMESTAMP.
@@ -2227,7 +2226,7 @@ internal abstract class Expression : ExpressionNode
                 throw SimulatedSqlException.SyntaxErrorNear(context);
             context.MoveNextRequired();
             var call = ParseOdbcOnlyFunction(functionName, context)
-                ?? ParseCallArguments(Counted(context, new Reference(MapOdbcFunctionName(functionName, collation))), context);
+                ?? ParseCallArguments(Counted(context, new Reference(MapOdbcFunctionName(functionName))), context);
             return context.Token is not Operator { Character: ')' } || context.GetNextRequired() is not Operator { Character: '}' }
                 ? throw SimulatedSqlException.SyntaxErrorNear(context)
                 : call;
@@ -2235,8 +2234,8 @@ internal abstract class Expression : ExpressionNode
 
         // Typed-literal escapes: the payload is a single string literal.
         var targetType =
-            collation.Equals(escape, "d") || collation.Equals(escape, "ts") || collation.Equals(escape, "t") ? (SqlType)SqlType.DateTime
-            : collation.Equals(escape, "guid") ? SqlType.UniqueIdentifier
+            BuiltInToken.Equals(escape, "d") || BuiltInToken.Equals(escape, "ts") || BuiltInToken.Equals(escape, "t") ? (SqlType)SqlType.DateTime
+            : BuiltInToken.Equals(escape, "guid") ? SqlType.UniqueIdentifier
             : throw SimulatedSqlException.SyntaxErrorNear(context);
         if (context.GetNextRequired() is not Literal literal)
             throw SimulatedSqlException.SyntaxErrorNear(context);
@@ -2244,7 +2243,7 @@ internal abstract class Expression : ExpressionNode
         // The {t} time escape resolves to the current date plus the given time
         // (probe-confirmed against SQL Server 2025); a plain datetime coercion
         // of a time-only string lands on 1900-01-01, so re-home it onto today.
-        if (collation.Equals(escape, "t") && !value.IsNull)
+        if (BuiltInToken.Equals(escape, "t") && !value.IsNull)
             value = Storage.SqlValue.FromDateTime(DateTime.UtcNow.Date + value.AsDateTime.TimeOfDay);
         return context.GetNextRequired() is not Operator { Character: '}' }
             ? throw SimulatedSqlException.SyntaxErrorNear(context)
@@ -2259,19 +2258,19 @@ internal abstract class Expression : ExpressionNode
     /// T-SQL rename parses through <see cref="ParseOdbcOnlyFunction"/> first,
     /// and one neither handles falls to the normal not-a-built-in path.
     /// </summary>
-    private static string MapOdbcFunctionName(string name, Collation collation) =>
-        collation.Equals(name, "UCASE") ? "UPPER"
-        : collation.Equals(name, "LCASE") ? "LOWER"
-        : collation.Equals(name, "LENGTH") ? "LEN"
-        : collation.Equals(name, "LOCATE") ? "CHARINDEX"
-        : collation.Equals(name, "REPEAT") ? "REPLICATE"
-        : collation.Equals(name, "IFNULL") ? "ISNULL"
-        : collation.Equals(name, "INSERT") ? "STUFF"
-        : collation.Equals(name, "NOW") ? "GETDATE"
-        : collation.Equals(name, "ATAN2") ? "ATN2"
-        : collation.Equals(name, "DAYOFMONTH") ? "DAY"
-        : collation.Equals(name, "USER") ? "USER_NAME"
-        : collation.Equals(name, "DATABASE") ? "DB_NAME"
+    private static string MapOdbcFunctionName(string name) =>
+        BuiltInToken.Equals(name, "UCASE") ? "UPPER"
+        : BuiltInToken.Equals(name, "LCASE") ? "LOWER"
+        : BuiltInToken.Equals(name, "LENGTH") ? "LEN"
+        : BuiltInToken.Equals(name, "LOCATE") ? "CHARINDEX"
+        : BuiltInToken.Equals(name, "REPEAT") ? "REPLICATE"
+        : BuiltInToken.Equals(name, "IFNULL") ? "ISNULL"
+        : BuiltInToken.Equals(name, "INSERT") ? "STUFF"
+        : BuiltInToken.Equals(name, "NOW") ? "GETDATE"
+        : BuiltInToken.Equals(name, "ATAN2") ? "ATN2"
+        : BuiltInToken.Equals(name, "DAYOFMONTH") ? "DAY"
+        : BuiltInToken.Equals(name, "USER") ? "USER_NAME"
+        : BuiltInToken.Equals(name, "DATABASE") ? "DB_NAME"
         : name;
 
     /// <summary>

@@ -427,9 +427,30 @@ It needed a hash canonicalizer folding each table character `CompareInfo` equate
 Downstream effect: every hash container keyed by the collation folds alternate spellings — fullwidth / decomposed references to user tables, schemas, and procedures resolve (`Database.Schemas`, `Schema.HeapTables` / `Procedures`), EXEC duplicate-named-argument detection folds (`@a` + fullwidth `@ａ` → Msg 8143 echoing the first-seen spelling), and GROUP BY / DISTINCT buckets fold data-level variants (`N's'`, `N'ｓ'`, `N'S'` → one group — probe-confirmed).
 Coverage: the `Regime1_*` fullwidth/decomposed tests in `NameComparisonRegimeTests.cs`.
 
+## Whose collation a name compares under
+
+In a case-insensitive database every name matches whatever its case, and `BuiltInToken` compares them; what follows is what a case-sensitive or binary one changes (probed 2026-12-28 against SQL Server 2025 in `Latin1_General_CS_AS` databases beside case-insensitive ones; `CaseSensitiveDatabaseTests`).
+
+- **A column** compares under the collation of the database its table, view or function is in, whatever database reads it: `select ID from cs.dbo.t` is Msg 207 from a case-insensitive database, where `ci.dbo.t` answers it from a case-sensitive one.
+- **A temporary table's, a table variable's and a table type's columns** are tempdb's and tell no case apart, so `create table #t (a int, A int)` is Msg 2705 where the table itself could be created.
+  So is the temporary table's own name, as a qualifier too.
+- **An alias** — a table's, a column's, a CTE's, a window's, a derived table's columns — compares under the current database's, as do a rowset function's columns (`OPENJSON`, `STRING_SPLIT`, `OPENXML`, `CHANGETABLE`, `CONTAINSTABLE`) and a savepoint's name.
+- **A system object** is spelled as it ships, its schema too (`sys.Objects`, `SYS.objects` and `information_schema.tables` are Msg 208), in the database the reference lands in; its columns tell no case apart.
+- **The language's own words** never compare under a collation, contextual ones (`TIES`, `WINDOW`, `TABLESAMPLE`'s, `{fn …}`'s), `public` and a `GOTO`'s label included.
+
+How it is carried: `Database.CaseSensitiveNames` is the collation where case matters and null everywhere else, so an ordinary database pays one null test.
+A name written in a query holds its database's (`MultiPartName.LeafIs` / `QualifierIs`), a source its columns' (`FromSource.IsColumn` / `IsNamedBy`), and a table or view its own (`HeapTable.Names`, `View.Names`).
+Compare a written name through one of those, never through `CurrentDatabase.Collation`, which is right only for an object of the current database, and a word of the language through `BuiltInToken`.
+
+### Divergences
+
+- A `MERGE`'s names compare under the current database's collation on both sides, so one into a temporary table or another database must spell its columns as they are declared.
+- In a case-insensitive database real keeps apart two columns selected from a case-sensitive one that differ in case, through a derived table or `SELECT INTO`; here they are a repeated name.
+- `sp_set_session_context`'s keys fold as in a case-insensitive database.
+
 ## Name regimes outside the database collation
 
-Two identifier surfaces do **not** follow the database collation (both probe-confirmed on a real `SQL_Latin1_General_CP1_CS_AS` database):
+Two more surfaces do **not** follow the database collation (both probe-confirmed on a real `SQL_Latin1_General_CP1_CS_AS` database):
 
 - **Variable / table-variable names** fold case, width, and kana type unconditionally — `declare @vx int; set @VX = 5` succeeds on a CS database, as does fullwidth `@ｖx` ≡ `@vx`.
   Comparer: `BatchContext.VariableNameComparer` (invariant `CompareInfo`, `IgnoreCase | IgnoreKanaType | IgnoreWidth`), keying `Variables` and `TableVariables` everywhere they're constructed.

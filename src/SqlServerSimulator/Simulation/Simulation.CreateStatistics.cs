@@ -113,7 +113,7 @@ partial class Simulation
         if (options.StatsStream)
             throw SimulatedSqlException.StatisticsStreamCorrupt();
 
-        var collation = context.Batch.CurrentDatabase.Collation;
+        var collation = table.Names;
         foreach (var existing in table.UserStatistics)
         {
             if (collation.Equals(existing.Name, statisticsName))
@@ -127,7 +127,7 @@ partial class Simulation
 
         var filterOrdinals = filter is null ? [] : BindFilterColumns(context.Batch, table, filter);
         if (filter is not null)
-            RejectComputedColumnInIndexFilter(context.Batch, table, statisticsName, targetTableName.ToString(), filter, forStatistics: true);
+            RejectComputedColumnInIndexFilter(table, statisticsName, targetTableName.ToString(), filter, forStatistics: true);
 
         // An edge's $from_id / $to_id reads the object id and graph id pair
         // it renders from (probed 2026-10-11 against SQL Server 2025).
@@ -138,7 +138,7 @@ partial class Simulation
             var ordinal = -1;
             for (var c = 0; c < table.Columns.Length; c++)
             {
-                if (collation.Equals(table.Columns[c].Name, columnNames[i]))
+                if (table.Names.Equals(table.Columns[c].Name, columnNames[i]))
                 {
                     ordinal = c;
                     break;

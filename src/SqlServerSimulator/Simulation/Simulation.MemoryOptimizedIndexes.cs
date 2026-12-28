@@ -30,7 +30,7 @@ partial class Simulation
         var collation = context.Batch.CurrentDatabase.Collation;
         foreach (var (columnName, _) in pending.Columns)
         {
-            if (!Array.Exists(table.Columns, column => collation.Equals(column.Name, columnName)))
+            if (!Array.Exists(table.Columns, column => table.Names.Equals(column.Name, columnName)))
                 throw SimulatedSqlException.FollowedByConstraintNotCreated(SimulatedSqlException.IndexColumnMissing(columnName));
         }
         RecordTableDdlUndo(context, table);

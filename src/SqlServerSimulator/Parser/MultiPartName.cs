@@ -34,6 +34,9 @@ internal readonly struct MultiPartName
     private readonly string? p3;
     private readonly string? p4;
 
+    // Null where names compare as BuiltInToken compares them.
+    private readonly Collation? names;
+
     /// <summary>Number of populated segments (1–<c>MaxParts</c>).</summary>
     public readonly int Count;
 
@@ -58,11 +61,12 @@ internal readonly struct MultiPartName
     public readonly bool FromText;
 
     /// <summary>A one-part name read from the statement's text, remembering whether it was written delimited.</summary>
-    public MultiPartName(string singlePart, bool delimited)
+    public MultiPartName(string singlePart, bool delimited, Collation? names = null)
         : this(singlePart)
     {
         this.LeafDelimited = delimited;
         this.FromText = true;
+        this.names = names;
     }
 
     public MultiPartName(string singlePart)
@@ -72,8 +76,9 @@ internal readonly struct MultiPartName
         this.Count = 1;
     }
 
-    private MultiPartName(string p1, string p2, string? p3, string? p4, int count, byte omittedLeading = 0, bool schemaOmitted = false, bool leafDelimited = false, bool fromText = false)
+    private MultiPartName(string p1, string p2, string? p3, string? p4, int count, byte omittedLeading = 0, bool schemaOmitted = false, bool leafDelimited = false, bool fromText = false, Collation? names = null)
     {
+        this.names = names;
         this.LeafDelimited = leafDelimited;
         this.FromText = fromText;
         this.p1 = p1;
@@ -94,7 +99,7 @@ internal readonly struct MultiPartName
     public MultiPartName WithOmissions(int leading, bool schema) =>
         leading == 0 && !schema
             ? this
-            : new(this.p1, this.p2!, this.p3, this.p4, this.Count, (byte)leading, schema, this.LeafDelimited, this.FromText);
+            : new(this.p1, this.p2!, this.p3, this.p4, this.Count, (byte)leading, schema, this.LeafDelimited, this.FromText, this.names);
 
     /// <summary>
     /// The name as written: empty leading parts as leading dots, an omitted
@@ -113,7 +118,7 @@ internal readonly struct MultiPartName
     /// SQL Server 2025).
     /// </summary>
     public MultiPartName WithoutOmittedLeading() =>
-        new(this.p1, this.p2!, this.p3, this.p4, this.Count, 0, this.SchemaOmitted, this.LeafDelimited, this.FromText);
+        new(this.p1, this.p2!, this.p3, this.p4, this.Count, 0, this.SchemaOmitted, this.LeafDelimited, this.FromText, this.names);
 
     /// <summary>
     /// Returns a new <see cref="MultiPartName"/> with <paramref name="next"/>
@@ -129,9 +134,9 @@ internal readonly struct MultiPartName
         ArgumentNullException.ThrowIfNull(next);
         return this.Count switch
         {
-            1 => new(this.p1, next, null, null, count: 2, leafDelimited: delimited, fromText: this.FromText),
-            2 => new(this.p1, this.p2!, next, null, count: 3, leafDelimited: delimited, fromText: this.FromText),
-            3 => new(this.p1, this.p2!, this.p3!, next, count: 4, leafDelimited: delimited, fromText: this.FromText),
+            1 => new(this.p1, next, null, null, count: 2, leafDelimited: delimited, fromText: this.FromText, names: this.names),
+            2 => new(this.p1, this.p2!, next, null, count: 3, leafDelimited: delimited, fromText: this.FromText, names: this.names),
+            3 => new(this.p1, this.p2!, this.p3!, next, count: 4, leafDelimited: delimited, fromText: this.FromText, names: this.names),
             _ => throw SimulatedSqlException.MultiPartIdentifierCouldNotBeBound($"{this}.{next}"),
         };
     }
@@ -142,10 +147,10 @@ internal readonly struct MultiPartName
     /// </summary>
     public MultiPartName WithLeaf(string leaf) => this.Count switch
     {
-        1 => this.FromText ? new(leaf, this.LeafDelimited) : new(leaf),
-        2 => new(this.p1, leaf, null, null, 2, this.omittedLeading, this.SchemaOmitted, this.LeafDelimited, this.FromText),
-        3 => new(this.p1, this.p2!, leaf, null, 3, this.omittedLeading, this.SchemaOmitted, this.LeafDelimited, this.FromText),
-        _ => new(this.p1, this.p2!, this.p3!, leaf, 4, this.omittedLeading, this.SchemaOmitted, this.LeafDelimited, this.FromText),
+        1 => this.FromText ? new(leaf, this.LeafDelimited, this.names) : new(leaf),
+        2 => new(this.p1, leaf, null, null, 2, this.omittedLeading, this.SchemaOmitted, this.LeafDelimited, this.FromText, this.names),
+        3 => new(this.p1, this.p2!, leaf, null, 3, this.omittedLeading, this.SchemaOmitted, this.LeafDelimited, this.FromText, this.names),
+        _ => new(this.p1, this.p2!, this.p3!, leaf, 4, this.omittedLeading, this.SchemaOmitted, this.LeafDelimited, this.FromText, this.names),
     };
 
     /// <summary>
@@ -154,7 +159,7 @@ internal readonly struct MultiPartName
     /// was in scope is pinned to the source that bound it.
     /// </summary>
     public MultiPartName WithQualifier(string qualifier) =>
-        new(qualifier, this.p1, null, null, 2, leafDelimited: this.LeafDelimited, fromText: this.FromText);
+        new(qualifier, this.p1, null, null, 2, leafDelimited: this.LeafDelimited, fromText: this.FromText, names: this.names);
 
     /// <summary>
     /// Indexed access to populated segments, left-to-right. <c>name[0]</c> is
@@ -223,4 +228,25 @@ internal readonly struct MultiPartName
         4 => $"{this.p1}.{this.p2}.{this.p3}.{this.p4}",
         _ => throw new InvalidOperationException(),
     };
+
+    /// <summary>
+    /// Whether <paramref name="left"/> and <paramref name="right"/>, a name
+    /// each, are one under <paramref name="names"/>:
+    /// <see cref="Database.CaseSensitiveNames"/> of the database that decides.
+    /// </summary>
+    public static bool Same(Collation? names, string? left, string? right) =>
+        names is null ? BuiltInToken.Equals(left, right) : left is not null && right is not null && names.Equals(left, right);
+
+    /// <summary>
+    /// Whether the last part names <paramref name="name"/>, a select list's
+    /// alias or the like, which the database the query was written in decides.
+    /// A column of a source is asked for through <see cref="FromSource.IsColumn"/>.
+    /// </summary>
+    public bool LeafIs(string? name) => Same(this.names, this.Leaf, name);
+
+    /// <summary>Whether the parts ahead of the last end in <paramref name="name"/>; false for a name of one part.</summary>
+    public bool QualifierIs(string? name) => Same(this.names, this.ImmediateQualifier, name);
+
+    /// <summary>Whether <paramref name="written"/>, a part of this name, is <paramref name="name"/>.</summary>
+    public bool PartIs(string? written, string? name) => Same(this.names, written, name);
 }

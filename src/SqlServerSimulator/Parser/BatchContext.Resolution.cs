@@ -1040,7 +1040,8 @@ internal sealed partial class BatchContext
         }
         // master.dbo.spt_values (and its 1-/2-part forms) resolve only when the
         // reference lands in master — the compatibility table exists nowhere else.
-        if (view.MasterScoped && !Collation.Baseline.Equals(targetDatabase.Name, Simulation.MasterDatabaseName))
+        if ((view.MasterScoped && !Collation.Baseline.Equals(targetDatabase.Name, Simulation.MasterDatabaseName))
+            || !IsSystemSpelling(targetDatabase, name, view.Name))
         {
             view = null;
             targetDatabase = null;
@@ -1048,6 +1049,20 @@ internal sealed partial class BatchContext
         }
         return true;
     }
+
+    /// <summary>
+    /// Whether <paramref name="name"/>, a system object's in
+    /// <paramref name="database"/>, is spelled as real spells it, its leaf as
+    /// <paramref name="leaf"/> or, for a function, in lower case, which a case-sensitive database asks (probed
+    /// 2026-12-28 against SQL Server 2025: <c>sys.Objects</c>,
+    /// <c>SYS.objects</c> and <c>information_schema.tables</c> are Msg 208 in one,
+    /// while <c>::FN_HELPCOLLATIONS()</c> is the function).
+    /// </summary>
+    public static bool IsSystemSpelling(Database database, MultiPartName name, string? leaf = null) =>
+        database.CaseSensitiveNames is null
+        || (name.Count == 1 && name.Leaf.StartsWith("fn_", StringComparison.OrdinalIgnoreCase))
+        || ((leaf is null ? !name.Leaf.AsSpan().ContainsAnyInRange('A', 'Z') : string.Equals(name.Leaf, leaf, StringComparison.Ordinal))
+            && name.ImmediateQualifier is null or "" or "sys" or "INFORMATION_SCHEMA" or Database.DefaultSchemaName);
 
     /// <summary><see cref="TryResolveCatalogView"/> for the system view a synonym names.</summary>
     public bool TryResolveCatalogViewThroughSynonym(

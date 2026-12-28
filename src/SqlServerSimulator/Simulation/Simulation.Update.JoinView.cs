@@ -318,11 +318,11 @@ partial class Simulation
             : (path, assignments);
     }
 
-    private static int IndexOfViewOutputColumn(Collation collation, View view, string columnName)
+    private static int IndexOfViewOutputColumn(View view, string columnName)
     {
         for (var i = 0; i < view.OutputColumns.Length; i++)
         {
-            if (collation.Equals(view.OutputColumns[i].Name, columnName))
+            if (view.Names.Equals(view.OutputColumns[i].Name, columnName))
                 return i;
         }
         return -1;

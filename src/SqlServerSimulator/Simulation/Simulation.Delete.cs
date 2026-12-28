@@ -228,7 +228,7 @@ partial class Simulation
             output?.CheckIntoTarget(context.Batch);
         }
 
-        var onBase = OnBaseColumns(context.Batch, table, where, sourceView, out var wholeOnBase);
+        var onBase = OnBaseColumns(table, where, sourceView, out var wholeOnBase);
         if (positionedCursor is null)
             Selection.SettleSerializableWriteFence(table, onBase, serializableHint, context.Batch);
 

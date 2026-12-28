@@ -67,7 +67,7 @@ partial class Simulation
             throw SimulatedSqlException.JsonIndexOnTempObject(tableName.Leaf);
 
         var collation = context.Batch.CurrentDatabase.Collation;
-        var ordinal = Array.FindIndex(table.Columns, column => collation.Equals(column.Name, columnName));
+        var ordinal = Array.FindIndex(table.Columns, column => table.Names.Equals(column.Name, columnName));
         if (ordinal < 0)
             throw SimulatedSqlException.IndexColumnMissing(columnName, state: 7);
         var column = table.Columns[ordinal];

@@ -69,7 +69,6 @@ partial class Simulation
         if (context.Batch.BindErrors is not { } report || !report.Covers(context.Token))
             return null;
         report.OpenScope(context.Token);
-        var collation = context.CurrentDatabase.Collation;
         var derived = view.DerivedOutputColumns;
         var listed = -1;
         var anyDerived = false;
@@ -81,7 +80,7 @@ partial class Simulation
                 if (context.GetNextRequired() is not StringToken column)
                     throw SimulatedSqlException.SyntaxErrorNear(context);
                 listed++;
-                var ordinal = IndexOfViewOutputColumn(collation, view, column.Value);
+                var ordinal = IndexOfViewOutputColumn(view, column.Value);
                 if (ordinal < 0)
                     report.Record(SimulatedSqlException.InvalidColumnName(column.Value), column.StartIndex, BindClause.InsertColumns);
                 else
@@ -141,7 +140,7 @@ partial class Simulation
         {
             if (!Selection.QualifierIsDmlTarget(database, target, name))
                 throw SimulatedSqlException.MultiPartIdentifierCouldNotBeBound(name.ToString());
-            var ordinal = IndexOfViewOutputColumn(database.Collation, view, name.Leaf);
+            var ordinal = IndexOfViewOutputColumn(view, name.Leaf);
             return ordinal >= 0 ? view.OutputColumns[ordinal].Type : throw SimulatedSqlException.InvalidColumnName(name);
         };
 }

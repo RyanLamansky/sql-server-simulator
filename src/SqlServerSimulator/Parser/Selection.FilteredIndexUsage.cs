@@ -48,7 +48,7 @@ partial class Selection
             }
             // Proving a filter costs more than the rest together, so it is asked
             // only of an index the answer could name.
-            var scans = reach == 0 && LeafCovers(table, index.KeyFullOrdinals, [.. index.IncludedColumnOrdinals, .. ColumnsFixedBy(filter, table, batch)], LocatorOf(table), source.ReadColumns);
+            var scans = reach == 0 && LeafCovers(table, index.KeyFullOrdinals, [.. index.IncludedColumnOrdinals, .. ColumnsFixedBy(filter, table)], LocatorOf(table), source.ReadColumns);
             if (reach == 0 && !scans && entry.IndexId != madeBy)
                 continue;
             if (!new FilterProof(batch, [source], 0, table, index, conjuncts).Proves(filter, unreadable: false))
@@ -75,7 +75,7 @@ partial class Selection
 
     // The columns a filter leaves one value, whose test a query repeating it
     // needs no longer make.
-    private static List<int> ColumnsFixedBy(BooleanExpression filter, HeapTable table, BatchContext batch)
+    private static List<int> ColumnsFixedBy(BooleanExpression filter, HeapTable table)
     {
         var conditions = new List<BooleanExpression>();
         filter.CollectConjuncts(conditions);
@@ -84,7 +84,7 @@ partial class Selection
         {
             if (condition.TryGetEqualityOperands(out var left, out var right)
                 && (left as Expressions.Reference ?? right as Expressions.Reference) is { } reference
-                && Array.FindIndex(table.Columns, column => batch.CurrentDatabase.Collation.Equals(column.Name, reference.ReferencedName.Leaf)) is >= 0 and var ordinal)
+                && Array.FindIndex(table.Columns, column => table.Names.Equals(column.Name, reference.ReferencedName.Leaf)) is >= 0 and var ordinal)
             {
                 columns.Add(ordinal);
             }

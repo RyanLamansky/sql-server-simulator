@@ -1534,10 +1534,9 @@ internal sealed partial class Selection
     /// </remarks>
     private static SqlValue ResolveWithinSource(FromSource source, byte[] bytes, BatchContext batch, MultiPartName name)
     {
-        var collation = batch.CurrentDatabase.Collation;
         for (var i = 0; i < source.ColumnNames.Length; i++)
         {
-            if (collation.Equals(source.ColumnNames[i], name.Leaf))
+            if (source.IsColumn(i, name.Leaf))
                 return DecodeOrCompute(source, i, bytes, batch);
         }
 

@@ -349,7 +349,7 @@ internal static class FullTextColumnSpec
     /// Msg 7601 when the table carries no full-text index (state 2) or a named
     /// column isn't one of the indexed ones (state 3).
     /// </summary>
-    public static FullTextBinding Bind(Spec spec, HeapTable table, string reportedTableName, Database database, Collation collation, string? qualifier, byte notIndexedState = 2)
+    public static FullTextBinding Bind(Spec spec, HeapTable table, string reportedTableName, Database database, string? qualifier, byte notIndexedState = 2)
     {
         if (table.FullTextIndex is not { } index)
             throw SimulatedSqlException.FullTextTableNotIndexed(reportedTableName, notIndexedState);
@@ -392,7 +392,7 @@ internal static class FullTextColumnSpec
                 var ordinal = -1;
                 for (var i = 0; i < table.Columns.Length; i++)
                 {
-                    if (collation.Equals(table.Columns[i].Name, written.Leaf))
+                    if (table.Names.Equals(table.Columns[i].Name, written.Leaf))
                     {
                         ordinal = i;
                         break;

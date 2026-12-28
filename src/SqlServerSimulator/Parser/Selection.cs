@@ -2207,7 +2207,7 @@ internal sealed partial class Selection
             if (context.Token is ReservedKeyword { Keyword: Keyword.With })
             {
                 if (context.GetNextRequired() is not Name tiesToken
-                    || !context.Batch.CurrentDatabase.Collation.Equals(tiesToken.Value, "TIES"))
+                    || !BuiltInToken.Equals(tiesToken.Value, "TIES"))
                 {
                     throw SimulatedSqlException.SyntaxErrorNear(context);
                 }
@@ -3020,7 +3020,7 @@ internal sealed partial class Selection
             }
             else if (key is { MayNameAlias: true, Expr: { } written } && UnwrapParentheses(written) is Reference { ReferencedName: { ImmediateQualifier: null } name })
             {
-                item = projection.Find(candidate => candidate is NamedExpression named && Collation.Baseline.Equals(named.Name, name.Leaf));
+                item = projection.Find(candidate => candidate is NamedExpression named && name.LeafIs(named.Name));
             }
             if ((item is NamedExpression alias ? alias.Inner : item) is not { IsWrittenConstant: true })
                 return false;
@@ -3484,7 +3484,7 @@ internal sealed partial class Selection
     private static bool IsWindowClauseAhead(ParserContext context)
     {
         if (context.Token is not Name windowToken
-            || !context.Batch.CurrentDatabase.Collation.Equals(windowToken.Value, "WINDOW"))
+            || !BuiltInToken.Equals(windowToken.Value, "WINDOW"))
         {
             return false;
         }
@@ -4416,7 +4416,7 @@ internal sealed partial class Selection
             {
                 foreach (var columnName in columnNames)
                 {
-                    if (BuiltInToken.Equals(columnName, name.Leaf) && ++sharing == 2)
+                    if (name.LeafIs(columnName) && ++sharing == 2)
                         throw SimulatedSqlException.AmbiguousColumnName(name.Leaf);
                 }
             }

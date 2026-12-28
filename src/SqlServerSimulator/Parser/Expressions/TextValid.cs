@@ -55,10 +55,9 @@ internal sealed class TextValid : Expression
         if (!batch.TryResolveTable(tableName, out var table))
             return null;
         var columnName = Unbracket(segments[^1]);
-        var collation = batch.DatabaseFor(table).Collation;
         for (var i = 0; i < table.Columns.Length; i++)
         {
-            if (collation.Equals(table.Columns[i].Name, columnName))
+            if (table.Names.Equals(table.Columns[i].Name, columnName))
                 return table.Columns[i].Type is TextSqlType or NTextSqlType or ImageSqlType ? (table, i) : null;
         }
         return null;

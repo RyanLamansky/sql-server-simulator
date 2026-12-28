@@ -67,6 +67,13 @@ internal sealed class ColumnReadTarget(Schemas.SchemaObject securable, Storage.H
     /// <summary>The securable's columns in ordinal order — a table's columns or a view's projection columns.</summary>
     public readonly Storage.HeapColumn[] Columns = columns;
 
+    private readonly Collation? names = securable switch
+    {
+        Storage.HeapTable table => table.CaseSensitiveNames,
+        Schemas.View view => view.Schema.Database.CaseSensitiveNames,
+        _ => null,
+    };
+
     /// <summary>The 1-based ordinals touched so far (<c>sys.columns.column_id</c>).</summary>
     public readonly HashSet<int> Ordinals = [];
 
@@ -91,7 +98,7 @@ internal sealed class ColumnReadTarget(Schemas.SchemaObject securable, Storage.H
     {
         for (var i = 0; i < this.Columns.Length; i++)
         {
-            if (BuiltInToken.Equals(this.Columns[i].Name, columnName))
+            if (MultiPartName.Same(this.names, this.Columns[i].Name, columnName))
             {
                 _ = this.Ordinals.Add(i + 1);
                 return;

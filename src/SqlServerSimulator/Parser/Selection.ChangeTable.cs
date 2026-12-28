@@ -355,7 +355,7 @@ internal sealed partial class Selection
         for (var i = 0; i < columns.Count; i++)
         {
             var column = columns[i];
-            var ordinal = Array.FindIndex(table.Columns, candidate => collation.Equals(candidate.Name, column));
+            var ordinal = Array.FindIndex(table.Columns, candidate => table.Names.Equals(candidate.Name, column));
             if (ordinal < 0 || Array.IndexOf(keyOrdinals, ordinal) < 0)
                 throw SimulatedSqlException.ChangeTableVersionColumnNotInKey(column, table.Name);
             lookupOrdinals[i] = ordinal;

@@ -657,7 +657,7 @@ partial class Simulation
             var ordinals = new SortedSet<int>();
             checks[c].Predicate.VisitOperandExpressions(operand => operand.VisitColumnReferences(name =>
             {
-                var ordinal = Array.FindIndex(table.Columns, column => collation.Equals(column.Name, name.Leaf));
+                var ordinal = Array.FindIndex(table.Columns, column => table.Names.Equals(column.Name, name.Leaf));
                 if (ordinal >= 0)
                     _ = ordinals.Add(ordinal);
             }));
@@ -668,7 +668,7 @@ partial class Simulation
         var values = new SqlValue[table.Columns.Length];
         var runtime = new RuntimeContext(name =>
         {
-            var ordinal = Array.FindIndex(table.Columns, column => collation.Equals(column.Name, name.Leaf));
+            var ordinal = Array.FindIndex(table.Columns, column => table.Names.Equals(column.Name, name.Leaf));
             return ordinal >= 0 ? values[ordinal] : throw SimulatedSqlException.InvalidColumnName(name);
         }, batch);
         foreach (var rowBytes in table.Heap.EnumerateRows())

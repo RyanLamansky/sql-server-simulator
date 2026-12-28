@@ -153,6 +153,7 @@ partial class Simulation
         if (!hasColumnList && (context.Token is not ReservedKeyword { Keyword: Keyword.As } || PeekGraphKeyword(context) == GraphTableKind.None))
             return false;
 
+        using var declaring = ParserScope.Enter(ref context.DeclaresInTempdb, tableName.Leaf is ['#', ..]);
         var heapColumns = new List<HeapColumn?>();
         var pendingComputed = new List<(int Index, string Name, Expression Expression, bool Persisted, bool Nullable, string Definition)>();
         var pendingKeys = new List<(KeyConstraintKind Kind, string? Name, int[] FullOrdinals, bool? Clustered, IndexOptions Options, bool[] Descending)>();
@@ -255,7 +256,7 @@ partial class Simulation
         {
             for (var i = 0; i < heapColumns.Count; i++)
             {
-                if (heapColumns[i] is { } existing && context.Batch.CurrentDatabase.Collation.Equals(existing.Name, reference.Leaf))
+                if (heapColumns[i] is { } existing && context.DeclaredNames.Equals(existing.Name, reference.Leaf))
                 {
                     RejectOtherQualifier(context.Batch.CurrentDatabase, reference, tableName.Leaf);
                     return existing.Computed is not null
@@ -266,7 +267,7 @@ partial class Simulation
                 {
                     foreach (var pending in pendingComputed)
                     {
-                        if (pending.Index == i && context.Batch.CurrentDatabase.Collation.Equals(pending.Name, reference.Leaf))
+                        if (pending.Index == i && context.DeclaredNames.Equals(pending.Name, reference.Leaf))
                             throw SimulatedSqlException.ComputedColumnReferencedInComputed(pending.Name, tableName.Leaf);
                     }
                 }
@@ -284,7 +285,7 @@ partial class Simulation
         {
             foreach (var existing in heapColumns)
             {
-                if (existing is not null && context.Batch.CurrentDatabase.Collation.Equals(existing.Name, reference.Leaf))
+                if (existing is not null && context.DeclaredNames.Equals(existing.Name, reference.Leaf))
                     return existing.Nullable;
             }
             return true;
@@ -330,7 +331,7 @@ partial class Simulation
                 RejectNondeterministicPersisted(context, heapColumns, pending.Name, tableName.Leaf, pending.Definition);
             // A numeric-spelled peer names the expression that reads it.
             Parser.Expressions.Reference.MarkNumericSpelled(pending.Expression, name => heapColumns.Exists(
-                peer => peer is { SpelledNumeric: true } && context.Batch.CurrentDatabase.Collation.Equals(peer.Name, name.Leaf)));
+                peer => peer is { SpelledNumeric: true } && context.DeclaredNames.Equals(peer.Name, name.Leaf)));
             heapColumns[pending.Index] = new HeapColumn(
                 pending.Name,
                 resolvedType,
@@ -356,7 +357,7 @@ partial class Simulation
         // non-persisted computed column (Msg 1764). Runs ahead of the Msg 8141
         // walk below, matching real's probed precedence.
         BindCheckConstraints(context.Batch, heapColumns, pendingChecks, tableName.Leaf);
-        RejectChecksOverNonPersistedComputedColumns(context.Batch.CurrentDatabase.Collation, tableName.Leaf, heapColumns, pendingChecks);
+        RejectChecksOverNonPersistedComputedColumns(context.DeclaredNames, tableName.Leaf, heapColumns, pendingChecks);
 
         // Real SQL Server's Msg 8141 (probed against SQL Server 2025) rejects
         // an inline column-level CHECK that references any column other than
@@ -371,7 +372,7 @@ partial class Simulation
             pending.Predicate.VisitOperandExpressions(op =>
                 op.VisitColumnReferences(name =>
                 {
-                    if (!context.Batch.CurrentDatabase.Collation.Equals(name.Leaf, owningColumn))
+                    if (!context.DeclaredNames.Equals(name.Leaf, owningColumn))
                         throw SimulatedSqlException.InlineCheckReferencesAnotherColumn(owningColumn, tableName.Leaf);
                 }));
         }
@@ -382,7 +383,7 @@ partial class Simulation
         // stops the whole batch, an un-taken branch's included (probed
         // 2026-10-04 against SQL Server 2025).
         RejectRepeatedLedgerColumns(heapColumns!);
-        var resolvedPeriod = ResolvePeriodColumns(context.Batch.CurrentDatabase.Collation, heapColumns!, pendingPeriod);
+        var resolvedPeriod = ResolvePeriodColumns(context.DeclaredNames, heapColumns!, pendingPeriod);
         if (systemVersioning is { On: false })
             systemVersioning = null;
 
@@ -1209,7 +1210,7 @@ partial class Simulation
         var keyOrdinals = new List<int>();
         foreach (var ordinal in TableChangeTracking.KeyOrdinals(baseTable))
         {
-            var match = Array.FindIndex(history.Columns, column => collation.Equals(column.Name, baseTable.Columns[ordinal].Name));
+            var match = Array.FindIndex(history.Columns, column => history.Names.Equals(column.Name, baseTable.Columns[ordinal].Name));
             if (match >= 0)
                 keyOrdinals.Add(match);
         }
@@ -2436,7 +2437,7 @@ partial class Simulation
                 throw SimulatedSqlException.SyntaxErrorNearKeyword("FOREIGN");
             if (context.Token is ReservedKeyword { Keyword: Keyword.Constraint or Keyword.Primary or Keyword.Unique or Keyword.Check or Keyword.Foreign })
             {
-                ParseTableLevelConstraint(context, heapColumns, pendingKeys, pendingChecks, pendingComputed, pendingForeignKeys, pendingEdgeConstraints);
+                ParseTableLevelConstraint(context, tableName, heapColumns, pendingKeys, pendingChecks, pendingComputed, pendingForeignKeys, pendingEdgeConstraints);
                 continue;
             }
             if (pendingEdgeConstraints is not null && IsEdgeConstraintAhead(context))
@@ -2537,7 +2538,7 @@ partial class Simulation
             names[index] = name;
             computed[index] = true;
         }
-        var seen = new Dictionary<string, int>(names.Length, context.Batch.CurrentDatabase.Collation);
+        var seen = new Dictionary<string, int>(names.Length, context.DeclaredNames);
         for (var i = 0; i < names.Length; i++)
         {
             if (!seen.TryAdd(names[i], i))
@@ -2706,7 +2707,7 @@ partial class Simulation
             // by the type name being "xml" (case-insensitive, 1-part). The
             // rest of the branches treat the parens as a length/precision spec.
             var isXmlTypeRef = qualifiedTypeName.Count == 1
-                && context.Batch.CurrentDatabase.Collation.Equals(typeName.Value, "xml");
+                && BuiltInToken.Equals(typeName.Value, "xml");
             if (isXmlTypeRef && PeekIsXmlSchemaArgument(context))
             {
                 (xmlSchemaCollection, xmlDocument) = ParseXmlSchemaCollectionArgument(context);
@@ -3468,7 +3469,7 @@ partial class Simulation
         string currentColumn,
         List<(string Name, bool Descending)> keyColumns)
     {
-        var collation = context.Batch.CurrentDatabase.Collation;
+        var collation = context.DeclaredNames;
         var ordinals = new int[keyColumns.Count];
         for (var i = 0; i < keyColumns.Count; i++)
         {
@@ -3780,7 +3781,7 @@ partial class Simulation
         {
             if (shape.Column is not { } name)
                 return true;
-            var collation = state.Batch.CurrentDatabase.Collation;
+            var collation = state.Batch.Parser.DeclaredNames;
             if (state.Table is { } table && HasOtherQualifier(state.Batch.CurrentDatabase, name, table))
             {
                 (state.Errors ??= []).Add(SimulatedSqlException.MultiPartIdentifierCouldNotBeBound(name.ToString()));
@@ -3816,7 +3817,7 @@ partial class Simulation
         {
             foreach (var column in columns)
             {
-                if (column is not null && batch.CurrentDatabase.Collation.Equals(column.Name, name.Leaf))
+                if (column is not null && batch.Parser.DeclaredNames.Equals(column.Name, name.Leaf))
                     return column.Type;
             }
             throw SimulatedSqlException.InvalidColumnName(name);
@@ -4055,6 +4056,7 @@ partial class Simulation
     /// </summary>
     private static void ParseTableLevelConstraint(
         ParserContext context,
+        string tableName,
         List<HeapColumn?> heapColumns,
         List<(KeyConstraintKind Kind, string? Name, int[] FullOrdinals, bool? Clustered, IndexOptions Options, bool[] Descending)> pendingKeys,
         List<(string? Name, BooleanExpression Predicate, string? InlineColumn, string Definition, bool NotForReplication)> pendingChecks,
@@ -4078,7 +4080,7 @@ partial class Simulation
                 pendingChecks.Add((constraintName, tableCheck.Predicate, null, tableCheck.Definition, tableCheck.NotForReplication));
                 return;
             case ReservedKeyword { Keyword: Keyword.Foreign }:
-                ParseTableLevelForeignKey(context, constraintName, heapColumns, pendingComputed, pendingForeignKeys);
+                ParseTableLevelForeignKey(context, tableName, constraintName, heapColumns, pendingComputed, pendingForeignKeys);
                 return;
             case ReservedKeyword { Keyword: Keyword.Primary or Keyword.Unique }:
                 break;
@@ -4111,7 +4113,7 @@ partial class Simulation
                 ? pair.Select(name => heapColumns.FindIndex(column => column?.Name == name)).ToArray()
                 : [FindDeclaredColumnOrdinal(context, heapColumns, pendingComputed, keyColumn.Value, out _)];
             if (keyedOrdinals[0] < 0)
-                throw SimulatedSqlException.InvalidColumnName(keyColumn.Value);
+                throw SimulatedSqlException.FollowedByConstraintNotCreated(SimulatedSqlException.IndexColumnMissing(keyColumn.Value));
             ordinals.AddRange(keyedOrdinals);
 
             // Optional ASC/DESC after each column. No runtime effect (rows are
@@ -4362,7 +4364,7 @@ partial class Simulation
         string columnName,
         out string declaredName)
     {
-        var collation = context.Batch.CurrentDatabase.Collation;
+        var collation = context.DeclaredNames;
         for (var i = 0; i < heapColumns.Count; i++)
         {
             if (heapColumns[i] is { } existing)
@@ -4410,6 +4412,7 @@ partial class Simulation
     /// </summary>
     private static void ParseTableLevelForeignKey(
         ParserContext context,
+        string tableName,
         string? constraintName,
         List<HeapColumn?> heapColumns,
         List<(int Index, string Name, Expression Expression, bool Persisted, bool Nullable, string Definition)> pendingComputed,
@@ -4428,8 +4431,13 @@ partial class Simulation
             if (context.GetNextRequired() is not Name childCol)
                 throw SimulatedSqlException.SyntaxErrorNear(context);
             var found = FindDeclaredColumnOrdinal(context, heapColumns, pendingComputed, childCol.Value, out var declaredName);
+            // A temporary table's key is skipped whatever it names, and an
+            // unnamed one is named by its column here (probed 2026-12-28
+            // against SQL Server 2025).
+            if (found < 0 && tableName is ['#', ..])
+                found = 0;
             if (found < 0)
-                throw SimulatedSqlException.InvalidColumnName(childCol.Value);
+                throw SimulatedSqlException.FollowedByConstraintNotCreated(SimulatedSqlException.ForeignKeyInvalidColumn(childCol.Value, tableName, constraintName ?? childCol.Value));
             childColumnNames.Add(declaredName);
             childOrdinals.Add(found);
             context.MoveNextRequired();
@@ -5130,7 +5138,7 @@ partial class Simulation
                     var found = -1;
                     for (var c = 0; c < referencedTable.Columns.Length; c++)
                     {
-                        if (context.Batch.CurrentDatabase.Collation.Equals(referencedTable.Columns[c].Name, pf.ReferencedColumnNames[i]))
+                        if (referencedTable.Names.Equals(referencedTable.Columns[c].Name, pf.ReferencedColumnNames[i]))
                         {
                             found = c;
                             break;

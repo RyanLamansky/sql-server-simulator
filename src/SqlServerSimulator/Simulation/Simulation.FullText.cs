@@ -520,7 +520,7 @@ partial class Simulation
         var columns = new List<FullTextIndexColumn>(specs.Count);
         foreach (var spec in specs)
         {
-            var ordinal = ResolveColumnOrdinalForFullText(collation, table, spec.ColumnName, missingState);
+            var ordinal = ResolveColumnOrdinalForFullText(table, spec.ColumnName, missingState);
             var column = table.Columns[ordinal - 1];
             var type = column.Type;
             var isDocument = type is ImageSqlType || (type is VarbinarySqlType && column.MaxLength == SqlType.MaxLengthSentinel);
@@ -537,7 +537,7 @@ partial class Simulation
             // A type column names a document's extension: a character column
             // of at most 260 characters (Msg 7671), its own name missing at the
             // next state up (probed 2026-10-05 against SQL Server 2025).
-            int? typeColumn = spec.TypeColumnName is null ? null : ResolveColumnOrdinalForFullText(collation, table, spec.TypeColumnName, (byte)(missingState + 1));
+            int? typeColumn = spec.TypeColumnName is null ? null : ResolveColumnOrdinalForFullText(table, spec.TypeColumnName, (byte)(missingState + 1));
             var typed = typeColumn is int typeOrdinal ? table.Columns[typeOrdinal - 1] : null;
             if (typed is not null && (!SqlType.IsCollatedString(typed.Type) || typed.MaxLength is not (> 0 and <= 260)))
             {
@@ -548,11 +548,11 @@ partial class Simulation
         return columns;
     }
 
-    private static int ResolveColumnOrdinalForFullText(Collation collation, HeapTable table, string columnName, byte missingState)
+    private static int ResolveColumnOrdinalForFullText(HeapTable table, string columnName, byte missingState)
     {
         for (var i = 0; i < table.Columns.Length; i++)
         {
-            if (collation.Equals(table.Columns[i].Name, columnName))
+            if (table.Names.Equals(table.Columns[i].Name, columnName))
                 return i + 1;
         }
         throw SimulatedSqlException.IndexColumnMissing(columnName, missingState);

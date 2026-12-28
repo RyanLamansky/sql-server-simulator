@@ -59,11 +59,12 @@ internal sealed class TypeId : Expression
         // schema never finds a system type (TYPE_ID('dbo.int') is NULL, probed
         // 2026-10-02).
         var qualified = dotIndex >= 0;
-        if (!qualified || BuiltInToken.Equals(schemaPart, "sys"))
+        var names = runtime.Batch.CurrentDatabase.CaseSensitiveNames;
+        if (!qualified || MultiPartName.Same(names, schemaPart, "sys"))
         {
             foreach (var row in BuiltInResources.SystypesRowData)
             {
-                if (BuiltInToken.Equals((string)row[0]!, leafPart) && (qualified || (string)row[0]! != "vector"))
+                if (MultiPartName.Same(names, (string)row[0]!, leafPart) && (qualified || (string)row[0]! != "vector"))
                     return SqlValue.FromInt32(Convert.ToInt32(row[3]!, System.Globalization.CultureInfo.InvariantCulture));
             }
         }

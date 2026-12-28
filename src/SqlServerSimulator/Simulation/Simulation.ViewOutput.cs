@@ -100,7 +100,6 @@ partial class Simulation
     /// </remarks>
     private static Func<SqlValue[], int, BatchContext, SqlValue> SingleBaseViewReader(BatchContext batch, View view, HeapTable? table)
     {
-        var collation = batch.CurrentDatabase.Collation;
         var levels = new List<(View View, Expression[]? Projections)>();
         var level = view;
         while (true)
@@ -112,14 +111,14 @@ partial class Simulation
             level = lower;
         }
 
-        return ReaderOver([.. levels], table, collation);
+        return ReaderOver([.. levels], table);
     }
 
     /// <summary>
     /// <see cref="SingleBaseViewReader"/>'s reader over the parsed levels — a
     /// static helper, so no closure over the parsing batch reaches it.
     /// </summary>
-    private static Func<SqlValue[], int, BatchContext, SqlValue> ReaderOver((View View, Expression[]? Projections)[] levels, HeapTable? table, Collation collation)
+    private static Func<SqlValue[], int, BatchContext, SqlValue> ReaderOver((View View, Expression[]? Projections)[] levels, HeapTable? table)
     {
         static SqlValue ReadBase(HeapTable? table, SqlValue[] row, int ordinal, BatchContext batch) =>
             table?.Columns[ordinal] is { Computed: not null, IsPersisted: false }
@@ -140,10 +139,10 @@ partial class Simulation
                 {
                     if (below == levels.Length)
                     {
-                        var baseOrdinal = table is null ? -1 : Array.FindIndex(table.Columns, column => collation.Equals(column.Name, name.Leaf));
+                        var baseOrdinal = table is null ? -1 : Array.FindIndex(table.Columns, column => table.Names.Equals(column.Name, name.Leaf));
                         return baseOrdinal < 0 ? throw SimulatedSqlException.InvalidColumnName(name) : ReadBase(table, row, baseOrdinal, batch);
                     }
-                    var lowerOrdinal = IndexOfViewOutputColumn(collation, levels[below].View, name.Leaf);
+                    var lowerOrdinal = IndexOfViewOutputColumn(levels[below].View, name.Leaf);
                     return lowerOrdinal < 0 ? throw SimulatedSqlException.InvalidColumnName(name) : ReadLevel(below, lowerOrdinal, row, batch);
                 },
                 batch));
@@ -240,7 +239,6 @@ partial class Simulation
     /// </summary>
     private static bool JoinViewColumnReadsOtherSource(BatchContext batch, JoinViewChain chain, int level, int ordinal, int targetIndex)
     {
-        var collation = batch.CurrentDatabase.Collation;
         var readsOther = false;
         chain.Profiles[level].Projections[ordinal].VisitColumnReferences(name =>
         {
@@ -251,7 +249,7 @@ partial class Simulation
                 readsOther = Selection.FindSourceColumn(chain.Sources, name).SourceIndex != targetIndex;
                 return;
             }
-            var lower = IndexOfViewOutputColumn(collation, chain.Views[level - 1], name.Leaf);
+            var lower = IndexOfViewOutputColumn(chain.Views[level - 1], name.Leaf);
             readsOther = lower < 0 || JoinViewColumnReadsOtherSource(batch, chain, level - 1, lower, targetIndex);
         });
         return readsOther;

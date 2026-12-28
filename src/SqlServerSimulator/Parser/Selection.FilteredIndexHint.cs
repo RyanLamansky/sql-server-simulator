@@ -164,7 +164,7 @@ partial class Selection
         }
 
         private HeapColumn? FilterColumn(Expression expression) =>
-            expression is Reference reference && Array.FindIndex(table.Columns, c => batch.CurrentDatabase.Collation.Equals(c.Name, reference.ReferencedName.Leaf)) is >= 0 and var at
+            expression is Reference reference && Array.FindIndex(table.Columns, c => table.Names.Equals(c.Name, reference.ReferencedName.Leaf)) is >= 0 and var at
                 ? table.Columns[at]
                 : null;
 

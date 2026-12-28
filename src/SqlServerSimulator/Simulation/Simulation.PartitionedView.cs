@@ -173,18 +173,18 @@ partial class Simulation
     /// The member column <paramref name="projection"/> converts to the type it
     /// already has — <c>CAST(v AS int)</c> over an <c>int</c> column — or -1.
     /// </summary>
-    private static int KeptColumnOrdinal(Expression projection, HeapTable table, Collation collation)
+    private static int KeptColumnOrdinal(Expression projection, HeapTable table)
     {
         while (projection is NamedExpression named)
             projection = named.Inner;
-        SqlType? TypeOf(MultiPartName name) => Array.Find(table.Columns, column => collation.Equals(column.Name, name.Leaf))?.Type;
+        SqlType? TypeOf(MultiPartName name) => Array.Find(table.Columns, column => table.Names.Equals(column.Name, name.Leaf))?.Type;
         var kept = projection switch
         {
             Cast cast => cast.ColumnKeptAsIs(TypeOf),
             ConvertExpression convert => convert.ColumnKeptAsIs(TypeOf),
             _ => null,
         };
-        return kept is null ? -1 : Array.FindIndex(table.Columns, column => collation.Equals(column.Name, kept.ReferencedName.Leaf));
+        return kept is null ? -1 : Array.FindIndex(table.Columns, column => table.Names.Equals(column.Name, kept.ReferencedName.Leaf));
     }
 
     /// <summary>
@@ -325,12 +325,12 @@ partial class Simulation
             for (var i = 0; i < width; i++)
             {
                 bare[i] = UnwrapDirectRef(projections[i]) is { ReferencedName: var name }
-                    ? Array.FindIndex(table.Columns, column => collation.Equals(column.Name, name.Leaf))
+                    ? Array.FindIndex(table.Columns, column => table.Names.Equals(column.Name, name.Leaf))
                     : -1;
                 // A conversion to the type the column already has is the column
                 // itself to a write, though not to the key checks below
                 // (probed 2026-10-01 against SQL Server 2025).
-                var written = bare[i] >= 0 ? bare[i] : KeptColumnOrdinal(projections[i], table, collation);
+                var written = bare[i] >= 0 ? bare[i] : KeptColumnOrdinal(projections[i], table);
                 direct[i] = written >= 0 && SameTypeLengthAside(table.Columns[written].Type, columns[i].Type) ? written : -1;
             }
             members[m] = new PartitionedMember(table, RemoteServerOf(branch), projections, bare, direct);
@@ -962,7 +962,8 @@ partial class Simulation
                 lobStore: null,
                 rows: [],
                 backingView: view.UnstoredBody is null ? view : null,
-                unaliasedName: FromSource.Resolved(name, context.CurrentDatabase))];
+                unaliasedName: FromSource.Resolved(name, context.CurrentDatabase))
+                .Named(context.CurrentDatabase.CaseSensitiveNames)];
             joins = [];
             targetIndex = 0;
         }

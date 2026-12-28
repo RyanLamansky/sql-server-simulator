@@ -700,7 +700,7 @@ partial class Simulation
         xmlType = null;
         if (context.Token is Operator { Character: '(' }
             && qualifiedTypeName.Count == 1
-            && context.Batch.CurrentDatabase.Collation.Equals(typeName.Value, "xml")
+            && BuiltInToken.Equals(typeName.Value, "xml")
             && PeekIsXmlSchemaArgument(context))
         {
             xmlType = ParseXmlSchemaCollectionArgument(context);

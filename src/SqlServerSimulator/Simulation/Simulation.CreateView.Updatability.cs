@@ -411,7 +411,7 @@ partial class Simulation
             {
                 foreach (var column in written)
                 {
-                    var ordinal = Array.FindIndex(view.OutputColumns, c => context.CurrentDatabase.Collation.Equals(c.Name, column));
+                    var ordinal = Array.FindIndex(view.OutputColumns, c => view.Names.Equals(c.Name, column));
                     if (ordinal < 0)
                         return SimulatedSqlException.InvalidColumnName(column);
                     anyDerived |= derivedColumns[ordinal];

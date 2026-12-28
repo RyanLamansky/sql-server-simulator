@@ -77,6 +77,26 @@ internal sealed class Reference : Expression
     }
 
     /// <summary>
+    /// Spells every reference in <paramref name="root"/> as the column of
+    /// <paramref name="sources"/> it binds to is spelled, naming the source
+    /// where that spelling could be another's column too.
+    /// </summary>
+    internal static void SpellAsBound(ExpressionNode root, FromSource[] sources) =>
+        root.Walk(ref sources, static (node, _, ref sources) =>
+        {
+            if (node is Reference { ReferencedName: var name } reference
+                && Selection.TryResolveSourceColumn(sources, name) is { } id
+                && sources[id.Source] is { ColumnNaming: null } source
+                && !string.Equals(source.ColumnNames[id.Column], name.Leaf, StringComparison.Ordinal)
+                && source.IsColumn(id.Column, name.Leaf))
+            {
+                var spelled = name.WithLeaf(source.ColumnNames[id.Column]);
+                reference.ReferencedName = name.Count == 1 && sources.Length > 1 && source.Qualifier is { } own ? spelled.WithQualifier(own) : spelled;
+            }
+            return true;
+        });
+
+    /// <summary>
     /// Marks every reference in <paramref name="root"/> whose column
     /// <paramref name="isNumericColumn"/> says is numeric-spelled (probed
     /// 2026-09-24: <c>n + d</c>, <c>n * 2</c> and <c>AVG(n)</c> over a numeric
@@ -96,9 +116,9 @@ internal sealed class Reference : Expression
     /// </summary>
     internal readonly Token? SourceToken;
 
-    public Reference(Name name)
+    public Reference(Name name, Collation? names)
     {
-        this.ReferencedName = new MultiPartName(name.Value, name is DelimitedIdentifier);
+        this.ReferencedName = new MultiPartName(name.Value, name is DelimitedIdentifier, names);
         this.SourceToken = name;
     }
 

@@ -286,7 +286,7 @@ internal sealed partial class Selection
         {
             var term = Peel(spec.IsOrdinal ? expressions[spec.Ordinal - 1] : spec.Expr!);
             if (!spec.IsOrdinal && spec.MayNameAlias && term is Reference { ReferencedName: { ImmediateQualifier: null } name }
-                && Array.FindIndex(outputColumnNames, column => BuiltInToken.Equals(column, name.Leaf)) is >= 0 and var projected)
+                && Array.FindIndex(outputColumnNames, column => name.LeafIs(column)) is >= 0 and var projected)
             {
                 term = Peel(expressions[projected]);
             }
@@ -353,7 +353,7 @@ internal sealed partial class Selection
             var term = spec.IsOrdinal ? expressions[spec.Ordinal - 1] : spec.Expr!;
             if (!spec.IsOrdinal && spec.MayNameAlias && Peel(term) is Reference { ReferencedName: { ImmediateQualifier: null } name })
             {
-                var alias = Array.FindIndex(outputColumnNames, column => BuiltInToken.Equals(column, name.Leaf));
+                var alias = Array.FindIndex(outputColumnNames, column => name.LeafIs(column));
                 if (alias < 0)
                     return false;
                 term = expressions[alias];
@@ -382,7 +382,7 @@ internal sealed partial class Selection
                 return false;
             var term = spec.IsOrdinal ? expressions[spec.Ordinal - 1] : spec.Expr!;
             if (!spec.IsOrdinal && spec.MayNameAlias && Peel(term) is Reference { ReferencedName: { ImmediateQualifier: null } alias }
-                && Array.FindIndex(outputColumnNames, column => BuiltInToken.Equals(column, alias.Leaf)) is >= 0 and var projected)
+                && Array.FindIndex(outputColumnNames, column => alias.LeafIs(column)) is >= 0 and var projected)
             {
                 term = expressions[projected];
             }

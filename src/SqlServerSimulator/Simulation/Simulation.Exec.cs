@@ -294,6 +294,8 @@ partial class Simulation
         // the SQL text's casing. A null falls through to user-procedure
         // resolution.
         var systemProcName = ResolveSystemProcedureName(batch.CurrentDatabase.Collation, procName.Leaf) ?? ResolveAgentProcedureName(batch, procName);
+        if (systemProcName is not null && !BatchContext.IsSystemSpelling(batch.CurrentDatabase, procName, procName.Leaf))
+            systemProcName = null;
         if (systemProcName is not (null or "sp_executesql" or "sp_execute" or "sp_prepexec") && batch.Connection.FmtOnly && !batch.IsSkipping && !settledUnderFmtOnly)
         {
             context.RestoreCheckpoint(callStart);

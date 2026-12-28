@@ -215,7 +215,7 @@ internal sealed partial class Selection
         context.Batch.BeginImplicitTransaction();
 
         var collation = context.Batch.CurrentDatabase.Collation;
-        var ordinal = Array.FindIndex(table.Columns, column => collation.Equals(column.Name, columnName));
+        var ordinal = Array.FindIndex(table.Columns, column => table.Names.Equals(column.Name, columnName));
         if (ordinal < 0)
             throw SimulatedSqlException.VectorSearchColumnMissing(columnName);
         if (table.Columns[ordinal].Type is not VectorSqlType vectorType)

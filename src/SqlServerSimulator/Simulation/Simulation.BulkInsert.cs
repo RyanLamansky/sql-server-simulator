@@ -207,7 +207,7 @@ partial class Simulation
             throw SimulatedSqlException.BulkInvalidQuoteCharacter();
         foreach (var sorted in options.Order ?? [])
         {
-            if (Array.Find(table.Columns, c => batch.CurrentDatabase.Collation.Equals(c.Name, sorted)) is null)
+            if (Array.Find(table.Columns, c => table.Names.Equals(c.Name, sorted)) is null)
                 batch.Connection.PendingMessages.Enqueue(SimulatedSqlException.BulkSortedColumnInvalidMessage(batch, sorted));
         }
 

@@ -577,7 +577,7 @@ partial class Selection
             {
                 for (var j = 0; j < selfRead.Length; j++)
                 {
-                    if ((name.ImmediateQualifier is null && j < outputColumnNames.Length && BuiltInToken.Equals(outputColumnNames[j], name.Leaf))
+                    if ((name.ImmediateQualifier is null && j < outputColumnNames.Length && name.LeafIs(outputColumnNames[j]))
                         || (distinct && (expressions[j] is NamedExpression named ? named.Inner : expressions[j]) is Reference projected
                             && SourceReferenceMatches(projected.ReferencedName, name)))
                     {

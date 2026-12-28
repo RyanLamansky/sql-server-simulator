@@ -1,3 +1,4 @@
+using System.Diagnostics.CodeAnalysis;
 using SqlServerSimulator.Schemas;
 using SqlServerSimulator.Storage;
 
@@ -469,7 +470,11 @@ internal sealed class HasPermsByName : Expression
                 if (securableVal.IsNull)
                     return SqlValue.Null(SqlType.Int32);
                 var objectName = securableVal.CoerceTo(SqlType.NVarchar).AsString;
-                if (!TryResolveObjectByName(database, objectName, out majorId, out schemaId))
+                if (TryResolveObjectByName(runtime.Batch, objectName, out var securable))
+                {
+                    (majorId, schemaId) = (securable.ObjectId, securable.SchemaId);
+                }
+                else
                 {
                     // A catalog view answers by its own read rule (probed
                     // 2026-09-28 against SQL Server 2025).
@@ -552,7 +557,7 @@ internal sealed class HasPermsByName : Expression
         {
             if (columns is null)
                 return SqlValue.Null(SqlType.Int32);
-            var ordinal = Array.FindIndex(columns, c => BuiltInToken.Comparer.Equals(c.Name, column)) + 1;
+            var ordinal = Array.FindIndex(columns, c => MultiPartName.Same(NamesOf(database, majorId), c.Name, column)) + 1;
             return SqlValue.FromInt32(ordinal > 0 && PermissionChecker.IsColumnGranted(database, principalId, enumPermission, majorId, schemaId, PermissionChecker.ColumnIdAt(securableObject, ordinal), server) ? 1 : 0);
         }
         if (columns is not null && enumPermission is Permission.Select or Permission.Update or Permission.References or Permission.Unmask)
@@ -712,11 +717,11 @@ internal sealed class HasPermsByName : Expression
 
         // A column answers 0 where the object lacks it and NULL on an object
         // without columns (probed 2026-10-07 against SQL Server 2025).
-        if (TryResolveObjectByName(database, name, out var objectId, out _))
+        if (TryResolveObjectByName(batch, name, out var found))
         {
             return column is null ? SqlValue.FromInt32(1)
-                : ColumnProperty.ColumnsOf(database, objectId) is not { } objectColumns ? SqlValue.Null(SqlType.Int32)
-                : SqlValue.FromInt32(Array.Exists(objectColumns, c => BuiltInToken.Comparer.Equals(c.Name, column)) ? 1 : 0);
+                : ColumnProperty.ColumnsOf(database, found.ObjectId) is not { } objectColumns ? SqlValue.Null(SqlType.Int32)
+                : SqlValue.FromInt32(Array.Exists(objectColumns, c => MultiPartName.Same(NamesOf(database, found.ObjectId), c.Name, column)) ? 1 : 0);
         }
         if (ObjectId.TryParseObjectName(name, out var parsed) && batch.TryResolveCatalogView(parsed, out var catalogView, out _))
         {
@@ -781,25 +786,20 @@ internal sealed class HasPermsByName : Expression
         return false;
     }
 
-    private static bool TryResolveObjectByName(Database database, string name, out int objectId, out int schemaId)
+    // Found as COL_LENGTH finds a name: in the schema written, or for one part
+    // the caller's default and then dbo (probed 2026-12-28 against SQL Server
+    // 2025: a table of another schema of the name answers 0).
+    private static bool TryResolveObjectByName(BatchContext batch, string name, [NotNullWhen(true)] out Schemas.SchemaObject? found)
     {
-        var leaf = name.Contains('.', StringComparison.Ordinal) ? name[(name.LastIndexOf('.') + 1)..] : name;
-        foreach (var (_, schema) in database.Schemas)
-        {
-            foreach (var obj in schema.SchemaObjects())
-            {
-                if (BuiltInToken.Comparer.Equals(obj.Name, leaf))
-                {
-                    objectId = obj.ObjectId;
-                    schemaId = obj.SchemaId;
-                    return true;
-                }
-            }
-        }
-        objectId = 0;
-        schemaId = 0;
-        return false;
+        found = null;
+        return ObjectId.TryParseObjectName(name, out var parsed)
+            && batch.TryResolveCallerSchema(parsed, out var schema)
+            && schema.TryFindInSharedNamespace(parsed.Leaf, out found);
     }
+
+    // The collation the object's columns' names compare under, null where it tells no case apart.
+    private static Collation? NamesOf(Database database, int objectId) =>
+        ObjectProperty.FindObject(database, objectId) is Storage.HeapTable table ? table.CaseSensitiveNames : database.CaseSensitiveNames;
 
     public override SqlType GetSqlType(BatchContext batch, Func<MultiPartName, SqlType> resolveColumnType) => SqlType.Int32;
 

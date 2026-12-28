@@ -130,6 +130,9 @@ internal sealed class FromSource(
     /// <summary>Set on a built-in rowset function AUTO mode doesn't count as a table — see <see cref="Selection.AutoNonTables"/>.</summary>
     public bool NotAutoTable;
 
+    /// <summary>Set on a system function's rows, whose columns' names tell no case apart in any database, as a system view's don't.</summary>
+    public bool IsSystemRowset;
+
     /// <summary>A built-in rowset function's written name, which names its AUTO level when no alias does.</summary>
     public string? RowsetFunctionName;
 
@@ -231,7 +234,7 @@ internal sealed class FromSource(
         for (var part = 2; part <= Math.Min(prefixLength, 3); part++)
         {
             var written = name[prefixLength - part];
-            if (written.Length != 0 && !BuiltInToken.Equals(written, own[3 - part]))
+            if (written.Length != 0 && !name.PartIs(written, own[3 - part]))
                 return false;
         }
 
@@ -283,6 +286,41 @@ internal sealed class FromSource(
             this.columnNamesOrdinal = Array.TrueForAll(this.ColumnNames, name => name is not null && BuiltInToken.IsOrdinalComparable(name)) ? 1 : 2;
         return this.columnNamesOrdinal == 1;
     }
+
+    /// <summary>
+    /// The collation the columns' names compare under where it tells case
+    /// apart: a table's or view's, its database's whatever database reads it, so a
+    /// temporary table's and a table variable's are never (null); any other
+    /// source's as <see cref="Named"/> gives it (probed 2026-12-28 against SQL
+    /// Server 2025).
+    /// </summary>
+    public Collation? ColumnNaming = backingTable is null ? backingView?.Schema.Database.CaseSensitiveNames : backingTable.CaseSensitiveNames;
+
+    /// <summary>This source, once its columns are known to be named in <paramref name="names"/>, a case-sensitive database's collation; a table's and a view's are their own database's.</summary>
+    public FromSource Named(Collation? names)
+    {
+        if (this.BackingTable is null && this.BackingView is null)
+            this.ColumnNaming = names;
+        return this;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="name"/>'s last part names column
+    /// <paramref name="column"/>. <paramref name="ordinal"/> says both are
+    /// names <see cref="BuiltInToken.IsOrdinalComparable"/> admits.
+    /// </summary>
+    public bool IsColumn(int column, string name, bool ordinal = false) => this.ColumnNaming is not { } naming
+        ? ordinal ? string.Equals(this.ColumnNames[column], name, StringComparison.OrdinalIgnoreCase) : BuiltInToken.Equals(this.ColumnNames[column], name)
+        : string.Equals(this.ColumnNames[column], name, StringComparison.Ordinal) || (!ordinal && naming.Equals(this.ColumnNames[column], name));
+
+    /// <summary>
+    /// Whether the part of <paramref name="name"/> ahead of its last names
+    /// this source, which the database the query was written in decides; a
+    /// temporary table's own name is tempdb's to compare, and tells no case
+    /// apart (probed 2026-12-28 against SQL Server 2025).
+    /// </summary>
+    public bool IsNamedBy(MultiPartName name) =>
+        this.Qualifier is ['#', ..] own ? BuiltInToken.Equals(own, name.ImmediateQualifier) : name.QualifierIs(this.Qualifier);
 
     public readonly HeapColumn[] Columns = columns;
 
@@ -728,6 +766,7 @@ internal sealed class FromSource(
             lateralIsQueryBody: this.LateralIsQueryBody, writtenObjectName: this.WrittenObjectName,
             xmlReceiverName: this.XmlReceiverName, unaliasedName: this.UnaliasedName, catalogSeek: this.CatalogSeek, volatileRefresh: this.VolatileRefresh, cte: this.Cte, derivedTable: this.DerivedTable)
         {
+            ColumnNaming = this.ColumnNaming,
             BrowseBody = this.BrowseBody,
             BrowseReturnTable = this.BrowseReturnTable,
             ViewColumnWireFlags = this.ViewColumnWireFlags,
@@ -759,6 +798,7 @@ internal sealed class FromSource(
             lateralIsQueryBody: this.LateralIsQueryBody, writtenObjectName: this.WrittenObjectName,
             xmlReceiverName: this.XmlReceiverName, unaliasedName: this.UnaliasedName, catalogSeek: this.CatalogSeek, volatileRefresh: this.VolatileRefresh, cte: this.Cte, derivedTable: this.DerivedTable)
         {
+            ColumnNaming = this.ColumnNaming,
             BrowseBody = this.BrowseBody,
             BrowseReturnTable = this.BrowseReturnTable,
             ViewColumnWireFlags = this.ViewColumnWireFlags,
@@ -793,6 +833,7 @@ internal sealed class FromSource(
             lateralIsQueryBody: this.LateralIsQueryBody, writtenObjectName: this.WrittenObjectName,
             xmlReceiverName: this.XmlReceiverName, unaliasedName: this.UnaliasedName, catalogSeek: this.CatalogSeek, volatileRefresh: this.VolatileRefresh, cte: this.Cte, derivedTable: this.DerivedTable)
         {
+            ColumnNaming = this.ColumnNaming,
             BrowseBody = this.BrowseBody,
             BrowseReturnTable = this.BrowseReturnTable,
             ViewColumnWireFlags = this.ViewColumnWireFlags,
@@ -830,6 +871,7 @@ internal sealed class FromSource(
             autoElementName: this.AutoElementName, writtenObjectName: this.WrittenObjectName,
             xmlReceiverName: this.XmlReceiverName, unaliasedName: this.UnaliasedName, catalogRows: catalogRows, volatileRefresh: this.VolatileRefresh, cte: this.Cte, derivedTable: this.DerivedTable)
         {
+            ColumnNaming = this.ColumnNaming,
             BrowseBody = this.BrowseBody,
             BrowseReturnTable = this.BrowseReturnTable,
             ViewColumnWireFlags = this.ViewColumnWireFlags,

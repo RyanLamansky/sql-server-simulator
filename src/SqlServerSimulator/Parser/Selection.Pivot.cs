@@ -135,7 +135,7 @@ internal sealed partial class Selection
         for (var i = 0; i < source.ColumnNames.Length; i++)
         {
             var colName = source.ColumnNames[i];
-            if (source.Columns[i].IsHidden || BuiltInToken.Equals(colName, forColName) || BuiltInToken.Equals(colName, argColName))
+            if (source.Columns[i].IsHidden || source.IsColumn(i, forColName) || source.IsColumn(i, argColName))
                 continue;
             if (source.Columns[i].Type.IsIncomparable)
             {
@@ -154,7 +154,7 @@ internal sealed partial class Selection
 
         var projection = new List<Expression>(groupingRefs);
         var aggregates = new List<AggregateExpression>();
-        RejectRotatedColumnConflicts(source, groupingNames, [.. pivotValues], alias, "PIVOT");
+        RejectRotatedColumnConflicts(context.CurrentDatabase.CaseSensitiveNames, source, groupingNames, [.. pivotValues], alias, "PIVOT");
         foreach (var pivotValue in pivotValues)
         {
             SqlValue pivotKey;
@@ -282,7 +282,7 @@ internal sealed partial class Selection
             var folded = false;
             foreach (var col in unpivotColumns)
             {
-                if (BuiltInToken.Equals(colName, col))
+                if (source.IsColumn(c, col))
                 {
                     folded = true;
                     break;
@@ -292,7 +292,7 @@ internal sealed partial class Selection
                 passthroughNames.Add(colName);
         }
 
-        RejectRotatedColumnConflicts(source, passthroughNames, [valueColName, nameColName], alias, "UNPIVOT");
+        RejectRotatedColumnConflicts(context.CurrentDatabase.CaseSensitiveNames, source, passthroughNames, [valueColName, nameColName], alias, "UNPIVOT");
 
         // Output shape: passthrough columns, then the value column, then the
         // name column (SQL Server's SELECT * order for UNPIVOT). The name
@@ -441,12 +441,12 @@ internal sealed partial class Selection
     }
 
     /// <summary>
-    /// Whether two output column names collide: as identifiers compare, case
-    /// and trailing spaces aside (<c>[x]</c> and <c>[x ]</c> repeat one,
+    /// Whether two output column names collide: as the database's names
+    /// compare, trailing spaces aside (<c>[x]</c> and <c>[x ]</c> repeat one,
     /// probed 2026-10-01 against SQL Server 2025).
     /// </summary>
-    private static bool SameColumnName(string left, string right) =>
-        Collation.Baseline.Equals(left.TrimEnd(' '), right.TrimEnd(' '));
+    private static bool SameColumnName(Collation? names, string left, string right) =>
+        MultiPartName.Same(names, left.TrimEnd(' '), right.TrimEnd(' '));
 
     /// <summary>
     /// Reports each column the operator adds that has the name of one of its
@@ -454,14 +454,14 @@ internal sealed partial class Selection
     /// output has twice (Msg 8156), which <paramref name="kept"/> columns count
     /// toward (probed 2026-12-28 against SQL Server 2025).
     /// </summary>
-    private static void RejectRotatedColumnConflicts(FromSource source, List<string> kept, string[] added, string alias, string operatorName)
+    private static void RejectRotatedColumnConflicts(Collation? names, FromSource source, List<string> kept, string[] added, string alias, string operatorName)
     {
         var errors = new List<SimulatedSqlException>();
         foreach (var name in added)
         {
             for (var i = 0; i < source.ColumnNames.Length; i++)
             {
-                if (source.Columns[i].IsHidden || !SameColumnName(source.ColumnNames[i], name))
+                if (source.Columns[i].IsHidden || !SameColumnName(names, source.ColumnNames[i], name))
                     continue;
                 errors.Add(SimulatedSqlException.RotatedColumnNameConflict(name, operatorName));
                 break;
@@ -470,7 +470,7 @@ internal sealed partial class Selection
         for (var i = 0; i < added.Length; i++)
         {
             var name = added[i];
-            if (!kept.Exists(other => SameColumnName(other, name)) && !Array.Exists(added[..i], other => SameColumnName(other, name)))
+            if (!kept.Exists(other => SameColumnName(names, other, name)) && !Array.Exists(added[..i], other => SameColumnName(names, other, name)))
                 continue;
             errors.Add(SimulatedSqlException.ColumnSpecifiedMultipleTimes(name, alias));
             break;

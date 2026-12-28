@@ -77,17 +77,17 @@ internal sealed class UpdatePredicate : BooleanExpression
     /// </summary>
     private static int ResolveColumnId(Trigger trigger, string columnName)
     {
-        var columns = trigger.Parent switch
+        var (columns, names) = trigger.Parent switch
         {
-            HeapTable table => table.Columns,
-            View view => view.OutputColumns,
-            _ => null,
+            HeapTable table => (table.Columns, table.CaseSensitiveNames),
+            View view => (view.OutputColumns, view.Schema.Database.CaseSensitiveNames),
+            _ => (null, null),
         };
         if (columns is not null)
         {
             for (var i = 0; i < columns.Length; i++)
             {
-                if (!Collation.Baseline.Equals(columns[i].Name, columnName))
+                if (!MultiPartName.Same(names, columns[i].Name, columnName))
                     continue;
                 if (trigger.Parent is HeapTable && columns[i].Computed is not null)
                     throw SimulatedSqlException.UpdateOfComputedColumn(columns[i].Name);

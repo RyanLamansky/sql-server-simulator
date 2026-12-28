@@ -357,8 +357,8 @@ partial class Simulation
         // A CHECK may not read a non-persisted computed column — Msg 1764,
         // raised whether or not WITH NOCHECK skipped the data validation.
         BindCheckConstraint(context.Batch, table.Columns, predicate, table.Name);
-        RejectCheckOverNonPersistedComputedColumn(context.Batch.CurrentDatabase.Collation, table.Name, table.Columns, predicate);
-        var column = SingleCheckedColumn(context.Batch.CurrentDatabase.Collation, predicate);
+        RejectCheckOverNonPersistedComputedColumn(table.Names, table.Name, table.Columns, predicate);
+        var column = SingleCheckedColumn(table.Names, predicate);
         var name = explicitName ?? AutoCheckName(table.Name, column, table.CheckConstraints.Items.Length);
         var constraint = new CheckConstraint(name, predicate, column, context.CurrentDatabase.AllocateObjectId(), context.Batch.CurrentStatement.UtcNow)
         {
@@ -434,7 +434,7 @@ partial class Simulation
             var found = -1;
             for (var i = 0; i < table.Columns.Length; i++)
             {
-                if (context.Batch.CurrentDatabase.Collation.Equals(table.Columns[i].Name, childColumnNames[c]))
+                if (table.Names.Equals(table.Columns[i].Name, childColumnNames[c]))
                 {
                     found = i;
                     break;
@@ -521,7 +521,7 @@ partial class Simulation
             var found = -1;
             for (var i = 0; i < table.Columns.Length; i++)
             {
-                if (context.Batch.CurrentDatabase.Collation.Equals(table.Columns[i].Name, columnNames[c]))
+                if (table.Names.Equals(table.Columns[i].Name, columnNames[c]))
                 {
                     found = i;
                     break;
@@ -687,7 +687,7 @@ partial class Simulation
         HeapColumn? targetColumn = null;
         foreach (var c in table.Columns)
         {
-            if (context.Batch.CurrentDatabase.Collation.Equals(c.Name, columnName))
+            if (table.Names.Equals(c.Name, columnName))
             {
                 targetColumn = c;
                 break;
@@ -811,7 +811,7 @@ partial class Simulation
             {
                 for (var k = 0; k < table.Columns.Length; k++)
                 {
-                    if (context.Batch.CurrentDatabase.Collation.Equals(table.Columns[k].Name, reference.Leaf))
+                    if (table.Names.Equals(table.Columns[k].Name, reference.Leaf))
                         return rowValues[k];
                 }
                 throw SimulatedSqlException.InvalidColumnName(reference);
@@ -991,7 +991,7 @@ partial class Simulation
         var planned = new List<DropConstraintAction>();
         foreach (var name in names)
         {
-            var action = FindConstraintByName(context.Batch.CurrentDatabase.Collation, table, name);
+            var action = FindConstraintByName(table, name);
             if (action.Family == DropConstraintFamily.None)
             {
                 if (ifExists)
@@ -1109,7 +1109,7 @@ partial class Simulation
                 var matchedFk = false;
                 foreach (var fk in table.OutgoingForeignKeys)
                 {
-                    if (context.Batch.CurrentDatabase.Collation.Equals(fk.Name, name))
+                    if (table.Names.Equals(fk.Name, name))
                     {
                         fkTargets.Add(fk);
                         matchedFk = true;
@@ -1121,7 +1121,7 @@ partial class Simulation
                 var matchedCk = false;
                 foreach (var ck in table.CheckConstraints)
                 {
-                    if (context.Batch.CurrentDatabase.Collation.Equals(ck.Name, name))
+                    if (table.Names.Equals(ck.Name, name))
                     {
                         ckTargets.Add(ck);
                         matchedCk = true;
@@ -1222,8 +1222,9 @@ partial class Simulation
         public readonly EdgeConstraint? Edge = edge;
     }
 
-    private static DropConstraintAction FindConstraintByName(Collation collation, HeapTable table, string name)
+    private static DropConstraintAction FindConstraintByName(HeapTable table, string name)
     {
+        var collation = table.Names;
         foreach (var k in table.KeyConstraints)
         {
             if (collation.Equals(k.Name, name))
@@ -1378,7 +1379,7 @@ partial class Simulation
         if (table.PeriodColumns is not null)
             throw SimulatedSqlException.TemporalPeriodAlreadyDefined(QualifyTableName(table, context.CurrentDatabase));
 
-        var collation = context.CurrentDatabase.Collation;
+        var collation = table.Names;
         var startOrdinal = RequirePeriodColumn(table, collation, startName, tableName.Leaf, missingState: 5);
         var endOrdinal = RequirePeriodColumn(table, collation, endName, tableName.Leaf, missingState: 6);
         if (((DateTime2SqlType)table.Columns[startOrdinal].Type).precision

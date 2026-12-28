@@ -486,7 +486,7 @@ partial class Selection
                 continue;
             for (var j = 0; j < outputColumnNames.Length; j++)
             {
-                if (BuiltInToken.Equals(outputColumnNames[j], name.Leaf))
+                if (name.LeafIs(outputColumnNames[j]))
                 {
                     columns[k] = j;
                     break;

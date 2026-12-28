@@ -17,10 +17,10 @@ internal sealed partial class Selection
     /// alone made `p.name` bind to a `b.name` grouping key across a join.
     /// </summary>
     internal static bool SourceReferenceMatches(MultiPartName source, MultiPartName term) =>
-        BuiltInToken.Equals(source.Leaf, term.Leaf)
+        term.LeafIs(source.Leaf)
         && (term.ImmediateQualifier is null
             || source.ImmediateQualifier is null
-            || BuiltInToken.Equals(source.ImmediateQualifier, term.ImmediateQualifier));
+            || term.QualifierIs(source.ImmediateQualifier));
 
     /// <summary>
     /// Settles a query's <c>ORDER BY</c> against its select list: refuses a
@@ -84,7 +84,7 @@ internal sealed partial class Selection
             written = parenthesized.Wrapped;
         if (term.MayNameAlias && written is Expressions.Reference { ReferencedName: { ImmediateQualifier: null } name })
         {
-            var named = Array.FindIndex(outputColumnNames, output => BuiltInToken.Equals(output, name.Leaf));
+            var named = Array.FindIndex(outputColumnNames, output => name.LeafIs(output));
             if (named >= 0)
                 return named + 1;
         }
@@ -268,7 +268,7 @@ internal sealed partial class Selection
                 {
                     for (var j = 0; j < outputColumnNames.Length; j++)
                     {
-                        if (BuiltInToken.Equals(outputColumnNames[j], name.Leaf))
+                        if (name.LeafIs(outputColumnNames[j]))
                             return projected[j];
                     }
                 }
@@ -309,7 +309,7 @@ internal sealed partial class Selection
         {
             for (var j = 0; j < columnNames.Length; j++)
             {
-                if (BuiltInToken.Equals(columnNames[j], name.Leaf))
+                if (name.LeafIs(columnNames[j]))
                     return j;
             }
         }

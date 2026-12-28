@@ -45,7 +45,8 @@ partial class Selection
         Func<MultiPartName, SqlType> resolveColumnType)
     {
         var destColumns = new HeapColumn[projections.Count];
-        var seenNames = new HashSet<string>(BuiltInToken.Comparer);
+        // A temporary table's columns are tempdb's to compare.
+        var seenNames = new HashSet<string>(targetName.Leaf is not ['#', ..] && parseBatch.CurrentDatabase.CaseSensitiveNames is { } naming ? naming : BuiltInToken.Comparer);
         // Identity propagation: requires exactly one FromSource and no joins.
         // A view or derived table carries its base column's identity through
         // (probed 2026-10-01 against SQL Server 2025); a source with none —

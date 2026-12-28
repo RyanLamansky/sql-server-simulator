@@ -113,7 +113,7 @@ public sealed partial class Simulation
                             {
                                 // Cursor now sits on the first token after the
                                 // label, which is where a jump resumes.
-                                labels ??= new(context.CurrentDatabase.Collation);
+                                labels ??= new(BuiltInToken.Comparer);
                                 var declared = new LabelTarget(
                                     context.SaveCheckpoint(),
                                     Count(open, 'b') + Count(open, 't'),

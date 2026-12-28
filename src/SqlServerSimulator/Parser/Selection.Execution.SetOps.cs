@@ -1278,7 +1278,7 @@ internal sealed partial class Selection
                 // 2026-09-28 against SQL Server 2025).
                 for (var k = named + 1; k < columnNames.Length; k++)
                 {
-                    if (BuiltInToken.Equals(columnNames[k], alias.ReferencedName.Leaf))
+                    if (alias.ReferencedName.LeafIs(columnNames[k]))
                     {
                         (errors ??= []).Add(SimulatedSqlException.AmbiguousColumnName(alias.ReferencedName.Leaf));
                         break;
@@ -1315,7 +1315,7 @@ internal sealed partial class Selection
     {
         foreach (var source in sources)
         {
-            if (BuiltInToken.Equals(source.Qualifier, name.ImmediateQualifier) && (name.Count < 3 || source.AnswersPrefix(name, name.Count - 1)))
+            if (source.IsNamedBy(name) && (name.Count < 3 || source.AnswersPrefix(name, name.Count - 1)))
                 return true;
         }
 

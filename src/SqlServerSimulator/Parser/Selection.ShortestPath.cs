@@ -817,12 +817,12 @@ internal sealed partial class Selection
         /// </summary>
         private SqlValue ResolveStep(MultiPartName name, (byte[] Edge, byte[]? Node)[] step, BatchContext batch)
         {
-            if (name.ImmediateQualifier is { } qualifier)
+            if (name.ImmediateQualifier is not null)
             {
                 for (var h = 0; h < this.hops.Length; h++)
                 {
-                    var (source, row) = BuiltInToken.Equals(qualifier, this.hops[h].Edge.Qualifier) ? (this.hops[h].Edge, step[h].Edge)
-                        : BuiltInToken.Equals(qualifier, this.hops[h].Node.Qualifier) ? (this.hops[h].Node, step[h].Node)
+                    var (source, row) = this.hops[h].Edge.IsNamedBy(name) ? (this.hops[h].Edge, step[h].Edge)
+                        : this.hops[h].Node.IsNamedBy(name) ? (this.hops[h].Node, step[h].Node)
                         : (null, null);
                     if (source is null)
                         continue;
@@ -841,7 +841,7 @@ internal sealed partial class Selection
         {
             for (var i = 0; i < source.ColumnNames.Length; i++)
             {
-                if (BuiltInToken.Equals(source.ColumnNames[i], leaf) || GraphColumns.IsPseudoColumnFor(source.ColumnNames[i], leaf))
+                if (source.IsColumn(i, leaf) || GraphColumns.IsPseudoColumnFor(source.ColumnNames[i], leaf))
                     return i;
             }
             return -1;
@@ -851,7 +851,7 @@ internal sealed partial class Selection
         {
             for (var i = 0; i < table.Columns.Length; i++)
             {
-                if (BuiltInToken.Equals(table.Columns[i].Name, leaf) || GraphColumns.IsPseudoColumnFor(table.Columns[i].Name, leaf))
+                if (MultiPartName.Same(table.CaseSensitiveNames, table.Columns[i].Name, leaf) || GraphColumns.IsPseudoColumnFor(table.Columns[i].Name, leaf))
                     return i;
             }
             return -1;

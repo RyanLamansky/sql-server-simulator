@@ -434,7 +434,7 @@ partial class DatabaseImage
         }
         foreach (var state in image.Defaults)
         {
-            var column = Array.Find(table.Columns, candidate => collation.Equals(candidate.Name, state.Name));
+            var column = Array.Find(table.Columns, candidate => table.Names.Equals(candidate.Name, state.Name));
             if (column?.DefaultConstraint is not { } columnDefault)
                 throw new InvalidOperationException($"RESTORE didn't recreate the default of column '{state.Name}'.");
             columnDefault.IsSystemNamed = state.IsSystemNamed;

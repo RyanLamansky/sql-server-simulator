@@ -203,6 +203,18 @@ public sealed class AlterAuthorizationTests
         _ = sim.AssertSqlError("alter authorization on t to dbo; alter authorization on role::r1 to r1; drop role r1", 15421);
     }
 
+    /// <summary>The object is the named schema's, or for a bare name the caller's default schema's or dbo's (probed 2026-12-28 against SQL Server 2025).</summary>
+    [TestMethod]
+    public void HasPermsByName_AsksOfTheSchemaWritten()
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches("create schema s", "create table s.a (x int); create table dbo.b (x int)");
+        AreEqual("1,0,0,0,1,1", sim.ExecuteScalar("""
+            select concat_ws(',', has_perms_by_name('s.a', 'OBJECT', 'SELECT'), has_perms_by_name('dbo.a', 'OBJECT', 'SELECT'), has_perms_by_name('a', 'OBJECT', 'SELECT'),
+                has_perms_by_name('s.b', 'OBJECT', 'SELECT'), has_perms_by_name('b', 'OBJECT', 'SELECT'), has_perms_by_name('[dbo].[b]', 'OBJECT', 'SELECT'))
+            """));
+    }
+
     [TestMethod]
     public void Owner_HoldsControl_AndSeesItsMetadata()
     {

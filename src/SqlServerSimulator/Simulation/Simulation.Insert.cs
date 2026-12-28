@@ -349,7 +349,7 @@ partial class Simulation
                 try
                 {
                     tableColumn = joinViewPlan is null
-                        ? ResolveInsertTargetColumn(context.Batch.CurrentDatabase.Collation, columnName, destinationTable, destinationView, destinationName.ToString())
+                        ? ResolveInsertTargetColumn(columnName, destinationTable, destinationView, destinationName.ToString())
                         : joinViewPlan.Columns[columnName];
                 }
                 catch (SimulatedSqlException missing) when (bindErrors is not null && missing.Number == 207 && bindErrors.Covers(column))
@@ -2554,17 +2554,17 @@ partial class Simulation
     /// — the per-touched-column gate matching SQL Server's "INSERT through
     /// view with a derived field touched" rejection.
     /// </summary>
-    private static HeapColumn ResolveInsertTargetColumn(Collation collation, string columnName, HeapTable destinationTable, View? destinationView, string writtenName)
+    private static HeapColumn ResolveInsertTargetColumn(string columnName, HeapTable destinationTable, View? destinationView, string writtenName)
     {
         if (destinationView is null)
         {
-            return destinationTable.Columns.FirstOrDefault(c => collation.Equals(c.Name, columnName))
+            return Array.Find(destinationTable.Columns, c => destinationTable.Names.Equals(c.Name, columnName))
                 ?? (columnName.StartsWith('$') ? destinationTable.Columns.FirstOrDefault(c => GraphColumns.IsPseudoColumnFor(c.Name, columnName)) : null)
                 ?? throw SimulatedSqlException.InvalidColumnName(columnName);
         }
         for (var i = 0; i < destinationView.OutputColumns.Length; i++)
         {
-            if (collation.Equals(destinationView.OutputColumns[i].Name, columnName))
+            if (destinationView.Names.Equals(destinationView.OutputColumns[i].Name, columnName))
             {
                 var baseOrd = destinationView.BaseColumnOrdinals[i];
                 return baseOrd < 0
