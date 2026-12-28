@@ -197,6 +197,41 @@ public class AlterDatabaseOptionsTests
         AreEqual("FULL|0", sim.ExecuteScalar("select concat(recovery_model_desc, '|', snapshot_isolation_state) from sys.databases where name = db_name()"));
     }
 
+    /// <summary>One setting given two values, by the option's own name or another of its group's (probed 2026-12-28 against SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("read_only, read_write", "READ_WRITE", 3)]
+    [DataRow("single_user, multi_user", "MULTI_USER", 3)]
+    [DataRow("offline, emergency", "EMERGENCY", 3)]
+    [DataRow("read_committed_snapshot on, read_committed_snapshot off", "READ_COMMITTED_SNAPSHOT", 1)]
+    [DataRow("ansi_nulls on, recursive_triggers on, ansi_nulls off", "ANSI_NULLS", 1)]
+    [DataRow("recovery simple, recovery full", "RECOVERY", 1)]
+    [DataRow("page_verify none, page_verify checksum", "PAGE_VERIFY", 1)]
+    public void OneSettingTwice_RaisesMsg5062(string options, string named, int state)
+    {
+        var error = new Simulation().AssertSqlError($"alter database simulated set {options}", 5062);
+        AreEqual($"The option \"{named}\" conflicts with another requested option. The options cannot both be requested at the same time.", error.Message);
+        AreEqual(state, error.State);
+    }
+
+    [TestMethod]
+    [DataRow("read_only, read_only")]
+    [DataRow("ansi_nulls on, ansi_nulls on")]
+    [DataRow("compatibility_level = 160, compatibility_level = 150")]
+    [DataRow("allow_snapshot_isolation on, recovery simple")]
+    public void OneSettingTwiceAlike_OrByAnEqualsSign_IsTaken(string options)
+        => _ = new Simulation().ExecuteNonQuery($"alter database simulated set {options}");
+
+    [TestMethod]
+    [DataRow("allow_snapshot_isolation on, read_committed_snapshot on")]
+    [DataRow("read_only, allow_snapshot_isolation on")]
+    [DataRow("allow_snapshot_isolation on, single_user")]
+    public void SnapshotIsolationWithAnotherDatabaseState_RaisesMsg5082(string options)
+    {
+        var error = new Simulation().AssertSqlError($"alter database simulated set {options}", 5082);
+        AreEqual("Cannot change the versioning state on database \"simulated\" together with another database state.", error.Errors[0].Message);
+        AreEqual(5069, error.Errors[1].Number);
+    }
+
     // ---- TRUSTWORTHY / DB_CHAINING ----
 
     [TestMethod]

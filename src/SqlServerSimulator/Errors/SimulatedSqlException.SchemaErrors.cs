@@ -362,14 +362,20 @@ partial class SimulatedSqlException
     internal static SimulatedSqlException FullTextOperationOnReadOnlyDatabase(byte state) =>
         new("Full-text operation failed because database is read only.", 7690, 16, state);
 
+    /// <summary>Mimics SQL Server error 5082: <c>ALLOW_SNAPSHOT_ISOLATION</c> and <c>READ_COMMITTED_SNAPSHOT</c> in one <c>ALTER DATABASE … SET</c> list (probed 2026-12-28 against SQL Server 2025).</summary>
+    internal static SimulatedSqlException VersioningChangeWithAnotherState(string databaseName) =>
+        new($"Cannot change the versioning state on database \"{databaseName}\" together with another database state.", 5082, 16, 1);
+
     /// <summary>
     /// Mimics SQL Server error 5062: one <c>ALTER DATABASE … SET</c> list
     /// names two options that set the same state, such as two of the Service
     /// Broker switches; <paramref name="option"/> is the second. Raised while
-    /// the batch compiles. Class 16 state 5.
+    /// the batch compiles. State 5 for those, 3 for two access modes, user
+    /// access modes or states, and 1 for an option given two values (probed
+    /// 2026-12-28 against SQL Server 2025).
     /// </summary>
-    internal static SimulatedSqlException DatabaseOptionConflicts(string option) =>
-        new($"The option \"{option}\" conflicts with another requested option. The options cannot both be requested at the same time.", 5062, 16, 5);
+    internal static SimulatedSqlException DatabaseOptionConflicts(string option, byte state) =>
+        new($"The option \"{option}\" conflicts with another requested option. The options cannot both be requested at the same time.", 5062, 16, state);
 
     /// <summary>
     /// Mimics SQL Server error 5058: <c>ALTER DATABASE … SET</c> names an
@@ -800,15 +806,16 @@ partial class SimulatedSqlException
             var error = new SimulatedSqlException($"The {dependent} is dependent on database collation. The database collation cannot be changed if a schema-bound object depends on it. Remove the dependencies on the database collation and then retry the operation.", 5075, 16, 1);
             errors = errors is null ? error : FollowedBy(errors, error);
         }
-        return FollowedBy(errors!, NewCollationFailed(name, collation));
+        return NewCollationFailed(errors!, name, collation);
     }
 
-    private static SimulatedSqlException NewCollationFailed(string name, string collation) =>
-        new($"ALTER DATABASE failed. The default collation of database '{name}' cannot be set to {collation}.", 5072, 16, 1);
+    /// <summary>What refused <c>ALTER DATABASE … COLLATE</c>, then Msg 5072.</summary>
+    internal static SimulatedSqlException NewCollationFailed(SimulatedSqlException refusal, string name, string collation) =>
+        FollowedBy(refusal, new($"ALTER DATABASE failed. The default collation of database '{name}' cannot be set to {collation}.", 5072, 16, 1));
 
     /// <summary>Mimics SQL Server error 5030 at state 5, then Msg 5072: <c>ALTER DATABASE … COLLATE</c> of a database another session kept on using (probed 2026-12-28 against SQL Server 2025).</summary>
     internal static SimulatedSqlException DatabaseCollationNotSet(string name, string collation) =>
-        FollowedBy(DatabaseNotExclusivelyLocked(name, state: 5), NewCollationFailed(name, collation));
+        NewCollationFailed(DatabaseNotExclusivelyLocked(name, state: 5), name, collation);
 
     /// <summary>
     /// Mimics SQL Server error 3708: <c>DROP DATABASE</c> targeted a system

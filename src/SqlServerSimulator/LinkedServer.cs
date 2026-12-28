@@ -147,6 +147,7 @@ internal sealed class LinkedServer(string name, Simulation target, string srvPro
             connection.Dispose();
             return;
         }
+        connection.IdleForLinkedServer = true;
         lock (this.idleSessions)
             this.idleSessions.Add(connection);
     }

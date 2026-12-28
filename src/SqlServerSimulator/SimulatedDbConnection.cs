@@ -1754,6 +1754,15 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
         throw SimulatedSqlException.ConnectionBroken();
     }
 
+    /// <summary>Whether a command of the session is under way.</summary>
+    internal bool RunsACommand => Volatile.Read(ref this.commandsInFlight) > 0;
+
+    /// <summary>Whether the session is a linked server's, sleeping in its provider's pool; the next call it serves gets a connection of its own.</summary>
+    internal volatile bool IdleForLinkedServer;
+
+    /// <summary>The database an <c>ALTER DATABASE</c> or the like of the session waits to have to itself, null while none does.</summary>
+    internal volatile Database? AwaitedDatabase;
+
     /// <summary>How often a broken connection may be recovered, <c>ConnectRetryCount</c>'s 1 unless the connection string says 0.</summary>
     private int connectRetryCount = 1;
 

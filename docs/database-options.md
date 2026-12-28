@@ -326,6 +326,9 @@ Not an `ALTER DATABASE` option: SqlPackage emits it as `EXEC sp_fulltext_databas
 These need the database free of other sessions, as the state options do (probed 2026-12-28 against SQL Server 2025 over forty options, with a session sitting in the database): `READ_ONLY`, `READ_WRITE` and `READ_COMMITTED_SNAPSHOT` where they change it, and `ENABLE_BROKER`, `DISABLE_BROKER`, `NEW_BROKER`, `ERROR_BROKER_CONVERSATIONS`, `ACCELERATED_DATABASE_RECOVERY` and `DATE_CORRELATION_OPTIMIZATION` whatever they are asked (`Simulation.RestartsDatabase`).
 Without a termination clause the statement waits for the others for as long as it takes, so a second connection left open in the database ends it with the command's timeout; `WITH NO_WAIT` is Msg 5070 then 5069, and `WITH ROLLBACK IMMEDIATE` ends them.
 Every other option applies at once, beside any session.
+The termination clause is the whole list's, and a session in the way that waits on this one in turn makes it a deadlock: Msg 1205, then 5069.
+A setting given two values in one list is Msg 5062, by its own name or, for the access mode, the user access and the state, by another of its group's; the options written with an `=` take the last.
+`ALLOW_SNAPSHOT_ISOLATION` beside `READ_COMMITTED_SNAPSHOT` or one of those groups is Msg 5082.
 
 ### Settling the sessions a rollback ended
 
@@ -338,6 +341,8 @@ Without the window its reconnect lands in the restore instead, where the refusal
 ### Divergences
 
 - Real answers `NO_WAIT`'s Msg 5070 only after a wait of its own, about twenty seconds when probed; the simulator answers at once.
+- While `READ_ONLY` waits, real holds the database in transition, a newcomer's reference being Msg 952; here it goes in, as it does on real while `READ_COMMITTED_SNAPSHOT` or a drop waits.
+- A transaction that only looked an object of the database up, or whose work there went back to a savepoint, isn't in the way on real and is here, and one that read its catalog views alone is there and isn't here.
 - `CONTAINMENT = NONE` waits for the other sessions too on real, a termination clause making it Msg 5061; here it applies at once.
 - Real's `SET OFFLINE` takes about three seconds even when it ends no session (probed 2026-10-11 against SQL Server 2022; on SQL Server 2025 too in isolation, though it finished in milliseconds right after another mode change); the simulator settles only after ending one.
 - `master` and `tempdb` refuse every state as they refuse `ONLINE` (Msg 5058, state 5 and 4); `OFFLINE` and `EMERGENCY` on a system database were not probed, so as not to take one of the reference server's own offline, and `model` and `msdb` take them here.

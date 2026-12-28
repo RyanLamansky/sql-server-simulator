@@ -324,8 +324,9 @@ The database registers with the smallest-free id (above) and is immediately usab
 `DROP DATABASE [IF EXISTS] <name> [, …]` (`Simulation.Drop.cs`): a system database raises **Msg 3708**; the **executing** session sitting in the target (`USE foo; DROP DATABASE foo`) raises **Msg 3702**, as does a database another session still uses twenty seconds later; a missing database raises **Msg 3701** unless `IF EXISTS` (then a silent no-op).
 Dropping an `OFFLINE` database leaves its files on the server's disk, attachable, where an online database's go with it (probed 2026-10-16 against SQL Server 2025).
 Removing the database frees its id for reuse.
-A session uses the database it is in, one a module it runs is in, and one its transaction touched.
+A session uses the database it is in, one a module it runs is in, one its transaction touched and one a statement of its reads as it runs, a reader's until it is closed.
 The drop waits for the others to leave, past any `LOCK_TIMEOUT`, and goes ahead the moment they do; what an earlier name of its list dropped stays dropped (probed 2026-12-28 against SQL Server 2025).
+One of them that waits on the dropping session in turn, for a lock or for a database of its own, makes it a deadlock, Msg 1205 (`Simulation.WaitsOnItself`).
 A client pool's idle connections count, so an application clears its pool or runs `ALTER DATABASE … SET SINGLE_USER WITH ROLLBACK IMMEDIATE` ([`database-options.md`](database-options.md)) first, as it does against real.
 
 `ALTER DATABASE <name> MODIFY NAME = <newname>` renames in place — the `Database` object keeps its id and contents and is re-keyed in `Simulation.Databases` — and answers Msg 5021, plus Msg 5701 naming the new name when the session sits in it (probed 2026-09-25 against SQL Server 2025).

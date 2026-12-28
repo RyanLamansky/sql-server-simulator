@@ -283,7 +283,7 @@ partial class Simulation
         AlterDatabaseSetShape shape;
         try
         {
-            parsed = TryParseAlterDatabaseSetList(context, target, out shape);
+            parsed = TryParseAlterDatabaseSetList(context, target, asked: default, out shape);
         }
         finally
         {
@@ -295,17 +295,22 @@ partial class Simulation
             throw SimulatedSqlException.FollowedByAlterDatabaseFailed(SimulatedSqlException.TerminationWithVersioningChange());
         if (shape.CombinesChangeTracking)
             throw SimulatedSqlException.ChangeTrackingCombinedWithOtherOptions();
+        if (shape.ChangesSnapshotIsolation && shape.ChangesDatabaseState)
+            throw SimulatedSqlException.FollowedByAlterDatabaseFailed(SimulatedSqlException.VersioningChangeWithAnotherState(target.Name));
         if (shape.Restarts && !BuiltInToken.EqualsAny(target.Name, MasterDatabaseName, TempdbDatabaseName))
-            ClearDatabase(batch, target, shape.Termination, shape.RollbackAfterSeconds);
+            ClearDatabase(batch, target, shape, static _ => true);
 
         context.RestoreCheckpoint(start);
-        return TryParseAlterDatabaseSetList(context, target, out _);
+        return TryParseAlterDatabaseSetList(context, target, shape, out _);
     }
 
     /// <summary>What the whole of an <c>ALTER DATABASE … SET</c> says, which decides whether its options may apply.</summary>
     private struct AlterDatabaseSetShape
     {
         public bool ChangesSnapshotIsolation;
+
+        /// <summary>Whether an option of it changes a state <c>ALLOW_SNAPSHOT_ISOLATION</c> can't change beside: the other versioning option, the access mode, the user access or the state.</summary>
+        public bool ChangesDatabaseState;
         public bool CombinesChangeTracking;
 
         /// <summary>Whether an option of it restarts the database (<see cref="RestartsDatabase"/>).</summary>
@@ -317,11 +322,11 @@ partial class Simulation
     /// <summary>
     /// The options of one <c>SET</c> — a comma-separated list (probed
     /// 2026-09-24 against SQL Server 2025), each leaving the cursor on its own
-    /// last token — then an optional termination clause, which
-    /// <c>SINGLE_USER</c> and its siblings and the state options read
-    /// themselves.
+    /// last token — then an optional termination clause, which is the whole
+    /// list's: the options that end other sessions find it in
+    /// <paramref name="asked"/>, what a first pass read.
     /// </summary>
-    private static bool TryParseAlterDatabaseSetList(ParserContext context, Database target, out AlterDatabaseSetShape shape)
+    private static bool TryParseAlterDatabaseSetList(ParserContext context, Database target, AlterDatabaseSetShape asked, out AlterDatabaseSetShape shape)
     {
         shape = default;
         // CHANGE_TRACKING must stand alone in its SET list (Msg 22114, probed
@@ -330,6 +335,7 @@ partial class Simulation
         var changeTracking = false;
         var queryStore = false;
         var broker = false;
+        List<(string Setting, string Value)>? settings = null;
         while (true)
         {
             options++;
@@ -350,13 +356,14 @@ partial class Simulation
             if (optionName is not null && RecognizedDatabaseOptions.TryGetValue(optionName.Value, out var optionKind) && optionKind == AlterDatabaseOptionKind.Broker)
             {
                 if (broker)
-                    throw SimulatedSqlException.DatabaseOptionConflicts(optionName.Value.ToUpperInvariant());
+                    throw SimulatedSqlException.DatabaseOptionConflicts(optionName.Value.ToUpperInvariant(), state: 5);
                 broker = true;
             }
             context.RestoreCheckpoint(beforeOption);
-            if (!TryParseAlterDatabaseSetOption(context, target, ref shape.ChangesSnapshotIsolation))
+            if (!TryParseAlterDatabaseSetOption(context, target, asked, ref shape))
                 return false;
             shape.Restarts |= RestartsDatabase(optionName!.Value, context.Token, target);
+            NoteOptionValue(ref settings, optionName.Value, context.Token, ref shape);
             var afterOption = context.SaveCheckpoint();
             if (context.GetNextOptional() is not Operator { Character: ',' })
             {
@@ -368,10 +375,43 @@ partial class Simulation
         return TryConsumeTerminationClause(context, out shape.Termination, out shape.RollbackAfterSeconds);
     }
 
-    private static bool TryParseAlterDatabaseSetOption(ParserContext context, Database target, ref bool changesSnapshotIsolation)
+    /// <summary>
+    /// Refuses a second value for one setting of a list, whether by the
+    /// option's own name or, for the access mode, the user access and the
+    /// state, by another of its group's (Msg 5062); the options written with an
+    /// <c>=</c> take their last (probed 2026-12-28 against SQL Server 2025 over
+    /// every kind).
+    /// </summary>
+    private static void NoteOptionValue(ref List<(string Setting, string Value)>? settings, string option, Token? last, ref AlterDatabaseSetShape shape)
+    {
+        var name = option.ToUpperInvariant();
+        var group = name switch
+        {
+            "EMERGENCY" or "OFFLINE" or "ONLINE" => "state",
+            "MULTI_USER" or "RESTRICTED_USER" or "SINGLE_USER" => "user access",
+            "READ_ONLY" or "READ_WRITE" => "access mode",
+            _ => null,
+        };
+        shape.ChangesDatabaseState |= group is not null || name == "READ_COMMITTED_SNAPSHOT";
+        if (group is null
+            && name is not ("ALLOW_SNAPSHOT_ISOLATION" or "DB_CHAINING" or "READ_COMMITTED_SNAPSHOT" or "RECOVERY" or "RECURSIVE_TRIGGERS" or "TRUSTWORTHY")
+            && (!RecognizedDatabaseOptions.TryGetValue(name, out var kind) || kind is not (AlterDatabaseOptionKind.OnOff or AlterDatabaseOptionKind.EnumIdent)))
+        {
+            return;
+        }
+        var (setting, value) = (group ?? name, group is null ? last switch { ReservedKeyword { Keyword: var keyword } => keyword.ToString(), Name { Value: var word } => word, _ => "" } : name);
+        foreach (var (earlier, was) in settings ??= [])
+        {
+            if (earlier == setting && !BuiltInToken.Equals(was, value))
+                throw SimulatedSqlException.DatabaseOptionConflicts(name, group is null ? (byte)1 : (byte)3);
+        }
+        settings.Add((setting, value));
+    }
+
+    private static bool TryParseAlterDatabaseSetOption(ParserContext context, Database target, AlterDatabaseSetShape asked, ref AlterDatabaseSetShape shape)
     {
         context.MoveNextRequired();
-        changesSnapshotIsolation |= context.Token is UnquotedString { ContextualKeyword: ContextualKeyword.Allow_Snapshot_Isolation };
+        shape.ChangesSnapshotIsolation |= context.Token is UnquotedString { ContextualKeyword: ContextualKeyword.Allow_Snapshot_Isolation };
         // Load-bearing options keep their dedicated handlers. Routing on
         // ContextualKeyword first means the existing 3 paths are unchanged
         // and the new parse-and-discard surface lives on a parallel dict.
@@ -387,7 +427,7 @@ partial class Simulation
             UnquotedString { ContextualKeyword: ContextualKeyword.Read_Only } => TryParseAlterDatabaseSetAccessMode(context, target, readOnly: true),
             UnquotedString { ContextualKeyword: ContextualKeyword.Read_Write } => TryParseAlterDatabaseSetAccessMode(context, target, readOnly: false),
             UnquotedString recovery when recovery.Value.Equals("RECOVERY", StringComparison.OrdinalIgnoreCase) => TryParseAlterDatabaseSetRecovery(context, target),
-            UnquotedString unquoted when RecognizedDatabaseOptions.TryGetValue(unquoted.Value, out var kind) => ConsumeDatabaseOptionTail(context, target, unquoted.Value, kind),
+            UnquotedString unquoted when RecognizedDatabaseOptions.TryGetValue(unquoted.Value, out var kind) => ConsumeDatabaseOptionTail(context, target, unquoted.Value, kind, asked),
             _ => false,
         };
     }
@@ -598,7 +638,7 @@ partial class Simulation
         /// A bare access-mode state (SINGLE_USER / MULTI_USER / RESTRICTED_USER)
         /// with no <c>=</c> value, optionally followed by a termination clause
         /// <c>WITH ROLLBACK IMMEDIATE | WITH ROLLBACK AFTER n [SECONDS] | WITH NO_WAIT</c>,
-        /// read by <see cref="ConsumeAccessModeOption"/>. Emitted by mssql-django's
+        /// read by <see cref="ApplyAccessModeOption"/>. Emitted by mssql-django's
         /// test-database teardown and by restore harnesses (<c>SET SINGLE_USER WITH
         /// ROLLBACK IMMEDIATE</c> before DROP DATABASE or RESTORE DATABASE).
         /// </summary>
@@ -611,7 +651,7 @@ partial class Simulation
         Broker,
         /// <summary>
         /// A bare database state (ONLINE / OFFLINE / EMERGENCY) with an optional
-        /// termination clause, read by <see cref="ConsumeDatabaseStateOption"/>.
+        /// termination clause, read by <see cref="ApplyDatabaseStateOption"/>.
         /// </summary>
         State,
         /// <summary>
@@ -694,7 +734,7 @@ partial class Simulation
     /// Each option takes its own closed set of values, as real's grammar does:
     /// a word outside it is <see cref="RefuseOptionValue"/>'s Msg 102 at state 6.
     /// </remarks>
-    private static bool ConsumeDatabaseOptionTail(ParserContext context, Database target, string name, AlterDatabaseOptionKind kind)
+    private static bool ConsumeDatabaseOptionTail(ParserContext context, Database target, string name, AlterDatabaseOptionKind kind, AlterDatabaseSetShape asked)
     {
         switch (kind)
         {
@@ -784,11 +824,11 @@ partial class Simulation
                 }
                 return true;
             case AlterDatabaseOptionKind.State:
-                return ConsumeDatabaseStateOption(context, target, name);
+                return ApplyDatabaseStateOption(context.Batch, target, name, asked);
             case AlterDatabaseOptionKind.Special:
                 return ConsumeSpecialDatabaseOption(context, target, name);
             case AlterDatabaseOptionKind.AccessMode:
-                return ConsumeAccessModeOption(context, target, name);
+                return ApplyAccessModeOption(context.Batch, target, name, asked);
             default:
                 return false;
         }
@@ -879,18 +919,6 @@ partial class Simulation
             database.Switches = on ? database.Switches | flag : database.Switches & ~flag;
     }
 
-    /// <summary>
-    /// Cursor on an option's last token — an access-mode name (SINGLE_USER /
-    /// MULTI_USER / RESTRICTED_USER / READ_ONLY / READ_WRITE), or the end of a
-    /// <c>SET</c> list. Consumes an optional trailing
-    /// <c>WITH &lt;termination&gt;</c> clause (ROLLBACK IMMEDIATE /
-    /// ROLLBACK AFTER n [SECONDS] / NO_WAIT), leaving the cursor on the
-    /// clause's last token (or where it was when no WITH follows), per the
-    /// leave-on-last-token convention the other tail consumers use.
-    /// </summary>
-    private static bool ConsumeTerminationClause(ParserContext context) =>
-        TryConsumeTerminationClause(context, out _, out _);
-
     /// <summary>Which termination clause an <c>ALTER DATABASE … SET</c> option ended with.</summary>
     private enum TerminationClause
     {
@@ -900,8 +928,10 @@ partial class Simulation
     }
 
     /// <summary>
-    /// <see cref="ConsumeTerminationClause"/>, reporting which clause it read and,
-    /// for <c>ROLLBACK AFTER n</c>, its seconds (0 for <c>ROLLBACK IMMEDIATE</c>).
+    /// Consumes the optional <c>WITH &lt;termination&gt;</c> clause after a
+    /// <c>SET</c> list, the cursor on the list's last token and left on the
+    /// clause's (or where it was when no WITH follows): which it is and, for
+    /// <c>ROLLBACK AFTER n</c>, its seconds (0 for <c>ROLLBACK IMMEDIATE</c>).
     /// </summary>
     private static bool TryConsumeTerminationClause(ParserContext context, out TerminationClause clause, out int rollbackAfterSeconds)
     {
@@ -1423,7 +1453,20 @@ partial class Simulation
         if (context.Batch.IsSkipping)
             return true;
         var database = target;
-        if (!HasDatabaseToItself(context.Batch, database))
+        // Its own collation asks nothing of anyone (probed 2026-12-28 against
+        // SQL Server 2025).
+        if (string.Equals(database.CollationName, resolved.Name, StringComparison.Ordinal))
+            return true;
+        bool alone;
+        try
+        {
+            alone = HasDatabaseToItself(context.Batch, database);
+        }
+        catch (SimulatedSqlException deadlocked) when (deadlocked.Number == 1205)
+        {
+            throw SimulatedSqlException.NewCollationFailed(deadlocked, database.Name, resolved.Name);
+        }
+        if (!alone)
             throw SimulatedSqlException.DatabaseCollationNotSet(database.Name, resolved.Name);
         if (BoundToDatabaseCollation(database) is { Count: > 0 } dependents)
             throw SimulatedSqlException.DatabaseCollationInUse(dependents, database.Name, resolved.Name);

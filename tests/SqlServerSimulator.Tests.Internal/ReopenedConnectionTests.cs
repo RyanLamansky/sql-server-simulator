@@ -27,6 +27,8 @@ public sealed class ReopenedConnectionTests
         "TriggerReplacedTransaction", "LogonUnitCommitted", "TriggerUnitDoomed", "TriggerBodyErrorRaised", "SuppressDdlTriggers", "PinnedUtcNow", "ReplayDefaultSchema",
         // Set by the KILL it goes with.
         "recoverable",
+        // A linked server's, put to sleep to be replaced.
+        "IdleForLinkedServer",
         // The one setting a pooled connection's reset leaves (probed 2026-12-27 against SQL Server 2025).
         "SessionIsolationLevel",
     ];

@@ -1,5 +1,7 @@
 using SqlServerSimulator.Parser;
 using SqlServerSimulator.Parser.Tokens;
+using SqlServerSimulator.Schemas;
+using SqlServerSimulator.Storage;
 
 namespace SqlServerSimulator;
 
@@ -39,11 +41,8 @@ partial class Simulation
     /// session taking its own database offline lands in <c>master</c> with Msg
     /// 5068. Probed 2026-10-10 against SQL Server 2025.
     /// </summary>
-    private static bool ConsumeDatabaseStateOption(ParserContext context, Database target, string name)
+    private static bool ApplyDatabaseStateOption(BatchContext batch, Database target, string name, AlterDatabaseSetShape asked)
     {
-        if (!TryConsumeTerminationClause(context, out var termination, out var rollbackAfterSeconds))
-            return false;
-        var batch = context.Batch;
         if (batch.IsSkipping)
             return true;
         Span<char> upper = stackalloc char[name.Length];
@@ -62,22 +61,8 @@ partial class Simulation
             return true;
 
         var connection = batch.Connection;
-        switch (termination)
-        {
-            case TerminationClause.NoWait:
-                if (OtherSessionsUsing(connection, target).Count != 0)
-                    throw SimulatedSqlException.FollowedByAlterDatabaseFailed(SimulatedSqlException.DatabaseStateInUse(target.Name));
-                break;
-            case TerminationClause.Rollback:
-                // Emergency ends only the sessions holding a transaction.
-                RollBackSessionsInTheWay(batch, target, rollbackAfterSeconds,
-                    () => OtherSessionsUsing(connection, target),
-                    requested == DatabaseState.Emergency ? static other => other.CurrentTransaction is not null : static _ => true);
-                break;
-            default:
-                _ = WaitForOtherSessionsToLeave(batch, target, timeout: null);
-                break;
-        }
+        // Emergency ends only the sessions holding a transaction.
+        ClearDatabase(batch, target, asked, requested == DatabaseState.Emergency ? static other => other.CurrentTransaction is not null : static _ => true);
 
         target.State = requested;
         // A cached plan read the database while it was open.
@@ -105,11 +90,8 @@ partial class Simulation
     /// them, announced by Msg 5060 twice, as the state options do (probed
     /// 2026-10-11 against SQL Server 2022 and 2025).
     /// </summary>
-    private static bool ConsumeAccessModeOption(ParserContext context, Database target, string name)
+    private static bool ApplyAccessModeOption(BatchContext batch, Database target, string name, AlterDatabaseSetShape asked)
     {
-        if (!TryConsumeTerminationClause(context, out var termination, out var rollbackAfterSeconds))
-            return false;
-        var batch = context.Batch;
         if (batch.IsSkipping)
             return true;
         var access = BuiltInToken.Equals(name, "RESTRICTED_USER") ? (byte)2
@@ -120,19 +102,7 @@ partial class Simulation
         // single user's, as taking it to MULTI_USER is (below).
         if (access == 1 || (access == 2 && target.SingleUserOccupant(connection) is null))
         {
-            switch (termination)
-            {
-                case TerminationClause.NoWait:
-                    if (SessionsHolding(connection, target).Count != 0)
-                        throw SimulatedSqlException.FollowedByAlterDatabaseFailed(SimulatedSqlException.DatabaseStateInUse(target.Name));
-                    break;
-                case TerminationClause.Rollback:
-                    RollBackSessionsInTheWay(batch, target, rollbackAfterSeconds, () => SessionsHolding(connection, target), static _ => true);
-                    break;
-                default:
-                    _ = WaitForOtherSessionsToLeave(batch, target, timeout: null, singleUserToo: true);
-                    break;
-            }
+            ClearDatabase(batch, target, asked, static _ => true, singleUserToo: true);
             target.UserAccess = access;
             Volatile.Write(ref target.SingleUserHolder, access == 1 ? connection.Session : null);
             connection.Simulation.NoteDatabaseAdmissionChanged();
@@ -250,16 +220,18 @@ partial class Simulation
 
     /// <summary>
     /// The other open sessions using <paramref name="database"/>: as their
-    /// current database, the database of a module they are running inside, or
-    /// one their transaction touched — the sessions <c>sys.dm_tran_locks</c>
-    /// lists a <c>DATABASE</c> lock for.
+    /// current database, the database of a module they are running inside, one
+    /// their transaction touched, or one a statement of theirs is running in —
+    /// the sessions <c>sys.dm_tran_locks</c> lists a <c>DATABASE</c> lock for.
+    /// A linked server's session is no one's between the calls it serves.
     /// </summary>
     private static List<SimulatedDbConnection> OtherSessionsUsing(SimulatedDbConnection connection, Database database)
     {
         var others = new List<SimulatedDbConnection>();
+        List<SimulatedDbConnection>? running = null;
         foreach (var other in connection.Simulation.SnapshotConnections())
         {
-            if (ReferenceEquals(other, connection) || other.State != System.Data.ConnectionState.Open)
+            if (ReferenceEquals(other, connection) || other.State != System.Data.ConnectionState.Open || other.IdleForLinkedServer)
                 continue;
             if (ReferenceEquals(other.CurrentDatabase, database)
                 || Array.IndexOf(other.EnclosingDatabases, database) >= 0
@@ -267,8 +239,40 @@ partial class Simulation
             {
                 others.Add(other);
             }
+            else if (other.RunsACommand)
+            {
+                (running ??= []).Add(other);
+            }
+        }
+        if (running is not null)
+        {
+            var held = SessionsHoldingObjects(connection.Simulation, database);
+            others.AddRange(running.Where(other => held.Contains(other.Spid)));
         }
         return others;
+    }
+
+    /// <summary>The sessions holding a lock on <paramref name="database"/>'s objects, as every statement reading or calling one does while it runs.</summary>
+    private static HashSet<int> SessionsHoldingObjects(Simulation simulation, Database database)
+    {
+        var spids = new HashSet<int>();
+        void Add(SchemaObject held)
+        {
+            foreach (var hold in simulation.LockManager.HoldersOf(held.SchemaLock))
+                _ = spids.Add(hold.Owner.Acting.Spid);
+        }
+        foreach (var (_, schema) in database.Schemas)
+        {
+            foreach (var (_, table) in schema.HeapTables)
+                Add(table);
+            foreach (var (_, view) in schema.Views)
+                Add(view);
+            foreach (var (_, function) in schema.Functions)
+                Add(function);
+            foreach (var (_, procedure) in schema.Procedures)
+                Add(procedure);
+        }
+        return spids;
     }
 
     /// <summary>
@@ -278,17 +282,90 @@ partial class Simulation
     /// <paramref name="timeout"/> passes; a cancel or <c>CommandTimeout</c>
     /// ends the wait. True when they all left.
     /// </summary>
+    /// <exception cref="SimulatedSqlException">Msg 1205: one of them waits, for a database of its own or a lock, on this session.</exception>
     private static bool WaitForOtherSessionsToLeave(BatchContext batch, Database database, TimeSpan? timeout, bool singleUserToo = false)
     {
+        var connection = batch.Connection;
+        List<SimulatedDbConnection> InTheWay() => singleUserToo ? SessionsHolding(connection, database) : OtherSessionsUsing(connection, database);
+        if (InTheWay().Count == 0)
+            return true;
         var deadline = timeout is { } limit ? Environment.TickCount64 + (long)limit.TotalMilliseconds : long.MaxValue;
-        while ((singleUserToo ? SessionsHolding(batch.Connection, database) : OtherSessionsUsing(batch.Connection, database)).Count != 0)
+        var nextSearch = Environment.TickCount64 + DatabaseDeadlockSearchMillis;
+        connection.AwaitedDatabase = database;
+        try
         {
-            if (Environment.TickCount64 >= deadline)
-                return false;
-            batch.PollCancellation();
-            Thread.Sleep(5);
+            while (InTheWay().Count != 0)
+            {
+                var now = Environment.TickCount64;
+                if (now >= deadline)
+                    return false;
+                if (now >= nextSearch)
+                {
+                    nextSearch = now + DatabaseDeadlockSearchMillis;
+                    // A session dropped without closing leaves once its teardown runs.
+                    _ = connection.Simulation.ReclaimAbandonedSessions();
+                    // One at a time, so that of two that wait on each other the
+                    // second to look finds the first gone.
+                    lock (connection.Simulation.databaseWaitGate)
+                    {
+                        if (WaitsOnItself(connection))
+                        {
+                            connection.AwaitedDatabase = null;
+                            throw SimulatedSqlException.TransactionDeadlocked(connection.Spid, state: 37);
+                        }
+                    }
+                }
+                batch.PollCancellation();
+                Thread.Sleep(5);
+            }
+            return true;
         }
-        return true;
+        finally
+        {
+            connection.AwaitedDatabase = null;
+        }
+    }
+
+    private readonly Lock databaseWaitGate = new();
+
+    /// <summary>How often a session waiting for a database looks for a deadlock.</summary>
+    private const int DatabaseDeadlockSearchMillis = 100;
+
+    /// <summary>Whether <paramref name="waiter"/>, waiting for a database, is what a session it waits on waits for in turn.</summary>
+    private static bool WaitsOnItself(SimulatedDbConnection waiter)
+    {
+        var seen = new HashSet<SimulatedDbConnection>(ReferenceEqualityComparer.Instance);
+        var pending = new Stack<SimulatedDbConnection>();
+        pending.Push(waiter);
+        while (pending.TryPop(out var waiting))
+        {
+            if (waiting.AwaitedDatabase is { } awaited)
+            {
+                foreach (var other in OtherSessionsUsing(waiting, awaited))
+                {
+                    if (Visit(other))
+                        return true;
+                }
+            }
+            else if (waiting.WaitingOnResource is { } resource && LockDmvs.FindFirstBlocker(resource, waiting) is { } blocker)
+            {
+                foreach (var other in waiter.Simulation.SnapshotConnections())
+                {
+                    if (other.Spid == blocker && Visit(other))
+                        return true;
+                }
+            }
+        }
+        return false;
+
+        bool Visit(SimulatedDbConnection blocking)
+        {
+            if (ReferenceEquals(blocking, waiter))
+                return true;
+            if (seen.Add(blocking))
+                pending.Push(blocking);
+            return false;
+        }
     }
 
     /// <summary>Whether every other session left <paramref name="database"/> in the <see cref="ExclusiveAccessWaitMillis"/> a statement gives them.</summary>
@@ -297,23 +374,32 @@ partial class Simulation
 
     /// <summary>
     /// Has the other sessions using <paramref name="database"/> out of the way
-    /// of an option that restarts it: waiting for them to leave, however long,
-    /// or as the statement's termination clause says.
+    /// of an option that needs it alone: waiting for them to leave, however
+    /// long, or as the statement's termination clause says, which ends those of
+    /// them <paramref name="ends"/> picks.
     /// </summary>
-    private static void ClearDatabase(BatchContext batch, Database database, TerminationClause termination, int rollbackAfterSeconds)
+    private static void ClearDatabase(BatchContext batch, Database database, AlterDatabaseSetShape asked, Func<SimulatedDbConnection, bool> ends, bool singleUserToo = false)
     {
         var connection = batch.Connection;
-        switch (termination)
+        List<SimulatedDbConnection> InTheWay() => singleUserToo ? SessionsHolding(connection, database) : OtherSessionsUsing(connection, database);
+        switch (asked.Termination)
         {
             case TerminationClause.NoWait:
-                if (OtherSessionsUsing(connection, database).Count != 0)
+                if (InTheWay().Count != 0)
                     throw SimulatedSqlException.FollowedByAlterDatabaseFailed(SimulatedSqlException.DatabaseStateInUse(database.Name));
                 break;
             case TerminationClause.Rollback:
-                RollBackSessionsInTheWay(batch, database, rollbackAfterSeconds, () => OtherSessionsUsing(connection, database), static _ => true);
+                RollBackSessionsInTheWay(batch, database, asked.RollbackAfterSeconds, InTheWay, ends);
                 break;
             default:
-                _ = WaitForOtherSessionsToLeave(batch, database, timeout: null);
+                try
+                {
+                    _ = WaitForOtherSessionsToLeave(batch, database, timeout: null, singleUserToo);
+                }
+                catch (SimulatedSqlException deadlocked) when (deadlocked.Number == 1205)
+                {
+                    throw SimulatedSqlException.FollowedByAlterDatabaseFailed(deadlocked);
+                }
                 break;
         }
     }
