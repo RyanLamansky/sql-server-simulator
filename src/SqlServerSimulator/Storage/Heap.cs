@@ -278,6 +278,13 @@ internal sealed class Heap(bool sessionPrivate = false)
 
     private long uniquifierCounter;
 
+    /// <summary>
+    /// Advances as a row's <see cref="Uniquifiers"/> entry is drawn or put
+    /// back, which moves the row among its key's duplicates while neither its
+    /// address nor, it may be, a byte of it changes.
+    /// </summary>
+    internal long UniquifierChanges;
+
     /// <summary>The row's <see cref="Uniquifiers"/> entry, or 0 when it has none.</summary>
     internal long UniquifierOf((int Page, int Slot) address) =>
         this.Uniquifiers is { } map && map.TryGetValue(address, out var value) ? value : 0;
@@ -293,6 +300,17 @@ internal sealed class Heap(bool sessionPrivate = false)
         var map = this.Uniquifiers ?? Interlocked.CompareExchange(ref this.Uniquifiers, new(), null) ?? this.Uniquifiers;
         undoLog?.RecordUniquifier(this, address, this.UniquifierOf(address));
         map[address] = Interlocked.Increment(ref this.uniquifierCounter);
+        _ = Interlocked.Increment(ref this.UniquifierChanges);
+    }
+
+    /// <summary>Puts back what <see cref="Reuniquify"/> replaced.</summary>
+    internal void RestoreUniquifier((int Page, int Slot) address, long previous)
+    {
+        if (previous == 0)
+            _ = this.Uniquifiers!.TryRemove(address, out _);
+        else
+            this.Uniquifiers![address] = previous;
+        _ = Interlocked.Increment(ref this.UniquifierChanges);
     }
 
     /// <summary>

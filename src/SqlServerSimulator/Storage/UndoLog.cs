@@ -840,13 +840,7 @@ internal sealed class UndoLog(LobReclamation? reclamation)
 
     private sealed class UniquifierChange(Heap heap, (int Page, int Slot) address, long previous) : UndoEntry
     {
-        public override void Undo(LobReclamation? reclamation)
-        {
-            if (previous == 0)
-                _ = heap.Uniquifiers!.TryRemove(address, out _);
-            else
-                heap.Uniquifiers![address] = previous;
-        }
+        public override void Undo(LobReclamation? reclamation) => heap.RestoreUniquifier(address, previous);
     }
 
     private sealed class BrokerChange(Action undo, Action commit) : UndoEntry

@@ -310,6 +310,30 @@ public sealed class CursorClusteredIdentityTests
         AreEqual(expected, reader.CreateCommand(FetchAll).ExecuteScalar());
     }
 
+    /// <summary>
+    /// A row whose key a dynamic cursor's reader or another session has set,
+    /// to what it was, comes after its key's other rows from then on, and is
+    /// met there, whether it was fetched before or not (probed 2026-12-28
+    /// against SQL Server 2025); undone, it is back in its place.
+    /// </summary>
+    [TestMethod]
+    [DataRow("update t set k = k where id = 1", false, "2 3 1 4")]
+    [DataRow("update t set k = k where id = 1", true, "2 3 1 4")]
+    [DataRow("update t set k = 1, v = 'x' where id = 2", true, "3 2 4")]
+    [DataRow("begin tran; update t set k = k where id = 2; rollback", true, "2 3 4")]
+    public void DynamicCursor_MeetsARowMovedAmongItsKeys(string write, bool byAnother, string expected)
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("create table t (k int not null, id int not null, v varchar(5), index cx clustered (k)); insert t values (1, 1, 'a'), (1, 2, 'b'), (1, 3, 'c'), (2, 4, 'd')");
+        using var reader = sim.CreateOpenConnection();
+        using var writer = sim.CreateOpenConnection();
+        AreEqual(1, reader.CreateCommand("declare c cursor global dynamic for select id from t; open c; fetch c").ExecuteScalar());
+        _ = (byAnother ? writer : reader).CreateCommand(write).ExecuteNonQuery();
+        AreEqual(expected, reader.CreateCommand(FetchAll).ExecuteScalar());
+        var all = expected.Contains('1', StringComparison.Ordinal) ? expected : "1 " + expected;
+        AreEqual(all, reader.CreateCommand("declare @f int; fetch first from c into @f; " + FetchAll.Replace("''; fetch c into @i;", "''; set @s = concat(' ', @f); fetch c into @i;", StringComparison.Ordinal)).ExecuteScalar());
+    }
+
     private const string FetchAll = "declare @i int, @s varchar(50) = ''; fetch c into @i; while @@fetch_status <> -1 begin set @s += iif(@@fetch_status = 0, concat(' ', @i), ' -'); fetch c into @i end; select ltrim(@s)";
 
     /// <summary>

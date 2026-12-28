@@ -1247,14 +1247,14 @@ internal sealed partial class Selection
     /// <summary>
     /// A DYNAMIC cursor's joined rows in its order, by their ORDER BY key and
     /// identity alone — no WHERE, no select list — as of a generation of each
-    /// base table's heap
+    /// base table's heap and its count of rows moved among their key's duplicates
     /// (<see cref="DynamicOrder"/>). A fetch searches it for the last row
     /// read and reads rows at their addresses from there until one joins and
     /// passes the WHERE, which is the row the walk of every live row
     /// (<see cref="EnumerateForCursor"/>) would find next, the two sharing
     /// <see cref="CompareCursorRows"/>.
     /// </summary>
-    internal sealed class CursorOrder(CursorSourcePlan plan, long[] generations, CursorRow[] rows, CursorOrderView view)
+    internal sealed class CursorOrder(CursorSourcePlan plan, long[] generations, long[] uniquifierChanges, CursorRow[] rows, CursorOrderView view)
     {
         public int Count => rows.Length;
 
@@ -1292,6 +1292,8 @@ internal sealed partial class Selection
             for (var i = 0; i < tables.Length; i++)
             {
                 var heap = tables[i].Heap;
+                if (Volatile.Read(ref heap.UniquifierChanges) != uniquifierChanges[i])
+                    return null;
                 if (Volatile.Read(ref heap.MutationGeneration) == generations[i])
                     continue;
                 if (heap.SnapshotSeekJournalSince(generations[i], out var current) is not { } writes)
@@ -1303,7 +1305,7 @@ internal sealed partial class Selection
                 }
                 (reached ??= (long[])generations.Clone())[i] = current;
             }
-            return reached is null ? this : new(plan, reached, rows, view);
+            return reached is null ? this : new(plan, reached, uniquifierChanges, rows, view);
         }
 
         /// <summary>
@@ -1628,7 +1630,8 @@ internal sealed partial class Selection
         // the order's generation for the next fetch to judge.
         var view = new CursorOrderView(reads);
         var generations = Array.ConvertAll(tables, static table => table.Heap.ActivateSeekJournal());
-        return new CursorOrder(plan, generations, [.. EnumerateCursorRows(plan, reads, offset: 0, outerResolver: null, applyRowLimit: false, identityOnly: true, candidates: true)], view);
+        var uniquifierChanges = Array.ConvertAll(tables, static table => Volatile.Read(ref table.Heap.UniquifierChanges));
+        return new CursorOrder(plan, generations, uniquifierChanges, [.. EnumerateCursorRows(plan, reads, offset: 0, outerResolver: null, applyRowLimit: false, identityOnly: true, candidates: true)], view);
     }
 
     /// <summary>
