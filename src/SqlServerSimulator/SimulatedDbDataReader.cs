@@ -196,7 +196,8 @@ public sealed class SimulatedDbDataReader : DbDataReader, IDbColumnSchemaGenerat
     {
         if (this.connection is not { } running)
             return this.outcomes.MoveNext();
-        using var call = running.EnterEngine("Invalid attempt to call Read when reader is closed.", this.command?.ExecutionScope);
+        // ExecuteReader, which opens the reader, is inside already.
+        using var call = this.opened ? running.EnterEngine("Invalid attempt to call Read when reader is closed.", this.command?.ExecutionScope) : default;
         using var cancelling = this.token.UnsafeRegister(static command => ((SimulatedDbCommand?)command)?.Cancel(), this.command);
         var advanced = false;
         try

@@ -3569,7 +3569,7 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
     /// <summary>One call of <see cref="EnterEngine"/>.</summary>
     internal readonly ref struct EngineCall
     {
-        private readonly EngineCalls calls;
+        private readonly EngineCalls? calls;
 
         public EngineCall(EngineCalls calls, string refusal, ExecutionScope? scope)
         {
@@ -3578,7 +3578,8 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
                 throw new InvalidOperationException(refusal);
         }
 
-        public void Dispose() => this.calls.Leave();
+        // Default for a call within another.
+        public void Dispose() => this.calls?.Leave();
     }
 
     // Ends the commands other threads are running, whose transaction would

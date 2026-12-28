@@ -476,6 +476,8 @@ public sealed class SimulatedDbCommand : DbCommand, ICloneable
         // ExecuteReader rather than handing back an empty reader, so a caller
         // can't mistake a cancelled batch for a zero-row answer.
         this.Validate(nameof(ExecuteReader));
+        bool? cancelledByTimeout = null;
+        var call = this.Connection!.EnterEngine(ClosedRefusal(nameof(ExecuteReader), "closed"));
         // KeyInfo runs the batch in browse mode and SchemaOnly under FMTONLY,
         // as SqlClient's `SET NO_BROWSETABLE ON` / `SET FMTONLY ON` around the
         // command do.
@@ -513,6 +515,10 @@ public sealed class SimulatedDbCommand : DbCommand, ICloneable
         }
         finally
         {
+            // As in ExecuteNonQuery: asked before a Close waiting for the
+            // command goes on.
+            cancelledByTimeout = this.CancelledByTimeout();
+            call.Dispose();
             // A failure is undone here rather than in a catch that rethrows
             // the error, which would dispatch the client's every error twice.
             if (reader is null)
@@ -528,7 +534,7 @@ public sealed class SimulatedDbCommand : DbCommand, ICloneable
         }
         if (browse || schemaOnly || behavior.HasFlag(CommandBehavior.CloseConnection))
             reader.AfterClose = EndBehavior;
-        if (this.CancelledByTimeout() is { } expired)
+        if (cancelledByTimeout is { } expired)
         {
             var cancelled = CancellationException(expired, drains: false, answered: false);
             reader.Dispose();
