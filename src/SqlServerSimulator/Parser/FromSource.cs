@@ -339,7 +339,7 @@ internal sealed class FromSource(
     public IEnumerable<byte[]> RowsFor(BatchContext batch)
     {
         if (this.LateralPlan is null)
-            NoteRead(this.BackingTable, this.SeekOrdinals, this.Seeks, this.SeekIsEquality, batch);
+            NoteRead(this.BackingTable, this.SeekOrdinals, this.Seeks, this.SeekIsEquality, batch, charged: this.Charged);
         return this.UnchargedRowsFor(batch);
     }
 
@@ -359,10 +359,10 @@ internal sealed class FromSource(
     /// given, remembers which index the last seek's ordinals named.
     /// </summary>
     public static void NoteRead(
-        HeapTable? table, int[]? seekOrdinals, bool seeks, bool equality, BatchContext batch, Storage.IndexUsageAccounting.SeekedIndexMemo? memo = null)
+        HeapTable? table, int[]? seekOrdinals, bool seeks, bool equality, BatchContext batch, Storage.IndexUsageAccounting.SeekedIndexMemo? memo = null, (int IndexId, bool Seeks)? charged = null)
     {
         if (table is { OwningDatabase: not null } && !batch.IsSkipping)
-            Storage.IndexUsageAccounting.NoteRead(batch, table, seekOrdinals, seeks, equality, memo);
+            Storage.IndexUsageAccounting.NoteRead(batch, table, seekOrdinals, seeks, equality, memo, charged);
     }
 
     /// <summary>
@@ -377,6 +377,17 @@ internal sealed class FromSource(
 
     /// <summary>Whether the seek probes equalities alone, which on a whole unique key is a singleton lookup.</summary>
     public bool SeekIsEquality;
+
+    /// <summary>The index the usage counters charge the read to in place of the one those name, and whether as a seek (see <c>Selection.ChargedIndex</c>).</summary>
+    public (int IndexId, bool Seeks)? Charged;
+
+    /// <summary>A copy of this source whose read the usage counters charge to <paramref name="indexId"/>.</summary>
+    public FromSource ChargedTo(int indexId, bool seeks)
+    {
+        var copy = this.WithFilteredRows(this.Rows);
+        copy.Charged = (indexId, seeks);
+        return copy;
+    }
 
     /// <summary>
     /// Back-reference to the <see cref="HeapTable"/> when this source is a
@@ -727,6 +738,7 @@ internal sealed class FromSource(
             Seeks = this.Seeks,
             SeekOrdinals = this.SeekOrdinals,
             SeekIsEquality = this.SeekIsEquality,
+            Charged = this.Charged,
         };
 
     /// <summary>
@@ -757,6 +769,7 @@ internal sealed class FromSource(
             Seeks = this.Seeks,
             SeekOrdinals = this.SeekOrdinals,
             SeekIsEquality = this.SeekIsEquality,
+            Charged = this.Charged,
         };
 
     /// <summary>
@@ -790,6 +803,7 @@ internal sealed class FromSource(
             Seeks = this.Seeks,
             SeekOrdinals = this.SeekOrdinals,
             SeekIsEquality = this.SeekIsEquality,
+            Charged = this.Charged,
         };
     }
 
@@ -827,6 +841,7 @@ internal sealed class FromSource(
             Seeks = this.Seeks,
             SeekOrdinals = this.SeekOrdinals,
             SeekIsEquality = this.SeekIsEquality,
+            Charged = this.Charged,
         };
 }
 

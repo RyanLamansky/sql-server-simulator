@@ -103,7 +103,12 @@ internal sealed partial class Selection
         if (sources.Length != 1 || joins.Length != 0)
             return sources;
         var outcome = NarrowedRows(sources[0], excluders, batch, outerResolver, planSources, out seekedCandidates, out keyedOrdinals, where);
-        return outcome.Rows is { } rows ? SeekedSource(sources[0], rows, outcome.SeekOrdinals, outcome.Seeks, outcome.Equality) : sources;
+        if (outcome.Rows is not { } rows)
+            return sources;
+        var seeked = SeekedSource(sources[0], rows, outcome.SeekOrdinals, outcome.Seeks, outcome.Equality);
+        if (outcome.Seeks)
+            seeked[0].Charged = ChargedIndex(sources[0], ConjunctsOf(excluders), outcome.SeekOrdinals, seeks: true, batch, planSources);
+        return seeked;
     }
 
     /// <summary>
@@ -5904,7 +5909,8 @@ internal sealed partial class Selection
                 ? AsTheTargetsRows(table, target, MaterializeSnapshotCandidates(table, batch, sought, candidates, seeks, target.Rows), listing.Order)
                 : ReadSeek(table, batch, plan, candidates, qualifier: null, seeks, listing);
         }
-        IndexUsageAccounting.NoteRead(batch, table, null, seek: false);
+        IndexUsageAccounting.NoteRead(batch, table, null, seek: false,
+            charged: where is null ? null : ChargedIndex(BuildBaseTableSeekSource(table, table.Name), ConjunctsOf([where]), keyed: null, seeks: false, batch));
         if (target.Snapshot is not { } scanned)
             return BatchContext.WrapWithRowConflictChecks(table, batch, plan);
         var io = batch.Connection.StatementIo?.Touch(table);
@@ -5973,7 +5979,7 @@ internal sealed partial class Selection
         if (equalities.Count != 0
             && TryComputeEqualityCandidates(source, table, batch, outerResolver: null, equalities, bounds, out candidates, out _, out _, out seeks, out var eqKeyed, out var order, orRange: true))
         {
-            IndexUsageAccounting.NoteRead(batch, table, eqKeyed, seek: true, equality: true);
+            IndexUsageAccounting.NoteRead(batch, table, eqKeyed, seek: true, equality: true, charged: ChargedIndex(source, conjuncts, eqKeyed, seeks: true, batch));
             listing = new(source, null, equalities, bounds, order, listedAt);
             return true;
         }
@@ -5989,7 +5995,8 @@ internal sealed partial class Selection
 
         if (TryComputeRangeCandidates(source, table, batch, outerResolver: null, bounds, out candidates, out order, scanLocks: true))
         {
-            IndexUsageAccounting.NoteRead(batch, table, FindRangeLeadingKey(table, bounds, out _) is { } rangeKey ? [rangeKey[0]] : null, seek: true);
+            int[]? ranged = FindRangeLeadingKey(table, bounds, out _) is { } rangeKey ? [rangeKey[0]] : null;
+            IndexUsageAccounting.NoteRead(batch, table, ranged, seek: true, charged: ChargedIndex(source, conjuncts, ranged, seeks: true, batch));
             listing = new(source, null, null, bounds, order, listedAt);
             return true;
         }

@@ -68,6 +68,55 @@ public sealed class IndexUsageStatsTests
         IsFalse(sim.ExecuteScalar("select last_user_seek from sys.dm_db_index_usage_stats where database_id = db_id() and index_id = 1") is DBNull);
     }
 
+    /// <summary>
+    /// A filtered index is charged where the query proves its filter, as a seek
+    /// where it bounds the leading column and else as a scan, and never where
+    /// it doesn't (probed 2026-12-27 against SQL Server 2025 over 5,000 rows).
+    /// </summary>
+    [TestMethod]
+    [DataRow("select id from t where owner = 0 and status = 'Incoming' and addr = 'two'", "rec 1/0")]
+    [DataRow("select id from t where owner = 0 and status = 'Incoming'", "rec 0/1")]
+    [DataRow("declare @a varchar(50) = 'two'; select top (5) id from t where owner = 0 and status = 'Incoming' and addr = @a", "rec 1/0")]
+    [DataRow("select * from t where id in (select top (5) id from t where owner = 0 and status = 'Incoming' and addr = 'two')", "pk 1/0, rec 1/0")]
+    [DataRow("select count(*) from t where status = 'Late'", "late 0/1")]
+    [DataRow("declare @d datetime = '20250101 00:20'; select id from t where due = @d", "due 1/0")]
+    [DataRow("select count(*) from t where due is not null", "due 0/1")]
+    [DataRow("declare @s varchar(25) = 'Late'; select id from t where status = @s", "pk 0/1")]
+    [DataRow("select id from t where owner = 7 and addr = 'one'", "own 1/0")]
+    [DataRow("declare @o int = 7; select id from t where owner = @o and addr = 'one'", "pk 0/1")]
+    [DataRow("declare @o int = 7; select id from t where owner = @o and addr = 'one' and owner <> 0", "own 1/0")]
+    [DataRow("select t.id from k join t on t.addr = k.addr and t.status = 'Incoming' and t.owner = 0", "rec 1/0")]
+    [DataRow("update t set body = 'x' where owner = 7", "own 1/0")]
+    public void AFilteredIndex_IsChargedWhereItsFilterIsProven(string statement, string uses)
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("""
+            create table t (id int not null constraint pk primary key, status varchar(25) not null, owner int not null, addr varchar(250), due datetime null, body varchar(700) not null);
+            insert t select value, case when value % 10 = 0 then 'Handled' when value % 97 = 0 then 'Late' else 'Incoming' end, iif(value % 100 = 0, 7, 0), iif(value % 50 = 1, 'two', 'one'), iif(value % 20 = 0, dateadd(minute, value, '20250101'), null), 'b' from generate_series(1, 2000);
+            create table k (addr varchar(250)); insert k values ('two'), ('none');
+            create index own on t (owner, addr) where owner <> 0;
+            create index rec on t (addr) where status = 'Incoming' and owner = 0;
+            create index late on t (due) where status = 'Late';
+            create index due on t (due) where due is not null
+            """);
+        _ = sim.ExecuteNonQuery(statement);
+        AreEqual(uses, sim.ExecuteScalar("""
+            select string_agg(concat(i.name, ' ', u.user_seeks, '/', u.user_scans), ', ') within group (order by i.index_id)
+            from sys.dm_db_index_usage_stats u join sys.indexes i on i.object_id = u.object_id and i.index_id = u.index_id
+            where u.object_id = object_id('t') and u.user_seeks + u.user_scans > 0
+            """));
+    }
+
+    /// <summary>Setting a column a filter tests maintains the index, which the row may enter or leave.</summary>
+    [TestMethod]
+    public void AnUpdateOfAFiltersColumn_UpdatesTheIndex()
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery(Schema + "create index ix_f on t (a) where c = 'x'; insert t values (1, 1, 1, 'x'); update t set c = 'y' where id = 1; update t set b = 2 where id = 1");
+        AreEqual("0/0/0/2", Usage(sim, "ix_f"));
+        AreEqual("0/0/0/1", Usage(sim, "ix_a"));
+    }
+
     /// <summary>A positioned update seeks the row its cursor sits on (probed 2026-10-25 against SQL Server 2025).</summary>
     [TestMethod]
     public void APositionedUpdate_SeeksItsRow() =>

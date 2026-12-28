@@ -989,6 +989,7 @@ internal sealed partial class Selection
         List<BooleanExpression> on = [join.OnPredicate!];
         var shape = new SeekConjunctShape();
         var usage = new IndexUsageAccounting.SeekedIndexMemo();
+        (int IndexId, bool Seeks)? charged = null;
         var firstSeek = NarrowedRows(right, on, batch, resolve, null, out _, out _, shape: shape);
         if (firstSeek.Rows is null)
         {
@@ -999,6 +1000,8 @@ internal sealed partial class Selection
         }
 
         JoinDiagnostics.Sink?.Add($"{join.Kind}:NestedLoopIndexSeek(keys={plan.Keys.Length})");
+        if (firstSeek.Seeks)
+            charged = ChargedIndex(right, ConjunctsOf(on), firstSeek.SeekOrdinals, seeks: true, batch);
         var runtime = new RuntimeContext(resolve, batch);
         for (var i = 0; i < buffer.Count; i++)
         {
@@ -1007,7 +1010,7 @@ internal sealed partial class Selection
             var seeked = i == 0 ? firstSeek : NarrowedRows(right, on, batch, resolve, null, out _, out _, shape: shape);
             var matched = false;
             if (seeked.Rows is not null)
-                FromSource.NoteRead(right.BackingTable, seeked.SeekOrdinals, seeked.Seeks, seeked.Equality, batch, usage);
+                FromSource.NoteRead(right.BackingTable, seeked.SeekOrdinals, seeked.Seeks, seeked.Equality, batch, usage, charged);
             foreach (var row in seeked.Rows ?? right.RowsFor(batch))
             {
                 tuple[level] = row;

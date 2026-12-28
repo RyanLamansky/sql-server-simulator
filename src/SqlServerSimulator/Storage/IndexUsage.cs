@@ -107,12 +107,20 @@ internal static class IndexUsageAccounting
     /// or a range's leading column), the base index when they name none, or
     /// with <paramref name="seek"/> false a scan of the same. Only an
     /// <paramref name="equality"/> probe of a whole unique key is a singleton
-    /// lookup.
+    /// lookup. <paramref name="charged"/> names the index instead, and whether
+    /// it is sought, where a filtered one bears on the read
+    /// (<c>Selection.ChargedIndex</c>).
     /// </summary>
-    public static void NoteRead(BatchContext batch, HeapTable table, int[]? seekOrdinals, bool seek, bool equality = false, SeekedIndexMemo? memo = null)
+    public static void NoteRead(BatchContext batch, HeapTable table, int[]? seekOrdinals, bool seek, bool equality = false, SeekedIndexMemo? memo = null, (int IndexId, bool Seeks)? charged = null)
     {
         if (table.OwningDatabase is null)
             return;
+        if (charged is var (index, soughtIn))
+        {
+            Charge(batch, table, index, soughtIn ? IndexOperation.Seek : IndexOperation.Scan);
+            _ = Interlocked.Increment(ref table.UsageOf(index).RangeScans);
+            return;
+        }
         if (!seek)
         {
             var scanned = seekOrdinals is null ? BaseIndexId(table) : SeekedIndex(table, seekOrdinals).IndexId;
@@ -224,7 +232,7 @@ internal static class IndexUsageAccounting
                     (identity.IsHeap ? plan.Deletes : plan.Ghosts).Add(usage);
                     break;
                 default:
-                    var (keys, holds) = identity.IndexId <= 1 ? (keyMoves, true) : NonclusteredTouch(identity, updatedOrdinals, keyMoves);
+                    var (keys, holds) = identity.IndexId <= 1 ? (keyMoves, true) : NonclusteredTouch(table, identity, updatedOrdinals, keyMoves);
                     if (!holds)
                         continue;
                     if (keys)
@@ -270,10 +278,10 @@ internal static class IndexUsageAccounting
     /// <summary>
     /// Whether an update setting <paramref name="updatedOrdinals"/> maintains
     /// a nonclustered index — a key column, an included one, or the
-    /// clustering key it carries moving — and whether its entry moves rather
+    /// clustering key it carries moving, one its filter tests — and whether its entry moves rather
     /// than changes in place.
     /// </summary>
-    private static (bool Keys, bool Holds) NonclusteredTouch(IndexIdentity identity, IReadOnlyList<int>? updatedOrdinals, bool clusteringKeyMoves)
+    private static (bool Keys, bool Holds) NonclusteredTouch(HeapTable table, IndexIdentity identity, IReadOnlyList<int>? updatedOrdinals, bool clusteringKeyMoves)
     {
         if (clusteringKeyMoves)
             return (true, true);
@@ -285,7 +293,16 @@ internal static class IndexUsageAccounting
             return (true, true);
         if (Intersects(index.IncludedColumnOrdinals, updatedOrdinals))
             return (false, true);
-        return (false, false);
+        // A filter's column may bring the row into the index or take it out.
+        return index.Filter is { } filter && FilterReads(table, filter, updatedOrdinals) ? (true, true) : (false, false);
+    }
+
+    private static bool FilterReads(HeapTable table, BooleanExpression filter, IReadOnlyList<int>? updatedOrdinals)
+    {
+        var reads = false;
+        filter.VisitOperandExpressions(operand => operand.VisitColumnReferences(name =>
+            reads |= Intersects([Array.FindIndex(table.Columns, column => table.OwningDatabase!.Collation.Equals(column.Name, name.Leaf))], updatedOrdinals)));
+        return reads;
     }
 
     private static int[]? ClusteredKeyOrdinals(HeapTable table)
@@ -325,6 +342,8 @@ internal static class IndexUsageAccounting
     /// (every key column of a unique index); the base index, not a
     /// singleton, when no index leads on them.
     /// </summary>
+    public static int IndexSoughtBy(HeapTable table, int[]? seekOrdinals) => SeekedIndex(table, seekOrdinals).IndexId;
+
     private static (int IndexId, bool Singleton) SeekedIndex(HeapTable table, int[]? seekOrdinals) =>
         seekOrdinals is { Length: > 0 } && FindIndexLeadingOn(table, seekOrdinals, storage: true) is { } found
             ? (found.IndexId, found.Unique && found.KeyCount == seekOrdinals.Length)

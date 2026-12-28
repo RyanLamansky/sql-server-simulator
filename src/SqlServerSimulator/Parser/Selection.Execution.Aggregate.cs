@@ -141,6 +141,7 @@ internal sealed partial class Selection
                 sources = [InScannedIndexOrder(single, fromClause.Excluders, batch, outerResolver, index, direction < 0)];
                 arrivesGrouped = index is not null && !ReferenceEquals(sources[0], single);
             }
+            sources = ChargedToFilteredIndex(sources, fromClause.Excluders, batch);
             (sources, joins) = NarrowJoinSources(sources, joins, fromClause.Excluders, batch, outerResolver);
         }
 

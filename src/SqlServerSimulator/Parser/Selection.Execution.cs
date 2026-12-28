@@ -3647,6 +3647,7 @@ internal sealed partial class Selection
             sources = [InScannedIndexOrder(single, excluders, batch, outerResolver,
                 orderBy.Count == 0 ? null : IndexInOrder(sources, sortedBy, excluders.Count == 0 ? rowsWanted : long.MaxValue).Index)];
         }
+        sources = ChargedToFilteredIndex(sources, excluders, batch);
         (sources, joins) = NarrowJoinSources(sources, joins, excluders, batch, outerResolver);
         return !distinct && orderBy.Count == 0 && !top.RequiresBuffering
             ? ProjectStreaming(sources, joins, expressions, excluders, top.Count, offsetCount, fetchCount, batch, outerResolver)
