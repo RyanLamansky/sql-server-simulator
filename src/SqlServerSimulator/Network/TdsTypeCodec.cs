@@ -867,7 +867,7 @@ internal static class TdsTypeCodec
                 if (value.IsNull)
                     writer.WriteUInt64(ulong.MaxValue);
                 else
-                    WritePlpChunks(writer, SystemNameSqlType.Utf16LeBytes(value.AsString));
+                    WritePlpChunks(writer, SystemNameSqlType.Utf16LeBytes(value.AsString), statesLength: false, chunkMultiple: sizeof(char));
                 break;
             case VectorSqlType vector when IsNativeVector(writer, vector):
                 // USHORTLEN: the stored form itself, header included, or 0xFFFF.
@@ -892,7 +892,7 @@ internal static class TdsTypeCodec
                 if (value.IsNull)
                     writer.WriteUInt64(ulong.MaxValue);
                 else
-                    WritePlpChunks(writer, System.Text.Encoding.UTF8.GetBytes(value.AsString));
+                    WritePlpChunks(writer, System.Text.Encoding.UTF8.GetBytes(value.AsString), statesLength: false);
                 break;
             case SqlVariantSqlType:
                 WriteVariant(writer, value);
@@ -1345,27 +1345,33 @@ internal static class TdsTypeCodec
             : (ushort)byteLength;
 
     /// <summary>
-    /// Known-length PLP: total length, chunks each ending where its packet
-    /// does, zero terminator. SqlClient relies on the chunks ending so, as
-    /// real's do (probed 2026-12-27 against SQL Server 2025): within a chunk
-    /// it misreads a character that two packets share once they arrive apart,
-    /// which TLS hides by handing it whole packets. Real sends a packet short
-    /// rather than split a chunk's length between two.
+    /// PLP: total length, or that it is unknown as real sends <c>xml</c> and
+    /// <c>json</c>, chunks each ending where its packet does, zero
+    /// terminator. SqlClient relies on the chunks ending so, as real's do
+    /// (probed 2026-12-27 against SQL Server 2025): within a chunk it misreads
+    /// a character that two packets share once they arrive apart, which TLS
+    /// hides by handing it whole packets. It relies too on a chunk's length
+    /// having some of the chunk behind it in its packet: real sends a packet
+    /// short rather than end it on a length, or on the terminator's last byte
+    /// (probed 2026-12-28 over every room from one byte to twelve).
     /// </summary>
-    private static void WritePlpChunks(TdsTokenWriter writer, byte[] bytes)
+    private static void WritePlpChunks(TdsTokenWriter writer, byte[] bytes, bool statesLength = true, int chunkMultiple = 1)
     {
-        writer.WriteUInt64((ulong)bytes.Length);
+        const ulong unknownLength = ulong.MaxValue - 1;
+        const int leastRoomForChunk = sizeof(uint) + 2;
+        const int leastRoomForTerminator = sizeof(uint) + 1;
+        writer.WriteUInt64(statesLength ? (ulong)bytes.Length : unknownLength);
         for (var sent = 0; sent < bytes.Length;)
         {
+            writer.EndPacketShortOf(leastRoomForChunk);
             var room = writer.RoomInPacket() - sizeof(uint);
-            if (room <= 0)
-                room += writer.PacketCapacity;
-            var chunk = Math.Min(room, bytes.Length - sent);
+            var chunk = Math.Min(room - (room % chunkMultiple), bytes.Length - sent);
             writer.WriteUInt32((uint)chunk);
             writer.WriteBytes(bytes.AsSpan(sent, chunk));
             sent += chunk;
         }
 
+        writer.EndPacketShortOf(leastRoomForTerminator);
         writer.WriteUInt32(0);
     }
 

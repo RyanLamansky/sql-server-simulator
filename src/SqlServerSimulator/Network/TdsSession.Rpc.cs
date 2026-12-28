@@ -25,7 +25,7 @@ internal sealed partial class TdsSession
         List<TdsRpcRequest> requests;
         try
         {
-            requests = TdsRpcRequest.ParseMessage(message.Payload, this.connection!.Database);
+            requests = TdsRpcRequest.ParseMessage(message.Payload, this.connection!);
         }
         catch (NotSupportedException ex)
         {

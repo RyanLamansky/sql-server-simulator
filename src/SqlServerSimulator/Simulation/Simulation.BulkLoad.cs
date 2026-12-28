@@ -23,14 +23,18 @@ partial class Simulation
             return null;
         if (load.ReadRows is not { } readRows)
         {
+            // A temporal table's period columns take no value of a load's either.
+            if (Array.Exists(plan.TargetColumns, static column => column.GeneratedAs != GeneratedAlwaysAsRow.None))
+                throw SimulatedSqlException.CannotInsertExplicitGeneratedAlways(QualifyTableName(plan.Table, context));
             load.Accepted = true;
+            batch.CurrentStatement.DoneKind = StatementDoneKind.Batch;
             return null;
         }
         batch.Connection.Session.CurrentCommand = "BULK INSERT";
         List<SqlValue[]> rows;
         try
         {
-            rows = readRows();
+            rows = readRows(plan.TargetColumns);
         }
         catch (SimulatedSqlException refused) when (refused.Number == 4815)
         {
@@ -45,7 +49,7 @@ partial class Simulation
                     throw SimulatedSqlException.BulkLoadValueNotFinite(plan.TargetColumns[i].Name);
             }
         }
-        return new SimulatedNonQuery(RunMutation(context, parser => this.BulkInsertRows(plan, rows, parser)).RecordsAffected);
+        return new SimulatedNonQuery(RunMutation(context, parser => this.BulkInsertRows(plan, rows, parser)).RecordsAffected) { DoneKind = StatementDoneKind.BulkLoad };
     }
 
     /// <summary>
@@ -367,10 +371,10 @@ internal sealed class BulkInsertPlan(HeapTable table, HeapColumn[] targetColumns
 }
 
 /// <summary>What the TDS endpoint asks of the <c>INSERT BULK</c> it has the engine run.</summary>
-internal sealed class BulkLoadRequest(Func<List<SqlValue[]>>? readRows)
+internal sealed class BulkLoadRequest(Func<HeapColumn[], List<SqlValue[]>>? readRows)
 {
-    /// <summary>Decodes the rows the client has sent; null while the load is only announced.</summary>
-    public readonly Func<List<SqlValue[]>>? ReadRows = readRows;
+    /// <summary>Decodes the rows the client has sent for the columns given; null while the load is only announced.</summary>
+    public readonly Func<HeapColumn[], List<SqlValue[]>>? ReadRows = readRows;
 
     /// <summary>Set once an announced load has been found in order, for its rows to be sent.</summary>
     public bool Accepted;

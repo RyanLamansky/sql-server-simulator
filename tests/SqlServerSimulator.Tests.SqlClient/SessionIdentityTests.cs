@@ -113,7 +113,7 @@ public sealed class SessionIdentityTests
         await using var reader = await command.ExecuteReaderAsync(TestContext.CancellationToken);
         IsTrue(await reader.ReadAsync(TestContext.CancellationToken));
         AreEqual(
-            $"TCP|TRUE|SQL|127.0.0.1|127.0.0.1|{listener.Port}|1946157060|8000|counted|port",
+            $"TCP|TRUE|SQL|127.0.0.1|127.0.0.1|{listener.Port}|1946157060|8170|counted|port",
             string.Join("|", Enumerable.Range(0, reader.FieldCount).Select(reader.GetValue)));
     }
 

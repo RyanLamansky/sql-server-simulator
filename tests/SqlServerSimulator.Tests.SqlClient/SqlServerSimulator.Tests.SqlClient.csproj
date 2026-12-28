@@ -7,6 +7,13 @@
 
   <ItemGroup>
     <Compile Include="..\SqlServerSimulator.Tests\HostileCulture.cs" Link="HostileCulture.cs" />
+    <Compile Include="..\SqlServerSimulator.Tests\ClrAssemblyFixture.cs" Link="ClrAssemblyFixture.cs" />
+    <Compile Include="..\SqlServerSimulator.Tests\ClrFrameworkFixture.cs" Link="ClrFrameworkFixture.cs" />
+    <Compile Include="..\SqlServerSimulator.Tests\Extensions.cs" Link="Extensions.cs" />
+    <None Include="$(PkgMicrosoft_NETFramework_ReferenceAssemblies_net48)/build/.NETFramework/v4.8/mscorlib.dll;$(PkgMicrosoft_NETFramework_ReferenceAssemblies_net48)/build/.NETFramework/v4.8/System.dll;$(PkgMicrosoft_NETFramework_ReferenceAssemblies_net48)/build/.NETFramework/v4.8/System.Data.dll;$(PkgMicrosoft_NETFramework_ReferenceAssemblies_net48)/build/.NETFramework/v4.8/System.Xml.dll"
+          Link="net48ref/%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest"
+          Visible="false" />
   </ItemGroup>
 
   <ItemGroup>
@@ -14,7 +21,9 @@
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />
     <PackageReference Include="Microsoft.Data.SqlClient" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies.net48" GeneratePathProperty="true" ExcludeAssets="all" PrivateAssets="all" />
     <PackageReference Include="Microsoft.SqlServer.Types" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="MSTest.TestAdapter" />

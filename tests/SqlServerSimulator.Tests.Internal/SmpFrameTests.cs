@@ -42,6 +42,8 @@ public sealed class SmpFrameTests
 
     private sealed record Frame(byte Flags, ushort Sid, uint Length, uint Seq, uint Window, byte[] Payload);
 
+    private static ConnectionTransport Physical() => new(client: null, local: null, protocolVersion: 0, packetSize: 4096, encrypted: false);
+
     /// <summary>
     /// Canned host: reads one whole TDS message per session then writes a single
     /// tabular-result packet as the response, mirroring the real session loop's
@@ -105,7 +107,7 @@ public sealed class SmpFrameTests
         await using var clientStream = clientSocket.GetStream();
 
         var host = new CannedHost();
-        using var mux = new SmpMultiplexer(serverStream, host);
+        using var mux = new SmpMultiplexer(serverStream, host, Physical());
         host.Multiplexer = mux;
         var muxTask = mux.RunAsync(cancellationToken);
 
@@ -236,7 +238,7 @@ public sealed class SmpFrameTests
         await using var serverStream = serverTcp.GetStream();
 
         var host = new RunningHost();
-        using var mux = new SmpMultiplexer(serverStream, host);
+        using var mux = new SmpMultiplexer(serverStream, host, Physical());
         var muxTask = mux.RunAsync(cancellationToken);
         await clientSocket.GetStream().WriteAsync(BuildFrame(Syn, sid: 1, seq: 0, window: 4), cancellationToken);
         await host.Started.Task.WaitAsync(TimeSpan.FromSeconds(10), cancellationToken);
@@ -292,7 +294,7 @@ public sealed class SmpFrameTests
         await using var serverStream = serverTcp.GetStream();
 
         var host = new SendingHost();
-        using var mux = new SmpMultiplexer(serverStream, host);
+        using var mux = new SmpMultiplexer(serverStream, host, Physical());
         var muxTask = mux.RunAsync(cancellationToken);
         await clientSocket.GetStream().WriteAsync(BuildFrame(Syn, sid: 1, seq: 0, window: 1), cancellationToken);
         await host.FirstSent.Task.WaitAsync(TimeSpan.FromSeconds(10), cancellationToken);
@@ -319,7 +321,7 @@ public sealed class SmpFrameTests
         using var serverTcp = await acceptTask;
         await using var serverStream = serverTcp.GetStream();
 
-        using var mux = new SmpMultiplexer(serverStream, new RunningHost());
+        using var mux = new SmpMultiplexer(serverStream, new RunningHost(), Physical());
         var muxTask = mux.RunAsync(cancellationToken);
         var frame = BuildFrame(Data, sid: 1, seq: 1, window: 4);
         BinaryPrimitives.WriteUInt32LittleEndian(frame.AsSpan(4), 1u << 30);

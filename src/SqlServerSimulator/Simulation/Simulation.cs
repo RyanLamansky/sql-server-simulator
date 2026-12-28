@@ -1513,6 +1513,8 @@ public sealed partial class Simulation
                 session.RequestStartUtc = DateTime.UtcNow;
                 session.RunningPlan = null;
                 session.BatchText = command.CommandText;
+                if (running.ExecutingRequest is { InProcess: false } overWire)
+                    running.Transport.OfRequest(overWire.RequestId).BatchText = command.CommandText;
                 session.StatementStartIndex = 0;
             }
             if (request is not null)

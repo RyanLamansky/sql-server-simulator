@@ -90,7 +90,8 @@ internal sealed class ContextInfoFunction : Expression
 /// <c>sql_variant</c> with real's base types — <c>nvarchar</c> but for a
 /// <c>varchar</c> <c>client_net_address</c> and a <c>smallint</c>
 /// <c>local_tcp_port</c> (probed 2026-09-25 against SQL Server 2025). A
-/// TDS-endpoint session reports its TCP transport; an in-process one real's
+/// TDS-endpoint session reports its TCP transport, or <c>Session</c> for a
+/// MARS one's <c>net_transport</c>; an in-process one real's
 /// shared-memory shape, with no addresses or port. An unknown or unmodeled
 /// property is a NULL <c>sql_variant</c>.
 /// </summary>
@@ -130,6 +131,7 @@ internal sealed class ConnectionProperty : Expression
                 transport.Client is { } client ? client.Address.ToString() : "<local machine>")),
             "LOCAL_NET_ADDRESS" when transport.Local is { } local => SqlValue.FromVariant(Text(48, local.Address.ToString())),
             "LOCAL_TCP_PORT" when transport.Local is { } local => SqlValue.FromVariant(SqlValue.FromInt16(unchecked((short)local.Port))),
+            "NET_TRANSPORT" when !transport.LogicalSessions.IsEmpty => SqlValue.FromVariant(Text(40, "Session")),
             "NET_TRANSPORT" or "PHYSICAL_NET_TRANSPORT" => SqlValue.FromVariant(Text(40, transport.Client is null ? "Shared memory" : "TCP")),
             "PROTOCOL_TYPE" => SqlValue.FromVariant(Text(40, "TSQL")),
             _ => SqlValue.Null(SqlType.SqlVariant),

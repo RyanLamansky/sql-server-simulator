@@ -61,11 +61,12 @@ The session maps 1:1 onto a `SimulatedDbConnection`; execution flows through `Si
   **TLS is pinned to 1.2 on this path**: a TLS 1.3 server emits NewSessionTicket records at handshake completion, which would still be prelogin-wrapped after the client switched to reading raw records ("cannot determine frame size" on the client).
   Matches SqlClient/real-server behavior for pre-TDS-8 encryption.
   The TDS 8.0 strict path needs no shim (the `SslStream` sits directly on the socket, records flow raw) and no version pin.
-- `Login7Request` — parses TDS version, packet size (accepted when 512–32767 and acked via ENVCHANGE type 4), hostname/username/password (de-obfuscated)/appname/database.
+- `Login7Request` — parses TDS version, packet size (from 512, acked via ENVCHANGE type 4 as real grants it: a multiple of 4, short of the last 192 bytes under a multiple of 8,192, and 32,764 at most, or 16,384 under encryption — probed 2026-12-28), hostname/username/password (de-obfuscated)/appname/database.
   An **empty** requested database maps to the default (user) database; **any non-empty name — including `master` — resolves genuinely through `ChangeDatabase`** (master is a real seeded database, so `Database=master` lands in master rather than being aliased to the default).
   A `ChangeDatabase` failure becomes the probe-confirmed login pair — Msg 4060 severity 11 (`Cannot open database "x" requested by the login. The login failed.`, double-quoted name) then Msg 18456 severity 14 — before the connection closes.
   Mid-session `USE` keeps the engine's Msg 911.
 - `TdsTokenWriter` — growable token buffer with packetizing flush; the session flushes after every row so memory stays bounded by max(row, packet).
+  A packet may end short of whole (`EndPacketShortOf`), which a long value's chunks need.
 - `TdsTypeCodec` — COLMETADATA TYPE_INFO + ROW value encoding (details below).
   Schema validated up front so unsupported column types fail as an ERROR token, never a mid-stream desync.
 - `TdsCollationCodec` — the COLMETADATA 5-byte collation structure, derived generatively from the collation name plus the core-layer `Collation.LcidAndCodePageByPrefix` probe table (details below).
@@ -417,7 +418,10 @@ An error any of them raises ends only the call: the caller's batch goes on and `
 | no KeepIdentity | identity column omitted from the list; server generates | matches; `SCOPE_IDENTITY()` reads the last generated value, as after `BULK INSERT` |
 | `KeepNulls` off | a NULL supplied for a defaulted column takes the DEFAULT | matches |
 | `KeepNulls` on | NULL stored as NULL; omitted columns still take their DEFAULT | matches |
-| computed / rowversion / period | client never sends them; server computes / stamps | matches (shared INSERT machinery) |
+| computed / rowversion | client never sends them; server computes / stamps | matches (shared INSERT machinery) |
+| a period column in the list | Msg 13536 as the load is announced (seen 2026-12-28) | matches |
+| `json` column | sent as `varchar(max)` of no collation, in UTF-8 | matches |
+| the load's DONE | command `0xF0`, which SqlClient's statistics count as no insert, the announcement's the batch's own (captured 2026-12-28) | matches |
 | external `SqlTransaction` | rollback undoes the bulk rows | matches |
 | `BatchSize > 0` | one `INSERT BULK` round per batch, each committing separately | matches |
 | no `TableLock` | OBJECT IX, never escalated, and each row's X | matches |
@@ -468,10 +472,11 @@ Both the `sp_executesql` text path (ProcID 10, the value as its own parameter) a
 The RPC framing lives in `TdsRpc.cs` (`DecodeClrUdt` / `DecodeSqlVariant`); the self-describing value decoders themselves (`ReadVariantBody`, the UDT value builder) live in `TdsWireValue` and are shared with the TVP / bulk column decoder — see [Client value decode](#client-value-decode-tdswirevalue--tdscolumndecoder).
 Probed against SQL Server 2025 + SqlClient 7.0.2.
 
-- **CLR UDT (`0xF0`)** — the client UDT_INFO is **three B_VARCHARs** (db / schema / type; SqlClient fills only the type from `SqlParameter.UdtTypeName`, db + schema empty) with **neither** the leading `USHORT` max byte size **nor** the assembly-qualified name the server's COLMETADATA form carries — a shorter shape than the write side.
+- **CLR UDT (`0xF0`)** — the client UDT_INFO is **three B_VARCHARs** (db / schema / type, as many as `SqlParameter.UdtTypeName` gives) with **neither** the leading `USHORT` max byte size **nor** the assembly-qualified name the server's COLMETADATA form carries — a shorter shape than the write side.
   The value is PLP: OrdPath bytes for `hierarchyid` (stored verbatim via `SqlValue.FromHierarchyIdBytes`), the UDT serialization for `geography` / `geometry` (decoded to the parsed instance via `SpatialBinaryCodec.TryDecode`).
   NULL is the PLP `0xFF…` sentinel.
   Type name resolves case-insensitively.
+  A **registered assembly's type** is found by as much of its name as the client gives, a schema left out searched for as T-SQL does, and its bytes are its own serialized form: bytes it can't read are Msg 8023 state 1, and an unknown name Msg 8064 naming what was sent (compared 2026-12-28 with SQL Server 2025).
   SqlClient serializes a typed `SqlGeography` / `SqlHierarchyId` **or** a raw `byte[]` value to the identical wire form.
   Errors: an unrecognized type name → **Msg 8064** (`Parameter N ([<current-db>].[].[<type>]): The CLR type does not exist or you do not have permissions to access it.` — the server substitutes the current database for the client's empty db segment); spatial bytes the WKB decoder can't model → **Msg 8023** (`… not a valid instance of data type geography …`, at bind).
   Invalid `hierarchyid` bytes are **stored verbatim and fail only at use** (Msg 6522 when `.ToString()` / a method runs) — matching real, which likewise accepts the bytes at bind.
@@ -560,7 +565,9 @@ Specifics:
   The engine's internal 1/300 resolution transfers exactly; client-visible millisecond rounding then happens in SqlClient itself, same as against a real server.
 - **date/time/datetime2/datetimeoffset**: scaled encodings per declared precision (3/4/5 value bytes by scale); datetimeoffset sends UTC time+date plus offset minutes.
 - **Strings**: `varchar/char` value bytes use the code page implied by the advertised collation (`TdsCollationCodec.WireEncoding`) so the client's decode round-trips; `nvarchar/nchar/sysname` are UCS-2.
-  MAX types and `xml` use known-length PLP (total length + single chunk + terminator); PLP NULL is the 8×0xFF sentinel, non-PLP NULL is length 0xFFFF.
+  MAX types use known-length PLP, and `xml` and `json` the unknown-length form as real does; PLP NULL is the 8×0xFF sentinel, non-PLP NULL is length 0xFFFF.
+  Each chunk ends where its packet does, and a packet is sent short rather than end on a chunk's length, or on the terminator's last byte (`TdsTypeCodec.WritePlpChunks`, captured 2026-12-28 against SQL Server 2025 at every room from one byte to twelve).
+  SqlClient's asynchronous reads depend on both: at some packet sizes a length left alone at a packet's end failed them.
   **A bounded string column's projected width is a wire contract, not just metadata**: COLMETADATA advertises the declared maximum and the ROW value carries its own `USHORT` byte length, so a projection narrower than the value it computes emits a length prefix past the advertised maximum and the stream desyncs — the native ODBC driver reports "Protocol error in TDS stream" and the connection is unusable afterwards.
   A width-deriving expression that can't bound its result therefore falls back to the family container (which advertises 8000 / 4000) rather than to a computed width, and the length-0 container form is what `NationalMaxLength` / `VariableMaxLength` render as that advertised maximum.
   `StringLiteralWidthWireTests` pins the widths the endpoint advertises for the whole width algebra, including the container cases.

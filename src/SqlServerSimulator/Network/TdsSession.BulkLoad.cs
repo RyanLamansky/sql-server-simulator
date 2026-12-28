@@ -52,8 +52,8 @@ internal sealed partial class TdsSession
             await this.connection.CloseAsync().ConfigureAwait(true);
             return;
         }
-        await this.ExecuteBatchTextAsync(text, writer, cancellationToken, new BulkLoadRequest(() => message.PacketType == Tds.PacketBulkLoad
-            ? TdsBulkLoadReader.ReadRows(message.Payload)
+        await this.ExecuteBatchTextAsync(text, writer, cancellationToken, new BulkLoadRequest(targets => message.PacketType == Tds.PacketBulkLoad
+            ? TdsBulkLoadReader.ReadRows(message.Payload, targets, this.connection!)
             : throw SimulatedSqlException.BulkTextDataNotSent())).ConfigureAwait(true);
     }
 

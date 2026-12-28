@@ -225,8 +225,8 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
                 return;
 
             var login = Login7Request.Parse(loginMessage.Payload);
-            if (login.PacketSize is >= 512 and <= 32767)
-                transport.PacketSize = login.PacketSize;
+            if (login.PacketSize >= 512)
+                transport.PacketSize = GrantedPacketSize(login.PacketSize, encrypted: !loginOnly);
 
             // The native json and vector types go to a client that asked for
             // them, at the highest version modeled (captured 2026-10-02 against
@@ -279,7 +279,7 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
                 this.connection.PublishedSettings = SessionSettings.Capture(this.connection);
                 this.marsPacketSize = transport.PacketSize;
                 this.connection.MarsPacketBytes = transport.PacketSize;
-                this.multiplexer = new SmpMultiplexer(transportStream, this);
+                this.multiplexer = new SmpMultiplexer(transportStream, this, this.connection.Transport);
                 await this.multiplexer.RunAsync(cancellationToken).ConfigureAwait(true);
                 return;
             }
@@ -680,6 +680,22 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
         return false;
     }
 
+    /// <summary>
+    /// The packet size a login that asks for <paramref name="asked"/> bytes
+    /// gets: a multiple of four, short of the last 192 bytes under a multiple
+    /// of 8,192, and 32,764 at the most, or 16,384 where everything is
+    /// encrypted (probed 2026-12-28 against SQL Server 2025).
+    /// </summary>
+    internal static int GrantedPacketSize(int asked, bool encrypted)
+    {
+        if (encrypted && asked > 16384)
+            return 16384;
+        if (asked > short.MaxValue)
+            return short.MaxValue & ~3;
+        var pagesEnd = (asked + 8191) & ~8191;
+        return Math.Min(asked & ~3, pagesEnd - asked < 192 ? pagesEnd - 192 : asked);
+    }
+
     private void WriteLoginResponse(TdsTokenWriter writer, int packetSize, uint tdsVersion)
     {
         var database = this.connection!.Database;
@@ -823,7 +839,7 @@ internal sealed partial class TdsSession(Simulation simulation, Socket socket, X
         {
             PacketSize = this.marsPacketSize,
             Spid = unchecked((ushort)this.connection!.Spid),
-            Counters = this.connection.Transport,
+            Counters = session.Transport,
         };
         var writer = new TdsTokenWriter(transport) { DeferFlush = true, MarsSession = session, NativeJson = this.jsonSupportVersion > 0, NativeVector = this.vectorSupportVersion > 0, Utf8Support = this.utf8Support };
         try

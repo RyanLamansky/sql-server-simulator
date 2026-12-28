@@ -38,6 +38,45 @@ public sealed class MarsTests
         }
     }
 
+    /// <summary>
+    /// A MARS connection's logical sessions are rows of their own beneath the
+    /// physical one, which its requests name and which carry their own last
+    /// batch (probed 2026-12-28 against SQL Server 2025): SqlClient opens one
+    /// it never uses, then one for each request it has open at once.
+    /// </summary>
+    [TestMethod]
+    public async Task ConnectionsView_ListsEachLogicalSession()
+    {
+        await using var listener = await new Simulation().ListenLocalAsync(0, TestContext.CancellationToken);
+        await using var connection = await Wire.OpenAsync(listener, TestContext.CancellationToken, MarsExtra + ";Packet Size=512");
+        await using var first = new SqlCommand("select 1 as marker from sys.all_objects cross join sys.all_columns", connection);
+        await using var held = await first.ExecuteReaderAsync(TestContext.CancellationToken);
+        const string Sql = """
+            declare @main uniqueidentifier = (select connection_id from sys.dm_exec_connections where session_id = @@spid and parent_connection_id is null)
+            select net_transport, net_packet_size, isnull(protocol_version, -1), num_reads, isnull((select left(text, 18) from sys.dm_exec_sql_text(most_recent_sql_handle)), '-'), iif(parent_connection_id = @main, 1, 0)
+            from sys.dm_exec_connections where session_id = @@spid order by iif(parent_connection_id is null, 0, 1), connection_id
+            select request_id, status, (select net_transport from sys.dm_exec_connections c where c.connection_id = r.connection_id)
+            from sys.dm_exec_requests r where session_id = @@spid order by request_id
+            select request_id, rtrim(status) from sys.sysprocesses where spid = @@spid order by request_id
+            select connectionproperty('net_transport'), connectionproperty('physical_net_transport'), connectionproperty('protocol_type')
+            """;
+        await using var second = new SqlCommand(Sql, connection);
+        await using var reader = await second.ExecuteReaderAsync(TestContext.CancellationToken);
+        var rows = new List<string>();
+        do
+        {
+            while (await reader.ReadAsync(TestContext.CancellationToken))
+                rows.Add(string.Join('|', Enumerable.Range(0, reader.FieldCount).Select(i => Convert.ToString(reader.GetValue(i), System.Globalization.CultureInfo.InvariantCulture))));
+        }
+        while (await reader.NextResultAsync(TestContext.CancellationToken));
+
+        StartsWith("TCP|698|1946157060|", rows[0]);
+        Contains("Session|698|0|0|-|1", rows);
+        Contains("Session|698|0|1|select 1 as marker|1", rows);
+        _ = ContainsSingle(static row => row.EndsWith("|declare @main uniq|1", StringComparison.Ordinal), rows);
+        CollectionAssert.AreEqual(new[] { "2|suspended|Session", "3|running|Session", "2|suspended", "3|runnable", "Session|TCP|TSQL" }, rows[4..]);
+    }
+
     private static Simulation Seeded(int rows = 5)
     {
         var simulation = new Simulation();

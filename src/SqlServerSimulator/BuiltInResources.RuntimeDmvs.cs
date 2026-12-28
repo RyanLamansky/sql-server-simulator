@@ -269,7 +269,7 @@ internal static partial class BuiltInResources
                     request[15].AsString is { Length: > 0 } lastWait ? lastWait : "MISCELLANEOUS",
                     waitResource,
                     request[2],
-                    self ? "runnable" : status,
+                    status == "running" ? "runnable" : status,
                     request[4].AsString,
                     session.BatchText is { } text && !request[5].IsNull ? LegacySqlHandle(simulation.ReportedStatement(connection, text, session.StatementStartIndex, connection.CurrentDatabase).Text, databaseId) : new byte[20],
                     request[6].IsNull ? 0 : request[6].AsInt32,

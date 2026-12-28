@@ -16,6 +16,12 @@ internal sealed class TdsTokenWriter(TdsPacketTransport transport)
     private int length;
 
     /// <summary>
+    /// Where buffered packets end short of whole (<see cref="EndPacketShortOf"/>),
+    /// in order; what is buffered starts a packet.
+    /// </summary>
+    private readonly List<int> earlyEnds = [];
+
+    /// <summary>
     /// True when the buffer ends at a complete-token boundary — nothing
     /// half-written. Every self-contained token method here leaves it true (each
     /// runs to completion synchronously); the only writers that interleave a
@@ -179,17 +185,16 @@ internal sealed class TdsTokenWriter(TdsPacketTransport transport)
         if (this.DeferFlush && !final)
             return;
 
-        var capacity = this.transport.PacketSize - Tds.HeaderSize;
         var offset = 0;
         var holdFrom = final && this.BeforeEndOfMessage is not null && this.FinalDoneBuffered ? this.finalDoneAt : this.length;
-        while (this.length - offset > capacity && offset + capacity <= holdFrom)
-            offset = await this.SendPacketAsync(offset, capacity, cancellationToken).ConfigureAwait(true);
+        while (this.PacketEnd(offset) is var end && end < this.length && end <= holdFrom)
+            offset = await this.SendPacketAsync(offset, end, cancellationToken).ConfigureAwait(true);
 
         if (final)
         {
             this.BeforeEndOfMessage?.Invoke();
-            while (this.length - offset > capacity)
-                offset = await this.SendPacketAsync(offset, capacity, cancellationToken).ConfigureAwait(true);
+            while (this.PacketEnd(offset) is var end && end < this.length)
+                offset = await this.SendPacketAsync(offset, end, cancellationToken).ConfigureAwait(true);
             this.NoteSending(offset, this.length - offset);
             await this.transport.WritePacketAsync(Tds.PacketTabularResult, this.buffer.AsMemory(offset, this.length - offset), endOfMessage: true, cancellationToken).ConfigureAwait(true);
             offset = this.length;
@@ -204,7 +209,30 @@ internal sealed class TdsTokenWriter(TdsPacketTransport transport)
     /// <summary>
     /// The bytes the packet being filled can still take before it is whole.
     /// </summary>
-    public int RoomInPacket() => this.PacketCapacity - (this.length % this.PacketCapacity);
+    public int RoomInPacket() => this.PacketCapacity - ((this.length - (this.earlyEnds is [.., var last] ? last : 0)) % this.PacketCapacity);
+
+    /// <summary>
+    /// Ends the packet being filled here where it can take fewer than
+    /// <paramref name="room"/> more bytes, sending it short, so that what is
+    /// written next begins a packet of its own.
+    /// </summary>
+    public void EndPacketShortOf(int room)
+    {
+        if (this.RoomInPacket() < room)
+            this.earlyEnds.Add(this.length);
+    }
+
+    /// <summary>Where the packet starting at <paramref name="offset"/> of the buffer ends, once it is whole.</summary>
+    private int PacketEnd(int offset)
+    {
+        var whole = offset + this.PacketCapacity;
+        foreach (var end in this.earlyEnds)
+        {
+            if (end > offset)
+                return Math.Min(end, whole);
+        }
+        return whole;
+    }
 
     /// <summary>The bytes a packet holds behind its header.</summary>
     public int PacketCapacity => this.transport.PacketSize - Tds.HeaderSize;
@@ -215,10 +243,12 @@ internal sealed class TdsTokenWriter(TdsPacketTransport transport)
     /// </summary>
     public int CompletePacketsPending()
     {
-        var capacity = this.transport.PacketSize - Tds.HeaderSize;
-        var holdFrom = this.FinalDoneBuffered ? this.finalDoneAt : this.length;
         // The response's end needs at least one byte for its last packet.
-        return Math.Min(holdFrom, this.length - 1) / capacity;
+        var sendable = Math.Min(this.FinalDoneBuffered ? this.finalDoneAt : this.length, this.length - 1);
+        var packets = 0;
+        for (var end = this.PacketEnd(0); end <= sendable; end = this.PacketEnd(end))
+            packets++;
+        return packets;
     }
 
     /// <summary>
@@ -229,10 +259,9 @@ internal sealed class TdsTokenWriter(TdsPacketTransport transport)
     /// </summary>
     public async ValueTask FlushCompletePacketsAsync(CancellationToken cancellationToken)
     {
-        var capacity = this.transport.PacketSize - Tds.HeaderSize;
         var offset = 0;
         for (var packets = this.CompletePacketsPending(); packets > 0; packets--)
-            offset = await this.SendPacketAsync(offset, capacity, cancellationToken).ConfigureAwait(true);
+            offset = await this.SendPacketAsync(offset, this.PacketEnd(offset), cancellationToken).ConfigureAwait(true);
         this.Compact(offset);
         // What still holds the session is what hasn't gone yet.
         if (this.Request is { } request)
@@ -266,6 +295,11 @@ internal sealed class TdsTokenWriter(TdsPacketTransport transport)
             return;
         Buffer.BlockCopy(this.buffer, sent, this.buffer, 0, this.length - sent);
         this.length -= sent;
+        for (var i = this.earlyEnds.Count - 1; i >= 0; i--)
+        {
+            if ((this.earlyEnds[i] -= sent) <= 0)
+                this.earlyEnds.RemoveAt(i);
+        }
         this.trailingDoneAt -= sent;
         this.finalDoneAt -= sent;
         this.resultStart -= sent;
@@ -310,15 +344,15 @@ internal sealed class TdsTokenWriter(TdsPacketTransport transport)
     }
 
     /// <summary>
-    /// Sends one full packet from <paramref name="offset"/>, releasing the
-    /// session a DML statement's rows held once they are all out, and returns
-    /// where the next packet starts.
+    /// Sends one packet, from <paramref name="offset"/> to
+    /// <paramref name="end"/>, releasing the session a DML statement's rows
+    /// held once they are all out, and returns where the next packet starts.
     /// </summary>
-    private async ValueTask<int> SendPacketAsync(int offset, int capacity, CancellationToken cancellationToken)
+    private async ValueTask<int> SendPacketAsync(int offset, int end, CancellationToken cancellationToken)
     {
-        this.NoteSending(offset, capacity);
-        await this.transport.WritePacketAsync(Tds.PacketTabularResult, this.buffer.AsMemory(offset, capacity), endOfMessage: false, cancellationToken).ConfigureAwait(true);
-        return offset + capacity;
+        this.NoteSending(offset, end - offset);
+        await this.transport.WritePacketAsync(Tds.PacketTabularResult, this.buffer.AsMemory(offset, end - offset), endOfMessage: false, cancellationToken).ConfigureAwait(true);
+        return end;
     }
 
     /// <summary>

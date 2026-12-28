@@ -21,7 +21,7 @@ internal static class TdsColumnDecoder
     /// metadata bytes) into a <see cref="Column"/> whose
     /// <see cref="Column.ReadValue"/> decodes the matching per-row value.
     /// </summary>
-    public static Column ReadColumnMetadata(TdsValueReader reader)
+    public static Column ReadColumnMetadata(TdsValueReader reader, SimulatedDbConnection connection)
     {
         var token = reader.ReadByte();
 #pragma warning disable SSS005 // Grouped by TDS TYPE_INFO shape (fixed-length / decimal / temporal / string / binary), not numeric order.
@@ -67,8 +67,8 @@ internal static class TdsColumnDecoder
             case 0xAF: // BIGCHAR
                 {
                     var maxLength = reader.ReadUInt16();
-                    var encoding = TdsWireValue.ReadCollationEncoding(reader);
-                    return new Column(token, maxLength, 0, 0, encoding);
+                    var (collation, sortId) = (reader.ReadUInt32(), reader.ReadByte());
+                    return new Column(token, maxLength, 0, 0, TdsCollationCodec.EncodingFor(collation, sortId)) { HasNoCollation = collation == 0 && sortId == 0 };
                 }
 
             case 0xE7: // NVARCHAR
@@ -127,10 +127,8 @@ internal static class TdsColumnDecoder
                 return new Column(token, 0, 0, 0, null);
             case 0xF0: // CLR UDT — three B_VARCHAR names (db / schema / type); no max size, no assembly-qualified name
                 {
-                    _ = reader.ReadUcs2(reader.ReadByte());
-                    _ = reader.ReadUcs2(reader.ReadByte());
-                    var typeName = reader.ReadUcs2(reader.ReadByte());
-                    return new Column(token, 0, 0, 0, null, typeName);
+                    var typeName = (reader.ReadUcs2(reader.ReadByte()), reader.ReadUcs2(reader.ReadByte()), reader.ReadUcs2(reader.ReadByte()));
+                    return new Column(token, 0, 0, 0, null, typeName, connection);
                 }
 
             case 0xF5: // vector — maximum length, then the element type
@@ -159,10 +157,16 @@ internal static class TdsColumnDecoder
     }
 
     /// <summary>One column's TYPE_INFO and its per-value decoder.</summary>
-    public sealed class Column(byte token, int declaredOrMax, byte precision, byte scale, Encoding? encoding, string? udtTypeName = null)
+    public sealed class Column(byte token, int declaredOrMax, byte precision, byte scale, Encoding? encoding, (string Database, string Schema, string Type) udt = default, SimulatedDbConnection? connection = null)
     {
         /// <summary>The column's place in a bulk load, 1-based, which holds each value to the length its metadata declares; 0 elsewhere.</summary>
         public int BulkOrdinal;
+
+        /// <summary>Whether the column is a <c>varchar</c> whose metadata names no collation.</summary>
+        public bool HasNoCollation;
+
+        /// <summary>Whether a bulk load puts the column's values into a <c>json</c> column, whose text without a collation is UTF-8.</summary>
+        public bool ReadsJson;
 
         public SqlValue ReadValue(TdsValueReader reader) => token switch
         {
@@ -233,7 +237,7 @@ internal static class TdsColumnDecoder
         /// UDT decode.
         /// </summary>
         private SqlValue ReadUdt(TdsValueReader reader) =>
-            TdsWireValue.BuildUdtValue(udtTypeName ?? "", "", "", 0, udtTypeName ?? "", TdsWireValue.ReadPlp(reader));
+            TdsWireValue.BuildUdtValue(udt, connection!, 0, udt.Type, TdsWireValue.ReadPlp(reader));
 
         /// <summary>
         /// Decodes a legacy large-object column value in the in-band text-pointer
@@ -384,7 +388,9 @@ internal static class TdsColumnDecoder
         private SqlValue ReadAnsiString(TdsValueReader reader)
         {
             var bytes = this.ReadStringBytes(reader);
-            return bytes is null ? SqlValue.Null(SqlType.Varchar) : SqlValue.FromVarchar(encoding!.GetString(bytes));
+            return bytes is null ? SqlValue.Null(SqlType.Varchar)
+                : this.ReadsJson && this.HasNoCollation ? SqlValue.FromNVarchar(Encoding.UTF8.GetString(bytes))
+                : SqlValue.FromVarchar(encoding!.GetString(bytes));
         }
 
         private SqlValue ReadNationalString(TdsValueReader reader)

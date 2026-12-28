@@ -94,14 +94,17 @@ internal static class TdsWireValue
     /// Builds the <see cref="SqlValue"/> for a CLR-UDT value from its type name
     /// and PLP bytes: OrdPath bytes for <c>hierarchyid</c> (stored verbatim), the
     /// MS spatial binary for <c>geography</c> / <c>geometry</c> (decoded to WKT).
-    /// An unrecognized type name raises Msg 8064; spatial bytes the decoder cannot
-    /// model raise Msg 8023 — both probe-confirmed against SQL Server 2025. The
-    /// <paramref name="ordinal"/> / <paramref name="parameterName"/> /
-    /// <paramref name="db"/> / <paramref name="currentDatabase"/> only shape those
-    /// error messages.
+    /// Another name is a type of a registered assembly, found as
+    /// <paramref name="connection"/>'s principal finds one, its bytes the
+    /// value's own; one that names no such type raises Msg 8064, and bytes the
+    /// type can't read, or the spatial decoder can't model, Msg 8023 — both
+    /// probe-confirmed against SQL Server 2025, <paramref name="ordinal"/>, 0
+    /// for a column of a row, and <paramref name="parameterName"/> naming the
+    /// parameter.
     /// </summary>
-    public static SqlValue BuildUdtValue(string typeName, string db, string currentDatabase, int ordinal, string parameterName, byte[]? bytes)
+    public static SqlValue BuildUdtValue((string Database, string Schema, string Type) name, SimulatedDbConnection connection, int ordinal, string parameterName, byte[]? bytes)
     {
+        var typeName = name.Type;
         if (typeName.Equals("hierarchyid", StringComparison.OrdinalIgnoreCase))
             return bytes is null ? SqlValue.Null(SqlType.HierarchyId) : SqlValue.FromHierarchyIdBytes(bytes);
 
@@ -116,7 +119,29 @@ internal static class TdsWireValue
             return SqlValue.FromSpatial(instance, isGeography);
         }
 
-        throw SimulatedSqlException.RpcClrTypeDoesNotExist(ordinal, db.Length == 0 ? currentDatabase : db, typeName);
+        var database = name.Database.Length == 0 ? connection.CurrentDatabase
+            : connection.Simulation.Databases.TryGetValue(name.Database, out var named) ? named : null;
+        foreach (var schemaName in database is null ? [] : name.Schema.Length != 0 ? [name.Schema] : new[] { connection.Security.EffectiveDefaultSchemaName(database), Database.DefaultSchemaName })
+        {
+            if (database!.Schemas.TryGetValue(schemaName, out var schema)
+                && schema.AliasTypes.TryGetValue(typeName, out var alias)
+                && alias.UnderlyingType is ClrUdtSqlType type)
+            {
+                if (bytes is null)
+                    return SqlValue.Null(type);
+                try
+                {
+                    if (ordinal != 0 && connection.Simulation.ClrEnabled && type.Udt.Deserialize(bytes) is System.Data.SqlTypes.INullable { IsNull: true })
+                        return SqlValue.Null(type);
+                }
+                catch (SimulatedSqlException)
+                {
+                    throw SimulatedSqlException.RpcInvalidUdtInstance(ordinal, parameterName, type.Udt.Name, state: 1);
+                }
+                return SqlValue.FromClrUdt(type, bytes);
+            }
+        }
+        throw SimulatedSqlException.RpcClrTypeDoesNotExist(ordinal, name.Database.Length == 0 ? connection.CurrentDatabase.Name : name.Database, name.Schema, typeName);
     }
 
     /// <summary>

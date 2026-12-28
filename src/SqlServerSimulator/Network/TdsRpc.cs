@@ -37,7 +37,7 @@ internal sealed class TdsRpcRequest
     /// total length covering the header block), then one or more RPC requests
     /// separated by the 0xFF batch-flag byte (TDS 7.2+).
     /// </summary>
-    public static List<TdsRpcRequest> ParseMessage(byte[] payload, string currentDatabase)
+    public static List<TdsRpcRequest> ParseMessage(byte[] payload, SimulatedDbConnection connection)
     {
         var reader = new TdsValueReader(payload);
 
@@ -49,12 +49,12 @@ internal sealed class TdsRpcRequest
 
         var requests = new List<TdsRpcRequest>();
         while (!reader.AtEnd)
-            requests.Add(ParseRequest(reader, currentDatabase));
+            requests.Add(ParseRequest(reader, connection));
 
         return requests;
     }
 
-    private static TdsRpcRequest ParseRequest(TdsValueReader reader, string currentDatabase)
+    private static TdsRpcRequest ParseRequest(TdsValueReader reader, SimulatedDbConnection connection)
     {
         var procName = "";
         ushort procId = 0;
@@ -78,13 +78,13 @@ internal sealed class TdsRpcRequest
                 break;
             }
 
-            parameters.Add(ParseParameter(reader, currentDatabase, parameters.Count + 1));
+            parameters.Add(ParseParameter(reader, connection, parameters.Count + 1));
         }
 
         return new TdsRpcRequest(procName, procId, parameters, (optionFlags & 0x2) != 0);
     }
 
-    private static TdsRpcParameter ParseParameter(TdsValueReader reader, string currentDatabase, int ordinal)
+    private static TdsRpcParameter ParseParameter(TdsValueReader reader, SimulatedDbConnection connection, int ordinal)
     {
         var name = reader.ReadUcs2(reader.ReadByte());
         var status = reader.ReadByte();
@@ -116,9 +116,9 @@ internal sealed class TdsRpcRequest
             0xAF => DecodeAnsiString(reader, name, isOutput, DbType.AnsiStringFixedLength),
             0xE7 => DecodeNationalString(reader, name, isOutput, DbType.String),
             0xEF => DecodeNationalString(reader, name, isOutput, DbType.StringFixedLength),
-            0xF0 => DecodeClrUdt(reader, name, isOutput, currentDatabase, ordinal),
+            0xF0 => DecodeClrUdt(reader, name, isOutput, connection, ordinal),
             0xF1 => DecodeXml(reader, name, isOutput),
-            0xF3 => DecodeTableValued(reader, name, isOutput),
+            0xF3 => DecodeTableValued(reader, name, isOutput, connection),
             0xF4 => DecodeJson(reader, name, isOutput),
             0xF5 => DecodeVector(reader, name, isOutput),
             _ => throw new NotSupportedException($"Unrecognized TDS RPC parameter type token 0x{token:X2}."),
@@ -159,35 +159,33 @@ internal sealed class TdsRpcRequest
     /// parameter takes. The parameter's <see cref="DbType"/> is a placeholder;
     /// the value shape is what routes it to the TVP binding.
     /// </summary>
-    private static TdsRpcParameter DecodeTableValued(TdsValueReader reader, string name, bool isOutput)
+    private static TdsRpcParameter DecodeTableValued(TdsValueReader reader, string name, bool isOutput, SimulatedDbConnection connection)
     {
-        var data = TdsTableValuedParameterReader.Read(reader);
+        var data = TdsTableValuedParameterReader.Read(reader, connection);
         return new TdsRpcParameter(name, isOutput, DbType.Object, data);
     }
 
     /// <summary>
     /// Decodes a CLR-UDT parameter (type token <c>0xF0</c>): the client-sent
-    /// UDT_INFO is three B_VARCHAR names (db / schema / type — SqlClient fills
-    /// only the type from <c>SqlParameter.UdtTypeName</c>, leaving db + schema
-    /// empty), with neither the leading <c>USHORT</c> max byte size nor the
+    /// UDT_INFO is three B_VARCHAR names (db / schema / type — as many as
+    /// <c>SqlParameter.UdtTypeName</c> gives), with neither the leading <c>USHORT</c> max byte size nor the
     /// assembly-qualified name the server's COLMETADATA form carries
     /// (probe-confirmed against SqlClient 7.0.2, 2026-07-19). The value is PLP
     /// carrying the CLR-UDT serialization: OrdPath bytes for
     /// <c>hierarchyid</c> (stored verbatim) or the MS spatial binary for
-    /// <c>geography</c> / <c>geometry</c> (decoded back to WKT). The decoded
+    /// <c>geography</c> / <c>geometry</c> (decoded back to WKT), or the own
+    /// serialized form of a registered assembly's type. The decoded
     /// <see cref="SqlValue"/> is carried on the parameter and bound directly by
     /// the engine (the <c>BatchContext</c> variable-seed <see cref="SqlValue"/>
     /// passthrough). An unrecognized type name raises Msg 8064; spatial bytes the
     /// decoder cannot model raise Msg 8023 — both probe-confirmed against SQL
     /// Server 2025 (2026-07-19).
     /// </summary>
-    private static TdsRpcParameter DecodeClrUdt(TdsValueReader reader, string name, bool isOutput, string currentDatabase, int ordinal)
+    private static TdsRpcParameter DecodeClrUdt(TdsValueReader reader, string name, bool isOutput, SimulatedDbConnection connection, int ordinal)
     {
-        var db = reader.ReadUcs2(reader.ReadByte());
-        _ = reader.ReadUcs2(reader.ReadByte());
-        var typeName = reader.ReadUcs2(reader.ReadByte());
+        var typeName = (reader.ReadUcs2(reader.ReadByte()), reader.ReadUcs2(reader.ReadByte()), reader.ReadUcs2(reader.ReadByte()));
         var bytes = TdsWireValue.ReadPlp(reader);
-        var value = TdsWireValue.BuildUdtValue(typeName, db, currentDatabase, ordinal, name, bytes);
+        var value = TdsWireValue.BuildUdtValue(typeName, connection, ordinal, name, bytes);
         return new TdsRpcParameter(name, isOutput, DbType.Object, value);
     }
 

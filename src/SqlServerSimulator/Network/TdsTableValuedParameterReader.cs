@@ -22,7 +22,7 @@ internal static class TdsTableValuedParameterReader
     private const byte TvpColumnOrdering = 0x11;
 
     /// <summary>Reads what follows the parameter's type token, up to and including the token that ends its rows.</summary>
-    public static TableValuedParameterData Read(TdsValueReader reader)
+    public static TableValuedParameterData Read(TdsValueReader reader, SimulatedDbConnection connection)
     {
         var typeName = "";
         for (var part = 0; part < 3; part++)
@@ -40,7 +40,7 @@ internal static class TdsTableValuedParameterReader
         {
             _ = reader.ReadUInt32(); // UserType
             defaulted[i] = (reader.ReadUInt16() & DefaultColumn) != 0;
-            columns[i] = TdsColumnDecoder.ReadColumnMetadata(reader);
+            columns[i] = TdsColumnDecoder.ReadColumnMetadata(reader, connection);
             _ = ReadBVarchar(reader); // ColName: columns bind by position
         }
 

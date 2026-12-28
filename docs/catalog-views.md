@@ -256,7 +256,8 @@ No inner-type substitution remains.
 - **`sys.dm_exec_connections`** projects one row per live connection from the `Network.ConnectionTransport` each session rides (probed 2026-09-25 against SQL Server 2025).
   A TDS-endpoint session reports `TCP`, both endpoints (an IPv4-mapped address in its IPv4 form), LOGIN7's TDS version as `protocol_version`, the negotiated packet size and the packets counted so far, with `encrypt_option` `FALSE` for a client whose login alone is encrypted (`Encrypt=False`) and `TRUE` otherwise.
   An in-process connection has no network side, so it takes real's shared-memory shape: `Shared memory`, `<local machine>`, endpoint 2, unencrypted, and NULL for every packet and TCP column.
-  A MARS connection is one row, where real adds a `Session` row per logical session.
+  Beneath a MARS connection's row stands one per logical session (probed 2026-12-28 against SQL Server 2025): `net_transport` `Session`, protocol version and endpoint 0, `parent_connection_id` the physical connection's, its own packet counts and last batch, and a packet size 16 larger for the frame's header, as the physical row's then is.
+  A request's `connection_id` is its logical session's, and SqlClient opens one it never uses before the first it does.
 - **`sys.dm_exec_requests`** lists a request for the querying session (`running`) and for every other session mid-statement (`runnable`) or waiting (`suspended`), read off `SessionToken` (probed 2026-09-25 against SQL Server 2025).
   `command` is the statement being dispatched — a nested body's own statement while it runs — and `start_time` the command's start; a lock wait reports `LCK_M_<mode>` with its blocker, resource and elapsed `wait_time`, and a `WAITFOR` reports `WAITFOR`.
   The session-option columns are the request's own, which on a MARS session can differ from what `sys.dm_exec_sessions` reports.

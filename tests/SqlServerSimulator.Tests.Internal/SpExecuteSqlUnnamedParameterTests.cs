@@ -63,7 +63,7 @@ public sealed class SpExecuteSqlUnnamedParameterTests
         AddUInt32(payload, 4);
         payload.AddRange(body);
 
-        var requests = TdsRpcRequest.ParseMessage([.. payload], "master");
+        var requests = TdsRpcRequest.ParseMessage([.. payload], new Simulation().CreateDbConnection());
         HasCount(1, requests);
         return requests[0];
     }

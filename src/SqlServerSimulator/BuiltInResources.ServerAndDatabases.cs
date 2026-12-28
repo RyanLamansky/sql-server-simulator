@@ -1418,7 +1418,8 @@ internal static partial class BuiltInResources
     /// <summary>
     /// Rows for <c>sys.dm_exec_connections</c> — one per live connection on the
     /// simulation, from the <see cref="Network.ConnectionTransport"/> each
-    /// session rides.
+    /// session rides, and beneath a MARS connection's one per logical session
+    /// (probed 2026-12-28 against SQL Server 2025).
     /// </summary>
     private static IEnumerable<SqlValue[]> EnumerateSysDmExecConnections(Parser.BatchContext batch, Database database)
     {
@@ -1442,17 +1443,25 @@ internal static partial class BuiltInResources
                 ];
                 continue;
             }
-            yield return [
+            // The physical connection of a MARS one carries no batch itself.
+            yield return Row(transport, transport.LogicalSessions.IsEmpty ? connection.Session.BatchText : "");
+            foreach (var logical in transport.LogicalSessions)
+                yield return Row(logical, logical.BatchText ?? "");
+
+            SqlValue[] Row(Network.ConnectionTransport transport, string? batchText) => [
                 spid, spid, SqlValue.FromDateTime(transport.ConnectTimeUtc),
-                SqlValue.FromNVarchar("TCP"), SqlValue.FromNVarchar("TSQL"), SqlValue.FromInt32(unchecked((int)transport.ProtocolVersion)), SqlValue.FromInt32(4),
+                SqlValue.FromNVarchar(transport.Physical is null ? "TCP" : "Session"), SqlValue.FromNVarchar("TSQL"),
+                SqlValue.FromInt32(transport.Physical is null ? unchecked((int)transport.ProtocolVersion) : 0), SqlValue.FromInt32(transport.Physical is null ? 4 : 0),
                 SqlValue.FromNVarchar(transport.Encrypted ? "TRUE" : "FALSE"), SqlValue.FromNVarchar("SQL"), SqlValue.FromInt16(0),
                 SqlValue.FromInt32(Volatile.Read(ref transport.PacketsRead)), SqlValue.FromInt32(Volatile.Read(ref transport.PacketsWritten)),
                 Ticks(Interlocked.Read(ref transport.LastReadTicks)), Ticks(Interlocked.Read(ref transport.LastWriteTicks)),
-                SqlValue.FromInt32(transport.PacketSize),
+                SqlValue.FromInt32(transport.FramedPacketSize),
                 SqlValue.FromNVarchar(client.Address.ToString()), SqlValue.FromInt32(client.Port),
                 transport.Local is { } local ? SqlValue.FromNVarchar(local.Address.ToString()) : SqlValue.Null(SqlType.NVarchar),
                 transport.Local is { } localPort ? SqlValue.FromInt32(localPort.Port) : nullInt,
-                SqlValue.FromGuid(transport.ConnectionId), SqlValue.Null(SqlType.UniqueIdentifier), SqlHandleValue(connection.Session.BatchText),
+                SqlValue.FromGuid(transport.ConnectionId),
+                transport.Physical is { } physical ? SqlValue.FromGuid(physical.ConnectionId) : SqlValue.Null(SqlType.UniqueIdentifier),
+                SqlHandleValue(batchText),
             ];
         }
     }
@@ -1604,7 +1613,7 @@ internal static partial class BuiltInResources
             reported is { } plan ? SqlValue.FromVarbinary(plan.PlanHandle) : nullBinary,
             SqlValue.FromInt16(SessionDatabaseId(simulation, settings.Database)),
             SqlValue.FromInt32(connection.Security.Effective.DatabasePrincipalId),
-            SqlValue.FromGuid(connection.Transport.ConnectionId),
+            SqlValue.FromGuid(connection.Transport.OfRequest(requestId).ConnectionId),
             SqlValue.FromInt16((short)blocker),
             waitType is null ? SqlValue.Null(SqlType.NVarchar) : SqlValue.FromNVarchar(waitType),
             SqlValue.FromInt32(waitMillis),

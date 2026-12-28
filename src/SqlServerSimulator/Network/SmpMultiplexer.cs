@@ -27,7 +27,7 @@ internal interface ISmpHost
 /// engine execution serialized by a per-connection semaphore — cooperative
 /// multiplexing, never parallel execution against the engine.
 /// </summary>
-internal sealed class SmpMultiplexer(Stream stream, ISmpHost owner) : IDisposable
+internal sealed class SmpMultiplexer(Stream stream, ISmpHost owner, ConnectionTransport physical) : IDisposable
 {
     private readonly Dictionary<ushort, SmpSession> sessions = [];
     private readonly Lock sessionsGate = new();
@@ -132,9 +132,10 @@ internal sealed class SmpMultiplexer(Stream stream, ISmpHost owner) : IDisposabl
         {
             if (this.sessions.ContainsKey(sid))
                 return ValueTask.CompletedTask;
-            session = new SmpSession(sid, this, peerWindow);
+            session = new SmpSession(sid, this, peerWindow, new(physical, sid));
             this.sessions[sid] = session;
         }
+        physical.LogicalSessions.Add(session.Transport);
 
         // A client SYN opens the session; the real server sends NO server SYN in
         // reply (probe-confirmed 2026-07-18 — its first server-to-client frame on
@@ -218,6 +219,7 @@ internal sealed class SmpMultiplexer(Stream stream, ISmpHost owner) : IDisposabl
                 return;
         }
 
+        _ = physical.LogicalSessions.Remove(session.Transport);
         // A closed session's window never opens again.
         await session.InboundWriter.CompleteAsync().ConfigureAwait(false);
         session.Abandon();

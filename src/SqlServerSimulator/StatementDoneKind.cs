@@ -62,6 +62,9 @@ internal static class StatementDoneKind
 
     public const ushort SelectInto = 0xC2;
     public const ushort Insert = 0xC3;
+
+    /// <summary>The rows of a client's <c>INSERT BULK</c>, which SqlClient's statistics count as no insert (captured 2026-12-28 against SQL Server 2025).</summary>
+    public const ushort BulkLoad = 0xF0;
     public const ushort Delete = 0xC4;
     public const ushort Update = 0xC5;
     public const ushort CreateTable = 0xC6;

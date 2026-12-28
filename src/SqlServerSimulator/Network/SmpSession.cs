@@ -12,7 +12,7 @@ namespace SqlServerSimulator.Network;
 /// <see cref="TdsPacketTransport"/> reads from and writes to, so the TDS batch
 /// loop is unaware it is multiplexed.
 /// </summary>
-internal sealed class SmpSession(ushort sid, SmpMultiplexer multiplexer, uint peerWindow)
+internal sealed class SmpSession(ushort sid, SmpMultiplexer multiplexer, uint peerWindow, ConnectionTransport transport)
 {
     private readonly Pipe inbound = new();
     private readonly Lock windowGate = new();
@@ -24,6 +24,9 @@ internal sealed class SmpSession(ushort sid, SmpMultiplexer multiplexer, uint pe
 
     /// <summary>The SMP session id (SID) this logical session carries.</summary>
     public readonly ushort Sid = sid;
+
+    /// <summary>The session as the connection's metadata reports it.</summary>
+    public readonly ConnectionTransport Transport = transport;
 
     /// <summary>Writer the multiplexer feeds demuxed inbound TDS bytes into.</summary>
     public PipeWriter InboundWriter => this.inbound.Writer;

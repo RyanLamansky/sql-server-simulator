@@ -382,6 +382,11 @@ internal sealed class HandleIndex(Simulation simulation)
                 if (parked.BatchText is { } parkedText)
                     _ = running.TryAdd(new(BuiltInResources.SqlHandleOf(parkedText)), simulation.HidesBatchText(parkedText) ? null : parkedText);
             }
+            foreach (var logical in connection.Transport.LogicalSessions)
+            {
+                if (logical.BatchText is { } lastText)
+                    _ = running.TryAdd(new(BuiltInResources.SqlHandleOf(lastText)), simulation.HidesBatchText(lastText) ? null : lastText);
+            }
         }
         this.runningBySqlHandle = running;
     }

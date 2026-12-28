@@ -48,6 +48,69 @@ public sealed class BulkCopyTests
         return table;
     }
 
+    /// <summary>SqlClient sends a <c>json</c> column's text as a <c>varchar(max)</c> of no collation, in UTF-8.</summary>
+    [TestMethod]
+    public async Task Json_IsReadAsUtf8()
+    {
+        var (_, listener, connection) = await SetUpAsync("create table t (id int, d json, v varchar(20))", TestContext.CancellationToken);
+        await using var listenerScope = listener;
+        await using var connectionScope = connection;
+        var data = Table(("id", typeof(int)), ("d", typeof(string)), ("v", typeof(string)));
+        _ = data.Rows.Add(1, /*lang=json*/ """{"a":"漢é𩸽"}""", "é");
+        _ = data.Rows.Add(2, DBNull.Value, "x");
+        using (var bulk = new SqlBulkCopy(connection) { DestinationTableName = "t" })
+            await bulk.WriteToServerAsync(data, TestContext.CancellationToken);
+
+        AreEqual(/*lang=json*/ """{"a":"漢é𩸽"}""", Scalar(connection, "select cast(d as nvarchar(max)) from t where id = 1"));
+        AreEqual(DBNull.Value, Scalar(connection, "select d from t where id = 2"));
+        AreEqual("é", Scalar(connection, "select v from t where id = 1"));
+    }
+
+    /// <summary>A period column takes no value of a load's, Msg 13536, and nothing of it is written.</summary>
+    [TestMethod]
+    public async Task PeriodColumns_AreRefused()
+    {
+        var (_, listener, connection) = await SetUpAsync("""
+            create table t (id int primary key, f datetime2 generated always as row start hidden not null, u datetime2 generated always as row end hidden not null, period for system_time (f, u))
+            """, TestContext.CancellationToken);
+        await using var listenerScope = listener;
+        await using var connectionScope = connection;
+        var data = Table(("id", typeof(int)), ("f", typeof(DateTime)), ("u", typeof(DateTime)));
+        _ = data.Rows.Add(1, new DateTime(2020, 1, 1), new DateTime(2021, 1, 1));
+        using (var bulk = new SqlBulkCopy(connection) { DestinationTableName = "t" })
+        {
+            Map(bulk, "id", "id");
+            Map(bulk, "f", "f");
+            Map(bulk, "u", "u");
+            AreEqual(13536, (await ThrowsAsync<SqlException>(() => bulk.WriteToServerAsync(data, TestContext.CancellationToken))).Number);
+        }
+
+        using (var bulk = new SqlBulkCopy(connection) { DestinationTableName = "t" })
+        {
+            Map(bulk, "id", "id");
+            await bulk.WriteToServerAsync(data, TestContext.CancellationToken);
+        }
+        AreEqual(1, Scalar(connection, "select count(*) from t"));
+    }
+
+    /// <summary>A load's end is no INSERT's: SqlClient's statistics count neither a statement nor its rows (captured 2026-12-28 against SQL Server 2025).</summary>
+    [TestMethod]
+    public async Task Statistics_CountNoInsert()
+    {
+        var (_, listener, connection) = await SetUpAsync("create table t (id int)", TestContext.CancellationToken);
+        await using var listenerScope = listener;
+        await using var connectionScope = connection;
+        connection.StatisticsEnabled = true;
+        var data = Table(("id", typeof(int)));
+        _ = data.Rows.Add(1);
+        _ = data.Rows.Add(2);
+        using (var bulk = new SqlBulkCopy(connection) { DestinationTableName = "t" })
+            await bulk.WriteToServerAsync(data, TestContext.CancellationToken);
+        var statistics = connection.RetrieveStatistics();
+        AreEqual(0L, statistics["IduCount"]);
+        AreEqual(0L, statistics["IduRows"]);
+    }
+
     /// <summary>A load lets its locks go as an INSERT does, done or failed: other sessions read the table and change it, the loading one open or closed.</summary>
     [TestMethod]
     [DataRow(SqlBulkCopyOptions.Default, false)]

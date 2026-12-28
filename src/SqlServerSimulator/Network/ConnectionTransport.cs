@@ -5,8 +5,9 @@ namespace SqlServerSimulator.Network;
 /// <summary>
 /// The physical connection behind a session, as <c>sys.dm_exec_connections</c>
 /// reports it: the two TCP endpoints and the TDS version a TDS-endpoint
-/// client's LOGIN7 named, and the packet traffic every transport carrying the
-/// session — the physical one and each MARS logical session — counts into.
+/// client's LOGIN7 named, and the packet traffic counted into it. A MARS
+/// connection's requests come over its logical sessions, each with a transport
+/// of its own beneath the physical one, which counts no more once they begin.
 /// An in-process connection has one with no endpoints, standing in for real's
 /// shared-memory transport. <c>sp_reset_connection</c> hands it to the fresh
 /// session, since the physical connection survives the reset.
@@ -17,6 +18,46 @@ internal sealed class ConnectionTransport(IPEndPoint? client, IPEndPoint? local,
     public readonly IPEndPoint? Local = local;
     public readonly uint ProtocolVersion = protocolVersion;
     public readonly int PacketSize = packetSize;
+
+    /// <summary>The physical connection a MARS logical session's transport rides; null for a physical one.</summary>
+    public readonly ConnectionTransport? Physical;
+
+    /// <summary>The MARS logical sessions open over this physical connection.</summary>
+    public readonly CopyOnWriteList<ConnectionTransport> LogicalSessions = [];
+
+    /// <summary>A MARS logical session's last batch.</summary>
+    public string? BatchText;
+
+    private readonly ushort sid;
+
+    /// <summary>The transport of logical session <paramref name="sid"/>, over <paramref name="physical"/>.</summary>
+    public ConnectionTransport(ConnectionTransport physical, ushort sid)
+        : this(physical.Client, physical.Local, physical.ProtocolVersion, physical.PacketSize, physical.Encrypted)
+    {
+        this.Physical = physical;
+        this.sid = sid;
+        this.LastReadTicks = this.LastWriteTicks = this.ConnectTimeUtc.Ticks;
+    }
+
+    /// <summary>
+    /// The transport request <paramref name="requestId"/> came over: that of the
+    /// MARS logical session it numbers (<see cref="SessionRequest.RequestId"/>),
+    /// else this one.
+    /// </summary>
+    public ConnectionTransport OfRequest(int requestId)
+    {
+        foreach (var session in this.LogicalSessions)
+        {
+            if (session.sid == requestId - 1)
+                return session;
+        }
+        return this;
+    }
+
+    /// <summary>The largest packet the connection carries, a MARS connection's frame header and the 170 bytes real allows for encryption included.</summary>
+    public int FramedPacketSize => this.PacketSize
+        + (this.Physical is null && this.LogicalSessions.IsEmpty ? 0 : Tds.SmpHeaderSize)
+        + (this.Encrypted ? 170 : 0);
 
     /// <summary>Whether everything the connection carries is encrypted, rather than its login alone.</summary>
     public readonly bool Encrypted = encrypted;

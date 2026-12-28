@@ -15,9 +15,12 @@ internal static class TdsBulkLoadReader
 {
     /// <summary>
     /// Parses the COLMETADATA + ROW stream into a per-row array of values,
-    /// each row in COLMETADATA (= <c>INSERT BULK</c> column-list) order.
+    /// each row in COLMETADATA (= <c>INSERT BULK</c> column-list) order, which
+    /// is that of <paramref name="targets"/>, the columns loaded. SqlClient
+    /// sends a <c>json</c> column's text as a <c>varchar(max)</c> of no
+    /// collation, holding UTF-8.
     /// </summary>
-    public static List<SqlValue[]> ReadRows(byte[] payload)
+    public static List<SqlValue[]> ReadRows(byte[] payload, HeapColumn[] targets, SimulatedDbConnection connection)
     {
         var reader = new TdsValueReader(payload);
         var token = reader.ReadByte();
@@ -30,8 +33,9 @@ internal static class TdsBulkLoadReader
         {
             _ = reader.ReadUInt32(); // UserType
             _ = reader.ReadUInt16(); // Flags
-            columns[i] = TdsColumnDecoder.ReadColumnMetadata(reader);
+            columns[i] = TdsColumnDecoder.ReadColumnMetadata(reader, connection);
             columns[i].BulkOrdinal = i + 1;
+            columns[i].ReadsJson = i < targets.Length && targets[i].Type is JsonSqlType;
             _ = reader.ReadUcs2(reader.ReadByte()); // ColName (B_VARCHAR, empty in bulk)
         }
 
