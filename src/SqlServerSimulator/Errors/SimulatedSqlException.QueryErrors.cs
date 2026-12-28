@@ -838,10 +838,11 @@ partial class SimulatedSqlException
 
     /// <summary>
     /// Mimics SQL Server error 628: <c>SAVE TRANSACTION</c> with no
-    /// transaction open, state 0 (probed 2026-09-26 against SQL Server 2025).
+    /// transaction open, state 0, which ends the batch and those that called it
+    /// (probed 2026-09-26 and 2026-12-28 against SQL Server 2025).
     /// </summary>
     internal static SimulatedSqlException SaveTransactionWithoutTransaction() =>
-        new("Cannot issue SAVE TRANSACTION when there is no active transaction.", 628, 16, 0);
+        new("Cannot issue SAVE TRANSACTION when there is no active transaction.", 628, 16, 0) { TerminatesBatch = true };
 
     /// <summary>
     /// Mimics SQL Server error 3931: a rollback to a savepoint inside a doomed

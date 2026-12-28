@@ -402,6 +402,20 @@ public sealed class SqlTransactionStatementTests
     [TestMethod]
     public void SaveTransactionWithoutOne_IsMsg628()
         => new Simulation().AssertSqlError("save tran x", 628, "Cannot issue SAVE TRANSACTION when there is no active transaction.");
+
+    /// <summary>It ends its batch, and one that called it, where ROLLBACK's and COMMIT's own errors let the batch go on.</summary>
+    [TestMethod]
+    [DataRow("save tran x", 0)]
+    [DataRow("exec('save tran x')", 0)]
+    [DataRow("rollback", 1)]
+    [DataRow("commit", 1)]
+    public void WithoutATransaction_WhichErrorsEndTheBatch(string statement, int rows)
+    {
+        var simulation = new Simulation();
+        _ = simulation.ExecuteNonQuery("create table t (i int)");
+        _ = Throws<SimulatedSqlException>(() => simulation.ExecuteNonQuery($"{statement}; insert t values (1)"));
+        AreEqual(rows, simulation.ExecuteScalar("select count(*) from t"));
+    }
     // ---- probed 2026-10-02 against SQL Server 2025 ----
 
     [TestMethod]
