@@ -202,4 +202,61 @@ public class HeapTests
         bytes[0] = 42;
         CollectionAssert.AreEqual(new byte[] { 7, 7, 7, 7, 7, 7, 7, 7 }, heap.EnumerateRows().Single());
     }
+
+    /// <summary>
+    /// A page whose dead space is too little for the rows being inserted is
+    /// measured once rather than for each of them, and is found again by a row
+    /// it can hold, or once more of it dies.
+    /// </summary>
+    [TestMethod]
+    public void APageWithTooLittleDeadSpace_StandsAsideForRowsItCanHold()
+    {
+        var heap = new Heap();
+        while (heap.Pages.Count < 4)
+            _ = heap.Insert(new byte[100]);
+        while (heap.Pages[^1].FreeSpace >= 102)
+            _ = heap.Insert(new byte[100]);
+        for (var page = 0; page < 3; page++)
+            Kill(page, 0);
+
+        // Fills the pages' own tails before a row needs their dead space.
+        AreEqual(4, heap.Insert(new byte[200]).PageIndex);
+        while (heap.Pages[^1].FreeSpace >= 202)
+            _ = heap.Insert(new byte[200]);
+        IsTrue(heap.HasReclaimablePages);
+        AreEqual(5, heap.Insert(new byte[200]).PageIndex);
+        while (heap.Pages[^1].FreeSpace >= 92)
+            _ = heap.Insert(new byte[90]);
+
+        IsLessThan(3, heap.Insert(new byte[90]).PageIndex);
+        Kill(3, 5);
+        Kill(3, 6);
+        AreEqual(3, heap.Insert(new byte[200]).PageIndex);
+
+        void Kill(int page, int slot)
+        {
+            heap.DeleteAt(page, slot);
+            heap.Pages[page].MarkSlotReclaimable(slot);
+            heap.MarkPageReclaimable(page);
+        }
+    }
+
+    /// <summary>A table emptied and filled again holds its rows, on pages that settle in number.</summary>
+    [TestMethod]
+    public void AHeapEmptiedAndFilledAgain_ReusesItsPages()
+    {
+        using var connection = new Simulation().CreateDbConnection();
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            create table t (id int not null primary key nonclustered, k int null, g int null, v int not null);
+            insert t select value, value % 100, value % 11, value % 100 from generate_series(1, 3000);
+            select * into u from t;
+            declare @i int = 0;
+            while @i < 20 begin delete u; insert u select * from t; set @i += 1 end;
+            select concat(count(*), ' ', count(distinct id), ' ', sum(v)) from u
+            """;
+        AreEqual("3000 3000 148500", command.ExecuteScalar());
+        IsLessThan(80, connection.CurrentDatabase.Schemas["dbo"].HeapTables["u"].Heap.Pages.Count);
+    }
 }

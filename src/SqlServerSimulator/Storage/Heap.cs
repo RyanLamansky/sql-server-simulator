@@ -875,8 +875,22 @@ internal sealed class Heap(bool sessionPrivate = false)
     /// </summary>
     private readonly ConcurrentDictionary<int, byte> reclaimablePages = sessionPrivate ? new(concurrencyLevel: 1, capacity: 0) : new();
 
+    /// <summary>
+    /// Pages with reclaimable space, but less of it than a row some insert
+    /// needed room for: refilled but for a dead slot or two, or left little by
+    /// a slot directory, which only grows. Kept out of
+    /// <see cref="reclaimablePages"/> until a delete marks them again, or every
+    /// row inserted would measure each of them, slot by slot: a table emptied
+    /// and filled again took 36 s to fill with 70,000 rows, one time in eight,
+    /// and 0.3 s the others (measured 2026-12-28).
+    /// </summary>
+    private readonly HashSet<int> crowdedPages = [];
+
+    /// <summary>The most any of <see cref="crowdedPages"/> could hold: a row needing no more has them all tried again.</summary>
+    private int crowdedRoom;
+
     /// <summary>Whether an insert may land anywhere but at the heap's end.</summary>
-    internal bool HasReclaimablePages => !this.reclaimablePages.IsEmptyLockFree();
+    internal bool HasReclaimablePages => !this.reclaimablePages.IsEmptyLockFree() || this.crowdedRoom != 0;
 
     /// <summary>
     /// Records that page <paramref name="pageIndex"/> holds reclaimable space.
@@ -905,13 +919,19 @@ internal sealed class Heap(bool sessionPrivate = false)
     /// </remarks>
     private bool TryReuseReclaimablePage(ReadOnlySpan<byte> row, out int pageIndex)
     {
+        var need = row.Length + 2;
+        if (need <= this.crowdedRoom)
+        {
+            foreach (var crowded in this.crowdedPages)
+                this.reclaimablePages[crowded] = 0;
+            this.ForgetCrowdedPages();
+        }
         if (this.reclaimablePages.IsEmptyLockFree())
         {
             pageIndex = -1;
             return false;
         }
 
-        var need = row.Length + 2;
         foreach (var (candidate, _) in this.reclaimablePages)
         {
             if (candidate < 0 || candidate >= this.Pages.Count)
@@ -930,15 +950,12 @@ internal sealed class Heap(bool sessionPrivate = false)
                 return true;
             }
             // Even emptied, a page holds no more than what its slot directory
-            // leaves, and the directory only grows. Delete-and-insert churn
-            // leaves pages whose directory fills them — each still a candidate
-            // for the few reclaimable bytes it can't use — and reading
-            // ReclaimableBytes walks that whole directory, so checking the bound
-            // first is what keeps an insert from walking thousands of slots per
-            // such page.
-            if (HeapPage.PageSize - HeapPage.HeaderSize - (2 * page.SlotCount) < need)
-                continue;
-            if (page.FreeSpace + page.ReclaimableBytes >= need)
+            // leaves, which is asked first: reading ReclaimableBytes walks that
+            // whole directory.
+            var room = HeapPage.PageSize - HeapPage.HeaderSize - (2 * page.SlotCount);
+            if (room >= need)
+                room = page.FreeSpace + page.ReclaimableBytes;
+            if (room >= need)
             {
                 page.Compact();
                 _ = page.TryInsert(row);
@@ -947,14 +964,26 @@ internal sealed class Heap(bool sessionPrivate = false)
                 pageIndex = candidate;
                 return true;
             }
-            // Can't fit even compacted — leave it a candidate for a smaller row.
+            _ = this.reclaimablePages.TryRemove(candidate, out _);
+            _ = this.crowdedPages.Add(candidate);
+            this.crowdedRoom = Math.Max(this.crowdedRoom, room);
         }
         pageIndex = -1;
         return false;
     }
 
+    private void ForgetCrowdedPages()
+    {
+        this.crowdedPages.Clear();
+        this.crowdedRoom = 0;
+    }
+
     /// <summary>Drops all reclaimable-page candidates — paired with clearing <see cref="Pages"/> on <c>TRUNCATE</c>.</summary>
-    internal void ClearReclaimablePages() => this.reclaimablePages.Clear();
+    internal void ClearReclaimablePages()
+    {
+        this.reclaimablePages.Clear();
+        this.ForgetCrowdedPages();
+    }
 
     /// <summary>
     /// Rebuilds the reclaimable-page candidate set by scanning every page for
@@ -964,7 +993,7 @@ internal sealed class Heap(bool sessionPrivate = false)
     /// </summary>
     internal void RebuildReclaimablePages()
     {
-        this.reclaimablePages.Clear();
+        this.ClearReclaimablePages();
         for (var p = 0; p < this.Pages.Count; p++)
         {
             if (this.Pages[p].ReclaimableBytes > 0)
@@ -997,6 +1026,7 @@ internal sealed class Heap(bool sessionPrivate = false)
             if (this.FirstLivePage > this.Pages.Count)
                 Volatile.Write(ref this.FirstLivePage, this.Pages.Count);
             _ = this.reclaimablePages.TryRemove(last, out _);
+            _ = this.crowdedPages.Remove(last);
             if (this.Pages.Count > 0)
                 this.Pages[^1].NextPageIndex = -1;
             removed++;

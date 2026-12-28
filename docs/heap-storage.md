@@ -44,10 +44,10 @@ A snapshot reader still walks every page, since its snapshot may predate the del
 Reading its `Keys` property takes *every* one of the dictionary's locks and copies the keys into a fresh collection; the walk enumerates the dictionary directly instead, which is the lock-free weakly-consistent enumeration the set was chosen for, and short-circuits on `IsEmptyLockFree` for the overwhelmingly common heap nothing has deleted from (`IsEmpty` itself takes every lock when the answer is yes).
 Removing candidates mid-walk is what that enumerator supports, so the stale-index and exhausted-page removals stay where they were.
 
-**A candidate the slot directory has filled is skipped unread.**
-The directory only grows, so delete-and-insert churn leaves pages that are almost all directory — thousands of zero-extent tombstones around one dead row's bytes, too few to hold a row, so the page stays a candidate.
-`HeapPage.ReclaimableBytes` walks the whole directory, and the walk ran for every such candidate on every insert that missed the tail page; bounding what the page could hold even emptied (`PageSize − HeaderSize − 2 × SlotCount`) skips it without the walk, and keeps it a candidate for a row small enough.
-A 100-row EF Core insert batch into a 5,000-row table whose previous batch was deleted measured 6.0 ms before and 0.52 ms after (2026-10-01).
+**A candidate with too little room stands aside** (`Heap.crowdedPages`).
+A slot directory only grows, so delete-and-insert churn leaves pages that are almost all directory, and a page refilled with live rows may keep a dead slot or two just short of the next row's length.
+`HeapPage.ReclaimableBytes` walks the whole directory, so an insert that asked each such page again measured thousands of slots a page for every row: a table emptied and filled again took 36 s for 70,000 rows one time in eight, against 0.3 s (2026-12-28), and a 100-row EF Core insert batch into a 5,000-row table whose previous batch was deleted 6.0 ms against 0.52 ms (2026-10-01).
+Each is taken off the candidates once measured, and comes back when a delete there commits or a row needs no more than the most any of them could give; what it could hold even emptied (`PageSize − HeaderSize − 2 × SlotCount`) is asked before its slots are.
 
 **The slot total is maintained, not walked.**
 `Heap.RowCount` is a field the four seams that move it keep current — `InsertCore` (each insert appends exactly one slot, whether to the tail page, a reused reclaimable page or a fresh one), `TrimTrailingDeadPages` (whole pages off the tail), and `TRUNCATE` plus the undo log's truncation restore, which replace `Heap.Pages` wholesale and re-derive through `Heap.RecomputeRowCount`.
