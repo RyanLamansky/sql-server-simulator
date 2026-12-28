@@ -604,6 +604,8 @@ partial class Simulation
     internal static void SetTriggerDisabled(BatchContext batch, Trigger trigger, bool disable)
     {
         var was = trigger.IsDisabled;
+        if (was != disable && trigger.Parent is HeapTable table)
+            VersionStore.NoteRedefined(batch, table);
         trigger.IsDisabled = disable;
         RecordDdlUndo(batch, () => trigger.IsDisabled = was);
     }

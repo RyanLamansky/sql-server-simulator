@@ -2461,6 +2461,8 @@ partial class Simulation
             actions.ToggleTriggers = true;
             actions.ToggleNames = allTriggers ? null : triggerNames;
         }
+        // Each trigger that changes state redefines the table itself.
+        VersionStore.KeepDefinitions(context.Batch);
         if (allTriggers)
         {
             foreach (var trigger in tableTriggers)

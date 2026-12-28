@@ -270,11 +270,14 @@ internal static class VersionStore
     /// dropped and created again; not <c>CREATE</c> / <c>UPDATE
     /// STATISTICS</c>, a <c>GRANT</c>, a rolled-back change, nor a snapshot
     /// taken after the change committed). Inside a transaction the stamp
-    /// waits for its commit; otherwise the statement draws one now.
+    /// waits for its commit; otherwise the statement draws one now. A
+    /// <c>TRUNCATE</c> leaves the definition itself alone, which is what a
+    /// cursor goes by (<paramref name="redefines"/>).
     /// </summary>
-    internal static void NoteDefinitionChange(BatchContext batch, HeapTable table)
+    internal static void NoteDefinitionChange(BatchContext batch, HeapTable table, bool redefines = true)
     {
-        _ = Interlocked.Increment(ref table.DefinitionVersion);
+        if (redefines)
+            NoteRedefined(batch, table);
         if (!Simulation.IsLockableTable(table) || !batch.DatabaseFor(table).AllowSnapshotIsolation)
             return;
         if (batch.Connection.CurrentTransaction is { } transaction)
@@ -289,6 +292,41 @@ internal static class VersionStore
             Volatile.Write(ref table.DefinitionXid, commitXid);
             simulation.PublishTransactionCommitId(commitXid);
         }
+    }
+
+    /// <summary>
+    /// Gives <paramref name="table"/>, changed or dropped by the statement
+    /// running, another <see cref="HeapTable.DefinitionVersion"/>, until a
+    /// rollback puts its own back, or the statement fails before the change is
+    /// done (<see cref="SettleDefinitions"/>).
+    /// </summary>
+    internal static void NoteRedefined(BatchContext batch, HeapTable table)
+    {
+        var before = table.Redefine();
+        (batch.CurrentStatement.Redefined ??= []).Add((table, before));
+        Simulation.RecordDdlUndo(batch, () => Volatile.Write(ref table.DefinitionVersion, before));
+    }
+
+    /// <summary>
+    /// Lets the definitions the statement running has given its tables stand,
+    /// their change done: one of a <c>DROP</c>'s list goes whether or not those
+    /// after it do.
+    /// </summary>
+    internal static void SettleDefinitions(BatchContext batch) => batch.CurrentStatement.Redefined = null;
+
+    /// <summary>
+    /// Puts back the definitions the statement running has given its tables
+    /// (<see cref="NoteRedefined"/>), which it does as it starts, once it has
+    /// failed or found nothing to change: real leaves a cursor alone then
+    /// (probed 2026-12-28 against SQL Server 2025).
+    /// </summary>
+    internal static void KeepDefinitions(BatchContext batch)
+    {
+        if (batch.CurrentStatement.Redefined is not { } redefined)
+            return;
+        batch.CurrentStatement.Redefined = null;
+        for (var i = redefined.Count - 1; i >= 0; i--)
+            Volatile.Write(ref redefined[i].Table.DefinitionVersion, redefined[i].Version);
     }
 
     /// <summary>

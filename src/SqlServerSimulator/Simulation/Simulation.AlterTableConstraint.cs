@@ -1104,6 +1104,8 @@ partial class Simulation
             fkTargets.AddRange(table.OutgoingForeignKeys);
             ckTargets.AddRange(table.CheckConstraints);
             edgeTargets.AddRange(table.EdgeConstraints);
+            if (fkTargets.Count + ckTargets.Count + edgeTargets.Count == 0)
+                VersionStore.KeepDefinitions(context.Batch);
         }
         else
         {

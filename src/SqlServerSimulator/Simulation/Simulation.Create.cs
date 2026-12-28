@@ -5326,6 +5326,7 @@ partial class Simulation
         {
             childTable.OutgoingForeignKeys.Add(fk);
             fk.ReferencedTable.IncomingForeignKeys.Add(fk);
+            VersionStore.NoteRedefined(context.Batch, fk.ReferencedTable);
         }
     }
 

@@ -130,7 +130,7 @@ partial class Simulation
             // against SQL Server 2025).
             throw SimulatedSqlException.CannotTruncateObjectDoesNotExist(name.Leaf);
         }
-        VersionStore.NoteDefinitionChange(batch, table);
+        VersionStore.NoteDefinitionChange(batch, table, redefines: false);
 
         // WITH (PARTITIONS …) deletes the listed partitions' rows instead.
         if (partitions is not null)

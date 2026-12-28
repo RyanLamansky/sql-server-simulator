@@ -237,7 +237,7 @@ partial class DatabaseImage
             key.Statistics.Snapshot = null;
         foreach (var index in table.Indexes)
             index.Statistics.Snapshot = null;
-        _ = Interlocked.Increment(ref table.DefinitionVersion);
+        _ = table.Redefine();
     }
 
     /// <summary>

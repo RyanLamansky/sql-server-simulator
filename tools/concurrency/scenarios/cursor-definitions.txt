@@ -1,0 +1,33 @@
+-- A cursor's OPEN and FETCH beside a session that holds its table redefined, the cursor declared before.
+@rcsi: read committed = off
+@rcsi: read committed snapshot = on
+@kind: static = static
+@kind: keyset = keyset
+@kind: dynamic = dynamic
+@kind: fast_forward = fast_forward
+@change: truncated and filled again = truncate table t; insert t values (1, 1), (2, 1), (3, 1)
+@change: a column added = alter table t add w int null
+@change: a row deleted = delete t where k = 1
+@end: committed = commit
+@end: rolled back = rollback
+
+## {rcsi}, {kind} opened, table {change}, {end}
+S: alter database current set read_committed_snapshot {rcsi}
+S: create table t (k int not null primary key, v int not null); insert t values (1, 0), (2, 0), (3, 0)
+A: declare c cursor global {kind} for select k, v from t
+B: begin tran; {change}
+A: open c
+B: {end}
+A: fetch next from c
+A: fetch next from c
+A: close c; deallocate c
+
+## {rcsi}, {kind} fetched from, table {change}, {end}
+S: alter database current set read_committed_snapshot {rcsi}
+S: create table t (k int not null primary key, v int not null); insert t values (1, 0), (2, 0), (3, 0)
+A: declare c cursor global {kind} for select k, v from t; open c; fetch next from c
+B: begin tran; {change}
+A: fetch next from c
+B: {end}
+A: fetch next from c
+A: close c; deallocate c

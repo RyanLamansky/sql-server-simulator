@@ -35,6 +35,7 @@ partial class Simulation
         string? targetQualifierElements = null,
         string? systemProcedureText = null)
     {
+        Storage.VersionStore.SettleDefinitions(context.Batch);
         if (!RaisesDdlEvents(context))
             return;
         var statement = context.Batch.CurrentStatement;

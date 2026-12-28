@@ -618,6 +618,13 @@ internal sealed class StatementContext
     /// </summary>
     public List<Action>? AutocommitDdlUndo;
 
+    /// <summary>
+    /// The tables the statement has given another definition, each with the
+    /// <see cref="HeapTable.DefinitionVersion"/> it had, for one that fails or
+    /// comes to change nothing (<c>VersionStore.KeepDefinitions</c>).
+    /// </summary>
+    public List<(HeapTable Table, long Version)>? Redefined;
+
     /// <summary>The table whose name the statement holds as the one it changes, let go where it comes to change nothing (<c>Simulation.LetChangedTableNameGo</c>).</summary>
     public HeapTable? ChangedTable;
 
@@ -722,6 +729,7 @@ internal sealed class StatementContext
         this.TransactionMark = null;
         this.PendingDdlEvents = null;
         this.AutocommitDdlUndo = null;
+        this.Redefined = null;
         this.ChangedTable = null;
         this.PendingCompileRefusal = null;
         this.DdlTriggerCreatedThisStatement = null;

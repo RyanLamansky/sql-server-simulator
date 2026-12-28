@@ -703,7 +703,10 @@ internal sealed partial class BatchContext
         var plan = this.AcquireDataLockCore(table, hints, isWrite, readsRows);
         if (!isWrite && !plan.NoLockReader && hints.LocksRead)
             plan = plan.WithVersioningRule(lockingRead: true, snapshotConflictCheck: hints.UpdLock || hints.XLock || hints.TabLockX);
-        return this.DeclaresCursor && !isWrite && !this.IsSkipping && !table.IsTableVariable ? plan.At(new CursorReadSite(table, hints)) : plan;
+        if (this.CursorTables is not { } declared || isWrite || this.IsSkipping || table.IsTableVariable)
+            return plan;
+        declared.Add(new(table, hints.NoWait));
+        return plan.At(new CursorReadSite(table, hints));
     }
 
     /// <summary>

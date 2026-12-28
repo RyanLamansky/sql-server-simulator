@@ -1402,12 +1402,18 @@ internal sealed class HeapTable : SchemaObject
     public long DefinitionXid;
 
     /// <summary>
-    /// How many definition changes the table has seen — each statement that
-    /// <c>VersionStore.NoteDefinitionChange</c> records. A cursor reading the
-    /// table notes it at OPEN and refuses to FETCH once it moved (Msg 16943),
-    /// since its rows no longer decode against the plan it compiled.
+    /// Which definition the table has, by a number no other it had shares: each
+    /// statement that changes it draws another (<see cref="Redefine"/>), and a
+    /// rollback puts the old one back. A cursor notes it at DECLARE, and
+    /// refuses to OPEN or FETCH under another (Msg 16943), since the rows no
+    /// longer decode against the plan it compiled.
     /// </summary>
     public long DefinitionVersion;
+
+    private static long definitionsDrawn;
+
+    /// <summary>Notes that the table's definition changes, or that it is dropped, and gives the version it had.</summary>
+    public long Redefine() => Interlocked.Exchange(ref this.DefinitionVersion, Interlocked.Increment(ref definitionsDrawn));
 
     internal string DebugDisplay() => $"{this.Name} ({string.Join(", ", this.Columns.Select(c => c.Name))})";
 

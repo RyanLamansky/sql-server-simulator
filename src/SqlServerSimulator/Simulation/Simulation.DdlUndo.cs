@@ -77,16 +77,16 @@ partial class Simulation
     /// also keeps an older snapshot out of the table
     /// (<see cref="VersionStore.NoteDefinitionChange"/>).
     /// </summary>
-    internal static void RecordTableDdlUndo(BatchContext batch, HeapTable table)
+    internal static void RecordTableDdlUndo(BatchContext batch, HeapTable table, bool redefines = true)
     {
-        VersionStore.NoteDefinitionChange(batch, table);
+        VersionStore.NoteDefinitionChange(batch, table, redefines);
         if (!LogsDdlUndo(batch) || table.IsTableVariable)
             return;
         var snapshot = new HeapTableSnapshot(table, table.OwningDatabase ?? batch.CurrentDatabase);
         RecordDdlUndo(batch, snapshot.Restore);
     }
 
-    internal static void RecordTableDdlUndo(ParserContext context, HeapTable table) => RecordTableDdlUndo(context.Batch, table);
+    internal static void RecordTableDdlUndo(ParserContext context, HeapTable table, bool redefines = true) => RecordTableDdlUndo(context.Batch, table, redefines);
 
     /// <summary>
     /// Changes <paramref name="list"/>, one of the lists of principals'

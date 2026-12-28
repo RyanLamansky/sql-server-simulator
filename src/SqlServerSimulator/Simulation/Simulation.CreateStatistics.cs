@@ -246,6 +246,7 @@ partial class Simulation
             if (index < 0)
                 throw SimulatedSqlException.CannotDropStatistics(written.ToString());
             var dropped = statistics[index];
+            VersionStore.NoteRedefined(context.Batch, table);
             _ = table.UserStatistics.Remove(dropped);
             RecordDdlUndo(context, () => table.UserStatistics.Insert(index, dropped));
             ExtendedEvents.XeObjectEvents.NoteIndex(context.Batch, ExtendedEvents.XeEventKind.ObjectDeleted, ExtendedEvents.XeObjectEvents.DatabaseOf(context.Batch, table), table.ObjectId, dropped.StatsId, dropped.Name, statistics: true);

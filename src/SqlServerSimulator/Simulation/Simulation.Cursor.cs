@@ -143,11 +143,12 @@ partial class Simulation
         var queryLine = context.LineOf(context.Token!);
         Selection selection;
         var reads = new List<SchemaObject>();
+        var tables = new List<CursorTable>();
         using (ParserScope.Enter(ref context.CursorStatement, true))
         using (ParserScope.Enter(ref context.PartitionedWriteReads, reads))
         {
             batch.CursorDeclarationSnapshot = new(BatchContext.VariableNameComparer);
-            batch.DeclaresCursor = true;
+            batch.CursorTables = tables;
             try
             {
                 selection = ParseBodyQuery(context);
@@ -155,7 +156,7 @@ partial class Simulation
             finally
             {
                 batch.CursorDeclarationSnapshot = null;
-                batch.DeclaresCursor = false;
+                batch.CursorTables = null;
             }
         }
         // A cursor's query can't create a table (probed 2026-10-02 against
@@ -362,6 +363,8 @@ partial class Simulation
             Handle = batch.Connection.LastCursorHandle += 2,
             CreationTime = batch.CurrentStatement.UtcNow,
             DeclaredOptions = new CursorSetOptions(batch.Connection),
+            Tables = [.. tables],
+            Modules = [.. reads.Where(static read => read is View or UserDefinedFunction).Select(static read => (read, read.Name))],
             IsApiCursor = batch.ApiServerCursor,
             DeclaringText = batch.Parser.Command.CommandText,
             DeclaringStart = batch.CurrentStatement.StartIndex,

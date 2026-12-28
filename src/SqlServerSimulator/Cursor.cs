@@ -66,6 +66,17 @@ internal enum CursorConcurrency
     Optimistic,
 }
 
+/// <summary>A base table a cursor's query reads, as its <c>DECLARE</c> found it.</summary>
+internal readonly struct CursorTable(HeapTable table, bool noWait)
+{
+    public readonly HeapTable Table = table;
+
+    /// <summary>Whether the query names it <c>WITH (NOWAIT)</c>.</summary>
+    public readonly bool NoWait = noWait;
+
+    public readonly long Definition = Volatile.Read(ref table.DefinitionVersion);
+}
+
 /// <summary>
 /// A session-scoped T-SQL cursor (declared with <c>DECLARE … CURSOR FOR
 /// &lt;select&gt;</c>). Lives in <see cref="SimulatedDbConnection.Cursors"/>.
@@ -373,11 +384,36 @@ internal sealed class Cursor(
     // generation of the table's heap (see Selection.DynamicOrder).
     private Selection.CursorOrder? dynamicOrder;
 
+    /// <summary>Every base table the query reads, a STATIC cursor's too, and through the bodies it names.</summary>
+    public CursorTable[] Tables = [];
+
+    /// <summary>The views and functions the query itself names, and what they were called.</summary>
+    public (SchemaObject Module, string Name)[] Modules = [];
+
     /// <summary>
-    /// Each <see cref="BaseTables"/> entry's <see cref="HeapTable.DefinitionVersion"/>
-    /// as the cursor opened, which a FETCH checks (Msg 16943).
+    /// Holds the tables' definitions for the statement, as real's OPEN and
+    /// FETCH do: one another session is changing, or has truncated, is waited
+    /// for, a versioned read's too, and one no longer as the DECLARE found it,
+    /// dropped included, or a view or function altered since, is Msg 16943 (probed 2026-12-28 against SQL Server
+    /// 2025, <c>tools/concurrency</c>, <c>cursor-definitions</c>).
     /// </summary>
-    private long[] openedDefinitions = [];
+    private void HoldTables(BatchContext batch)
+    {
+        foreach (var read in this.Tables)
+            batch.AcquireStatementLock(read.Table.SchemaLock, LockMode.SchemaStability, read.NoWait);
+        foreach (var (module, name) in this.Modules)
+        {
+            // An ALTER puts another object in its place, a rename moves it.
+            batch.AcquireStatementLock(module.SchemaLock, LockMode.SchemaStability);
+            if (module.Name != name || (module as View)?.Schema.Holds(module) == false || (module as UserDefinedFunction)?.Schema.Holds(module) == false)
+                throw SimulatedSqlException.CursorTableSchemaChanged();
+        }
+        foreach (var read in this.Tables)
+        {
+            if (Volatile.Read(ref read.Table.DefinitionVersion) != read.Definition)
+                throw SimulatedSqlException.CursorTableSchemaChanged();
+        }
+    }
 
     /// <summary>OPEN the cursor: materialize per sensitivity and seed
     /// <c>@@CURSOR_ROWS</c>. Raises Msg 16905 if already open.</summary>
@@ -387,7 +423,7 @@ internal sealed class Cursor(
             throw SimulatedSqlException.CursorAlreadyOpen();
         if (this.DeclaredOptions is { } declared && !declared.Equals(new CursorSetOptions(batch.Connection)))
             throw SimulatedSqlException.CursorSetOptionsChanged();
-        this.openedDefinitions = Array.ConvertAll(this.BaseTables, static table => Volatile.Read(ref table.DefinitionVersion));
+        this.HoldTables(batch);
 
         switch (this.Sensitivity)
         {
@@ -764,19 +800,15 @@ internal sealed class Cursor(
     {
         // Checked ahead of the open state, so a cursor whose OPEN failed on it
         // fails the FETCH the same way.
-        if (this.Sensitivity != CursorSensitivity.Static && this.DeclaredOptions is { } declared && !declared.Equals(new CursorSetOptions(batch.Connection)))
-            throw SimulatedSqlException.CursorSetOptionsChanged();
+        if (this.Sensitivity != CursorSensitivity.Static)
+        {
+            if (this.DeclaredOptions is { } declared && !declared.Equals(new CursorSetOptions(batch.Connection)))
+                throw SimulatedSqlException.CursorSetOptionsChanged();
+            this.HoldTables(batch);
+        }
         if (!this.IsOpen)
             throw SimulatedSqlException.CursorNotOpen(state: 2);
         this.EnsureDirectionAllowed(direction);
-        if (this.Sensitivity != CursorSensitivity.Static)
-        {
-            for (var i = 0; i < this.openedDefinitions.Length && i < this.BaseTables.Length; i++)
-            {
-                if (Volatile.Read(ref this.BaseTables[i].DefinitionVersion) != this.openedDefinitions[i])
-                    throw SimulatedSqlException.CursorTableSchemaChanged();
-            }
-        }
         var (status, values) = this.Sensitivity == CursorSensitivity.Static
             ? this.FetchStatic(direction, offset)
             : this.FetchLive(batch, direction, offset);

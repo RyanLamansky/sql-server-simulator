@@ -731,6 +731,7 @@ partial class Simulation
         private SimulatedSqlException SettleError(Simulation simulation, BatchContext batch, SimulatedSqlException thrown, bool afterUnterminatedStatement, bool atBatchStart)
         {
             var connection = batch.Connection;
+            VersionStore.KeepDefinitions(batch);
 
             // After a failed statement, the next OPEN / FETCH to miss its
             // cursor reports its own line (probed 2026-09-29 against SQL

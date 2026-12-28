@@ -1175,7 +1175,7 @@ internal sealed partial class Selection
 
     /// <summary>Whether <paramref name="scope"/> is the query of a <c>DECLARE CURSOR</c>, rather than an API server cursor's.</summary>
     private static bool DeclaresCursor(ParserContext context, QueryScope scope) =>
-        scope.Position == QueryPosition.Statement && context.Batch.DeclaresCursor && !context.Batch.ApiServerCursor;
+        scope.Position == QueryPosition.Statement && context.Batch.CursorTables is not null && !context.Batch.ApiServerCursor;
 
     /// <summary>
     /// Whether each branch of a set operation in <paramref name="scope"/> may

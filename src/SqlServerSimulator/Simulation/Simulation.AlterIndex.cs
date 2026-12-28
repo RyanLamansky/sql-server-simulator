@@ -219,7 +219,7 @@ partial class Simulation
         }
         if (form == AlterIndexForm.Reorganize)
             admit(table!);
-        RecordTableDdlUndo(context, table!);
+        RecordTableDdlUndo(context, table!, redefines: form != AlterIndexForm.Reorganize);
 
         // A named index has to resolve against the table's own indexes or its
         // key constraints — a constraint name is a legal ALTER INDEX target,
@@ -231,6 +231,8 @@ partial class Simulation
             {
                 if (collation.Equals(constraint.Name, indexName))
                 {
+                    if (constraint.IsDisabled && form == AlterIndexForm.Disable)
+                        VersionStore.KeepDefinitions(context.Batch);
                     if (!constraint.IsClustered)
                         RejectAlterUnderDisabledClustered(table, form, "nonclustered index", constraint.Name, tableName.ToString());
                     var constraintPartition = RejectNamedIndexTarget(context.Batch, form, partitionNumber, constraint.IsClustered ? table.Partitioning : constraint.Partitioning, constraint.Name, table.Name, constraint.IsDisabled, tableName.ToString());
@@ -245,6 +247,8 @@ partial class Simulation
             {
                 if (collation.Equals(index.Name, indexName))
                 {
+                    if (index.IsDisabled && form == AlterIndexForm.Disable)
+                        VersionStore.KeepDefinitions(context.Batch);
                     if (!index.IsClustered)
                         RejectAlterUnderDisabledClustered(table, form, "nonclustered index", index.Name, tableName.ToString());
                     var indexPartition = RejectNamedIndexTarget(context.Batch, form, partitionNumber, index.IsClustered ? table.Partitioning : index.Partitioning, index.Name, table.Name, index.IsDisabled, tableName.ToString());

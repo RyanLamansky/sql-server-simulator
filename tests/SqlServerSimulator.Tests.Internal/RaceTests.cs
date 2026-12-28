@@ -368,6 +368,24 @@ public sealed class RaceTests
         }
     });
 
+    /// <summary>A STATIC cursor over a table another session truncates and fills again, committed or not, reads one of its fillings whole.</summary>
+    [TestMethod]
+    public void Cursors_MeetATruncatedTableWhole() => Race(uniqueOnly: false, static world =>
+    {
+        if (world.Landed == 0)
+        {
+            world.Landed = 1;
+            _ = world.Ask(0, "alter database current set allow_snapshot_isolation on");
+            if (world.Heads())
+                world.ReadCommittedSnapshot(on: true);
+        }
+        var writes = new[] { world.One("rollback", "commit"), world.One("rollback", "commit") };
+        var kind = world.One("static", "scroll static", "forward_only static");
+        var found = new List<List<int>>();
+        var read = $"set nocount on; declare @k int, @all varchar(max) = ''; declare c cursor local {kind} for select k from t; open c; fetch next from c into @k; while @@fetch_status = 0 begin set @all += concat(@k, ' '); fetch next from c into @k; end; close c; deallocate c; select convert(int, value) from string_split(@all, ' ') where value <> ''";
+        return ([world.Script(0, Array.ConvertAll(writes, end => $"set xact_abort on; begin tran; truncate table t; {world.Fill}; {end}")), world.Reader(2, found, read)], () => world.Whole(found, writes, kind));
+    });
+
     /// <summary>A unique index over a view stays one, whatever the isolation level its writers run at and however they end.</summary>
     [TestMethod]
     public void IndexedViews_StayUnique() => Race(uniqueOnly: false, static world =>

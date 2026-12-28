@@ -1111,6 +1111,7 @@ partial class Simulation
                 return;
             throw SimulatedSqlException.CannotDropTableDoesNotExist(name.Written);
         }
+        VersionStore.NoteRedefined(context.Batch, removedTable);
         if (schema is not null)
             DropSecurablePermissions(context, schema.Database, PermissionChecker.ClassObject, removedTable.ObjectId);
         ExtendedEvents.XeObjectEvents.NoteTable(context.Batch, ExtendedEvents.XeEventKind.ObjectDeleted, removedTable);
@@ -1122,6 +1123,7 @@ partial class Simulation
                 tx.UndoLog.RecordLocalTempTableRemoval(context.Connection, removedTable);
             else
                 tx.UndoLog.RecordTempTableRemoval(destination, name.Leaf, removedTable);
+            VersionStore.SettleDefinitions(context.Batch);
         }
         else
         {
@@ -1130,7 +1132,10 @@ partial class Simulation
             // doesn't see a stale reference. The FK protection check above
             // guarantees this table had no incoming FKs.
             foreach (var fk in removedTable.OutgoingForeignKeys)
+            {
                 _ = fk.ReferencedTable.IncomingForeignKeys.RemoveAll(other => ReferenceEquals(other, fk));
+                VersionStore.NoteRedefined(context.Batch, fk.ReferencedTable);
+            }
             RecordDdlUndo(context, () =>
             {
                 destination[name.Leaf] = removedTable;

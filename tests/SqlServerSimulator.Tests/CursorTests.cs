@@ -860,6 +860,105 @@ public sealed class CursorTests
     }
 
     /// <summary>
+    /// A table redefined or dropped between DECLARE and OPEN fails the OPEN
+    /// with Msg 16943, a STATIC cursor's too, and one truncated, or whose
+    /// change was rolled back, opens it on the rows there are (probed
+    /// 2026-12-28 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("alter table acc add c int null", null)]
+    [DataRow("create index ix_bal on acc (bal)", null)]
+    [DataRow("exec sp_rename 'acc.bal', 'balance', 'column'", null)]
+    [DataRow("drop table acc", null)]
+    [DataRow("drop table acc; create table acc (id int primary key, bal int not null); insert acc values (7, 100)", null)]
+    [DataRow("truncate table acc; insert acc values (7, 100)", 7)]
+    [DataRow("begin tran; alter table acc add c int null; rollback", 1)]
+    [DataRow("begin tran; drop table acc; rollback", 1)]
+    [DataRow("update statistics acc", 1)]
+    public void Open_AfterTheTableIsRedefined(string change, int? first)
+    {
+        foreach (var kind in new[] { "static", "keyset", "dynamic", "fast_forward" })
+        {
+            var sim = new Simulation();
+            _ = sim.ExecuteNonQuery("create table acc (id int primary key, bal int not null); insert acc values (1, 100), (2, 100), (3, 100)");
+            using var session = sim.CreateOpenConnection();
+            _ = session.CreateCommand($"declare c cursor global {kind} for select id from acc").ExecuteNonQuery();
+            _ = session.CreateCommand(change).ExecuteNonQuery();
+            using var open = session.CreateCommand("open c");
+            if (first is null)
+            {
+                AreEqual(16943, Throws<SimulatedSqlException>(() => open.ExecuteNonQuery()).Number, kind);
+                AreEqual(kind == "static" ? 16917 : 16943, Throws<SimulatedSqlException>(() => session.CreateCommand("fetch next from c").ExecuteScalar()).Number, kind);
+                continue;
+            }
+            _ = open.ExecuteNonQuery();
+            AreEqual(first, session.CreateCommand("fetch next from c").ExecuteScalar(), kind);
+        }
+    }
+
+    /// <summary>
+    /// A statement that fails, or finds nothing to change, leaves the table's
+    /// cursors to open and fetch, whoever ran it (probed 2026-12-28 against SQL
+    /// Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("alter table acc add constraint ck check (bal > 1000)")]
+    [DataRow("alter table acc drop constraint nope")]
+    [DataRow("alter table acc add w int not null")]
+    [DataRow("create unique index u on acc (bal)")]
+    [DataRow("alter index nope on acc rebuild")]
+    [DataRow("alter index ix on acc reorganize")]
+    [DataRow("alter table acc enable trigger all")]
+    [DataRow("alter table acc nocheck constraint all")]
+    [DataRow("begin tran; begin try alter table acc add constraint ck check (bal > 1000) end try begin catch end catch; commit")]
+    public void Cursor_AfterAChangeThatDidntHappen(string statement)
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("create table acc (id int primary key, bal int not null); insert acc values (1, 100), (2, 100), (3, 100); create index ix on acc (bal)");
+        foreach (var kind in new[] { "static", "keyset", "dynamic" })
+        {
+            using var session = sim.CreateOpenConnection();
+            AreEqual(1, session.CreateCommand($"declare c cursor global {kind} for select id from acc; open c; fetch next from c").ExecuteScalar());
+            try
+            {
+                _ = sim.ExecuteNonQuery(statement);
+            }
+            catch (SimulatedSqlException)
+            {
+            }
+            AreEqual(2, session.CreateCommand("fetch next from c").ExecuteScalar(), kind);
+            AreEqual(1, session.CreateCommand("close c; open c; fetch next from c").ExecuteScalar(), kind);
+        }
+    }
+
+    /// <summary>A view or function altered since the DECLARE fails the OPEN with Msg 16943, wherever the query names it.</summary>
+    [TestMethod]
+    [DataRow("select id from v", "alter view v as select id + 10 as id from acc")]
+    [DataRow("select id from acc where exists (select 1 from v)", "alter view v as select id + 10 as id from acc")]
+    [DataRow("select id from f()", "alter function f() returns table as return select id + 10 as id from acc")]
+    [DataRow("select id from v", "drop view v")]
+    [DataRow("select id from v", "exec sp_rename 'v', 'w'")]
+    [DataRow("select id from acc", "drop table nope, acc")]
+    [DataRow("select id from acc", "create index ix on acc (id); drop index ix on acc, nope on acc")]
+    [DataRow("select id from acc", "exec('create trigger tr on acc for insert as return'); drop trigger tr, nope")]
+    [DataRow("select id from v", "alter table acc add w int null")]
+    public void Open_AfterWhatItReadsThroughIsAltered(string query, string change)
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("create table acc (id int primary key); insert acc values (1), (2)");
+        _ = sim.ExecuteNonQuery("create view v as select id from acc");
+        _ = sim.ExecuteNonQuery("create function f() returns table as return select id from acc");
+        using var session = sim.CreateOpenConnection();
+        _ = session.CreateCommand($"declare c cursor global static for {query}").ExecuteNonQuery();
+        // One of a DROP's list goes though another is missing.
+        if (change.Contains("nope"))
+            AreEqual(3701, Throws<SimulatedSqlException>(() => sim.ExecuteNonQuery(change)).Number);
+        else
+            _ = sim.ExecuteNonQuery(change);
+        AreEqual(16943, Throws<SimulatedSqlException>(() => session.CreateCommand("open c").ExecuteNonQuery()).Number);
+    }
+
+    /// <summary>
     /// A direction without <c>FROM</c>: a cursor name after it is Msg 102 at
     /// the direction, a count or a variable after a plain one Msg 153 naming
     /// it as written, a string or anything after <c>ABSOLUTE n</c> Msg 102 at

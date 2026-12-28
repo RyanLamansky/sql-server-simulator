@@ -70,6 +70,7 @@ partial class Simulation
                 break;
             case Storage.HeapTable table:
                 table.ModifyDate = batch.CurrentStatement.UtcNow;
+                Storage.VersionStore.NoteRedefined(batch, table);
                 batch.Connection.Simulation.BumpSchemaVersion();
                 break;
         }

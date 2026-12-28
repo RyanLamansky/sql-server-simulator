@@ -299,6 +299,8 @@ partial class Simulation
                 // Or put another under the new one.
                 if (schema.TryFindInSharedNamespace(newName, out var taken) && !ReferenceEquals(taken, renamed))
                     throw SimulatedSqlException.RenameDuplicateName(newName, objType ?? "object");
+                if (renamed is HeapTable redefined)
+                    VersionStore.NoteRedefined(batch, redefined);
                 var (oldName, oldModifyDate) = (renamed.Name, renamed.ModifyDate);
                 renamed.Name = newName;
                 renamed.ModifyDate = batch.CurrentStatement.UtcNow;

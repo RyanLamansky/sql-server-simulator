@@ -1,0 +1,1504 @@
+## read committed, static opened, table truncated and filled again, committed #76377435
+A: declare c cursor global static for select k, v from t
+  A: done
+B: begin tran; truncate table t; insert t values (1, 1), (2, 1), (3, 1)
+  B: 3 affected
+A: open c
+  A waits
+B: commit
+  A: done
+  B: done
+A: fetch next from c
+  A: 1 rows [1|1|1]
+A: fetch next from c
+  A: 1 rows [2|1|1]
+A: close c; deallocate c
+  A: done
+
+## read committed, static opened, table truncated and filled again, rolled back #f34656e9
+A: declare c cursor global static for select k, v from t
+  A: done
+B: begin tran; truncate table t; insert t values (1, 1), (2, 1), (3, 1)
+  B: 3 affected
+A: open c
+  A waits
+B: rollback
+  A: done
+  B: done
+A: fetch next from c
+  A: 1 rows [1|0|1]
+A: fetch next from c
+  A: 1 rows [2|0|1]
+A: close c; deallocate c
+  A: done
+
+## read committed, static opened, table a column added, committed #2469f324
+A: declare c cursor global static for select k, v from t
+  A: done
+B: begin tran; alter table t add w int null
+  B: done
+A: open c
+  A waits
+B: commit
+  A: Msg 16943 state 4: Could not complete cursor operation because the table schema changed after the cursor was declared.
+  B: done
+A: fetch next from c
+  A: Msg 16917 state 2: Cursor is not open.
+A: fetch next from c
+  A: Msg 16917 state 2: Cursor is not open.
+A: close c; deallocate c
+  A: Msg 16917 state 1: Cursor is not open.
+
+## read committed, static opened, table a column added, rolled back #78083fe5
+A: declare c cursor global static for select k, v from t
+  A: done
+B: begin tran; alter table t add w int null
+  B: done
+A: open c
+  A waits
+B: rollback
+  A: done
+  B: done
+A: fetch next from c
+  A: 1 rows [1|0|1]
+A: fetch next from c
+  A: 1 rows [2|0|1]
+A: close c; deallocate c
+  A: done
+
+## read committed, static opened, table a row deleted, committed #73bab65c
+A: declare c cursor global static for select k, v from t
+  A: done
+B: begin tran; delete t where k = 1
+  B: 1 affected
+A: open c
+  A waits
+B: commit
+  A: done
+  B: done
+A: fetch next from c
+  A: 1 rows [2|0|1]
+A: fetch next from c
+  A: 1 rows [3|0|1]
+A: close c; deallocate c
+  A: done
+
+## read committed, static opened, table a row deleted, rolled back #00ce701e
+A: declare c cursor global static for select k, v from t
+  A: done
+B: begin tran; delete t where k = 1
+  B: 1 affected
+A: open c
+  A waits
+B: rollback
+  A: done
+  B: done
+A: fetch next from c
+  A: 1 rows [1|0|1]
+A: fetch next from c
+  A: 1 rows [2|0|1]
+A: close c; deallocate c
+  A: done
+
+## read committed, keyset opened, table truncated and filled again, committed #ee5701db
+A: declare c cursor global keyset for select k, v from t
+  A: done
+B: begin tran; truncate table t; insert t values (1, 1), (2, 1), (3, 1)
+  B: 3 affected
+A: open c
+  A waits
+B: commit
+  A: done
+  B: done
+A: fetch next from c
+  A: 1 rows [1|1|1]
+A: fetch next from c
+  A: 1 rows [2|1|1]
+A: close c; deallocate c
+  A: done
+
+## read committed, keyset opened, table truncated and filled again, rolled back #4d4922eb
+A: declare c cursor global keyset for select k, v from t
+  A: done
+B: begin tran; truncate table t; insert t values (1, 1), (2, 1), (3, 1)
+  B: 3 affected
+A: open c
+  A waits
+B: rollback
+  A: done
+  B: done
+A: fetch next from c
+  A: 1 rows [1|0|1]
+A: fetch next from c
+  A: 1 rows [2|0|1]
+A: close c; deallocate c
+  A: done
+
+## read committed, keyset opened, table a column added, committed #0585a3b7
+A: declare c cursor global keyset for select k, v from t
+  A: done
+B: begin tran; alter table t add w int null
+  B: done
+A: open c
+  A waits
+B: commit
+  A: Msg 16943 state 4: Could not complete cursor operation because the table schema changed after the cursor was declared.
+  B: done
+A: fetch next from c
+  A: Msg 16943 state 4: Could not complete cursor operation because the table schema changed after the cursor was declared.
+A: fetch next from c
+  A: Msg 16943 state 4: Could not complete cursor operation because the table schema changed after the cursor was declared.
+A: close c; deallocate c
+  A: Msg 16917 state 1: Cursor is not open.
+
+## read committed, keyset opened, table a column added, rolled back #f585bbd2
+A: declare c cursor global keyset for select k, v from t
+  A: done
+B: begin tran; alter table t add w int null
+  B: done
+A: open c
+  A waits
+B: rollback
+  A: done
+  B: done
+A: fetch next from c
+  A: 1 rows [1|0|1]
+A: fetch next from c
+  A: 1 rows [2|0|1]
+A: close c; deallocate c
+  A: done
+
+## read committed, keyset opened, table a row deleted, committed #5206e497
+A: declare c cursor global keyset for select k, v from t
+  A: done
+B: begin tran; delete t where k = 1
+  B: 1 affected
+A: open c
+  A waits
+B: commit
+  A: done
+  B: done
+A: fetch next from c
+  A: 1 rows [2|0|1]
+A: fetch next from c
+  A: 1 rows [3|0|1]
+A: close c; deallocate c
+  A: done
+
+## read committed, keyset opened, table a row deleted, rolled back #35d19017
+A: declare c cursor global keyset for select k, v from t
+  A: done
+B: begin tran; delete t where k = 1
+  B: 1 affected
+A: open c
+  A waits
+B: rollback
+  A: done
+  B: done
+A: fetch next from c
+  A: 1 rows [1|0|1]
+A: fetch next from c
+  A: 1 rows [2|0|1]
+A: close c; deallocate c
+  A: done
+
+## read committed, dynamic opened, table truncated and filled again, committed #b162b0eb
+A: declare c cursor global dynamic for select k, v from t
+  A: done
+B: begin tran; truncate table t; insert t values (1, 1), (2, 1), (3, 1)
+  B: 3 affected
+A: open c
+  A waits
+B: commit
+  A: done
+  B: done
+A: fetch next from c
+  A: 1 rows [1|1|1]
+A: fetch next from c
+  A: 1 rows [2|1|1]
+A: close c; deallocate c
+  A: done
+
+## read committed, dynamic opened, table truncated and filled again, rolled back #52a0d30a
+A: declare c cursor global dynamic for select k, v from t
+  A: done
+B: begin tran; truncate table t; insert t values (1, 1), (2, 1), (3, 1)
+  B: 3 affected
+A: open c
+  A waits
+B: rollback
+  A: done
+  B: done
+A: fetch next from c
+  A: 1 rows [1|0|1]
+A: fetch next from c
+  A: 1 rows [2|0|1]
+A: close c; deallocate c
+  A: done
+
+## read committed, dynamic opened, table a column added, committed #12866884
+A: declare c cursor global dynamic for select k, v from t
+  A: done
+B: begin tran; alter table t add w int null
+  B: done
+A: open c
+  A waits
+B: commit
+  A: Msg 16943 state 4: Could not complete cursor operation because the table schema changed after the cursor was declared.
+  B: done
+A: fetch next from c
+  A: Msg 16943 state 4: Could not complete cursor operation because the table schema changed after the cursor was declared.
+A: fetch next from c
+  A: Msg 16943 state 4: Could not complete cursor operation because the table schema changed after the cursor was declared.
+A: close c; deallocate c
+  A: Msg 16917 state 1: Cursor is not open.
+
+## read committed, dynamic opened, table a column added, rolled back #2af710a5
+A: declare c cursor global dynamic for select k, v from t
+  A: done
+B: begin tran; alter table t add w int null
+  B: done
+A: open c
+  A waits
+B: rollback
+  A: done
+  B: done
+A: fetch next from c
+  A: 1 rows [1|0|1]
+A: fetch next from c
+  A: 1 rows [2|0|1]
+A: close c; deallocate c
+  A: done
+
+## read committed, dynamic opened, table a row deleted, committed #137671f9
+A: declare c cursor global dynamic for select k, v from t
+  A: done
+B: begin tran; delete t where k = 1
+  B: 1 affected
+A: open c
+  A: done
+B: commit
+  B: done
+A: fetch next from c
+  A: 1 rows [2|0|1]
+A: fetch next from c
+  A: 1 rows [3|0|1]
+A: close c; deallocate c
+  A: done
+
+## read committed, dynamic opened, table a row deleted, rolled back #66b65ac3
+A: declare c cursor global dynamic for select k, v from t
+  A: done
+B: begin tran; delete t where k = 1
+  B: 1 affected
+A: open c
+  A: done
+B: rollback
+  B: done
+A: fetch next from c
+  A: 1 rows [1|0|1]
+A: fetch next from c
+  A: 1 rows [2|0|1]
+A: close c; deallocate c
+  A: done
+
+## read committed, fast_forward opened, table truncated and filled again, committed #2b58100f
+A: declare c cursor global fast_forward for select k, v from t
+  A: done
+B: begin tran; truncate table t; insert t values (1, 1), (2, 1), (3, 1)
+  B: 3 affected
+A: open c
+  A waits
+B: commit
+  A: done
+  B: done
+A: fetch next from c
+  A: 1 rows [1|1|1]
+A: fetch next from c
+  A: 1 rows [2|1|1]
+A: close c; deallocate c
+  A: done
+
+## read committed, fast_forward opened, table truncated and filled again, rolled back #e205a09e
+A: declare c cursor global fast_forward for select k, v from t
+  A: done
+B: begin tran; truncate table t; insert t values (1, 1), (2, 1), (3, 1)
+  B: 3 affected
+A: open c
+  A waits
+B: rollback
+  A: done
+  B: done
+A: fetch next from c
+  A: 1 rows [1|0|1]
+A: fetch next from c
+  A: 1 rows [2|0|1]
+A: close c; deallocate c
+  A: done
+
+## read committed, fast_forward opened, table a column added, committed #3006094e
+A: declare c cursor global fast_forward for select k, v from t
+  A: done
+B: begin tran; alter table t add w int null
+  B: done
+A: open c
+  A waits
+B: commit
+  A: Msg 16943 state 4: Could not complete cursor operation because the table schema changed after the cursor was declared.
+  B: done
+A: fetch next from c
+  A: Msg 16943 state 4: Could not complete cursor operation because the table schema changed after the cursor was declared.
+A: fetch next from c
+  A: Msg 16943 state 4: Could not complete cursor operation because the table schema changed after the cursor was declared.
+A: close c; deallocate c
+  A: Msg 16917 state 1: Cursor is not open.
+
+## read committed, fast_forward opened, table a column added, rolled back #4804d80e
+A: declare c cursor global fast_forward for select k, v from t
+  A: done
+B: begin tran; alter table t add w int null
+  B: done
+A: open c
+  A waits
+B: rollback
+  A: done
+  B: done
+A: fetch next from c
+  A: 1 rows [1|0|1]
+A: fetch next from c
+  A: 1 rows [2|0|1]
+A: close c; deallocate c
+  A: done
+
+## read committed, fast_forward opened, table a row deleted, committed #f73e030f
+A: declare c cursor global fast_forward for select k, v from t
+  A: done
+B: begin tran; delete t where k = 1
+  B: 1 affected
+A: open c
+  A: done
+B: commit
+  B: done
+A: fetch next from c
+  A: 1 rows [2|0|1]
+A: fetch next from c
+  A: 1 rows [3|0|1]
+A: close c; deallocate c
+  A: done
+
+## read committed, fast_forward opened, table a row deleted, rolled back #466edfbd
+A: declare c cursor global fast_forward for select k, v from t
+  A: done
+B: begin tran; delete t where k = 1
+  B: 1 affected
+A: open c
+  A: done
+B: rollback
+  B: done
+A: fetch next from c
+  A: 1 rows [1|0|1]
+A: fetch next from c
+  A: 1 rows [2|0|1]
+A: close c; deallocate c
+  A: done
+
+## read committed snapshot, static opened, table truncated and filled again, committed #00122082
+A: declare c cursor global static for select k, v from t
+  A: done
+B: begin tran; truncate table t; insert t values (1, 1), (2, 1), (3, 1)
+  B: 3 affected
+A: open c
+  A waits
+B: commit
+  A: done
+  B: done
+A: fetch next from c
+  A: 1 rows [1|1|1]
+A: fetch next from c
+  A: 1 rows [2|1|1]
+A: close c; deallocate c
+  A: done
+
+## read committed snapshot, static opened, table truncated and filled again, rolled back #40a7e47c
+A: declare c cursor global static for select k, v from t
+  A: done
+B: begin tran; truncate table t; insert t values (1, 1), (2, 1), (3, 1)
+  B: 3 affected
+A: open c
+  A waits
+B: rollback
+  A: done
+  B: done
+A: fetch next from c
+  A: 1 rows [1|0|1]
+A: fetch next from c
+  A: 1 rows [2|0|1]
+A: close c; deallocate c
+  A: done
+
+## read committed snapshot, static opened, table a column added, committed #d277d756
+A: declare c cursor global static for select k, v from t
+  A: done
+B: begin tran; alter table t add w int null
+  B: done
+A: open c
+  A waits
+B: commit
+  A: Msg 16943 state 4: Could not complete cursor operation because the table schema changed after the cursor was declared.
+  B: done
+A: fetch next from c
+  A: Msg 16917 state 2: Cursor is not open.
+A: fetch next from c
+  A: Msg 16917 state 2: Cursor is not open.
+A: close c; deallocate c
+  A: Msg 16917 state 1: Cursor is not open.
+
+## read committed snapshot, static opened, table a column added, rolled back #411c12d8
+A: declare c cursor global static for select k, v from t
+  A: done
+B: begin tran; alter table t add w int null
+  B: done
+A: open c
+  A waits
+B: rollback
+  A: done
+  B: done
+A: fetch next from c
+  A: 1 rows [1|0|1]
+A: fetch next from c
+  A: 1 rows [2|0|1]
+A: close c; deallocate c
+  A: done
+
+## read committed snapshot, static opened, table a row deleted, committed #6925782e
+A: declare c cursor global static for select k, v from t
+  A: done
+B: begin tran; delete t where k = 1
+  B: 1 affected
+A: open c
+  A: done
+B: commit
+  B: done
+A: fetch next from c
+  A: 1 rows [1|0|1]
+A: fetch next from c
+  A: 1 rows [2|0|1]
+A: close c; deallocate c
+  A: done
+
+## read committed snapshot, static opened, table a row deleted, rolled back #f9b899c9
+A: declare c cursor global static for select k, v from t
+  A: done
+B: begin tran; delete t where k = 1
+  B: 1 affected
+A: open c
+  A: done
+B: rollback
+  B: done
+A: fetch next from c
+  A: 1 rows [1|0|1]
+A: fetch next from c
+  A: 1 rows [2|0|1]
+A: close c; deallocate c
+  A: done
+
+## read committed snapshot, keyset opened, table truncated and filled again, committed #c42e6133
+A: declare c cursor global keyset for select k, v from t
+  A: done
+B: begin tran; truncate table t; insert t values (1, 1), (2, 1), (3, 1)
+  B: 3 affected
+A: open c
+  A waits
+B: commit
+  A: done
+  B: done
+A: fetch next from c
+  A: 1 rows [1|1|1]
+A: fetch next from c
+  A: 1 rows [2|1|1]
+A: close c; deallocate c
+  A: done
+
+## read committed snapshot, keyset opened, table truncated and filled again, rolled back #8d891c80
+A: declare c cursor global keyset for select k, v from t
+  A: done
+B: begin tran; truncate table t; insert t values (1, 1), (2, 1), (3, 1)
+  B: 3 affected
+A: open c
+  A waits
+B: rollback
+  A: done
+  B: done
+A: fetch next from c
+  A: 1 rows [1|0|1]
+A: fetch next from c
+  A: 1 rows [2|0|1]
+A: close c; deallocate c
+  A: done
+
+## read committed snapshot, keyset opened, table a column added, committed #3fe92b50
+A: declare c cursor global keyset for select k, v from t
+  A: done
+B: begin tran; alter table t add w int null
+  B: done
+A: open c
+  A waits
+B: commit
+  A: Msg 16943 state 4: Could not complete cursor operation because the table schema changed after the cursor was declared.
+  B: done
+A: fetch next from c
+  A: Msg 16943 state 4: Could not complete cursor operation because the table schema changed after the cursor was declared.
+A: fetch next from c
+  A: Msg 16943 state 4: Could not complete cursor operation because the table schema changed after the cursor was declared.
+A: close c; deallocate c
+  A: Msg 16917 state 1: Cursor is not open.
+
+## read committed snapshot, keyset opened, table a column added, rolled back #da5b4070
+A: declare c cursor global keyset for select k, v from t
+  A: done
+B: begin tran; alter table t add w int null
+  B: done
+A: open c
+  A waits
+B: rollback
+  A: done
+  B: done
+A: fetch next from c
+  A: 1 rows [1|0|1]
+A: fetch next from c
+  A: 1 rows [2|0|1]
+A: close c; deallocate c
+  A: done
+
+## read committed snapshot, keyset opened, table a row deleted, committed #8ea44b5e
+A: declare c cursor global keyset for select k, v from t
+  A: done
+B: begin tran; delete t where k = 1
+  B: 1 affected
+A: open c
+  A: done
+B: commit
+  B: done
+A: fetch next from c
+  A: 1 rows [0|0|2]
+A: fetch next from c
+  A: 1 rows [2|0|1]
+A: close c; deallocate c
+  A: done
+
+## read committed snapshot, keyset opened, table a row deleted, rolled back #69f048b7
+A: declare c cursor global keyset for select k, v from t
+  A: done
+B: begin tran; delete t where k = 1
+  B: 1 affected
+A: open c
+  A: done
+B: rollback
+  B: done
+A: fetch next from c
+  A: 1 rows [1|0|1]
+A: fetch next from c
+  A: 1 rows [2|0|1]
+A: close c; deallocate c
+  A: done
+
+## read committed snapshot, dynamic opened, table truncated and filled again, committed #114dedda
+A: declare c cursor global dynamic for select k, v from t
+  A: done
+B: begin tran; truncate table t; insert t values (1, 1), (2, 1), (3, 1)
+  B: 3 affected
+A: open c
+  A waits
+B: commit
+  A: done
+  B: done
+A: fetch next from c
+  A: 1 rows [1|1|1]
+A: fetch next from c
+  A: 1 rows [2|1|1]
+A: close c; deallocate c
+  A: done
+
+## read committed snapshot, dynamic opened, table truncated and filled again, rolled back #ada97ef7
+A: declare c cursor global dynamic for select k, v from t
+  A: done
+B: begin tran; truncate table t; insert t values (1, 1), (2, 1), (3, 1)
+  B: 3 affected
+A: open c
+  A waits
+B: rollback
+  A: done
+  B: done
+A: fetch next from c
+  A: 1 rows [1|0|1]
+A: fetch next from c
+  A: 1 rows [2|0|1]
+A: close c; deallocate c
+  A: done
+
+## read committed snapshot, dynamic opened, table a column added, committed #7121d734
+A: declare c cursor global dynamic for select k, v from t
+  A: done
+B: begin tran; alter table t add w int null
+  B: done
+A: open c
+  A waits
+B: commit
+  A: Msg 16943 state 4: Could not complete cursor operation because the table schema changed after the cursor was declared.
+  B: done
+A: fetch next from c
+  A: Msg 16943 state 4: Could not complete cursor operation because the table schema changed after the cursor was declared.
+A: fetch next from c
+  A: Msg 16943 state 4: Could not complete cursor operation because the table schema changed after the cursor was declared.
+A: close c; deallocate c
+  A: Msg 16917 state 1: Cursor is not open.
+
+## read committed snapshot, dynamic opened, table a column added, rolled back #ba2adc70
+A: declare c cursor global dynamic for select k, v from t
+  A: done
+B: begin tran; alter table t add w int null
+  B: done
+A: open c
+  A waits
+B: rollback
+  A: done
+  B: done
+A: fetch next from c
+  A: 1 rows [1|0|1]
+A: fetch next from c
+  A: 1 rows [2|0|1]
+A: close c; deallocate c
+  A: done
+
+## read committed snapshot, dynamic opened, table a row deleted, committed #99bb7973
+A: declare c cursor global dynamic for select k, v from t
+  A: done
+B: begin tran; delete t where k = 1
+  B: 1 affected
+A: open c
+  A: done
+B: commit
+  B: done
+A: fetch next from c
+  A: 1 rows [2|0|1]
+A: fetch next from c
+  A: 1 rows [3|0|1]
+A: close c; deallocate c
+  A: done
+
+## read committed snapshot, dynamic opened, table a row deleted, rolled back #77ac1d11
+A: declare c cursor global dynamic for select k, v from t
+  A: done
+B: begin tran; delete t where k = 1
+  B: 1 affected
+A: open c
+  A: done
+B: rollback
+  B: done
+A: fetch next from c
+  A: 1 rows [1|0|1]
+A: fetch next from c
+  A: 1 rows [2|0|1]
+A: close c; deallocate c
+  A: done
+
+## read committed snapshot, fast_forward opened, table truncated and filled again, committed #a9463d47
+A: declare c cursor global fast_forward for select k, v from t
+  A: done
+B: begin tran; truncate table t; insert t values (1, 1), (2, 1), (3, 1)
+  B: 3 affected
+A: open c
+  A waits
+B: commit
+  A: done
+  B: done
+A: fetch next from c
+  A: 1 rows [1|1|1]
+A: fetch next from c
+  A: 1 rows [2|1|1]
+A: close c; deallocate c
+  A: done
+
+## read committed snapshot, fast_forward opened, table truncated and filled again, rolled back #b432fab6
+A: declare c cursor global fast_forward for select k, v from t
+  A: done
+B: begin tran; truncate table t; insert t values (1, 1), (2, 1), (3, 1)
+  B: 3 affected
+A: open c
+  A waits
+B: rollback
+  A: done
+  B: done
+A: fetch next from c
+  A: 1 rows [1|0|1]
+A: fetch next from c
+  A: 1 rows [2|0|1]
+A: close c; deallocate c
+  A: done
+
+## read committed snapshot, fast_forward opened, table a column added, committed #2e036b11
+A: declare c cursor global fast_forward for select k, v from t
+  A: done
+B: begin tran; alter table t add w int null
+  B: done
+A: open c
+  A waits
+B: commit
+  A: Msg 16943 state 4: Could not complete cursor operation because the table schema changed after the cursor was declared.
+  B: done
+A: fetch next from c
+  A: Msg 16943 state 4: Could not complete cursor operation because the table schema changed after the cursor was declared.
+A: fetch next from c
+  A: Msg 16943 state 4: Could not complete cursor operation because the table schema changed after the cursor was declared.
+A: close c; deallocate c
+  A: Msg 16917 state 1: Cursor is not open.
+
+## read committed snapshot, fast_forward opened, table a column added, rolled back #8f21cdfd
+A: declare c cursor global fast_forward for select k, v from t
+  A: done
+B: begin tran; alter table t add w int null
+  B: done
+A: open c
+  A waits
+B: rollback
+  A: done
+  B: done
+A: fetch next from c
+  A: 1 rows [1|0|1]
+A: fetch next from c
+  A: 1 rows [2|0|1]
+A: close c; deallocate c
+  A: done
+
+## read committed snapshot, fast_forward opened, table a row deleted, committed #e7c094ec
+A: declare c cursor global fast_forward for select k, v from t
+  A: done
+B: begin tran; delete t where k = 1
+  B: 1 affected
+A: open c
+  A: done
+B: commit
+  B: done
+A: fetch next from c
+  A: 1 rows [2|0|1]
+A: fetch next from c
+  A: 1 rows [3|0|1]
+A: close c; deallocate c
+  A: done
+
+## read committed snapshot, fast_forward opened, table a row deleted, rolled back #71ab07ba
+A: declare c cursor global fast_forward for select k, v from t
+  A: done
+B: begin tran; delete t where k = 1
+  B: 1 affected
+A: open c
+  A: done
+B: rollback
+  B: done
+A: fetch next from c
+  A: 1 rows [1|0|1]
+A: fetch next from c
+  A: 1 rows [2|0|1]
+A: close c; deallocate c
+  A: done
+
+## read committed, static fetched from, table truncated and filled again, committed #ba67a2c3
+A: declare c cursor global static for select k, v from t; open c; fetch next from c
+  A: 1 rows [1|0|1]
+B: begin tran; truncate table t; insert t values (1, 1), (2, 1), (3, 1)
+  B: 3 affected
+A: fetch next from c
+  A: 1 rows [2|0|1]
+B: commit
+  B: done
+A: fetch next from c
+  A: 1 rows [3|0|1]
+A: close c; deallocate c
+  A: done
+
+## read committed, static fetched from, table truncated and filled again, rolled back #c0527f34
+A: declare c cursor global static for select k, v from t; open c; fetch next from c
+  A: 1 rows [1|0|1]
+B: begin tran; truncate table t; insert t values (1, 1), (2, 1), (3, 1)
+  B: 3 affected
+A: fetch next from c
+  A: 1 rows [2|0|1]
+B: rollback
+  B: done
+A: fetch next from c
+  A: 1 rows [3|0|1]
+A: close c; deallocate c
+  A: done
+
+## read committed, static fetched from, table a column added, committed #9089bc7e
+A: declare c cursor global static for select k, v from t; open c; fetch next from c
+  A: 1 rows [1|0|1]
+B: begin tran; alter table t add w int null
+  B: done
+A: fetch next from c
+  A: 1 rows [2|0|1]
+B: commit
+  B: done
+A: fetch next from c
+  A: 1 rows [3|0|1]
+A: close c; deallocate c
+  A: done
+
+## read committed, static fetched from, table a column added, rolled back #1b4985fa
+A: declare c cursor global static for select k, v from t; open c; fetch next from c
+  A: 1 rows [1|0|1]
+B: begin tran; alter table t add w int null
+  B: done
+A: fetch next from c
+  A: 1 rows [2|0|1]
+B: rollback
+  B: done
+A: fetch next from c
+  A: 1 rows [3|0|1]
+A: close c; deallocate c
+  A: done
+
+## read committed, static fetched from, table a row deleted, committed #7a8601d0
+A: declare c cursor global static for select k, v from t; open c; fetch next from c
+  A: 1 rows [1|0|1]
+B: begin tran; delete t where k = 1
+  B: 1 affected
+A: fetch next from c
+  A: 1 rows [2|0|1]
+B: commit
+  B: done
+A: fetch next from c
+  A: 1 rows [3|0|1]
+A: close c; deallocate c
+  A: done
+
+## read committed, static fetched from, table a row deleted, rolled back #a1bf2323
+A: declare c cursor global static for select k, v from t; open c; fetch next from c
+  A: 1 rows [1|0|1]
+B: begin tran; delete t where k = 1
+  B: 1 affected
+A: fetch next from c
+  A: 1 rows [2|0|1]
+B: rollback
+  B: done
+A: fetch next from c
+  A: 1 rows [3|0|1]
+A: close c; deallocate c
+  A: done
+
+## read committed, keyset fetched from, table truncated and filled again, committed #9266f59d
+A: declare c cursor global keyset for select k, v from t; open c; fetch next from c
+  A: 1 rows [1|0|1]
+B: begin tran; truncate table t; insert t values (1, 1), (2, 1), (3, 1)
+  B: 3 affected
+A: fetch next from c
+  A waits
+B: commit
+  A: 1 rows [2|1|1]
+  B: done
+A: fetch next from c
+  A: 1 rows [3|1|1]
+A: close c; deallocate c
+  A: done
+
+## read committed, keyset fetched from, table truncated and filled again, rolled back #00f68e4d
+A: declare c cursor global keyset for select k, v from t; open c; fetch next from c
+  A: 1 rows [1|0|1]
+B: begin tran; truncate table t; insert t values (1, 1), (2, 1), (3, 1)
+  B: 3 affected
+A: fetch next from c
+  A waits
+B: rollback
+  A: 1 rows [2|0|1]
+  B: done
+A: fetch next from c
+  A: 1 rows [3|0|1]
+A: close c; deallocate c
+  A: done
+
+## read committed, keyset fetched from, table a column added, committed #283f88d6
+A: declare c cursor global keyset for select k, v from t; open c; fetch next from c
+  A: 1 rows [1|0|1]
+B: begin tran; alter table t add w int null
+  B: done
+A: fetch next from c
+  A waits
+B: commit
+  A: Msg 16943 state 4: Could not complete cursor operation because the table schema changed after the cursor was declared.
+  B: done
+A: fetch next from c
+  A: Msg 16943 state 4: Could not complete cursor operation because the table schema changed after the cursor was declared.
+A: close c; deallocate c
+  A: done
+
+## read committed, keyset fetched from, table a column added, rolled back #ad33161e
+A: declare c cursor global keyset for select k, v from t; open c; fetch next from c
+  A: 1 rows [1|0|1]
+B: begin tran; alter table t add w int null
+  B: done
+A: fetch next from c
+  A waits
+B: rollback
+  A: 1 rows [2|0|1]
+  B: done
+A: fetch next from c
+  A: 1 rows [3|0|1]
+A: close c; deallocate c
+  A: done
+
+## read committed, keyset fetched from, table a row deleted, committed #c6ca5509
+A: declare c cursor global keyset for select k, v from t; open c; fetch next from c
+  A: 1 rows [1|0|1]
+B: begin tran; delete t where k = 1
+  B: 1 affected
+A: fetch next from c
+  A: 1 rows [2|0|1]
+B: commit
+  B: done
+A: fetch next from c
+  A: 1 rows [3|0|1]
+A: close c; deallocate c
+  A: done
+
+## read committed, keyset fetched from, table a row deleted, rolled back #d6bcf7d5
+A: declare c cursor global keyset for select k, v from t; open c; fetch next from c
+  A: 1 rows [1|0|1]
+B: begin tran; delete t where k = 1
+  B: 1 affected
+A: fetch next from c
+  A: 1 rows [2|0|1]
+B: rollback
+  B: done
+A: fetch next from c
+  A: 1 rows [3|0|1]
+A: close c; deallocate c
+  A: done
+
+## read committed, dynamic fetched from, table truncated and filled again, committed #4245be1d
+A: declare c cursor global dynamic for select k, v from t; open c; fetch next from c
+  A: 1 rows [1|0|1]
+B: begin tran; truncate table t; insert t values (1, 1), (2, 1), (3, 1)
+  B: 3 affected
+A: fetch next from c
+  A waits
+B: commit
+  A: 1 rows [2|1|1]
+  B: done
+A: fetch next from c
+  A: 1 rows [3|1|1]
+A: close c; deallocate c
+  A: done
+
+## read committed, dynamic fetched from, table truncated and filled again, rolled back #bee5dc5e
+A: declare c cursor global dynamic for select k, v from t; open c; fetch next from c
+  A: 1 rows [1|0|1]
+B: begin tran; truncate table t; insert t values (1, 1), (2, 1), (3, 1)
+  B: 3 affected
+A: fetch next from c
+  A waits
+B: rollback
+  A: 1 rows [2|0|1]
+  B: done
+A: fetch next from c
+  A: 1 rows [3|0|1]
+A: close c; deallocate c
+  A: done
+
+## read committed, dynamic fetched from, table a column added, committed #7529472a
+A: declare c cursor global dynamic for select k, v from t; open c; fetch next from c
+  A: 1 rows [1|0|1]
+B: begin tran; alter table t add w int null
+  B: done
+A: fetch next from c
+  A waits
+B: commit
+  A: Msg 16943 state 4: Could not complete cursor operation because the table schema changed after the cursor was declared.
+  B: done
+A: fetch next from c
+  A: Msg 16943 state 4: Could not complete cursor operation because the table schema changed after the cursor was declared.
+A: close c; deallocate c
+  A: done
+
+## read committed, dynamic fetched from, table a column added, rolled back #91257f0c
+A: declare c cursor global dynamic for select k, v from t; open c; fetch next from c
+  A: 1 rows [1|0|1]
+B: begin tran; alter table t add w int null
+  B: done
+A: fetch next from c
+  A waits
+B: rollback
+  A: 1 rows [2|0|1]
+  B: done
+A: fetch next from c
+  A: 1 rows [3|0|1]
+A: close c; deallocate c
+  A: done
+
+## read committed, dynamic fetched from, table a row deleted, committed #6d79e1fd
+A: declare c cursor global dynamic for select k, v from t; open c; fetch next from c
+  A: 1 rows [1|0|1]
+B: begin tran; delete t where k = 1
+  B: 1 affected
+A: fetch next from c
+  A waits
+B: commit
+  A: 1 rows [2|0|1]
+  B: done
+A: fetch next from c
+  A: 1 rows [3|0|1]
+A: close c; deallocate c
+  A: done
+
+## read committed, dynamic fetched from, table a row deleted, rolled back #5485cfab
+A: declare c cursor global dynamic for select k, v from t; open c; fetch next from c
+  A: 1 rows [1|0|1]
+B: begin tran; delete t where k = 1
+  B: 1 affected
+A: fetch next from c
+  A waits
+B: rollback
+  A: 1 rows [2|0|1]
+  B: done
+A: fetch next from c
+  A: 1 rows [3|0|1]
+A: close c; deallocate c
+  A: done
+
+## read committed, fast_forward fetched from, table truncated and filled again, committed #6e52fb7c
+A: declare c cursor global fast_forward for select k, v from t; open c; fetch next from c
+  A: 1 rows [1|0|1]
+B: begin tran; truncate table t; insert t values (1, 1), (2, 1), (3, 1)
+  B: 3 affected
+A: fetch next from c
+  A waits
+B: commit
+  A: 1 rows [2|1|1]
+  B: done
+A: fetch next from c
+  A: 1 rows [3|1|1]
+A: close c; deallocate c
+  A: done
+
+## read committed, fast_forward fetched from, table truncated and filled again, rolled back #1da35c11
+A: declare c cursor global fast_forward for select k, v from t; open c; fetch next from c
+  A: 1 rows [1|0|1]
+B: begin tran; truncate table t; insert t values (1, 1), (2, 1), (3, 1)
+  B: 3 affected
+A: fetch next from c
+  A waits
+B: rollback
+  A: 1 rows [2|0|1]
+  B: done
+A: fetch next from c
+  A: 1 rows [3|0|1]
+A: close c; deallocate c
+  A: done
+
+## read committed, fast_forward fetched from, table a column added, committed #e4bf9240
+A: declare c cursor global fast_forward for select k, v from t; open c; fetch next from c
+  A: 1 rows [1|0|1]
+B: begin tran; alter table t add w int null
+  B: done
+A: fetch next from c
+  A waits
+B: commit
+  A: Msg 16943 state 4: Could not complete cursor operation because the table schema changed after the cursor was declared.
+  B: done
+A: fetch next from c
+  A: Msg 16943 state 4: Could not complete cursor operation because the table schema changed after the cursor was declared.
+A: close c; deallocate c
+  A: done
+
+## read committed, fast_forward fetched from, table a column added, rolled back #eea8c33e
+A: declare c cursor global fast_forward for select k, v from t; open c; fetch next from c
+  A: 1 rows [1|0|1]
+B: begin tran; alter table t add w int null
+  B: done
+A: fetch next from c
+  A waits
+B: rollback
+  A: 1 rows [2|0|1]
+  B: done
+A: fetch next from c
+  A: 1 rows [3|0|1]
+A: close c; deallocate c
+  A: done
+
+## read committed, fast_forward fetched from, table a row deleted, committed #094d0775
+A: declare c cursor global fast_forward for select k, v from t; open c; fetch next from c
+  A: 1 rows [1|0|1]
+B: begin tran; delete t where k = 1
+  B: 1 affected
+A: fetch next from c
+  A waits
+B: commit
+  A: 1 rows [2|0|1]
+  B: done
+A: fetch next from c
+  A: 1 rows [3|0|1]
+A: close c; deallocate c
+  A: done
+
+## read committed, fast_forward fetched from, table a row deleted, rolled back #05f53c5a
+A: declare c cursor global fast_forward for select k, v from t; open c; fetch next from c
+  A: 1 rows [1|0|1]
+B: begin tran; delete t where k = 1
+  B: 1 affected
+A: fetch next from c
+  A waits
+B: rollback
+  A: 1 rows [2|0|1]
+  B: done
+A: fetch next from c
+  A: 1 rows [3|0|1]
+A: close c; deallocate c
+  A: done
+
+## read committed snapshot, static fetched from, table truncated and filled again, committed #2654bdd9
+A: declare c cursor global static for select k, v from t; open c; fetch next from c
+  A: 1 rows [1|0|1]
+B: begin tran; truncate table t; insert t values (1, 1), (2, 1), (3, 1)
+  B: 3 affected
+A: fetch next from c
+  A: 1 rows [2|0|1]
+B: commit
+  B: done
+A: fetch next from c
+  A: 1 rows [3|0|1]
+A: close c; deallocate c
+  A: done
+
+## read committed snapshot, static fetched from, table truncated and filled again, rolled back #896a5b08
+A: declare c cursor global static for select k, v from t; open c; fetch next from c
+  A: 1 rows [1|0|1]
+B: begin tran; truncate table t; insert t values (1, 1), (2, 1), (3, 1)
+  B: 3 affected
+A: fetch next from c
+  A: 1 rows [2|0|1]
+B: rollback
+  B: done
+A: fetch next from c
+  A: 1 rows [3|0|1]
+A: close c; deallocate c
+  A: done
+
+## read committed snapshot, static fetched from, table a column added, committed #8e1ee211
+A: declare c cursor global static for select k, v from t; open c; fetch next from c
+  A: 1 rows [1|0|1]
+B: begin tran; alter table t add w int null
+  B: done
+A: fetch next from c
+  A: 1 rows [2|0|1]
+B: commit
+  B: done
+A: fetch next from c
+  A: 1 rows [3|0|1]
+A: close c; deallocate c
+  A: done
+
+## read committed snapshot, static fetched from, table a column added, rolled back #3aa617d7
+A: declare c cursor global static for select k, v from t; open c; fetch next from c
+  A: 1 rows [1|0|1]
+B: begin tran; alter table t add w int null
+  B: done
+A: fetch next from c
+  A: 1 rows [2|0|1]
+B: rollback
+  B: done
+A: fetch next from c
+  A: 1 rows [3|0|1]
+A: close c; deallocate c
+  A: done
+
+## read committed snapshot, static fetched from, table a row deleted, committed #43a60a6f
+A: declare c cursor global static for select k, v from t; open c; fetch next from c
+  A: 1 rows [1|0|1]
+B: begin tran; delete t where k = 1
+  B: 1 affected
+A: fetch next from c
+  A: 1 rows [2|0|1]
+B: commit
+  B: done
+A: fetch next from c
+  A: 1 rows [3|0|1]
+A: close c; deallocate c
+  A: done
+
+## read committed snapshot, static fetched from, table a row deleted, rolled back #5821e21b
+A: declare c cursor global static for select k, v from t; open c; fetch next from c
+  A: 1 rows [1|0|1]
+B: begin tran; delete t where k = 1
+  B: 1 affected
+A: fetch next from c
+  A: 1 rows [2|0|1]
+B: rollback
+  B: done
+A: fetch next from c
+  A: 1 rows [3|0|1]
+A: close c; deallocate c
+  A: done
+
+## read committed snapshot, keyset fetched from, table truncated and filled again, committed #d9214fc9
+A: declare c cursor global keyset for select k, v from t; open c; fetch next from c
+  A: 1 rows [1|0|1]
+B: begin tran; truncate table t; insert t values (1, 1), (2, 1), (3, 1)
+  B: 3 affected
+A: fetch next from c
+  A waits
+B: commit
+  A: 1 rows [2|1|1]
+  B: done
+A: fetch next from c
+  A: 1 rows [3|1|1]
+A: close c; deallocate c
+  A: done
+
+## read committed snapshot, keyset fetched from, table truncated and filled again, rolled back #c2bd4c68
+A: declare c cursor global keyset for select k, v from t; open c; fetch next from c
+  A: 1 rows [1|0|1]
+B: begin tran; truncate table t; insert t values (1, 1), (2, 1), (3, 1)
+  B: 3 affected
+A: fetch next from c
+  A waits
+B: rollback
+  A: 1 rows [2|0|1]
+  B: done
+A: fetch next from c
+  A: 1 rows [3|0|1]
+A: close c; deallocate c
+  A: done
+
+## read committed snapshot, keyset fetched from, table a column added, committed #3d1349ae
+A: declare c cursor global keyset for select k, v from t; open c; fetch next from c
+  A: 1 rows [1|0|1]
+B: begin tran; alter table t add w int null
+  B: done
+A: fetch next from c
+  A waits
+B: commit
+  A: Msg 16943 state 4: Could not complete cursor operation because the table schema changed after the cursor was declared.
+  B: done
+A: fetch next from c
+  A: Msg 16943 state 4: Could not complete cursor operation because the table schema changed after the cursor was declared.
+A: close c; deallocate c
+  A: done
+
+## read committed snapshot, keyset fetched from, table a column added, rolled back #b3f74fe1
+A: declare c cursor global keyset for select k, v from t; open c; fetch next from c
+  A: 1 rows [1|0|1]
+B: begin tran; alter table t add w int null
+  B: done
+A: fetch next from c
+  A waits
+B: rollback
+  A: 1 rows [2|0|1]
+  B: done
+A: fetch next from c
+  A: 1 rows [3|0|1]
+A: close c; deallocate c
+  A: done
+
+## read committed snapshot, keyset fetched from, table a row deleted, committed #e8ef8bb4
+A: declare c cursor global keyset for select k, v from t; open c; fetch next from c
+  A: 1 rows [1|0|1]
+B: begin tran; delete t where k = 1
+  B: 1 affected
+A: fetch next from c
+  A: 1 rows [2|0|1]
+B: commit
+  B: done
+A: fetch next from c
+  A: 1 rows [3|0|1]
+A: close c; deallocate c
+  A: done
+
+## read committed snapshot, keyset fetched from, table a row deleted, rolled back #f95a88fb
+A: declare c cursor global keyset for select k, v from t; open c; fetch next from c
+  A: 1 rows [1|0|1]
+B: begin tran; delete t where k = 1
+  B: 1 affected
+A: fetch next from c
+  A: 1 rows [2|0|1]
+B: rollback
+  B: done
+A: fetch next from c
+  A: 1 rows [3|0|1]
+A: close c; deallocate c
+  A: done
+
+## read committed snapshot, dynamic fetched from, table truncated and filled again, committed #67093dc8
+A: declare c cursor global dynamic for select k, v from t; open c; fetch next from c
+  A: 1 rows [1|0|1]
+B: begin tran; truncate table t; insert t values (1, 1), (2, 1), (3, 1)
+  B: 3 affected
+A: fetch next from c
+  A waits
+B: commit
+  A: 1 rows [2|1|1]
+  B: done
+A: fetch next from c
+  A: 1 rows [3|1|1]
+A: close c; deallocate c
+  A: done
+
+## read committed snapshot, dynamic fetched from, table truncated and filled again, rolled back #826453ba
+A: declare c cursor global dynamic for select k, v from t; open c; fetch next from c
+  A: 1 rows [1|0|1]
+B: begin tran; truncate table t; insert t values (1, 1), (2, 1), (3, 1)
+  B: 3 affected
+A: fetch next from c
+  A waits
+B: rollback
+  A: 1 rows [2|0|1]
+  B: done
+A: fetch next from c
+  A: 1 rows [3|0|1]
+A: close c; deallocate c
+  A: done
+
+## read committed snapshot, dynamic fetched from, table a column added, committed #66df748f
+A: declare c cursor global dynamic for select k, v from t; open c; fetch next from c
+  A: 1 rows [1|0|1]
+B: begin tran; alter table t add w int null
+  B: done
+A: fetch next from c
+  A waits
+B: commit
+  A: Msg 16943 state 4: Could not complete cursor operation because the table schema changed after the cursor was declared.
+  B: done
+A: fetch next from c
+  A: Msg 16943 state 4: Could not complete cursor operation because the table schema changed after the cursor was declared.
+A: close c; deallocate c
+  A: done
+
+## read committed snapshot, dynamic fetched from, table a column added, rolled back #07130ee0
+A: declare c cursor global dynamic for select k, v from t; open c; fetch next from c
+  A: 1 rows [1|0|1]
+B: begin tran; alter table t add w int null
+  B: done
+A: fetch next from c
+  A waits
+B: rollback
+  A: 1 rows [2|0|1]
+  B: done
+A: fetch next from c
+  A: 1 rows [3|0|1]
+A: close c; deallocate c
+  A: done
+
+## read committed snapshot, dynamic fetched from, table a row deleted, committed #2fe97fe3
+A: declare c cursor global dynamic for select k, v from t; open c; fetch next from c
+  A: 1 rows [1|0|1]
+B: begin tran; delete t where k = 1
+  B: 1 affected
+A: fetch next from c
+  A: 1 rows [2|0|1]
+B: commit
+  B: done
+A: fetch next from c
+  A: 1 rows [3|0|1]
+A: close c; deallocate c
+  A: done
+
+## read committed snapshot, dynamic fetched from, table a row deleted, rolled back #ca3d2c43
+A: declare c cursor global dynamic for select k, v from t; open c; fetch next from c
+  A: 1 rows [1|0|1]
+B: begin tran; delete t where k = 1
+  B: 1 affected
+A: fetch next from c
+  A: 1 rows [2|0|1]
+B: rollback
+  B: done
+A: fetch next from c
+  A: 1 rows [3|0|1]
+A: close c; deallocate c
+  A: done
+
+## read committed snapshot, fast_forward fetched from, table truncated and filled again, committed #fd58a09b
+A: declare c cursor global fast_forward for select k, v from t; open c; fetch next from c
+  A: 1 rows [1|0|1]
+B: begin tran; truncate table t; insert t values (1, 1), (2, 1), (3, 1)
+  B: 3 affected
+A: fetch next from c
+  A waits
+B: commit
+  A: 1 rows [2|1|1]
+  B: done
+A: fetch next from c
+  A: 1 rows [3|1|1]
+A: close c; deallocate c
+  A: done
+
+## read committed snapshot, fast_forward fetched from, table truncated and filled again, rolled back #54d4ff9f
+A: declare c cursor global fast_forward for select k, v from t; open c; fetch next from c
+  A: 1 rows [1|0|1]
+B: begin tran; truncate table t; insert t values (1, 1), (2, 1), (3, 1)
+  B: 3 affected
+A: fetch next from c
+  A waits
+B: rollback
+  A: 1 rows [2|0|1]
+  B: done
+A: fetch next from c
+  A: 1 rows [3|0|1]
+A: close c; deallocate c
+  A: done
+
+## read committed snapshot, fast_forward fetched from, table a column added, committed #c68b7fbf
+A: declare c cursor global fast_forward for select k, v from t; open c; fetch next from c
+  A: 1 rows [1|0|1]
+B: begin tran; alter table t add w int null
+  B: done
+A: fetch next from c
+  A waits
+B: commit
+  A: Msg 16943 state 4: Could not complete cursor operation because the table schema changed after the cursor was declared.
+  B: done
+A: fetch next from c
+  A: Msg 16943 state 4: Could not complete cursor operation because the table schema changed after the cursor was declared.
+A: close c; deallocate c
+  A: done
+
+## read committed snapshot, fast_forward fetched from, table a column added, rolled back #2051ecbd
+A: declare c cursor global fast_forward for select k, v from t; open c; fetch next from c
+  A: 1 rows [1|0|1]
+B: begin tran; alter table t add w int null
+  B: done
+A: fetch next from c
+  A waits
+B: rollback
+  A: 1 rows [2|0|1]
+  B: done
+A: fetch next from c
+  A: 1 rows [3|0|1]
+A: close c; deallocate c
+  A: done
+
+## read committed snapshot, fast_forward fetched from, table a row deleted, committed #218ae0f5
+A: declare c cursor global fast_forward for select k, v from t; open c; fetch next from c
+  A: 1 rows [1|0|1]
+B: begin tran; delete t where k = 1
+  B: 1 affected
+A: fetch next from c
+  A: 1 rows [2|0|1]
+B: commit
+  B: done
+A: fetch next from c
+  A: 1 rows [3|0|1]
+A: close c; deallocate c
+  A: done
+
+## read committed snapshot, fast_forward fetched from, table a row deleted, rolled back #d3f777b6
+A: declare c cursor global fast_forward for select k, v from t; open c; fetch next from c
+  A: 1 rows [1|0|1]
+B: begin tran; delete t where k = 1
+  B: 1 affected
+A: fetch next from c
+  A: 1 rows [2|0|1]
+B: rollback
+  B: done
+A: fetch next from c
+  A: 1 rows [3|0|1]
+A: close c; deallocate c
+  A: done
+

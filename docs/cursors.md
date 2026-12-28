@@ -250,7 +250,9 @@ An API server cursor's FORWARD_ONLY READ_ONLY request keeps its own negotiation 
   That row goes into INTO variables as well as into the result set (probed 2026-09-25).
 - `@@FETCH_STATUS`: `0` success, `-1` past end / no row, `-2` keyset member deleted; a fetch that fails — a direction refused, a row whose projection raises — reads `-1` (probed 2026-10-02).
 - `@@CURSOR_ROWS` reads 0 once a `CLOSE` or `DEALLOCATE` ran (probed 2026-10-02).
-- **A table redefined since the cursor opened** — a column added or dropped, an index created — fails a KEYSET, DYNAMIC or FAST_FORWARD cursor's next fetch with **Msg 16943** state 4, while a STATIC cursor reads on from the rows it copied (probed 2026-10-03 against SQL Server 2025).
+- **A table redefined since the DECLARE** — a column added, dropped or renamed, an index created, a statistic dropped, a foreign key put on it, `sp_recompile`, the table renamed or dropped, even if made again — or a view or function the query names altered fails the OPEN of any cursor with **Msg 16943** state 4, and each later fetch of a KEYSET, DYNAMIC or FAST_FORWARD one, while an open STATIC cursor reads on from the rows it copied (probed 2026-10-03 and 2026-12-28 against SQL Server 2025).
+  A TRUNCATE is no redefinition, nor is a change that was rolled back, a statement that failed, a REORGANIZE, or one that found nothing to change: the cursor opens, or fetches on, over the rows there are, a KEYSET's members found again by their keys.
+  OPEN and each fetch but a STATIC one hold their tables' definitions as a SELECT does, so either waits for a session with such a change open, under `READ_COMMITTED_SNAPSHOT` too, where the reads take no other lock (`Cursor.HoldTables`; `tools/concurrency`, `cursor-definitions`).
   The cursor notes each table's `HeapTable.DefinitionVersion` as it opens; a fetch once decoded rows in the new layout with the old one and failed outside any SQL error.
 
 ## WHERE CURRENT OF
