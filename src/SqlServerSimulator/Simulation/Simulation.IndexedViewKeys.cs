@@ -24,9 +24,23 @@ partial class Simulation
         if (table.DependentIndexedViews.IsEmpty)
             return;
         var writes = batch.IndexedViewWrites ??= new(ReferenceEqualityComparer.Instance);
-        if (!writes.TryGetValue(table, out var rows))
-            writes[table] = rows = [];
-        rows[address] = (rows.TryGetValue(address, out var noted) ? noted.Before : before, after);
+        if (!writes.TryGetValue(table, out var written))
+            writes[table] = written = new();
+        written.Rows[address] = (written.Rows.TryGetValue(address, out var noted) ? noted.Before : before, after);
+    }
+
+    /// <summary>
+    /// Notes that the running statement assigned the columns at
+    /// <paramref name="ordinals"/> in <paramref name="rows"/> rows of
+    /// <paramref name="table"/>, which it has written: for the table's
+    /// statistics, and for its indexed views, one that reads such a column
+    /// being touched whether or not a value changed.
+    /// </summary>
+    private static void NoteColumnsAssigned(BatchContext batch, HeapTable table, IReadOnlyList<int> ordinals, int rows)
+    {
+        table.NoteColumnsUpdated(ordinals, rows);
+        if (batch.IndexedViewWrites?.GetValueOrDefault(table) is { } written)
+            written.AssignedColumns.UnionWith(ordinals);
     }
 
     /// <summary>
@@ -53,17 +67,22 @@ partial class Simulation
         }
     }
 
-    private void JudgeIndexedView(BatchContext batch, View view, Dictionary<HeapTable, Dictionary<(int Page, int Slot), (SqlValue[]? Before, SqlValue[]? After)>> writes)
+    private void JudgeIndexedView(BatchContext batch, View view, Dictionary<HeapTable, IndexedViewTableWrites> noted)
     {
         var indexes = view.Indexes.FindAll(static index => index is { IsUnique: true, IsDisabled: false });
         if (indexes.Length == 0)
             return;
         List<HeapTable> written = [];
-        foreach (var (table, _) in writes)
+        var writes = new Dictionary<HeapTable, Dictionary<(int Page, int Slot), (SqlValue[]? Before, SqlValue[]? After)>>(ReferenceEqualityComparer.Instance);
+        foreach (var (table, tableWrites) in noted)
         {
-            if (Array.IndexOf(view.ReferencedBaseTables, table) >= 0)
-                written.Add(table);
+            if (Array.IndexOf(view.ReferencedBaseTables, table) < 0 || tableWrites.Touching(view, table) is not { Count: > 0 } touching)
+                continue;
+            written.Add(table);
+            writes[table] = touching;
         }
+        if (written.Count == 0)
+            return;
 
         // One table's rows show in the view as its body over them alone does,
         // but for a group's values, of which they are a part.
@@ -83,12 +102,18 @@ partial class Simulation
                 _ = this.ViewRows(batch, view, table, writes[table], static row => row.After);
                 _ = this.ViewRows(batch, view, table, writes[table], static row => row.Before);
             }
-            (schema, given, taken) = this.ViewAroundWrites(batch, view, writes);
+            (schema, given, taken, var untouched) = this.ViewAroundWrites(batch, view, writes);
+            // Those alone that come of a row written.
+            RemoveRowsOf(untouched, given);
+            RemoveRowsOf(untouched, taken);
         }
-        CancelRowsInBoth(given, taken);
         if (given.Count + taken.Count == 0)
             return;
 
+        // The key of a row given and taken alike too, which no longer comes of
+        // the rows it did: a reader of what it came from before one table's
+        // commit is seen and after another's would miss it, as real, too, locks
+        // the key (probed 2026-12-28 against SQL Server 2025).
         var keyed = Array.FindAll(indexes, index => !HoldsGroupValue(view, index));
         LockViewKeys(batch, view, keyed, schema, [.. given, .. taken]);
         var valued = Array.FindAll(indexes, index => HoldsGroupValue(view, index));
@@ -96,7 +121,7 @@ partial class Simulation
         {
             // Nobody else settles a change of these groups any more, so what
             // they came from and to is there to read.
-            var (_, after, before) = this.ViewAroundWrites(batch, view, writes);
+            var (_, after, before, _) = this.ViewAroundWrites(batch, view, writes);
             var groups = new HashSet<SqlValueKey>();
             var clustered = view.Indexes.Find(static index => index.IsClustered)!;
             foreach (var row in given.Concat(taken))
@@ -106,12 +131,13 @@ partial class Simulation
             CancelRowsInBoth(given, taken);
             LockViewKeys(batch, view, valued, schema, [.. given, .. taken]);
         }
+        CancelRowsInBoth(given, taken);
         if (given.Count == 0)
             return;
 
         // The keys given are the statement's alone by now: whoever else is about
         // to give the view one, or take one away, waits to be judged.
-        var (_, rows, _) = this.ViewAroundWrites(batch, view, undoing: null);
+        var (_, rows, _, _) = this.ViewAroundWrites(batch, view, undoing: null);
         foreach (var index in indexes)
         {
             var counts = new Dictionary<SqlValueKey, int>();
@@ -153,14 +179,15 @@ partial class Simulation
     /// <summary>
     /// The view's rows over what is committed and the transaction's own, after
     /// the writes of <paramref name="undoing"/>, the statement's, and, given
-    /// those, before them. A row another session is writing counts as it last was
+    /// those, before them and without the rows written, which leaves those of
+    /// the view's that come of none. A row another session is writing counts as it last was
     /// committed: read as it stands, one deleted but not judged yet left its key
     /// for the taking, and a rollback then brought it back beside the taker's.
-    /// Both come of one reading of each table: a row another session committed
+    /// All come of one reading of each table: a row another session committed
     /// between two, alike one the statement gives the view, would have cancelled
     /// it out of what is judged.
     /// </summary>
-    private (SqlType[] Schema, List<byte[]> After, List<byte[]> Before) ViewAroundWrites(
+    private (SqlType[] Schema, List<byte[]> After, List<byte[]> Before, List<byte[]> Untouched) ViewAroundWrites(
         BatchContext batch, View view, Dictionary<HeapTable, Dictionary<(int Page, int Slot), (SqlValue[]? Before, SqlValue[]? After)>>? undoing)
     {
         // A table nobody else writes is read where it is, unless one has begun
@@ -170,6 +197,7 @@ partial class Simulation
             var asItStands = new List<(HeapTable Table, long Generation)>();
             var after = new Dictionary<HeapTable, HeapTable>(ReferenceEqualityComparer.Instance);
             var before = new Dictionary<HeapTable, HeapTable>(ReferenceEqualityComparer.Instance);
+            var without = new Dictionary<HeapTable, HeapTable>(ReferenceEqualityComparer.Instance);
             foreach (var table in view.ReferencedBaseTables)
             {
                 batch.AcquireCheckedTableIntent(table);
@@ -181,7 +209,7 @@ partial class Simulation
                     continue;
                 }
                 var rows = CommittedRows(batch, table);
-                before[table] = after[table] = StandInFor(table, [.. rows.Values]);
+                without[table] = before[table] = after[table] = StandInFor(table, [.. rows.Values]);
                 if (undone is null)
                     continue;
                 foreach (var (address, (old, _)) in undone)
@@ -192,11 +220,15 @@ partial class Simulation
                         rows[address] = old;
                 }
                 before[table] = StandInFor(table, [.. rows.Values]);
+                foreach (var (address, _) in undone)
+                    _ = rows.Remove(address);
+                without[table] = StandInFor(table, [.. rows.Values]);
             }
             var (schema, given) = this.MaterializeViewForEnforcement(batch, view, new(after, dirty: true));
             var taken = undoing is null ? [] : this.MaterializeViewForEnforcement(batch, view, new(before, dirty: true)).Rows;
+            var untouched = undoing is null ? [] : this.MaterializeViewForEnforcement(batch, view, new(without, dirty: true)).Rows;
             if (asItStands.TrueForAll(static read => Volatile.Read(ref read.Table.Heap.MutationGeneration) == read.Generation))
-                return (schema, given, taken);
+                return (schema, given, taken, untouched);
         }
     }
 
@@ -247,7 +279,19 @@ partial class Simulation
         return standIn;
     }
 
-    // A row the statement took and gave back alike changes nothing in the view.
+    // Takes the view rows of `rows` out of `among`, as often as each is there.
+    private static void RemoveRowsOf(List<byte[]> rows, List<byte[]> among)
+    {
+        var left = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var row in rows)
+        {
+            var bytes = Convert.ToBase64String(row);
+            left[bytes] = left.GetValueOrDefault(bytes) + 1;
+        }
+        _ = among.RemoveAll(row => Convert.ToBase64String(row) is var bytes && left.GetValueOrDefault(bytes) != 0 && left[bytes]-- > 0);
+    }
+
+    // A row the statement took and gave back alike gives the view no new key.
     private static void CancelRowsInBoth(List<byte[]> given, List<byte[]> taken)
     {
         if (given.Count == 0 || taken.Count == 0)

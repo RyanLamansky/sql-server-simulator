@@ -56,7 +56,7 @@ internal sealed partial class BatchContext
     /// to be judged by once it has written them all
     /// (<see cref="Simulation.EnforceNotedIndexedViews"/>).
     /// </summary>
-    public Dictionary<HeapTable, Dictionary<(int Page, int Slot), (SqlValue[]? Before, SqlValue[]? After)>>? IndexedViewWrites;
+    public Dictionary<HeapTable, IndexedViewTableWrites>? IndexedViewWrites;
 
     /// <summary>Set for the batch of an indexed view's body whose keys are being judged.</summary>
     public IndexedViewReads? IndexedViewReads;

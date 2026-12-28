@@ -181,3 +181,43 @@ B: begin tran; update p set k = 25 where id = 2
 A: commit
 B: if @@trancount > 0 commit
 O: select k, id from jv order by k, id
+
+## {db}: a row that gives the key of a joined row a cascade moves and leaves alike waits, the first ending in a {finish}
+S: {db}
+S: create table p (id int primary key); insert p values (1), (2)
+S: create table c (id int primary key, pid int not null references p (id) on update cascade); insert c values (7, 1)
+S: create table d (id int primary key, pid int not null references p (id) on update cascade, k int not null); insert d values (10, 2, 1), (11, 1, 1)
+S: create view v with schemabinding as select c.id, d.k from dbo.p join dbo.c on c.pid = p.id join dbo.d on d.pid = p.id
+S: create unique clustered index ux on v (k)
+A: begin tran; update p set id = 3 where id = 1
+B: insert c values (8, 2)
+A: {finish}
+O: select id, pid from c order by id
+
+@regroup: swaps the rows of two groups = update g set grp = 3 - grp
+@regroup: sets a column to what it was = update g set grp = grp
+@regroup: sets a column the view leaves out = update g set note = 'x'
+@regroup: moves a row out of its group and another in = update g set grp = case id when 1 then 2 when 2 then 1 end
+## {db}: a statement that {regroup}, beside an insert into one of them
+S: {db}
+S: create table g (id int not null primary key, grp int not null, note varchar(9) null); insert g values (1, 1, null), (2, 2, null), (3, 5, null)
+S: create view v with schemabinding as select grp, count_big(*) as n from dbo.g group by grp
+S: create unique clustered index ux on v (grp)
+A: begin tran; {regroup} where id in (1, 2)
+B: insert g (id, grp) values (11, 1)
+A: rollback
+O: select id, grp from g order by id
+
+@apart: an update of a child of another parent = update c set k = k + 1000 where id = 7
+@apart: a delete of another parent = delete p where id = 3
+@apart: a row that gives the key taken = insert c values (9, 3, 10)
+## {db}: a cascade that takes a row of two of a view's tables, beside {apart}
+S: {db}
+S: create table p (id int primary key); insert p values (1), (2), (3)
+S: create table c (id int primary key, pid int not null references p (id) on delete cascade, k int not null); insert c values (5, 1, 10), (6, 2, 20), (7, 3, 30); create index ic on c (pid)
+S: create view v with schemabinding as select c.id, c.k from dbo.p join dbo.c on c.pid = p.id
+S: create unique clustered index ux on v (k)
+A: begin tran; delete p where id = 1
+B: {apart}
+A: rollback
+O: select id, pid, k from c order by id

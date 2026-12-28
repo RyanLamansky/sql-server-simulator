@@ -1315,7 +1315,7 @@ partial class Simulation
             ClusteredScan.NoteKeyAssignment(table, this.updatedColumnOrdinals, (page, slot), this.undoLog);
             EnforceOutgoingForeignKeys(table, [newValues], this.context, "MERGE", updatedOrdinals: this.updatedColumnOrdinals);
             EnforceLandedRowChecks(table, newValues, batch, "MERGE");
-            table.NoteColumnsUpdated(this.updatedColumnOrdinals, 1);
+            NoteColumnsAssigned(batch, table, this.updatedColumnOrdinals, 1);
             IndexUsageAccounting.NoteWrite(batch, table, WriteKind.Update, 1, this.updatedColumnOrdinals);
             return this.output?.ProjectRow(batch, insertedValues: newValues, deletedValues: oldValues, sourceValues: sourceValues, action: "UPDATE");
         }
@@ -1848,7 +1848,7 @@ partial class Simulation
                 EnforceLandedRowChecks(destinationTable, newValues, context.Batch, "MERGE");
             }
             tracking?.RecordKeyMoves(context.Batch, destinationTable, keyMoves);
-            destinationTable.NoteColumnsUpdated(updatedColumnOrdinals, pendingUpdates.Count);
+            NoteColumnsAssigned(context.Batch, destinationTable, updatedColumnOrdinals, pendingUpdates.Count);
             IndexUsageAccounting.NoteWrite(context.Batch, destinationTable, WriteKind.Update, pendingUpdates.Count, updatedColumnOrdinals);
         }
         if (!insteadOfInsert)

@@ -132,6 +132,13 @@ internal sealed class View(
     /// </summary>
     public HeapTable[] ReferencedBaseTables = [];
 
+    /// <summary>
+    /// The names of each base table's columns the body of an indexed view
+    /// reads, wherever in it, none a schema-bound body lets go of: a write that
+    /// touches no other leaves the view alone.
+    /// </summary>
+    public readonly Dictionary<HeapTable, string[]> ReadBaseColumns = new(ReferenceEqualityComparer.Instance);
+
     /// <summary>Whether the body of an indexed view groups its rows, so that taking one from a base table can change another's values rather than only take rows out.</summary>
     public bool GroupsRows;
 

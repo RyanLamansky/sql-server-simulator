@@ -523,4 +523,74 @@ public sealed class IndexedViewTests
         _ = connection.CreateCommand("insert t values (1), (1), (2)").ExecuteNonQuery();
         AreEqual("1:2,2:1", connection.CreateCommand("select string_agg(concat(a, ':', n), ',') within group (order by a) from dbo.v with (noexpand)").ExecuteScalar());
     }
+
+    /// <summary>
+    /// A write to a column an indexed view reads locks the view's key to the
+    /// transaction's end, one that leaves the view's row alike included, and a
+    /// write to any other column doesn't (probed 2026-12-28 against SQL Server
+    /// 2025, <c>tools/concurrency</c>, <c>indexed-views</c>).
+    /// </summary>
+    [TestMethod]
+    [DataRow("update p set id = 3 where id = 1", 1222, DisplayName = "a cascade moving what the row comes of")]
+    [DataRow("update d set k = k where id = 11", 1222, DisplayName = "a column set to what it held")]
+    [DataRow("update c set note = 'x' where id = 7", 2601, DisplayName = "a column the view leaves out")]
+    public void WriteLeavingTheRowAlike_LocksItsKey(string write, int metByAnother)
+    {
+        var simulation = new Simulation();
+        foreach (var statement in new[]
+        {
+            "create table p (id int primary key); insert p values (1), (2)",
+            "create table c (id int primary key, pid int not null references p (id) on update cascade, note char(1) null); insert c values (7, 1, null)",
+            "create table d (id int primary key, pid int not null references p (id) on update cascade, k int not null); insert d values (10, 2, 1), (11, 1, 1)",
+            "create view v with schemabinding as select c.id, d.k from dbo.p join dbo.c on c.pid = p.id join dbo.d on d.pid = p.id",
+            "create unique clustered index ux on v (k)",
+        })
+        {
+            _ = simulation.ExecuteNonQuery(statement);
+        }
+        using var writer = simulation.CreateOpenConnection();
+        using var other = simulation.CreateOpenConnection();
+        using var transaction = writer.BeginTransaction();
+        using (var writing = writer.CreateCommand(write))
+        {
+            writing.Transaction = transaction;
+            _ = writing.ExecuteNonQuery();
+        }
+        using var giving = other.CreateCommand("set lock_timeout 0; insert c values (8, 2, null)");
+        var refused = Throws<SimulatedSqlException>(() => giving.ExecuteNonQuery());
+        AreEqual(metByAnother, refused.Number);
+    }
+
+    /// <summary>A cascade that writes two of a view's tables locks the keys of the rows it touches, and no other's.</summary>
+    [TestMethod]
+    [DataRow("update c set k = k + 1000 where id = 200", false)]
+    [DataRow("delete p where id = 201", false)]
+    [DataRow("insert c values (900, 300, 1)", true)]
+    public void CascadeOverTwoTables_LocksTheKeysItTouches(string other, bool waits)
+    {
+        var simulation = new Simulation();
+        foreach (var statement in new[]
+        {
+            "create table p (id int primary key); insert p select value from generate_series(1, 300)",
+            "create table c (id int primary key, pid int not null references p (id) on delete cascade, k int not null); create index ic on c (pid); insert c select value, value, value from generate_series(1, 300)",
+            "create view v with schemabinding as select c.id, c.k from dbo.p join dbo.c on c.pid = p.id",
+            "create unique clustered index ux on v (k)",
+        })
+        {
+            _ = simulation.ExecuteNonQuery(statement);
+        }
+        using var writer = simulation.CreateOpenConnection();
+        using var beside = simulation.CreateOpenConnection();
+        using var transaction = writer.BeginTransaction();
+        using (var deleting = writer.CreateCommand("delete p where id = 1"))
+        {
+            deleting.Transaction = transaction;
+            _ = deleting.ExecuteNonQuery();
+        }
+        using var writing = beside.CreateCommand($"set lock_timeout 0; {other}");
+        if (waits)
+            AreEqual(1222, Throws<SimulatedSqlException>(() => writing.ExecuteNonQuery()).Number);
+        else
+            _ = writing.ExecuteNonQuery();
+    }
 }

@@ -2547,3 +2547,195 @@ B: if @@trancount > 0 commit
 O: select k, id from jv order by k, id
   2 rows [10|1 25|2]
 
+## locking: a row that gives the key of a joined row a cascade moves and leaves alike waits, the first ending in a commit #c3e26679
+A: begin tran; update p set id = 3 where id = 1
+  A: 1 affected
+B: insert c values (8, 2)
+  B waits
+A: commit
+  A: done
+  B: Msg 2601 state 1: Cannot insert duplicate key row in object 'dbo.v' with unique index 'ux'. The duplicate key value is (1). The statement has been terminated.
+O: select id, pid from c order by id
+  1 rows [7|3]
+
+## locking: a row that gives the key of a joined row a cascade moves and leaves alike waits, the first ending in a rollback #ef3145f8
+A: begin tran; update p set id = 3 where id = 1
+  A: 1 affected
+B: insert c values (8, 2)
+  B waits
+A: rollback
+  A: done
+  B: Msg 2601 state 1: Cannot insert duplicate key row in object 'dbo.v' with unique index 'ux'. The duplicate key value is (1). The statement has been terminated.
+O: select id, pid from c order by id
+  1 rows [7|1]
+
+## rcsi: a row that gives the key of a joined row a cascade moves and leaves alike waits, the first ending in a commit #f9b04143
+A: begin tran; update p set id = 3 where id = 1
+  A: 1 affected
+B: insert c values (8, 2)
+  B waits
+A: commit
+  A: done
+  B: Msg 2601 state 1: Cannot insert duplicate key row in object 'dbo.v' with unique index 'ux'. The duplicate key value is (1). The statement has been terminated.
+O: select id, pid from c order by id
+  1 rows [7|3]
+
+## rcsi: a row that gives the key of a joined row a cascade moves and leaves alike waits, the first ending in a rollback #e1a8cb32
+A: begin tran; update p set id = 3 where id = 1
+  A: 1 affected
+B: insert c values (8, 2)
+  B waits
+A: rollback
+  A: done
+  B: Msg 2601 state 1: Cannot insert duplicate key row in object 'dbo.v' with unique index 'ux'. The duplicate key value is (1). The statement has been terminated.
+O: select id, pid from c order by id
+  1 rows [7|1]
+
+## locking: a statement that swaps the rows of two groups, beside an insert into one of them #db488466
+A: begin tran; update g set grp = 3 - grp where id in (1, 2)
+  A: 2 affected
+B: insert g (id, grp) values (11, 1)
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+O: select id, grp from g order by id
+  4 rows [1|1 2|2 3|5 11|1]
+
+## locking: a statement that sets a column to what it was, beside an insert into one of them #c582a55c
+A: begin tran; update g set grp = grp where id in (1, 2)
+  A: 2 affected
+B: insert g (id, grp) values (11, 1)
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+O: select id, grp from g order by id
+  4 rows [1|1 2|2 3|5 11|1]
+
+## locking: a statement that sets a column the view leaves out, beside an insert into one of them #41d95af0
+A: begin tran; update g set note = 'x' where id in (1, 2)
+  A: 2 affected
+B: insert g (id, grp) values (11, 1)
+  B: 1 affected
+A: rollback
+  A: done
+O: select id, grp from g order by id
+  4 rows [1|1 2|2 3|5 11|1]
+
+## locking: a statement that moves a row out of its group and another in, beside an insert into one of them #f3432940
+A: begin tran; update g set grp = case id when 1 then 2 when 2 then 1 end where id in (1, 2)
+  A: 2 affected
+B: insert g (id, grp) values (11, 1)
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+O: select id, grp from g order by id
+  4 rows [1|1 2|2 3|5 11|1]
+
+## rcsi: a statement that swaps the rows of two groups, beside an insert into one of them #42adee09
+A: begin tran; update g set grp = 3 - grp where id in (1, 2)
+  A: 2 affected
+B: insert g (id, grp) values (11, 1)
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+O: select id, grp from g order by id
+  4 rows [1|1 2|2 3|5 11|1]
+
+## rcsi: a statement that sets a column to what it was, beside an insert into one of them #d192bd46
+A: begin tran; update g set grp = grp where id in (1, 2)
+  A: 2 affected
+B: insert g (id, grp) values (11, 1)
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+O: select id, grp from g order by id
+  4 rows [1|1 2|2 3|5 11|1]
+
+## rcsi: a statement that sets a column the view leaves out, beside an insert into one of them #d06526bc
+A: begin tran; update g set note = 'x' where id in (1, 2)
+  A: 2 affected
+B: insert g (id, grp) values (11, 1)
+  B: 1 affected
+A: rollback
+  A: done
+O: select id, grp from g order by id
+  4 rows [1|1 2|2 3|5 11|1]
+
+## rcsi: a statement that moves a row out of its group and another in, beside an insert into one of them #bdb4ff3f
+A: begin tran; update g set grp = case id when 1 then 2 when 2 then 1 end where id in (1, 2)
+  A: 2 affected
+B: insert g (id, grp) values (11, 1)
+  B waits
+A: rollback
+  A: done
+  B: 1 affected
+O: select id, grp from g order by id
+  4 rows [1|1 2|2 3|5 11|1]
+
+## locking: a cascade that takes a row of two of a view's tables, beside an update of a child of another parent #c4014776
+A: begin tran; delete p where id = 1
+  A: 1 affected
+B: update c set k = k + 1000 where id = 7
+  B: 1 affected
+A: rollback
+  A: done
+O: select id, pid, k from c order by id
+  3 rows [5|1|10 6|2|20 7|3|1030]
+
+## locking: a cascade that takes a row of two of a view's tables, beside a delete of another parent #803c308f
+A: begin tran; delete p where id = 1
+  A: 1 affected
+B: delete p where id = 3
+  B: 1 affected
+A: rollback
+  A: done
+O: select id, pid, k from c order by id
+  2 rows [5|1|10 6|2|20]
+
+## locking: a cascade that takes a row of two of a view's tables, beside a row that gives the key taken #57dc0f38
+A: begin tran; delete p where id = 1
+  A: 1 affected
+B: insert c values (9, 3, 10)
+  B waits
+A: rollback
+  A: done
+  B: Msg 2601 state 1: Cannot insert duplicate key row in object 'dbo.v' with unique index 'ux'. The duplicate key value is (10). The statement has been terminated.
+O: select id, pid, k from c order by id
+  3 rows [5|1|10 6|2|20 7|3|30]
+
+## rcsi: a cascade that takes a row of two of a view's tables, beside an update of a child of another parent #75e26d7b
+A: begin tran; delete p where id = 1
+  A: 1 affected
+B: update c set k = k + 1000 where id = 7
+  B: 1 affected
+A: rollback
+  A: done
+O: select id, pid, k from c order by id
+  3 rows [5|1|10 6|2|20 7|3|1030]
+
+## rcsi: a cascade that takes a row of two of a view's tables, beside a delete of another parent #ac362414
+A: begin tran; delete p where id = 1
+  A: 1 affected
+B: delete p where id = 3
+  B: 1 affected
+A: rollback
+  A: done
+O: select id, pid, k from c order by id
+  2 rows [5|1|10 6|2|20]
+
+## rcsi: a cascade that takes a row of two of a view's tables, beside a row that gives the key taken #20c865ba
+A: begin tran; delete p where id = 1
+  A: 1 affected
+B: insert c values (9, 3, 10)
+  B waits
+A: rollback
+  A: done
+  B: Msg 2601 state 1: Cannot insert duplicate key row in object 'dbo.v' with unique index 'ux'. The duplicate key value is (10). The statement has been terminated.
+O: select id, pid, k from c order by id
+  3 rows [5|1|10 6|2|20 7|3|30]
+

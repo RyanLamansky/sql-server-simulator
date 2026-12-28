@@ -335,7 +335,12 @@ partial class Simulation
         {
             var parser = innerBatch.Parser;
             parser.MoveNextRequired();
-            _ = ParseBodyQuery(parser);
+            var body = ParseBodyQuery(parser);
+            foreach (var table in tables)
+            {
+                if (body.ReadColumnsByObject?.GetValueOrDefault(table.ObjectId) is { } read)
+                    view.ReadBaseColumns[table] = [.. read.Ordinals.Select(ordinal => read.Columns[ordinal - 1].Name)];
+            }
         }
         finally
         {
