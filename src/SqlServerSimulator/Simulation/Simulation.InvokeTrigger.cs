@@ -496,7 +496,8 @@ partial class Simulation
         // effect (@@OPTIONS reads 16384 in the body; probed 2026-09-24
         // against SQL Server 2025).
         var savedCaller = connection.DdlTriggerCaller;
-        connection.DdlTriggerCaller = frame.DdlTrigger is null ? null : (connection.OpenTryFrames, connection.XactAbort);
+        if (frame.DdlTrigger is not null)
+            connection.DdlTriggerCaller = (connection.OpenTryFrames, connection.XactAbort);
         connection.XactAbort = true;
         BatchContext? innerBatch = null;
         SimulatedDbCommand? bodyCommand = null;

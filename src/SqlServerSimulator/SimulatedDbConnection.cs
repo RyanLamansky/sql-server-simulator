@@ -2780,8 +2780,8 @@ public sealed class SimulatedDbConnection : DbConnection, ICloneable
     /// While a DDL trigger's body runs, how many <c>TRY</c> frames were open
     /// around the statement it fired for and that statement's own
     /// <c>XACT_ABORT</c>, by which an error leaving the body for one of them
-    /// dooms the transaction or not; null outside one, a DML trigger's body
-    /// within it included (probed 2026-12-28 against SQL Server 2025).
+    /// dooms the transaction or not, from a DML trigger the body fires too;
+    /// null outside one (probed 2026-12-28 against SQL Server 2025).
     /// </summary>
     internal (int TryFrames, bool XactAbort)? DdlTriggerCaller;
 

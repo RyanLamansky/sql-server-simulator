@@ -113,6 +113,32 @@ public sealed class DdlTriggerVetoTests
         AreEqual(state == 1 ? 2 : 1, command.ExecuteScalar());
     }
 
+    /// <summary>
+    /// The statement's own option judges the error of a DML trigger the body
+    /// fires as well, and where a DML trigger ran the statement, that is its
+    /// body's, whatever the DDL trigger set for itself (probed 2026-12-28
+    /// against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("insert u values (1)", "create table n (a int)", 1)]
+    [DataRow("set xact_abort off; throw 50001, 'no', 1", "create table n (a int)", 1)]
+    [DataRow("set xact_abort off; throw 50001, 'no', 1", "insert t values (1)", -1)]
+    public void BodyErrorCaughtAcrossNestedTriggers(string body, string statement, int state)
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches(
+            "create table t (a int); create table u (a int)",
+            "create trigger ut on u for insert as throw 50002, 'inner', 1",
+            "create trigger tt on t for insert as begin begin try create table n (a int) end try begin catch declare @x int = xact_state(); raiserror('%d', 0, 1, @x) end catch end",
+            $"create trigger tr on database for create_table as {body}");
+        using var session = (SimulatedDbConnection)sim.CreateOpenConnection();
+        var messages = new List<string>();
+        session.InfoMessage += (_, e) => messages.Add(e.Message);
+        using var command = session.CreateCommand($"begin tran; begin try {statement} end try begin catch declare @y int = xact_state(); raiserror('%d', 0, 1, @y) end catch; if @@trancount > 0 rollback");
+        _ = command.ExecuteNonQuery();
+        AreEqual(state.ToString(System.Globalization.CultureInfo.InvariantCulture), messages[0].Split('\n')[0]);
+    }
+
     /// <summary>An error of one firing the caller caught leaves the session's next change alone.</summary>
     [TestMethod]
     public void BodyErrorCaught_LeavesTheNextChangeAlone()

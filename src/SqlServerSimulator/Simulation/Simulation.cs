@@ -3317,7 +3317,7 @@ public sealed partial class Simulation
                 ex.XactAbortPromoted = true;
             return;
         }
-        if (!(connection.XactAbort || ex.AbortsAsUnderXactAbort || structuralFailure || arithmeticAbort || definitionAbort)
+        if (!(xactAbort || ex.AbortsAsUnderXactAbort || structuralFailure || arithmeticAbort || definitionAbort)
             || ex.XactAbortPromoted
             || ex.AbortsTransaction
             || ex.Class is not ((>= 11 and <= 14) or 16)
