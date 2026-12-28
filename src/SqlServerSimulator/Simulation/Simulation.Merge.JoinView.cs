@@ -61,10 +61,12 @@ partial class Simulation
     /// Settles which base table a <c>MERGE</c> into a join view writes, walking
     /// the <c>WHEN</c> clauses in order: a target naming another table than
     /// one met earlier is <strong>Msg 4405</strong>, a derived one
-    /// <strong>Msg 4406</strong>, and so is an <c>INSERT</c> with no column
-    /// list or <c>DEFAULT VALUES</c> (4405), each naming the view as written.
+    /// <strong>Msg 4406</strong>, each naming the view as written; an
+    /// <c>INSERT</c> with no column list, or <c>DEFAULT VALUES</c>, stands for
+    /// all the view's columns. Null while compiling one whose rows the
+    /// trigger of a view under the join takes, which a run refuses as unbuilt.
     /// </summary>
-    private static JoinViewMergePlan PlanJoinViewMerge(BatchContext batch, View view, HeapTable viewRows, List<WhenClause> whenClauses, MultiPartName writtenName)
+    private static JoinViewMergePlan? PlanJoinViewMerge(BatchContext batch, View view, HeapTable viewRows, List<WhenClause> whenClauses, MultiPartName writtenName)
     {
         var written = writtenName.ToString();
         JoinViewChain chain;
@@ -77,11 +79,14 @@ partial class Simulation
             throw SimulatedSqlException.ViewUpdateAffectsMultipleTables(written);
         }
 
-        (int[] Path, int ColumnIndex) Descend(string columnName)
+        View? taking = null;
+        (int[] Path, int ColumnIndex) Descend(string columnName, TriggerActions action)
         {
             try
             {
-                return DescendToBaseColumn(batch, chain, columnName);
+                var landed = DescendToBaseColumn(batch, chain, columnName, insteadOf: action);
+                taking ??= InsteadOfViewAt(batch, chain.SourceAt(landed.Path), action);
+                return landed;
             }
             catch (SimulatedSqlException derived) when (derived.Number == 4406)
             {
@@ -107,7 +112,7 @@ partial class Simulation
                     {
                         if (ordinal < 0)
                             continue;
-                        var (columnPath, columnIndex) = Descend(viewRows.Columns[ordinal].Name);
+                        var (columnPath, columnIndex) = Descend(viewRows.Columns[ordinal].Name, TriggerActions.Update);
                         Route(columnPath);
                         if (chain.TableAt(columnPath) is { } backing)
                             RejectUnmodifiableSetTarget(backing, columnIndex, batch.DatabaseFor(backing));
@@ -115,18 +120,19 @@ partial class Simulation
                     }
                     break;
                 case MergeActionKind.Insert:
-                    if (clause.InsertColumnsImplied)
-                        throw SimulatedSqlException.ViewUpdateAffectsMultipleTables(written);
-                    foreach (var column in clause.InsertColumns!)
+                    foreach (var column in clause.InsertColumnsImplied ? viewRows.Columns : clause.InsertColumns!)
                     {
-                        var (columnPath, columnIndex) = Descend(column.Name);
+                        var (columnPath, columnIndex) = Descend(column.Name, TriggerActions.Insert);
                         Route(columnPath);
-                        if (chain.TableAt(columnPath)?.Columns[columnIndex] is { Computed: not null } computed)
+                        if (!clause.InsertColumnsImplied && chain.TableAt(columnPath)?.Columns[columnIndex] is { Computed: not null } computed)
                             throw SimulatedSqlException.ColumnCannotBeModified(computed.Name);
                     }
                     break;
             }
         }
+
+        if (taking is not null)
+            return batch.IsSkipping ? null : throw MergeOverTriggeredViewNotModeled(written, taking);
 
         // A DELETE alone removes the row from the first table the bottom view
         // reads, down through a first source that is itself a join view.

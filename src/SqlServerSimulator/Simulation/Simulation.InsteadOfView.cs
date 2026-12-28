@@ -332,7 +332,7 @@ partial class Simulation
     /// source, or null.
     /// </summary>
     private static View? LevelSourceView(View level) =>
-        level.UnstoredBody is { UpdatabilityProfile.Sources: [var source] } ? source.UpdatableView() : level.UpstreamView;
+        level.UnstoredBody is { } body ? SourceViewOf(body) : level.SourceView;
 
     /// <summary>
     /// The stored view carrying an <c>INSTEAD OF</c> trigger for
@@ -371,7 +371,11 @@ partial class Simulation
         for (var i = levels.Count - 1; i >= 0; i--)
         {
             var level = levels[i];
-            if (!batch.IsSkipping && IsRowSelective(level))
+            // A level another principal owns than what it reads vouches for no
+            // write to it: the simulator's own rule.
+            if (!batch.IsSkipping && level.UnstoredBody is null)
+                PermissionEnforcement.CheckBrokenChainLink(batch, action switch { TriggerActions.Delete => "DELETE", TriggerActions.Insert => "INSERT", _ => "UPDATE" }, level, i == levels.Count - 1 ? triggerView : levels[i + 1]);
+            if (!batch.IsSkipping && action != TriggerActions.Insert && IsRowSelective(level))
                 throw new NotSupportedException($"A write through '{level.Name}', which numbers or limits the rows of '{triggerView.Name}', a view whose INSTEAD OF trigger takes it, isn't modeled.");
             var profile = (level.UnstoredBody ?? batch.Connection.Simulation.ParseViewBodyPlan(batch, level)).UpdatabilityProfile!;
             built = new InsteadOfLevelView(level.OutputColumns, sourceColumns, profile.Projections, profile.Excluders, i == 0 ? written : level.Name, level.IsDerivedTable, built);

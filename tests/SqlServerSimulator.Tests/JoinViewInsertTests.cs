@@ -2,11 +2,11 @@ namespace SqlServerSimulator;
 
 /// <summary>
 /// INSERT through a view whose body reads several sources. Real SQL Server
-/// accepts one whose explicit column list names a single base table's columns
-/// — it writes that table, the untargeted columns taking their defaults — and
-/// refuses every other shape with Msg 4405: an implicit column list,
-/// <c>DEFAULT VALUES</c>, and a list spanning two base tables. All behavior
-/// here was probed against SQL Server 2025 (17.0.4065.4).
+/// accepts one whose column list names a single base table's columns — it
+/// writes that table, the untargeted columns taking their defaults — and
+/// refuses one spanning two with Msg 4405; no list, or <c>DEFAULT VALUES</c>,
+/// stands for all the view's columns. All behavior here was probed against SQL
+/// Server 2025 (17.0.4065.4).
 /// </summary>
 [TestClass]
 public sealed class JoinViewInsertTests
@@ -65,12 +65,11 @@ public sealed class JoinViewInsertTests
         => _ = Seeded().AssertSqlError("insert dbo.v (mid, one_id) values (32, 1)", 515);
 
     /// <summary>
-    /// Without a column list there is nothing to route on, so real refuses
-    /// the INSERT as affecting several base tables — <c>DEFAULT VALUES</c>
-    /// included.
+    /// Without a column list the INSERT is of all the view's columns, which
+    /// here are of both tables — <c>DEFAULT VALUES</c> included.
     /// </summary>
     [TestMethod]
-    public void ImplicitColumnListIsMsg4405()
+    public void ImplicitColumnListSpanningTwoBaseTablesIsMsg4405()
     {
         var simulation = Seeded();
         var ex = simulation.AssertSqlError("insert dbo.v values (4, 'd', 40, 31, 1, 999, 'x')", 4405);
@@ -196,4 +195,36 @@ public sealed class JoinViewInsertTests
     [TestMethod]
     public void OutputInsertedStarIsMsg404()
         => _ = Seeded().AssertSqlError("insert dbo.v (mid, one_id, val) output inserted.* values (71, 1, 5)", 404);
+
+    /// <summary>
+    /// Without a column list a view of one of its tables' columns alone takes
+    /// the INSERT, the identity and computed columns having no value in it
+    /// (probed 2026-12-28 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("insert w values (5, 'x')", "5x")]
+    [DataRow("insert w select 5, 'x' union all select 6, 'y'", "5x,6y")]
+    [DataRow("insert ww values (5, 'x')", "5x")]
+    [DataRow("with c as (select t.id, t.s from t join u on u.id = t.id) insert c values (5, 'x')", "5x")]
+    [DataRow("insert w default values", "0dflt")]
+    [DataRow("insert k values ('x')", "1x")]
+    [DataRow("merge w using (values (5, 'x')) x (a, b) on w.id = x.a when not matched then insert values (x.a, x.b);", "5x")]
+    [DataRow("insert w values (5)", "213")]
+    [DataRow("insert w values (50, 'x')", "550")]
+    [DataRow("insert d values (5, 'x')", "4406")]
+    public void ImplicitColumnListOfOneTable_WritesIt(string insert, string expected)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches(
+            "create table t (id int primary key default 0, s varchar(9) default 'dflt'); create table u (id int primary key); create table i (id int identity primary key, s varchar(9), c as id * 2)",
+            "create view w as select t.id, t.s from t left join u on u.id = t.id where t.id < 9 with check option",
+            "create view ww as select id a, s b from w",
+            "create view k as select i.id, i.s, i.c from i join u on u.id = i.id",
+            "create view d as select t.id, upper(t.s) s from t join u on u.id = t.id");
+        if (int.TryParse(expected, out var error))
+            _ = simulation.AssertSqlError(insert, error);
+        else
+            _ = simulation.ExecuteNonQuery(insert);
+        Assert.AreEqual(error == 0 ? expected : "", simulation.ExecuteScalar("select isnull(string_agg(concat(id, s), ',') within group (order by id), '') from (select id, s from t union all select id, s from i) x"));
+    }
 }

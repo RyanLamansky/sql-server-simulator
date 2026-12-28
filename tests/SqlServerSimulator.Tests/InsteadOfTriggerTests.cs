@@ -797,4 +797,70 @@ public sealed class InsteadOfTriggerTests
         AreEqual(1, sim.ExecuteScalar(write.StartsWith("merge", StringComparison.Ordinal) ? "if 1 = 0 " + write + " select 1" : "select 1"));
         AreEqual(2, sim.ExecuteScalar("select count(*) from t1"));
     }
+
+    /// <summary>
+    /// The trigger of a view a write couldn't go through, a join, a grouping
+    /// or a union, takes one made through a view over it or a join of it; an
+    /// UPDATE of such a join is Msg 414 (probed 2026-12-28 against SQL Server
+    /// 2025). These wrote the table behind the trigger's back, or were refused.
+    /// </summary>
+    [TestMethod]
+    [DataRow("insert into over_{0} (a, b) values (5, 'x')", "1 5/x")]
+    [DataRow("insert into over_{0} (b) values ('x')", "1 /x")]
+    [DataRow("insert into top_{0} (a, b) values (5, 'x')", "1 5/x")]
+    [DataRow("insert into join_{0} (a, b) select 7, 'x' union all select 8, 'y'", "2 7/x;8/y")]
+    [DataRow("with q as (select a, b from join_{0}) insert q values (5, 'x')", "1 5/x")]
+    [DataRow("insert into overjoin_{0} (b) values ('x')", "1 /x")]
+    [DataRow("update over_{0} set b = 'y' where a = 2", "1 2/y;2/b")]
+    [DataRow("delete over_{0} where a = 2", "1 2/b")]
+    [DataRow("update join_{0} set b = 'y'", "414")]
+    [DataRow("update overjoin_{0} set b = 'y'", "414")]
+    [DataRow("insert into join_{0} (a, d) values (5, 'x')", "4405")]
+    [DataRow("insert into join_{0} (c, d) values (5, 'x')", "")]
+    [DataRow("insert into join_{0} (a, e) values (5, 'x')", "4406")]
+    public void NonUpdatableViewsTrigger_TakesAWriteThroughWhatReadsIt(string write, string fired)
+    {
+        foreach (var (kind, body) in new[]
+        {
+            ("joined", "select t.id, t.s from t join u on u.id = t.id"),
+            ("grouped", "select max(id) id, s from t group by s"),
+            ("unioned", "select id, s from t union select id, s from t where id < 2"),
+            ("plain", "select id, s from t"),
+        })
+        {
+            var sim = new Simulation();
+            sim.ExecuteBatches(
+                "create table t (id int primary key, s varchar(9)); create table u (id int primary key, s varchar(9)); insert t values (1, 'a'), (2, 'b'); insert u values (1, 'c'), (2, 'd'); create table h (what varchar(99))",
+                $"create view {kind} as {body}",
+                $"create trigger tr on {kind} instead of insert, update, delete as insert h select concat((select count(*) from inserted), (select '' from inserted having count(*) = 0), ' ', (select string_agg(concat(id, '/', s), ';') from inserted), iif(exists (select * from inserted) and exists (select * from deleted), ';', ''), (select string_agg(concat(id, '/', s), ';') from deleted))",
+                $"create view over_{kind} as select id a, s b from {kind}",
+                $"create view top_{kind} as select top (5) id a, s b from {kind}",
+                $"create view join_{kind} as select k.id a, k.s b, u.id c, u.s d, upper(k.s) e from {kind} k join u on u.id = k.id",
+                $"create view overjoin_{kind} as select a, b from join_{kind}");
+            var statement = string.Format(System.Globalization.CultureInfo.InvariantCulture, write, kind);
+            if (int.TryParse(fired, out var error))
+                _ = sim.AssertSqlError(statement, error);
+            else
+                _ = sim.ExecuteNonQuery(statement);
+            AreEqual(error == 0 ? write.StartsWith("delete", StringComparison.Ordinal) ? "0" + fired[1..] : fired : "", sim.ExecuteScalar("select isnull(string_agg(what, '|'), '') from h"), kind);
+            AreEqual("1a,2b", sim.ExecuteScalar("select string_agg(concat(id, s), ',') within group (order by id) from t"), kind);
+        }
+    }
+
+    /// <summary>A MERGE there has no path, and says so only when it runs.</summary>
+    [TestMethod]
+    [DataRow("merge o using (values (5)) x (a) on o.id = x.a when not matched then insert (id, s) values (x.a, 'x');")]
+    [DataRow("merge j using (values (1)) x (a) on j.id = x.a when matched then update set s = 'x';")]
+    public void NonUpdatableViewsTrigger_UnderAMerge_IsRefused(string merge)
+    {
+        var sim = new Simulation();
+        sim.ExecuteBatches(
+            "create table t (id int primary key, s varchar(9)); insert t values (1, 'a')",
+            "create view g as select max(id) id, s from t group by s",
+            "create trigger tr on g instead of insert, update as select 1",
+            "create view o as select id, s from g",
+            "create view j as select g.id, g.s from g join t on t.id = g.id");
+        _ = ThrowsExactly<NotSupportedException>(() => sim.ExecuteNonQuery(merge));
+        AreEqual(1, sim.ExecuteScalar("if 1 = 0 " + merge + " select 1"));
+    }
 }

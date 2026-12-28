@@ -295,6 +295,7 @@ partial class Simulation
     {
         var assignments = new List<(int Ordinal, Expression Expr)>(rawAssignments.Count);
         int[]? path = null;
+        View? triggerView = null;
 
         foreach (var (columnName, expr) in rawAssignments)
         {
@@ -303,17 +304,21 @@ partial class Simulation
                 assignments.Add((-1, expr));
                 continue;
             }
-            var (columnPath, columnIndex) = DescendToBaseColumn(batch, chain, columnName, targetSource);
+            var (columnPath, columnIndex) = DescendToBaseColumn(batch, chain, columnName, targetSource, TriggerActions.Update);
             if (path is not null && !path.AsSpan().SequenceEqual(columnPath))
                 throw SimulatedSqlException.ViewUpdateAffectsMultipleTables(writtenName, chain.TargetIsDerivedTable);
             path = columnPath;
 
-            if (chain.TableAt(columnPath) is { } backing)
+            triggerView ??= InsteadOfViewAt(batch, chain.SourceAt(columnPath), TriggerActions.Update);
+            if (triggerView is null && chain.TableAt(columnPath) is { } backing)
                 RejectUnmodifiableSetTarget(backing, columnIndex, batch.DatabaseFor(backing));
             assignments.Add((columnIndex, expr));
         }
 
-        return path is null
+        // A trigger under the join takes no UPDATE (probed 2026-12-28).
+        return triggerView is not null
+            ? throw SimulatedSqlException.InsteadOfViewInJoin(triggerView.Name, isDelete: false)
+            : path is null
             ? throw SimulatedSqlException.ViewUpdateAffectsMultipleTables(writtenName, chain.TargetIsDerivedTable)
             : (path, assignments);
     }

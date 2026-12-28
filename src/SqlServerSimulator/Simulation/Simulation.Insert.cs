@@ -169,13 +169,19 @@ partial class Simulation
     /// any actual heap writes; this path simply fires the trigger and
     /// returns the would-be affected row count.
     /// </summary>
-    private static SimulatedNonQuery ProcessInsteadOfInsertOnView(View destinationView, ParserContext context, Selection.DmlTopLimit? top, MultiPartName destinationName)
+    private static SimulatedNonQuery ProcessInsteadOfInsertOnView(View destinationView, ParserContext context, Selection.DmlTopLimit? top, MultiPartName destinationName, (View View, int[] Ordinals)? joined = null)
     {
         // Through a view or CTE over the triggered view the statement names
-        // the level's columns, each landing on the triggered view's own.
-        var level = InsteadOfLevel(context.Batch, ref destinationView, ref destinationName, TriggerActions.Insert);
+        // the level's columns, each landing on the triggered view's own, as
+        // those of a join view reading it do.
+        var statementColumns = destinationView.OutputColumns;
+        var level = joined is null ? InsteadOfLevel(context.Batch, ref destinationView, ref destinationName, TriggerActions.Insert) : null;
+        if (joined is var (triggerView, _))
+        {
+            destinationView = triggerView;
+            destinationName = new MultiPartName(triggerView.Schema.Name).WithAddedPart(triggerView.Name);
+        }
         var viewColumns = destinationView.OutputColumns;
-        var statementColumns = level?.Columns ?? viewColumns;
 
         HeapColumn[] destinationColumns;
         var hasExplicitColumnList = context.Token is Operator { Character: '(' };
@@ -269,7 +275,7 @@ partial class Simulation
             for (var i = 0; i < destinationColumns.Length; i++)
             {
                 var targetColumn = destinationColumns[i];
-                var ordinal = level?.ViewOrdinalOf(context.Batch.CurrentDatabase.Collation, targetColumn.Name) ?? Array.IndexOf(viewColumns, targetColumn);
+                var ordinal = joined?.Ordinals[i] ?? level?.ViewOrdinalOf(context.Batch.CurrentDatabase.Collation, targetColumn.Name) ?? Array.IndexOf(viewColumns, targetColumn);
                 rowValues[ordinal] = CoerceForInsert(sourceRow[i], viewColumns[ordinal]);
             }
             insertedRows.Add(rowValues);
@@ -420,8 +426,8 @@ partial class Simulation
             // projected columns mapped to their base ordinals; base columns
             // the view doesn't project pick up their defaults or
             // implicit-NULL via the standard insert path.
-            destinationColumns = destinationView is not null
-                ? BuildImplicitInsertColumnsForView(destinationView, destinationTable, destinationName.ToString())
+            destinationColumns = joinViewPlan is not null ? joinViewPlan.ImplicitColumns
+                : destinationView is not null ? BuildImplicitInsertColumnsForView(destinationView, destinationTable, destinationName.ToString())
                 : ImplicitInsertColumns(destinationTable);
         }
 
@@ -2632,12 +2638,14 @@ partial class Simulation
             // The base table's identity and computed columns drop out of the
             // positional list; a projected rowversion / GENERATED ALWAYS column
             // keeps its slot and takes DEFAULT, as it does on a table target.
-            if (col.Computed is not null || col.Identity is not null)
-                continue;
-            implicitList.Add(col);
+            if (IsImplicitlyInserted(col))
+                implicitList.Add(col);
         }
         return [.. implicitList];
     }
+
+    /// <summary>Whether an <c>INSERT</c> through a view without a column list has a value for the base <paramref name="column"/>.</summary>
+    private static bool IsImplicitlyInserted(HeapColumn column) => column is { Computed: null, Identity: null };
 
     private static string QualifyTableName(HeapTable table, ParserContext context) =>
         Simulation.QualifyTableName(table, context.CurrentDatabase);

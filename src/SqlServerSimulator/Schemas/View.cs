@@ -296,6 +296,13 @@ internal sealed class View(
     /// </summary>
     public View? UpstreamView;
 
+    /// <summary>
+    /// The view this view reads as its one source, whether a write could go
+    /// through that one or not: the way down to an <c>INSTEAD OF</c> trigger,
+    /// which stands most often on a view that isn't updatable.
+    /// </summary>
+    public View? SourceView;
+
     /// <summary>Each output column's ordinal (0-based) in <see cref="UpstreamView"/>'s output, or <c>-1</c> for a derived column.</summary>
     public int[] UpstreamColumnOrdinals = [];
 

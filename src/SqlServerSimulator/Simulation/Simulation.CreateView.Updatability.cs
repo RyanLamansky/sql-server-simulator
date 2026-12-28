@@ -660,6 +660,10 @@ partial class Simulation
             : joined.SerializesWrite;
     }
 
+    /// <summary>See <see cref="View.SourceView"/>.</summary>
+    private static View? SourceViewOf(Selection body) =>
+        body.UpdatabilityProfile is { Sources: [var source] } ? source.UpdatableView() : null;
+
     /// <summary>See <see cref="View.BodyReadsPast"/>.</summary>
     private static bool BodyReadsPast(Selection body) =>
         body.UpdatabilityProfile is { Sources: [var source] }
@@ -706,6 +710,7 @@ partial class Simulation
             view.TargetHints = TargetHints(body);
             view.VolatileColumns = body.VolatileColumns;
             view.UpstreamView = upstreamView;
+            view.SourceView = SourceViewOf(body);
             view.UpstreamColumnOrdinals = upstreamOrdinals.Length > count ? upstreamOrdinals[..count] : upstreamOrdinals;
             view.PartitionedBase = isPartitioned ? view : partitionedBase;
             view.BoundAt = batch.Connection.CurrentTransaction is { UndoLog.HoldsSchemaChange: true } ? -1 : version;
@@ -727,7 +732,7 @@ partial class Simulation
         if (view.BoundAt >= version)
         {
             // Bound since the last change, unless one lands before these are held.
-            for (var level = view; level is not null; level = level.UpstreamView)
+            for (var level = view; level is not null; level = level.SourceView)
                 batch.HoldDefinition(level);
             if (view.BaseTable is { } table)
                 batch.HoldDefinition(table);

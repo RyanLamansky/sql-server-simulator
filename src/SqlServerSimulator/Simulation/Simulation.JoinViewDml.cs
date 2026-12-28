@@ -82,12 +82,15 @@ partial class Simulation
         /// The heap a write along <paramref name="path"/> reaches: one bottom
         /// source index per nested chain, outermost first.
         /// </summary>
-        public HeapTable? TableAt(int[] path)
+        public HeapTable? TableAt(int[] path) => this.SourceAt(path).BackingTable;
+
+        /// <summary>The source <paramref name="path"/> ends on.</summary>
+        public FromSource SourceAt(int[] path)
         {
             var chain = this;
             for (var depth = 0; depth < path.Length - 1; depth++)
                 chain = chain.Nested[path[depth]]!;
-            return chain.Sources[path[^1]].BackingTable;
+            return chain.Sources[path[^1]];
         }
 
         /// <summary>Whether any view on <paramref name="path"/>'s chains carries <c>WITH CHECK OPTION</c>.</summary>
@@ -113,9 +116,12 @@ partial class Simulation
     /// <c>WITH CHECK OPTION</c> predicate when some level carries one, and the
     /// shape an <c>OUTPUT</c> clause binds <c>INSERTED</c> to.
     /// </summary>
-    private sealed class JoinViewInsertPlan(Dictionary<string, HeapColumn> columns, Func<SqlValue[], BatchContext, bool>? checkOption, Func<ViewOutputShape> outputShape)
+    private sealed class JoinViewInsertPlan(Dictionary<string, HeapColumn> columns, HeapColumn[] implicitColumns, Func<SqlValue[], BatchContext, bool>? checkOption, Func<ViewOutputShape> outputShape)
     {
         public readonly Dictionary<string, HeapColumn> Columns = columns;
+
+        /// <summary>What an <c>INSERT</c> without a column list fills, in order.</summary>
+        public readonly HeapColumn[] ImplicitColumns = implicitColumns;
         public readonly Func<SqlValue[], BatchContext, bool>? CheckOption = checkOption;
         public readonly Func<ViewOutputShape> OutputShape = outputShape;
     }
@@ -287,9 +293,12 @@ partial class Simulation
     /// — the derived column may sit at any level and real still reports the
     /// one written). A chain of no levels — a joined statement's own
     /// <c>FROM</c> clause — starts at the column of source
-    /// <paramref name="targetSource"/>, the one the statement writes.
+    /// <paramref name="targetSource"/>, the one the statement writes. With
+    /// <paramref name="insteadOf"/> the walk ends on a source that is a view
+    /// whose trigger for that action takes the write
+    /// (<see cref="InsteadOfViewAt"/>).
     /// </summary>
-    private static (int[] Path, int ColumnIndex) DescendToBaseColumn(BatchContext batch, JoinViewChain chain, string columnName, int targetSource = -1)
+    private static (int[] Path, int ColumnIndex) DescendToBaseColumn(BatchContext batch, JoinViewChain chain, string columnName, int targetSource = -1, TriggerActions insteadOf = TriggerActions.None)
     {
         var collation = batch.CurrentDatabase.Collation;
         var path = new List<int>();
@@ -328,6 +337,9 @@ partial class Simulation
             }
             path.Add(sourceIndex);
 
+            if (insteadOf != TriggerActions.None && InsteadOfViewAt(batch, current.Sources[sourceIndex], insteadOf) is not null)
+                return ([.. path], columnIndex);
+
             // A source that is itself a join view flattens into the write:
             // the column descends through that view's own level stack.
             if (current.Sources[sourceIndex] is not { BackingTable: null } source || source.UpdatableView() is not { } inner || !ReadsThroughChain(inner))
@@ -337,6 +349,17 @@ partial class Simulation
             level = current.Views.Length - 1;
         }
     }
+
+    /// <summary>
+    /// The view whose <c>INSTEAD OF</c> trigger for <paramref name="action"/>
+    /// takes a write landing on a join's <paramref name="source"/>, whatever
+    /// that view's shape: the one the join reads or one under it (probed
+    /// 2026-12-28 against SQL Server 2025).
+    /// </summary>
+    private static View? InsteadOfViewAt(BatchContext batch, FromSource source, TriggerActions action) =>
+        source is not { BackingTable: null } || source.UpdatableView() is not { } view ? null
+            : HasInsteadOfTrigger(batch, view, action) ? view
+            : InsteadOfTriggerViewUnder(batch, view, action);
 
     /// <summary>
     /// Whether a view a join reads passes a write down as a level stack of its
@@ -498,11 +521,12 @@ partial class Simulation
 
     /// <summary>
     /// INSERT through a view whose chain bottoms out in a multi-source body.
-    /// Real accepts one whose explicit column list names a single base table's
-    /// columns and writes that table, the untargeted columns taking their
-    /// defaults; a list spanning two base tables, an implicit list and
-    /// <c>DEFAULT VALUES</c> are all <strong>Msg 4405</strong>
-    /// (probe-confirmed against SQL Server 2025).
+    /// Real accepts one whose column list names a single base table's columns
+    /// and writes that table, the untargeted columns taking their defaults, or
+    /// hands the rows to the <c>INSTEAD OF</c> trigger of a view the list is
+    /// of; one spanning two sources is <strong>Msg 4405</strong>. No list, or
+    /// <c>DEFAULT VALUES</c>, stands for all the view's columns (probed
+    /// 2026-12-28 against SQL Server 2025).
     /// </summary>
     /// <remarks>
     /// Which table the write lands in is the column list's to say, and
@@ -525,26 +549,22 @@ partial class Simulation
             var refusal = SimulatedSqlException.ViewUpdateAffectsMultipleTables(viewName);
             return ReadPastRefusedViewInsert(context, destinationView, destinationName, refusal) ?? throw refusal;
         }
-        if (context.Token is not Operator { Character: '(' })
-            return Refused();
-
         var chain = BuildJoinViewChain(batch, destinationView, viewName);
-        var checkpoint = context.SaveCheckpoint();
-        var listedNames = ScanInsertColumnNames(context);
-        context.RestoreCheckpoint(checkpoint);
-
-        int[]? path = null;
-        var baseOrdinals = new int[listedNames.Count];
-        for (var i = 0; i < listedNames.Count; i++)
+        List<string> listedNames;
+        if (context.Token is Operator { Character: '(' })
         {
-            var (columnPath, columnIndex) = DescendToBaseColumn(batch, chain, listedNames[i]);
-            if (path is not null && !path.AsSpan().SequenceEqual(columnPath))
-                return Refused();
-            path = columnPath;
-            baseOrdinals[i] = columnIndex;
+            var checkpoint = context.SaveCheckpoint();
+            listedNames = ScanInsertColumnNames(context);
+            context.RestoreCheckpoint(checkpoint);
+        }
+        else
+        {
+            listedNames = [.. Array.ConvertAll(destinationView.OutputColumns, static column => column.Name)];
         }
 
-        if (chain.TableAt(path!) is not { } table)
+        if (JoinViewInsertTrigger(batch, chain, listedNames) is { } joined)
+            return ProcessInsteadOfInsertOnView(destinationView, context, top, destinationName, joined);
+        if (JoinViewInsertTarget(batch, chain, listedNames) is not var (table, path, baseOrdinals))
             return Refused();
 
         var columns = new Dictionary<string, HeapColumn>(batch.CurrentDatabase.Collation);
@@ -553,19 +573,74 @@ partial class Simulation
 
         var plan = new JoinViewInsertPlan(
             columns,
-            chain.HasCheckOptionAlong(path!)
-                ? (row, rowBatch) => PathRowRemainsVisible(rowBatch, chain, path!, table, row)
-                : null,
-            () => JoinViewOutputShape(batch, ViewColumnsFor(batch, destinationView, destinationName), chain, chain.Sources, path!, table, tuplesByRow: null));
+            [.. Array.ConvertAll(baseOrdinals, ordinal => table.Columns[ordinal]).Where(IsImplicitlyInserted)],
+            JoinViewCheckOption(chain, path, table),
+            () => JoinViewOutputShape(batch, ViewColumnsFor(batch, destinationView, destinationName), chain, chain.Sources, path, table, tuplesByRow: null));
 
         _ = batch.AcquireDataLockIfApplicable(table, default, isWrite: true);
         // A base table with another owner than the view breaks the chain,
         // and an INSERT checks only its own write there (probed 2026-09-27
         // against SQL Server 2025).
         if (!batch.IsSkipping)
-            CheckJoinViewInsertChain(batch, chain, path!, table);
+            CheckJoinViewInsertChain(batch, chain, path, table);
         return ProcessHeapInsert(table, context, top, destinationName, destinationView, plan);
     }
+
+    /// <summary>
+    /// The one base table a join view's <paramref name="names"/> are columns
+    /// of, the source path to it and each name's ordinal there; null when they
+    /// are of several. A derived column raises <strong>Msg 4406</strong>.
+    /// </summary>
+    private static (HeapTable Table, int[] Path, int[] Ordinals)? JoinViewInsertTarget(BatchContext batch, JoinViewChain chain, List<string> names)
+    {
+        int[]? path = null;
+        var ordinals = new int[names.Count];
+        for (var i = 0; i < names.Count; i++)
+        {
+            var (columnPath, columnIndex) = DescendToBaseColumn(batch, chain, names[i]);
+            if (path is not null && !path.AsSpan().SequenceEqual(columnPath))
+                return null;
+            path = columnPath;
+            ordinals[i] = columnIndex;
+        }
+
+        return path is not null && chain.TableAt(path) is { } table ? (table, path, ordinals) : null;
+    }
+
+    /// <summary>
+    /// The view whose <c>INSTEAD OF INSERT</c> trigger takes the rows of an
+    /// INSERT into a join view, and where in it each of <paramref name="names"/>
+    /// is; null unless they are all of one source that has one.
+    /// </summary>
+    private static (View View, int[] Ordinals)? JoinViewInsertTrigger(BatchContext batch, JoinViewChain chain, List<string> names)
+    {
+        int[]? path = null;
+        var ordinals = new int[names.Count];
+        for (var i = 0; i < ordinals.Length; i++)
+        {
+            (var columnPath, ordinals[i]) = DescendToBaseColumn(batch, chain, names[i], insteadOf: TriggerActions.Insert);
+            if (path is not null ? !path.AsSpan().SequenceEqual(columnPath) : InsteadOfViewAt(batch, chain.SourceAt(columnPath), TriggerActions.Insert) is null)
+                return null;
+            path = columnPath;
+        }
+
+        if (path is null)
+            return null;
+        var source = chain.SourceAt(path).UpdatableView()!;
+        var triggerView = source;
+        var triggerName = new MultiPartName(source.Name);
+        if (InsteadOfLevel(batch, ref triggerView, ref triggerName, TriggerActions.Insert) is { } level)
+        {
+            for (var i = 0; i < ordinals.Length; i++)
+                ordinals[i] = level.ViewOrdinalOf(batch.CurrentDatabase.Collation, source.OutputColumns[ordinals[i]].Name);
+        }
+
+        return (triggerView, ordinals);
+    }
+
+    /// <summary>The <c>WITH CHECK OPTION</c> a row written to <paramref name="table"/> through a join view has to pass, null for none.</summary>
+    private static Func<SqlValue[], BatchContext, bool>? JoinViewCheckOption(JoinViewChain chain, int[] path, HeapTable table) =>
+        chain.HasCheckOptionAlong(path) ? (row, batch) => PathRowRemainsVisible(batch, chain, path, table, row) : null;
 
     /// <summary>
     /// The links an INSERT through a join view crosses, top down: each view

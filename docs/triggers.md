@@ -170,7 +170,7 @@ Over a table or a view alike they read every column but a computed one as **null
 
 ### Not modeled yet
 
-- **A MERGE into a view or CTE over the triggered view** raises `NotSupportedException`; naming the triggered view itself works.
+- **A MERGE into a view or CTE over the triggered view, or into a join view reading it**, raises `NotSupportedException`; naming the triggered view itself works.
 - **A write through a level with a `TOP` or a window function over the triggered view** does too.
 
 ## Firing order

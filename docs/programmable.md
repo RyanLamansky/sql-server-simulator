@@ -592,11 +592,12 @@ Its `WHERE` reads the left side, so the analysis reads no visibility check off i
 **Not modeled yet**: a joined `UPDATE` through a correlated body reading several sources (`cross apply (select c.k, c.v from c join d on … where c.k = outer.k) x`) raises `NotSupportedException`, where real writes the one table the `SET` list lands in (probed 2026-10-07 against SQL Server 2025); the join-view level stack re-parses a body with no outer row to correlate against.
 
 A view, CTE or derived table whose single source is a view carrying an `INSTEAD OF` trigger for the action hands that trigger the view's rows it shows — its filter applied, the statement's `WHERE`, `SET` and `INSERT` column list naming its columns — as a write naming the triggered view would, for the joined form naming it alone and the forms with no `FROM` clause; a derived column it adds is Msg 4406 (4421 for a derived table), and nothing reaches the base table (`InsteadOfLevelView`, probed 2026-10-01 against SQL Server 2025 for `UPDATE`, `DELETE` and `INSERT`).
+The triggered view need not be updatable itself: `View.SourceView` is the way down to it.
 Further levels over that one are looked through too, every filter on the way applied and a derived column refused naming the level the statement wrote (probed 2026-10-06 against SQL Server 2025, two stored views over the triggered one and a CTE over one).
 
 ## DML through a join view
 
-A view whose body reads several sources is `BaseTable`-less and carries `ViewUpdatabilityRejection.MultipleSources`, but real accepts a write through it as long as the columns it names **land entirely in one base table** — an UPDATE's SET list or an INSERT's explicit column list.
+A view whose body reads several sources is `BaseTable`-less and carries `ViewUpdatabilityRejection.MultipleSources`, but real accepts a write through it as long as the columns it names **land entirely in one base table** — an UPDATE's SET list or an INSERT's column list, which is all the view's columns when it has none or says `DEFAULT VALUES` (probed 2026-12-28 against SQL Server 2025).
 The restriction is on the write targets, not on what the WHERE reads.
 A **single-source view reading such a view** carries the same pair, so the shape composes to any depth: `AnalyzeViewUpdatability` propagates `MultipleSources` + `IsJoinUpdatable` up the chain and the write walks the levels at the statement.
 DELETE stays Msg 4405 whatever it touches, which is what real does — it removes a whole row and so reaches every base table.
@@ -644,13 +645,15 @@ Targets on two paths are Msg 4405, and DELETE stays Msg 4405 (all probed 2026-09
 A bottom source that is a **single-table view** — or a derived table, read as its unstored view (probed 2026-10-01 for UPDATE, INSERT and MERGE) — takes the same path as a degenerate nested chain — one source, no joins (`ReadsThroughChain`, `BuildJoinViewChain(…, nested: true)`) — so a write reaches the view's table, a derived column of that view is Msg 4406, and its `WHERE` gates the rows (probed 2026-09-30 for UPDATE, INSERT and MERGE).
 The DML errors name the view as written, qualified or not (probed 2026-09-30).
 
+A source that is a view with an `INSTEAD OF` trigger, or reads one, ends the descent whatever that view's shape (`InsteadOfViewAt`): an INSERT of its columns goes to the trigger, and an UPDATE of them is Msg 414 naming the triggered view (probed 2026-12-28 against SQL Server 2025).
+
 **A broken ownership chain is checked per base table**: every base table whose owner isn't the view's is checked for SELECT on the columns the statement reads of it — its join and filter columns and whatever the `WHERE` and `SET` values reach through the view — and the written one for UPDATE on the columns assigned, both column-grain; an INSERT checks only its INSERT on the written table (probed 2026-09-27 against SQL Server 2025) → [`permissions.md`](permissions.md#ownership).
 
 **Positioned DML follows for free.** `WHERE CURRENT OF` through a join-view cursor binds via the identity slot the cursor stamped with that view, so a single-base positioned UPDATE writes through, a SET list spanning both base tables is Msg 4405, a positioned DELETE is Msg 4405, and naming the base table under the view is Msg 16933 — see [`cursors.md`](cursors.md#where-current-of).
 
 **MERGE** into a join view matches and acts on the **view's own rows**, the way a MERGE into a view with INSTEAD OF triggers does, and then carries each action to the base row that view row shows (`Simulation.Merge.JoinView.cs`); the written table's rows are read under a U it keeps until it has written (see [`locking.md`](locking.md#a-writers-target-read)).
 Every action must land in one base table — the `UPDATE SET` targets and the `INSERT` column list, bound left to right across the `WHEN` clauses as the UPDATE path binds its SET list, a split across two being Msg 4405 and a derived target Msg 4406, both naming the view as written.
-An `INSERT` with no column list, or `DEFAULT VALUES`, names no table and is Msg 4405.
+An `INSERT` with no column list, or `DEFAULT VALUES`, is of all the view's columns.
 A `DELETE` removes the row from the table the other actions write, or with no other action from the **first table in the bottom view's `FROM`** (probed 2026-09-27 and 2026-09-28 against SQL Server 2025).
 
 `PlanJoinViewMerge` settles the table and `LoadJoinViewMergeRows` fills the view-shaped target from the chain's own join tuples, recording against each row the written table's `(page, slot)` — or none, for a row NULL-extended on that side.

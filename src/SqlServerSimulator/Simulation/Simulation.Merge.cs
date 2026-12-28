@@ -230,9 +230,9 @@ partial class Simulation
         // some but not all of the statement's is Msg 5316.
         var insteadOfTarget = MergeInsteadOfTarget(context.Batch, triggerTarget, whenClauses, destinationName);
         if (!context.Batch.IsSkipping && insteadOfTarget is View taking && !ReferenceEquals(taking, triggerTarget))
-            throw new NotSupportedException($"A MERGE into '{destinationName}', whose rows the INSTEAD OF trigger of '{taking.Name}', a view it reads, takes, isn't modeled; name '{taking.Name}' as the target.");
+            throw MergeOverTriggeredViewNotModeled(destinationName.ToString(), taking);
         JoinViewMergePlan? joinWrite = null;
-        if (viewRowsTarget is not null && !ReferenceEquals(insteadOfTarget, viewRowsTarget))
+        if (viewRowsTarget is not null && insteadOfTarget is not View)
         {
             if (viewRowsTarget.BaseTable is not null)
                 return null;
@@ -243,7 +243,8 @@ partial class Simulation
             joinWrite = PlanJoinViewMerge(
                 context.Batch, viewRowsTarget, destinationTable, whenClauses,
                 context.Batch.CurrentDatabase.Collation.Equals(targetAlias, defaultTargetName) ? destinationName : new MultiPartName(targetAlias));
-            RejectHistoryWrite(joinWrite.Table, context.Batch, "MERGE");
+            if (joinWrite is not null)
+                RejectHistoryWrite(joinWrite.Table, context.Batch, "MERGE");
         }
 
         // OUTPUT. Through a join view INSERTED may name only the columns that
@@ -449,6 +450,10 @@ partial class Simulation
         }
         return takes;
     }
+
+    /// <summary>What a MERGE through <paramref name="written"/> meets when the trigger of a view under it, <paramref name="taking"/>, takes its rows.</summary>
+    private static NotSupportedException MergeOverTriggeredViewNotModeled(string written, View taking) =>
+        new($"A MERGE into '{written}', whose rows the INSTEAD OF trigger of '{taking.Name}', a view it reads, takes, isn't modeled; name '{taking.Name}' as the target.");
 
     /// <summary>
     /// A MERGE into a view real can't write through, with no INSTEAD OF
