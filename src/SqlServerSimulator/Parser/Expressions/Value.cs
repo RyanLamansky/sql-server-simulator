@@ -166,7 +166,7 @@ internal sealed class Value : Expression
 
     internal override string DebugDisplay() => this.Constant.DebugDisplay();
 
-    internal override void Describe(NodeShape shape) => shape.Local(this.Constant).Local(this.IsUntypedNull);
+    internal override void Describe(NodeShape shape) => shape.Local(this.Constant).Local(this.IsUntypedNull).Local(this.Constant.IsNull ? this.Constant.Type : null);
 
     internal override bool IsRowIndependent => true;
 

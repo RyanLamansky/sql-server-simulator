@@ -1129,7 +1129,9 @@ internal readonly partial struct SqlValue : IEquatable<SqlValue>, IComparable<Sq
 
     /// <summary>
     /// Value equality as SQL Server's identity sees it — what a <c>GROUP BY</c>
-    /// key, a join's hash key and a seek's probe compare by.
+    /// key, a join's hash key and a seek's probe compare by. A NULL equals any
+    /// other, whatever type each came with: a <c>CASE</c> hands on the untyped
+    /// one of an arm written <c>NULL</c> beside another arm's.
     /// </summary>
     /// <remarks>
     /// Two non-NULL values of one type that carry no reference — the integers,
@@ -1144,10 +1146,9 @@ internal readonly partial struct SqlValue : IEquatable<SqlValue>, IComparable<Sq
             : EqualsSlow(other);
 
     private bool EqualsSlow(SqlValue other) =>
-        (this.Type == other.Type || IsLengthOnlyBinaryVariance(this.Type, other.Type))
-        && this.IsNull == other.IsNull
-        && (this.IsNull
-            || (this.Type is SqlVariantSqlType
+        this.IsNull || other.IsNull ? this.IsNull && other.IsNull
+        : (this.Type == other.Type || IsLengthOnlyBinaryVariance(this.Type, other.Type))
+            && (this.Type is SqlVariantSqlType
                 ? SqlVariantOrdering.Compare(this.AsVariantInner, other.AsVariantInner) == 0
                 : IsStringTypeRef(this.Type)
                 ? this.Type.Collation!.Equals(TrimTrailing((string)this.reference!), TrimTrailing((string)other.reference!))
@@ -1163,7 +1164,7 @@ internal readonly partial struct SqlValue : IEquatable<SqlValue>, IComparable<Sq
                                 ? ((byte[])this.reference!).AsSpan().SequenceEqual((byte[])other.reference!)
                                 : IsBinaryString(this.Type)
                                     ? WithoutTrailingZeros(this.AsBytes).SequenceEqual(WithoutTrailingZeros(other.AsBytes))
-                                    : this.IdentityPrimitive == other.IdentityPrimitive && ReferenceContentEquals(this.reference, other.reference)));
+                                    : this.IdentityPrimitive == other.IdentityPrimitive && ReferenceContentEquals(this.reference, other.reference));
 
     /// <summary>
     /// True for the binary strings whose comparison zero-pads the shorter
@@ -1390,12 +1391,14 @@ internal readonly partial struct SqlValue : IEquatable<SqlValue>, IComparable<Sq
         // value, which equal values share), so the split is consistent. The general path below runs three rounds of the
         // combiner plus a type-test chain, once per row wherever a join, a
         // GROUP BY or a seek keys on the value.
-        if (this.reference is null && !this.IsNull && this.Type is not SqlVariantSqlType)
+        if (this.IsNull)
+            return 0;
+        if (this.reference is null && this.Type is not SqlVariantSqlType)
             return HashCode.Combine(this.Type, this.IdentityPrimitive);
 
         // A binary string hashes by its bytes alone, trailing zeros set aside,
         // since equality ignores both those and the declared length.
-        if (!this.IsNull && IsBinaryString(this.Type))
+        if (IsBinaryString(this.Type))
         {
             var binaryHash = new HashCode();
             binaryHash.AddBytes(WithoutTrailingZeros(this.AsBytes));
@@ -1404,10 +1407,6 @@ internal readonly partial struct SqlValue : IEquatable<SqlValue>, IComparable<Sq
 
         var hash = new HashCode();
         hash.Add(this.Type);
-        hash.Add(this.IsNull);
-        if (this.IsNull)
-            return hash.ToHashCode();
-
         if (this.Type is SqlVariantSqlType)
         {
             // Identity is the family-canonical inner value, agreeing with the
