@@ -910,7 +910,7 @@ internal sealed partial class Selection
 
                 var windowOrders = SortForWindows(sources, windows, perWindowKeys, windowSurvivors.Count, readsTableWhole: false, emits: orderByItems.Count == 0);
                 var groupWindowResults = ComputeWindowResults(
-                    windows, perWindowKeys, windowSurvivors.Count, RuntimeAtGroup, resolveColumnType, windowOperandTypes, windowResultTypes, batch, windowOrders?.OfWindow);
+                    windows, perWindowKeys, windowSurvivors.Count, RuntimeAtGroup, windowOperandTypes, windowResultTypes, batch, windowOrders?.OfWindow);
 
                 var emitOrder = windowOrders?.Emitted;
                 for (var position = 0; position < windowSurvivors.Count; position++)

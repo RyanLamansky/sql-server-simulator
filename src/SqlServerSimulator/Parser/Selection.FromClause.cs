@@ -1054,6 +1054,7 @@ internal sealed partial class Selection
         var savedOuterMask = context.OuterMaskResolver;
         Selection lateralPlan;
         using (ParserScope.Save(ref context.OuterMaskResolver))
+        using (ParserScope.Enter(ref context.CarriesDeferredReads, !context.BrowseFlattenFrom && context.MayCarryDeferredReads))
         {
             if (context.Batch.Connection.Simulation.TracksColumnReads)
                 context.OuterMaskResolver = name => ScopedColumnMask(leftSources, name, savedOuterMask);
@@ -1066,13 +1067,15 @@ internal sealed partial class Selection
             throw SimulatedSqlException.OrderByInvalidInCte();
 
         var schema = lateralPlan.Schema;
-        var columnNames = lateralPlan.ColumnNames;
+        var lateralHidden = lateralPlan.TrailingHiddenColumnCount;
         var lateralColumns = new HeapColumn[schema.Length];
         for (var ci = 0; ci < lateralColumns.Length; ci++)
-            lateralColumns[ci] = new HeapColumn(string.Empty, schema[ci], maxLength: null, nullable: lateralPlan.ColumnNullability?[ci] ?? true) { AliasType = lateralPlan.ColumnAliasTypes?[ci], IdentitySource = lateralPlan.ColumnIdentitySources?[ci], DerivedMask = lateralPlan.ColumnMasks?[ci], XmlSchemaCollection = lateralPlan.ColumnXmlTypings?[ci].Collection, XmlDocument = lateralPlan.ColumnXmlTypings?[ci].Document ?? false };
+            lateralColumns[ci] = new HeapColumn(string.Empty, schema[ci], maxLength: null, nullable: lateralPlan.ColumnNullability?[ci] ?? true, isHidden: ci >= lateralColumns.Length - lateralHidden) { AliasType = lateralPlan.ColumnAliasTypes?[ci], IdentitySource = lateralPlan.ColumnIdentitySources?[ci], DerivedMask = lateralPlan.ColumnMasks?[ci], XmlSchemaCollection = lateralPlan.ColumnXmlTypings?[ci].Collection, XmlDocument = lateralPlan.ColumnXmlTypings?[ci].Document ?? false };
 
         var alias = ConsumeOptionalAlias(context);
-        columnNames = ResolveDerivedTableColumnNames(context, columnNames, alias);
+        var columnNames = ResolveDerivedTableColumnNames(context, lateralPlan.ColumnNames[..^lateralHidden], alias);
+        if (lateralHidden > 0)
+            columnNames = [.. columnNames, .. Enumerable.Range(columnNames.Length, lateralHidden).Select(lateralPlan.TrailingHiddenName)];
 
         return new FromSource(
             qualifier: alias,

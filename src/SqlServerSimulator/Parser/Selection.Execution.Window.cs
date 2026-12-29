@@ -121,9 +121,6 @@ internal sealed partial class Selection
             return rowRuntime;
         }
 
-        SqlType ResolveWindowColumnType(MultiPartName name) =>
-            ResolveColumnTypeAcrossSources(sources, name, outerTypeResolver: null);
-
         // Step 2: compute every window's per-row result over the buffered
         // rows. The engine is shared with the grouped path (see
         // BuildAggregateProjectionRows) and reaches rows only through
@@ -141,7 +138,7 @@ internal sealed partial class Selection
         try
         {
             perWindowResults = ComputeWindowResults(
-                windows, perWindowKeys, buffered.Count, RuntimeAtBuffered, ResolveWindowColumnType, windowOperandTypes, windowResultTypes, batch, orders?.OfWindow);
+                windows, perWindowKeys, buffered.Count, RuntimeAtBuffered, windowOperandTypes, windowResultTypes, batch, orders?.OfWindow);
         }
         catch (SimulatedSqlException operandError) when (streams && windows.Count == 1)
         {
@@ -821,7 +818,6 @@ internal sealed partial class Selection
         List<(SqlValue[] PartitionKeys, SqlValue[] OrderKeys)[]> perWindowKeys,
         int rowCount,
         WindowRowContext runtimeAt,
-        Func<MultiPartName, SqlType> resolveColumnType,
         SqlType[] windowOperandTypes,
         SqlType[] windowResultTypes,
         BatchContext batch,
@@ -1010,7 +1006,7 @@ internal sealed partial class Selection
                 case WindowKind.PercentileDisc:
                     {
                         var isDisc = win.Kind == WindowKind.PercentileDisc;
-                        var sortType = win.OrderBy[0].Expr!.GetSqlType(batch, resolveColumnType);
+                        var sortType = windowOperandTypes[w];
                         var descending = win.OrderBy[0].Descending;
 
                         // The percentile fraction is evaluated once per query.
@@ -1089,7 +1085,7 @@ internal sealed partial class Selection
                         if (rowCount == 0)
                             break;
                         var sign = win.Kind == WindowKind.Lag ? -1 : 1;
-                        var operandType = win.Operand!.GetSqlType(batch, resolveColumnType);
+                        var operandType = windowOperandTypes[w];
                         // An offset reading the row's own columns is the
                         // row's: real evaluates it per row, so `LAG(v, ti)`
                         // steps back by each row's `ti` (probed 2026-10-01
@@ -1148,7 +1144,7 @@ internal sealed partial class Selection
                                 else
                                 {
                                     var targetIdx = (int)target;
-                                    var value = win.Operand.Run(runtimeAt(indices[targetIdx]));
+                                    var value = win.Operand!.Run(runtimeAt(indices[targetIdx]));
                                     // IGNORE NULLS steps on past a null target in
                                     // the same direction; running out of partition
                                     // from there is NULL, not the default, which
@@ -1172,7 +1168,7 @@ internal sealed partial class Selection
                         // emits typed NULL — probe-confirmed against SQL Server
                         // for both with explicit frames outside partition.
                         var isLast = win.Kind == WindowKind.LastValue;
-                        var operandType = win.Operand!.GetSqlType(batch, resolveColumnType);
+                        var operandType = windowOperandTypes[w];
                         foreach (var (_, indices) in partitions)
                         {
                             SortPartition(indices, perWindowKeys, w, orderByList);
@@ -1186,7 +1182,7 @@ internal sealed partial class Selection
                                     continue;
                                 }
                                 var refIdx = isLast ? frameEnd : frameStart;
-                                var value = win.Operand.Run(runtimeAt(indices[refIdx]));
+                                var value = win.Operand!.Run(runtimeAt(indices[refIdx]));
                                 // IGNORE NULLS answers the frame's first (or
                                 // last) non-null value, NULL when it has none.
                                 while (win.IgnoreNulls && value.IsNull && refIdx != (isLast ? frameStart : frameEnd))

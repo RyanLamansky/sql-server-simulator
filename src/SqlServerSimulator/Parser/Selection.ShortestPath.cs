@@ -24,6 +24,9 @@ internal sealed partial class Selection
     /// <summary>How many hidden columns trail this body's own: a browse statement's, a graph identity's, or the carried ones (see <see cref="CarrierColumnCount"/>).</summary>
     internal int TrailingHiddenColumnCount => this.BrowseFlattened ? this.HiddenColumnCount : this.GraphIdentityColumnCount > 0 ? this.GraphIdentityColumnCount : this.CarrierColumnCount;
 
+    /// <summary>The name a body itself gives its hidden column <paramref name="index"/>, one no <c>ORDER BY</c> can spell.</summary>
+    private static string HiddenColumnName(int index) => "\u0001hidden" + index.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
     /// <summary>The name a FROM source over this body gives the hidden column at <paramref name="ordinal"/>.</summary>
     internal string TrailingHiddenName(int ordinal) => this.BrowseFlattened
         ? BrowseHiddenName(ordinal)

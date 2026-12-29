@@ -799,7 +799,7 @@ internal sealed partial class Selection
     {
         try
         {
-            var (source, column) = FindSourceColumn(sources, name);
+            var (source, column) = FindSourceColumn(sources, name, reads: false);
             return source < 0 ? null : (source, column);
         }
         catch (SimulatedSqlException)
@@ -1734,6 +1734,7 @@ internal sealed partial class Selection
             ? AppendCarrierColumns(sources, expressions)
             : 0;
         var outputSchema = new SqlType[expressions.Count];
+        var hiddenFrom = expressions.Count - browseHidden - graphIdentityHidden - carrierHidden;
         var outputColumnNames = new string[expressions.Count];
 
         // One delegate for every pass below: each conversion of a local
@@ -1866,7 +1867,7 @@ internal sealed partial class Selection
                 // A graph pseudo-column names its result after the internal
                 // column it reads (probed 2026-09-27 against SQL Server 2025).
                 ? sources[pseudoSource].ColumnNames[pseudoColumn]
-                : expressions[i].Name;
+                : i < hiddenFrom ? expressions[i].Name : HiddenColumnName(i - hiddenFrom);
         }
 
         // Where case tells names apart, a reference to a column whose name it
@@ -2219,10 +2220,10 @@ internal sealed partial class Selection
         var offsetExpression = fromClause.OffsetExpression;
         var fetchExpression = fromClause.FetchExpression;
 
-        // Pre-resolve operand and result types for any aggregate windows so
-        // the runtime path doesn't need a column-type resolver. ROW_NUMBER
-        // windows leave both null — they don't carry an operand and have a
-        // fixed bigint result.
+        // Pre-resolve the windows' operand types, and the aggregates' result
+        // types, so the runtime path doesn't need a column-type resolver: an
+        // operand may read an enclosing query's row. One without an operand
+        // leaves both null.
         var windowOperandTypes = new SqlType[windows.Count];
         var windowResultTypes = new SqlType[windows.Count];
         for (var i = 0; i < windows.Count; i++)
@@ -2240,11 +2241,18 @@ internal sealed partial class Selection
                         throw SimulatedSqlException.PercentileInputNotConstant(percentile.Kind == WindowKind.PercentileCont ? "PERCENTILE_CONT" : "PERCENTILE_DISC");
                 });
             }
-            if (windows[i].Kind == WindowKind.Aggregate)
+            switch (windows[i].Kind)
             {
-                var aggregate = windows[i].AggregateInfo!;
-                windowOperandTypes[i] = aggregate.Operand?.GetSqlType(parseBatch, resolveColumnType) ?? SqlType.Int32;
-                windowResultTypes[i] = windows[i].GetSqlType(parseBatch, resolveColumnType);
+                case WindowKind.Aggregate:
+                    windowOperandTypes[i] = windows[i].AggregateInfo!.Operand?.GetSqlType(parseBatch, resolveColumnType) ?? SqlType.Int32;
+                    windowResultTypes[i] = windows[i].GetSqlType(parseBatch, resolveColumnType);
+                    break;
+                case WindowKind.Lag or WindowKind.Lead or WindowKind.FirstValue or WindowKind.LastValue:
+                    windowOperandTypes[i] = windows[i].Operand!.GetSqlType(parseBatch, resolveColumnType);
+                    break;
+                case WindowKind.PercentileCont or WindowKind.PercentileDisc:
+                    windowOperandTypes[i] = windows[i].OrderBy[0].Expr!.GetSqlType(parseBatch, resolveColumnType);
+                    break;
             }
         }
 
@@ -2348,7 +2356,10 @@ internal sealed partial class Selection
         Selection? self = null;
         var installsRowAddresses = parseBatch.Parser.ReadsRowLocators;
         var constantLimits = LimitsAreConstant(topExpression, offsetExpression, fetchExpression);
-        var selection = new Selection(outputSchema, outputColumnNames,
+        // Browse mode's columns go to the client by their own names.
+        var resultColumnNames = !browse || browseHidden == 0 ? outputColumnNames
+            : [.. outputColumnNames.AsSpan(0, hiddenFrom), .. expressions.Skip(hiddenFrom).Select(static expression => expression.Name)];
+        var selection = new Selection(outputSchema, resultColumnNames,
             hasOrderBy: orderBy.Count > 0,
             hasTopOrOffsetOrFetch: topExpression is not null || offsetExpression is not null || fetchExpression is not null,
             (batch, outerResolver) =>
@@ -2494,7 +2505,7 @@ internal sealed partial class Selection
         selection.ReadsStorage = readsStorage;
         if (browse)
         {
-            selection.Browse = BrowseInfoFor(sources, [.. selection.DescribedProjections], outputColumnNames, browseHidden);
+            selection.Browse = BrowseInfoFor(sources, [.. selection.DescribedProjections], resultColumnNames, browseHidden);
             selection.HiddenColumnCount = browseHidden;
         }
         else if (browseFlattened)

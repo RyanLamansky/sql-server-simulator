@@ -138,4 +138,56 @@ public sealed class ApplyBodyOuterScopeTests
             select string_agg(convert(varchar(10), n), ',') within group (order by k) from (
                 select c.k as k, (select (select count(*) from o where o.k = c.k)) as n from c) t
             """));
+
+    /// <summary>
+    /// A window function in the body reads the enclosing row in its operand,
+    /// its offset's default and a percentile's order, as an aggregate does
+    /// (probed 2026-12-29 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("select c.k, a.v from c cross apply (select first_value(c.x) over (order by o.v) v from o where o.k = c.k) a", "1|10;1|10;3|30")]
+    [DataRow("select c.k, a.v from c cross apply (select last_value(c.x + o.v) over (order by o.v) v from o where o.k = c.k) a", "1|110;1|111;3|330")]
+    [DataRow("select c.k, a.v from c outer apply (select lag(c.x, 1, c.k) over (order by o.v) v from o where o.k = c.k) a", "1|1;1|10;2|NULL;3|3")]
+    [DataRow("select c.k, a.v from c cross apply (select top 1 lead(c.x + o.v) over (order by o.v) v from o where o.k = c.k order by o.v) a", "1|111;3|NULL")]
+    [DataRow("select c.k, a.v from c cross apply (select percentile_disc(0.5) within group (order by c.x + o.v) over () v from o where o.k = c.k) a", "1|110;1|110;3|330")]
+    [DataRow("select c.k from c where 30 in (select first_value(c.x) over (order by o.v) from o)", "3")]
+    [DataRow("select c.k, (select top 1 first_value(c.x) over (order by o.v) from o order by o.v) v from c", "1|10;2|20;3|30")]
+    public void WindowFunction_ReadsTheEnclosingRow(string sql, string expected) => AreEqual(expected, Render(sql));
+
+    /// <summary>
+    /// The columns a body carries for its reader to evaluate another by are no
+    /// part of what it returns: a star over one inside a derived table, a view
+    /// or an INSERT's source leaves them out, and none makes a name ambiguous
+    /// (probed 2026-12-29 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("select * from (select a.* from c cross apply (select o.v + 1 w from o where o.k = c.k) a) y", "101;102;301")]
+    [DataRow("select * from (select c.k, a.* from c cross apply (select top 1 o.v + o.k v from o where o.k = c.k order by o.v desc) a) y", "1|102;3|303")]
+    [DataRow("select y.w from (select a.w from c outer apply (select p.v + q.v w from o p join o q on p.v = q.v where p.k = c.k) a) y", "200;202;NULL;600")]
+    [DataRow("select case when y.k = 3 then 0 else y.w end from (select c.k, a.w from c cross apply (select 10 / (o.k - 3) w from o where o.k = c.k) a) y", "-5;-5;0")]
+    [DataRow("select case when c.k = 3 then 0 else a.w end from c cross apply (select 10 / (o.k - 3) w from o where o.k = c.k) a", "-5;-5;0")]
+    [DataRow("declare @t table (v int); insert @t select * from (select a.* from c cross apply (select o.v + 1 w from o where o.k = c.k) a) y; select v from @t order by v", "101;102;301")]
+    public void BodysCarriedColumns_AreNotItsReaders(string sql, string expected) => AreEqual(expected, Render(sql));
+
+    /// <summary>
+    /// An ORDER BY names a derived table's own column, whatever columns that
+    /// one is computed from (probed 2026-12-29 against SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("select z.v from (select top 2 isnull(v, 0) as v from o order by v) z", "100;101")]
+    [DataRow("select z.v from (select top 2 -v as v from o order by v) z", "-300;-101")]
+    [DataRow("select z.k from (select top 2 isnull(o.k, 0) as k from c join o on o.k = c.k order by k desc, o.v) z", "3;1")]
+    [DataRow("select z.v from (select v - 1 as v from o order by v offset 1 rows) z", "100;299")]
+    [DataRow("with z as (select top 1 v * -1 as v from o order by v) select v from z", "-300")]
+    [DataRow("create table u (id int not null primary key, v int); insert u values (1, 5), (2, 4); select v + 1 as id from u order by id for browse", "5|2;6|1")]
+    public void OrderBy_NamesTheDerivedTablesColumn(string sql, string expected) => AreEqual(expected, Render(sql));
+
+    private static string Render(string sql)
+    {
+        using var reader = WithKeys().ExecuteReader(sql);
+        var rows = new List<string>();
+        while (reader.Read())
+            rows.Add(string.Join('|', Enumerable.Range(0, reader.FieldCount).Select(i => reader.IsDBNull(i) ? "NULL" : Convert.ToString(reader.GetValue(i), System.Globalization.CultureInfo.InvariantCulture))));
+        return string.Join(';', rows);
+    }
 }
