@@ -401,6 +401,55 @@ public sealed class SemiJoinStrategyTests
         AreEqual(2, rows);
     }
 
+    // An EXISTS drives as an IN does, in a read and in a write under an alias,
+    // the keys its body names standing for the IN's values.
+    [TestMethod]
+    [DataRow("select id from outer_rows o where exists (select 1 from inner_rows i where i.tag = o.id and i.tag < 3)", 2)]
+    [DataRow("select id from outer_rows where exists (select 1 from inner_rows i where i.tag = outer_rows.id and i.tag < 3) and v >= 0", 2)]
+    [DataRow("select o.id from outer_rows o join inner_rows j on j.tag = o.k where exists (select 1 from inner_rows i where i.tag = o.id and i.tag < 3)", 2)]
+    [DataRow("delete o output deleted.id from outer_rows o where exists (select 1 from inner_rows i where i.tag = o.id and i.tag < 3)", 2)]
+    [DataRow("update o set v = 0 output inserted.id from outer_rows o where exists (select 1 from inner_rows i where i.tag = o.id and i.tag < 3)", 2)]
+    [DataRow("delete outer_rows output deleted.id where exists (select 1 from inner_rows i where i.tag = outer_rows.id and i.tag < 3)", 2)]
+    public void SmallCorrelatedExists_DrivesTheSeek(string statement, int expected)
+    {
+        using var connection = OpenWithRows(400);
+        var (trace, rows) = RunSeek(connection, statement);
+        DoesNotContain("Scan(outer_rows)", trace, string.Join(' ', trace));
+        AreEqual(expected, rows);
+    }
+
+    // The keys are left for the scan to build where another predicate seeks, an
+    // OR or a NOT keeps rows without one, too many come back, or the body's
+    // table outweighs what a scan of the outer's rows costs.
+    [TestMethod]
+    [DataRow("select id from outer_rows o where o.id = 7 and exists (select 1 from inner_rows i where i.tag = o.id)", 1)]
+    [DataRow("select id from outer_rows o where not exists (select 1 from inner_rows i where i.tag = o.id)", 361)]
+    [DataRow("select id from outer_rows o where exists (select 1 from inner_rows i where i.tag = o.id) or v = 100", 39)]
+    [DataRow("select id from outer_rows o where v = 1 and exists (select 1 from big b where b.k = o.id and b.k < 3)", 1)]
+    [DataRow("select id from outer_rows o where exists (select 1 from big b where b.k = o.id and b.k < 3)", 2)]
+    [DataRow("select id from outer_rows o where v < 100 and exists (select 1 from outer_rows b where b.id = o.id)", 400)]
+    public void CorrelatedExists_WhereTheScanDoesBetter_BuildsNoKeysFirst(string query, int expected)
+    {
+        using var connection = OpenWithRows(400);
+        using (var setup = connection.CreateCommand())
+        {
+            setup.CommandText = "create table big (k int not null primary key); insert big select value from generate_series(1, 2000)";
+            _ = setup.ExecuteNonQuery();
+        }
+        SemiJoinDiagnostics.Sink = [];
+        try
+        {
+            var (_, rows) = RunSeek(connection, query);
+            AreEqual(expected, rows);
+            var perRow = connection.SubqueryPlanExecutions;
+            IsGreaterThan(0L, perRow, string.Join(' ', SemiJoinDiagnostics.Sink));
+        }
+        finally
+        {
+            SemiJoinDiagnostics.Sink = null;
+        }
+    }
+
     [TestMethod]
     public void UncorrelatedInSubqueryPastTheCap_KeepsTheScan()
     {

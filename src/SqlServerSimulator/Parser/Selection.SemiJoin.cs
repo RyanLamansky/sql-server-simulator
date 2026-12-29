@@ -183,7 +183,9 @@ internal sealed partial class Selection
                 // The body's own plan over these sources already handed them
                 // what it reads, every read of this one among them.
                 notesDemand: false);
-            return new SemiJoinShape(keyPlan, [.. outerKeys], [.. keyTypes], [.. nullMatches], SeekableInnerTable(sources, innerKeys));
+            return new SemiJoinShape(keyPlan, [.. outerKeys], [.. keyTypes], [.. nullMatches], SeekableInnerTable(sources, innerKeys),
+                Array.TrueForAll(sources, static source => source is { BackingTable: not null, LateralPlan: null }) ? Array.ConvertAll(sources, static source => source.BackingTable!) : null,
+                narrows: residual.Count != 0 || sources.Length > 1);
         }
         catch (Exception ex) when (ex is SimulatedSqlException or NotSupportedException)
         {

@@ -1700,9 +1700,10 @@ internal abstract partial class BooleanExpression : ExpressionNode
     /// correlation keys the body produces as an equality family on the outer
     /// side, when <paramref name="subjectType"/> accepts that side as an
     /// indexable column of the table being narrowed and there are at most
-    /// <paramref name="cap"/> of them — so a single-table <c>UPDATE</c> or
-    /// <c>DELETE</c> seeks the rows the body names rather than judging every
-    /// row. The keys come from the site's decorrelated key plan, built once
+    /// <paramref name="cap"/> of them — so a statement seeks the rows the body
+    /// names rather than judging each of the table's <paramref name="rows"/>,
+    /// where <see cref="SemiJoinProbe.BuildFirst"/> finds that worth it,
+    /// <paramref name="alone"/> saying no other predicate judges them. The keys come from the site's decorrelated key plan, built once
     /// for the statement, which the per-row evaluation then probes in place of
     /// running the body per row, as past its per-row threshold; the build
     /// declines as that switch's does — on an error, a body reading the outer
@@ -1716,6 +1717,8 @@ internal abstract partial class BooleanExpression : ExpressionNode
         BatchContext batch,
         Func<Expression, SqlType?> subjectType,
         int cap,
+        long rows,
+        bool alone,
         [NotNullWhen(true)] out List<(Expression Left, Expression Right)>? pairs)
     {
         pairs = null;
@@ -2557,13 +2560,15 @@ internal abstract partial class BooleanExpression : ExpressionNode
             BatchContext batch,
             Func<Expression, SqlType?> subjectType,
             int cap,
+            long rows,
+            bool alone,
             [NotNullWhen(true)] out List<(Expression Left, Expression Right)>? pairs)
         {
             pairs = null;
             if (inner.SemiJoin is not { OuterKeys: [var outerKey], NullMatches: [false] } || subjectType(outerKey) is null)
                 return false;
             var runtime = new RuntimeContext(static name => throw SimulatedSqlException.InvalidColumnName(name), batch);
-            if (SemiJoinProbe.BuildNow(runtime, inner) is not { KeyCount: > 0 } index || index.KeyCount > cap)
+            if (SemiJoinProbe.BuildFirst(runtime, inner, cap, rows, alone) is not { KeyCount: > 0 } index || index.KeyCount > cap)
                 return false;
             pairs = new List<(Expression Left, Expression Right)>(index.KeyCount);
             foreach (var key in index.Keys)

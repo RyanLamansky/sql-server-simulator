@@ -27,7 +27,7 @@ namespace SqlServerSimulator.Parser;
 /// <c>IN</c> compares its left side against. <c>EXISTS</c> ignores it.
 /// </para>
 /// </remarks>
-internal sealed class SemiJoinShape(Selection keyPlan, Expression[] outerKeys, SqlType[] keyTypes, bool[] nullMatches, HeapTable? seekableInner)
+internal sealed class SemiJoinShape(Selection keyPlan, Expression[] outerKeys, SqlType[] keyTypes, bool[] nullMatches, HeapTable? seekableInner, HeapTable[]? innerTables, bool narrows)
 {
     /// <summary>The inner plan with its correlation equalities stripped, projecting the key columns (and the IN value column when there is one).</summary>
     internal readonly Selection KeyPlan = keyPlan;
@@ -41,6 +41,12 @@ internal sealed class SemiJoinShape(Selection keyPlan, Expression[] outerKeys, S
     /// outer row, which the build beats as soon as the threshold is passed.
     /// </summary>
     internal readonly HeapTable? SeekableInner = seekableInner;
+
+    /// <summary>The base tables the key plan reads, whose rows bound what building costs; null when it reads anything else.</summary>
+    internal readonly HeapTable[]? InnerTables = innerTables;
+
+    /// <summary>Whether the body has a filter or a join of its own, which may leave a large table few keys.</summary>
+    internal readonly bool Narrows = narrows;
 
     /// <summary>The enclosing-scope side of each correlation equality, evaluated once per outer row against the outer row's own resolver.</summary>
     internal readonly Expression[] OuterKeys = outerKeys;
@@ -271,15 +277,33 @@ internal static class SemiJoinProbe
     }
 
     /// <summary>
-    /// The structure for <paramref name="inner"/>'s site, built now whatever
-    /// the outer's size — for a write whose target is narrowed to the keys it
-    /// holds (<see cref="BooleanExpression.TryMaterializeSemiJoinFamily"/>),
-    /// whose per-row evaluations then probe it — or null when the plan is
-    /// ineligible or its site declined, now or before.
+    /// The structure for <paramref name="inner"/>'s site, built before any of
+    /// the <paramref name="outerRows"/> is read, which are then narrowed to the
+    /// keys it holds (<see cref="BooleanExpression.TryMaterializeSemiJoinFamily"/>)
+    /// and probe it as they are judged; null when the plan is ineligible, its
+    /// site declined, now or before, or a scan would do better without it.
     /// </summary>
-    internal static SemiJoinIndex? BuildNow(RuntimeContext runtime, Selection inner)
+    /// <remarks>
+    /// The keys narrow anything only while there are at most
+    /// <paramref name="cap"/> of them, which a body of no more rows has, and
+    /// one that filters or joins a larger table may have. A scan asking the
+    /// site alone of every row (<paramref name="alone"/>) comes to build that
+    /// one in the end, unless its seeks stay ahead; beside other predicates it
+    /// may ask it of few rows, so the build then has to cost no more than the
+    /// scan it may save.
+    /// </remarks>
+    internal static SemiJoinIndex? BuildFirst(RuntimeContext runtime, Selection inner, int cap, long outerRows, bool alone)
     {
         if (inner.SemiJoin is not { } shape)
+            return null;
+        var innerRows = 0L;
+        foreach (var table in shape.InnerTables ?? [])
+            innerRows += table.Heap.RowCount;
+        var worthIt = shape.InnerTables is null ? alone
+            : innerRows <= cap || (shape.Narrows && (alone
+                ? shape.SeekableInner is null || innerRows < outerRows * InnerRowsPerOuterRow
+                : innerRows <= outerRows));
+        if (!worthIt)
             return null;
 
         var frame = runtime.Batch.CurrentStatement;

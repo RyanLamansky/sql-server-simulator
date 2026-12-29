@@ -168,6 +168,7 @@ internal sealed partial class Selection
             equalities = CollectColumnEqualities(
                 source, conjuncts, allowCorrelatedColumnValue: true, planSources, table, batch, outerResolver);
             bounds = CollectRangeBounds(source, conjuncts, allowCorrelatedColumnValue: true, planSources, table, batch, outerResolver);
+            RecordSemiJoinKeys(source, table, batch, conjuncts, equalities, bounds);
             if (shape is not null)
                 (shape.Conjuncts, shape.Equalities, shape.Bounds) = (conjuncts, equalities, bounds);
         }
@@ -1023,6 +1024,28 @@ internal sealed partial class Selection
                 DrivingValueCap(table),
                 out var family)
             && TryRecordEqualityFamily(source, family, equalities, allowCorrelatedColumnValue: false);
+    }
+
+    // Where nothing else gives a seek, an EXISTS correlating on one equality
+    // with a column that leads a key or index gives it the keys its body names,
+    // as real's plan drives from them, over a table holding more rows than the
+    // seeks could save reading.
+    private static void RecordSemiJoinKeys(
+        FromSource source, HeapTable table, BatchContext batch, List<BooleanExpression> conjuncts,
+        Dictionary<int, Expression[]> equalities, Dictionary<int, RangeBoundExprs> bounds)
+    {
+        var rows = table.Heap.RowCount;
+        if (rows <= UnionSeekProbeCap || HasSeekableLeadingPrefix(table, equalities) || FindRangeLeadingKey(table, bounds, out _) is not null)
+            return;
+        foreach (var conjunct in conjuncts)
+        {
+            if (conjunct.TryMaterializeSemiJoinFamily(
+                    batch, subject => ProbeSubjectType(source, table, subject, equalities), DrivingValueCap(table), rows, alone: conjuncts.Count == 1, out var family)
+                && TryRecordEqualityFamily(source, family, equalities, allowCorrelatedColumnValue: false))
+            {
+                return;
+            }
+        }
     }
 
     // Records `column = <value>` where the value is computed from uncorrelated
@@ -6031,20 +6054,14 @@ internal sealed partial class Selection
         where.CollectConjuncts(conjuncts);
 
         // A small uncorrelated `col IN (SELECT …)` drives the write from its
-        // values as it drives a read, and so does an EXISTS correlating on one
-        // of the target's columns from the keys its body names — over a target
-        // holding more rows than the seeks could save reading, since running
-        // the subquery first costs more than judging a handful of rows
+        // values as it drives a read — over a target holding more rows than the
+        // seeks could save reading, since running the subquery first costs more
+        // than judging a handful of rows
         // (measured 2026-10-08: a DELETE over an empty table, 3.8 → 4.7 µs).
         var drivesFromSubqueries = table.Heap.RowCount > UnionSeekProbeCap;
         var equalities = CollectColumnEqualities(source, conjuncts, allowCorrelatedColumnValue: false, probeTable: drivesFromSubqueries ? table : null, probeBatch: batch);
-        for (var i = 0; drivesFromSubqueries && i < conjuncts.Count; i++)
-        {
-            if (conjuncts[i].TryMaterializeSemiJoinFamily(batch, subject => ProbeSubjectType(source, table, subject, equalities), DrivingValueCap(table), out var family))
-                _ = TryRecordEqualityFamily(source, family, equalities, allowCorrelatedColumnValue: false);
-        }
-
         var bounds = CollectRangeBounds(source, conjuncts, allowCorrelatedColumnValue: false, probeTable: drivesFromSubqueries ? table : null, probeBatch: batch);
+        RecordSemiJoinKeys(source, table, batch, conjuncts, equalities, bounds);
 
         if (equalities.Count != 0
             && TryComputeEqualityCandidates(source, table, batch, outerResolver: null, equalities, bounds, out candidates, out _, out _, out seeks, out var eqKeyed, out var order, orRange: true))

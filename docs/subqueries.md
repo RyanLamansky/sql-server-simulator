@@ -131,11 +131,13 @@ One value for every 64 of the table's rows drives, between 64 and 1,024 of them 
 
 Measured on WideWorldImporters (`Sales.Orders.CustomerID IN (SELECT … FROM Sales.Customers WHERE CustomerID IN (801, 802, 803))`): **17.3 ms → 0.2 ms**, against 1.4 ms live.
 
-**A write drives the same way.**
-A single-table `UPDATE` or `DELETE` (`Selection.SeekMutationTarget`) takes the same family from a small uncorrelated `col IN (SELECT …)`, and from an `EXISTS` whose body correlates on one equality with a column of the target: the site's decorrelated key plan ([above](#an-equi-correlated-body-switches-to-a-hash-semi--anti-join)) is built at once rather than past the per-row threshold (`SemiJoinProbe.BuildNow`), and its keys, up to the same cap, become the target column's probes, while the per-row evaluation probes the same build.
+**An `EXISTS` drives the same way**, where nothing else gives the read a seek and its body correlates on one equality with a column leading a key or index: the site's decorrelated key plan ([above](#an-equi-correlated-body-switches-to-a-hash-semi--anti-join)) is built before the outer is read rather than past the per-row threshold (`SemiJoinProbe.BuildFirst`), and its keys, up to the same cap, become the column's probes, while the per-row evaluation probes the same build.
+A body of no more rows than the cap is always built first, and a larger one only where a filter or a join of its own may leave it few keys: as the only predicate wherever the scan would have come to build it, beside others, which may leave the scan few rows to ask it of, where its tables hold no more rows than the outer.
 The build declines as the switch's does — an error, a body reading the outer row, a per-call-varying built-in — and so does a correlation with more than one key column or one matching NULLs, leaving the scan.
-The read path keeps the `EXISTS` per row, since driving a query from its keys would change the order its unordered rows come back in; a write's rows are judged in the order its plan reads them either way, and its `OUTPUT` follows real's plan rather than any order the statement guarantees.
-Django's related-filter `UPDATE … WHERE id IN (SELECT U0.id …)` updating one row of 1,000 went from 168 µs to 8.6 µs, and the same write as an `EXISTS` from 432 µs to 8.5 µs (measured 2026-10-08, ADO.NET, one case per process, median of three); over a target of 64 rows or fewer the subquery isn't run first, since there it cost more than it saved (a `DELETE` over an empty table, 3.8 → 4.7 µs).
+Over 100,000 rows, `SELECT … WHERE EXISTS (SELECT 1 FROM s WHERE s.k = o.id)` with three rows in `s` reads about 10 pages, as on real, where the scan read 2,269 (measured 2026-12-29).
+
+**A write drives as a read does**: a single-table `UPDATE` or `DELETE` (`Selection.SeekMutationTarget`) and an aliased or joined one alike, over a target of more than 64 rows, since over fewer running the subquery first cost more than it saved (a `DELETE` over an empty table, 3.8 → 4.7 µs).
+Django's related-filter `UPDATE … WHERE id IN (SELECT U0.id …)` updating one row of 1,000 went from 168 µs to 8.6 µs, and the same write as an `EXISTS` from 432 µs to 8.5 µs (measured 2026-10-08, ADO.NET, one case per process, median of three).
 `SubqueryDrivenWriteTests` runs each shape against a keyed table and an unindexed copy and compares what the two send and leave behind.
 
 ### Divergences
