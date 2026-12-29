@@ -1349,4 +1349,23 @@ public sealed class MergeTests
             "create table c (k int primary key, e int); create table src (k int, e int); insert src values (1, 6)",
             $"merge c as t {clauses};",
             "select isnull(string_agg(concat(k, ':', e), ','), '') from c"));
+
+    /// <summary>
+    /// A target's alias hides its own name, which the source may then go by
+    /// (compared 2026-12-29 with SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("merge t as u using u as t on t.id = u.id when matched then delete", "3:3")]
+    [DataRow("merge t as a using u as t on a.id = t.id when matched then update set v = t.v + 1", "1:11,2:21,3:3")]
+    [DataRow("merge t as a using u as t on a.id = t.id when not matched then insert values (t.id, 8)", "1:1,2:2,3:3,4:8")]
+    [DataRow("merge t as a using (select id, v from u) as t on a.id = t.id and t.v > 10 when matched and t.v > 15 then update set v = t.v", "1:1,2:20,3:3")]
+    [DataRow("merge t as a using u as t on a.id = t.id when not matched by source then delete", "1:1,2:2")]
+    [DataRow("merge t as a using u as t on a.id = t.id when matched then update set v = (select max(x.v) from u x where x.id <= t.id)", "1:10,2:20,3:3")]
+    [DataRow("merge w as a using u as w on a.id = w.id when matched then update set v = w.v", "1:10,2:20,3:3")]
+    public void SourceNamedAsTheTargetsTable_IsTheSource(string merge, string expected)
+        => Assert.AreEqual(expected, new Simulation().ExecuteBatchesScalar(
+            "create table t (id int primary key, v int); create table u (id int primary key, v int); insert t values (1, 1), (2, 2), (3, 3); insert u values (1, 10), (2, 20), (4, 40)",
+            "create view w as select id, v from t",
+            merge + ";",
+            "select string_agg(concat(id, ':', v), ',') within group (order by id) from t"));
 }

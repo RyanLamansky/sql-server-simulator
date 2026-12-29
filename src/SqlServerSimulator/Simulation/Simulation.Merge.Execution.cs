@@ -327,7 +327,6 @@ partial class Simulation
         if (context.Batch.IsSkipping)
             return SkippedWrite(context.Batch, output);
 
-        var defaultTargetName = sourceView?.Name ?? destinationTable.Name;
         // A statement whose client reads its OUTPUT rows as they come writes
         // each action as it sends it, its matched rows held in U meanwhile.
         var writesAsSent = sourceView is null && viewRowsTarget is null && joinWrite is null
@@ -354,7 +353,7 @@ partial class Simulation
             && materializeSource.Target is BareTableMergeSource bare
             && !ReferenceEquals(bare.Table, destinationTable)
             && !(serializableHint ?? (context.Connection.SessionIsolationLevel == System.Data.IsolationLevel.Serializable))
-            && bare.ArrivesInKeyOrderOf(destinationTable, onPredicate, new MergeSides(names, destinationTable, sourceView, targetAlias, destinationTable.Name, sourceAlias, sourceColumnNames, sourceSchema))
+            && bare.ArrivesInKeyOrderOf(destinationTable, onPredicate, new MergeSides(names, destinationTable, sourceView, targetAlias, sourceAlias, sourceColumnNames, sourceSchema))
             ? bare.Rows(context.Batch).GetEnumerator()
             : null;
         var sourceRows = new List<SqlValue[]>();
@@ -418,7 +417,7 @@ partial class Simulation
         // Resolve target columns by qualifier; null-source means BY-SOURCE branch (everything in source resolver returns NULL).
         SqlValue ResolveCombined(SqlValue[]? targetValues, SqlValue[]? sourceValues, MultiPartName name)
         {
-            if (names.Written.Equals(name.ImmediateQualifier, targetAlias) || names.Written.Equals(name.ImmediateQualifier, defaultTargetName))
+            if (names.Written.Equals(name.ImmediateQualifier, targetAlias))
             {
                 if (TryLookupTargetColumn(name.Leaf, destinationTable, sourceView, out var targetOrdinal, out var targetType))
                     return targetValues is null ? SqlValue.Null(targetType) : ReadTargetColumn(targetValues, targetOrdinal);
@@ -575,7 +574,7 @@ partial class Simulation
         // conjunct turns away, while `ON p.c = 1 OR p.id = s.x` does), so a
         // conjunct reading one is tried last.
         var sides = readsTarget
-            ? new MergeSides(names, destinationTable, sourceView, targetAlias, defaultTargetName, sourceAlias, sourceColumnNames, sourceSchema)
+            ? new MergeSides(names, destinationTable, sourceView, targetAlias, sourceAlias, sourceColumnNames, sourceSchema)
             : null;
         BooleanExpression[]? onConjuncts = null;
         if (sides is not null && lazilyComputed is not null)
@@ -2079,7 +2078,6 @@ partial class Simulation
         HeapTable destinationTable,
         View? sourceView,
         string targetAlias,
-        string defaultTargetName,
         string sourceAlias,
         string[] sourceColumnNames,
         SqlType[] sourceSchema)
@@ -2087,15 +2085,15 @@ partial class Simulation
         /// <summary>
         /// Decides which side of the MERGE a column reference reads and where in
         /// that side's value array it sits, following exactly the rules the
-        /// runtime resolver applies: the target alias or the target's own name as
-        /// qualifier reads the target, the source alias reads the source, and an
+        /// runtime resolver applies: the target alias as qualifier — its own name,
+        /// without one — reads the target, the source alias reads the source, and an
         /// unqualified name tries the target first. False for a name neither side
         /// answers to (which the runtime resolver would reject) and for a view
         /// target's derived projection (no base ordinal to read).
         /// </summary>
         public bool TryClassify(MultiPartName name, out bool isTarget, out int ordinal, out SqlType type)
         {
-            if (names.Written.Equals(name.ImmediateQualifier, targetAlias) || names.Written.Equals(name.ImmediateQualifier, defaultTargetName))
+            if (names.Written.Equals(name.ImmediateQualifier, targetAlias))
             {
                 if (TryLookupTargetColumn(name.Leaf, destinationTable, sourceView, out ordinal, out type))
                 {

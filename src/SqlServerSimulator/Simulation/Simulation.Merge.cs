@@ -148,7 +148,9 @@ partial class Simulation
             context.MoveNextRequired();
         // Default alias: the surface name the user typed — view's own name
         // when the target is a view (so `MERGE INTO vbase … ON vbase.col …`
-        // works), otherwise the base table's name.
+        // works), otherwise the base table's name. An alias hides that name,
+        // which is then unbound (`MERGE t AS x … ON t.id = …` is Msg 4104,
+        // probed 2026-10-01 against SQL Server 2025) or the source's alias.
         var defaultTargetName = sourceView?.Name ?? destinationTable.Name;
         var triggerTarget = (SchemaObject?)viewRowsTarget ?? (SchemaObject?)sourceView ?? destinationTable;
         var targetAlias = context.Token switch
@@ -192,7 +194,7 @@ partial class Simulation
         bindErrors?.EnterClause(context.Token, BindClause.MergeOn);
         context.MoveNextRequired();
 
-        var resolveTypeBoth = new MergeColumnScope(names, targetAlias, defaultTargetName, targetColumns, sourceAlias, sourceColumnNames, sourceSchema).Both;
+        var resolveTypeBoth = new MergeColumnScope(names, targetAlias, targetColumns, sourceAlias, sourceColumnNames, sourceSchema).Both;
 
         // Walk the ON's expression tree with the two-sided resolver so any
         // column reference type-checks correctly at parse time.
@@ -224,7 +226,7 @@ partial class Simulation
         onPredicate = BooleanExpression.OrderedForFilter(onPredicate, context.Batch, resolveTypeBoth);
 
         // WHEN clauses.
-        var whenClauses = ParseMergeWhenClauses(context, names, destinationTable, sourceView, destinationName.ToString(), targetAlias, defaultTargetName, sourceAlias, sourceColumnNames, sourceSchema);
+        var whenClauses = ParseMergeWhenClauses(context, names, destinationTable, sourceView, destinationName.ToString(), targetAlias, sourceAlias, sourceColumnNames, sourceSchema);
 
         // Which actions INSTEAD OF triggers take is settled while compiling:
         // some but not all of the statement's is Msg 5316.
@@ -263,7 +265,7 @@ partial class Simulation
                 : null);
 
         var writeMasks = context.Batch.Connection.Simulation.DeclaresDataMasks && !context.Batch.IsSkipping
-            ? MergeWriteMasks(names, destinationTable, sourceView, targetAlias, defaultTargetName, targetColumns, sourceAlias, sourceColumnNames, sourceMasks, whenClauses)
+            ? MergeWriteMasks(names, destinationTable, sourceView, targetAlias, targetColumns, sourceAlias, sourceColumnNames, sourceMasks, whenClauses)
             : null;
 
         // Msg 334 applies per action the MERGE actually performs, and the
@@ -504,7 +506,6 @@ partial class Simulation
         HeapTable destinationTable,
         View? sourceView,
         string targetAlias,
-        string defaultTargetName,
         HeapColumn[] targetColumns,
         string sourceAlias,
         string[] sourceColumnNames,
@@ -526,7 +527,7 @@ partial class Simulation
         }
         DataMask? ColumnMask(MultiPartName name) =>
             NamesMergeSource(names, name, sourceAlias, sourceColumnNames) ? SourceMask(name)
-            : names.Written.Equals(name.ImmediateQualifier, targetAlias) || names.Written.Equals(name.ImmediateQualifier, defaultTargetName) ? TargetMask(name.Leaf)
+            : names.Written.Equals(name.ImmediateQualifier, targetAlias) ? TargetMask(name.Leaf)
             : name.Count == 1 ? (Array.Exists(targetColumns, column => names.Target.Equals(column.Name, name.Leaf)) ? TargetMask(name.Leaf) : SourceMask(name))
             : null;
 
@@ -1455,16 +1456,9 @@ partial class Simulation
         return [.. columns];
     }
 
-    /// <summary>Whether <paramref name="name"/>'s qualifier is one of the two spellings of a MERGE side.</summary>
-    private static bool NamesMergeSide(Collation collation, MultiPartName name, string alias, string otherSpelling) =>
-        collation.Equals(name.ImmediateQualifier, alias)
-        // An alias hides the target's own name: `MERGE t AS x … ON t.id = …`
-        // is Msg 4104 (probed 2026-10-01 against SQL Server 2025).
-        || (collation.Equals(alias, otherSpelling) && collation.Equals(name.ImmediateQualifier, otherSpelling));
-
     /// <summary>
     /// Types a column reference against the MERGE's own two sides: the target
-    /// (by alias, by the target's own name, or unqualified) and then the
+    /// (by alias — its own name, without one — or unqualified) and then the
     /// source. Installed as <see cref="ParserContext.OuterTypeResolver"/> while
     /// the ON predicate and the WHEN clauses parse, so a correlated subquery
     /// inside either binds to a MERGE column rather than failing to resolve.
@@ -1473,7 +1467,6 @@ partial class Simulation
         MergeNames names,
         MultiPartName name,
         string targetAlias,
-        string defaultTargetName,
         HeapColumn[] targetColumns,
         string sourceAlias,
         string[] sourceColumnNames,
@@ -1482,7 +1475,7 @@ partial class Simulation
     {
         // A clause reading one side sees nothing of the other: the other side's
         // qualifier is as unbound as any unknown one (Msg 4104).
-        var namesTarget = scope != MergeNameScope.Source && NamesMergeSide(names.Written, name, targetAlias, defaultTargetName);
+        var namesTarget = scope != MergeNameScope.Source && names.Written.Equals(name.ImmediateQualifier, targetAlias);
         var namesSource = scope != MergeNameScope.Target && NamesMergeSource(names, name, sourceAlias, sourceColumnNames);
         var unqualified = name.Count == 1;
         if (scope != MergeNameScope.Source && (namesTarget || unqualified))
@@ -1512,7 +1505,7 @@ partial class Simulation
         // A side's name followed by an empty part reads as that side's column
         // named by the empty part (probed 2026-10-21 against SQL Server 2025).
         if (name.Count >= 3 && name[1].Length == 0
-            && ((scope != MergeNameScope.Source && (names.Written.Equals(name[0], targetAlias) || names.Written.Equals(name[0], defaultTargetName)))
+            && ((scope != MergeNameScope.Source && names.Written.Equals(name[0], targetAlias))
                 || (scope != MergeNameScope.Target && names.Written.Equals(name[0], sourceAlias))))
         {
             throw SimulatedSqlException.InvalidColumnName("");
@@ -1529,10 +1522,10 @@ partial class Simulation
     /// cached plan must reach no parse.
     /// </summary>
     private sealed class MergeColumnScope(
-        MergeNames names, string targetAlias, string defaultTargetName, HeapColumn[] targetColumns, string sourceAlias, string[] sourceColumnNames, SqlType[] sourceSchema)
+        MergeNames names, string targetAlias, HeapColumn[] targetColumns, string sourceAlias, string[] sourceColumnNames, SqlType[] sourceSchema)
     {
         private readonly MergeNames names = names;
-        private readonly string targetAlias = targetAlias, defaultTargetName = defaultTargetName, sourceAlias = sourceAlias;
+        private readonly string targetAlias = targetAlias, sourceAlias = sourceAlias;
         private readonly HeapColumn[] targetColumns = targetColumns;
         private readonly string[] sourceColumnNames = sourceColumnNames;
         private readonly SqlType[] sourceSchema = sourceSchema;
@@ -1554,7 +1547,7 @@ partial class Simulation
             {
                 return this.TargetOnly(name);
             }
-            catch (SimulatedSqlException miss) when (miss.Number is 207 or 4104 && !NamesMergeSide(this.names.Written, name, this.targetAlias, this.defaultTargetName))
+            catch (SimulatedSqlException miss) when (miss.Number is 207 or 4104 && !this.names.Written.Equals(name.ImmediateQualifier, this.targetAlias))
             {
                 throw SimulatedSqlException.MergeBySourceConditionOutOfScope(name);
             }
@@ -1574,7 +1567,7 @@ partial class Simulation
         }
 
         private SqlType Resolve(MultiPartName name, MergeNameScope scope) => ResolveMergeColumnType(
-            this.names, name, this.targetAlias, this.defaultTargetName, this.targetColumns, this.sourceAlias, this.sourceColumnNames, this.sourceSchema, scope);
+            this.names, name, this.targetAlias, this.targetColumns, this.sourceAlias, this.sourceColumnNames, this.sourceSchema, scope);
     }
 
     /// <summary>
@@ -1594,7 +1587,6 @@ partial class Simulation
         View? sourceView,
         string writtenName,
         string targetAlias,
-        string defaultTargetName,
         string sourceAlias,
         string[] sourceColumnNames,
         SqlType[] sourceSchema)
@@ -1616,7 +1608,7 @@ partial class Simulation
         // user-facing column shape is OutputColumns; base shape otherwise.
         var targetColumns = sourceView?.OutputColumns ?? destinationTable.Columns;
 
-        var scope = new MergeColumnScope(names, targetAlias, defaultTargetName, targetColumns, sourceAlias, sourceColumnNames, sourceSchema);
+        var scope = new MergeColumnScope(names, targetAlias, targetColumns, sourceAlias, sourceColumnNames, sourceSchema);
 
         while (context.Token is ReservedKeyword { Keyword: Keyword.When } whenToken)
         {
