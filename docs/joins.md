@@ -38,6 +38,7 @@ A comma list written out of join order (`FROM t51, t29, t31, t55 WHERE a51 = b31
 Two sources in one FROM clause may not share an exposed name (`AddSource` in `Selection.FromClause.cs`, probed 2026-09-26 against SQL Server 2025).
 An unaliased table, view or catalog view exposes the last part of its name, so `t`, `dbo.t` and `s.t` all collide; an alias, and a CTE referenced without one, is a correlation name; an unaliased rowset function (`OPENJSON`) exposes nothing.
 Which of the three messages real raises depends on whether each side is a correlation name, and a MERGE whose source shares its target's exposed name raises its own.
+An `UPDATE`'s or `DELETE`'s target joins the rule when it is written with more than one part: `UPDATE dbo.q … FROM u q` is Msg 1012, unless the clause reads `q` itself under another alias, which is then the target; a target of one part is an alias in the clause before it is an object's name, a view's or CTE's too (`Simulation.AliasedTargetIndex`, probed 2026-12-29).
 The check runs as each source joins the list, across parenthesized groups and APPLY alike, so the first collision in written order is the one reported.
 It ends the statement's binding: an earlier join's `ON` error reports ahead of it and nothing after it does (`FROM t JOIN u ON nosuch = 1 JOIN u ON 1 = 1` gives Msg 207 then Msg 1013, probed 2026-09-27) — see [`errors.md`](errors.md#a-statements-whole-binder-report).
 

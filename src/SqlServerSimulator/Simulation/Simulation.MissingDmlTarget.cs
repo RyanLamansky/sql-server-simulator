@@ -76,7 +76,7 @@ partial class Simulation
     {
         if (!context.Batch.IsSkipping || leadingTable is not null)
             return false;
-        var found = FindMutationTargetIndex(context.Batch.CurrentDatabase.Collation, sources, leadingIdent.Leaf, leadingTable);
+        var found = FindMutationTargetIndex(context.Batch.CurrentDatabase.Collation, sources, leadingIdent, leadingTable);
         if (found >= 0 && !sources[found].IsPlaceholder)
             return false;
         if (found < 0)

@@ -354,7 +354,7 @@ partial class Simulation
             var viewShape = view is not null && context.Token is UnquotedString { ContextualKeyword: ContextualKeyword.Output }
                 ? SingleBaseViewOutputShape(context.Batch, view, name, table)
                 : null;
-            var partners = from is null ? null : new OutputPartnerScope(from.Sources, FindMutationTargetIndex(context.Batch.CurrentDatabase.Collation, from.Sources, name.Leaf, table));
+            var partners = from is null ? null : new OutputPartnerScope(from.Sources, FindMutationTargetIndex(context.Batch.CurrentDatabase.Collation, from.Sources, name, table));
             var output = TryParseOutputClauseForMutation(context, table, allowInserted: action != TriggerActions.Delete, allowDeleted: true, viewShape, partners: partners);
             RejectClientOutputOnTriggeredTarget(context.Batch, table, action, TriggeredOutputTargetName(name, table, view), output is { HasTarget: false });
             return output;

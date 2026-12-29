@@ -246,6 +246,46 @@ public sealed class JoinedViewTargetTests
     public void AliasNamedAsATable_IsTheTarget(string write, int expected) => AreEqual(expected, Setup().ExecuteScalar(write));
 
     /// <summary>
+    /// A view's or CTE's name that aliases a table in the FROM clause is the
+    /// table there, and a longer name than an alias can be is the object's own,
+    /// beside which no other source goes by its last part unless the clause
+    /// reads the object too (compared 2026-12-29 with SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("update w set a = 7 from q w", "q:7 u:0")]
+    [DataRow("update w set a = 7 output deleted.id from u w", "q:0 u:7")]
+    [DataRow("delete w from q w", "q: u:0")]
+    [DataRow("delete w output deleted.id from q w", "q: u:0")]
+    [DataRow("with c as (select * from u) update c set a = 7 from q c", "q:7 u:0")]
+    [DataRow("update w set a = 7 from w", "q:0 u:7")]
+    [DataRow("update dbo.w set a = 7 from w x", "q:0 u:7")]
+    [DataRow("update dbo.q set a = 7 from u x", "q:7 u:0")]
+    [DataRow("update dbo.q set a = 7 from q q", "q:7 u:0")]
+    [DataRow("update dbo.q set a = 7 from u q join q x on 1 = 1", "q:7 u:0")]
+    [DataRow("update q set a = 7 from u q", "q:0 u:7")]
+    public void NameOfTheTarget_IsAnAliasFirstUnlessQualified(string write, string expected)
+    {
+        var simulation = NamedAlike();
+        _ = simulation.ExecuteNonQuery(write);
+        AreEqual(expected, simulation.ExecuteScalar("select concat('q:', (select string_agg(a, ',') from q), ' u:', (select string_agg(a, ',') from u))"));
+    }
+
+    [TestMethod]
+    [DataRow("update dbo.q set a = 7 from u q", "The correlation name 'q' has the same exposed name as table 'dbo.q'.")]
+    [DataRow("delete dbo.q output deleted.id from u q", "The correlation name 'q' has the same exposed name as table 'dbo.q'.")]
+    [DataRow("update dbo.w set a = 7 from u w", "The correlation name 'w' has the same exposed name as table 'dbo.w'.")]
+    [DataRow("update dbo.q set a = 7 from (select 5 n) q", "The correlation name 'q' has the same exposed name as table 'dbo.q'.")]
+    [DataRow("with q as (select * from u) update dbo.q set a = 7 from q", "The correlation name 'q' has the same exposed name as table 'dbo.q'.")]
+    public void AliasSpelledAsAQualifiedTarget_RaisesMsg1012(string write, string message) => NamedAlike().AssertSqlError(write, 1012, message);
+
+    private static Simulation NamedAlike()
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches("create table q (id int primary key, a int); create table u (id int primary key, a int); insert q values (1, 0); insert u values (2, 0)", "create view w as select * from u");
+        return simulation;
+    }
+
+    /// <summary>
     /// A write through a body with a row limit waits for no row past its last,
     /// whichever way it is written (compared 2026-12-29 with SQL Server 2025).
     /// </summary>

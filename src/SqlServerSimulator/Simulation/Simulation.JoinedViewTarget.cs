@@ -19,18 +19,14 @@ partial class Simulation
     /// </summary>
     private static int JoinedViewTargetIndex(ParserContext context, Selection.PreParsedFrom from, MultiPartName leadingIdent, View? leadingView)
     {
-        var collation = context.Batch.CurrentDatabase.Collation;
         var sources = from.Sources;
-        for (var s = 0; s < sources.Count; s++)
-        {
-            if (sources[s].Qualifier is { } qualifier && collation.Equals(qualifier, leadingIdent.Leaf))
-                return sources[s].WriteTargetView() is not null ? s : -1;
-        }
+        if (AliasedTargetIndex(context.Batch.CurrentDatabase.Collation, sources, leadingIdent, leadingTable: null, leadingView) is >= 0 and var aliased)
+            return sources[aliased].WriteTargetView() is not null ? aliased : -1;
         if (leadingView is null)
             return -1;
         for (var s = 0; s < sources.Count; s++)
         {
-            if (ReferenceEquals(sources[s].BackingView, leadingView) || ReferenceEquals((sources[s].Cte?.Original ?? sources[s].Cte)?.DmlTarget, leadingView))
+            if (ReadsTarget(sources[s], leadingTable: null, leadingView))
                 return s;
         }
 
@@ -38,6 +34,47 @@ partial class Simulation
         sources.Add(WrittenViewSource(context, leadingView, leadingIdent));
         return sources.Count - 1;
     }
+
+    /// <summary>
+    /// The one of a joined write's <paramref name="sources"/> that
+    /// <paramref name="leadingIdent"/> names as the clause spells it, or -1. A
+    /// name of one part is an alias there before it is an object's; a longer
+    /// one is the object's own, beside which another source can't go by its
+    /// last part unless the clause reads the object under some other name
+    /// (Msg 1012; probed 2026-12-29 against SQL Server 2025: <c>UPDATE dbo.q …
+    /// FROM u q</c>).
+    /// </summary>
+    private static int AliasedTargetIndex(Collation collation, List<FromSource> sources, MultiPartName leadingIdent, HeapTable? leadingTable, View? leadingView)
+    {
+        var collides = false;
+        for (var s = 0; s < sources.Count; s++)
+        {
+            if (sources[s].Qualifier is not { } qualifier || !collation.Equals(qualifier, leadingIdent.Leaf))
+                continue;
+            if (leadingIdent.Count == 1 || ReadsTarget(sources[s], leadingTable, leadingView))
+                return s;
+            collides = leadingTable is not null || leadingView is not null;
+        }
+        return !collides || sources.Exists(source => ReadsTarget(source, leadingTable, leadingView))
+            ? -1
+            : throw SimulatedSqlException.CorrelationNameMatchesTable(leadingIdent.Leaf, leadingIdent.ToString());
+    }
+
+    // Whether a source reads the view, or without one the table, a write names.
+    private static bool ReadsTarget(FromSource source, HeapTable? leadingTable, View? leadingView) => leadingView is null
+        ? leadingTable is not null && ReferenceEquals(source.BackingTable, leadingTable)
+        : ReferenceEquals(source.BackingView, leadingView) || ReferenceEquals((source.Cte?.Original ?? source.Cte)?.DmlTarget, leadingView);
+
+    /// <summary>
+    /// Whether <paramref name="leadingIdent"/>, which is also a view's or
+    /// CTE's name, aliases another kind of source in the <c>FROM</c> clause,
+    /// which the write is then of (<c>UPDATE v … FROM q v</c>, probed
+    /// 2026-12-29 against SQL Server 2025).
+    /// </summary>
+    private static bool AliasesPastView(ParserContext context, Selection.PreParsedFrom from, MultiPartName leadingIdent) =>
+        leadingIdent.Count == 1
+        && AliasedTargetIndex(context.Batch.CurrentDatabase.Collation, from.Sources, leadingIdent, leadingTable: null, leadingView: null) is >= 0 and var aliased
+        && from.Sources[aliased].WriteTargetView() is null;
 
     /// <summary>
     /// Whether <paramref name="leadingIdent"/> aliases a view, CTE or derived
@@ -77,7 +114,7 @@ partial class Simulation
     /// </summary>
     private static HeapTable? JoinedTargetTable(ParserContext context, Selection.PreParsedFrom? from, MultiPartName leadingIdent, HeapTable? leadingTable) =>
         from is not null && (leadingTable is null || leadingIdent.Count == 1)
-            && FindMutationTargetIndex(context.Batch.CurrentDatabase.Collation, from.Sources, leadingIdent.Leaf, leadingTable: null) is var index and >= 0
+            && FindMutationTargetIndex(context.Batch.CurrentDatabase.Collation, from.Sources, leadingIdent, leadingTable: null) is var index and >= 0
             ? from.Sources[index].BackingTable ?? leadingTable
             : leadingTable;
 

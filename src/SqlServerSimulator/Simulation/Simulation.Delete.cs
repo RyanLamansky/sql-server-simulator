@@ -70,6 +70,8 @@ partial class Simulation
         var preParsedFrom = remoteWrite is null && (leadingTable is null || leadingView is not null || context.Token is UnquotedString { ContextualKeyword: ContextualKeyword.Output })
             ? Selection.PreParseMutationFrom(context, fromCursor: true)
             : null;
+        if (leadingView is not null && preParsedFrom is not null && AliasesPastView(context, preParsedFrom, leadingIdent))
+            (leadingView, leadingTable) = (null, null);
         if (preParsedFrom is not null && (leadingView is not null || AliasesAView(context, preParsedFrom, leadingIdent, leadingTable)))
             return ExecuteJoinedViewTargetDelete(context, leadingIdent, leadingView, top, preParsedFrom);
         // An INSTEAD OF DELETE trigger on a view takes the write whatever the

@@ -98,6 +98,8 @@ partial class Simulation
         var preParsedFrom = context.Token is ReservedKeyword { Keyword: Keyword.Set } && (leadingTable is null || leadingView is not null || remoteWrite is null)
             ? Selection.PreParseMutationFrom(context)
             : null;
+        if (leadingView is not null && preParsedFrom is not null && AliasesPastView(context, preParsedFrom, leadingIdent))
+            (leadingView, leadingTable, viewRoute) = (null, null, null);
         var joinedView = leadingView is not null && preParsedFrom is not null;
         // A target the batch creates ahead of the statement defers its whole
         // bind, its SET list's refusals included (probed 2026-10-01 against
@@ -3195,7 +3197,8 @@ partial class Simulation
     /// Locates the mutation target inside a multi-source FROM clause. Match
     /// rule (probe-confirmed against SQL Server 2025): the target is the
     /// source whose <see cref="FromSource.Qualifier"/> equals the leading
-    /// identifier (alias OR table name). When the leading identifier is a
+    /// identifier (alias OR table name, see <see cref="AliasedTargetIndex"/>).
+    /// When the leading identifier is a
     /// table name and that exact name appears as a source's qualifier, we
     /// match; otherwise we look for any source whose
     /// <see cref="FromSource.BackingTable"/> equals the up-front-resolved
@@ -3204,13 +3207,10 @@ partial class Simulation
     /// source's qualifier is the table name itself.
     /// </summary>
     /// <returns>The matching source's index in <paramref name="sources"/>, or -1 when no source matches.</returns>
-    private static int FindMutationTargetIndex(Collation collation, List<FromSource> sources, string leadingIdent, HeapTable? leadingTable)
+    private static int FindMutationTargetIndex(Collation collation, List<FromSource> sources, MultiPartName leadingIdent, HeapTable? leadingTable)
     {
-        for (var s = 0; s < sources.Count; s++)
-        {
-            if (sources[s].Qualifier is { } q && collation.Equals(q, leadingIdent))
-                return s;
-        }
+        if (AliasedTargetIndex(collation, sources, leadingIdent, leadingTable, leadingView: null) is >= 0 and var aliased)
+            return aliased;
         if (leadingTable is not null)
         {
             // A table the FROM clause reads twice, under aliases neither of
@@ -3224,7 +3224,7 @@ partial class Simulation
                 if (ReferenceEquals(sources[s].BackingTable, leadingTable) && sources[s].Rows is not TemporalRowSource)
                 {
                     if (found >= 0)
-                        throw SimulatedSqlException.AmbiguousTable(leadingIdent);
+                        throw SimulatedSqlException.AmbiguousTable(leadingIdent.Leaf);
                     found = s;
                 }
             }
@@ -3264,7 +3264,7 @@ partial class Simulation
         HeapTable? leadingTable,
         Selection.PartialScopeBinding? binding)
     {
-        var found = FindMutationTargetIndex(context.Batch.CurrentDatabase.Collation, sources, leadingIdent.Leaf, leadingTable);
+        var found = FindMutationTargetIndex(context.Batch.CurrentDatabase.Collation, sources, leadingIdent, leadingTable);
         if (found >= 0)
             return found;
         if (leadingTable is null)
