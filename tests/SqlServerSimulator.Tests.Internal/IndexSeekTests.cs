@@ -128,6 +128,39 @@ public sealed class IndexSeekTests
         HasCount(expected, rows);
     }
 
+    // A recompiled search is planned by the values its variables have, and so
+    // seeks by the parameters it is given; any other's plan is for all values.
+    [TestMethod]
+    [DataRow("(@id is null or id = @id) and (@code is null or code = @code)", 1)]
+    [DataRow("(@none is null or id = @none) and (@code is null or code = @code)", 1)]
+    [DataRow("id = isnull(@id, id)", 1)]
+    [DataRow("id = coalesce(@none, @id, id)", 1)]
+    [DataRow("(@id is not null and id = @id) or (@id is null and g = 3)", 1)]
+    [DataRow("(@id is null or id >= @id) and (@id is null or id < @id + 3)", 3)]
+    public void RecompiledSearch_SeeksByWhatItIsGiven(string where, int expected)
+    {
+        const string Declared = "declare @id int = 5, @code varchar(10) = 'C5', @none int; ";
+        var (trace, rows) = Run(TableOfAHundred, $"{Declared}select id from u where {where} option (recompile)");
+        Contains("Seek(u)", trace, string.Join(' ', trace));
+        HasCount(expected, rows);
+        (trace, rows) = Run(TableOfAHundred, $"{Declared}select id from u where {where}");
+        DoesNotContain("Seek(u)", trace, string.Join(' ', trace));
+        HasCount(expected, rows);
+    }
+
+    // What the values leave nothing of reads no row, and what they leave whole
+    // reads them all.
+    [TestMethod]
+    [DataRow("(@none = 1 and id = 1) or (@none = 2 and id = 2)", 0)]
+    [DataRow("(@none is null or id = @none)", 100)]
+    [DataRow("(@id = 5 or g = 3) and (@none is null or g = @none)", 100)]
+    [DataRow("not (@id is not null and id <> @id)", 1)]
+    public void RecompiledSearch_KeepsItsAnswer(string where, int expected)
+    {
+        foreach (var option in (string[])["", " option (recompile)"])
+            HasCount(expected, Run(TableOfAHundred, $"declare @id int = 5, @none int; select id from u where {where}{option}").Rows);
+    }
+
     private const string TableOfTimes = """
         create table m (id int not null primary key, st int not null, d datetime2(3) not null, dt datetime not null, o datetimeoffset(0) not null);
         create index ix_m_d on m (d);

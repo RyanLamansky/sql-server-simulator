@@ -1693,8 +1693,13 @@ internal sealed partial class Selection
         /// conjuncts go <em>after</em> the body's own, so the body's WHERE still
         /// decides first for every row it excluded before.
         /// </summary>
-        public FromClause WithExtraExcluders(List<BooleanExpression> extra)
+        public FromClause WithExtraExcluders(List<BooleanExpression> extra) => this.WithExcluders([BooleanExpression.MergedFilter(this.Excluders, extra)]);
+
+        /// <summary>This clause with another WHERE; itself given its own.</summary>
+        public FromClause WithExcluders(List<BooleanExpression> excluders)
         {
+            if (ReferenceEquals(excluders, this.Excluders))
+                return this;
             var copy = new FromClause
             {
                 Having = this.Having,
@@ -1704,7 +1709,7 @@ internal sealed partial class Selection
                 OffsetExpression = this.OffsetExpression,
                 FetchExpression = this.FetchExpression,
             };
-            copy.Excluders.Add(BooleanExpression.MergedFilter(this.Excluders, extra));
+            copy.Excluders.AddRange(excluders);
             copy.GroupingSets.AddRange(this.GroupingSets);
             copy.AllGroupingExpressions.AddRange(this.AllGroupingExpressions);
             copy.OrderBy.AddRange(this.OrderBy);

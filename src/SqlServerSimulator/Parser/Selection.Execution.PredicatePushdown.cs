@@ -329,13 +329,14 @@ partial class Selection
             hasTopOrOffsetOrFetch: false,
             valueRowSource: (batch, outerResolver) =>
             {
+                var read = EmbedVariables(excluders, batch);
                 var execSources = PushWhereIntoDeferredSources(
-                    StartupFilter.SourcesToRead(startupFilter, shape.Sources, batch, outerResolver), excluders, batch, nested: outerResolver is not null);
-                execSources = BoundRowNumberBodies(execSources, excluders, batch);
-                execSources = ReduceBodiesByJoinKeys(execSources, shape.Joins, excluders, batch, outerResolver);
-                (execSources, var execJoins) = MaterializeAndJoin(execSources, shape.Joins, excluders, batch, outerResolver);
+                    StartupFilter.SourcesToRead(startupFilter, read, shape.Sources, batch, outerResolver), read, batch, nested: outerResolver is not null);
+                execSources = BoundRowNumberBodies(execSources, read, batch);
+                execSources = ReduceBodiesByJoinKeys(execSources, shape.Joins, read, batch, outerResolver);
+                (execSources, var execJoins) = MaterializeAndJoin(execSources, shape.Joins, read, batch, outerResolver);
                 return ProjectSqlRows(
-                    execSources, execJoins, ReferenceEquals(batch.RowAddressProbe, self) ? [.. shape.Expressions, new RowAddress(0)] : shape.Expressions, excluders, shape.ColumnNames, shape.OrderBy,
+                    execSources, execJoins, ReferenceEquals(batch.RowAddressProbe, self) ? [.. shape.Expressions, new RowAddress(0)] : shape.Expressions, read, shape.ColumnNames, shape.OrderBy,
                     shape.Distinct, top: default, offsetCount: null, fetchCount: null, batch: batch, outerResolver: outerResolver);
             })
         {
@@ -584,13 +585,14 @@ partial class Selection
             hasTopOrOffsetOrFetch: false,
             valueRowSource: (batch, outerResolver) =>
             {
+                var read = from.WithExcluders(EmbedVariables(from.Excluders, batch));
                 var execSources = PushWhereIntoDeferredSources(
-                    StartupFilter.SourcesToRead(startupFilter, shape.Sources, batch, outerResolver), from.Excluders, batch, nested: outerResolver is not null);
-                execSources = BoundRowNumberBodies(execSources, from.Excluders, batch);
-                execSources = ReduceBodiesByJoinKeys(execSources, shape.Joins, from.Excluders, batch, outerResolver);
-                (execSources, var execJoins) = MaterializeAndJoin(execSources, shape.Joins, from.Excluders, batch, outerResolver);
+                    StartupFilter.SourcesToRead(startupFilter, read.Excluders, shape.Sources, batch, outerResolver), read.Excluders, batch, nested: outerResolver is not null);
+                execSources = BoundRowNumberBodies(execSources, read.Excluders, batch);
+                execSources = ReduceBodiesByJoinKeys(execSources, shape.Joins, read.Excluders, batch, outerResolver);
+                (execSources, var execJoins) = MaterializeAndJoin(execSources, shape.Joins, read.Excluders, batch, outerResolver);
                 return BuildAggregateProjectionRows(
-                    execSources, execJoins, shape.ResolveColumnType, shape.Expressions, from, shape.ColumnNames,
+                    execSources, execJoins, shape.ResolveColumnType, shape.Expressions, read, shape.ColumnNames,
                     shape.OrderBy, shape.Aggregates, shape.Windows, shape.WindowOperandTypes, shape.WindowResultTypes,
                     top: default, offsetCount: null, fetchCount: null, distinct: false, batch: batch, outerResolver: outerResolver);
             })

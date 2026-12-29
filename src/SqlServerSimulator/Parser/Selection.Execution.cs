@@ -2405,26 +2405,27 @@ internal sealed partial class Selection
                 // the body produced every row. Before the materialization
                 // below, so a source that materializes materializes the
                 // narrowed rowset. Every pushed conjunct stays here as well.
+                var read = fromClause.WithExcluders(EmbedVariables(fromClause.Excluders, batch));
                 var execSources = PushWhereIntoDeferredSources(
-                    StartupFilter.SourcesToRead(startupFilter, sources, batch, outerResolver), fromClause.Excluders, batch, nested: outerResolver is not null);
+                    StartupFilter.SourcesToRead(startupFilter, read.Excluders, sources, batch, outerResolver), read.Excluders, batch, nested: outerResolver is not null);
                 // Hand a ROW_NUMBER()-only body the row-number window the WHERE
                 // above it leaves surviving, so it keeps a bounded per-partition
                 // selection instead of sorting every partition in full and
                 // projecting every row for the filter here to discard.
-                execSources = BoundRowNumberBodies(execSources, fromClause.Excluders, batch);
+                execSources = BoundRowNumberBodies(execSources, read.Excluders, batch);
                 // Reduce a joined GROUP BY body to the key set its equi-join
                 // partner actually carries, so the body aggregates the groups
                 // the join can use instead of every group in the table. After
                 // the push (a body already filtered on its own output takes the
                 // reduction on top) and before the materialization below.
-                execSources = ReduceBodiesByJoinKeys(execSources, joins, fromClause.Excluders, batch, outerResolver);
+                execSources = ReduceBodiesByJoinKeys(execSources, joins, read.Excluders, batch, outerResolver);
                 // Materialize the deferred sources whose rows can't change
                 // across this enumeration once per execution (before the
                 // projection paths build their resolver closures over the
                 // array), so a nested-loop join stops re-generating them per
                 // outer row and the equi-join hash path can key them.
                 // Correlated sources are left untouched.
-                (execSources, var execJoins) = MaterializeAndJoin(execSources, joins, fromClause.Excluders, batch, outerResolver, leftmostAsParsed: sources.Length != 0 && ReferenceEquals(execSources[0], sources[0]));
+                (execSources, var execJoins) = MaterializeAndJoin(execSources, joins, read.Excluders, batch, outerResolver, leftmostAsParsed: sources.Length != 0 && ReferenceEquals(execSources[0], sources[0]));
                 // An emptiness probe of this plan (HasAnyRow) needs its rows,
                 // not their values, so it projects nothing — unless an ORDER BY
                 // reads the projection.
@@ -2435,10 +2436,10 @@ internal sealed partial class Selection
                 // isn't computed.
                 var (liveWindows, liveOperandTypes, liveResultTypes) = self!.ComputedWindows(windows, windowOperandTypes, windowResultTypes);
                 return aggregates.Count > 0 || fromClause.GroupingSets.Count > 0 || fromClause.Having is not null
-                    ? AheadOfRowProjection(BuildAggregateProjectionRows(execSources, execJoins, resolveColumnType, projection, fromClause, outputColumnNames, aggregateOrderBy, aggregates, liveWindows, liveOperandTypes, liveResultTypes, top, offsetCount, fetchCount, distinct, batch, outerResolver))
+                    ? AheadOfRowProjection(BuildAggregateProjectionRows(execSources, execJoins, resolveColumnType, projection, read, outputColumnNames, aggregateOrderBy, aggregates, liveWindows, liveOperandTypes, liveResultTypes, top, offsetCount, fetchCount, distinct, batch, outerResolver))
                     : liveWindows.Count > 0
-                        ? ProjectWindowedRows(execSources, execJoins, projection, fromClause.Excluders, outputColumnNames, orderBy, distinct, top, offsetCount, fetchCount, liveWindows, liveOperandTypes, liveResultTypes, writesRows: intoTarget is not null || scope.FeedsInsert, batch, outerResolver)
-                        : ProjectSqlRows(execSources, execJoins, projection, fromClause.Excluders, outputColumnNames, orderBy, distinct, top, offsetCount, fetchCount, batch, outerResolver);
+                        ? ProjectWindowedRows(execSources, execJoins, projection, read.Excluders, outputColumnNames, orderBy, distinct, top, offsetCount, fetchCount, liveWindows, liveOperandTypes, liveResultTypes, writesRows: intoTarget is not null || scope.FeedsInsert, batch, outerResolver)
+                        : ProjectSqlRows(execSources, execJoins, projection, read.Excluders, outputColumnNames, orderBy, distinct, top, offsetCount, fetchCount, batch, outerResolver);
             },
             isAssignmentOnly,
             intoTarget,
@@ -3590,7 +3591,9 @@ internal sealed partial class Selection
         // reason.
         if (batch.IsSkipping)
             return sources;
-        if (StartupFilter.Of(sources, narrowing) is { } filter && !filter.Passes(batch, outerResolver: null))
+        var filter = StartupFilter.Of(sources, narrowing);
+        narrowing = EmbedVariables(narrowing, batch);
+        if (filter?.Passes(batch, outerResolver: null) == false || narrowing.Exists(static predicate => predicate.IsNeverTrue))
             return Array.ConvertAll(sources, static source => source.Emptied());
         // The read path's grouped-body reduction, reached with the mutation's
         // own WHERE: the pass only ever rewrites a deferred GROUP BY body's

@@ -142,9 +142,16 @@ partial class Selection
             return true;
         }
 
-        /// <summary><paramref name="read"/>, or each of them without a row where the filter leaves them unread.</summary>
-        public static FromSource[] SourcesToRead(StartupFilter? filter, FromSource[] read, BatchContext batch, Func<MultiPartName, SqlValue>? outerResolver) =>
-            filter is null || filter.Passes(batch, outerResolver) ? read : Array.ConvertAll(read, static source => source.Emptied());
+        /// <summary>
+        /// <paramref name="read"/>, or each of them without a row where the filter
+        /// leaves them unread, or where <paramref name="excluders"/>, the WHERE
+        /// as this execution has it (<see cref="EmbedVariables"/>), is never true.
+        /// </summary>
+        public static FromSource[] SourcesToRead(
+            StartupFilter? filter, List<BooleanExpression> excluders, FromSource[] read, BatchContext batch, Func<MultiPartName, SqlValue>? outerResolver) =>
+            filter?.Passes(batch, outerResolver) != false && !(batch.CurrentStatement.Recompiles && excluders.Exists(static excluder => excluder.IsNeverTrue))
+                ? read
+                : Array.ConvertAll(read, static source => source.Emptied());
     }
 
     /// <summary>
@@ -166,5 +173,6 @@ partial class Selection
 
     /// <summary>Whether a write of <paramref name="table"/> alone is to read none of its rows, its <paramref name="where"/> asking something of none that isn't so (<see cref="StartupFilter"/>).</summary>
     private static bool ReadsNoTarget(HeapTable table, BooleanExpression where, BatchContext batch) =>
-        StartupFilter.Of([BuildBaseTableSeekSource(table)], [where]) is { } filter && !filter.Passes(batch, outerResolver: null);
+        StartupFilter.Of([BuildBaseTableSeekSource(table)], [where])?.Passes(batch, outerResolver: null) == false
+        || (batch.CurrentStatement.Recompiles && EmbedVariables([where], batch).Exists(static predicate => predicate.IsNeverTrue));
 }

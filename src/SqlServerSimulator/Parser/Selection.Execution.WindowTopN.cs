@@ -398,13 +398,14 @@ partial class Selection
             hasTopOrOffsetOrFetch: false,
             valueRowSource: (batch, outerResolver) =>
             {
+                var read = EmbedVariables(shape.Excluders, batch);
                 var execSources = PushWhereIntoDeferredSources(
-                    StartupFilter.SourcesToRead(startupFilter, shape.Sources, batch, outerResolver), shape.Excluders, batch, nested: outerResolver is not null);
-                execSources = BoundRowNumberBodies(execSources, shape.Excluders, batch);
-                execSources = ReduceBodiesByJoinKeys(execSources, shape.Joins, shape.Excluders, batch, outerResolver);
-                (execSources, var execJoins) = MaterializeAndJoin(execSources, shape.Joins, shape.Excluders, batch, outerResolver);
+                    StartupFilter.SourcesToRead(startupFilter, read, shape.Sources, batch, outerResolver), read, batch, nested: outerResolver is not null);
+                execSources = BoundRowNumberBodies(execSources, read, batch);
+                execSources = ReduceBodiesByJoinKeys(execSources, shape.Joins, read, batch, outerResolver);
+                (execSources, var execJoins) = MaterializeAndJoin(execSources, shape.Joins, read, batch, outerResolver);
                 return ProjectBoundedRowNumberRows(
-                    execSources, execJoins, shape.Expressions, shape.Excluders, shape.Window,
+                    execSources, execJoins, shape.Expressions, read, shape.Window,
                     bound.Lower, bound.Upper, batch, outerResolver);
             });
     }

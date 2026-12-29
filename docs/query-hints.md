@@ -176,6 +176,8 @@ Probe-confirmed surprise: SQL Server's OPTION clause has no dedicated unknown-hi
 
 `MAXRECURSION N` is applied to every in-scope `CteBinding.MaxRecursion`; the recursive-CTE executor reads the per-binding cap, and `MAXRECURSION 0` disables it.
 Beside it, `RECOMPILE` and `USE HINT('DISABLE_TSQL_SCALAR_UDF_INLINING')` set their statement flags; every other hint is checked and has no execution effect.
+A query, `UPDATE` or `DELETE` under `OPTION (RECOMPILE)` is planned with its variables' values in place of them (`Selection.EmbedVariables`), as on real: `(@id IS NULL OR id = @id)` is `id = 5` or nothing, and `id = ISNULL(@id, id)` is `id = 5`, so a search of optional parameters seeks by those it is given (probed 2026-12-29 against SQL Server 2025).
+Without the hint the same search reads the whole table on both, the plan being for any values.
 
 ## Enforced rejections
 

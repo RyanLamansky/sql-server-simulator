@@ -1509,6 +1509,12 @@ internal abstract partial class BooleanExpression : ExpressionNode
     /// <summary>An n-ary <c>AND</c> over <paramref name="operands"/>, for a predicate a construct desugars into.</summary>
     internal static BooleanExpression AndAll(BooleanExpression[] operands) => operands.Length == 1 ? operands[0] : new AndExpression(operands);
 
+    /// <summary>An n-ary <c>OR</c> over <paramref name="operands"/>, for what is left of one.</summary>
+    internal static BooleanExpression OrAll(BooleanExpression[] operands) => operands.Length == 1 ? operands[0] : new OrExpression(operands);
+
+    /// <summary>A predicate that is false of every row, for a WHERE its variables' values settle so.</summary>
+    internal static readonly ConstantFoldedPredicate Never = new(false, new EqualityExpression(Value.NonLiteral(SqlValue.FromInt32(0)), Value.NonLiteral(SqlValue.FromInt32(1))));
+
     /// <summary>A plain <c>left = right</c>, for a predicate a construct desugars into.</summary>
     internal static BooleanExpression Equality(Expression left, Expression right) => new EqualityExpression(left, right);
 
@@ -1855,7 +1861,7 @@ internal abstract partial class BooleanExpression : ExpressionNode
     /// recording reading the predicate as written.
     /// </para>
     /// </summary>
-    private sealed class ConstantFoldedPredicate(bool? value, BooleanExpression folded) : BooleanExpression
+    internal sealed class ConstantFoldedPredicate(bool? value, BooleanExpression folded) : BooleanExpression
     {
         internal override FoldRole ConstantFoldRole => FoldRole.Junction;
 

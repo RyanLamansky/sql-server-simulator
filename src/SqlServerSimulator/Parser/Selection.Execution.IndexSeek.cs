@@ -6000,7 +6000,8 @@ internal sealed partial class Selection
     {
         var source = BuildBaseTableSeekSource(table, qualifier);
         var conjuncts = new List<BooleanExpression>();
-        predicate.CollectConjuncts(conjuncts);
+        foreach (var embedded in EmbedVariables([predicate], batch))
+            embedded.CollectConjuncts(conjuncts);
         var correlated = outerResolver is not null;
         var equalities = CollectColumnEqualities(source, conjuncts, correlated, null, table, batch, outerResolver);
         var bounds = CollectRangeBounds(source, conjuncts, correlated, null, table, batch, outerResolver);
@@ -6104,7 +6105,8 @@ internal sealed partial class Selection
         seeks = 1;
 
         var conjuncts = new List<BooleanExpression>();
-        where.CollectConjuncts(conjuncts);
+        foreach (var predicate in EmbedVariables([where], batch))
+            predicate.CollectConjuncts(conjuncts);
 
         // A small uncorrelated `col IN (SELECT …)` drives the write from its
         // values as it drives a read — over a target holding more rows than the
