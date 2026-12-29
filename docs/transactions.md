@@ -149,6 +149,7 @@ Probed against SQL Server 2025 (2026-08-06).
 | `XACT_STATE()` | 1 | 0 |
 
 The batch ends even with no transaction open — the option is not conditional on one.
+A batch refused as it compiles rolls back too where real's binder is what refuses it, at severity 15 as at 16 (an aggregate in a WHERE, an ORDER BY outside a DISTINCT's list, a VALUES row of the wrong length), but not where its parser is (Msg 102, a function's argument count, a type's size, an INSERT … SELECT of the wrong width): no severity tells the two apart, so `SimulatedSqlException.RaisedParsing` lists them (probed 2026-12-29 against SQL Server 2025, some 200 errors).
 An error raised inside a procedure body ends the **calling** batch, not just the body.
 
 **A statement that changes a table's or index's structure behaves this way whatever the option says** — ALTER TABLE, CREATE / ALTER INDEX, CREATE / UPDATE STATISTICS, DROP TABLE and TRUNCATE TABLE: their severity-16 run-time errors (and ALTER INDEX's severity-11 Msg 2727) end the batch and roll the transaction back, while the two ALTER TABLE raises compiling, Msg 4902 and 2705, end the batch alone, and a severity-11 miss such as DROP INDEX's Msg 3701 carries on (probed 2026-09-26 against SQL Server 2025; `StatementContext.ChangesTableStructure`).

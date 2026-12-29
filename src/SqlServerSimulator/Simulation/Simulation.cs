@@ -3275,8 +3275,8 @@ public sealed partial class Simulation
     /// transaction like anything else, which is what
     /// <see cref="SimulatedSqlException.RaisedByRaiserror"/> encodes.</item>
     /// </list>
-    /// Severity 15 is real's parse phase, which never reaches a transaction,
-    /// and the two unconditional classes (deadlock victim, and the
+    /// An error of real's parse phase never reaches a transaction
+    /// (<see cref="SimulatedSqlException.RaisedParsing"/>), and the two unconditional classes (deadlock victim, and the
     /// transaction-aborting errors) already rolled back above. An error
     /// marked <see cref="SimulatedSqlException.AbortsAsUnderXactAbort"/> takes
     /// this path with the option off too. An error raised inside a natively
@@ -3323,7 +3323,8 @@ public sealed partial class Simulation
         if (!(xactAbort || ex.AbortsAsUnderXactAbort || structuralFailure || arithmeticAbort || definitionAbort)
             || ex.XactAbortPromoted
             || ex.AbortsTransaction
-            || ex.Class is not ((>= 11 and <= 14) or 16)
+            || ex.Class is not (>= 11 and <= 16)
+            || ex.RaisedParsing
             || ex.Number == 1205)
         {
             return;
@@ -5087,10 +5088,14 @@ public sealed partial class Simulation
     /// <summary>
     /// What a text that <paramref name="error"/> kept from compiling, or a
     /// statement of it, returns: the error's number, and its output parameters
-    /// as they were sent, an output-only one NULL.
+    /// as they were sent, an output-only one NULL. One <c>XACT_ABORT</c> ended
+    /// the batch for returns nothing, as an error of the run does (probed
+    /// 2026-12-29 against SQL Server 2025).
     /// </summary>
     private static void ReturnUncompiled(BatchContext batch, SimulatedSqlException error)
     {
+        if (error.XactAbortPromoted)
+            return;
         var command = batch.Parser.Command;
         command.ReturnCode = error.Number;
         foreach (SimulatedDbParameter parameter in command.Parameters)

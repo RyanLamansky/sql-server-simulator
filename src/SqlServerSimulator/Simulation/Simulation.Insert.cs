@@ -2427,7 +2427,10 @@ partial class Simulation
                 RejectWriteInDoomedTransaction(connection);
             }
         }
-        catch (SimulatedSqlException ended) when (ended is { EndedCalledBatch: true, XactAbortPromoted: false, TerminatesBatch: false } && ContinuesCalledBatch(batch))
+        catch (SimulatedSqlException ended) when (ended is { EndedCalledBatch: true, XactAbortPromoted: false, TerminatesBatch: false } && ContinuesCalledBatch(batch)
+            // Under XACT_ABORT it ends the INSERT's batch and transaction, as
+            // one of a bare EXEC does.
+            && (!connection.XactAbort || ended.RaisedParsing || ended.EndsInsertExec))
         {
             // A result set the target can't take ends the INSERT with nothing
             // written, yet the statement doesn't fail: it reports no count,

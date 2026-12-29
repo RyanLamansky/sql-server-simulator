@@ -34,8 +34,10 @@ partial class Simulation
         // ones — though a CASE wrapped around the reference still reports
         // Msg 11741, which is what makes this a floor rather than a set.
         Expression expression;
+        var aggregates = new List<Parser.Expressions.AggregateExpression>();
         using (context.EnterNextValueForScope(NextValueForScope.Unsupported))
         using (context.EnterScalarOnlyOperand())
+        using (ParserScope.Enter(ref context.AggregateCollector, aggregates))
         {
             expression = Expression.Parse(context);
             if (context.ScalarOnlyColumnReference is not null)
@@ -43,6 +45,8 @@ partial class Simulation
             if (Parser.Expressions.XmlMethodCall.AppearsIn(expression))
                 throw SimulatedSqlException.XmlMethodNotAllowedInContext();
         }
+        // In the words of a WHERE's (probed 2026-12-29 against SQL Server 2025).
+        Selection.RefuseClauseAggregates(batch, aggregates, static () => SimulatedSqlException.AggregateInWhereClause());
 
         // The operand converts implicitly to nvarchar, which xml, sql_variant
         // and the CLR types refuse with Msg 257 and image and rowversion with

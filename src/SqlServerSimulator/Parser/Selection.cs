@@ -1886,7 +1886,7 @@ internal sealed partial class Selection
             ? throw SimulatedSqlException.TopClauseInvalidValue()
             : resolved.CoerceTo(SqlType.Float).AsDouble;
         return pct is < 0 or > 100
-            ? throw SimulatedSqlException.TopPercentOutOfRange()
+            ? throw SimulatedSqlException.TopPercentOutOfRange(expression.IsWrittenConstant)
             : pct;
     }
 
@@ -2076,7 +2076,7 @@ internal sealed partial class Selection
     {
         try
         {
-            return DmlTopPercentOf(RunDmlTopValue(limit, batch));
+            return DmlTopPercentOf(RunDmlTopValue(limit, batch), limit);
         }
         catch (SimulatedSqlException ex) when (!limit.Expression.IsWrittenConstant || !batch.IsSkipping)
         {
@@ -2097,19 +2097,19 @@ internal sealed partial class Selection
     private static SqlValue RunDmlTopValue(DmlTopLimit limit, BatchContext batch) =>
         limit.Expression.Run(new RuntimeContext(name => throw SimulatedSqlException.ColumnReferenceNotAllowed(name), batch));
 
-    private static double DmlTopPercentOf(SqlValue resolved)
+    private static double DmlTopPercentOf(SqlValue resolved, DmlTopLimit limit)
     {
         var pct = resolved.IsNull
             ? throw SimulatedSqlException.TopClauseInvalidValue()
             : resolved.CoerceTo(SqlType.Float).AsDouble;
-        return pct is < 0 or > 100 ? throw SimulatedSqlException.TopPercentOutOfRange() : pct;
+        return pct is < 0 or > 100 ? throw SimulatedSqlException.TopPercentOutOfRange(limit.Expression.IsWrittenConstant) : pct;
     }
 
     private static int ResolveDmlTopCapCore(DmlTopLimit limit, int candidateCount, BatchContext batch)
     {
         var resolved = RunDmlTopValue(limit, batch);
         if (limit.Percent)
-            return (int)Math.Ceiling(candidateCount * DmlTopPercentOf(resolved) / 100.0);
+            return (int)Math.Ceiling(candidateCount * DmlTopPercentOf(resolved, limit) / 100.0);
         var count = resolved.IsNull ? throw NullRowCount(resolved, limit.Expression)
             : !IsRowCountType(resolved.Type, limit.Expression) ? throw SimulatedSqlException.TopFetchRequiresInteger()
             : resolved.CoerceTo(SqlType.BigInt).AsInt64;

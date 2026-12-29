@@ -84,6 +84,44 @@ public sealed class XactAbortTests
     }
 
     /// <summary>
+    /// Real's parser leaves a transaction as it is and its binder doesn't,
+    /// whatever severity either raises at (probed 2026-12-29 against SQL Server
+    /// 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("select id from t where sum(v) > 1", 147, 0)]
+    [DataRow("select distinct id from t order by v", 145, 0)]
+    [DataRow("select id from t group by 1", 164, 0)]
+    [DataRow("select z.* from t", 107, 0)]
+    [DataRow("select 1 into #z", 1038, 0)]
+    [DataRow("insert t (id, v) values (1, 2, 3)", 110, 0)]
+    [DataRow("select top (-1) id from t", 127, 0)]
+    [DataRow("declare @n int = -1; select id from t order by id offset @n rows", 10742, 0)]
+    [DataRow("select id from t where row_number() over (order by id) = 1", 4108, 0)]
+    [DataRow("alter table t add constraint d default sum(1) for v", 147, 0)]
+    [DataRow("declare @n int = 101; select top (@n) percent id from t", 1031, 0)]
+    [DataRow("select top (101) percent id from t", 1031, 1)]
+    [DataRow("select cast(1 as decimal(50, 1))", 2717, 1)]
+    [DataRow("select len(1, 2)", 174, 1)]
+    [DataRow("select id from t where id", 4145, 1)]
+    [DataRow("insert t (id, v) select 1", 120, 1)]
+    [DataRow("select parse('1' as nosuch)", 10761, 1)]
+    [DataRow("select 1 +", 102, 1)]
+    [DataRow("insert t (id, v) exec ('select id from t where sum(v) > 1')", 147, 0)]
+    [DataRow("insert t (id, v) exec sp_executesql N'select nosuch from t'", 207, 0)]
+    [DataRow("insert t (id, v) exec ('select 1 +')", 102, 1)]
+    [DataRow("insert t (id, v) select id, v from (delete t output deleted.id, deleted.v) x where x.id = sum(1)", 5322, 0)]
+    [DataRow("print count(*)", 147, 0)]
+    public void ErrorRaisedParsingLeavesTheTransaction(string failing, int expectedNumber, int transactions)
+    {
+        using var connection = Seeded();
+        AreEqual(0, RunReportingError(connection, "SET XACT_ABORT ON; BEGIN TRAN; INSERT INTO t (id, v) VALUES (100, 1);"));
+        AreEqual(expectedNumber, RunReportingError(connection, failing));
+        AreEqual(transactions, Scalar(connection, "SELECT @@TRANCOUNT"));
+        AreEqual(transactions, Scalar(connection, "SELECT COUNT(*) FROM t"));
+    }
+
+    /// <summary>
     /// The promotion also ends the batch: an error real would let the batch run
     /// past (Msg 8134 with the option off) leaves the following statement unrun
     /// with it on.

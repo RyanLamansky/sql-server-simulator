@@ -225,8 +225,9 @@ partial class SimulatedSqlException
     /// <c>UPDATE STATISTICS … SAMPLE n PERCENT</c> value fell outside the 0–100
     /// range. Wording verbatim.
     /// </summary>
-    internal static SimulatedSqlException TopPercentOutOfRange() =>
-        new("Percent values must be between 0 and 100.", 1031, 15, 1);
+    /// <param name="written">Whether the percentage is written in the text rather than read as the statement runs.</param>
+    internal static SimulatedSqlException TopPercentOutOfRange(bool written = true) =>
+        new("Percent values must be between 0 and 100.", 1031, 15, 1) { RaisedReadingCount = !written };
 
     /// <summary>
     /// Mimics SQL Server's Msg 1014 — a <c>TOP</c> / <c>FETCH</c> clause
