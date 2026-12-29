@@ -331,9 +331,9 @@ partial class Selection
                 var execSources = PushWhereIntoDeferredSources(shape.Sources, excluders, batch, nested: outerResolver is not null);
                 execSources = BoundRowNumberBodies(execSources, excluders, batch);
                 execSources = ReduceBodiesByJoinKeys(execSources, shape.Joins, excluders, batch, outerResolver);
-                execSources = MaterializeUncorrelatedDeferredSources(execSources, shape.Joins, batch, outerResolver);
+                (execSources, var execJoins) = MaterializeAndJoin(execSources, shape.Joins, excluders, batch, outerResolver);
                 return ProjectSqlRows(
-                    execSources, shape.Joins, ReferenceEquals(batch.RowAddressProbe, self) ? [.. shape.Expressions, new RowAddress(0)] : shape.Expressions, excluders, shape.ColumnNames, shape.OrderBy,
+                    execSources, execJoins, ReferenceEquals(batch.RowAddressProbe, self) ? [.. shape.Expressions, new RowAddress(0)] : shape.Expressions, excluders, shape.ColumnNames, shape.OrderBy,
                     shape.Distinct, top: default, offsetCount: null, fetchCount: null, batch: batch, outerResolver: outerResolver);
             })
         {
@@ -584,9 +584,9 @@ partial class Selection
                 var execSources = PushWhereIntoDeferredSources(shape.Sources, from.Excluders, batch, nested: outerResolver is not null);
                 execSources = BoundRowNumberBodies(execSources, from.Excluders, batch);
                 execSources = ReduceBodiesByJoinKeys(execSources, shape.Joins, from.Excluders, batch, outerResolver);
-                execSources = MaterializeUncorrelatedDeferredSources(execSources, shape.Joins, batch, outerResolver);
+                (execSources, var execJoins) = MaterializeAndJoin(execSources, shape.Joins, from.Excluders, batch, outerResolver);
                 return BuildAggregateProjectionRows(
-                    execSources, shape.Joins, shape.ResolveColumnType, shape.Expressions, from, shape.ColumnNames,
+                    execSources, execJoins, shape.ResolveColumnType, shape.Expressions, from, shape.ColumnNames,
                     shape.OrderBy, shape.Aggregates, shape.Windows, shape.WindowOperandTypes, shape.WindowResultTypes,
                     top: default, offsetCount: null, fetchCount: null, distinct: false, batch: batch, outerResolver: outerResolver);
             })

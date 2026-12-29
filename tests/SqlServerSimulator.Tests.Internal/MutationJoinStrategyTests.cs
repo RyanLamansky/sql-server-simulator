@@ -93,6 +93,23 @@ public sealed class MutationJoinStrategyTests
             update t set v = d.total from t join d on d.id = t.id
             """));
 
+    /// <summary>
+    /// A target its FROM leaves out, or lists with a comma, joins by the
+    /// WHERE's equality rather than being read whole per source row.
+    /// </summary>
+    [TestMethod]
+    [DataRow("update t set v = s.w from s where s.id = t.id")]
+    [DataRow("update t set v = d.total from (select id, sum(w) as total from s group by id) d where d.id = t.id")]
+    [DataRow("update t set v = d.total from t, (select id, sum(w) as total from s group by id) d where d.id = t.id")]
+    [DataRow("delete t from s where s.id = t.id and s.w > 100")]
+    [DataRow("delete from t from s, s s2 where s.id = t.id and s2.sid = s.sid")]
+    public void CommaJoinedWrite_JoinsByTheWhere(string mutation)
+    {
+        var trace = JoinTrace(mutation);
+        Contains(static strategy => strategy.StartsWith("Inner:", StringComparison.Ordinal), trace, string.Join(' ', trace));
+        DoesNotContain(static strategy => strategy.StartsWith("Cross", StringComparison.Ordinal), trace, string.Join(' ', trace));
+    }
+
     /// <summary>A view source materializes like a derived table.</summary>
     [TestMethod]
     public void UpdateFromViewSource_HashesTheMaterializedSource()

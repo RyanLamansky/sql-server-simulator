@@ -2416,7 +2416,7 @@ internal sealed partial class Selection
                 // array), so a nested-loop join stops re-generating them per
                 // outer row and the equi-join hash path can key them.
                 // Correlated sources are left untouched.
-                execSources = MaterializeUncorrelatedDeferredSources(execSources, joins, batch, outerResolver, leftmostAsParsed: sources.Length != 0 && ReferenceEquals(execSources[0], sources[0]));
+                (execSources, var execJoins) = MaterializeAndJoin(execSources, joins, fromClause.Excluders, batch, outerResolver, leftmostAsParsed: sources.Length != 0 && ReferenceEquals(execSources[0], sources[0]));
                 // An emptiness probe of this plan (HasAnyRow) needs its rows,
                 // not their values, so it projects nothing — unless an ORDER BY
                 // reads the projection.
@@ -2427,10 +2427,10 @@ internal sealed partial class Selection
                 // isn't computed.
                 var (liveWindows, liveOperandTypes, liveResultTypes) = self!.ComputedWindows(windows, windowOperandTypes, windowResultTypes);
                 return aggregates.Count > 0 || fromClause.GroupingSets.Count > 0 || fromClause.Having is not null
-                    ? AheadOfRowProjection(BuildAggregateProjectionRows(execSources, joins, resolveColumnType, projection, fromClause, outputColumnNames, aggregateOrderBy, aggregates, liveWindows, liveOperandTypes, liveResultTypes, top, offsetCount, fetchCount, distinct, batch, outerResolver))
+                    ? AheadOfRowProjection(BuildAggregateProjectionRows(execSources, execJoins, resolveColumnType, projection, fromClause, outputColumnNames, aggregateOrderBy, aggregates, liveWindows, liveOperandTypes, liveResultTypes, top, offsetCount, fetchCount, distinct, batch, outerResolver))
                     : liveWindows.Count > 0
-                        ? ProjectWindowedRows(execSources, joins, projection, fromClause.Excluders, outputColumnNames, orderBy, distinct, top, offsetCount, fetchCount, liveWindows, liveOperandTypes, liveResultTypes, writesRows: intoTarget is not null || scope.FeedsInsert, batch, outerResolver)
-                        : ProjectSqlRows(execSources, joins, projection, fromClause.Excluders, outputColumnNames, orderBy, distinct, top, offsetCount, fetchCount, batch, outerResolver);
+                        ? ProjectWindowedRows(execSources, execJoins, projection, fromClause.Excluders, outputColumnNames, orderBy, distinct, top, offsetCount, fetchCount, liveWindows, liveOperandTypes, liveResultTypes, writesRows: intoTarget is not null || scope.FeedsInsert, batch, outerResolver)
+                        : ProjectSqlRows(execSources, execJoins, projection, fromClause.Excluders, outputColumnNames, orderBy, distinct, top, offsetCount, fetchCount, batch, outerResolver);
             },
             isAssignmentOnly,
             intoTarget,
@@ -3489,6 +3489,21 @@ internal sealed partial class Selection
     private static readonly object LeftmostStreamedOnce = new(), LeftmostStreamsPerRow = new();
 
     /// <summary>
+    /// <see cref="MaterializeUncorrelatedDeferredSources"/>, with a comma
+    /// list's derived table whose rows are then in hand joined by the
+    /// equalities <paramref name="excluders"/> compares them by, which the
+    /// compiled plan could only leave a cross product
+    /// (<see cref="RewriteCommaJoinsToEquiJoins"/>):
+    /// <c>FROM o, (SELECT …) d WHERE d.k = o.id</c>.
+    /// </summary>
+    private static (FromSource[] Sources, JoinSpec[] Joins) MaterializeAndJoin(
+        FromSource[] sources, JoinSpec[] joins, List<BooleanExpression> excluders, BatchContext batch, Func<MultiPartName, SqlValue>? outerResolver, bool leftmostAsParsed = false)
+    {
+        var inHand = MaterializeUncorrelatedDeferredSources(sources, joins, batch, outerResolver, leftmostAsParsed);
+        return (inHand, ReferenceEquals(inHand, sources) || ContainsJoinGroup(joins) ? joins : RewriteCommaJoinsToEquiJoins(inHand, joins, excluders));
+    }
+
+    /// <summary>
     /// The rows an earlier enumeration in this statement materialized for
     /// <paramref name="plan"/>, or null when it has to run. An enumeration
     /// that runs inside an enclosing query re-runs per enclosing row — the
@@ -3567,6 +3582,11 @@ internal sealed partial class Selection
         // rows are what a joined mutation reads however many times it runs.
         sources = ReduceBodiesByJoinKeys(sources, joins, narrowing, batch, outerResolver: null);
         sources = MaterializeUncorrelatedDeferredSources(sources, joins, batch, outerResolver: null);
+        // A comma list's equalities join its sources, as a SELECT's do:
+        // `UPDATE o SET … FROM s WHERE s.k = o.id`, whose target the
+        // FROM leaves out, otherwise read the whole of `o` per row of `s`.
+        if (!ContainsJoinGroup(joins))
+            joins = RewriteCommaJoinsToEquiJoins(sources, joins, narrowing);
         var target = sources[targetIndex];
         (var narrowed, var narrowedJoins, target) = NarrowMutationJoinSources(sources, joins, narrowing, target, reorder, batch);
         if (!ReferenceEquals(narrowedJoins, joins))

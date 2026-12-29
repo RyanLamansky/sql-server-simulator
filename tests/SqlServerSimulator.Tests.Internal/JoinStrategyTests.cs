@@ -129,6 +129,22 @@ public sealed class JoinStrategyTests
             CaptureStrategies("select a.id from a, b where a.id = b.a_id"));
 
     /// <summary>
+    /// A derived table or CTE a comma list or CROSS JOIN names second has no
+    /// rows to hash until it has run, and joins by the WHERE's equality then.
+    /// </summary>
+    [TestMethod]
+    [DataRow("select a.id from a, (select a_id, count(*) n from b group by a_id) d where d.a_id = a.id")]
+    [DataRow("select count(*) from a cross join (select distinct a_id from b) d where a.id = d.a_id")]
+    [DataRow("with d as (select a_id, max(id) m from b group by a_id) select a.id, row_number() over (order by d.m) from a, d where d.a_id = a.id")]
+    [DataRow("select x.id from (select a.id, d.n from a, (select a_id, count(*) n from b group by a_id) d where d.a_id = a.id) x where x.n > 0")]
+    public void CommaJoinedDerivedTable_TakesHashPath(string query)
+    {
+        var strategies = CaptureStrategies(query);
+        Contains("Inner:HashMatch(keys=1,residual=0)", strategies, string.Join(' ', strategies));
+        DoesNotContain("Cross:NestedLoops", strategies);
+    }
+
+    /// <summary>
     /// Explicit CROSS JOIN carrying an equi-predicate in WHERE is the same shape
     /// post-parse (JoinKind.Cross, null ON) and rewrites identically.
     /// </summary>
