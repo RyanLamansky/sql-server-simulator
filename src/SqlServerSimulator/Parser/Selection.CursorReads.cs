@@ -542,6 +542,16 @@ partial class Selection
         private List<(int Page, int Slot, byte[]? Bytes, bool InFlight, byte[][] Before)>? SoughtStates(KeyFence sought, bool notesFlight)
         {
             var heap = this.table.Heap;
+            // Much of the table is read sooner by a walk of it.
+            var most = heap.RowCount / 4;
+            var held = 0;
+            foreach (var interval in sought.Intervals)
+            {
+                held += HeapSeekCache.For(heap).Count(
+                    heap, this.table.StoredColumns, heap, sought.Group.Ordinals, sought.Commons, interval.Lower, interval.LowerInclusive, interval.Upper, interval.UpperInclusive, most);
+                if (held > most && held > FewRows)
+                    return null;
+            }
             for (var looks = 0; looks < 4; looks++)
             {
                 var generation = Volatile.Read(ref heap.MutationGeneration);
@@ -595,6 +605,9 @@ partial class Selection
             }
             return null;
         }
+
+        /// <summary>The most rows a cursor finds through an index whatever part of the table they are.</summary>
+        private const int FewRows = 256;
 
         // The rows `sought` holds as the snapshot sees them: of those it holds
         // as they stand, and of every row that stood otherwise.
