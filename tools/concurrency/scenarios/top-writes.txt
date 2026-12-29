@@ -48,3 +48,21 @@ B: set lock_timeout 1500; declare @n int = 1; delete {top} q from q {jhint} join
 O: select l.request_mode from sys.dm_tran_locks l where l.request_status = 'WAIT' and l.resource_type = 'KEY' and l.resource_database_id = db_id()
 A: rollback
 B: select a, b, v from q
+
+-- A body with a row limit, written through in each spelling, reads no further than its last row
+@body: derived = update m set body = 'y' output inserted.id from (select top (3) * from t where status = 0 order by id) m
+@body: derived, any three = update m set body = 'y' output inserted.id from (select top (3) * from t where status = 0) m
+@body: cte = with m as (select top (3) * from t where status = 0 order by id) update m set body = 'y' output inserted.id
+@body: cte and from = with m as (select top (3) * from t where status = 0 order by id) update m set body = 'y' output inserted.id from m
+@body: deleted = delete m output deleted.id from (select top (3) * from t where status = 0 order by id) m
+@held: written = update t set body = 'z' where id = 900
+@held: deleted = delete t where id = 900
+@held: leaving = update t set status = 7 where id = 900
+@held: within = update t set body = 'z' where id = 200
+## limited body, {body}, beside {held}
+S: create table t (id int not null primary key, status int not null, body char(200) not null default 'x', index ist (status)); insert t (id, status) select value, case when value % 100 = 0 then 0 else 2 end from generate_series(1, 1000)
+A: begin tran; {held}
+B: begin tran; {body}
+A: rollback
+B?
+B: commit

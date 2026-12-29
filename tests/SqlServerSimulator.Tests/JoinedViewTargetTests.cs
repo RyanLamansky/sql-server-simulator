@@ -235,4 +235,25 @@ public sealed class JoinedViewTargetTests
         simulation.ExecuteBatches("create trigger tr_t on t after update as select 1");
         simulation.AssertSqlError("update a set v = 3 output inserted.v from t a join u on u.k = a.k", 334, "The target table 'a' of the DML statement cannot have any enabled triggers if the statement contains an OUTPUT clause without INTO clause.");
     }
+
+    /// <summary>
+    /// A write through a body with a row limit waits for no row past its last,
+    /// whichever way it is written (compared 2026-12-29 with SQL Server 2025).
+    /// </summary>
+    [TestMethod]
+    [DataRow("update q set v = 5 from (select top (2) * from t where v > 5 order by id) q")]
+    [DataRow("with q as (select top (2) * from t where v > 5 order by id) update q set v = 5 from q")]
+    [DataRow("with q as (select top (2) * from t where v > 5 order by id) update q set v = 5")]
+    [DataRow("delete q from (select top (2) * from t where v > 5 order by id) q")]
+    public void RowLimit_EndsTheReadBeforeRowsOthersHold(string write)
+    {
+        var simulation = Setup();
+        foreach (var held in (string[])["update t set v = 7 where id = 4", "update t set v = 0 where id = 4", "delete t where id = 4", "select * from t with (xlock) where id = 4"])
+        {
+            using var holder = simulation.CreateOpenConnection();
+            _ = holder.CreateCommand($"begin tran; {held}").ExecuteNonQuery();
+            using var writer = simulation.CreateOpenConnection();
+            AreEqual(2, writer.CreateCommand($"set lock_timeout 0; begin tran; {write}").ExecuteNonQuery(), held);
+        }
+    }
 }

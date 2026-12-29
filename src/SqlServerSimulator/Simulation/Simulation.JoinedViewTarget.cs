@@ -215,7 +215,7 @@ partial class Simulation
                 partners?.Note(address, currentTuple);
             }
 
-            EndTargetWalk(batch, target.Settling);
+            EndTargetWalk(batch, view.IsRowLimited ? null : target.Settling);
             ApplyDmlTopCap(top, affected, batch);
             HoldQualifyingRows(batch, table, affected, judgedRows, walkGeneration, RowLockPurpose.UpdatePreImage, (i, rowBytes) =>
             {
@@ -378,7 +378,7 @@ partial class Simulation
                 partners?.Note(address, currentTuple);
             }
 
-            EndTargetWalk(batch, target.Settling);
+            EndTargetWalk(batch, view.IsRowLimited ? null : target.Settling);
             ApplyDmlTopCap(top, deleted, batch);
             HoldQualifyingRows(batch, table, deleted, judgedRows, walkGeneration, RowLockPurpose.Delete, (i, rowBytes) =>
             {
@@ -789,11 +789,14 @@ partial class Simulation
     /// Real reads the target under U, so its scan waits in U on a row another
     /// session is writing (probed 2026-10-01 against SQL Server 2025: a joined
     /// UPDATE or DELETE through a view waits <c>LCK_M_U</c> on the writer's
-    /// key). The body's own read would wait in S, so the rows other sessions
-    /// hold — and those their in-flight deletes and rewrites hid, whose prior
-    /// image the view shows — are waited out in U first, the same outcome as
-    /// real's wait at the row's turn, moved earlier within the statement. Under
-    /// <c>READPAST</c> none is waited for, the body's read passing them, nor in
+    /// key), as the body's own read does here
+    /// (<see cref="BatchContext.ReadForWrite"/>). The rows other sessions'
+    /// in-flight deletes and rewrites hid, whose prior image the view shows,
+    /// are waited out ahead of it, the same outcome as real's wait at the row's
+    /// turn, moved earlier within the statement — but not for a body with a row
+    /// limit, which reads no further than its last row (probed 2026-12-29
+    /// against SQL Server 2025). Under <c>READPAST</c> none is waited for, the
+    /// body's read passing them, nor in
     /// a <c>SNAPSHOT</c> transaction, whose <paramref name="snapshot"/> the body
     /// reads at and each row's image is taken at; it becomes null for a
     /// correlated target, whose rows are read as the join asks for them.
@@ -812,17 +815,9 @@ partial class Simulation
                 EvaluateComputedColumns(table, values, batch);
                 return view.VisibilityCheck?.Invoke(values, batch) != false;
             });
-            AwaitHiddenTargetRows(batch, target.Settling);
+            if (!view.IsRowLimited)
+                AwaitHiddenTargetRows(batch, target.Settling);
         }
-        if (snapshot is null && !batch.WritesPastLocks(table) && (Volatile.Read(ref table.ActiveDataWriters) != 0 || Volatile.Read(ref table.ActiveUpdateLocks) != 0))
-        {
-            foreach (var (page, slot, bytes) in table.Heap.EnumerateRowsWithAddress())
-            {
-                var rowBytes = bytes;
-                _ = batch.AwaitTargetRowWriters(table, page, slot, ref rowBytes);
-            }
-        }
-
         if (target.Correlated)
         {
             batch.CurrentStatement.RowAddresses ??= new();

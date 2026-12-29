@@ -2995,3 +2995,228 @@ A: rollback
 B: select a, b, v from q
   B: 4 rows [1|1|1 2|2|3 3|1|4 3|2|5]
 
+## limited body, derived, beside written #bcd00104
+A: begin tran; update t set body = 'z' where id = 900
+  A: 1 affected
+B: begin tran; update m set body = 'y' output inserted.id from (select top (3) * from t where status = 0 order by id) m
+  B: 3 rows [100 200 300] 3 affected
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## limited body, derived, beside deleted #4f4cf988
+A: begin tran; delete t where id = 900
+  A: 1 affected
+B: begin tran; update m set body = 'y' output inserted.id from (select top (3) * from t where status = 0 order by id) m
+  B: 3 rows [100 200 300] 3 affected
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## limited body, derived, beside leaving #f32e837c
+A: begin tran; update t set status = 7 where id = 900
+  A: 1 affected
+B: begin tran; update m set body = 'y' output inserted.id from (select top (3) * from t where status = 0 order by id) m
+  B: 3 rows [100 200 300] 3 affected
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## limited body, derived, beside within #7605e8ce
+A: begin tran; update t set body = 'z' where id = 200
+  A: 1 affected
+B: begin tran; update m set body = 'y' output inserted.id from (select top (3) * from t where status = 0 order by id) m
+  B waits
+A: rollback
+  A: done
+  B: 3 rows [100 200 300] 3 affected
+B?
+B: commit
+  B: done
+
+## limited body, derived, any three, beside written #7d76fd17
+A: begin tran; update t set body = 'z' where id = 900
+  A: 1 affected
+B: begin tran; update m set body = 'y' output inserted.id from (select top (3) * from t where status = 0) m
+  B: 3 rows [100 200 300] 3 affected
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## limited body, derived, any three, beside deleted #0983012b
+A: begin tran; delete t where id = 900
+  A: 1 affected
+B: begin tran; update m set body = 'y' output inserted.id from (select top (3) * from t where status = 0) m
+  B: 3 rows [100 200 300] 3 affected
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## limited body, derived, any three, beside leaving #4aad2c9c
+A: begin tran; update t set status = 7 where id = 900
+  A: 1 affected
+B: begin tran; update m set body = 'y' output inserted.id from (select top (3) * from t where status = 0) m
+  B: 3 rows [100 200 300] 3 affected
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## limited body, derived, any three, beside within #5fb0e469
+A: begin tran; update t set body = 'z' where id = 200
+  A: 1 affected
+B: begin tran; update m set body = 'y' output inserted.id from (select top (3) * from t where status = 0) m
+  B waits
+A: rollback
+  A: done
+  B: 3 rows [100 200 300] 3 affected
+B?
+B: commit
+  B: done
+
+## limited body, cte, beside written #fef4085e
+A: begin tran; update t set body = 'z' where id = 900
+  A: 1 affected
+B: begin tran; with m as (select top (3) * from t where status = 0 order by id) update m set body = 'y' output inserted.id
+  B: 3 rows [100 200 300] 3 affected
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## limited body, cte, beside deleted #4058d763
+A: begin tran; delete t where id = 900
+  A: 1 affected
+B: begin tran; with m as (select top (3) * from t where status = 0 order by id) update m set body = 'y' output inserted.id
+  B: 3 rows [100 200 300] 3 affected
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## limited body, cte, beside leaving #52c13888
+A: begin tran; update t set status = 7 where id = 900
+  A: 1 affected
+B: begin tran; with m as (select top (3) * from t where status = 0 order by id) update m set body = 'y' output inserted.id
+  B: 3 rows [100 200 300] 3 affected
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## limited body, cte, beside within #8e51996c
+A: begin tran; update t set body = 'z' where id = 200
+  A: 1 affected
+B: begin tran; with m as (select top (3) * from t where status = 0 order by id) update m set body = 'y' output inserted.id
+  B waits
+A: rollback
+  A: done
+  B: 3 rows [100 200 300] 3 affected
+B?
+B: commit
+  B: done
+
+## limited body, cte and from, beside written #10dd5987
+A: begin tran; update t set body = 'z' where id = 900
+  A: 1 affected
+B: begin tran; with m as (select top (3) * from t where status = 0 order by id) update m set body = 'y' output inserted.id from m
+  B: 3 rows [100 200 300] 3 affected
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## limited body, cte and from, beside deleted #141b2b61
+A: begin tran; delete t where id = 900
+  A: 1 affected
+B: begin tran; with m as (select top (3) * from t where status = 0 order by id) update m set body = 'y' output inserted.id from m
+  B: 3 rows [100 200 300] 3 affected
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## limited body, cte and from, beside leaving #a44baf6f
+A: begin tran; update t set status = 7 where id = 900
+  A: 1 affected
+B: begin tran; with m as (select top (3) * from t where status = 0 order by id) update m set body = 'y' output inserted.id from m
+  B: 3 rows [100 200 300] 3 affected
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## limited body, cte and from, beside within #521cd6f3
+A: begin tran; update t set body = 'z' where id = 200
+  A: 1 affected
+B: begin tran; with m as (select top (3) * from t where status = 0 order by id) update m set body = 'y' output inserted.id from m
+  B waits
+A: rollback
+  A: done
+  B: 3 rows [100 200 300] 3 affected
+B?
+B: commit
+  B: done
+
+## limited body, deleted, beside written #c3729001
+A: begin tran; update t set body = 'z' where id = 900
+  A: 1 affected
+B: begin tran; delete m output deleted.id from (select top (3) * from t where status = 0 order by id) m
+  B: 3 rows [100 200 300] 3 affected
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## limited body, deleted, beside deleted #6a95b3bf
+A: begin tran; delete t where id = 900
+  A: 1 affected
+B: begin tran; delete m output deleted.id from (select top (3) * from t where status = 0 order by id) m
+  B: 3 rows [100 200 300] 3 affected
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## limited body, deleted, beside leaving #2443e1ac
+A: begin tran; update t set status = 7 where id = 900
+  A: 1 affected
+B: begin tran; delete m output deleted.id from (select top (3) * from t where status = 0 order by id) m
+  B: 3 rows [100 200 300] 3 affected
+A: rollback
+  A: done
+B?
+B: commit
+  B: done
+
+## limited body, deleted, beside within #d4b82594
+A: begin tran; update t set body = 'z' where id = 200
+  A: 1 affected
+B: begin tran; delete m output deleted.id from (select top (3) * from t where status = 0 order by id) m
+  B waits
+A: rollback
+  A: done
+  B: 3 rows [100 200 300] 3 affected
+B?
+B: commit
+  B: done
+

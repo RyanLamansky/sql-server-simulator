@@ -422,6 +422,7 @@ And the blocking matrix, session A holding a SERIALIZABLE `k BETWEEN 15 AND 25` 
   Blocking follows the chosen path on both engines, so a shape real scans blocks more there.
   **Settled — don't re-pitch:** real doesn't guarantee its access path — its optimizer picks scan or seek by cost — so its lock footprint isn't a contract to match.
 - **A read an index answers alone still locks the row under `UPDLOCK`, `XLOCK` or `REPEATABLE READ`, and a whole-table count waits for it**, where real's plan reads the index alone, so an update of a column the query never read waits here and proceeds on real.
+  Under `READPAST` it passes over such a row, where real takes it, and a write then waits for it (probed 2026-12-29).
   A seek at `READ COMMITTED` and a range-locked one don't (`Selection.AnsweredBy`, `DataLockPlan.IndexAlone`): the first waits for a row's writer only where that has written the row's entry in the index, and the second locks its keys and no row, as the check `IF NOT EXISTS (SELECT 1 FROM t WITH (UPDLOCK, HOLDLOCK) WHERE code = @c)` does on real (probed 2026-12-29 against SQL Server 2025: `tools/concurrency/scenarios/index-looks.txt`, `index-only.txt`).
 - **The `UPDLOCK` / `XLOCK` row lock stays on top of the key lock**, where real folds the two into one key lock; the readers and writers that take a row lock meet it there.
   `sys.dm_tran_locks` folds them back (`LockDmvs.FoldRowLocksIntoKeyLocks`), reporting the one key lock in the combined mode — `RangeX-X` for a written key — as real does.
@@ -917,7 +918,7 @@ The joined forms and a `MERGE` still wait ahead; their pieces:
   Holding the walk's U, a session could keep a later row while its X waited on an earlier one, held by another session whose X waited on the later: eight sessions each updating the same two rows forty times deadlocked one to seventeen times per run, single-table or joined, where real meets no deadlock because its walk takes U on every row in order.
   MERGE takes X inline, matched row by matched row, right after the U it waited in, which keeps the same order; its actions take it again re-entrantly.
 - **A view target read as the view yields it.**
-  A joined write whose target is a single-table view or CTE reads the target as the view's rows — its filter, row limit and window applied (`Simulation.MaterializeViewTarget`) — through a body read that would wait in S, so it waits out in U first every row another session holds, and every in-flight delete or rewrite whose prior image the view shows, then reads; a row whose image moved between the body's read and the slot's is shown as the image reads.
+  A joined write whose target is a single-table view or CTE reads the target as the view's rows — its filter, row limit and window applied (`Simulation.MaterializeViewTarget`) — through a body read that takes each row in U (`BatchContext.ReadForWrite`), and waits out first every in-flight delete or rewrite whose prior image the view shows, unless a row limit ends the read before it (probed 2026-12-29 against SQL Server 2025: `tools/concurrency/scenarios/top-writes.txt`); a row whose image moved between the body's read and the slot's is shown as the image reads.
   The walk then judges and holds rows as the table forms do.
 - **A MERGE into a join view holds its U.**
   It matches the view's rows as a whole before writing any, so the walk can't let a row go between its match and its write the way UPDATE does: `Simulation.LoadJoinViewMergeRows` takes U on each written-table row the join reaches as it meets it (`BatchContext.HoldTargetRowForUpdate`), reads a row a wait found changed again from its settled image, and gives the U back once the statement has written, its writes holding X.
@@ -965,7 +966,7 @@ Divergences:
 - **A joined write's or a MERGE's seek through a nonclustered index** waits on the row's own lock, the clustered key or the RID; real holds U on the index key it read and waits on the row — the same row and mode, the index key's U missing here — or, when the holder changed that key, waits on the index key itself, which the simulator reports as the row.
   The single-table UPDATE and DELETE read it as real does (above).
 - **A qualifying row's X comes after the walk**, real's as the plan writes the row — except for a statement writing as its client reads its `OUTPUT` rows, which takes each as it writes it; a MERGE holds X on a matched row an `AND` condition then declines, where real's U is released.
-- **A MERGE into a join view keeps U on every row the join reached** until it has written, where real's scan releases the U on a row it doesn't write; and a joined write through a single-table view waits on every row of the table another session holds before its read, where real's scan waits on the rows it reaches.
+- **A MERGE into a join view keeps U on every row the join reached** until it has written, where real's scan releases the U on a row it doesn't write; and a joined write through a single-table view reads every row the view shows, waiting on those others hold, where real seeks the ones the join names.
 
 ## Page locks (`PAGLOCK`)
 
