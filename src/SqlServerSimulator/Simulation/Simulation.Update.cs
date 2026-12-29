@@ -313,7 +313,7 @@ partial class Simulation
 
         // A view or CTE the FROM clause names as the target writes through it
         // joined to the clause's other sources.
-        if (preParsedFrom is not null && (joinedView || (leadingTable is null && JoinedViewTargetIndex(context, preParsedFrom, leadingIdent, leadingView: null) >= 0)))
+        if (preParsedFrom is not null && (joinedView || AliasesAView(context, preParsedFrom, leadingIdent, leadingTable)))
             return ExecuteJoinedViewTargetUpdate(context, leadingIdent, leadingView, rawAssignments, top, preParsedFrom, partitionedReads);
         if (leadingView is not null && viewRoute == DmlViewRoute.Partitioned)
             return ExecutePartitionedViewUpdate(context, leadingIdent, leadingView, rawAssignments, top, from: null, targetIndex: 0, partitionedReads!);
@@ -330,7 +330,7 @@ partial class Simulation
         // clause that follows it, which is read ahead for it.
         if (preParsedFrom is null && remoteWrite is null && leadingTable is not null && context.Token is UnquotedString { ContextualKeyword: ContextualKeyword.Output })
             preParsedFrom = Selection.PreParseMutationFrom(context, fromCursor: true);
-        var output = ParseMutationOutput(context, leadingIdent, leadingTable ?? JoinedTargetTable(context, preParsedFrom, leadingIdent), leadingView, TriggerActions.Update, preParsedFrom);
+        var output = ParseMutationOutput(context, leadingIdent, JoinedTargetTable(context, preParsedFrom, leadingIdent, leadingTable), leadingView, TriggerActions.Update, preParsedFrom);
 
         if (context.Token is ReservedKeyword { Keyword: Keyword.From })
             return ExecuteJoinedUpdate(context, leadingIdent, leadingTable, rawAssignments, output, top, preParsedFrom);

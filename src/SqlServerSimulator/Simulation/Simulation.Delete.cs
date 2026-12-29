@@ -70,7 +70,7 @@ partial class Simulation
         var preParsedFrom = remoteWrite is null && (leadingTable is null || leadingView is not null || context.Token is UnquotedString { ContextualKeyword: ContextualKeyword.Output })
             ? Selection.PreParseMutationFrom(context, fromCursor: true)
             : null;
-        if (preParsedFrom is not null && (leadingView is not null || (leadingTable is null && JoinedViewTargetIndex(context, preParsedFrom, leadingIdent, leadingView: null) >= 0)))
+        if (preParsedFrom is not null && (leadingView is not null || AliasesAView(context, preParsedFrom, leadingIdent, leadingTable)))
             return ExecuteJoinedViewTargetDelete(context, leadingIdent, leadingView, top, preParsedFrom);
         // An INSTEAD OF DELETE trigger on a view takes the write whatever the
         // view's shape, reading the view's own rows.
@@ -90,7 +90,7 @@ partial class Simulation
             SettleRemoteMutation(context, remoteWrite, remoteWrite);
         // INSERTED isn't a valid qualifier in DELETE OUTPUT (probe-confirmed
         // Msg 4104).
-        var output = ParseMutationOutput(context, leadingIdent, leadingTable ?? JoinedTargetTable(context, preParsedFrom, leadingIdent), leadingView, TriggerActions.Delete, preParsedFrom);
+        var output = ParseMutationOutput(context, leadingIdent, JoinedTargetTable(context, preParsedFrom, leadingIdent, leadingTable), leadingView, TriggerActions.Delete, preParsedFrom);
 
         if (context.Token is ReservedKeyword { Keyword: Keyword.From })
             return ExecuteJoinedDelete(context, leadingIdent, leadingTable, output, top, preParsedFrom);

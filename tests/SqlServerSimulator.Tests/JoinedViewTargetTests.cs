@@ -236,6 +236,15 @@ public sealed class JoinedViewTargetTests
         simulation.AssertSqlError("update a set v = 3 output inserted.v from t a join u on u.k = a.k", 334, "The target table 'a' of the DML statement cannot have any enabled triggers if the statement contains an OUTPUT clause without INTO clause.");
     }
 
+    /// <summary>An alias in the FROM clause outranks a table of its name, before an OUTPUT clause too (compared 2026-12-29 with SQL Server 2025).</summary>
+    [TestMethod]
+    [DataRow("update t set v = 1 output inserted.id from (select top (1) * from t order by id desc) t", 4)]
+    [DataRow("delete t output deleted.id from (select top (1) * from t where v < 35 order by v desc) t", 3)]
+    [DataRow("update t set v = 1 output inserted.id from v t where t.v = 20", 2)]
+    [DataRow("update t set k = 9 output inserted.k from u t where t.n = 500", 9)]
+    [DataRow("with t as (select * from dbo.t where v = 30) update t set v = 1 output inserted.id from t", 3)]
+    public void AliasNamedAsATable_IsTheTarget(string write, int expected) => AreEqual(expected, Setup().ExecuteScalar(write));
+
     /// <summary>
     /// A write through a body with a row limit waits for no row past its last,
     /// whichever way it is written (compared 2026-12-29 with SQL Server 2025).

@@ -39,6 +39,15 @@ partial class Simulation
         return sources.Count - 1;
     }
 
+    /// <summary>
+    /// Whether <paramref name="leadingIdent"/> aliases a view, CTE or derived
+    /// table in the <c>FROM</c> clause, which outranks a table of that name:
+    /// <c>UPDATE q … OUTPUT … FROM (SELECT TOP (1) * FROM q) q</c> (probed
+    /// 2026-12-29 against SQL Server 2025).
+    /// </summary>
+    private static bool AliasesAView(ParserContext context, Selection.PreParsedFrom from, MultiPartName leadingIdent, HeapTable? leadingTable) =>
+        (leadingTable is null || leadingIdent.Count == 1) && JoinedViewTargetIndex(context, from, leadingIdent, leadingView: null) >= 0;
+
     /// <summary>A source standing for <paramref name="view"/>, which a write names as <paramref name="written"/>, with none of its rows.</summary>
     private static FromSource WrittenViewSource(ParserContext context, View view, MultiPartName written)
     {
@@ -63,12 +72,14 @@ partial class Simulation
     /// <summary>
     /// The table an alias-form joined <c>UPDATE</c> / <c>DELETE</c> writes, read
     /// off the <c>FROM</c> clause it read ahead, so its <c>OUTPUT</c> clause —
-    /// written before that clause — binds against it; null without one.
+    /// written before that clause — binds against it: the one the leading name
+    /// aliases there, or else <paramref name="leadingTable"/>, the one it names.
     /// </summary>
-    private static HeapTable? JoinedTargetTable(ParserContext context, Selection.PreParsedFrom? from, MultiPartName leadingIdent) =>
-        from is not null && FindMutationTargetIndex(context.Batch.CurrentDatabase.Collation, from.Sources, leadingIdent.Leaf, leadingTable: null) is var index and >= 0
-            ? from.Sources[index].BackingTable
-            : null;
+    private static HeapTable? JoinedTargetTable(ParserContext context, Selection.PreParsedFrom? from, MultiPartName leadingIdent, HeapTable? leadingTable) =>
+        from is not null && (leadingTable is null || leadingIdent.Count == 1)
+            && FindMutationTargetIndex(context.Batch.CurrentDatabase.Collation, from.Sources, leadingIdent.Leaf, leadingTable: null) is var index and >= 0
+            ? from.Sources[index].BackingTable ?? leadingTable
+            : leadingTable;
 
     /// <summary>
     /// A joined <c>UPDATE</c> whose target is a view or CTE: the leading name
