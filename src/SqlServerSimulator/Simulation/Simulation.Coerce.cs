@@ -682,14 +682,32 @@ partial class Simulation
     /// <param name="table">The DML target.</param>
     /// <param name="batch">Supplies the effective SET-option settings.</param>
     /// <param name="verb">The statement name real echoes (<c>INSERT</c> / <c>UPDATE</c> / <c>DELETE</c> / <c>MERGE</c>).</param>
+    /// <remarks>
+    /// A <c>DELETE</c> is refused for a table its cascades would reach too
+    /// (probed 2026-12-29 against SQL Server 2025), as an <c>UPDATE</c> or
+    /// <c>MERGE</c> setting them off is, which this lets through.
+    /// </remarks>
     internal static void RejectIncorrectSetOptionsForWrite(HeapTable table, BatchContext batch, string verb)
     {
         // Option reads first: the table walk below is per-write work, and a
         // session with the options real wants — the overwhelmingly common
         // case — never reaches it.
-        if ((batch.CreateTimeBinding && !batch.CompilingForRun) || IncorrectSetOptionNames(batch.Parser) is not { } options || !RequiresCorrectSetOptions(table))
+        if ((batch.CreateTimeBinding && !batch.CompilingForRun) || IncorrectSetOptionNames(batch.Parser) is not { } options || !(RequiresCorrectSetOptions(table) || (verb == "DELETE" && CascadesDeleteToOne(table, 0))))
             return;
         throw SimulatedSqlException.IncorrectSetOptionsForWrite(verb, options);
+    }
+
+    private static bool CascadesDeleteToOne(HeapTable table, int depth)
+    {
+        foreach (var key in table.IncomingForeignKeys)
+        {
+            if (key.DeleteAction != ReferentialAction.NoAction && !key.IsDisabled && depth < MaxCascadeDepth
+                && (RequiresCorrectSetOptions(key.ChildTable) || (key.DeleteAction == ReferentialAction.Cascade && CascadesDeleteToOne(key.ChildTable, depth + 1))))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     /// <summary>

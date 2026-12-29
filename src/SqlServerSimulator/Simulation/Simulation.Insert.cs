@@ -1583,7 +1583,9 @@ partial class Simulation
         RejectTooManyValueRows(tuples);
         RejectValuesArityMismatch(tuples, destinationColumns, hasExplicitColumnList, identityOwner);
         RejectRaggedValueTuples(context, tuples);
-        return EvaluateParsedTuples(tuples, context.Batch, out _);
+        RejectUnassignableValues(tuples, destinationColumns, context.Batch);
+        // Only bound where nothing runs: a NEXT VALUE FOR draws as it's read.
+        return context.Batch.IsSkipping ? [] : EvaluateParsedTuples(tuples, context.Batch, out _);
     }
 
     /// <summary>

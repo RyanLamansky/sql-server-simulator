@@ -1617,4 +1617,21 @@ public sealed class TriggerTests
         var error = simulation.AssertSqlError("insert t values (1)", 8134);
         AreEqual(expected, string.Join(',', error.Errors.Select(static entry => entry.Number)));
     }
+
+    [TestMethod]
+    [Description("An INSERT an INSTEAD OF trigger takes from a view draws each NEXT VALUE FOR of its VALUES once, and computes nothing where a branch skips it (compared 2026-12-29 with SQL Server 2025).")]
+    [DataRow("insert v (id, n) values (1, next value for s)", "1:1")]
+    [DataRow("insert v (id, n) values (1, next value for s), (2, next value for s)", "1:1,2:2")]
+    [DataRow("insert v select 1, next value for s", "1:1")]
+    [DataRow("if 1 = 0 insert v (id, n) values (1, 1 / 0); insert v (id, n) values (2, next value for s)", "2:1")]
+    public void InsteadOfInsertThroughAView_ComputesItsValuesOnce(string insert, string expected)
+    {
+        var simulation = new Simulation();
+        simulation.ExecuteBatches(
+            "create table t (id int primary key, n int); create sequence s as int start with 1",
+            "create view v as select id, n from t",
+            "create trigger tr on v instead of insert as insert t select id, n from inserted",
+            insert);
+        AreEqual(expected, simulation.ExecuteScalar("select string_agg(concat(id, ':', n), ',') within group (order by id) from t"));
+    }
 }

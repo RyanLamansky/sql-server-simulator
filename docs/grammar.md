@@ -199,6 +199,7 @@ Each row raises for any of the six, shown here under `QUOTED_IDENTIFIER OFF`:
 | …with an **XML** or **spatial** index | yes | the DML verb |
 | …that an **indexed view** is built on | yes | the DML verb |
 | …with a non-persisted computed column and **no index over it** | no | — |
+| `DELETE` from a table whose enabled cascades reach one of these (probed 2026-12-29) | yes | `DELETE` |
 | …with a **disabled** filtered index | no | — |
 | `SELECT` from any of the above | no | — |
 | `SELECT … FROM <indexed view> WITH (NOEXPAND)` | yes | the enclosing statement's verb |
@@ -224,7 +225,7 @@ Real checks the view first, so an OFF-created view raises 1935 and only an ON-cr
 Cannot create index. Object 'v' was created with the following SET options off: 'QUOTED_IDENTIFIER'.
 ```
 
-Timing: the gate is a **batch-level compile check, not a runtime one** — a never-taken `IF 1 = 0 INSERT …` still raises, nothing of the batch having run, and a `SET ANSI_WARNINGS ON` ahead of the write in the same batch comes too late (probed 2026-12-29) — but **create-time module-body binding is exempt**: real accepts `CREATE PROCEDURE … AS INSERT …` under OFF and raises only when the body runs, so the write gate and the XML-method gate both skip when `BatchContext.CreateTimeBinding` is set.
+Timing: the gate is a **batch-level compile check, not a runtime one** — a never-taken `IF 1 = 0 INSERT …` still raises, nothing of the batch having run, and a `SET ANSI_WARNINGS ON` ahead of the write in the same batch comes too late (probed 2026-12-29); a statement real compiles as it runs, over a table variable or a `#temp` the batch creates, is refused then on real and with the rest here — but **create-time module-body binding is exempt**: real accepts `CREATE PROCEDURE … AS INSERT …` under OFF and raises only when the body runs, so the write gate and the XML-method gate both skip when `BatchContext.CreateTimeBinding` is set.
 
 ### Not modeled yet
 
