@@ -92,6 +92,9 @@ internal sealed class SessionToken(int spid)
     /// </summary>
     public long StatementSnapshotXid = long.MaxValue;
 
+    /// <summary>How long the lock wait under way may last, or -1 for as long as it takes.</summary>
+    public int WaitTimeoutMillis = Timeout.Infinite;
+
     /// <summary>
     /// The read an <c>UPDATE</c> or <c>DELETE</c> of the session makes of its
     /// target, while it runs, so that who meets one of its rows can tell by

@@ -87,4 +87,47 @@ public sealed class DeadlockPriorityTests
         AreEqual(expectedVictim == "A" ? 1205 : null, results[0]);
         AreEqual(expectedVictim == "B" ? 1205 : null, results[1]);
     }
+
+    /// <summary>
+    /// A cycle one of whose waits soon times out is left to that, as real looks
+    /// for deadlocks only every few seconds (probed 2026-12-29 against SQL Server
+    /// 2025); the other session goes on once the one timed out lets go.
+    /// </summary>
+    [TestMethod]
+    [DataRow("-1", "0", null, 1222)]
+    [DataRow("-1", "100", null, 1222)]
+    [DataRow("1000", "-1", 1222, null)]
+    [DataRow("-1", "5000", null, 1205)]
+    [DataRow("5000", "-1", null, 1205)]
+    public async Task Deadlock_ThroughAShortWait_TimesOut(string timeoutA, string timeoutB, int? expectedA, int? expectedB)
+    {
+        var sim = new Simulation();
+        _ = sim.ExecuteNonQuery("create table t1 (a int); create table t2 (a int); insert t1 values (1); insert t2 values (1)");
+        using var connA = sim.CreateOpenConnection();
+        using var connB = sim.CreateOpenConnection();
+        _ = connA.CreateCommand($"set lock_timeout {timeoutA}; begin tran; update t1 set a = 2").ExecuteNonQuery();
+        _ = connB.CreateCommand($"set lock_timeout {timeoutB}; begin tran; update t2 set a = 2").ExecuteNonQuery();
+        var taskA = Task.Run(() => Run(connA, "update t2 set a = 3"), TestContext.CancellationToken);
+        _ = await Extensions.PollUntil(
+            () => sim.ExecuteScalar("select count(*) from sys.dm_exec_requests where blocking_session_id <> 0"),
+            count => count is 1,
+            TestContext.CancellationToken);
+        var taskB = Task.Run(() => Run(connB, "update t1 set a = 3"), TestContext.CancellationToken);
+        var results = await Task.WhenAll(taskA, taskB).WaitAsync(TimeSpan.FromSeconds(10), TestContext.CancellationToken);
+        AreEqual((expectedA, expectedB), (results[0], results[1]));
+
+        static int? Run(DbConnection connection, string sql)
+        {
+            try
+            {
+                _ = connection.CreateCommand(sql).ExecuteNonQuery();
+                return null;
+            }
+            catch (SimulatedSqlException ex)
+            {
+                _ = connection.CreateCommand("if @@trancount > 0 rollback").ExecuteNonQuery();
+                return ex.Number;
+            }
+        }
+    }
 }

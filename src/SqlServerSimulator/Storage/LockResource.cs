@@ -647,6 +647,8 @@ internal sealed class LockManager
             {
                 while (true)
                 {
+                    if (this.nextDeadlockSearch != 0 && Environment.TickCount64 >= this.nextDeadlockSearch)
+                        this.SearchForDeadlocks();
                     // A requester elsewhere closed a cycle and chose this
                     // waiting session over itself.
                     if (owner.ChosenAsDeadlockVictim)
@@ -667,7 +669,7 @@ internal sealed class LockManager
                     // unless a session in the cycle runs at a lower
                     // DEADLOCK_PRIORITY — then that one's wait ends in
                     // Msg 1205 and the caller waits on for its rollback.
-                    if (FindDeadlockVictim(resource, mode, owner, out var cycle) is { } victim)
+                    if (!TimesOutFirst(timeoutMillis) && FindDeadlockVictim(resource, mode, owner, leavesTimeouts: true, out var cycle) is { } victim)
                     {
                         if (ReferenceEquals(victim, owner))
                         {
@@ -676,10 +678,7 @@ internal sealed class LockManager
                         }
                         if (!victim.ChosenAsDeadlockVictim)
                         {
-                            victim.ChosenAsDeadlockVictim = true;
-                            this.CaptureDeadlock(victim, cycle, resource, mode, waited);
-                            victim.Wake();
-                            RaceSchedule.LockReleased();
+                            this.EndAsVictim(victim, cycle, resource, mode, waited);
                         }
                     }
 
@@ -713,8 +712,12 @@ internal sealed class LockManager
                     if (!waited)
                     {
                         owner.WaitStartedTicks = Environment.TickCount64;
+                        owner.WaitTimeoutMillis = timeoutMillis;
                         owner.BlockedProcessReports = 0;
                         (resource.Queue ??= []).Add((owner, mode));
+                        _ = this.waiting.Add(owner);
+                        if (this.nextDeadlockSearch == 0 && TimesOutFirst(timeoutMillis))
+                            this.nextDeadlockSearch = Environment.TickCount64 + DeadlockSearchMillis;
                         // A statement producing its rows in the background
                         // lets its client have the ones before this wait.
                         owner.TryResolveActing()?.BackgroundProduction?.NoteWaitBegins();
@@ -797,7 +800,9 @@ internal sealed class LockManager
                 // majority — doesn't write the session's wait fields at all.
                 if (waited)
                 {
-                    waitedMilliseconds = Environment.TickCount64 - owner.WaitStartedTicks;
+                    // The tick count steps, and may be a step behind a timeout
+                    // the finer clock saw run out.
+                    waitedMilliseconds = Math.Max(Environment.TickCount64 - owner.WaitStartedTicks, expiry != 0 && MillisecondsUntil(expiry) == 0 ? timeoutMillis : 0);
                     owner.LockWaitedMilliseconds += waitedMilliseconds;
                     owner.LockWaits++;
                     this.Counters.Waits[counted]++;
@@ -808,6 +813,7 @@ internal sealed class LockManager
                     owner.ChosenAsDeadlockVictim = false;
                     var queue = resource.Queue!;
                     _ = queue.Remove((owner, mode));
+                    _ = this.waiting.Remove(owner);
                     // The holder may have let go while this request was queued.
                     UnregisterUnused(resource);
                     // Those queued behind this request may go now.
@@ -1310,9 +1316,10 @@ internal sealed class LockManager
     /// random where they have written alike; here the caller). Reads
     /// <see cref="LockResource.Holders"/> and
     /// <see cref="SessionToken.WaitingOnResource"/> under the manager's gate —
-    /// consistent snapshot.
+    /// consistent snapshot. With <paramref name="leavesTimeouts"/> a cycle
+    /// through a wait soon over (<see cref="TimesOutFirst"/>) counts as none.
     /// </summary>
-    private static SessionToken? FindDeadlockVictim(LockResource resource, LockMode mode, SessionToken caller, out List<SessionToken>? cycle)
+    private static SessionToken? FindDeadlockVictim(LockResource resource, LockMode mode, SessionToken caller, bool leavesTimeouts, out List<SessionToken>? cycle)
     {
         cycle = null;
         var visited = new HashSet<SessionToken>(ReferenceEqualityComparer.Instance);
@@ -1321,6 +1328,11 @@ internal sealed class LockManager
         {
             if (!WalkBack(blocker, caller, visited, path))
                 continue;
+            if (leavesTimeouts && path.Exists(static waiter => TimesOutFirst(waiter.WaitTimeoutMillis)))
+            {
+                path.Clear();
+                continue;
+            }
             var victim = caller;
             var lowest = (Priority: PriorityOf(caller), Written: WrittenBy(caller));
             foreach (var participant in path)
@@ -1382,6 +1394,51 @@ internal sealed class LockManager
                 return queuedMode;
         }
         return any ?? waitMode;
+    }
+
+    /// <summary>
+    /// Whether a wait of <paramref name="timeoutMillis"/> mostly ends before real
+    /// looks for the deadlock it is part of, which it does every five seconds,
+    /// or sooner after it has found one, so the session times out instead: of
+    /// four tries each, a wait of 64 ms always did, one of 1.5 s twice and one of
+    /// 3 s or more never (probed 2026-12-29 against SQL Server 2025).
+    /// </summary>
+    private static bool TimesOutFirst(int timeoutMillis) => timeoutMillis is >= 0 and < 2000;
+
+    // How often real looks for deadlocks.
+    private const int DeadlockSearchMillis = 5000;
+
+    // The sessions waiting on a lock, and when SearchForDeadlocks next runs, 0
+    // while nobody has waited briefly since it last did.
+    private readonly HashSet<SessionToken> waiting = new(ReferenceEqualityComparer.Instance);
+    private long nextDeadlockSearch;
+
+    /// <summary>
+    /// Looks at every session waiting as real's periodic search does, brief
+    /// waits included, which a request closing a cycle leaves to their timeouts:
+    /// two sessions that each poll for the other's lock, a few milliseconds at a
+    /// time, never end otherwise. Caller holds the gate.
+    /// </summary>
+    private void SearchForDeadlocks()
+    {
+        this.nextDeadlockSearch = 0;
+        foreach (var waiter in this.waiting)
+        {
+            if (waiter is { WaitingOnResource: { } resource, WaitingForMode: { } mode, ChosenAsDeadlockVictim: false }
+                && FindDeadlockVictim(resource, mode, waiter, leavesTimeouts: false, out var cycle) is { ChosenAsDeadlockVictim: false } victim)
+            {
+                this.EndAsVictim(victim, cycle, resource, mode, requesterWaited: true);
+            }
+        }
+    }
+
+    // Ends another session's wait as a deadlock's victim.
+    private void EndAsVictim(SessionToken victim, List<SessionToken>? cycle, LockResource resource, LockMode mode, bool requesterWaited)
+    {
+        victim.ChosenAsDeadlockVictim = true;
+        this.CaptureDeadlock(victim, cycle, resource, mode, requesterWaited);
+        victim.Wake();
+        RaceSchedule.LockReleased();
     }
 
     private static int PriorityOf(SessionToken session) => session.TryResolveActing()?.DeadlockPriority ?? 0;
