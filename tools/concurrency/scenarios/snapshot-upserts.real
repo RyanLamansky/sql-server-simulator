@@ -1,0 +1,702 @@
+## snapshot upsert, nonclustered, xlock, holdlock, behind an insert #5d434e2a
+A: begin tran; insert t (k, v) values (1, 1)
+  A: 1 affected
+B: set transaction isolation level snapshot; begin tran; if exists (select 1 from t with (xlock, holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t (k, v) values (1, 100); select 'insert', @@rowcount end
+  B waits
+A: commit
+  A: done
+  B: 1 rows [update|1] 1 affected
+B?
+B: select k, v from t order by k; if @@trancount > 0 commit
+  B: 2 rows [1|2 50|50]
+A: select k, v from t order by k
+  A: 2 rows [1|2 50|50]
+
+## snapshot upsert, nonclustered, xlock, holdlock, behind a delete and an insert #b0b83731
+A: begin tran; delete t where k = 1; insert t (k, v) values (1, 5)
+  A: 2 affected
+B: set transaction isolation level snapshot; begin tran; if exists (select 1 from t with (xlock, holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t (k, v) values (1, 100); select 'insert', @@rowcount end
+  B waits
+A: commit
+  A: done
+  B: 1 rows [update|1] 1 affected
+B?
+B: select k, v from t order by k; if @@trancount > 0 commit
+  B: 2 rows [1|6 50|50]
+A: select k, v from t order by k
+  A: 2 rows [1|6 50|50]
+
+## snapshot upsert, nonclustered, xlock, holdlock, behind an update #9b125ec4
+A: begin tran; update t set v = 7 where k = 1
+  A: 1 affected
+B: set transaction isolation level snapshot; begin tran; if exists (select 1 from t with (xlock, holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t (k, v) values (1, 100); select 'insert', @@rowcount end
+  B waits
+A: commit
+  A: done
+  B: Msg 3960 state 6: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.t' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+B?
+B: select k, v from t order by k; if @@trancount > 0 commit
+  B: 2 rows [1|7 50|50]
+A: select k, v from t order by k
+  A: 2 rows [1|7 50|50]
+
+## snapshot upsert, nonclustered, xlock, holdlock, behind a delete #e4b729b3
+A: begin tran; delete t where k = 1
+  A: 1 affected
+B: set transaction isolation level snapshot; begin tran; if exists (select 1 from t with (xlock, holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t (k, v) values (1, 100); select 'insert', @@rowcount end
+  B waits
+A: commit
+  A: done
+  B: 1 rows [insert|1] 1 affected
+B?
+B: select k, v from t order by k; if @@trancount > 0 commit
+  B: 2 rows [1|100 50|50]
+A: select k, v from t order by k
+  A: 2 rows [1|100 50|50]
+
+## snapshot upsert, nonclustered, xlock, holdlock, behind a neighbor's insert #4d4308cd
+A: begin tran; insert t (k, v) values (0, 5)
+  A: 1 affected
+B: set transaction isolation level snapshot; begin tran; if exists (select 1 from t with (xlock, holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t (k, v) values (1, 100); select 'insert', @@rowcount end
+  B: 1 rows [update|1] 1 affected
+A: commit
+  A: done
+B?
+B: select k, v from t order by k; if @@trancount > 0 commit
+  B: 2 rows [1|2 50|50]
+A: select k, v from t order by k
+  A: 3 rows [0|5 1|2 50|50]
+
+## snapshot upsert, nonclustered, xlock, holdlock, behind an insert rolled back #4971975a
+A: begin tran; insert t (k, v) values (1, 1)
+  A: 1 affected
+B: set transaction isolation level snapshot; begin tran; if exists (select 1 from t with (xlock, holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t (k, v) values (1, 100); select 'insert', @@rowcount end
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [insert|1] 1 affected
+B?
+B: select k, v from t order by k; if @@trancount > 0 commit
+  B: 2 rows [1|100 50|50]
+A: select k, v from t order by k
+  A: 2 rows [1|100 50|50]
+
+## snapshot upsert, nonclustered, updlock, holdlock, behind an insert #967c28dd
+A: begin tran; insert t (k, v) values (1, 1)
+  A: 1 affected
+B: set transaction isolation level snapshot; begin tran; if exists (select 1 from t with (updlock, holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t (k, v) values (1, 100); select 'insert', @@rowcount end
+  B waits
+A: commit
+  A: done
+  B: 1 rows [update|1] 1 affected
+B?
+B: select k, v from t order by k; if @@trancount > 0 commit
+  B: 2 rows [1|2 50|50]
+A: select k, v from t order by k
+  A: 2 rows [1|2 50|50]
+
+## snapshot upsert, nonclustered, updlock, holdlock, behind a delete and an insert #92d6f114
+A: begin tran; delete t where k = 1; insert t (k, v) values (1, 5)
+  A: 2 affected
+B: set transaction isolation level snapshot; begin tran; if exists (select 1 from t with (updlock, holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t (k, v) values (1, 100); select 'insert', @@rowcount end
+  B waits
+A: commit
+  A: done
+  B: 1 rows [update|1] 1 affected
+B?
+B: select k, v from t order by k; if @@trancount > 0 commit
+  B: 2 rows [1|6 50|50]
+A: select k, v from t order by k
+  A: 2 rows [1|6 50|50]
+
+## snapshot upsert, nonclustered, updlock, holdlock, behind an update #76d1835d
+A: begin tran; update t set v = 7 where k = 1
+  A: 1 affected
+B: set transaction isolation level snapshot; begin tran; if exists (select 1 from t with (updlock, holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t (k, v) values (1, 100); select 'insert', @@rowcount end
+  B waits
+A: commit
+  A: done
+  B: Msg 3960 state 6: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.t' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+B?
+B: select k, v from t order by k; if @@trancount > 0 commit
+  B: 2 rows [1|7 50|50]
+A: select k, v from t order by k
+  A: 2 rows [1|7 50|50]
+
+## snapshot upsert, nonclustered, updlock, holdlock, behind a delete #217bdcf5
+A: begin tran; delete t where k = 1
+  A: 1 affected
+B: set transaction isolation level snapshot; begin tran; if exists (select 1 from t with (updlock, holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t (k, v) values (1, 100); select 'insert', @@rowcount end
+  B waits
+A: commit
+  A: done
+  B: 1 rows [insert|1] 1 affected
+B?
+B: select k, v from t order by k; if @@trancount > 0 commit
+  B: 2 rows [1|100 50|50]
+A: select k, v from t order by k
+  A: 2 rows [1|100 50|50]
+
+## snapshot upsert, nonclustered, updlock, holdlock, behind a neighbor's insert #989ba55a
+A: begin tran; insert t (k, v) values (0, 5)
+  A: 1 affected
+B: set transaction isolation level snapshot; begin tran; if exists (select 1 from t with (updlock, holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t (k, v) values (1, 100); select 'insert', @@rowcount end
+  B: 1 rows [update|1] 1 affected
+A: commit
+  A: done
+B?
+B: select k, v from t order by k; if @@trancount > 0 commit
+  B: 2 rows [1|2 50|50]
+A: select k, v from t order by k
+  A: 3 rows [0|5 1|2 50|50]
+
+## snapshot upsert, nonclustered, updlock, holdlock, behind an insert rolled back #3b0459ff
+A: begin tran; insert t (k, v) values (1, 1)
+  A: 1 affected
+B: set transaction isolation level snapshot; begin tran; if exists (select 1 from t with (updlock, holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t (k, v) values (1, 100); select 'insert', @@rowcount end
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [insert|1] 1 affected
+B?
+B: select k, v from t order by k; if @@trancount > 0 commit
+  B: 2 rows [1|100 50|50]
+A: select k, v from t order by k
+  A: 2 rows [1|100 50|50]
+
+## snapshot upsert, nonclustered, holdlock, behind an insert #c7903cd9
+A: begin tran; insert t (k, v) values (1, 1)
+  A: 1 affected
+B: set transaction isolation level snapshot; begin tran; if exists (select 1 from t with (holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t (k, v) values (1, 100); select 'insert', @@rowcount end
+  B waits
+A: commit
+  A: done
+  B: 1 rows [update|1] 1 affected
+B?
+B: select k, v from t order by k; if @@trancount > 0 commit
+  B: 2 rows [1|2 50|50]
+A: select k, v from t order by k
+  A: 2 rows [1|2 50|50]
+
+## snapshot upsert, nonclustered, holdlock, behind a delete and an insert #d4d14707
+A: begin tran; delete t where k = 1; insert t (k, v) values (1, 5)
+  A: 2 affected
+B: set transaction isolation level snapshot; begin tran; if exists (select 1 from t with (holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t (k, v) values (1, 100); select 'insert', @@rowcount end
+  B waits
+A: commit
+  A: done
+  B: 1 rows [update|1] 1 affected
+B?
+B: select k, v from t order by k; if @@trancount > 0 commit
+  B: 2 rows [1|6 50|50]
+A: select k, v from t order by k
+  A: 2 rows [1|6 50|50]
+
+## snapshot upsert, nonclustered, holdlock, behind an update #07e342b4
+A: begin tran; update t set v = 7 where k = 1
+  A: 1 affected
+B: set transaction isolation level snapshot; begin tran; if exists (select 1 from t with (holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t (k, v) values (1, 100); select 'insert', @@rowcount end
+  B waits
+A: commit
+  A: done
+  B: Msg 3960 state 6: Snapshot isolation transaction aborted due to update conflict. You cannot use snapshot isolation to access table 'dbo.t' directly or indirectly in database 'db' to update, delete, or insert the row that has been modified or deleted by another transaction. Retry the transaction or change the isolation level for the update/delete statement.
+B?
+B: select k, v from t order by k; if @@trancount > 0 commit
+  B: 2 rows [1|7 50|50]
+A: select k, v from t order by k
+  A: 2 rows [1|7 50|50]
+
+## snapshot upsert, nonclustered, holdlock, behind a delete #eafb4d8a
+A: begin tran; delete t where k = 1
+  A: 1 affected
+B: set transaction isolation level snapshot; begin tran; if exists (select 1 from t with (holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t (k, v) values (1, 100); select 'insert', @@rowcount end
+  B waits
+A: commit
+  A: done
+  B: 1 rows [insert|1] 1 affected
+B?
+B: select k, v from t order by k; if @@trancount > 0 commit
+  B: 2 rows [1|100 50|50]
+A: select k, v from t order by k
+  A: 2 rows [1|100 50|50]
+
+## snapshot upsert, nonclustered, holdlock, behind a neighbor's insert #b84928c1
+A: begin tran; insert t (k, v) values (0, 5)
+  A: 1 affected
+B: set transaction isolation level snapshot; begin tran; if exists (select 1 from t with (holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t (k, v) values (1, 100); select 'insert', @@rowcount end
+  B: 1 rows [update|1] 1 affected
+A: commit
+  A: done
+B?
+B: select k, v from t order by k; if @@trancount > 0 commit
+  B: 2 rows [1|2 50|50]
+A: select k, v from t order by k
+  A: 3 rows [0|5 1|2 50|50]
+
+## snapshot upsert, nonclustered, holdlock, behind an insert rolled back #a1c17a1c
+A: begin tran; insert t (k, v) values (1, 1)
+  A: 1 affected
+B: set transaction isolation level snapshot; begin tran; if exists (select 1 from t with (holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t (k, v) values (1, 100); select 'insert', @@rowcount end
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [insert|1] 1 affected
+B?
+B: select k, v from t order by k; if @@trancount > 0 commit
+  B: 2 rows [1|100 50|50]
+A: select k, v from t order by k
+  A: 2 rows [1|100 50|50]
+
+## snapshot upsert, clustered, xlock, holdlock, behind an insert #7bb8f4d7
+A: begin tran; insert t (k, v) values (1, 1)
+  A: 1 affected
+B: set transaction isolation level snapshot; begin tran; if exists (select 1 from t with (xlock, holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t (k, v) values (1, 100); select 'insert', @@rowcount end
+  B waits
+A: commit
+  A: done
+  B: 1 rows [update|1] 1 affected
+B?
+B: select k, v from t order by k; if @@trancount > 0 commit
+  B: 2 rows [1|2 50|50]
+A: select k, v from t order by k
+  A: 2 rows [1|2 50|50]
+
+## snapshot upsert, clustered, xlock, holdlock, behind a delete and an insert #bd10b21d
+A: begin tran; delete t where k = 1; insert t (k, v) values (1, 5)
+  A: 2 affected
+B: set transaction isolation level snapshot; begin tran; if exists (select 1 from t with (xlock, holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t (k, v) values (1, 100); select 'insert', @@rowcount end
+  B waits
+A: commit
+  A: done
+  B: 1 rows [update|1] 1 affected
+B?
+B: select k, v from t order by k; if @@trancount > 0 commit
+  B: 2 rows [1|6 50|50]
+A: select k, v from t order by k
+  A: 2 rows [1|6 50|50]
+
+## snapshot upsert, clustered, xlock, holdlock, behind an update #ecff7a6c
+A: begin tran; update t set v = 7 where k = 1
+  A: 1 affected
+B: set transaction isolation level snapshot; begin tran; if exists (select 1 from t with (xlock, holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t (k, v) values (1, 100); select 'insert', @@rowcount end
+  B waits
+A: commit
+  A: done
+  B: 1 rows [update|1] 1 affected
+B?
+B: select k, v from t order by k; if @@trancount > 0 commit
+  B: 2 rows [1|8 50|50]
+A: select k, v from t order by k
+  A: 2 rows [1|8 50|50]
+
+## snapshot upsert, clustered, xlock, holdlock, behind a delete #ae62093a
+A: begin tran; delete t where k = 1
+  A: 1 affected
+B: set transaction isolation level snapshot; begin tran; if exists (select 1 from t with (xlock, holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t (k, v) values (1, 100); select 'insert', @@rowcount end
+  B waits
+A: commit
+  A: done
+  B: 1 rows [insert|1] 1 affected
+B?
+B: select k, v from t order by k; if @@trancount > 0 commit
+  B: 2 rows [1|100 50|50]
+A: select k, v from t order by k
+  A: 2 rows [1|100 50|50]
+
+## snapshot upsert, clustered, xlock, holdlock, behind a neighbor's insert #b9a9d16d
+A: begin tran; insert t (k, v) values (0, 5)
+  A: 1 affected
+B: set transaction isolation level snapshot; begin tran; if exists (select 1 from t with (xlock, holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t (k, v) values (1, 100); select 'insert', @@rowcount end
+  B: 1 rows [update|1] 1 affected
+A: commit
+  A: done
+B?
+B: select k, v from t order by k; if @@trancount > 0 commit
+  B: 2 rows [1|2 50|50]
+A: select k, v from t order by k
+  A: 3 rows [0|5 1|2 50|50]
+
+## snapshot upsert, clustered, xlock, holdlock, behind an insert rolled back #20a84def
+A: begin tran; insert t (k, v) values (1, 1)
+  A: 1 affected
+B: set transaction isolation level snapshot; begin tran; if exists (select 1 from t with (xlock, holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t (k, v) values (1, 100); select 'insert', @@rowcount end
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [insert|1] 1 affected
+B?
+B: select k, v from t order by k; if @@trancount > 0 commit
+  B: 2 rows [1|100 50|50]
+A: select k, v from t order by k
+  A: 2 rows [1|100 50|50]
+
+## snapshot upsert, clustered, updlock, holdlock, behind an insert #f7e513a1
+A: begin tran; insert t (k, v) values (1, 1)
+  A: 1 affected
+B: set transaction isolation level snapshot; begin tran; if exists (select 1 from t with (updlock, holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t (k, v) values (1, 100); select 'insert', @@rowcount end
+  B waits
+A: commit
+  A: done
+  B: 1 rows [update|1] 1 affected
+B?
+B: select k, v from t order by k; if @@trancount > 0 commit
+  B: 2 rows [1|2 50|50]
+A: select k, v from t order by k
+  A: 2 rows [1|2 50|50]
+
+## snapshot upsert, clustered, updlock, holdlock, behind a delete and an insert #9fdc6d0b
+A: begin tran; delete t where k = 1; insert t (k, v) values (1, 5)
+  A: 2 affected
+B: set transaction isolation level snapshot; begin tran; if exists (select 1 from t with (updlock, holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t (k, v) values (1, 100); select 'insert', @@rowcount end
+  B waits
+A: commit
+  A: done
+  B: 1 rows [update|1] 1 affected
+B?
+B: select k, v from t order by k; if @@trancount > 0 commit
+  B: 2 rows [1|6 50|50]
+A: select k, v from t order by k
+  A: 2 rows [1|6 50|50]
+
+## snapshot upsert, clustered, updlock, holdlock, behind an update #6982498e
+A: begin tran; update t set v = 7 where k = 1
+  A: 1 affected
+B: set transaction isolation level snapshot; begin tran; if exists (select 1 from t with (updlock, holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t (k, v) values (1, 100); select 'insert', @@rowcount end
+  B waits
+A: commit
+  A: done
+  B: 1 rows [update|1] 1 affected
+B?
+B: select k, v from t order by k; if @@trancount > 0 commit
+  B: 2 rows [1|8 50|50]
+A: select k, v from t order by k
+  A: 2 rows [1|8 50|50]
+
+## snapshot upsert, clustered, updlock, holdlock, behind a delete #0e4e8bb4
+A: begin tran; delete t where k = 1
+  A: 1 affected
+B: set transaction isolation level snapshot; begin tran; if exists (select 1 from t with (updlock, holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t (k, v) values (1, 100); select 'insert', @@rowcount end
+  B waits
+A: commit
+  A: done
+  B: 1 rows [insert|1] 1 affected
+B?
+B: select k, v from t order by k; if @@trancount > 0 commit
+  B: 2 rows [1|100 50|50]
+A: select k, v from t order by k
+  A: 2 rows [1|100 50|50]
+
+## snapshot upsert, clustered, updlock, holdlock, behind a neighbor's insert #6a378ff8
+A: begin tran; insert t (k, v) values (0, 5)
+  A: 1 affected
+B: set transaction isolation level snapshot; begin tran; if exists (select 1 from t with (updlock, holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t (k, v) values (1, 100); select 'insert', @@rowcount end
+  B: 1 rows [update|1] 1 affected
+A: commit
+  A: done
+B?
+B: select k, v from t order by k; if @@trancount > 0 commit
+  B: 2 rows [1|2 50|50]
+A: select k, v from t order by k
+  A: 3 rows [0|5 1|2 50|50]
+
+## snapshot upsert, clustered, updlock, holdlock, behind an insert rolled back #c9c89dd5
+A: begin tran; insert t (k, v) values (1, 1)
+  A: 1 affected
+B: set transaction isolation level snapshot; begin tran; if exists (select 1 from t with (updlock, holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t (k, v) values (1, 100); select 'insert', @@rowcount end
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [insert|1] 1 affected
+B?
+B: select k, v from t order by k; if @@trancount > 0 commit
+  B: 2 rows [1|100 50|50]
+A: select k, v from t order by k
+  A: 2 rows [1|100 50|50]
+
+## snapshot upsert, clustered, holdlock, behind an insert #33dc7e3c
+A: begin tran; insert t (k, v) values (1, 1)
+  A: 1 affected
+B: set transaction isolation level snapshot; begin tran; if exists (select 1 from t with (holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t (k, v) values (1, 100); select 'insert', @@rowcount end
+  B waits
+A: commit
+  A: done
+  B: 1 rows [update|1] 1 affected
+B?
+B: select k, v from t order by k; if @@trancount > 0 commit
+  B: 2 rows [1|2 50|50]
+A: select k, v from t order by k
+  A: 2 rows [1|2 50|50]
+
+## snapshot upsert, clustered, holdlock, behind a delete and an insert #f5b84d8f
+A: begin tran; delete t where k = 1; insert t (k, v) values (1, 5)
+  A: 2 affected
+B: set transaction isolation level snapshot; begin tran; if exists (select 1 from t with (holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t (k, v) values (1, 100); select 'insert', @@rowcount end
+  B waits
+A: commit
+  A: done
+  B: 1 rows [update|1] 1 affected
+B?
+B: select k, v from t order by k; if @@trancount > 0 commit
+  B: 2 rows [1|6 50|50]
+A: select k, v from t order by k
+  A: 2 rows [1|6 50|50]
+
+## snapshot upsert, clustered, holdlock, behind an update #f79974a3
+A: begin tran; update t set v = 7 where k = 1
+  A: 1 affected
+B: set transaction isolation level snapshot; begin tran; if exists (select 1 from t with (holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t (k, v) values (1, 100); select 'insert', @@rowcount end
+  B waits
+A: commit
+  A: done
+  B: 1 rows [update|1] 1 affected
+B?
+B: select k, v from t order by k; if @@trancount > 0 commit
+  B: 2 rows [1|8 50|50]
+A: select k, v from t order by k
+  A: 2 rows [1|8 50|50]
+
+## snapshot upsert, clustered, holdlock, behind a delete #d00c5d12
+A: begin tran; delete t where k = 1
+  A: 1 affected
+B: set transaction isolation level snapshot; begin tran; if exists (select 1 from t with (holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t (k, v) values (1, 100); select 'insert', @@rowcount end
+  B waits
+A: commit
+  A: done
+  B: 1 rows [insert|1] 1 affected
+B?
+B: select k, v from t order by k; if @@trancount > 0 commit
+  B: 2 rows [1|100 50|50]
+A: select k, v from t order by k
+  A: 2 rows [1|100 50|50]
+
+## snapshot upsert, clustered, holdlock, behind a neighbor's insert #2aebcbe5
+A: begin tran; insert t (k, v) values (0, 5)
+  A: 1 affected
+B: set transaction isolation level snapshot; begin tran; if exists (select 1 from t with (holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t (k, v) values (1, 100); select 'insert', @@rowcount end
+  B: 1 rows [update|1] 1 affected
+A: commit
+  A: done
+B?
+B: select k, v from t order by k; if @@trancount > 0 commit
+  B: 2 rows [1|2 50|50]
+A: select k, v from t order by k
+  A: 3 rows [0|5 1|2 50|50]
+
+## snapshot upsert, clustered, holdlock, behind an insert rolled back #23de97f8
+A: begin tran; insert t (k, v) values (1, 1)
+  A: 1 affected
+B: set transaction isolation level snapshot; begin tran; if exists (select 1 from t with (holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t (k, v) values (1, 100); select 'insert', @@rowcount end
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [insert|1] 1 affected
+B?
+B: select k, v from t order by k; if @@trancount > 0 commit
+  B: 2 rows [1|100 50|50]
+A: select k, v from t order by k
+  A: 2 rows [1|100 50|50]
+
+## snapshot not fixed by an untaken insert #71c9defa
+B: set transaction isolation level snapshot; begin tran
+  B: done
+B: if 1 = 0 insert t values (2, 2)
+  B: done
+A: insert t values (1, 1)
+  A: 1 affected
+B: select k from t order by k
+  B: 2 rows [1 50]
+B: if 1 = 0 insert t values (2, 2); select k from t order by k
+  B: 2 rows [1 50]
+
+## snapshot not fixed by an untaken update #2870a8ce
+B: set transaction isolation level snapshot; begin tran
+  B: done
+B: if 1 = 0 update t set v = 2 where k = 50
+  B: done
+A: insert t values (1, 1)
+  A: 1 affected
+B: select k from t order by k
+  B: 2 rows [1 50]
+B: if 1 = 0 update t set v = 2 where k = 50; select k from t order by k
+  B: 2 rows [1 50]
+
+## snapshot not fixed by an untaken delete #3a0ba552
+B: set transaction isolation level snapshot; begin tran
+  B: done
+B: if 1 = 0 delete t where k = 50
+  B: done
+A: insert t values (1, 1)
+  A: 1 affected
+B: select k from t order by k
+  B: 2 rows [1 50]
+B: if 1 = 0 delete t where k = 50; select k from t order by k
+  B: 2 rows [1 50]
+
+## snapshot not fixed by an untaken merge #c3bd8c46
+B: set transaction isolation level snapshot; begin tran
+  B: done
+B: if 1 = 0 merge t using (values (50)) s (k) on s.k = t.k when matched then update set v = 3;
+  B: done
+A: insert t values (1, 1)
+  A: 1 affected
+B: select k from t order by k
+  B: 2 rows [1 50]
+B: if 1 = 0 merge t using (values (50)) s (k) on s.k = t.k when matched then update set v = 3;; select k from t order by k
+  B: 2 rows [1 50]
+
+## snapshot not fixed by an untaken select #87ff8217
+B: set transaction isolation level snapshot; begin tran
+  B: done
+B: if 1 = 0 select * from t
+  B: done
+A: insert t values (1, 1)
+  A: 1 affected
+B: select k from t order by k
+  B: 2 rows [1 50]
+B: if 1 = 0 select * from t; select k from t order by k
+  B: 2 rows [1 50]
+
+## snapshot not fixed by an untaken insert from a select #a643cde7
+B: set transaction isolation level snapshot; begin tran
+  B: done
+B: if 1 = 0 insert t select k + 1, v from t
+  B: done
+A: insert t values (1, 1)
+  A: 1 affected
+B: select k from t order by k
+  B: 2 rows [1 50]
+B: if 1 = 0 insert t select k + 1, v from t; select k from t order by k
+  B: 2 rows [1 50]
+
+## snapshot not fixed by a deferred insert #b0affeef
+B: set transaction isolation level snapshot; begin tran
+  B: done
+B: declare @i int = 0; while @i < 0 insert t values (2, 2)
+  B: done
+A: insert t values (1, 1)
+  A: 1 affected
+B: select k from t order by k
+  B: 2 rows [1 50]
+B: declare @i int = 0; while @i < 0 insert t values (2, 2); select k from t order by k
+  B: 2 rows [1 50]
+
+## snapshot not fixed by an insert refused #5c19f405
+B: set transaction isolation level snapshot; begin tran
+  B: done
+B: begin try insert t values (50, 1) end try begin catch end catch
+  B: 0 affected
+A: insert t values (1, 1)
+  A: 1 affected
+B: select k from t order by k
+  B: 1 rows [50]
+B: begin try insert t values (50, 1) end try begin catch end catch; select k from t order by k
+  B: 1 rows [50] 0 affected
+
+## snapshot not fixed by an insert of no row #2b3ad2b0
+B: set transaction isolation level snapshot; begin tran
+  B: done
+B: insert t select 1, 1 where 1 = 0
+  B: 0 affected
+A: insert t values (1, 1)
+  A: 1 affected
+B: select k from t order by k
+  B: 1 rows [50]
+B: insert t select 1, 1 where 1 = 0; select k from t order by k
+  B: 1 rows [50] 0 affected
+
+## upsert under xlock, holdlock in a transaction begun before it, k int not null primary key, v int not null #44bc89d3
+A: begin tran; insert t values (1, 1)
+  A: 1 affected
+B: set transaction isolation level snapshot; begin tran
+  B: done
+B: if exists (select 1 from t with (xlock, holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t values (1, 100); select 'insert', @@rowcount end
+  B waits
+A: commit
+  A: done
+  B: 1 rows [update|1] 1 affected
+B?
+B: commit
+  B: done
+A: select k, v from t order by k
+  A: 2 rows [1|2 50|50]
+
+## upsert under xlock, holdlock in a transaction begun before it, k int not null unique nonclustered, v int not null #2b559476
+A: begin tran; insert t values (1, 1)
+  A: 1 affected
+B: set transaction isolation level snapshot; begin tran
+  B: done
+B: if exists (select 1 from t with (xlock, holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t values (1, 100); select 'insert', @@rowcount end
+  B waits
+A: commit
+  A: done
+  B: 1 rows [update|1] 1 affected
+B?
+B: commit
+  B: done
+A: select k, v from t order by k
+  A: 2 rows [1|2 50|50]
+
+## upsert under updlock, holdlock in a transaction begun before it, k int not null primary key, v int not null #34a9c297
+A: begin tran; insert t values (1, 1)
+  A: 1 affected
+B: set transaction isolation level snapshot; begin tran
+  B: done
+B: if exists (select 1 from t with (updlock, holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t values (1, 100); select 'insert', @@rowcount end
+  B waits
+A: commit
+  A: done
+  B: 1 rows [update|1] 1 affected
+B?
+B: commit
+  B: done
+A: select k, v from t order by k
+  A: 2 rows [1|2 50|50]
+
+## upsert under updlock, holdlock in a transaction begun before it, k int not null unique nonclustered, v int not null #3743cfd9
+A: begin tran; insert t values (1, 1)
+  A: 1 affected
+B: set transaction isolation level snapshot; begin tran
+  B: done
+B: if exists (select 1 from t with (updlock, holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t values (1, 100); select 'insert', @@rowcount end
+  B waits
+A: commit
+  A: done
+  B: 1 rows [update|1] 1 affected
+B?
+B: commit
+  B: done
+A: select k, v from t order by k
+  A: 2 rows [1|2 50|50]
+
+## upsert under holdlock in a transaction begun before it, k int not null primary key, v int not null #a5c8046a
+A: begin tran; insert t values (1, 1)
+  A: 1 affected
+B: set transaction isolation level snapshot; begin tran
+  B: done
+B: if exists (select 1 from t with (holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t values (1, 100); select 'insert', @@rowcount end
+  B waits
+A: commit
+  A: done
+  B: 1 rows [update|1] 1 affected
+B?
+B: commit
+  B: done
+A: select k, v from t order by k
+  A: 2 rows [1|2 50|50]
+
+## upsert under holdlock in a transaction begun before it, k int not null unique nonclustered, v int not null #0a5f8fc2
+A: begin tran; insert t values (1, 1)
+  A: 1 affected
+B: set transaction isolation level snapshot; begin tran
+  B: done
+B: if exists (select 1 from t with (holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t values (1, 100); select 'insert', @@rowcount end
+  B waits
+A: commit
+  A: done
+  B: 1 rows [update|1] 1 affected
+B?
+B: commit
+  B: done
+A: select k, v from t order by k
+  A: 2 rows [1|2 50|50]
+

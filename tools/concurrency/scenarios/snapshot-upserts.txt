@@ -1,0 +1,455 @@
+## snapshot upsert, nonclustered, xlock, holdlock, behind an insert
+S: alter database current set allow_snapshot_isolation on; create table t (k int not null unique nonclustered, v int not null); insert t (k, v) values (50, 50); 
+A: begin tran; insert t (k, v) values (1, 1)
+B: set transaction isolation level snapshot; begin tran; if exists (select 1 from t with (xlock, holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t (k, v) values (1, 100); select 'insert', @@rowcount end
+A: commit
+B?
+B: select k, v from t order by k; if @@trancount > 0 commit
+A: select k, v from t order by k
+
+## snapshot upsert, nonclustered, xlock, holdlock, behind a delete and an insert
+S: alter database current set allow_snapshot_isolation on; create table t (k int not null unique nonclustered, v int not null); insert t (k, v) values (50, 50); insert t (k, v) values (1, 1)
+A: begin tran; delete t where k = 1; insert t (k, v) values (1, 5)
+B: set transaction isolation level snapshot; begin tran; if exists (select 1 from t with (xlock, holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t (k, v) values (1, 100); select 'insert', @@rowcount end
+A: commit
+B?
+B: select k, v from t order by k; if @@trancount > 0 commit
+A: select k, v from t order by k
+
+## snapshot upsert, nonclustered, xlock, holdlock, behind an update
+S: alter database current set allow_snapshot_isolation on; create table t (k int not null unique nonclustered, v int not null); insert t (k, v) values (50, 50); insert t (k, v) values (1, 1)
+A: begin tran; update t set v = 7 where k = 1
+B: set transaction isolation level snapshot; begin tran; if exists (select 1 from t with (xlock, holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t (k, v) values (1, 100); select 'insert', @@rowcount end
+A: commit
+B?
+B: select k, v from t order by k; if @@trancount > 0 commit
+A: select k, v from t order by k
+
+## snapshot upsert, nonclustered, xlock, holdlock, behind a delete
+S: alter database current set allow_snapshot_isolation on; create table t (k int not null unique nonclustered, v int not null); insert t (k, v) values (50, 50); insert t (k, v) values (1, 1)
+A: begin tran; delete t where k = 1
+B: set transaction isolation level snapshot; begin tran; if exists (select 1 from t with (xlock, holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t (k, v) values (1, 100); select 'insert', @@rowcount end
+A: commit
+B?
+B: select k, v from t order by k; if @@trancount > 0 commit
+A: select k, v from t order by k
+
+## snapshot upsert, nonclustered, xlock, holdlock, behind a neighbor's insert
+S: alter database current set allow_snapshot_isolation on; create table t (k int not null unique nonclustered, v int not null); insert t (k, v) values (50, 50); insert t (k, v) values (1, 1)
+A: begin tran; insert t (k, v) values (0, 5)
+B: set transaction isolation level snapshot; begin tran; if exists (select 1 from t with (xlock, holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t (k, v) values (1, 100); select 'insert', @@rowcount end
+A: commit
+B?
+B: select k, v from t order by k; if @@trancount > 0 commit
+A: select k, v from t order by k
+
+## snapshot upsert, nonclustered, xlock, holdlock, behind an insert rolled back
+S: alter database current set allow_snapshot_isolation on; create table t (k int not null unique nonclustered, v int not null); insert t (k, v) values (50, 50); 
+A: begin tran; insert t (k, v) values (1, 1)
+B: set transaction isolation level snapshot; begin tran; if exists (select 1 from t with (xlock, holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t (k, v) values (1, 100); select 'insert', @@rowcount end
+A: rollback
+B?
+B: select k, v from t order by k; if @@trancount > 0 commit
+A: select k, v from t order by k
+
+## snapshot upsert, nonclustered, updlock, holdlock, behind an insert
+S: alter database current set allow_snapshot_isolation on; create table t (k int not null unique nonclustered, v int not null); insert t (k, v) values (50, 50); 
+A: begin tran; insert t (k, v) values (1, 1)
+B: set transaction isolation level snapshot; begin tran; if exists (select 1 from t with (updlock, holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t (k, v) values (1, 100); select 'insert', @@rowcount end
+A: commit
+B?
+B: select k, v from t order by k; if @@trancount > 0 commit
+A: select k, v from t order by k
+
+## snapshot upsert, nonclustered, updlock, holdlock, behind a delete and an insert
+S: alter database current set allow_snapshot_isolation on; create table t (k int not null unique nonclustered, v int not null); insert t (k, v) values (50, 50); insert t (k, v) values (1, 1)
+A: begin tran; delete t where k = 1; insert t (k, v) values (1, 5)
+B: set transaction isolation level snapshot; begin tran; if exists (select 1 from t with (updlock, holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t (k, v) values (1, 100); select 'insert', @@rowcount end
+A: commit
+B?
+B: select k, v from t order by k; if @@trancount > 0 commit
+A: select k, v from t order by k
+
+## snapshot upsert, nonclustered, updlock, holdlock, behind an update
+S: alter database current set allow_snapshot_isolation on; create table t (k int not null unique nonclustered, v int not null); insert t (k, v) values (50, 50); insert t (k, v) values (1, 1)
+A: begin tran; update t set v = 7 where k = 1
+B: set transaction isolation level snapshot; begin tran; if exists (select 1 from t with (updlock, holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t (k, v) values (1, 100); select 'insert', @@rowcount end
+A: commit
+B?
+B: select k, v from t order by k; if @@trancount > 0 commit
+A: select k, v from t order by k
+
+## snapshot upsert, nonclustered, updlock, holdlock, behind a delete
+S: alter database current set allow_snapshot_isolation on; create table t (k int not null unique nonclustered, v int not null); insert t (k, v) values (50, 50); insert t (k, v) values (1, 1)
+A: begin tran; delete t where k = 1
+B: set transaction isolation level snapshot; begin tran; if exists (select 1 from t with (updlock, holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t (k, v) values (1, 100); select 'insert', @@rowcount end
+A: commit
+B?
+B: select k, v from t order by k; if @@trancount > 0 commit
+A: select k, v from t order by k
+
+## snapshot upsert, nonclustered, updlock, holdlock, behind a neighbor's insert
+S: alter database current set allow_snapshot_isolation on; create table t (k int not null unique nonclustered, v int not null); insert t (k, v) values (50, 50); insert t (k, v) values (1, 1)
+A: begin tran; insert t (k, v) values (0, 5)
+B: set transaction isolation level snapshot; begin tran; if exists (select 1 from t with (updlock, holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t (k, v) values (1, 100); select 'insert', @@rowcount end
+A: commit
+B?
+B: select k, v from t order by k; if @@trancount > 0 commit
+A: select k, v from t order by k
+
+## snapshot upsert, nonclustered, updlock, holdlock, behind an insert rolled back
+S: alter database current set allow_snapshot_isolation on; create table t (k int not null unique nonclustered, v int not null); insert t (k, v) values (50, 50); 
+A: begin tran; insert t (k, v) values (1, 1)
+B: set transaction isolation level snapshot; begin tran; if exists (select 1 from t with (updlock, holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t (k, v) values (1, 100); select 'insert', @@rowcount end
+A: rollback
+B?
+B: select k, v from t order by k; if @@trancount > 0 commit
+A: select k, v from t order by k
+
+## snapshot upsert, nonclustered, holdlock, behind an insert
+S: alter database current set allow_snapshot_isolation on; create table t (k int not null unique nonclustered, v int not null); insert t (k, v) values (50, 50); 
+A: begin tran; insert t (k, v) values (1, 1)
+B: set transaction isolation level snapshot; begin tran; if exists (select 1 from t with (holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t (k, v) values (1, 100); select 'insert', @@rowcount end
+A: commit
+B?
+B: select k, v from t order by k; if @@trancount > 0 commit
+A: select k, v from t order by k
+
+## snapshot upsert, nonclustered, holdlock, behind a delete and an insert
+S: alter database current set allow_snapshot_isolation on; create table t (k int not null unique nonclustered, v int not null); insert t (k, v) values (50, 50); insert t (k, v) values (1, 1)
+A: begin tran; delete t where k = 1; insert t (k, v) values (1, 5)
+B: set transaction isolation level snapshot; begin tran; if exists (select 1 from t with (holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t (k, v) values (1, 100); select 'insert', @@rowcount end
+A: commit
+B?
+B: select k, v from t order by k; if @@trancount > 0 commit
+A: select k, v from t order by k
+
+## snapshot upsert, nonclustered, holdlock, behind an update
+S: alter database current set allow_snapshot_isolation on; create table t (k int not null unique nonclustered, v int not null); insert t (k, v) values (50, 50); insert t (k, v) values (1, 1)
+A: begin tran; update t set v = 7 where k = 1
+B: set transaction isolation level snapshot; begin tran; if exists (select 1 from t with (holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t (k, v) values (1, 100); select 'insert', @@rowcount end
+A: commit
+B?
+B: select k, v from t order by k; if @@trancount > 0 commit
+A: select k, v from t order by k
+
+## snapshot upsert, nonclustered, holdlock, behind a delete
+S: alter database current set allow_snapshot_isolation on; create table t (k int not null unique nonclustered, v int not null); insert t (k, v) values (50, 50); insert t (k, v) values (1, 1)
+A: begin tran; delete t where k = 1
+B: set transaction isolation level snapshot; begin tran; if exists (select 1 from t with (holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t (k, v) values (1, 100); select 'insert', @@rowcount end
+A: commit
+B?
+B: select k, v from t order by k; if @@trancount > 0 commit
+A: select k, v from t order by k
+
+## snapshot upsert, nonclustered, holdlock, behind a neighbor's insert
+S: alter database current set allow_snapshot_isolation on; create table t (k int not null unique nonclustered, v int not null); insert t (k, v) values (50, 50); insert t (k, v) values (1, 1)
+A: begin tran; insert t (k, v) values (0, 5)
+B: set transaction isolation level snapshot; begin tran; if exists (select 1 from t with (holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t (k, v) values (1, 100); select 'insert', @@rowcount end
+A: commit
+B?
+B: select k, v from t order by k; if @@trancount > 0 commit
+A: select k, v from t order by k
+
+## snapshot upsert, nonclustered, holdlock, behind an insert rolled back
+S: alter database current set allow_snapshot_isolation on; create table t (k int not null unique nonclustered, v int not null); insert t (k, v) values (50, 50); 
+A: begin tran; insert t (k, v) values (1, 1)
+B: set transaction isolation level snapshot; begin tran; if exists (select 1 from t with (holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t (k, v) values (1, 100); select 'insert', @@rowcount end
+A: rollback
+B?
+B: select k, v from t order by k; if @@trancount > 0 commit
+A: select k, v from t order by k
+
+## snapshot upsert, clustered, xlock, holdlock, behind an insert
+S: alter database current set allow_snapshot_isolation on; create table t (k int not null primary key, v int not null); insert t (k, v) values (50, 50); 
+A: begin tran; insert t (k, v) values (1, 1)
+B: set transaction isolation level snapshot; begin tran; if exists (select 1 from t with (xlock, holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t (k, v) values (1, 100); select 'insert', @@rowcount end
+A: commit
+B?
+B: select k, v from t order by k; if @@trancount > 0 commit
+A: select k, v from t order by k
+
+## snapshot upsert, clustered, xlock, holdlock, behind a delete and an insert
+S: alter database current set allow_snapshot_isolation on; create table t (k int not null primary key, v int not null); insert t (k, v) values (50, 50); insert t (k, v) values (1, 1)
+A: begin tran; delete t where k = 1; insert t (k, v) values (1, 5)
+B: set transaction isolation level snapshot; begin tran; if exists (select 1 from t with (xlock, holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t (k, v) values (1, 100); select 'insert', @@rowcount end
+A: commit
+B?
+B: select k, v from t order by k; if @@trancount > 0 commit
+A: select k, v from t order by k
+
+## snapshot upsert, clustered, xlock, holdlock, behind an update
+S: alter database current set allow_snapshot_isolation on; create table t (k int not null primary key, v int not null); insert t (k, v) values (50, 50); insert t (k, v) values (1, 1)
+A: begin tran; update t set v = 7 where k = 1
+B: set transaction isolation level snapshot; begin tran; if exists (select 1 from t with (xlock, holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t (k, v) values (1, 100); select 'insert', @@rowcount end
+A: commit
+B?
+B: select k, v from t order by k; if @@trancount > 0 commit
+A: select k, v from t order by k
+
+## snapshot upsert, clustered, xlock, holdlock, behind a delete
+S: alter database current set allow_snapshot_isolation on; create table t (k int not null primary key, v int not null); insert t (k, v) values (50, 50); insert t (k, v) values (1, 1)
+A: begin tran; delete t where k = 1
+B: set transaction isolation level snapshot; begin tran; if exists (select 1 from t with (xlock, holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t (k, v) values (1, 100); select 'insert', @@rowcount end
+A: commit
+B?
+B: select k, v from t order by k; if @@trancount > 0 commit
+A: select k, v from t order by k
+
+## snapshot upsert, clustered, xlock, holdlock, behind a neighbor's insert
+S: alter database current set allow_snapshot_isolation on; create table t (k int not null primary key, v int not null); insert t (k, v) values (50, 50); insert t (k, v) values (1, 1)
+A: begin tran; insert t (k, v) values (0, 5)
+B: set transaction isolation level snapshot; begin tran; if exists (select 1 from t with (xlock, holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t (k, v) values (1, 100); select 'insert', @@rowcount end
+A: commit
+B?
+B: select k, v from t order by k; if @@trancount > 0 commit
+A: select k, v from t order by k
+
+## snapshot upsert, clustered, xlock, holdlock, behind an insert rolled back
+S: alter database current set allow_snapshot_isolation on; create table t (k int not null primary key, v int not null); insert t (k, v) values (50, 50); 
+A: begin tran; insert t (k, v) values (1, 1)
+B: set transaction isolation level snapshot; begin tran; if exists (select 1 from t with (xlock, holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t (k, v) values (1, 100); select 'insert', @@rowcount end
+A: rollback
+B?
+B: select k, v from t order by k; if @@trancount > 0 commit
+A: select k, v from t order by k
+
+## snapshot upsert, clustered, updlock, holdlock, behind an insert
+S: alter database current set allow_snapshot_isolation on; create table t (k int not null primary key, v int not null); insert t (k, v) values (50, 50); 
+A: begin tran; insert t (k, v) values (1, 1)
+B: set transaction isolation level snapshot; begin tran; if exists (select 1 from t with (updlock, holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t (k, v) values (1, 100); select 'insert', @@rowcount end
+A: commit
+B?
+B: select k, v from t order by k; if @@trancount > 0 commit
+A: select k, v from t order by k
+
+## snapshot upsert, clustered, updlock, holdlock, behind a delete and an insert
+S: alter database current set allow_snapshot_isolation on; create table t (k int not null primary key, v int not null); insert t (k, v) values (50, 50); insert t (k, v) values (1, 1)
+A: begin tran; delete t where k = 1; insert t (k, v) values (1, 5)
+B: set transaction isolation level snapshot; begin tran; if exists (select 1 from t with (updlock, holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t (k, v) values (1, 100); select 'insert', @@rowcount end
+A: commit
+B?
+B: select k, v from t order by k; if @@trancount > 0 commit
+A: select k, v from t order by k
+
+## snapshot upsert, clustered, updlock, holdlock, behind an update
+S: alter database current set allow_snapshot_isolation on; create table t (k int not null primary key, v int not null); insert t (k, v) values (50, 50); insert t (k, v) values (1, 1)
+A: begin tran; update t set v = 7 where k = 1
+B: set transaction isolation level snapshot; begin tran; if exists (select 1 from t with (updlock, holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t (k, v) values (1, 100); select 'insert', @@rowcount end
+A: commit
+B?
+B: select k, v from t order by k; if @@trancount > 0 commit
+A: select k, v from t order by k
+
+## snapshot upsert, clustered, updlock, holdlock, behind a delete
+S: alter database current set allow_snapshot_isolation on; create table t (k int not null primary key, v int not null); insert t (k, v) values (50, 50); insert t (k, v) values (1, 1)
+A: begin tran; delete t where k = 1
+B: set transaction isolation level snapshot; begin tran; if exists (select 1 from t with (updlock, holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t (k, v) values (1, 100); select 'insert', @@rowcount end
+A: commit
+B?
+B: select k, v from t order by k; if @@trancount > 0 commit
+A: select k, v from t order by k
+
+## snapshot upsert, clustered, updlock, holdlock, behind a neighbor's insert
+S: alter database current set allow_snapshot_isolation on; create table t (k int not null primary key, v int not null); insert t (k, v) values (50, 50); insert t (k, v) values (1, 1)
+A: begin tran; insert t (k, v) values (0, 5)
+B: set transaction isolation level snapshot; begin tran; if exists (select 1 from t with (updlock, holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t (k, v) values (1, 100); select 'insert', @@rowcount end
+A: commit
+B?
+B: select k, v from t order by k; if @@trancount > 0 commit
+A: select k, v from t order by k
+
+## snapshot upsert, clustered, updlock, holdlock, behind an insert rolled back
+S: alter database current set allow_snapshot_isolation on; create table t (k int not null primary key, v int not null); insert t (k, v) values (50, 50); 
+A: begin tran; insert t (k, v) values (1, 1)
+B: set transaction isolation level snapshot; begin tran; if exists (select 1 from t with (updlock, holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t (k, v) values (1, 100); select 'insert', @@rowcount end
+A: rollback
+B?
+B: select k, v from t order by k; if @@trancount > 0 commit
+A: select k, v from t order by k
+
+## snapshot upsert, clustered, holdlock, behind an insert
+S: alter database current set allow_snapshot_isolation on; create table t (k int not null primary key, v int not null); insert t (k, v) values (50, 50); 
+A: begin tran; insert t (k, v) values (1, 1)
+B: set transaction isolation level snapshot; begin tran; if exists (select 1 from t with (holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t (k, v) values (1, 100); select 'insert', @@rowcount end
+A: commit
+B?
+B: select k, v from t order by k; if @@trancount > 0 commit
+A: select k, v from t order by k
+
+## snapshot upsert, clustered, holdlock, behind a delete and an insert
+S: alter database current set allow_snapshot_isolation on; create table t (k int not null primary key, v int not null); insert t (k, v) values (50, 50); insert t (k, v) values (1, 1)
+A: begin tran; delete t where k = 1; insert t (k, v) values (1, 5)
+B: set transaction isolation level snapshot; begin tran; if exists (select 1 from t with (holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t (k, v) values (1, 100); select 'insert', @@rowcount end
+A: commit
+B?
+B: select k, v from t order by k; if @@trancount > 0 commit
+A: select k, v from t order by k
+
+## snapshot upsert, clustered, holdlock, behind an update
+S: alter database current set allow_snapshot_isolation on; create table t (k int not null primary key, v int not null); insert t (k, v) values (50, 50); insert t (k, v) values (1, 1)
+A: begin tran; update t set v = 7 where k = 1
+B: set transaction isolation level snapshot; begin tran; if exists (select 1 from t with (holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t (k, v) values (1, 100); select 'insert', @@rowcount end
+A: commit
+B?
+B: select k, v from t order by k; if @@trancount > 0 commit
+A: select k, v from t order by k
+
+## snapshot upsert, clustered, holdlock, behind a delete
+S: alter database current set allow_snapshot_isolation on; create table t (k int not null primary key, v int not null); insert t (k, v) values (50, 50); insert t (k, v) values (1, 1)
+A: begin tran; delete t where k = 1
+B: set transaction isolation level snapshot; begin tran; if exists (select 1 from t with (holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t (k, v) values (1, 100); select 'insert', @@rowcount end
+A: commit
+B?
+B: select k, v from t order by k; if @@trancount > 0 commit
+A: select k, v from t order by k
+
+## snapshot upsert, clustered, holdlock, behind a neighbor's insert
+S: alter database current set allow_snapshot_isolation on; create table t (k int not null primary key, v int not null); insert t (k, v) values (50, 50); insert t (k, v) values (1, 1)
+A: begin tran; insert t (k, v) values (0, 5)
+B: set transaction isolation level snapshot; begin tran; if exists (select 1 from t with (holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t (k, v) values (1, 100); select 'insert', @@rowcount end
+A: commit
+B?
+B: select k, v from t order by k; if @@trancount > 0 commit
+A: select k, v from t order by k
+
+## snapshot upsert, clustered, holdlock, behind an insert rolled back
+S: alter database current set allow_snapshot_isolation on; create table t (k int not null primary key, v int not null); insert t (k, v) values (50, 50); 
+A: begin tran; insert t (k, v) values (1, 1)
+B: set transaction isolation level snapshot; begin tran; if exists (select 1 from t with (holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t (k, v) values (1, 100); select 'insert', @@rowcount end
+A: rollback
+B?
+B: select k, v from t order by k; if @@trancount > 0 commit
+A: select k, v from t order by k
+
+## snapshot not fixed by an untaken insert
+S: alter database current set allow_snapshot_isolation on; create table t (k int not null primary key, v int not null); insert t values (50, 50)
+B: set transaction isolation level snapshot; begin tran
+B: if 1 = 0 insert t values (2, 2)
+A: insert t values (1, 1)
+B: select k from t order by k
+B: if 1 = 0 insert t values (2, 2); select k from t order by k
+
+## snapshot not fixed by an untaken update
+S: alter database current set allow_snapshot_isolation on; create table t (k int not null primary key, v int not null); insert t values (50, 50)
+B: set transaction isolation level snapshot; begin tran
+B: if 1 = 0 update t set v = 2 where k = 50
+A: insert t values (1, 1)
+B: select k from t order by k
+B: if 1 = 0 update t set v = 2 where k = 50; select k from t order by k
+
+## snapshot not fixed by an untaken delete
+S: alter database current set allow_snapshot_isolation on; create table t (k int not null primary key, v int not null); insert t values (50, 50)
+B: set transaction isolation level snapshot; begin tran
+B: if 1 = 0 delete t where k = 50
+A: insert t values (1, 1)
+B: select k from t order by k
+B: if 1 = 0 delete t where k = 50; select k from t order by k
+
+## snapshot not fixed by an untaken merge
+S: alter database current set allow_snapshot_isolation on; create table t (k int not null primary key, v int not null); insert t values (50, 50)
+B: set transaction isolation level snapshot; begin tran
+B: if 1 = 0 merge t using (values (50)) s (k) on s.k = t.k when matched then update set v = 3;
+A: insert t values (1, 1)
+B: select k from t order by k
+B: if 1 = 0 merge t using (values (50)) s (k) on s.k = t.k when matched then update set v = 3;; select k from t order by k
+
+## snapshot not fixed by an untaken select
+S: alter database current set allow_snapshot_isolation on; create table t (k int not null primary key, v int not null); insert t values (50, 50)
+B: set transaction isolation level snapshot; begin tran
+B: if 1 = 0 select * from t
+A: insert t values (1, 1)
+B: select k from t order by k
+B: if 1 = 0 select * from t; select k from t order by k
+
+## snapshot not fixed by an untaken insert from a select
+S: alter database current set allow_snapshot_isolation on; create table t (k int not null primary key, v int not null); insert t values (50, 50)
+B: set transaction isolation level snapshot; begin tran
+B: if 1 = 0 insert t select k + 1, v from t
+A: insert t values (1, 1)
+B: select k from t order by k
+B: if 1 = 0 insert t select k + 1, v from t; select k from t order by k
+
+## snapshot not fixed by a deferred insert
+S: alter database current set allow_snapshot_isolation on; create table t (k int not null primary key, v int not null); insert t values (50, 50)
+B: set transaction isolation level snapshot; begin tran
+B: declare @i int = 0; while @i < 0 insert t values (2, 2)
+A: insert t values (1, 1)
+B: select k from t order by k
+B: declare @i int = 0; while @i < 0 insert t values (2, 2); select k from t order by k
+
+## snapshot not fixed by an insert refused
+S: alter database current set allow_snapshot_isolation on; create table t (k int not null primary key, v int not null); insert t values (50, 50)
+B: set transaction isolation level snapshot; begin tran
+B: begin try insert t values (50, 1) end try begin catch end catch
+A: insert t values (1, 1)
+B: select k from t order by k
+B: begin try insert t values (50, 1) end try begin catch end catch; select k from t order by k
+
+## snapshot not fixed by an insert of no row
+S: alter database current set allow_snapshot_isolation on; create table t (k int not null primary key, v int not null); insert t values (50, 50)
+B: set transaction isolation level snapshot; begin tran
+B: insert t select 1, 1 where 1 = 0
+A: insert t values (1, 1)
+B: select k from t order by k
+B: insert t select 1, 1 where 1 = 0; select k from t order by k
+
+## upsert under xlock, holdlock in a transaction begun before it, k int not null primary key, v int not null
+S: alter database current set allow_snapshot_isolation on; create table t (k int not null primary key, v int not null); insert t values (50, 50)
+A: begin tran; insert t values (1, 1)
+B: set transaction isolation level snapshot; begin tran
+B: if exists (select 1 from t with (xlock, holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t values (1, 100); select 'insert', @@rowcount end
+A: commit
+B?
+B: commit
+A: select k, v from t order by k
+
+## upsert under xlock, holdlock in a transaction begun before it, k int not null unique nonclustered, v int not null
+S: alter database current set allow_snapshot_isolation on; create table t (k int not null unique nonclustered, v int not null); insert t values (50, 50)
+A: begin tran; insert t values (1, 1)
+B: set transaction isolation level snapshot; begin tran
+B: if exists (select 1 from t with (xlock, holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t values (1, 100); select 'insert', @@rowcount end
+A: commit
+B?
+B: commit
+A: select k, v from t order by k
+
+## upsert under updlock, holdlock in a transaction begun before it, k int not null primary key, v int not null
+S: alter database current set allow_snapshot_isolation on; create table t (k int not null primary key, v int not null); insert t values (50, 50)
+A: begin tran; insert t values (1, 1)
+B: set transaction isolation level snapshot; begin tran
+B: if exists (select 1 from t with (updlock, holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t values (1, 100); select 'insert', @@rowcount end
+A: commit
+B?
+B: commit
+A: select k, v from t order by k
+
+## upsert under updlock, holdlock in a transaction begun before it, k int not null unique nonclustered, v int not null
+S: alter database current set allow_snapshot_isolation on; create table t (k int not null unique nonclustered, v int not null); insert t values (50, 50)
+A: begin tran; insert t values (1, 1)
+B: set transaction isolation level snapshot; begin tran
+B: if exists (select 1 from t with (updlock, holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t values (1, 100); select 'insert', @@rowcount end
+A: commit
+B?
+B: commit
+A: select k, v from t order by k
+
+## upsert under holdlock in a transaction begun before it, k int not null primary key, v int not null
+S: alter database current set allow_snapshot_isolation on; create table t (k int not null primary key, v int not null); insert t values (50, 50)
+A: begin tran; insert t values (1, 1)
+B: set transaction isolation level snapshot; begin tran
+B: if exists (select 1 from t with (holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t values (1, 100); select 'insert', @@rowcount end
+A: commit
+B?
+B: commit
+A: select k, v from t order by k
+
+## upsert under holdlock in a transaction begun before it, k int not null unique nonclustered, v int not null
+S: alter database current set allow_snapshot_isolation on; create table t (k int not null unique nonclustered, v int not null); insert t values (50, 50)
+A: begin tran; insert t values (1, 1)
+B: set transaction isolation level snapshot; begin tran
+B: if exists (select 1 from t with (holdlock) where k = 1) begin update t set v = v + 1 where k = 1; select 'update', @@rowcount end else begin insert t values (1, 100); select 'insert', @@rowcount end
+A: commit
+B?
+B: commit
+A: select k, v from t order by k

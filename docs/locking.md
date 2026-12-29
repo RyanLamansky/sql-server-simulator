@@ -1036,6 +1036,7 @@ Publishing first — which the counter once did, as an increment ahead of the st
 
 Instance scope mirrors real, whose transaction sequence number is server-wide (its version store lives in `tempdb`, not per database), and it is what makes a snapshot stamp comparable across databases.
 Probed: a SNAPSHOT transaction fixes **one** stamp at its first data-access statement and reads *every* database as of that instant — a transaction whose first read was in one database still sees another's pre-update state when it reads it later, and `BEGIN TRAN` alone fixes nothing (a commit landing before the first read is visible).
+A statement being compiled, or in a branch not taken, accesses nothing, so an upsert's `EXISTS` under a range lock waits for the row it finds before its `UPDATE` or `INSERT` fixes the snapshot, which then sees that row (`scenarios/snapshot-upserts.txt`, probed 2026-12-29 against SQL Server 2025).
 An `INSERT` is such a statement as much as a read, an `UPDATE` or a `DELETE` is (probed 2026-12-26 against SQL Server 2025).
 `Simulation.ActiveSnapshotTxs` is instance-wide for the same reason: an open snapshot anywhere pins history everywhere, so the GC cutoff reads the simulation's oldest active Xid.
 

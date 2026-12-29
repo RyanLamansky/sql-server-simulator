@@ -890,6 +890,39 @@ public sealed class RaceTests
         }))], () => deadlock);
     }, sessions: 5);
 
+    /// <summary>
+    /// A SNAPSHOT transaction that looks a key up under a range lock, before
+    /// it has read anything else, then sees the row it found: the lock is had
+    /// once whoever wrote the row is done, and the snapshot fixed after it.
+    /// </summary>
+    [TestMethod]
+    public void SnapshotUpserts_SeeWhatTheyFound() => Race(uniqueOnly: true, static world =>
+    {
+        _ = world.Ask(0, "alter database current set allow_snapshot_isolation on");
+        var hint = world.Any(["xlock, holdlock", "updlock, holdlock", "holdlock", "updlock, serializable"]);
+        var key = world.One("{k}");
+        string? blind = null;
+        var writes = Enumerable.Range(0, 9).Select(_ => world.Heads()
+            ? $"if exists (select 1 from t with ({hint}) where k = {key}) begin update t set v = v + 1 where k = {key}; select @@rowcount end else begin insert t (k, g) values ({key}, {key}); select 1 end"
+            : $"delete t where k = {key}; select 1").ToArray();
+        return ([.. Enumerable.Range(0, 3).Select(session => (Action)(() =>
+        {
+            foreach (var write in writes.Where((_, i) => i % 3 == session))
+            {
+                try
+                {
+                    _ = world.Ask(session, "set transaction isolation level snapshot; begin tran");
+                    if (world.Ask(session, $"{write}; commit") is [0])
+                        blind ??= $"an upsert under {hint} found the key and updated nothing over {world.Shape}, beside {string.Join(" | ", writes)}";
+                }
+                catch (SimulatedSqlException refused) when (refused.Number is 1205 or 2601 or 2627 or 3960)
+                {
+                    _ = world.Ask(session, "if @@trancount > 0 rollback");
+                }
+            }
+        }))], () => blind);
+    });
+
     /// <summary>No two rows end with one key, whether an index finds it or it takes a scan, over a computed column or with a NULL in it.</summary>
     [TestMethod]
     public void Keys_StayUnique() => Race(uniqueOnly: true, static world =>
