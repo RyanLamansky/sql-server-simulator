@@ -2405,9 +2405,9 @@ internal sealed partial class Selection
                 // the body produced every row. Before the materialization
                 // below, so a source that materializes materializes the
                 // narrowed rowset. Every pushed conjunct stays here as well.
-                var read = fromClause.WithExcluders(EmbedVariables(fromClause.Excluders, batch));
-                var execSources = PushWhereIntoDeferredSources(
-                    StartupFilter.SourcesToRead(startupFilter, read.Excluders, sources, batch, outerResolver), read.Excluders, batch, nested: outerResolver is not null);
+                var (begun, asked) = StartupFilter.Begin(startupFilter, sources, fromClause.Excluders, batch, outerResolver);
+                var read = fromClause.WithExcluders(asked);
+                var execSources = PushWhereIntoDeferredSources(begun, read.Excluders, batch, nested: outerResolver is not null);
                 // Hand a ROW_NUMBER()-only body the row-number window the WHERE
                 // above it leaves surviving, so it keeps a bounded per-partition
                 // selection instead of sorting every partition in full and

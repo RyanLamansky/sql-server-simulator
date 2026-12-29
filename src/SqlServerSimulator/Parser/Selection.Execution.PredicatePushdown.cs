@@ -329,9 +329,8 @@ partial class Selection
             hasTopOrOffsetOrFetch: false,
             valueRowSource: (batch, outerResolver) =>
             {
-                var read = EmbedVariables(excluders, batch);
-                var execSources = PushWhereIntoDeferredSources(
-                    StartupFilter.SourcesToRead(startupFilter, read, shape.Sources, batch, outerResolver), read, batch, nested: outerResolver is not null);
+                var (begun, read) = StartupFilter.Begin(startupFilter, shape.Sources, excluders, batch, outerResolver);
+                var execSources = PushWhereIntoDeferredSources(begun, read, batch, nested: outerResolver is not null);
                 execSources = BoundRowNumberBodies(execSources, read, batch);
                 execSources = ReduceBodiesByJoinKeys(execSources, shape.Joins, read, batch, outerResolver);
                 (execSources, var execJoins) = MaterializeAndJoin(execSources, shape.Joins, read, batch, outerResolver);
@@ -585,9 +584,9 @@ partial class Selection
             hasTopOrOffsetOrFetch: false,
             valueRowSource: (batch, outerResolver) =>
             {
-                var read = from.WithExcluders(EmbedVariables(from.Excluders, batch));
-                var execSources = PushWhereIntoDeferredSources(
-                    StartupFilter.SourcesToRead(startupFilter, read.Excluders, shape.Sources, batch, outerResolver), read.Excluders, batch, nested: outerResolver is not null);
+                var (begun, asked) = StartupFilter.Begin(startupFilter, shape.Sources, from.Excluders, batch, outerResolver);
+                var read = from.WithExcluders(asked);
+                var execSources = PushWhereIntoDeferredSources(begun, read.Excluders, batch, nested: outerResolver is not null);
                 execSources = BoundRowNumberBodies(execSources, read.Excluders, batch);
                 execSources = ReduceBodiesByJoinKeys(execSources, shape.Joins, read.Excluders, batch, outerResolver);
                 (execSources, var execJoins) = MaterializeAndJoin(execSources, shape.Joins, read.Excluders, batch, outerResolver);
@@ -662,9 +661,8 @@ partial class Selection
             hasTopOrOffsetOrFetch: false,
             valueRowSource: (batch, outerResolver) =>
             {
-                var read = EmbedVariables(excluders, batch);
-                var execSources = PushWhereIntoDeferredSources(
-                    StartupFilter.SourcesToRead(startupFilter, read, shape.Sources, batch, outerResolver), read, batch, nested: outerResolver is not null);
+                var (begun, read) = StartupFilter.Begin(startupFilter, shape.Sources, excluders, batch, outerResolver);
+                var execSources = PushWhereIntoDeferredSources(begun, read, batch, nested: outerResolver is not null);
                 execSources = BoundRowNumberBodies(execSources, read, batch);
                 execSources = ReduceBodiesByJoinKeys(execSources, shape.Joins, read, batch, outerResolver);
                 (execSources, var execJoins) = MaterializeAndJoin(execSources, shape.Joins, read, batch, outerResolver);

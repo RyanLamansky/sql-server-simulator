@@ -152,7 +152,9 @@ A fold that *raises* leaves its own predicate standing for runtime, matching rea
 Only a **written** constant absorbs.
 A predicate that reads no row of the query's sources — `@v = 1`, `GETDATE() < '1900-01-01'`, `dbo.f(@u) = 1`, an enclosing query's column, an uncorrelated subquery — is tested once as the plan starts instead, real's *startup filter* (`Selection.StartupFilter`): where one isn't true no source is read, so nothing the rows would have raised is raised, and no row another session is writing is waited for, by a query or by an `UPDATE` or `DELETE` (`scenarios/startup-filters.txt`, probed 2026-12-29 against SQL Server 2025).
 The binding checks are made either way.
-One drawn anew per call, `RAND() < 0`, is still asked of each row here.
+A row found by the whole of a unique key is the exception real makes for a subquery: it reads and locks that row first, and so does this.
+What variables and calls answered isn't asked of the rows again, so `SELECT @m = @m + 1 FROM t WHERE @m < 5` counts them all.
+One drawn anew per call, `RAND() < 0`, is still asked of each row here, and a variable inside a predicate that reads a row too, `@m < 5 OR id > 48`, is read as the select list has assigned it so far, where real reads it once (probed 2026-12-29 against SQL Server 2025).
 
 The **range's implicit `AND` absorbs the same way**: `value BETWEEN lower AND upper` is `value >= lower AND value <= upper`, so a half that folds to a written-constant FALSE settles the range whatever the other half would have done.
 `WHERE 84 BETWEEN <bad> AND 61` answers no rows (the `84 <= 61` half is FALSE), the `NOT` spelling answers every row, `CHECK (84 BETWEEN x / 0 AND 61)` rejects with Msg 547 rather than raising, and `HAVING 84 BETWEEN b AND 61` reports nothing for the ungrouped `b` — all probe-confirmed.

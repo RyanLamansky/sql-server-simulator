@@ -65,6 +65,12 @@ public sealed class StartupFilterTests
             """).ExecuteScalar());
     }
 
+    /// <summary>What variables and calls answer is asked once, whatever a row then makes of them, and the function called once.</summary>
+    [TestMethod]
+    [DataRow("declare @m int = 0; select @m = @m + 1 from t where @m < 5; select @m", 200)]
+    [DataRow("declare @m int = 0; select @m += 1 from t where id <= 50 and @m < 5 and dbo.f(@m) = 0; select @m", 50)]
+    public void WhatHolds_IsAskedOnce(string statement, int expected) => AreEqual(expected, Seeded().ExecuteScalar(statement));
+
     /// <summary>A subquery that reads the row after all is asked of each, and an OR with a column is no filter of its own.</summary>
     [TestMethod]
     [DataRow("select count(*) from t where exists (select 1 from u where u.id < t.id and u.id > 2)", 197)]

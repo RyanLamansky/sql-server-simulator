@@ -16,8 +16,9 @@ partial class Selection
     /// </summary>
     /// <remarks>
     /// Settled once per plan, which executions share, and tested by each, in the
-    /// order written, a subquery after the rest. The predicates stay in the
-    /// WHERE, which asks them again of every row when they hold. One of
+    /// order written, a subquery after the rest. A query's rows aren't asked
+    /// again what variables and calls have answered, so that <c>SELECT @m = @m +
+    /// 1 FROM t WHERE @m &lt; 5</c> counts them all, as on real. One of
     /// variables and calls alone raises what it raises, if none ahead of it has
     /// settled the matter, though there may be no row: <c>1 / @z = 1 AND @z =
     /// 1</c>, and not the other way round (probed as above).
@@ -31,15 +32,19 @@ partial class Selection
         /// <summary>Per test, whether it reads variables and calls alone.</summary>
         private readonly bool[] raises;
 
+        /// <summary>What the WHERE has left to ask of the rows once each such test holds.</summary>
+        private readonly List<BooleanExpression> rest;
+
         /// <summary>Per test, whether an execution found that a subquery in it reads a row after all.</summary>
         private readonly bool[] readsRow;
 
-        private StartupFilter(FromSource[] sources, bool never, BooleanExpression[] tests, bool[] raises)
+        private StartupFilter(FromSource[] sources, bool never, BooleanExpression[] tests, bool[] raises, List<BooleanExpression> rest)
         {
             this.sources = sources;
             this.never = never;
             this.tests = tests;
             this.raises = raises;
+            this.rest = rest;
             this.readsRow = new bool[tests.Length];
         }
 
@@ -49,11 +54,14 @@ partial class Selection
             if (sources.Length == 0 || excluders.Count == 0)
                 return null;
             if (excluders.Exists(static excluder => excluder.IsNeverTrue))
-                return new(sources, never: true, [], []);
+                return new(sources, never: true, [], [], excluders);
             List<(BooleanExpression Test, bool Raises)>? plain = null, asking = null;
             var conjuncts = new List<BooleanExpression>();
             foreach (var excluder in excluders)
                 excluder.CollectConjuncts(conjuncts);
+            // A row found by the whole of a unique key is read, and locked,
+            // ahead of a subquery beside it, as no other is (probed as above).
+            var pinned = sources is [{ BackingTable: { } table, LateralPlan: null } only] && PinsUniqueKey(table, only, excluders);
             foreach (var conjunct in conjuncts)
             {
                 var state = (Sources: sources, Qualifies: true, Asks: false, ReadsOuter: false);
@@ -75,7 +83,7 @@ partial class Selection
                     }
                     return state.Qualifies;
                 });
-                if (!state.Qualifies)
+                if (!state.Qualifies || (state.Asks && pinned))
                     continue;
                 if (state.Asks)
                     (asking ??= []).Add((conjunct, false));
@@ -85,7 +93,8 @@ partial class Selection
             if (plain is null && asking is null)
                 return null;
             List<(BooleanExpression Test, bool Raises)> tests = [.. plain ?? [], .. asking ?? []];
-            return new(sources, never: false, [.. tests.Select(static test => test.Test)], [.. tests.Select(static test => test.Raises)]);
+            _ = conjuncts.RemoveAll(conjunct => tests.Exists(test => test.Raises && ReferenceEquals(test.Test, conjunct)));
+            return new(sources, never: false, [.. tests.Select(static test => test.Test)], [.. tests.Select(static test => test.Raises)], conjuncts);
         }
 
         // Whether a subquery names a column of the sources. One a shape hides,
@@ -143,15 +152,22 @@ partial class Selection
         }
 
         /// <summary>
-        /// <paramref name="read"/>, or each of them without a row where the filter
-        /// leaves them unread, or where <paramref name="excluders"/>, the WHERE
-        /// as this execution has it (<see cref="EmbedVariables"/>), is never true.
+        /// Begins an execution of a query over <paramref name="read"/> under
+        /// <paramref name="excluders"/>: the sources, each without a row where
+        /// the filter leaves them unread, and what of the WHERE their rows are
+        /// asked, its variables' values in it where the statement is recompiled
+        /// (<see cref="EmbedVariables"/>).
         /// </summary>
-        public static FromSource[] SourcesToRead(
-            StartupFilter? filter, List<BooleanExpression> excluders, FromSource[] read, BatchContext batch, Func<MultiPartName, SqlValue>? outerResolver) =>
-            filter?.Passes(batch, outerResolver) != false && !(batch.CurrentStatement.Recompiles && excluders.Exists(static excluder => excluder.IsNeverTrue))
-                ? read
-                : Array.ConvertAll(read, static source => source.Emptied());
+        public static (FromSource[] Sources, List<BooleanExpression> Excluders) Begin(
+            StartupFilter? filter, FromSource[] read, List<BooleanExpression> excluders, BatchContext batch, Func<MultiPartName, SqlValue>? outerResolver)
+        {
+            if (filter?.Passes(batch, outerResolver) == false)
+                return (Array.ConvertAll(read, static source => source.Emptied()), excluders);
+            var asked = EmbedVariables(filter?.rest ?? excluders, batch);
+            return batch.CurrentStatement.Recompiles && asked.Exists(static excluder => excluder.IsNeverTrue)
+                ? (Array.ConvertAll(read, static source => source.Emptied()), asked)
+                : (read, asked);
+        }
     }
 
     /// <summary>

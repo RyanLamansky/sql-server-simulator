@@ -215,3 +215,630 @@ A: rollback
   A: done
 B?
 
+## select by a false exists and nothing #47aeeeb4
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; select count(*) from t where exists (select 1 from s where g = 9)
+  B: 1 rows [0]
+A: rollback
+  A: done
+B?
+
+## update by a false exists and nothing #9f08e45d
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; update t set v = 1 where exists (select 1 from s where g = 9)
+  B: 0 affected
+A: rollback
+  A: done
+B?
+
+## select updlock by a false exists and nothing #6b3c4669
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; select count(*) from t with (updlock) where exists (select 1 from s where g = 9)
+  B: 1 rows [0]
+A: rollback
+  A: done
+B?
+
+## select by a false exists and a key #ac486aeb
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; select count(*) from t where exists (select 1 from s where g = 9) and id = 100
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [0]
+B?
+
+## select updlock by a false exists and a key #e2f8b21a
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; select count(*) from t with (updlock) where exists (select 1 from s where g = 9) and id = 100
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [0]
+B?
+
+## select by a false exists and a range #f5ef0ec7
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; select count(*) from t where exists (select 1 from s where g = 9) and id > 90 and id < 110
+  B: 1 rows [0]
+A: rollback
+  A: done
+B?
+
+## update by a false exists and a range #24a1a550
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; update t set v = 1 where exists (select 1 from s where g = 9) and id > 90 and id < 110
+  B: 0 affected
+A: rollback
+  A: done
+B?
+
+## select updlock by a false exists and a range #a148e427
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; select count(*) from t with (updlock) where exists (select 1 from s where g = 9) and id > 90 and id < 110
+  B: 1 rows [0]
+A: rollback
+  A: done
+B?
+
+## select by a false exists and a wide range #88a955f3
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; select count(*) from t where exists (select 1 from s where g = 9) and id > 20
+  B: 1 rows [0]
+A: rollback
+  A: done
+B?
+
+## update by a false exists and a wide range #7f709300
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; update t set v = 1 where exists (select 1 from s where g = 9) and id > 20
+  B: 0 affected
+A: rollback
+  A: done
+B?
+
+## select updlock by a false exists and a wide range #72f39095
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; select count(*) from t with (updlock) where exists (select 1 from s where g = 9) and id > 20
+  B: 1 rows [0]
+A: rollback
+  A: done
+B?
+
+## select by a false exists and an index #b1f59b07
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; select count(*) from t where exists (select 1 from s where g = 9) and g = 0
+  B: 1 rows [0]
+A: rollback
+  A: done
+B?
+
+## update by a false exists and an index #d273121e
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; update t set v = 1 where exists (select 1 from s where g = 9) and g = 0
+  B: 0 affected
+A: rollback
+  A: done
+B?
+
+## select updlock by a false exists and an index #e1bd3768
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; select count(*) from t with (updlock) where exists (select 1 from s where g = 9) and g = 0
+  B: 1 rows [0]
+A: rollback
+  A: done
+B?
+
+## select by a false exists and no index #20ddd947
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; select count(*) from t where exists (select 1 from s where g = 9) and v = 0
+  B: 1 rows [0]
+A: rollback
+  A: done
+B?
+
+## update by a false exists and no index #0aebd3ee
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; update t set v = 1 where exists (select 1 from s where g = 9) and v = 0
+  B: 0 affected
+A: rollback
+  A: done
+B?
+
+## select updlock by a false exists and no index #2ce042b1
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; select count(*) from t with (updlock) where exists (select 1 from s where g = 9) and v = 0
+  B: 1 rows [0]
+A: rollback
+  A: done
+B?
+
+## select by a false count and nothing #122304c3
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; select count(*) from t where (select count(*) from s where g = 9) = 5
+  B: 1 rows [0]
+A: rollback
+  A: done
+B?
+
+## update by a false count and nothing #78ee8da5
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; update t set v = 1 where (select count(*) from s where g = 9) = 5
+  B: 0 affected
+A: rollback
+  A: done
+B?
+
+## select updlock by a false count and nothing #67e3dda2
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; select count(*) from t with (updlock) where (select count(*) from s where g = 9) = 5
+  B: 1 rows [0]
+A: rollback
+  A: done
+B?
+
+## select by a false count and a key #1a6bf8ef
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; select count(*) from t where (select count(*) from s where g = 9) = 5 and id = 100
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [0]
+B?
+
+## select updlock by a false count and a key #5720f58b
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; select count(*) from t with (updlock) where (select count(*) from s where g = 9) = 5 and id = 100
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [0]
+B?
+
+## select by a false count and a range #1e6a0b41
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; select count(*) from t where (select count(*) from s where g = 9) = 5 and id > 90 and id < 110
+  B: 1 rows [0]
+A: rollback
+  A: done
+B?
+
+## update by a false count and a range #ed12d50f
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; update t set v = 1 where (select count(*) from s where g = 9) = 5 and id > 90 and id < 110
+  B: 0 affected
+A: rollback
+  A: done
+B?
+
+## select updlock by a false count and a range #eebd1682
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; select count(*) from t with (updlock) where (select count(*) from s where g = 9) = 5 and id > 90 and id < 110
+  B: 1 rows [0]
+A: rollback
+  A: done
+B?
+
+## select by a false count and a wide range #a8f6fcf2
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; select count(*) from t where (select count(*) from s where g = 9) = 5 and id > 20
+  B: 1 rows [0]
+A: rollback
+  A: done
+B?
+
+## update by a false count and a wide range #0926309a
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; update t set v = 1 where (select count(*) from s where g = 9) = 5 and id > 20
+  B: 0 affected
+A: rollback
+  A: done
+B?
+
+## select updlock by a false count and a wide range #0ca47639
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; select count(*) from t with (updlock) where (select count(*) from s where g = 9) = 5 and id > 20
+  B: 1 rows [0]
+A: rollback
+  A: done
+B?
+
+## select by a false count and an index #aa85a69e
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; select count(*) from t where (select count(*) from s where g = 9) = 5 and g = 0
+  B: 1 rows [0]
+A: rollback
+  A: done
+B?
+
+## update by a false count and an index #a654128c
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; update t set v = 1 where (select count(*) from s where g = 9) = 5 and g = 0
+  B: 0 affected
+A: rollback
+  A: done
+B?
+
+## select updlock by a false count and an index #d2b2d1e9
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; select count(*) from t with (updlock) where (select count(*) from s where g = 9) = 5 and g = 0
+  B: 1 rows [0]
+A: rollback
+  A: done
+B?
+
+## select by a false count and no index #d1af0ebe
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; select count(*) from t where (select count(*) from s where g = 9) = 5 and v = 0
+  B: 1 rows [0]
+A: rollback
+  A: done
+B?
+
+## update by a false count and no index #2fa73059
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; update t set v = 1 where (select count(*) from s where g = 9) = 5 and v = 0
+  B: 0 affected
+A: rollback
+  A: done
+B?
+
+## select updlock by a false count and no index #ad4febc5
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; select count(*) from t with (updlock) where (select count(*) from s where g = 9) = 5 and v = 0
+  B: 1 rows [0]
+A: rollback
+  A: done
+B?
+
+## select by a false in and nothing #d917835c
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; select count(*) from t where 5 in (select k from s where g = 9)
+  B: 1 rows [0]
+A: rollback
+  A: done
+B?
+
+## update by a false in and nothing #83d52ef4
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; update t set v = 1 where 5 in (select k from s where g = 9)
+  B: 0 affected
+A: rollback
+  A: done
+B?
+
+## select updlock by a false in and nothing #746110d8
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; select count(*) from t with (updlock) where 5 in (select k from s where g = 9)
+  B: 1 rows [0]
+A: rollback
+  A: done
+B?
+
+## select by a false in and a key #2e5b8a8e
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; select count(*) from t where 5 in (select k from s where g = 9) and id = 100
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [0]
+B?
+
+## select updlock by a false in and a key #9b407d6f
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; select count(*) from t with (updlock) where 5 in (select k from s where g = 9) and id = 100
+  B waits
+A: rollback
+  A: done
+  B: 1 rows [0]
+B?
+
+## select by a false in and a range #6a66e982
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; select count(*) from t where 5 in (select k from s where g = 9) and id > 90 and id < 110
+  B: 1 rows [0]
+A: rollback
+  A: done
+B?
+
+## update by a false in and a range #65ce80c1
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; update t set v = 1 where 5 in (select k from s where g = 9) and id > 90 and id < 110
+  B: 0 affected
+A: rollback
+  A: done
+B?
+
+## select updlock by a false in and a range #0fa23228
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; select count(*) from t with (updlock) where 5 in (select k from s where g = 9) and id > 90 and id < 110
+  B: 1 rows [0]
+A: rollback
+  A: done
+B?
+
+## select by a false in and a wide range #64251875
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; select count(*) from t where 5 in (select k from s where g = 9) and id > 20
+  B: 1 rows [0]
+A: rollback
+  A: done
+B?
+
+## update by a false in and a wide range #32782954
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; update t set v = 1 where 5 in (select k from s where g = 9) and id > 20
+  B: 0 affected
+A: rollback
+  A: done
+B?
+
+## select updlock by a false in and a wide range #e2a954a9
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; select count(*) from t with (updlock) where 5 in (select k from s where g = 9) and id > 20
+  B: 1 rows [0]
+A: rollback
+  A: done
+B?
+
+## select by a false in and an index #65fef0a5
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; select count(*) from t where 5 in (select k from s where g = 9) and g = 0
+  B: 1 rows [0]
+A: rollback
+  A: done
+B?
+
+## update by a false in and an index #749d516e
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; update t set v = 1 where 5 in (select k from s where g = 9) and g = 0
+  B: 0 affected
+A: rollback
+  A: done
+B?
+
+## select updlock by a false in and an index #3bb68c8b
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; select count(*) from t with (updlock) where 5 in (select k from s where g = 9) and g = 0
+  B: 1 rows [0]
+A: rollback
+  A: done
+B?
+
+## select by a false in and no index #4d0400ed
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; select count(*) from t where 5 in (select k from s where g = 9) and v = 0
+  B: 1 rows [0]
+A: rollback
+  A: done
+B?
+
+## update by a false in and no index #3ac6a8a3
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; update t set v = 1 where 5 in (select k from s where g = 9) and v = 0
+  B: 0 affected
+A: rollback
+  A: done
+B?
+
+## select updlock by a false in and no index #e194a0d4
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; select count(*) from t with (updlock) where 5 in (select k from s where g = 9) and v = 0
+  B: 1 rows [0]
+A: rollback
+  A: done
+B?
+
+## select by a false variable and nothing #89396b8c
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; select count(*) from t where @z = 1
+  B: 1 rows [0]
+A: rollback
+  A: done
+B?
+
+## update by a false variable and nothing #ae6eb89f
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; update t set v = 1 where @z = 1
+  B: 0 affected
+A: rollback
+  A: done
+B?
+
+## select updlock by a false variable and nothing #8839290e
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; select count(*) from t with (updlock) where @z = 1
+  B: 1 rows [0]
+A: rollback
+  A: done
+B?
+
+## select by a false variable and a key #4b05e673
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; select count(*) from t where @z = 1 and id = 100
+  B: 1 rows [0]
+A: rollback
+  A: done
+B?
+
+## update by a false variable and a key #7abd8fff
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; update t set v = 1 where @z = 1 and id = 100
+  B: 0 affected
+A: rollback
+  A: done
+B?
+
+## select updlock by a false variable and a key #77bd1398
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; select count(*) from t with (updlock) where @z = 1 and id = 100
+  B: 1 rows [0]
+A: rollback
+  A: done
+B?
+
+## select by a false variable and a range #469dfb5b
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; select count(*) from t where @z = 1 and id > 90 and id < 110
+  B: 1 rows [0]
+A: rollback
+  A: done
+B?
+
+## update by a false variable and a range #fbc29583
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; update t set v = 1 where @z = 1 and id > 90 and id < 110
+  B: 0 affected
+A: rollback
+  A: done
+B?
+
+## select updlock by a false variable and a range #21aba644
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; select count(*) from t with (updlock) where @z = 1 and id > 90 and id < 110
+  B: 1 rows [0]
+A: rollback
+  A: done
+B?
+
+## select by a false variable and a wide range #43c565ae
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; select count(*) from t where @z = 1 and id > 20
+  B: 1 rows [0]
+A: rollback
+  A: done
+B?
+
+## update by a false variable and a wide range #eea61b97
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; update t set v = 1 where @z = 1 and id > 20
+  B: 0 affected
+A: rollback
+  A: done
+B?
+
+## select updlock by a false variable and a wide range #1ced66d7
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; select count(*) from t with (updlock) where @z = 1 and id > 20
+  B: 1 rows [0]
+A: rollback
+  A: done
+B?
+
+## select by a false variable and an index #e6fdc7bc
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; select count(*) from t where @z = 1 and g = 0
+  B: 1 rows [0]
+A: rollback
+  A: done
+B?
+
+## update by a false variable and an index #ad2009e1
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; update t set v = 1 where @z = 1 and g = 0
+  B: 0 affected
+A: rollback
+  A: done
+B?
+
+## select updlock by a false variable and an index #f2f1ae9a
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; select count(*) from t with (updlock) where @z = 1 and g = 0
+  B: 1 rows [0]
+A: rollback
+  A: done
+B?
+
+## select by a false variable and no index #2a5e44ee
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; select count(*) from t where @z = 1 and v = 0
+  B: 1 rows [0]
+A: rollback
+  A: done
+B?
+
+## update by a false variable and no index #8bd6b619
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; update t set v = 1 where @z = 1 and v = 0
+  B: 0 affected
+A: rollback
+  A: done
+B?
+
+## select updlock by a false variable and no index #37104902
+A: begin tran; update t set v = 5 where id = 100
+  A: 1 affected
+B: declare @z int = 0; select count(*) from t with (updlock) where @z = 1 and v = 0
+  B: 1 rows [0]
+A: rollback
+  A: done
+B?
+

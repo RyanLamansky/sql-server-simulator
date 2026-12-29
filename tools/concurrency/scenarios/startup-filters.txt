@@ -213,3 +213,488 @@ A: begin tran; update t set v = 5 where id = 100
 B: declare @z int = 0; select top (3) id from t where @z = 1 order by v
 A: rollback
 B?
+
+
+
+## select by a false exists and nothing
+S: create table t (id int primary key, v int not null, g int not null); insert t select value, 0, value % 20 from generate_series(1, 200); create index ig on t (g); create table s (k int primary key, g int not null); insert s select value, value % 5 from generate_series(1, 50)
+A: begin tran; update t set v = 5 where id = 100
+B: declare @z int = 0; select count(*) from t where exists (select 1 from s where g = 9)
+A: rollback
+B?
+
+## update by a false exists and nothing
+S: create table t (id int primary key, v int not null, g int not null); insert t select value, 0, value % 20 from generate_series(1, 200); create index ig on t (g); create table s (k int primary key, g int not null); insert s select value, value % 5 from generate_series(1, 50)
+A: begin tran; update t set v = 5 where id = 100
+B: declare @z int = 0; update t set v = 1 where exists (select 1 from s where g = 9)
+A: rollback
+B?
+
+## select updlock by a false exists and nothing
+S: create table t (id int primary key, v int not null, g int not null); insert t select value, 0, value % 20 from generate_series(1, 200); create index ig on t (g); create table s (k int primary key, g int not null); insert s select value, value % 5 from generate_series(1, 50)
+A: begin tran; update t set v = 5 where id = 100
+B: declare @z int = 0; select count(*) from t with (updlock) where exists (select 1 from s where g = 9)
+A: rollback
+B?
+
+## select by a false exists and a key
+S: create table t (id int primary key, v int not null, g int not null); insert t select value, 0, value % 20 from generate_series(1, 200); create index ig on t (g); create table s (k int primary key, g int not null); insert s select value, value % 5 from generate_series(1, 50)
+A: begin tran; update t set v = 5 where id = 100
+B: declare @z int = 0; select count(*) from t where exists (select 1 from s where g = 9) and id = 100
+A: rollback
+B?
+
+## select updlock by a false exists and a key
+S: create table t (id int primary key, v int not null, g int not null); insert t select value, 0, value % 20 from generate_series(1, 200); create index ig on t (g); create table s (k int primary key, g int not null); insert s select value, value % 5 from generate_series(1, 50)
+A: begin tran; update t set v = 5 where id = 100
+B: declare @z int = 0; select count(*) from t with (updlock) where exists (select 1 from s where g = 9) and id = 100
+A: rollback
+B?
+
+## select by a false exists and a range
+S: create table t (id int primary key, v int not null, g int not null); insert t select value, 0, value % 20 from generate_series(1, 200); create index ig on t (g); create table s (k int primary key, g int not null); insert s select value, value % 5 from generate_series(1, 50)
+A: begin tran; update t set v = 5 where id = 100
+B: declare @z int = 0; select count(*) from t where exists (select 1 from s where g = 9) and id > 90 and id < 110
+A: rollback
+B?
+
+## update by a false exists and a range
+S: create table t (id int primary key, v int not null, g int not null); insert t select value, 0, value % 20 from generate_series(1, 200); create index ig on t (g); create table s (k int primary key, g int not null); insert s select value, value % 5 from generate_series(1, 50)
+A: begin tran; update t set v = 5 where id = 100
+B: declare @z int = 0; update t set v = 1 where exists (select 1 from s where g = 9) and id > 90 and id < 110
+A: rollback
+B?
+
+## select updlock by a false exists and a range
+S: create table t (id int primary key, v int not null, g int not null); insert t select value, 0, value % 20 from generate_series(1, 200); create index ig on t (g); create table s (k int primary key, g int not null); insert s select value, value % 5 from generate_series(1, 50)
+A: begin tran; update t set v = 5 where id = 100
+B: declare @z int = 0; select count(*) from t with (updlock) where exists (select 1 from s where g = 9) and id > 90 and id < 110
+A: rollback
+B?
+
+## select by a false exists and a wide range
+S: create table t (id int primary key, v int not null, g int not null); insert t select value, 0, value % 20 from generate_series(1, 200); create index ig on t (g); create table s (k int primary key, g int not null); insert s select value, value % 5 from generate_series(1, 50)
+A: begin tran; update t set v = 5 where id = 100
+B: declare @z int = 0; select count(*) from t where exists (select 1 from s where g = 9) and id > 20
+A: rollback
+B?
+
+## update by a false exists and a wide range
+S: create table t (id int primary key, v int not null, g int not null); insert t select value, 0, value % 20 from generate_series(1, 200); create index ig on t (g); create table s (k int primary key, g int not null); insert s select value, value % 5 from generate_series(1, 50)
+A: begin tran; update t set v = 5 where id = 100
+B: declare @z int = 0; update t set v = 1 where exists (select 1 from s where g = 9) and id > 20
+A: rollback
+B?
+
+## select updlock by a false exists and a wide range
+S: create table t (id int primary key, v int not null, g int not null); insert t select value, 0, value % 20 from generate_series(1, 200); create index ig on t (g); create table s (k int primary key, g int not null); insert s select value, value % 5 from generate_series(1, 50)
+A: begin tran; update t set v = 5 where id = 100
+B: declare @z int = 0; select count(*) from t with (updlock) where exists (select 1 from s where g = 9) and id > 20
+A: rollback
+B?
+
+## select by a false exists and an index
+S: create table t (id int primary key, v int not null, g int not null); insert t select value, 0, value % 20 from generate_series(1, 200); create index ig on t (g); create table s (k int primary key, g int not null); insert s select value, value % 5 from generate_series(1, 50)
+A: begin tran; update t set v = 5 where id = 100
+B: declare @z int = 0; select count(*) from t where exists (select 1 from s where g = 9) and g = 0
+A: rollback
+B?
+
+## update by a false exists and an index
+S: create table t (id int primary key, v int not null, g int not null); insert t select value, 0, value % 20 from generate_series(1, 200); create index ig on t (g); create table s (k int primary key, g int not null); insert s select value, value % 5 from generate_series(1, 50)
+A: begin tran; update t set v = 5 where id = 100
+B: declare @z int = 0; update t set v = 1 where exists (select 1 from s where g = 9) and g = 0
+A: rollback
+B?
+
+## select updlock by a false exists and an index
+S: create table t (id int primary key, v int not null, g int not null); insert t select value, 0, value % 20 from generate_series(1, 200); create index ig on t (g); create table s (k int primary key, g int not null); insert s select value, value % 5 from generate_series(1, 50)
+A: begin tran; update t set v = 5 where id = 100
+B: declare @z int = 0; select count(*) from t with (updlock) where exists (select 1 from s where g = 9) and g = 0
+A: rollback
+B?
+
+## select by a false exists and no index
+S: create table t (id int primary key, v int not null, g int not null); insert t select value, 0, value % 20 from generate_series(1, 200); create index ig on t (g); create table s (k int primary key, g int not null); insert s select value, value % 5 from generate_series(1, 50)
+A: begin tran; update t set v = 5 where id = 100
+B: declare @z int = 0; select count(*) from t where exists (select 1 from s where g = 9) and v = 0
+A: rollback
+B?
+
+## update by a false exists and no index
+S: create table t (id int primary key, v int not null, g int not null); insert t select value, 0, value % 20 from generate_series(1, 200); create index ig on t (g); create table s (k int primary key, g int not null); insert s select value, value % 5 from generate_series(1, 50)
+A: begin tran; update t set v = 5 where id = 100
+B: declare @z int = 0; update t set v = 1 where exists (select 1 from s where g = 9) and v = 0
+A: rollback
+B?
+
+## select updlock by a false exists and no index
+S: create table t (id int primary key, v int not null, g int not null); insert t select value, 0, value % 20 from generate_series(1, 200); create index ig on t (g); create table s (k int primary key, g int not null); insert s select value, value % 5 from generate_series(1, 50)
+A: begin tran; update t set v = 5 where id = 100
+B: declare @z int = 0; select count(*) from t with (updlock) where exists (select 1 from s where g = 9) and v = 0
+A: rollback
+B?
+
+## select by a false count and nothing
+S: create table t (id int primary key, v int not null, g int not null); insert t select value, 0, value % 20 from generate_series(1, 200); create index ig on t (g); create table s (k int primary key, g int not null); insert s select value, value % 5 from generate_series(1, 50)
+A: begin tran; update t set v = 5 where id = 100
+B: declare @z int = 0; select count(*) from t where (select count(*) from s where g = 9) = 5
+A: rollback
+B?
+
+## update by a false count and nothing
+S: create table t (id int primary key, v int not null, g int not null); insert t select value, 0, value % 20 from generate_series(1, 200); create index ig on t (g); create table s (k int primary key, g int not null); insert s select value, value % 5 from generate_series(1, 50)
+A: begin tran; update t set v = 5 where id = 100
+B: declare @z int = 0; update t set v = 1 where (select count(*) from s where g = 9) = 5
+A: rollback
+B?
+
+## select updlock by a false count and nothing
+S: create table t (id int primary key, v int not null, g int not null); insert t select value, 0, value % 20 from generate_series(1, 200); create index ig on t (g); create table s (k int primary key, g int not null); insert s select value, value % 5 from generate_series(1, 50)
+A: begin tran; update t set v = 5 where id = 100
+B: declare @z int = 0; select count(*) from t with (updlock) where (select count(*) from s where g = 9) = 5
+A: rollback
+B?
+
+## select by a false count and a key
+S: create table t (id int primary key, v int not null, g int not null); insert t select value, 0, value % 20 from generate_series(1, 200); create index ig on t (g); create table s (k int primary key, g int not null); insert s select value, value % 5 from generate_series(1, 50)
+A: begin tran; update t set v = 5 where id = 100
+B: declare @z int = 0; select count(*) from t where (select count(*) from s where g = 9) = 5 and id = 100
+A: rollback
+B?
+
+## select updlock by a false count and a key
+S: create table t (id int primary key, v int not null, g int not null); insert t select value, 0, value % 20 from generate_series(1, 200); create index ig on t (g); create table s (k int primary key, g int not null); insert s select value, value % 5 from generate_series(1, 50)
+A: begin tran; update t set v = 5 where id = 100
+B: declare @z int = 0; select count(*) from t with (updlock) where (select count(*) from s where g = 9) = 5 and id = 100
+A: rollback
+B?
+
+## select by a false count and a range
+S: create table t (id int primary key, v int not null, g int not null); insert t select value, 0, value % 20 from generate_series(1, 200); create index ig on t (g); create table s (k int primary key, g int not null); insert s select value, value % 5 from generate_series(1, 50)
+A: begin tran; update t set v = 5 where id = 100
+B: declare @z int = 0; select count(*) from t where (select count(*) from s where g = 9) = 5 and id > 90 and id < 110
+A: rollback
+B?
+
+## update by a false count and a range
+S: create table t (id int primary key, v int not null, g int not null); insert t select value, 0, value % 20 from generate_series(1, 200); create index ig on t (g); create table s (k int primary key, g int not null); insert s select value, value % 5 from generate_series(1, 50)
+A: begin tran; update t set v = 5 where id = 100
+B: declare @z int = 0; update t set v = 1 where (select count(*) from s where g = 9) = 5 and id > 90 and id < 110
+A: rollback
+B?
+
+## select updlock by a false count and a range
+S: create table t (id int primary key, v int not null, g int not null); insert t select value, 0, value % 20 from generate_series(1, 200); create index ig on t (g); create table s (k int primary key, g int not null); insert s select value, value % 5 from generate_series(1, 50)
+A: begin tran; update t set v = 5 where id = 100
+B: declare @z int = 0; select count(*) from t with (updlock) where (select count(*) from s where g = 9) = 5 and id > 90 and id < 110
+A: rollback
+B?
+
+## select by a false count and a wide range
+S: create table t (id int primary key, v int not null, g int not null); insert t select value, 0, value % 20 from generate_series(1, 200); create index ig on t (g); create table s (k int primary key, g int not null); insert s select value, value % 5 from generate_series(1, 50)
+A: begin tran; update t set v = 5 where id = 100
+B: declare @z int = 0; select count(*) from t where (select count(*) from s where g = 9) = 5 and id > 20
+A: rollback
+B?
+
+## update by a false count and a wide range
+S: create table t (id int primary key, v int not null, g int not null); insert t select value, 0, value % 20 from generate_series(1, 200); create index ig on t (g); create table s (k int primary key, g int not null); insert s select value, value % 5 from generate_series(1, 50)
+A: begin tran; update t set v = 5 where id = 100
+B: declare @z int = 0; update t set v = 1 where (select count(*) from s where g = 9) = 5 and id > 20
+A: rollback
+B?
+
+## select updlock by a false count and a wide range
+S: create table t (id int primary key, v int not null, g int not null); insert t select value, 0, value % 20 from generate_series(1, 200); create index ig on t (g); create table s (k int primary key, g int not null); insert s select value, value % 5 from generate_series(1, 50)
+A: begin tran; update t set v = 5 where id = 100
+B: declare @z int = 0; select count(*) from t with (updlock) where (select count(*) from s where g = 9) = 5 and id > 20
+A: rollback
+B?
+
+## select by a false count and an index
+S: create table t (id int primary key, v int not null, g int not null); insert t select value, 0, value % 20 from generate_series(1, 200); create index ig on t (g); create table s (k int primary key, g int not null); insert s select value, value % 5 from generate_series(1, 50)
+A: begin tran; update t set v = 5 where id = 100
+B: declare @z int = 0; select count(*) from t where (select count(*) from s where g = 9) = 5 and g = 0
+A: rollback
+B?
+
+## update by a false count and an index
+S: create table t (id int primary key, v int not null, g int not null); insert t select value, 0, value % 20 from generate_series(1, 200); create index ig on t (g); create table s (k int primary key, g int not null); insert s select value, value % 5 from generate_series(1, 50)
+A: begin tran; update t set v = 5 where id = 100
+B: declare @z int = 0; update t set v = 1 where (select count(*) from s where g = 9) = 5 and g = 0
+A: rollback
+B?
+
+## select updlock by a false count and an index
+S: create table t (id int primary key, v int not null, g int not null); insert t select value, 0, value % 20 from generate_series(1, 200); create index ig on t (g); create table s (k int primary key, g int not null); insert s select value, value % 5 from generate_series(1, 50)
+A: begin tran; update t set v = 5 where id = 100
+B: declare @z int = 0; select count(*) from t with (updlock) where (select count(*) from s where g = 9) = 5 and g = 0
+A: rollback
+B?
+
+## select by a false count and no index
+S: create table t (id int primary key, v int not null, g int not null); insert t select value, 0, value % 20 from generate_series(1, 200); create index ig on t (g); create table s (k int primary key, g int not null); insert s select value, value % 5 from generate_series(1, 50)
+A: begin tran; update t set v = 5 where id = 100
+B: declare @z int = 0; select count(*) from t where (select count(*) from s where g = 9) = 5 and v = 0
+A: rollback
+B?
+
+## update by a false count and no index
+S: create table t (id int primary key, v int not null, g int not null); insert t select value, 0, value % 20 from generate_series(1, 200); create index ig on t (g); create table s (k int primary key, g int not null); insert s select value, value % 5 from generate_series(1, 50)
+A: begin tran; update t set v = 5 where id = 100
+B: declare @z int = 0; update t set v = 1 where (select count(*) from s where g = 9) = 5 and v = 0
+A: rollback
+B?
+
+## select updlock by a false count and no index
+S: create table t (id int primary key, v int not null, g int not null); insert t select value, 0, value % 20 from generate_series(1, 200); create index ig on t (g); create table s (k int primary key, g int not null); insert s select value, value % 5 from generate_series(1, 50)
+A: begin tran; update t set v = 5 where id = 100
+B: declare @z int = 0; select count(*) from t with (updlock) where (select count(*) from s where g = 9) = 5 and v = 0
+A: rollback
+B?
+
+## select by a false in and nothing
+S: create table t (id int primary key, v int not null, g int not null); insert t select value, 0, value % 20 from generate_series(1, 200); create index ig on t (g); create table s (k int primary key, g int not null); insert s select value, value % 5 from generate_series(1, 50)
+A: begin tran; update t set v = 5 where id = 100
+B: declare @z int = 0; select count(*) from t where 5 in (select k from s where g = 9)
+A: rollback
+B?
+
+## update by a false in and nothing
+S: create table t (id int primary key, v int not null, g int not null); insert t select value, 0, value % 20 from generate_series(1, 200); create index ig on t (g); create table s (k int primary key, g int not null); insert s select value, value % 5 from generate_series(1, 50)
+A: begin tran; update t set v = 5 where id = 100
+B: declare @z int = 0; update t set v = 1 where 5 in (select k from s where g = 9)
+A: rollback
+B?
+
+## select updlock by a false in and nothing
+S: create table t (id int primary key, v int not null, g int not null); insert t select value, 0, value % 20 from generate_series(1, 200); create index ig on t (g); create table s (k int primary key, g int not null); insert s select value, value % 5 from generate_series(1, 50)
+A: begin tran; update t set v = 5 where id = 100
+B: declare @z int = 0; select count(*) from t with (updlock) where 5 in (select k from s where g = 9)
+A: rollback
+B?
+
+## select by a false in and a key
+S: create table t (id int primary key, v int not null, g int not null); insert t select value, 0, value % 20 from generate_series(1, 200); create index ig on t (g); create table s (k int primary key, g int not null); insert s select value, value % 5 from generate_series(1, 50)
+A: begin tran; update t set v = 5 where id = 100
+B: declare @z int = 0; select count(*) from t where 5 in (select k from s where g = 9) and id = 100
+A: rollback
+B?
+
+## select updlock by a false in and a key
+S: create table t (id int primary key, v int not null, g int not null); insert t select value, 0, value % 20 from generate_series(1, 200); create index ig on t (g); create table s (k int primary key, g int not null); insert s select value, value % 5 from generate_series(1, 50)
+A: begin tran; update t set v = 5 where id = 100
+B: declare @z int = 0; select count(*) from t with (updlock) where 5 in (select k from s where g = 9) and id = 100
+A: rollback
+B?
+
+## select by a false in and a range
+S: create table t (id int primary key, v int not null, g int not null); insert t select value, 0, value % 20 from generate_series(1, 200); create index ig on t (g); create table s (k int primary key, g int not null); insert s select value, value % 5 from generate_series(1, 50)
+A: begin tran; update t set v = 5 where id = 100
+B: declare @z int = 0; select count(*) from t where 5 in (select k from s where g = 9) and id > 90 and id < 110
+A: rollback
+B?
+
+## update by a false in and a range
+S: create table t (id int primary key, v int not null, g int not null); insert t select value, 0, value % 20 from generate_series(1, 200); create index ig on t (g); create table s (k int primary key, g int not null); insert s select value, value % 5 from generate_series(1, 50)
+A: begin tran; update t set v = 5 where id = 100
+B: declare @z int = 0; update t set v = 1 where 5 in (select k from s where g = 9) and id > 90 and id < 110
+A: rollback
+B?
+
+## select updlock by a false in and a range
+S: create table t (id int primary key, v int not null, g int not null); insert t select value, 0, value % 20 from generate_series(1, 200); create index ig on t (g); create table s (k int primary key, g int not null); insert s select value, value % 5 from generate_series(1, 50)
+A: begin tran; update t set v = 5 where id = 100
+B: declare @z int = 0; select count(*) from t with (updlock) where 5 in (select k from s where g = 9) and id > 90 and id < 110
+A: rollback
+B?
+
+## select by a false in and a wide range
+S: create table t (id int primary key, v int not null, g int not null); insert t select value, 0, value % 20 from generate_series(1, 200); create index ig on t (g); create table s (k int primary key, g int not null); insert s select value, value % 5 from generate_series(1, 50)
+A: begin tran; update t set v = 5 where id = 100
+B: declare @z int = 0; select count(*) from t where 5 in (select k from s where g = 9) and id > 20
+A: rollback
+B?
+
+## update by a false in and a wide range
+S: create table t (id int primary key, v int not null, g int not null); insert t select value, 0, value % 20 from generate_series(1, 200); create index ig on t (g); create table s (k int primary key, g int not null); insert s select value, value % 5 from generate_series(1, 50)
+A: begin tran; update t set v = 5 where id = 100
+B: declare @z int = 0; update t set v = 1 where 5 in (select k from s where g = 9) and id > 20
+A: rollback
+B?
+
+## select updlock by a false in and a wide range
+S: create table t (id int primary key, v int not null, g int not null); insert t select value, 0, value % 20 from generate_series(1, 200); create index ig on t (g); create table s (k int primary key, g int not null); insert s select value, value % 5 from generate_series(1, 50)
+A: begin tran; update t set v = 5 where id = 100
+B: declare @z int = 0; select count(*) from t with (updlock) where 5 in (select k from s where g = 9) and id > 20
+A: rollback
+B?
+
+## select by a false in and an index
+S: create table t (id int primary key, v int not null, g int not null); insert t select value, 0, value % 20 from generate_series(1, 200); create index ig on t (g); create table s (k int primary key, g int not null); insert s select value, value % 5 from generate_series(1, 50)
+A: begin tran; update t set v = 5 where id = 100
+B: declare @z int = 0; select count(*) from t where 5 in (select k from s where g = 9) and g = 0
+A: rollback
+B?
+
+## update by a false in and an index
+S: create table t (id int primary key, v int not null, g int not null); insert t select value, 0, value % 20 from generate_series(1, 200); create index ig on t (g); create table s (k int primary key, g int not null); insert s select value, value % 5 from generate_series(1, 50)
+A: begin tran; update t set v = 5 where id = 100
+B: declare @z int = 0; update t set v = 1 where 5 in (select k from s where g = 9) and g = 0
+A: rollback
+B?
+
+## select updlock by a false in and an index
+S: create table t (id int primary key, v int not null, g int not null); insert t select value, 0, value % 20 from generate_series(1, 200); create index ig on t (g); create table s (k int primary key, g int not null); insert s select value, value % 5 from generate_series(1, 50)
+A: begin tran; update t set v = 5 where id = 100
+B: declare @z int = 0; select count(*) from t with (updlock) where 5 in (select k from s where g = 9) and g = 0
+A: rollback
+B?
+
+## select by a false in and no index
+S: create table t (id int primary key, v int not null, g int not null); insert t select value, 0, value % 20 from generate_series(1, 200); create index ig on t (g); create table s (k int primary key, g int not null); insert s select value, value % 5 from generate_series(1, 50)
+A: begin tran; update t set v = 5 where id = 100
+B: declare @z int = 0; select count(*) from t where 5 in (select k from s where g = 9) and v = 0
+A: rollback
+B?
+
+## update by a false in and no index
+S: create table t (id int primary key, v int not null, g int not null); insert t select value, 0, value % 20 from generate_series(1, 200); create index ig on t (g); create table s (k int primary key, g int not null); insert s select value, value % 5 from generate_series(1, 50)
+A: begin tran; update t set v = 5 where id = 100
+B: declare @z int = 0; update t set v = 1 where 5 in (select k from s where g = 9) and v = 0
+A: rollback
+B?
+
+## select updlock by a false in and no index
+S: create table t (id int primary key, v int not null, g int not null); insert t select value, 0, value % 20 from generate_series(1, 200); create index ig on t (g); create table s (k int primary key, g int not null); insert s select value, value % 5 from generate_series(1, 50)
+A: begin tran; update t set v = 5 where id = 100
+B: declare @z int = 0; select count(*) from t with (updlock) where 5 in (select k from s where g = 9) and v = 0
+A: rollback
+B?
+
+## select by a false variable and nothing
+S: create table t (id int primary key, v int not null, g int not null); insert t select value, 0, value % 20 from generate_series(1, 200); create index ig on t (g); create table s (k int primary key, g int not null); insert s select value, value % 5 from generate_series(1, 50)
+A: begin tran; update t set v = 5 where id = 100
+B: declare @z int = 0; select count(*) from t where @z = 1
+A: rollback
+B?
+
+## update by a false variable and nothing
+S: create table t (id int primary key, v int not null, g int not null); insert t select value, 0, value % 20 from generate_series(1, 200); create index ig on t (g); create table s (k int primary key, g int not null); insert s select value, value % 5 from generate_series(1, 50)
+A: begin tran; update t set v = 5 where id = 100
+B: declare @z int = 0; update t set v = 1 where @z = 1
+A: rollback
+B?
+
+## select updlock by a false variable and nothing
+S: create table t (id int primary key, v int not null, g int not null); insert t select value, 0, value % 20 from generate_series(1, 200); create index ig on t (g); create table s (k int primary key, g int not null); insert s select value, value % 5 from generate_series(1, 50)
+A: begin tran; update t set v = 5 where id = 100
+B: declare @z int = 0; select count(*) from t with (updlock) where @z = 1
+A: rollback
+B?
+
+## select by a false variable and a key
+S: create table t (id int primary key, v int not null, g int not null); insert t select value, 0, value % 20 from generate_series(1, 200); create index ig on t (g); create table s (k int primary key, g int not null); insert s select value, value % 5 from generate_series(1, 50)
+A: begin tran; update t set v = 5 where id = 100
+B: declare @z int = 0; select count(*) from t where @z = 1 and id = 100
+A: rollback
+B?
+
+## update by a false variable and a key
+S: create table t (id int primary key, v int not null, g int not null); insert t select value, 0, value % 20 from generate_series(1, 200); create index ig on t (g); create table s (k int primary key, g int not null); insert s select value, value % 5 from generate_series(1, 50)
+A: begin tran; update t set v = 5 where id = 100
+B: declare @z int = 0; update t set v = 1 where @z = 1 and id = 100
+A: rollback
+B?
+
+## select updlock by a false variable and a key
+S: create table t (id int primary key, v int not null, g int not null); insert t select value, 0, value % 20 from generate_series(1, 200); create index ig on t (g); create table s (k int primary key, g int not null); insert s select value, value % 5 from generate_series(1, 50)
+A: begin tran; update t set v = 5 where id = 100
+B: declare @z int = 0; select count(*) from t with (updlock) where @z = 1 and id = 100
+A: rollback
+B?
+
+## select by a false variable and a range
+S: create table t (id int primary key, v int not null, g int not null); insert t select value, 0, value % 20 from generate_series(1, 200); create index ig on t (g); create table s (k int primary key, g int not null); insert s select value, value % 5 from generate_series(1, 50)
+A: begin tran; update t set v = 5 where id = 100
+B: declare @z int = 0; select count(*) from t where @z = 1 and id > 90 and id < 110
+A: rollback
+B?
+
+## update by a false variable and a range
+S: create table t (id int primary key, v int not null, g int not null); insert t select value, 0, value % 20 from generate_series(1, 200); create index ig on t (g); create table s (k int primary key, g int not null); insert s select value, value % 5 from generate_series(1, 50)
+A: begin tran; update t set v = 5 where id = 100
+B: declare @z int = 0; update t set v = 1 where @z = 1 and id > 90 and id < 110
+A: rollback
+B?
+
+## select updlock by a false variable and a range
+S: create table t (id int primary key, v int not null, g int not null); insert t select value, 0, value % 20 from generate_series(1, 200); create index ig on t (g); create table s (k int primary key, g int not null); insert s select value, value % 5 from generate_series(1, 50)
+A: begin tran; update t set v = 5 where id = 100
+B: declare @z int = 0; select count(*) from t with (updlock) where @z = 1 and id > 90 and id < 110
+A: rollback
+B?
+
+## select by a false variable and a wide range
+S: create table t (id int primary key, v int not null, g int not null); insert t select value, 0, value % 20 from generate_series(1, 200); create index ig on t (g); create table s (k int primary key, g int not null); insert s select value, value % 5 from generate_series(1, 50)
+A: begin tran; update t set v = 5 where id = 100
+B: declare @z int = 0; select count(*) from t where @z = 1 and id > 20
+A: rollback
+B?
+
+## update by a false variable and a wide range
+S: create table t (id int primary key, v int not null, g int not null); insert t select value, 0, value % 20 from generate_series(1, 200); create index ig on t (g); create table s (k int primary key, g int not null); insert s select value, value % 5 from generate_series(1, 50)
+A: begin tran; update t set v = 5 where id = 100
+B: declare @z int = 0; update t set v = 1 where @z = 1 and id > 20
+A: rollback
+B?
+
+## select updlock by a false variable and a wide range
+S: create table t (id int primary key, v int not null, g int not null); insert t select value, 0, value % 20 from generate_series(1, 200); create index ig on t (g); create table s (k int primary key, g int not null); insert s select value, value % 5 from generate_series(1, 50)
+A: begin tran; update t set v = 5 where id = 100
+B: declare @z int = 0; select count(*) from t with (updlock) where @z = 1 and id > 20
+A: rollback
+B?
+
+## select by a false variable and an index
+S: create table t (id int primary key, v int not null, g int not null); insert t select value, 0, value % 20 from generate_series(1, 200); create index ig on t (g); create table s (k int primary key, g int not null); insert s select value, value % 5 from generate_series(1, 50)
+A: begin tran; update t set v = 5 where id = 100
+B: declare @z int = 0; select count(*) from t where @z = 1 and g = 0
+A: rollback
+B?
+
+## update by a false variable and an index
+S: create table t (id int primary key, v int not null, g int not null); insert t select value, 0, value % 20 from generate_series(1, 200); create index ig on t (g); create table s (k int primary key, g int not null); insert s select value, value % 5 from generate_series(1, 50)
+A: begin tran; update t set v = 5 where id = 100
+B: declare @z int = 0; update t set v = 1 where @z = 1 and g = 0
+A: rollback
+B?
+
+## select updlock by a false variable and an index
+S: create table t (id int primary key, v int not null, g int not null); insert t select value, 0, value % 20 from generate_series(1, 200); create index ig on t (g); create table s (k int primary key, g int not null); insert s select value, value % 5 from generate_series(1, 50)
+A: begin tran; update t set v = 5 where id = 100
+B: declare @z int = 0; select count(*) from t with (updlock) where @z = 1 and g = 0
+A: rollback
+B?
+
+## select by a false variable and no index
+S: create table t (id int primary key, v int not null, g int not null); insert t select value, 0, value % 20 from generate_series(1, 200); create index ig on t (g); create table s (k int primary key, g int not null); insert s select value, value % 5 from generate_series(1, 50)
+A: begin tran; update t set v = 5 where id = 100
+B: declare @z int = 0; select count(*) from t where @z = 1 and v = 0
+A: rollback
+B?
+
+## update by a false variable and no index
+S: create table t (id int primary key, v int not null, g int not null); insert t select value, 0, value % 20 from generate_series(1, 200); create index ig on t (g); create table s (k int primary key, g int not null); insert s select value, value % 5 from generate_series(1, 50)
+A: begin tran; update t set v = 5 where id = 100
+B: declare @z int = 0; update t set v = 1 where @z = 1 and v = 0
+A: rollback
+B?
+
+## select updlock by a false variable and no index
+S: create table t (id int primary key, v int not null, g int not null); insert t select value, 0, value % 20 from generate_series(1, 200); create index ig on t (g); create table s (k int primary key, g int not null); insert s select value, value % 5 from generate_series(1, 50)
+A: begin tran; update t set v = 5 where id = 100
+B: declare @z int = 0; select count(*) from t with (updlock) where @z = 1 and v = 0
+A: rollback
+B?
