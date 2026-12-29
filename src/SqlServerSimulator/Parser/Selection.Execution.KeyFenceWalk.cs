@@ -38,7 +38,11 @@ partial class Selection
     /// one inserted since into a gap the walk has fenced is read in its place —
     /// below the key just locked for an ascending walk, above the next one for
     /// a descending walk — once the heap has changed, which is what keeps the
-    /// fence free of the phantoms it exists against.
+    /// fence free of the phantoms it exists against. An ascending walk lets the
+    /// key it just locked go before it turns back for one, to lock it again in
+    /// its turn: kept meanwhile, it deadlocked with a walk that had the lower
+    /// key already, where real, which has its place in the key's queue before
+    /// the insert, only ever moves on.
     /// </para>
     /// <para>
     /// A row the read's WHERE rejects keeps its locks, unlike one a read at a
@@ -155,12 +159,19 @@ partial class Selection
                     // it, then reads what arrived in the gap the lock fences; a
                     // descending walk reads what arrived below its last key,
                     // then locks the key it stops at.
+                    var beforeEnd = batch.WalkLockMark;
                     if (!descending)
                     {
                         var (reached, inclusive) = atBound ? (interval.Lower, interval.LowerInclusive) : (last, false);
                         batch.LockFenceEnd(table, group, commons, reached, inclusive, interval.Upper, interval.UpperInclusive, mode);
                     }
-                    if (!PushArrivals(Arrivals(interval, last, atBound, below: null)))
+                    var endHeld = batch.WalkLockMark;
+                    if (PushArrivals(Arrivals(interval, last, atBound, below: null, descending ? null : beforeEnd)))
+                    {
+                        if (!descending)
+                            batch.LetGoOfKeysSince(beforeEnd, group);
+                    }
+                    else if (batch.WalkLockMark >= endHeld)
                     {
                         if (descending && interval.Lower is { } lower
                             && cache.PreviousKeyBelow(heap, schema, heap, ordinals, commons, lower, interval.LowerInclusive) is { } stop)
@@ -182,7 +193,7 @@ partial class Selection
                     // inserted there since the walk read its keys is read first.
                     if (!point && descending && key is { } reaching && Volatile.Read(ref heap.MutationGeneration) != generation)
                     {
-                        if (PushBefore(next, Arrivals(interval, last, atBound, below: reaching)))
+                        if (PushBefore(next, Arrivals(interval, last, atBound, below: reaching, letsGoSince: null)))
                             continue;
                     }
                     // A row another request of the statement's transaction
@@ -190,12 +201,24 @@ partial class Selection
                     // found it.
                     var noted = ownWrites.TryRead(batch, table, (page, slot), out var image);
                     var prior = noted ? image : heap.ReadLiveRow(page, slot);
+                    var beforeKey = batch.WalkLockMark;
                     if (prior is not null && !point)
                         batch.LockWalkedKey(table, group, key, page, slot, mode, generation);
                     if (!point && !descending && key is { } reached && Volatile.Read(ref heap.MutationGeneration) != generation)
                     {
-                        if (PushBefore(next, Arrivals(interval, last, atBound, below: reached)))
+                        var keyHeld = batch.WalkLockMark;
+                        if (PushBefore(next, Arrivals(interval, last, atBound, below: reached, beforeKey)))
+                        {
+                            batch.LetGoOfKeysSince(beforeKey, group);
                             continue;
+                        }
+                        // Let go for a wait that left nothing ahead of it.
+                        if (batch.WalkLockMark < keyHeld)
+                        {
+                            _ = seen.Remove((page, slot));
+                            pending.Push(next);
+                            continue;
+                        }
                     }
                     byte[]? bytes = null;
                     if (prior is not null && keysAlone)
@@ -281,8 +304,9 @@ partial class Selection
         // The keys inside `interval` between where the walk stands and
         // `below` (the interval's far end when null), exclusive of both, in
         // ascending order: those that arrived in a gap the walk has fenced,
-        // one an open transaction has taken away again since waited out.
-        List<(SqlValueKey? Key, (int Page, int Slot)[] Rids)> Arrivals(KeyFenceInterval interval, SqlValueKey? last, bool atBound, SqlValueKey? below)
+        // one an open transaction has taken away again since waited out, the
+        // keys locked since `letsGoSince` let go of first.
+        List<(SqlValueKey? Key, (int Page, int Slot)[] Rids)> Arrivals(KeyFenceInterval interval, SqlValueKey? last, bool atBound, SqlValueKey? below, int? letsGoSince)
         {
             SqlValueKey? lower, upper;
             bool lowerInclusive, upperInclusive;
@@ -296,7 +320,7 @@ partial class Selection
                 (lower, lowerInclusive) = atBound ? (interval.Lower, interval.LowerInclusive) : (last, false);
                 (upper, upperInclusive) = below is { } b ? (b, false) : (interval.Upper, interval.UpperInclusive);
             }
-            var found = batch.SettledKeysBetween(table, group, commons, lower, lowerInclusive, upper, upperInclusive, mode);
+            var found = batch.SettledKeysBetween(table, group, commons, lower, lowerInclusive, upper, upperInclusive, mode, letsGoSince);
             return batch.WithoutOwnWrites(table, found);
         }
 

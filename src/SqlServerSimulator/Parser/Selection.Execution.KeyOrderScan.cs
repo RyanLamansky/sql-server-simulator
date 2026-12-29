@@ -326,7 +326,9 @@ internal sealed partial class Selection
     /// A row is passed only once it is seen to stand where the scan found it,
     /// its lock had and no wait behind it; otherwise the scan asks again for the
     /// next past its position, so whatever a wait outlasted is met as it stands
-    /// after it.
+    /// after it. Where that is another row, one that arrived ahead of the one
+    /// waited for, the lock had meanwhile is given back first: kept, it
+    /// deadlocked with a read that had the other already.
     /// </remarks>
     private static IEnumerable<byte[]> ReadInKeyOrder(HeapTable table, BatchContext batch, DataLockPlan plan, KeyOrderScan scan, int skip, RowLockQualifier? qualifier, int rowsPerPage = 0)
     {
@@ -345,10 +347,15 @@ internal sealed partial class Selection
         var runtime = qualifying ? QualifierRuntime(qualifier!, tuple, batch) : default;
         var waits = !plan.NoLockReader && !plan.SkipBlockedRows;
         var mode = plan.RowMode ?? LockMode.Shared;
+        // A row whose lock was had by waiting, for the scan to find again.
+        (int Page, int Slot)? had = null;
         scan.Begin();
         while (true)
         {
             var found = scan.TryNext(batch, out var row);
+            if (had is { } left && !(found && row.Address == left) && plan.RowMode is { } kept)
+                batch.ReleaseRejectedRow(table, left.Page, left.Slot, kept, ref rejected);
+            had = null;
             if (waits && scan.AwaitKeysInFlight(found ? row : null, batch, mode))
                 continue;
             if (!found)
@@ -382,7 +389,10 @@ internal sealed partial class Selection
             if (!noted && !scan.IsCurrent)
             {
                 if (waits && session.LockWaits != lockWaits)
+                {
+                    had = row.Address;
                     continue;
+                }
                 if (heap.WriteSequence != sequence || !fetched)
                     bytes = heap.ReadLiveRow(page, slot) is { } read ? batch.SettleReadCommitted(table, page, slot, plan, read, sequence) : null;
                 if (bytes is null || (waits && session.LockWaits != lockWaits) || !scan.Carries(row, bytes))

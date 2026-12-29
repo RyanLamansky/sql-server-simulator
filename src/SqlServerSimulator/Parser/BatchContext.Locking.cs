@@ -2959,10 +2959,11 @@ internal sealed partial class BatchContext
     /// <summary>
     /// The keys inside the bounds, without the one past them, none of them
     /// missing for an open transaction of another session that deleted it or
-    /// moved its row off (<see cref="SettledFenceKeys"/>).
+    /// moved its row off (<see cref="SettledFenceKeys"/>). Before it waits for
+    /// one it lets go of the keys locked since <paramref name="letsGoSince"/>.
     /// </summary>
     internal List<(SqlValueKey? Key, (int Page, int Slot)[] Rids)> SettledKeysBetween(
-        HeapTable table, KeyLockGroup group, SqlType[] commons, SqlValueKey? lower, bool lowerInclusive, SqlValueKey? upper, bool upperInclusive, LockMode mode)
+        HeapTable table, KeyLockGroup group, SqlType[] commons, SqlValueKey? lower, bool lowerInclusive, SqlValueKey? upper, bool upperInclusive, LockMode mode, int? letsGoSince = null)
     {
         var heap = table.Heap;
         for (var reads = 1; ; reads++)
@@ -2971,7 +2972,7 @@ internal sealed partial class BatchContext
             var generation = Volatile.Read(ref heap.MutationGeneration);
             var keys = HeapSeekCache.For(heap).KeyLockAnchors(heap, table.StoredColumns, heap, group.Ordinals, commons, lower, lowerInclusive, upper, upperInclusive, int.MaxValue)!;
             if (reads == Simulation.MaxTargetWalks
-                || (!this.AwaitKeysTakenAway(table, group, commons, lower, lowerInclusive, upper, upperInclusive, mode, generation) && Volatile.Read(ref table.KeysPutBack) == putBack))
+                || (!this.AwaitKeysTakenAway(table, group, commons, lower, lowerInclusive, upper, upperInclusive, mode, generation, letsGoSince) && Volatile.Read(ref table.KeysPutBack) == putBack))
             {
                 keys.RemoveAt(keys.Count - 1);
                 return keys;
@@ -2993,7 +2994,7 @@ internal sealed partial class BatchContext
     // whether there was one, so that the keys, listed as of `generation`, are
     // to be listed again. One whose row stands under it is among them, unless
     // the transaction moved it back there since.
-    private bool AwaitKeysTakenAway(HeapTable table, KeyLockGroup group, SqlType[] commons, SqlValueKey? lower, bool lowerInclusive, SqlValueKey? last, bool lastInclusive, LockMode mode, long generation)
+    private bool AwaitKeysTakenAway(HeapTable table, KeyLockGroup group, SqlType[] commons, SqlValueKey? lower, bool lowerInclusive, SqlValueKey? last, bool lastInclusive, LockMode mode, long generation, int? letsGoSince = null)
     {
         if (table.SupersededKeyImages.IsEmptyLockFree())
             return false;
@@ -3009,13 +3010,20 @@ internal sealed partial class BatchContext
                     && (last is not { } to || (HeapSeekCache.CompareKeys(key, to) is var high && (high < 0 || (high == 0 && lastInclusive))))
                     && (stands is { } standing && standing.Equals(key)
                         ? Volatile.Read(ref heap.MutationGeneration) != generation
-                        : this.AwaitRowWritersOf(table, superseded.Lock, mode)))
+                        : Await(superseded.Lock)))
                 {
                     return true;
                 }
             }
         }
         return false;
+
+        bool Await(LockResource resource)
+        {
+            if (letsGoSince is { } mark && this.Connection.Simulation.LockManager.HasIncompatibleHolderOtherThan(resource, mode, this.Connection.LockOwner))
+                this.LetGoOfKeysSince(mark, group);
+            return this.AwaitRowWritersOf(table, resource, mode);
+        }
     }
 
     // Whether another session's open transaction put the row at `rid`, whose
@@ -3079,6 +3087,16 @@ internal sealed partial class BatchContext
         }
         return keys;
     }
+
+    /// <summary>How many locks the session has where a walk's go, for <see cref="LetGoOfKeysSince"/>.</summary>
+    internal int WalkLockMark => this.TransactionLocks.Count;
+
+    /// <summary>
+    /// Gives back the keys of <paramref name="group"/>, and their rows, locked
+    /// since <paramref name="mark"/>: a walk's, about to turn back for a key
+    /// that arrived ahead of the one it just locked.
+    /// </summary>
+    internal void LetGoOfKeysSince(int mark, KeyLockGroup group) => this.LetGoOfEarlierKeys(this.KeysLockedSince(mark, group));
 
     /// <summary>
     /// Gives back the keys a fence's earlier passes locked, and their rows, as a
