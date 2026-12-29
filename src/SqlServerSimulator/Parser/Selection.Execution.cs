@@ -3598,10 +3598,8 @@ internal sealed partial class Selection
         var target = sources[targetIndex];
         (var narrowed, var narrowedJoins, target) = NarrowMutationJoinSources(sources, joins, narrowing, target, reorder, batch);
         if (!ReferenceEquals(narrowedJoins, joins))
-        {
-            joins = narrowedJoins;
             targetIndex = Array.IndexOf(narrowed, target);
-        }
+        joins = JoinCrossesByComparisons(narrowed, narrowedJoins, narrowing, batch);
         return narrowed;
     }
 

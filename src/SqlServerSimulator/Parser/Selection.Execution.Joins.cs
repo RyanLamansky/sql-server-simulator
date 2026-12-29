@@ -345,8 +345,15 @@ internal sealed partial class Selection
         if (equiPlan is null && join.Kind is JoinKind.Inner or JoinKind.Left && TryPlanDisjunctiveJoin(join, sources, level, batch) is { } disjunctive)
         {
             JoinDiagnostics.Sink?.Add($"{join.Kind}:HashMatch(disjuncts={disjunctive.Length})");
-            return DisjunctiveHashJoin(left, right, disjunctive, join, tuple, level, batch, resolve, emitUnmatchedLeft: join.Kind == JoinKind.Left);
+            return CandidateHashJoin(left, right, disjunctive, join, tuple, level, batch, resolve, emitUnmatchedLeft: join.Kind == JoinKind.Left);
         }
+        if (equiPlan is null && join.Kind is JoinKind.Inner or JoinKind.Left && TryPlanComputedJoin(join, sources, level, batch) is { } computed)
+        {
+            JoinDiagnostics.Sink?.Add($"{join.Kind}:HashMatch(computed)");
+            return CandidateHashJoin(left, right, [[computed]], join, tuple, level, batch, resolve, emitUnmatchedLeft: join.Kind == JoinKind.Left);
+        }
+        if (equiPlan is null && join is { Kind: JoinKind.Inner or JoinKind.Left, OnPredicate: { } on } && BoundsALeadingKey(right, on))
+            return RangeSeekJoin(left, right, on, join.Kind, tuple, level, batch, resolve);
         // INNER / LEFT equi-joins decide hash-vs-seek dynamically inside
         // EquiJoinSeekOrHash (which logs its own strategy); only the other
         // paths' strategy is fixed here.
@@ -556,20 +563,22 @@ internal sealed partial class Selection
     /// One equality extracted from an ON predicate. <see cref="Left"/> is a
     /// column of a source left of the join level, or an expression computed
     /// over such columns (<see cref="TryExtractComputedEquiKey"/>), and
-    /// <see cref="Right"/> a column of the level's own source; both key values
+    /// <see cref="Right"/> a column of the level's own source, or an expression
+    /// computed over its row alone (<see cref="TryPlanComputedJoin"/>, whose
+    /// join judges the whole ON besides); both key values
     /// are coerced to <see cref="Common"/> (the operator's promotion target)
     /// before hashing so bucket equality matches the <c>=</c> operator's
     /// promote-then-compare semantics exactly.
     /// </summary>
-    private sealed class EquiKey(Expression left, Reference right, SqlType common, int rightOrdinal)
+    private sealed class EquiKey(Expression left, Expression right, SqlType common, int rightOrdinal)
     {
         public readonly Expression Left = left;
-        public readonly Reference Right = right;
+        public readonly Expression Right = right;
         public readonly SqlType Common = common;
 
         /// <summary>
         /// The column <see cref="Right"/> names within the level's own source —
-        /// what a cached catalog rowset's index is keyed by.
+        /// what a cached catalog rowset's index is keyed by; -1 for one computed.
         /// </summary>
         public readonly int RightOrdinal = rightOrdinal;
     }
@@ -708,20 +717,53 @@ internal sealed partial class Selection
         if (rightRef is null || !ComputesOverLeftSources(computed, sources, level))
             return false;
 
-        SqlType computedType;
+        if (!TryPromoteComputedKeyTypes(computed, rightRef, sources, batch, out var common))
+            return false;
+
+        key = new EquiKey(computed, rightRef, common, FindSourceColumn(sources, rightRef.ReferencedName).ColumnIndex);
+        return true;
+    }
+
+    /// <summary>
+    /// The key of an ON predicate that equates an expression over the rows of
+    /// the level's own source with one over the sources left of it —
+    /// <c>CAST(o.d AS date) = n.d</c>, <c>o.id = CAST(s.value AS int)</c> —
+    /// which a hash computes once per row of each side where the nested loop
+    /// did for every pair; null where it has no such conjunct.
+    /// </summary>
+    private static EquiKey? TryPlanComputedJoin(JoinSpec join, FromSource[] sources, int level, BatchContext batch)
+    {
+        if (join.OnPredicate is null || sources[level].LateralPlan is not null)
+            return null;
+        var conjuncts = new List<BooleanExpression>();
+        join.OnPredicate.CollectConjuncts(conjuncts);
+        foreach (var conjunct in conjuncts)
+        {
+            if (!conjunct.TryGetEqualityOperands(out var a, out var b))
+                continue;
+            var (before, own) = ComputesOverLeftSources(a, sources, level) && ComputesOver(b, sources, level, level) ? (a, b)
+                : ComputesOverLeftSources(b, sources, level) && ComputesOver(a, sources, level, level) ? (b, a)
+                : (null, a);
+            if (before is not null && TryPromoteComputedKeyTypes(before, own, sources, batch, out var common))
+                return new EquiKey(before, own, common, -1);
+        }
+        return null;
+    }
+
+    // The type two computed sides of an equality compare as, where a hash may
+    // key them by it.
+    private static bool TryPromoteComputedKeyTypes(Expression a, Expression b, FromSource[] sources, BatchContext batch, [NotNullWhen(true)] out SqlType? common)
+    {
+        common = null;
         try
         {
-            computedType = computed.GetSqlType(batch, name => ResolveColumnTypeAcrossSources(sources, name, null));
+            return TryPromoteComparableKeyTypes(
+                a.GetSqlType(batch, name => ResolveColumnTypeAcrossSources(sources, name, null)), b.GetSqlType(batch, name => ResolveColumnTypeAcrossSources(sources, name, null)), out common);
         }
         catch (Exception e) when (e is SimulatedSqlException or NotSupportedException)
         {
             return false;
         }
-        if (!TryPromoteComparableKeyTypes(computedType, ResolveColumnTypeAcrossSources(sources, rightRef.ReferencedName, null), out var common))
-            return false;
-
-        key = new EquiKey(computed, rightRef, common, FindSourceColumn(sources, rightRef.ReferencedName).ColumnIndex);
-        return true;
     }
 
     /// <summary>
@@ -732,24 +774,27 @@ internal sealed partial class Selection
     /// against SQL Server 2025). A subquery or a node that draws anew declines,
     /// leaving the conjunct to the nested loop.
     /// </summary>
-    private static bool ComputesOverLeftSources(Expression expression, FromSource[] sources, int level)
+    private static bool ComputesOverLeftSources(Expression expression, FromSource[] sources, int level) => ComputesOver(expression, sources, 0, level - 1);
+
+    // ComputesOverLeftSources of the sources from `first` to `last`.
+    private static bool ComputesOver(Expression expression, FromSource[] sources, int first, int last)
     {
-        var state = (Sources: sources, Level: level, ReadsLeft: false, Qualifies: true);
+        var state = (Sources: sources, First: first, Last: last, ReadsOne: false, Qualifies: true);
         expression.Walk(ref state, static (node, shape, ref state) =>
         {
             if (node is Reference reference)
             {
                 var (source, _) = FindSourceColumn(state.Sources, reference.ReferencedName);
-                if (source < 0 || source >= state.Level)
+                if (source < state.First || source > state.Last)
                     state.Qualifies = false;
                 else
-                    state.ReadsLeft = true;
+                    state.ReadsOne = true;
                 return false;
             }
             state.Qualifies &= node is UserFunctionCall || Repeats(node, shape);
             return state.Qualifies;
         });
-        return state.Qualifies && state.ReadsLeft;
+        return state.Qualifies && state.ReadsOne;
     }
 
     /// <summary>
@@ -873,6 +918,67 @@ internal sealed partial class Selection
         }
 
         return rewritten ?? joins;
+    }
+
+    /// <summary>
+    /// Joins each source a comma list or <c>CROSS JOIN</c> leaves a product
+    /// with those before it by the comparisons the WHERE makes between them,
+    /// where a hash of a computed key (<see cref="TryPlanComputedJoin"/>) or a
+    /// seek of the range each row bounds (<see cref="RangeSeekJoin"/>) spares
+    /// it: <c>FROM n, o WHERE o.d &gt;= n.d AND o.d &lt; DATEADD(day, 1, n.d)</c>.
+    /// Done once the join order is settled, which reads a level with no
+    /// <c>ON</c> as one it may connect better
+    /// (<see cref="RewriteCommaJoinsToEquiJoins"/> takes the plain equalities
+    /// ahead of it). The conjuncts stay in the WHERE as well.
+    /// </summary>
+    private static JoinSpec[] JoinCrossesByComparisons(FromSource[] sources, JoinSpec[] joins, List<BooleanExpression> excluders, BatchContext batch)
+    {
+        if (excluders.Count == 0 || !Array.Exists(joins, static join => join is { Kind: JoinKind.Cross, OnPredicate: null }) || ContainsJoinGroup(joins))
+            return joins;
+        List<BooleanExpression> conjuncts = [];
+        foreach (var excluder in excluders)
+            excluder.CollectConjuncts(conjuncts);
+        JoinSpec[]? rewritten = null;
+        for (var level = 1; level < sources.Length; level++)
+        {
+            if (joins[level - 1] is not { Kind: JoinKind.Cross, OnPredicate: null } || sources[level].LateralPlan is not null)
+                continue;
+            BooleanExpression? on = null;
+            foreach (var conjunct in conjuncts)
+            {
+                if (ComparesWithSourcesBefore(conjunct, sources, level))
+                    on = on is null ? conjunct : BooleanExpression.And(on, conjunct);
+            }
+            if (on is null)
+                continue;
+            var join = new JoinSpec(JoinKind.Inner, on);
+            if (TryPlanComputedJoin(join, sources, level, batch) is not null || BoundsALeadingKey(sources[level], on))
+                (rewritten ??= (JoinSpec[])joins.Clone())[level - 1] = join;
+        }
+        return rewritten ?? joins;
+    }
+
+    // Whether a WHERE conjunct is an equality, comparison or BETWEEN that reads
+    // the level's source and one before it, and nothing else, repeatably.
+    private static bool ComparesWithSourcesBefore(BooleanExpression conjunct, FromSource[] sources, int level)
+    {
+        if (!conjunct.TryGetEqualityOperands(out _, out _) && !conjunct.TryGetRangeOperands(out _, out _, out _) && !conjunct.TryGetBetweenOperands(out _, out _, out _))
+            return false;
+        var state = (Sources: sources, Level: level, Own: false, Before: false, Qualifies: true);
+        conjunct.Walk(ref state, static (node, shape, ref state) =>
+        {
+            if (node is Reference reference)
+            {
+                var (source, _) = FindSourceColumn(state.Sources, reference.ReferencedName, reads: false);
+                state.Qualifies &= source >= 0 && source <= state.Level;
+                state.Own |= source == state.Level;
+                state.Before |= source >= 0 && source < state.Level;
+                return false;
+            }
+            state.Qualifies &= node is UserFunctionCall || Repeats(node, shape);
+            return state.Qualifies;
+        });
+        return state is { Qualifies: true, Own: true, Before: true };
     }
 
     /// <summary>
@@ -1024,6 +1130,72 @@ internal sealed partial class Selection
             tuple[level] = null;
         }
     }
+
+    // Whether an ON predicate bounds a column that leads a key or index of the
+    // joined table by what the rows left of it hold, over a table with more
+    // rows than a seek could save reading.
+    private static bool BoundsALeadingKey(FromSource right, BooleanExpression on)
+    {
+        if (right is not { BackingTable: { } table, LateralPlan: null, HeapPlan: not null } || table.Heap.RowCount <= UnionSeekProbeCap)
+            return false;
+        List<BooleanExpression> conjuncts = [];
+        on.CollectConjuncts(conjuncts);
+        return FindRangeLeadingKey(table, CollectRangeBounds(right, conjuncts, allowCorrelatedColumnValue: true), out _) is not null;
+    }
+
+    /// <summary>
+    /// INNER / LEFT join without an equality whose <c>ON</c> bounds an indexed
+    /// column by the row before, <c>o.d &gt;= n.d AND o.d &lt; DATEADD(day, 1,
+    /// n.d)</c> or <c>b.id BETWEEN a.id AND a.id + 2</c>: seeks the range each
+    /// outer row names, as real's nested loop does, and checks the whole
+    /// <c>ON</c> of what it finds. A row whose range spans too much of the
+    /// table to seek scans it, and once the ranges sought so far have come to
+    /// a quarter of the rows scanning would have read, so does every row on.
+    /// </summary>
+    private static IEnumerable<byte[]?[]> RangeSeekJoin(
+        IEnumerable<byte[]?[]> left, FromSource right, BooleanExpression on, JoinKind kind, byte[]?[] tuple, int level, BatchContext batch, Func<MultiPartName, SqlValue> resolve)
+    {
+        JoinDiagnostics.Sink?.Add($"{kind}:NestedLoopRangeSeek");
+        List<BooleanExpression> predicates = [on];
+        var shape = new SeekConjunctShape();
+        var usage = new IndexUsageAccounting.SeekedIndexMemo();
+        (int IndexId, bool Seeks)? charged = null;
+        var runtime = new RuntimeContext(resolve, batch);
+        var table = right.BackingTable!;
+        var (outerRows, sought) = (0L, 0L);
+        foreach (var _ in left)
+        {
+            batch.ThrowIfCancelled();
+            var candidates = -1;
+            var seeked = outerRows < RangeSeeksBeforeJudging || sought * RangeSpanGateDivisor <= outerRows * table.Heap.RowCount
+                ? NarrowedRows(right, predicates, batch, resolve, null, out candidates, out var _, shape: shape)
+                : default;
+            outerRows++;
+            sought += candidates < 0 ? table.Heap.RowCount : candidates;
+            if (seeked.Rows is not null)
+            {
+                if (seeked.Seeks)
+                    charged ??= ChargedIndex(right, ConjunctsOf(predicates), seeked.SeekOrdinals, seeks: true, batch);
+                FromSource.NoteRead(table, seeked.SeekOrdinals, seeked.Seeks, seeked.Equality, batch, usage, charged);
+            }
+            var matched = false;
+            foreach (var row in seeked.Rows ?? right.RowsFor(batch))
+            {
+                tuple[level] = row;
+                if (on.Run(runtime) == true)
+                {
+                    matched = true;
+                    yield return tuple;
+                }
+            }
+            tuple[level] = null;
+            if (kind == JoinKind.Left && !matched)
+                yield return tuple;
+        }
+    }
+
+    // How many outer rows seek their ranges before what they found is judged.
+    private const int RangeSeeksBeforeJudging = 16;
 
     // Replays buffered outer-slot snapshots into the shared tuple, one yield
     // each — the enumerable form HashEquiJoin's probe phase consumes.
@@ -1193,9 +1365,15 @@ internal sealed partial class Selection
     /// judges the whole predicate over the rows its keys find in any bucket,
     /// in the right side's order — the rows the nested loop would pass, since
     /// a row no disjunct's equality holds for can't — where the nested loop
-    /// judged it over every row.
+    /// judged it over every row. Or one whose one equality computes over the
+    /// right row (<see cref="TryPlanComputedJoin"/>), a branch of its own.
     /// </summary>
-    private static IEnumerable<byte[]?[]> DisjunctiveHashJoin(
+    /// <remarks>
+    /// A row whose key raises is judged against every row of the other side,
+    /// so that the ON raises where the nested loop would have it raise, and not
+    /// where another of its conjuncts rules the pair out first.
+    /// </remarks>
+    private static IEnumerable<byte[]?[]> CandidateHashJoin(
         IEnumerable<byte[]?[]> left,
         FromSource right,
         EquiKey[][] branches,
@@ -1210,6 +1388,7 @@ internal sealed partial class Selection
         var rightRows = new List<byte[]>(right.BackingTable?.Heap.RowCount ?? 0);
         foreach (var row in right.RowsFor(batch))
             rightRows.Add(row);
+        var unkeyed = new List<int>();
         var buckets = new Dictionary<SqlValueKey, List<int>>[branches.Length];
         for (var b = 0; b < branches.Length; b++)
         {
@@ -1219,8 +1398,13 @@ internal sealed partial class Selection
             for (var i = 0; i < rightRows.Count; i++)
             {
                 tuple[level] = rightRows[i];
-                if (!TryComputeKeyInto(keys, runtime, rightSide: true, keyScratch, out var key))
+                if (Key(keys, rightSide: true, keyScratch) is not { } key)
                     continue;
+                if (key.ComponentCount == 0)
+                {
+                    unkeyed.Add(i);
+                    continue;
+                }
                 ref var rows = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrAddDefault(bucket, key, out var existed);
                 if (!existed)
                 {
@@ -1241,9 +1425,14 @@ internal sealed partial class Selection
         {
             batch.ThrowIfCancelled();
             found.Clear();
+            found.AddRange(unkeyed);
             for (var b = 0; rightRows.Count > 0 && b < branches.Length; b++)
             {
-                if (TryComputeKeyInto(branches[b], runtime, rightSide: false, probeScratch[b], out var probe) && buckets[b].TryGetValue(probe, out var rows))
+                if (Key(branches[b], rightSide: false, probeScratch[b]) is not { } probe)
+                    continue;
+                if (probe.ComponentCount == 0)
+                    found.AddRange(Enumerable.Range(0, rightRows.Count));
+                else if (buckets[b].TryGetValue(probe, out var rows))
                     found.AddRange(rows);
             }
             found.Sort();
@@ -1262,6 +1451,20 @@ internal sealed partial class Selection
             tuple[level] = null;
             if (emitUnmatchedLeft && !matched)
                 yield return tuple;
+        }
+
+        // One side's key: null when a component is NULL, which matches
+        // nothing, and one of no components when computing it raises.
+        SqlValueKey? Key(EquiKey[] keys, bool rightSide, SqlValue[] scratch)
+        {
+            try
+            {
+                return TryComputeKeyInto(keys, runtime, rightSide, scratch, out var key) ? key : null;
+            }
+            catch (SimulatedSqlException error) when (!error.EndedLockWait)
+            {
+                return new SqlValueKey([]);
+            }
         }
     }
 

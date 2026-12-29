@@ -93,10 +93,23 @@ public sealed class JoinStrategyTests
     public void ComputedKeyOverTheLeftSources_TakesHashPath(string on)
         => Contains("Inner:HashMatch(keys=1,residual=0)", CaptureStrategies($"select a.id from a join b on {on}"));
 
-    // A key computed over the joined table's own columns, or through a node
-    // the computed key doesn't take, stays a residual of the nested loop.
+    // One computed over the joined table's own columns hashes too, the whole
+    // ON judging what it finds.
     [TestMethod]
     [DataRow("a.id = b.id - 9")]
+    [DataRow("a.id + 1 = abs(b.a_id) and a.id < b.id")]
+    [DataRow("left(cast(a.id as varchar(9)), 1) = left(cast(b.id as varchar(9)), 1)")]
+    public void KeyComputedOverTheJoinedRow_TakesHashPath(string on)
+    {
+        Contains("Inner:HashMatch(computed)", CaptureStrategies($"select a.id from a join b on {on}"));
+        Contains("Left:HashMatch(computed)", CaptureStrategies($"select a.id from a left join b on {on}"));
+        Contains("Inner:HashMatch(computed)", CaptureStrategies($"select a.id from a, b where {on}"));
+    }
+
+    // A key through a node the computed key doesn't take stays a residual of
+    // the nested loop, as one over both sides does.
+    [TestMethod]
+    [DataRow("a.id + b.id = 9")]
     [DataRow("b.id = a.id + rand()")]
     [DataRow("b.id = a.id + abs(checksum(newid())) % 2")]
     public void KeyTheHashCantTake_StaysNestedLoops(string on)
@@ -110,6 +123,69 @@ public sealed class JoinStrategyTests
     [DataRow("b.a_id = a.id or b.id > a.id", "Inner:NestedLoops")]
     public void DisjunctionOfEqualities_HashesEachDisjunct(string on, string strategy)
         => Contains(strategy, CaptureStrategies($"select a.id from a join b on {on}"));
+
+    /// <summary>
+    /// A row whose key can't be computed raises where the ON reaches it, and
+    /// not where another of its conjuncts, or a side without rows, spares it.
+    /// </summary>
+    [TestMethod]
+    [DataRow("from (values (1), (2)) a (k) join (values ('1'), ('x')) b (s) on b.s <> 'x' and cast(b.s as int) = a.k", 1)]
+    [DataRow("from (values (1), (2)) a (k) join (values ('1'), ('x')) b (s) on cast(b.s as int) = a.k", null)]
+    [DataRow("from (select 1 k where 1 = 0) a join (values ('1'), ('x')) b (s) on cast(b.s as int) = a.k", 0)]
+    [DataRow("from (values ('1'), ('x')) a (s) join (values (1), (2)) b (k) on a.s <> 'x' and b.k * 1 = cast(a.s as int)", 1)]
+    [DataRow("from (values ('1'), ('x')) a (s) left join (values (1), (2)) b (k) on b.k * 1 = cast(a.s as int)", null)]
+    public void KeyThatRaises_RaisesAsTheNestedLoopDoes(string from, int? rows)
+    {
+        using var connection = new Simulation().CreateDbConnection();
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = $"select count(*) {from}";
+        if (rows is null)
+            AreEqual(245, Throws<SimulatedSqlException>(command.ExecuteScalar).Number);
+        else
+            AreEqual(rows, command.ExecuteScalar());
+    }
+
+    private const string Spans = """
+        create table o (id int not null primary key, d datetime2(0) not null, n int not null);
+        create index ix_o_d on o (d);
+        insert o select value, dateadd(hour, value, '2020-01-01'), value from generate_series(1, 5000);
+        create table s (i int not null, d date not null);
+        insert s select value, dateadd(day, value, '2020-01-01') from generate_series(1, 20)
+        """;
+
+    /// <summary>A range the row before bounds is sought for each, whether an ON or a WHERE says it.</summary>
+    [TestMethod]
+    [DataRow("from s join o on o.d >= s.d and o.d < dateadd(day, 1, s.d)", "Inner", 480)]
+    [DataRow("from s left join o on o.d >= s.d and o.d < dateadd(day, 1, s.d)", "Left", 480)]
+    [DataRow("from s, o where o.d >= s.d and o.d < dateadd(day, 1, s.d)", "Inner", 480)]
+    [DataRow("from s join o on o.id between s.i and s.i + 2", "Inner", 60)]
+    public void RangeBoundedByTheRowBefore_IsSought(string from, string kind, int rows)
+    {
+        var strategies = CaptureStrategies(Spans, $"select o.id {from}");
+        Contains($"{kind}:NestedLoopRangeSeek", strategies, string.Join(' ', strategies));
+        AreEqual(rows, Count(Spans, from));
+    }
+
+    /// <summary>The rows come out the same once the ranges have grown too wide to go on seeking.</summary>
+    [TestMethod]
+    public void RangesOfMostOfTheTable_AreScannedInTheEnd() =>
+        AreEqual((20 * 5000) - 210, Count(Spans, "from s join o on o.id > s.i"));
+
+    /// <summary>A range over a column no index leads with, or a table of few rows, is left to the nested loop.</summary>
+    [TestMethod]
+    [DataRow("from s join o on o.n between s.i and s.i + 2")]
+    [DataRow("from o join s on s.i > o.id")]
+    public void RangeWithNothingToSeek_StaysNestedLoops(string from) => Contains("Inner:NestedLoops", CaptureStrategies(Spans, $"select o.id {from}"));
+
+    private static int Count(string setup, string from)
+    {
+        using var connection = new Simulation().CreateDbConnection();
+        connection.Open();
+        using var command = connection.CreateCommand();
+        command.CommandText = $"{setup}; select count(o.id) {from}";
+        return (int)command.ExecuteScalar()!;
+    }
 
     [TestMethod]
     public void NonEquiJoin_FallsBackToNestedLoops()

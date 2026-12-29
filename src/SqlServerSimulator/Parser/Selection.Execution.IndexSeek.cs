@@ -3049,14 +3049,22 @@ internal sealed partial class Selection
     /// </para>
     /// </summary>
     private static (FromSource[] Sources, JoinSpec[] Joins) NarrowJoinSources(
+        FromSource[] sources, JoinSpec[] joins, List<BooleanExpression> excluders, BatchContext batch, Func<MultiPartName, SqlValue>? outerResolver)
+    {
+        if (sources.Length < 2)
+            return (sources, joins);
+        var (ordered, orderedJoins) = NarrowAndOrderJoinSources(sources, joins, excluders, batch, outerResolver);
+        return (ordered, JoinCrossesByComparisons(ordered, orderedJoins, excluders, batch));
+    }
+
+    // NarrowJoinSources, but for the cross products the order it settles on leaves.
+    private static (FromSource[] Sources, JoinSpec[] Joins) NarrowAndOrderJoinSources(
         FromSource[] sources,
         JoinSpec[] joins,
         List<BooleanExpression> excluders,
         BatchContext batch,
         Func<MultiPartName, SqlValue>? outerResolver)
     {
-        if (sources.Length < 2)
-            return (sources, joins);
         if (excluders.Count == 0)
         {
             // Nothing to narrow, but a small source written after a large one
